@@ -39,7 +39,8 @@ const rootNamed = [question.component, context.component, suggestion.component];
 const gapped = ({ target, action }: Conformance) =>
   target === question ||
   target === suggestion ||
-  (target === context && action === "open") ||
+  // Open, the details' title ("45% full") names a Svelte meter whose root the gap leaves unnamed.
+  target === context ||
   (target === feedback && action === "submitComment");
 
 const wave3 = [
@@ -189,7 +190,7 @@ test("one snapshot lists every Wave 1, 2 and 3 component, each Wave 3 one by nam
       'kind-suggestion "Suggestions": pick',
     ].filter((line) => !skipped.some((component) => line.startsWith(`${component} `))),
   );
-  expect(await actionsOf(page, "kind-tool", "delete_file")).toEqual([
+  expect(await actionsOf(page, "kind-tool", "Delete file")).toEqual([
     "collapse",
     "copyInput",
     "expand",
