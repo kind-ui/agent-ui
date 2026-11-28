@@ -76,7 +76,7 @@ Each heading ends in its count. The second line leads with what the run needs or
 
 ### Archiving
 
-Pass `onArchive` to add **Archive** to the row menu. It moves the chat out of the list at once and calls `onArchive`; set the chat's `archived` to keep it out. If the promise it returns rejects, the chat comes back and screen readers hear "<title> was restored". Archived chats never show in the list, unless you pass `view="archived"`, which lists only them, newest first. There, `onUnarchive` shows **Unarchive** in the time's place on hover and focus, and always on touch screens, and works the same way.
+Pass `onArchive` to add **Archive** to the row menu. It moves the chat out of the list at once and calls `onArchive`; set the chat's `archived` to keep it out. If the promise it returns rejects, the chat comes back and screen readers hear it was restored, by its title ("Refactor the router was restored"). Archived chats never show in the list, unless you pass `view="archived"`, which lists only them, newest first. There, `onUnarchive` shows **Unarchive** in the time's place on hover and focus, and always on touch screens, and works the same way.
 
 ```tsx
 <ThreadList threads={threads} view="archived" onUnarchive={(id) => update(id, { archived: false })} />
