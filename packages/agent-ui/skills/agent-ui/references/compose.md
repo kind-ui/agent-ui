@@ -127,6 +127,8 @@ export function renderPart(part: Part, decide: Decide) {
 ```
 
 - The Tool reads its status from `call`: `running`, `awaiting-input` while it waits, `complete`, `error`, or `cancelled` once denied. It opens while it runs and closes into its header when it completes.
+- Title each Tool in words, never its snake_case name: `heading` takes a string or `({ status, input }) => …` ("Reading `sign-in.ts`", then "Read `sign-in.ts`"), or set `toolTitles` once on the adapter. Without either, `search_code` reads "Search code".
+- A turn with many steps goes in a `StepGroup`: pass `items` (`{ id, status, kind, target }` per row) and `kinds` (`{ read: { live: "Reading", done: "Read", one: "file", many: "files" } }`), and the rows as children. It names the live step while running and the work once done, and opens by itself when a step waits.
 - `onApprove` and `onDeny` are what show the buttons. `approvalReason` makes a person's first Deny open a reason box, which `onDeny` gets.
 - With the AI SDK, `decide` is `addToolApprovalResponse(toApprovalResponse(approval, decision))`; see [ai-sdk.md](ai-sdk.md).
 - Reasoning parts go in a `Reasoning` (`status` from the part's state, `text`), a plan tool in a `Plan` (`items`); see [ai-sdk.md](ai-sdk.md#reasoning-plans-and-other-parts).
@@ -158,6 +160,13 @@ import { ModelControl } from "@/components/ui/model-control";
 ```
 
 Below 28rem the Model Control and Approval Mode buttons show only their icon. Dictation hands its text to the composer itself. `createSpeechDictation()` from `@kind-ui/agent-ui/core` is a source over the browser's speech recognition. The full example is the Composer page's "Controls and narrow screens".
+
+## Context and usage limits
+
+- `ContextMeter` beside the composer: `used` and `total` for the window, `breakdown` (slices that don't overlap) for what fills it, `compactAt` and `onCompact` for **Compact**, and `limits` (`UsageLimit[]`, each with `resetsAt` and `windowStartedAt` for its pace). From 80% the ring shows the fullest limit. `layout="inline"` puts the same details on a settings page.
+- After compacting, mark the point in the transcript with a Status: `<Status status="complete" label="Compacted the conversation · 64k → 12k tokens" />`.
+- Near a limit, a `warning` Notice that leads with what's left (`label="12 requests left"`), `resetsAt` and `onDismiss`; key it by level so a dismissed warning comes back at the next one. At the limit, an `error` Notice naming the limit, with "New runs pause until then." and the ways out in `actions` (Continue at reset, Switch to another model, Use credits, the main one last); an error has no Dismiss unless `dismissible`.
+- Put each model's relative `cost` (`"1×"`, `"3×"`, `"Free"`) on its `ModelOption`; Model Selector and Model Control show it in the row with a `costNote` under the list.
 
 ## The sidebar shell
 
