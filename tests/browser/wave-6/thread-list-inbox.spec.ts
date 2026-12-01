@@ -187,11 +187,16 @@ test.describe("on a phone", () => {
         ),
       )
       .toBe(2);
-    const [top, next] = await Promise.all([
-      row(page, "Write release notes").boundingBox(),
-      row(page, "Add dark mode").boundingBox(),
-    ]);
-    expect(next?.y).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0) - 1);
+    // The rows below slide down to make room.
+    await expect
+      .poll(async () => {
+        const [top, next] = await Promise.all([
+          row(page, "Write release notes").boundingBox(),
+          row(page, "Add dark mode").boundingBox(),
+        ]);
+        return (next?.y ?? 0) - ((top?.y ?? 0) + (top?.height ?? 0));
+      })
+      .toBeGreaterThanOrEqual(-1);
   });
 });
 
