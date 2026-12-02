@@ -88,7 +88,7 @@ const layerProjects = layers.flatMap((layer) => [
   ...(manifests[layer] ? [{ name: `root-${layer}`, testMatch: testMatchOf(layer, ""), layer }] : []),
 ]);
 
-// CI sets CROSS_BROWSER for scheduled runs and PRs labeled ci:cross-browser.
+// CI sets CROSS_BROWSER for PRs labeled ci:cross-browser.
 const crossBrowser =
   process.env.CROSS_BROWSER === "true"
     ? ["Desktop Firefox", "Desktop Safari"].flatMap((device) =>

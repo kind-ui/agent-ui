@@ -3,6 +3,8 @@ export type {
   Approval,
   ApprovalModeOption,
   ContextChip,
+  DiffDecision,
+  DiffFile,
   EffortLevel,
   FileTreeEntry,
   MenuEntry,
@@ -18,6 +20,7 @@ export type {
   QuestionOption,
   QueueItem,
   RegenerateOption,
+  RetryState,
   Role,
   SelectionActionItem,
   SettingsChoice,
@@ -29,6 +32,7 @@ export type {
   StackFrame,
   Step,
   StepBase,
+  StepGroupItem,
   StepStatus,
   SuggestionItem,
   TaskItem,
@@ -39,6 +43,8 @@ export type {
   ToolCall,
   TranscriptSegment,
   TranscriptWord,
+  UsageLimit,
+  UsageSlice,
 } from "./types/index.js";
 export {
   hasOutput,

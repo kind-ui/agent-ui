@@ -2,7 +2,7 @@ import { type Highlight, type ToolApprovalState, toolPrimitive } from "@kind-ui/
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
 import { CodeBlock } from "./code-block.js";
-import { Confirmation } from "./confirmation.js";
+import { Confirmation, withCode } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
 
 const parts = createParts(toolPrimitive, {
@@ -40,12 +40,14 @@ export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
 
-/** The tool's name, or the `label`, unless you fill the slot. */
-export const ToolTitle = withDefault<{ title: string }>(parts.Title, "ToolTitle", ({ state }) => state.title);
+/** The `heading`, the `label`, the call's `title` or the tool's name as words, with code as `code`, unless you fill the slot. */
+export const ToolTitle = withDefault<{ title: string }>(parts.Title, "ToolTitle", ({ state }) =>
+  withCode(state.title),
+);
 
 /**
- * A Confirmation for the call's approval while it has one: Approve and Deny while `onApprove` and `onDeny` are set
- * and the request is open, then what was decided. Fill the slot to render it yourself.
+ * A Confirmation for the call's approval while it has one: Deny, Always allow and Approve while `onDeny`,
+ * `onAlwaysAllow` and `onApprove` are set and the request is open, then what was decided. Fill the slot to render it yourself.
  */
 // Slot state is a proxy with no keys of its own, so the Confirmation's props are read one by one.
 export const ToolApproval = withDefault<ToolApprovalState>(parts.Approval, "ToolApproval", ({ state }) =>
@@ -54,7 +56,15 @@ export const ToolApproval = withDefault<ToolApprovalState>(parts.Approval, "Tool
     label: state.label,
     onApprove: state.onApprove,
     onDeny: state.onDeny,
+    onAlwaysAllow: state.onAlwaysAllow,
     reason: state.reason,
+    approveLabel: state.approveLabel,
+    alwaysLabel: state.alwaysLabel,
+    alwaysTarget: state.alwaysTarget,
+    alwaysScope: state.alwaysScope,
+    alwaysDetail: state.alwaysDetail,
+    risk: state.risk,
+    riskText: state.riskText,
     focusFallback: state.focusFallback,
     motion: state.motion,
   }),

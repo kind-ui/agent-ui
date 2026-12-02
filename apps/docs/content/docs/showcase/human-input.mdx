@@ -16,7 +16,7 @@ This run puts the human input components together the way a host app would. The 
 ## What Happens
 
 - **Question:** the run waits until you pick where the fix goes and press **Submit**. The form then reads "Answered" with your answer.
-- **Approval:** the `deploy` tool shows "Run deploy?" with **Approve** and **Deny**. The first Approve leaves the request `submit-failed`, so the choices come back with "Decision not sent. Try again." The next one is recorded, and the tool keeps "Approved", not the buttons.
+- **Approval:** "Deploying `fix-retry`" waits with **Deny** and **Approve**. The first Approve leaves the request `submit-failed`, so the choices come back with "Decision not sent. Try again." The next one is recorded, and the tool keeps "Approved", not the buttons.
 - **Checkpoint:** **Restore** opens a dialog that asks first. Once it's restored, the checkpoint reads "Restored".
 - **Reply:** once the reply finishes, rate it with the thumbs. **Add a comment** then opens a box for a comment.
 - **Suggestions:** each one sends a follow-up. "Email the logs to the vendor" is blocked, and the Guardrail Notice says why; press **Why?** for the policy, or dismiss it to pick again.

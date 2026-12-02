@@ -23,7 +23,7 @@ AI interface components that people and agents can both use, for React, Vue, Sve
 
 ## Features
 
-- **56 components** for AI chat and agent interfaces: conversations and streaming markdown, the steps an agent takes, the places a person answers it, the output it hands back, and the shell around a chat: its list of past chats, a sidebar and search.
+- **58 components** for AI chat and agent interfaces: conversations and streaming markdown, the steps an agent takes, the places a person answers it, the output it hands back, and the shell around a chat: its list of past chats, a sidebar and search.
 - **Five frameworks.** Every component ships for React, Web Components, Vue, Svelte and Solid, rendering the same parts, options, states and styles from one behavior.
 - **Built on UI SDK.** Focus, keyboard navigation, popups, dismissal and screen reader announcements come from [UI SDK](https://ui-sdk.dev/docs), not hand-written code.
 - **Agent-operable.** An agent connected with UI SDK's `createAgent` reads the same components a person sees and runs their actions, with a person confirming the ones that matter.
@@ -189,7 +189,7 @@ const rendered = fromUIMessages(messages, { status, error });
 
 ## Components
 
-56 components in six groups. Each name links to its docs page, with a live example and every layer's code.
+58 components in six groups. Each name links to its docs page, with a live example and every layer's code.
 
 ### Chat
 
@@ -200,7 +200,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Markdown](https://kindui.dev/docs/agent-ui/components/markdown/) | Streaming markdown that parses only the blocks that changed. |
 | [Code Block](https://kindui.dev/docs/agent-ui/components/code-block/) | A code block with its language, a wrap toggle and a copy button. |
 | [Markdown Table](https://kindui.dev/docs/agent-ui/components/markdown-table/) | A table that scrolls sideways instead of squeezing its columns, with a copy button. |
-| [Composer](https://kindui.dev/docs/agent-ui/components/composer/) | A prompt input with mentions, commands, attachments, submit and stop, saved drafts, and a layout for narrow screens. |
+| [Composer](https://kindui.dev/docs/agent-ui/components/composer/) | A prompt input with mentions, commands, attachments, submit and stop, steering a running turn, saved drafts, and a layout for narrow screens. |
 | [Attachments](https://kindui.dev/docs/agent-ui/components/attachments/) | A removable list of attached files. |
 | [Uploader](https://kindui.dev/docs/agent-ui/components/uploader/) | File uploads with progress, cancel and retry. |
 | [Loader](https://kindui.dev/docs/agent-ui/components/loader/) | A labeled loading indicator. |
@@ -217,6 +217,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Reasoning](https://kindui.dev/docs/agent-ui/components/reasoning/) | The model's reasoning as a step, with its thoughts streamed as markdown. |
 | [Tool](https://kindui.dev/docs/agent-ui/components/tool/) | A tool call as a step, from its input to its output or error. |
 | [Chain of Thought](https://kindui.dev/docs/agent-ui/components/chain-of-thought/) | A summary of the steps an agent took, with each step's details. |
+| [Step Group](https://kindui.dev/docs/agent-ui/components/step-group/) | A turn's tool calls, commands or agents folded under one line that names the work and its status. |
 | [Task](https://kindui.dev/docs/agent-ui/components/task/) | The steps an agent takes for one task, as it takes them. |
 | [Plan](https://kindui.dev/docs/agent-ui/components/plan/) | The steps an agent plans to take, with a progress bar and an Accept button. |
 | [Subagent](https://kindui.dev/docs/agent-ui/components/subagent/) | A subagent's run: its own steps, a Stop button and its result. |
@@ -232,7 +233,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Model Selector](https://kindui.dev/docs/agent-ui/components/model-selector/) | Pick the model that answers, from a button that opens a searchable list grouped by provider. |
 | [Reasoning Effort](https://kindui.dev/docs/agent-ui/components/reasoning-effort/) | Choose how hard the model thinks, from a row of levels. |
 | [Suggestion](https://kindui.dev/docs/agent-ui/components/suggestion/) | Prompts a person can send in one press. |
-| [Context Meter](https://kindui.dev/docs/agent-ui/components/context-meter/) | How full the context window is, with token counts and cost. |
+| [Context Meter](https://kindui.dev/docs/agent-ui/components/context-meter/) | How full the context window is, what fills it, and how much of the plan's usage limits is left. |
 | [Feedback](https://kindui.dev/docs/agent-ui/components/feedback/) | Rate a response and optionally leave a comment. |
 | [Notice](https://kindui.dev/docs/agent-ui/components/notice/) | A calm callout for info, success, a warning or an error. |
 | [Guardrail Notice](https://kindui.dev/docs/agent-ui/components/guardrail-notice/) | Shows that a guardrail blocked or filtered content, with the policy reason. |
@@ -245,6 +246,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Inline Citation](https://kindui.dev/docs/agent-ui/components/inline-citation/) | A marker in running text whose card shows the sources it points to. |
 | [Document](https://kindui.dev/docs/agent-ui/components/document/) | A document card with its title, kind and size, and an expandable preview. |
 | [Generated Image](https://kindui.dev/docs/agent-ui/components/generated-image/) | An image the agent is making, from progress to preview to the full image. |
+| [Diff](https://kindui.dev/docs/agent-ui/components/diff/) | The files an agent changed, with Keep and Undo by file, by change or all at once. |
 | [File Tree](https://kindui.dev/docs/agent-ui/components/file-tree/) | Changed files as a folder tree, with each change and its added and removed lines. |
 | [Terminal](https://kindui.dev/docs/agent-ui/components/terminal/) | A command and its output in ANSI colors, following the end as it streams. |
 | [Stack Trace](https://kindui.dev/docs/agent-ui/components/stack-trace/) | An error the agent hit, with its frames and the library frames folded away. |
