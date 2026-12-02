@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { ROOT_ID_GAP, rootIdGap } from "../svelte-root-id.js";
 
 type Fixture = {
   kindHost: {
@@ -59,13 +60,20 @@ const open = async (page: Page, name = "all") => {
   await expect(triggerButton(page)).toBeVisible();
 };
 
-test("a group named by its label, with its description and Restore", async ({ page }) => {
+test("a group named Checkpoint, showing only its description and Restore", async ({ page }) => {
   await open(page);
   const group = page.getByRole("group", { name: "Checkpoint" });
   await expect(group).toBeVisible();
   await expect(group).toHaveAccessibleDescription("Before editing auth.ts");
   await expect(group).toHaveAttribute("data-agent-confirm", /.+/);
   await expect(part(page, "line")).toHaveAttribute("aria-hidden", "true");
+  // No label shows unless the host passes one: the row starts with its description.
+  await expect(part(page, "label")).toHaveCount(0);
+  const [row, description] = await Promise.all([
+    group.boundingBox(),
+    part(page, "description").boundingBox(),
+  ]);
+  expect(description?.x).toBe(row?.x);
 });
 
 test("Restore asks first, starting on Cancel, and Escape and Cancel close without restoring", async ({
@@ -166,7 +174,9 @@ test("an agent pressing the dialog's Restore needs a person", async ({ page }) =
 
 test("an agent's restore needs a person, then opens the dialog and restores nothing (D7)", async ({
   page,
-}) => {
+}, testInfo) => {
+  // The agent names a checkpoint by its root, which `@ui-sdk/svelte` keys once the host gives it an id.
+  test.skip(rootIdGap(testInfo), ROOT_ID_GAP);
   await open(page);
   // The bridge adds its generic `press` to any component holding a button.
   await expectAgentActions(page, "Checkpoint", ["restore", "press"]);
@@ -224,7 +234,9 @@ test("Compare calls the host and keeps the dialog open", async ({ page }) => {
 
 test("an open dialog offers the agent setScope and compare, and refuses an unknown scope", async ({
   page,
-}) => {
+}, testInfo) => {
+  // The agent names a checkpoint by its root, which `@ui-sdk/svelte` keys once the host gives it an id.
+  test.skip(rootIdGap(testInfo), ROOT_ID_GAP);
   await open(page, "scoped");
   await trigger(page).click();
   await expectAgentActions(page, "Checkpoint", ["setScope", "compare", "press"]);

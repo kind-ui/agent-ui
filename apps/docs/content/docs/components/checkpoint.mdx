@@ -36,7 +36,7 @@ Checkpoint
 └── CheckpointRestored
 ```
 
-`Checkpoint` renders these parts when you pass no children: a group named by its `label` and described by its `description`, then a line to the end of the row. `CheckpointRestore` holds UI SDK's Alert Dialog: its trigger is an icon button named by a tooltip, and `CheckpointDialog` is its backdrop and content: the title, the checkpoint's `description`, `CheckpointScope` (UI SDK's Radio group), `CheckpointLoss` (the dialog's description, so it's read as the dialog opens) and the answers. `CheckpointCompare`, `CheckpointCancel` and `CheckpointConfirm` are native buttons. `CheckpointRestored` takes Restore's place once the checkpoint is restored.
+`Checkpoint` renders these parts when you pass no children: the `description`, then a line to the end of the row, then Restore or its outcome. The row is a group named "Checkpoint" and described by its `description`; pass `label` to name it otherwise, which also shows the label before the description. `CheckpointRestore` holds UI SDK's Alert Dialog: its trigger is an icon button named by a tooltip, and `CheckpointDialog` is its backdrop and content: the title, the checkpoint's `description`, `CheckpointScope` (UI SDK's Radio group), `CheckpointLoss` (the dialog's description, so it's read as the dialog opens) and the answers. `CheckpointCompare`, `CheckpointCancel` and `CheckpointConfirm` are native buttons. `CheckpointRestored` takes Restore's place once the checkpoint is restored.
 
 ## Usage
 
