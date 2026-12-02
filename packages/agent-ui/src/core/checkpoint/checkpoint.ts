@@ -34,8 +34,8 @@ export type CheckpointRestoreDetails = ActionDetails & { scope: CheckpointScope 
 
 export type CheckpointOptions = {
   /**
-   * Names the checkpoint, like "Checkpoint 3".
-   * @default "Checkpoint"
+   * Names the checkpoint, like "Checkpoint 3". Shown before the description only when set; the row's accessible
+   * name is "Checkpoint" without it, described by the `description`.
    */
   label?: string;
   /**
@@ -103,8 +103,10 @@ export type CheckpointOptions = {
 };
 
 export type CheckpointState = {
-  /** The `label`, else "Checkpoint". */
+  /** The `label`, else "Checkpoint": the row's accessible name. */
   label: string;
+  /** Whether the host passed a `label`, which the row then shows. */
+  showsLabel: boolean;
   /** The `description`. */
   description: string | undefined;
   /** Whether `onRestore` is set. */
@@ -276,6 +278,7 @@ const words = (options: CheckpointOptions, scope: CheckpointScope) => {
 // Reads `options` rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
 const presentation = (options: CheckpointOptions) => ({
   label: options.label ?? "Checkpoint",
+  showsLabel: Boolean(options.label),
   description: options.description,
   canRestore: options.onRestore !== undefined,
   canCompare: options.onCompare !== undefined,
@@ -543,6 +546,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       bind: (_el, { api }) => api.bindRoot(),
     }),
     label: slot<BaseSlotProps, { label: string }>({
+      present: (state) => state.showsLabel,
       state: (state) => ({ label: state.label }),
     }),
     description: slot<BaseSlotProps, { description: string }>({

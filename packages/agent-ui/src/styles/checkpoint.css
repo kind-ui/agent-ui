@@ -260,6 +260,7 @@
   }
 
   :is(
+    [data-slot="kind-checkpoint-label"],
     [data-slot="kind-checkpoint-description"],
     [data-slot="kind-checkpoint-restore"],
     [data-slot="kind-checkpoint-restored"],
