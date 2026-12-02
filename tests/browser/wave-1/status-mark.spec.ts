@@ -23,6 +23,7 @@ const consumers: Record<string, string> = {
   "chain-of-thought/chain-of-thought.ts": "kind-chain-of-thought-item-icon",
   "status/status.ts": "kind-status-icon",
   "confirmation/confirmation.ts": "kind-confirmation-outcome-icon",
+  "context-meter/context-meter.ts": "kind-context-meter-compacting-icon",
   "feedback/feedback.ts": "kind-feedback-comment-status-icon",
   "notice/base.ts": "kind-notice-icon",
   "question/question.ts": "kind-question-summary-icon",
@@ -31,6 +32,7 @@ const consumers: Record<string, string> = {
   "plan/plan.ts": "kind-plan-outcome-icon",
   "test-results/test-results.ts": "kind-test-results-item-status",
   "dictation-button/dictation-button.ts": "kind-dictation-status-icon",
+  "diff/diff.ts": "kind-diff-file-mark",
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its consumers right below its own line.
 
@@ -96,6 +98,7 @@ const pages: { url: string; slots: string[]; show?: (page: Page) => Promise<unkn
   },
   { url: "/?c=stack-trace&case=all", slots: ["kind-stack-trace-icon"] },
   { url: "/?c=terminal&case=all", slots: ["kind-terminal-icon"] },
+  { url: "/?c=diff&case=all", slots: ["kind-diff-summary-mark", "kind-diff-file-mark"] },
   {
     url: "/?c=checkpoint&case=all",
     slots: ["kind-checkpoint-restored"],
@@ -104,7 +107,10 @@ const pages: { url: string; slots: string[]; show?: (page: Page) => Promise<unkn
       await page.evaluate(() => (window as unknown as Fixture).kindCheckpoint.restore(true));
     },
   },
-  { url: "/?c=confirmation&case=all", slots: ["kind-confirmation-outcome-icon"] },
+  {
+    url: "/?c=confirmation&case=all",
+    slots: ["kind-confirmation-outcome-icon", "kind-confirmation-risk-icon"],
+  },
   // Only a completed row draws a mark; a queued one shows its grip.
   { url: "/?c=queue&case=all", slots: ["kind-queue-item-icon"] },
   {
@@ -174,6 +180,12 @@ const pages: { url: string; slots: string[]; show?: (page: Page) => Promise<unkn
 
   { url: "/?c=message&case=outcomes", slots: ["kind-message-outcome-icon"] },
 
+  {
+    url: "/?c=context-meter&case=compacting",
+    slots: ["kind-context-meter-compacting-icon"],
+    show: (page) => page.locator('[data-slot="kind-context-meter-trigger"]').click(),
+  },
+
   // wave-6-task-10: Conversation states
 
   { url: "/?c=conversation&case=error", slots: ["kind-conversation-error-icon"] },
@@ -227,7 +239,7 @@ for (const { url, slots, show } of pages) {
   });
 }
 
-const statuses = ["complete", "error", "cancelled", "skipped", "info", "warning", "awaiting-input"];
+const statuses = ["complete", "error", "cancelled", "skipped", "denied", "info", "warning", "awaiting-input"];
 
 const place = (page: Page, status: string, size: number) =>
   page.evaluate(
@@ -309,6 +321,21 @@ for (const scale of [1, 2]) {
         await page.close();
       });
     }
+
+    // A clock's hands meet at the mark's center rather than balance on it, so their centroid sits up and to the right.
+    test(`at ${scale}x a ${size}px expired mark has its hands from the center`, async ({
+      browser,
+    }, testInfo) => {
+      const page = await browser.newPage({ deviceScaleFactor: scale, baseURL: testInfo.project.use.baseURL });
+      await page.goto("/?c=status&case=all");
+      await place(page, "expired", size);
+      const [x, y, sum] = await glyphOffset(page, scale);
+      expect(sum).toBeGreaterThan(0);
+      expect(x as number).toBeGreaterThan(0);
+      expect(y as number).toBeLessThan(0);
+      expect(Math.hypot(x as number, y as number)).toBeLessThan(size / 6);
+      await page.close();
+    });
 
     test(`at ${scale}x a ${size}px running mark has its arc on its track`, async ({ browser }, testInfo) => {
       const page = await browser.newPage({ deviceScaleFactor: scale, baseURL: testInfo.project.use.baseURL });

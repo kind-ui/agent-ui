@@ -1,4 +1,5 @@
 export {
+  foldLabel,
   type ThreadListAction,
   type ThreadListApi,
   type ThreadListDialogState,
@@ -11,7 +12,9 @@ export {
   type ThreadListPrimitive,
   type ThreadListReason,
   type ThreadListRow,
+  type ThreadListRowsOptions,
   type ThreadListState,
+  type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
   threadListRows,

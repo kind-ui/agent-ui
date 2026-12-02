@@ -16,7 +16,7 @@ This run puts the step components together the way a host app would. The agent t
 ## What Happens
 
 - **Thinking:** Reasoning streams its text while `running`, then closes and reads "Thought for 6 s".
-- **Tools:** both calls run side by side. `delete_branch` shows "Waiting for approval", and the run's badge reads "Needs input", until the host records the decision. The tool then keeps "Approved", not the request.
+- **Tools:** both calls run side by side, each titled in words. "Deleting the `old-retry` branch" shows "Waiting for approval", and the run's badge reads "Needs input", until the host records the decision. The tool then keeps "Approved", not the request.
 - **Plan:** the run stops on the plan until you press **Accept**. Its steps then tick off as the subagent finishes them.
 - **Subagent:** its own tool calls nest inside it, and its result shows once it's done.
 - **Queue:** the follow-ups wait their turn. Drag one to reorder it, or focus it and press Space to pick it up, the arrow keys to move it and Space to drop it. Delete removes it.

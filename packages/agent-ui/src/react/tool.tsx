@@ -4,7 +4,7 @@ import { toolPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
 import { CodeBlock } from "./code-block.js";
-import { Confirmation } from "./confirmation.js";
+import { Confirmation, withCode } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
 
 const parts = createParts(toolPrimitive, {
@@ -40,16 +40,16 @@ export const ToolOutputCopy = parts.OutputCopy;
 
 export type ToolTitleProps = ComponentProps<typeof parts.Title>;
 
-/** The tool's name, or the `label`, unless you pass children. */
-export function ToolTitle({ children = ({ title }) => title, ...props }: ToolTitleProps) {
+/** The `heading`, the `label`, the call's `title` or the tool's name as words, with code as `code`, unless you pass children. */
+export function ToolTitle({ children = ({ title }) => withCode(title), ...props }: ToolTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ToolApprovalProps = ComponentProps<typeof parts.Approval>;
 
 /**
- * A Confirmation for the call's approval while it has one: Approve and Deny while `onApprove` and `onDeny` are
- * set and the request is open, then what was decided. Pass children to render it yourself.
+ * A Confirmation for the call's approval while it has one: Deny, Always allow and Approve while `onDeny`,
+ * `onAlwaysAllow` and `onApprove` are set and the request is open, then what was decided. Pass children to render it yourself.
  */
 export function ToolApproval({
   children = (confirmation) => <Confirmation {...confirmation} />,

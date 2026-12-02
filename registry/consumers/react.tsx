@@ -19,6 +19,7 @@ import {
   ConversationViewport,
 } from "./components/ui/conversation.js";
 import { Dictation } from "./components/ui/dictation.js";
+import { Diff } from "./components/ui/diff.js";
 import { Document } from "./components/ui/document.js";
 import { Feedback } from "./components/ui/feedback.js";
 import { FileTree } from "./components/ui/file-tree.js";
@@ -45,6 +46,7 @@ import { Sources } from "./components/ui/sources.js";
 import { StackTrace } from "./components/ui/stack-trace.js";
 import { Status } from "./components/ui/status.js";
 import { Step, StepContent, StepIcon, StepTitle, StepTrigger } from "./components/ui/step.js";
+import { StepGroup } from "./components/ui/step-group.js";
 import { StreamingText } from "./components/ui/streaming-text.js";
 import { Subagent } from "./components/ui/subagent.js";
 import { Suggestion } from "./components/ui/suggestion.js";
@@ -149,6 +151,20 @@ const items = {
       defaultOpen
     />
   ),
+  diff: <Diff files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />,
+  "step-group": (
+    <StepGroup
+      label="Read 3 files"
+      items={[
+        { id: "a", status: "complete" },
+        { id: "b", status: "complete" },
+        { id: "c", status: "complete" },
+      ]}
+      defaultOpen
+    >
+      <p>Read three files.</p>
+    </StepGroup>
+  ),
   subagent: (
     <Subagent agentName="Code reviewer" status="complete" result="No issues found." defaultOpen>
       <p>Read two files.</p>
@@ -182,7 +198,14 @@ const items = {
       onSubmit={() => {}}
     />
   ),
-  checkpoint: <Checkpoint description="Before editing auth.ts" onRestore={() => {}} />,
+  checkpoint: (
+    <Checkpoint
+      description="Before editing auth.ts"
+      scopes={["both", "code"]}
+      changes={{ files: 1, additions: 4, deletions: 2 }}
+      onRestore={() => {}}
+    />
+  ),
   "model-selector": (
     <ModelSelector
       models={[{ id: "sonnet-4", name: "Sonnet 4", group: "Anthropic" }]}

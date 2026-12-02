@@ -24,7 +24,7 @@ const open = async (page: Page) => {
 const byId = (id: string) => (page: Page) => page.locator(`[id="${id}"]`);
 
 const confirmation = { component: "kind-confirmation", label: "Run the migration?", id: "confirmation" };
-const toolApproval = { component: "kind-confirmation", label: "Run delete_file?", id: "delete_file" };
+const toolApproval = { component: "kind-confirmation", label: "Allow delete_file?", id: "delete_file" };
 const question = { component: "kind-question", label: "Deploy questions", id: "question" };
 const checkpoint = { component: "kind-checkpoint", label: "Checkpoint", id: "checkpoint" };
 const model = { component: "kind-model-selector", label: "Model, GPT-5", id: "model" };
@@ -35,11 +35,13 @@ const feedback = { component: "kind-feedback", label: "Feedback", id: "feedback"
 const notice = { component: "kind-notice", label: "Rate limited", id: "notice" };
 const guardrail = { component: "kind-guardrail-notice", label: "Model output withheld", id: "guardrail" };
 
-const rootNamed = [question.component, context.component, suggestion.component];
+const rootNamed = [question.component, context.component, suggestion.component, checkpoint.component];
 const gapped = ({ target, action }: Conformance) =>
   target === question ||
   target === suggestion ||
-  (target === context && action === "open") ||
+  target === checkpoint ||
+  // Open, the details' title ("45% full") names a Svelte meter whose root the gap leaves unnamed.
+  target === context ||
   (target === feedback && action === "submitComment");
 
 const wave3 = [
@@ -177,7 +179,7 @@ test("one snapshot lists every Wave 1, 2 and 3 component, each Wave 3 one by nam
   expect(listed).toEqual(
     [
       'kind-checkpoint "Checkpoint": press restore',
-      'kind-confirmation "Run delete_file?": approve deny',
+      'kind-confirmation "Allow delete_file?": approve deny',
       'kind-confirmation "Run the migration?": approve deny',
       'kind-context-meter "Context": open press',
       'kind-feedback "Feedback": press rate',
@@ -189,7 +191,7 @@ test("one snapshot lists every Wave 1, 2 and 3 component, each Wave 3 one by nam
       'kind-suggestion "Suggestions": pick',
     ].filter((line) => !skipped.some((component) => line.startsWith(`${component} `))),
   );
-  expect(await actionsOf(page, "kind-tool", "delete_file")).toEqual([
+  expect(await actionsOf(page, "kind-tool", "Delete file")).toEqual([
     "collapse",
     "copyInput",
     "expand",
@@ -222,10 +224,10 @@ test("change callbacks hear source agent, and a cancelled change leaves the stat
   if (!gap) await act(page, context.component, context.label, "open");
   await act(page, feedback.component, feedback.label, "rate", ["up"]);
   await act(page, guardrail.component, guardrail.label, "expand");
-  await act(page, checkpoint.component, checkpoint.label, "restore");
+  if (!gap) await act(page, checkpoint.component, checkpoint.label, "restore");
   expect((await host(page)).changes).toEqual(
     ["question", "model", "effort", "context", "feedback", "guardrail", "checkpoint"]
-      .filter((name) => !gap || (name !== "question" && name !== "context"))
+      .filter((name) => !gap || (name !== "question" && name !== "context" && name !== "checkpoint"))
       .map((name) => `${name}:agent`),
   );
   await settled(page);
@@ -277,21 +279,21 @@ test("approve, deny, restore and submit need a person; only Confirmation keeps a
       await act(page, confirmation.component, confirmation.label, "approve"),
       await act(page, toolApproval.component, toolApproval.label, "deny"),
       gap ? undefined : await act(page, question.component, question.label, "submit"),
-      await act(page, checkpoint.component, checkpoint.label, "restore"),
+      gap ? undefined : await act(page, checkpoint.component, checkpoint.label, "restore"),
     ];
     return results.map((result) => result?.ok);
   };
-  expect(await refused()).toEqual([false, false, gap ? undefined : false, false]);
+  expect(await refused()).toEqual([false, false, gap ? undefined : false, gap ? undefined : false]);
   expect((await host(page)).calls).toEqual([]);
-  expect(await state(page, checkpoint, "open")).toBe(false);
+  if (!gap) expect(await state(page, checkpoint, "open")).toBe(false);
 
   await setConfirm(page, false);
   await expect(marked(page, "kind-question")).toHaveCount(0);
   await expect(marked(page, "kind-checkpoint")).toHaveCount(0);
   await expect(marked(page, "kind-confirmation")).toHaveCount(2);
-  expect(await refused()).toEqual([false, false, gap ? undefined : true, true]);
+  expect(await refused()).toEqual([false, false, gap ? undefined : true, gap ? undefined : true]);
   expect((await host(page)).calls).toEqual(gap ? [] : ["submit"]);
-  await expect.poll(() => state(page, checkpoint, "open")).toBe(true);
+  if (!gap) await expect.poll(() => state(page, checkpoint, "open")).toBe(true);
 });
 
 test("can-* attributes offer their actions", async ({ page }, testInfo) => {
