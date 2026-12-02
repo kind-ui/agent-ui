@@ -608,7 +608,14 @@ export {
   testValue,
 } from "./test-results/index.js";
 export { thinkingIndicatorPrimitive } from "./thinking-indicator/index.js";
-export { type ThreadGroup, type ThreadGroupOptions, threadGroups } from "./thread-groups.js";
+export {
+  statusGroup,
+  type ThreadGroup,
+  type ThreadGroupOptions,
+  type ThreadStatusGroupKey,
+  threadGroups,
+} from "./thread-groups.js";
+export { type ThreadMark, threadMark } from "./thread-mark.js";
 export {
   compactTimeLabel,
   type DateGroup,
@@ -673,6 +680,7 @@ export {
 // wave-6-task-2: Thread List
 
 export {
+  foldLabel,
   type ThreadListAction,
   type ThreadListApi,
   type ThreadListDialogState,
@@ -685,7 +693,9 @@ export {
   type ThreadListPrimitive,
   type ThreadListReason,
   type ThreadListRow,
+  type ThreadListRowsOptions,
   type ThreadListState,
+  type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
   threadListRows,
