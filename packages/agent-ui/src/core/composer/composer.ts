@@ -5,7 +5,6 @@ import {
   createChange,
   createFocusRecovery,
   createInputHistory,
-  definePrimitive,
   matchesShortcut,
   type SlotDefinition,
   type ValueStorage,
@@ -31,6 +30,7 @@ import type { TriggerDefinition } from "@ui-sdk/core/trigger-menu";
 import { actionSource } from "../action-source.js";
 import type { AttachmentsOptions } from "../attachments/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
+import { definePrimitive } from "../define-primitive.js";
 import { type FileIntake, forwardFileInputEvents } from "../file-input-events.js";
 import { memo } from "../memo.js";
 import { cancel, enter, exit, type MotionMode } from "../motion/index.js";

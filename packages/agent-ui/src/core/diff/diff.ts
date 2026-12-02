@@ -7,7 +7,6 @@ import {
   createFocusRecovery,
   createStickToBottom,
   css,
-  definePrimitive,
   hiddenAttrs,
   type SlotDefinition,
   selects,
@@ -18,6 +17,7 @@ import type { DiffFile } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { createCopy } from "../clipboard.js";
 import type { Highlight, Token } from "../code-block/code-block.js";
+import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
 import type { MotionMode } from "../motion/index.js";
 import { bindStepPanel } from "../step/base.js";

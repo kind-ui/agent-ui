@@ -4,7 +4,6 @@ import {
   type ChangeDetails,
   createChange,
   createFocusRecovery,
-  definePrimitive,
   type SlotDefinition,
 } from "@ui-sdk/core";
 import {
@@ -15,6 +14,7 @@ import {
 import { createRadioGroupController, type RadioGroupController } from "@ui-sdk/core/radio";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
+import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";

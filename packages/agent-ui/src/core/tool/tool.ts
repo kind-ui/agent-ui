@@ -1,4 +1,4 @@
-import { definePrimitive, type SlotDefinition } from "@ui-sdk/core";
+import type { SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { hasOutput, type StepStatus, type ToolCall } from "../../types/index.js";
 import {
@@ -10,6 +10,7 @@ import {
 import { stepDuration } from "../chain-of-thought/open-steps.js";
 import { createCopy } from "../clipboard.js";
 import type { Highlight } from "../code-block/index.js";
+import { definePrimitive } from "../define-primitive.js";
 import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";
 import { WORDS } from "../words.js";
 import { humanizeToolName, toolCode, toolStatus, toolValue } from "./format.js";

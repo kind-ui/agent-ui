@@ -1,7 +1,8 @@
-import { announce, definePrimitive, hiddenAttrs, type SlotDefinition } from "@ui-sdk/core";
+import { announce, hiddenAttrs, type SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepGroupItem, StepStatus } from "../../types/index.js";
 import { aggregateStatus } from "../aggregate.js";
+import { definePrimitive } from "../define-primitive.js";
 import { bindStepPanel, type StepApi, type StepOptions, type StepState, stepBase } from "../step/base.js";
 import { plainText } from "../words.js";
 import {

@@ -1,6 +1,6 @@
-import { definePrimitive } from "@ui-sdk/core";
 import type { ModelOption, PickerItem } from "../../types/index.js";
 import { costNoteOf, costName as defaultCostName } from "../cost.js";
+import { definePrimitive } from "../define-primitive.js";
 import { cached } from "../memo.js";
 import {
   type PickerBaseApi,

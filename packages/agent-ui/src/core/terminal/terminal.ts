@@ -6,7 +6,6 @@ import {
   createStickToBottom,
   createVirtualizer,
   css,
-  definePrimitive,
   dispatch,
   type FocusRecovery,
   type SlotDefinition,
@@ -24,6 +23,7 @@ import {
   approvalPart,
 } from "../approval-part.js";
 import { createCopy } from "../clipboard.js";
+import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { resolveMotion } from "../motion/presets.js";
 import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";

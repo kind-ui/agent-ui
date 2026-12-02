@@ -2,7 +2,6 @@ import {
   type ActionDetails,
   announce,
   createFocusRecovery,
-  definePrimitive,
   type SlotDefinition,
   sourceOf,
 } from "@ui-sdk/core";
@@ -12,6 +11,7 @@ import type { Approval } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { approvalKey, approvalLabel, approvalMark, isActionable, isSettled } from "../approval.js";
 import { countdownText, createCountdown } from "../countdown.js";
+import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { cancel, enter, exit, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
