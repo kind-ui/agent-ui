@@ -68,10 +68,11 @@ Run the action only after `onApprove`, on your server if it matters. A new reque
 | Question | answers the agent needs before it goes on | `questions`, `onSubmit`, `onSkip`, then `submitted` |
 | Checkpoint | to restore the code, the conversation or both to an earlier point | `onRestore` (its `details.scope`), then `restored`; `scopes`, `changes` and `laterMessages` for what's lost |
 | Subagent | to stop a subagent | `onCancel` |
+| Diff | to keep or undo an agent's edits, by file, by change or all at once | `onKeep`, `onUndo`, then each file's `decision` |
 | Approval Mode | how much the agent may do without asking | `modes` (mark the risky one `danger: true`), `value`, `onValueChange` |
 
 Approval Mode only records the person's choice. Enforce it where the tools run: with "Ask every time", every tool call needs approval; with a `danger` mode, say in its `description` what it allows.
 
 ## For agents
 
-A Confirmation, a Tool's approval and the components in the table render `data-agent-confirm`, so an agent's `approve`, `deny`, `accept`, `submit`, `skip`, `restore`, `cancel` or `setValue` waits for the person through `createAgent`'s `allow`. See [agents.md](agents.md#ask-the-person-first).
+A Confirmation, a Tool's approval and the components in the table render `data-agent-confirm`, so an agent's `approve`, `deny`, `accept`, `submit`, `skip`, `restore`, `cancel`, `keep`, `undo` or `setValue` waits for the person through `createAgent`'s `allow`. See [agents.md](agents.md#ask-the-person-first).
