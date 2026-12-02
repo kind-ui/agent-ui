@@ -60,3 +60,12 @@ test("a scope the host stops offering falls back to the first it offers", () => 
   assert.equal(checkpoint.get().scope, "code");
   assert.deepEqual(checkpoint.get().scopes, ["code", "both"]);
 });
+
+test("the label shows only when the host passes one; the name stays Checkpoint without it", () => {
+  const plain = checkpointPrimitive({ description: "Before editing auth.ts" }).get();
+  assert.equal(plain.showsLabel, false);
+  assert.equal(plain.label, "Checkpoint");
+  const named = checkpointPrimitive({ label: "Checkpoint 3" }).get();
+  assert.equal(named.showsLabel, true);
+  assert.equal(named.label, "Checkpoint 3");
+});
