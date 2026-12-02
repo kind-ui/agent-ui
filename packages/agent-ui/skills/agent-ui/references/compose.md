@@ -81,6 +81,7 @@ export function Chat({ messages, onSend, onStop, onRetry }: ChatProps) {
 - `messageCount` and each row's `value` and `index` let the Conversation follow new rows while the reader is at the end, and offer **Jump to latest** once they scroll up.
 - `streaming` on Markdown repairs half-written fences, tables and links while the part streams.
 - `onSubmit` returns a promise: the composer stays pending until it settles, and Stop takes Send's place while you pass `onStop`. Enter sends; Shift+Enter starts a new line. A resolved submit clears the draft; a rejected one keeps it.
+- While a turn runs, pass `running`, and with `onSteer` Send shows beside Stop once there's text. Enter steers (the agent reads the draft at its next step), Alt+Enter queues it for after the turn, and Send's menu adds **Stop and send**. `onSteer(text, details)` gets `details.mode`: `"steer"`, `"queue"` or `"stop-and-send"`. Put queued drafts in a `Queue` inside the Composer, which docks to its top edge; Alt+Up in an empty prompt takes the last one back. `steerMode="queue"` makes Enter queue.
 - `MessageOutcome` shows a stopped or failed reply's words: **Retry** for a failed one while you pass `onRetry`, **Continue** for a stopped one while you pass `onContinue`.
 - A user message sent while a turn runs: pass `delivery` (`"steering"`, `"queued"` or `"not-sent"`) until the agent has it, with `<MessageDelivery />` after the content. `onWithdraw` offers **Withdraw**, which hands the text back to the Composer once it resolves; `onResend` offers **Retry**. Leave `delivery` out once delivered.
 - A request being tried again: pass `retry` (`{ attempt, maxAttempts, retryAfter, reason }`) with `<MessageRetrying />` before `<MessageOutcome />`; set `status: "error"` with `retry` still set when the attempts run out, and the outcome reads "Failed after N attempts".
@@ -91,7 +92,7 @@ export function Chat({ messages, onSend, onStop, onRetry }: ChatProps) {
 
 ## Tool calls and approvals
 
-Render each tool step as a Tool. When the call waits for a person, the Tool shows **Approve** and **Deny** inside it, and once decided, the outcome in their place.
+Render each tool step as a Tool. When the call waits for a person, the Tool shows **Deny** and **Approve** inside it, and once decided, the outcome in their place.
 
 ```bash
 npx shadcn@latest add @kind-ui/tool
@@ -133,6 +134,20 @@ export function renderPart(part: Part, decide: Decide) {
 - With the AI SDK, `decide` is `addToolApprovalResponse(toApprovalResponse(approval, decision))`; see [ai-sdk.md](ai-sdk.md).
 - Reasoning parts go in a `Reasoning` (`status` from the part's state, `text`), a plan tool in a `Plan` (`items`); see [ai-sdk.md](ai-sdk.md#reasoning-plans-and-other-parts).
 - An approval that isn't a tool call is a standalone Confirmation; see [approvals.md](approvals.md).
+
+## Review an agent's edits
+
+A Diff shows the files an agent changed, already applied, with **Keep** and **Undo** per file and per change, and **Keep all** and **Undo all** above several files.
+
+```tsx
+import { Diff } from "@/components/ui/diff";
+
+<Diff files={files} onKeep={(target) => decide(target, "kept")} onUndo={(target) => decide(target, "undone")} />;
+```
+
+- Each `DiffFile` takes a unified `patch` or `before` and `after`. Set `streaming` while a patch arrives and pass the whole patch on each update.
+- The target is `{ path, change }` for one change, `{ path }` for a file and `{}` for every undecided file. Return a promise; once it resolves, report the outcome in `files` (a file's `decision`, or `changes[index].decision`, `"kept"` or `"undone"`). A rejection says "Couldn't undo …" and keeps the buttons.
+- `perChange={false}` when you can only apply whole files. Undo all asks first, in place.
 
 ## Composer controls
 
