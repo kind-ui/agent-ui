@@ -30,7 +30,7 @@ export default function Chat() {
 ```
 
 - Pass the framework's chat as is: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, `createChat()` from the item in Solid. Web Components call `bindChat(createChat(), { conversation, composer })` on a `kind-conversation` and `kind-composer` they wrote; in Angular pass `@ai-sdk/angular`'s `Chat` and call the binding's `update()` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.
-- Both components share one view per chat, so Stop marks the answer the conversation shows "Stopped". Define `tools` once, outside the component.
+- Both components share one view per chat, so Stop marks the answer the conversation shows "Stopped".
 - `ChatComposer`'s children replace its default prompt, attachments, Attach, Send and Stop. `ChatMessageParts` renders one message's parts with `useChatView(chat).actions` (React, Vue, Solid) when you lay out messages yourself.
 - Don't map parts with a `switch` or wire `onSubmit`/`onStop`/`onRetry`/`onApprove` by hand: the item does.
 

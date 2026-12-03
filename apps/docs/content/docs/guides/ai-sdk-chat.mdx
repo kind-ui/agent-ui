@@ -81,7 +81,7 @@ Pass the same chat to both components, as the example does: `useChat()` in React
 - **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**. `placeholder` goes to the prompt. Pass your own Composer parts as children to replace those, for example to add a [Model Control](../components/model-control.mdx).
 - **`ChatMessageParts`** renders one message's parts, for laying out messages yourself. In every layer but Web Components, `useChatView(chat)` gives you the mapped messages and the `actions` it takes.
 
-The components share one view of each chat, so a message the composer stopped shows as stopped in the conversation. Define `tools` once, outside your component, since a new object starts a new view.
+The components share one view of each chat, so a message the composer stopped shows as stopped in the conversation.
 
 ## Sending, Stopping and Failures
 

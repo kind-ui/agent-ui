@@ -91,6 +91,11 @@ export interface ChatView<UI extends UIMessage = UIMessage> {
   read(chat: ChatLike<UI>): ChatViewState<UI>;
   /** The handlers for `chat`. They read it when called, so they can be made once per chat. */
   actions(chat: ChatLike<UI>): ChatActions;
+  /**
+   * Takes new options and keeps what the view remembers, like a stopped message. Options equal entry by entry to
+   * the current ones change nothing, so an inline `tools` object is fine.
+   */
+  setOptions(options: ChatViewOptions<UI>): void;
 }
 
 const isRunning = (status: ChatStatus) => status === "submitted" || status === "streaming";
@@ -139,6 +144,19 @@ function headings(options: ChatViewOptions<UIMessage>): ToolTitles | undefined {
   return Object.keys(titles).length > 0 ? titles : undefined;
 }
 
+// Two levels deep: `tools` holds an object per tool, `toolTitles` a string or function per tool.
+const sameEntries = (a: object | undefined, b: object | undefined, depth: number): boolean => {
+  if (a === b) return true;
+  if (!a || !b || depth === 0) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) =>
+      sameEntries(a[key as keyof typeof a] as object, b[key as keyof typeof b] as object, depth - 1),
+    )
+  );
+};
+
 function filesOf(draft: ChatDraft): FileList | undefined {
   const files = draft.attachments?.filter((attachment) => !attachment.error).map(({ file }) => file) ?? [];
   if (files.length === 0) return undefined;
@@ -155,10 +173,22 @@ function filesOf(draft: ChatDraft): FileList | undefined {
 export function createChatView<UI extends UIMessage = UIMessage>(
   options: ChatViewOptions<UI> = {},
 ): ChatView<UI> {
-  const titles = headings(options as ChatViewOptions<UIMessage>);
-  const hidden = new Set(
-    Object.entries(options.tools ?? {}).flatMap(([name, view]) => ((view as ToolView)?.hidden ? [name] : [])),
-  );
+  let current: ChatViewOptions<UI>;
+  let titles: ToolTitles | undefined;
+  let hidden: Set<string>;
+  // Bumped by new options, so earlier messages are mapped again under them.
+  let version = 0;
+  const setOptions = (options: ChatViewOptions<UI>) => {
+    current = options;
+    titles = headings(options as ChatViewOptions<UIMessage>);
+    hidden = new Set(
+      Object.entries(options.tools ?? {}).flatMap(([name, view]) =>
+        (view as ToolView)?.hidden ? [name] : [],
+      ),
+    );
+    version++;
+  };
+  setOptions(options);
   // `AbstractChat` writes only the turn's own message, almost always the last. A state whose `snapshot` returns its
   // argument (Angular's) streams into the same object, so an entry is kept only while its last part is unchanged.
   const cache = new WeakMap<UIMessage, { mapped: ChatViewMessage<UI>; key: unknown[] }>();
@@ -184,7 +214,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
 
   const earlier = (message: UIMessage) => {
     const part = message.parts.at(-1) as Record<string, unknown> | undefined;
-    const key = [message.parts.length, part, part?.state, part?.text, part?.input, part?.output];
+    const key = [version, message.parts.length, part, part?.state, part?.text, part?.input, part?.output];
     const entry = cache.get(message);
     if (entry?.key.every((value, index) => value === key[index])) return entry.mapped;
     const mapped = view(message);
@@ -198,6 +228,13 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   };
 
   return {
+    setOptions(options) {
+      if (
+        !sameEntries(options.tools, current.tools, 2) ||
+        !sameEntries(options.toolTitles, current.toolTitles, 1)
+      )
+        setOptions(options);
+    },
     read(chat) {
       const { messages, status, error } = chat;
       const running = isRunning(status);

@@ -25,7 +25,7 @@ const { messages, running } = view.read(chat);
 const { submit, stop, retry, approve, deny } = view.actions(chat);
 ```
 
-Call `read` whenever the chat changes. It maps the last message again and keeps every earlier message's object, so a streamed chunk maps one message however long the chat is. Create one view per chat on screen, since it remembers which message was stopped.
+Call `read` whenever the chat changes. It maps the last message again and keeps every earlier message's object, so a streamed chunk maps one message however long the chat is. Create one view per chat on screen, since it remembers which message was stopped. To change its tools later, call `view.setOptions(options)`: it keeps what the view remembers, and options equal tool by tool to the current ones change nothing.
 
 A tool's `heading` words its calls, a string or a function of the call's `status` and `input`, code in backticks, so a [Tool](../components/tool.mdx) shows "Read `sign-in.ts`" rather than `read_file`. Without one, a call takes its tool's `title` from the AI SDK. `hidden` leaves a tool's calls out, for tools that work behind the scenes.
 
@@ -167,7 +167,7 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 
 | Export | Does |
 | --- | --- |
-| `createChatView(options?)` | The chat view: `read(chat)` and `actions(chat)` |
+| `createChatView(options?)` | The chat view: `read(chat)`, `actions(chat)` and `setOptions(options)` |
 | `fromUIMessages(messages, { status, error }?, { toolTitles }?)` | Maps `UIMessage[]` to `Message[]` |
 | `fromUIMessagePart(part, { messageId, index, toolTitles })` | Maps one part; `null` only for `step-start` |
 | `fromChatStatus(status)` | Maps `submitted`, `streaming`, `ready` and `error` to a message status |

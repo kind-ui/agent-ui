@@ -14,8 +14,7 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> extends Readon
 
 /**
  * Maps `new Chat()` from `@ai-sdk/svelte` for the components. Its fields are getters, so read them in markup or a
- * `$derived`. Every component given the same chat shares one view. Define `tools` once, outside the component: a new
- * object makes a new view.
+ * `$derived`. Every component given the same chat shares one view.
  */
 export function useChatView<UI extends UIMessage>(
   chat: () => ChatLike<UI>,
