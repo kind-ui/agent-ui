@@ -1,11 +1,12 @@
-// Answers the guides' `/api/chat` in the browser, so their previews run without a server or a model:
-// the route code from the guides, with a scripted model in place of a real one.
+// Answers the guides' `/api/chat` in the browser, so their previews run without a server or a model: an agent
+// with a scripted model in place of a real one, streamed through `DirectChatTransport` as the route would stream it.
 import {
-  convertToModelMessages,
+  createUIMessageStreamResponse,
+  DirectChatTransport,
   jsonSchema,
   simulateReadableStream,
   stepCountIs,
-  streamText,
+  ToolLoopAgent,
   type ToolSet,
   tool,
   type UIMessage,
@@ -104,24 +105,27 @@ const agent = {
         properties: { branch: { type: "string" } },
         required: ["branch"],
       }),
-      needsApproval: true,
       execute: async ({ branch }) => ({ deleted: branch }),
     }),
   } satisfies ToolSet,
+  toolApproval: { delete_branch: "user-approval" as const },
 };
 
-const routes = { chat, agent };
+const routes = {
+  chat: new DirectChatTransport({ agent: new ToolLoopAgent(chat) }),
+  agent: new DirectChatTransport({ agent: new ToolLoopAgent({ ...agent, stopWhen: stepCountIs(5) }) }),
+};
 
-async function respond(request: Request, { model, tools }: (typeof routes)[keyof typeof routes]) {
-  const { messages }: { messages: UIMessage[] } = await request.json();
-  const result = streamText({
-    model,
-    messages: await convertToModelMessages(messages, { tools }),
-    tools,
-    stopWhen: stepCountIs(5),
+async function respond(request: Request, transport: (typeof routes)[keyof typeof routes]) {
+  const { id, messages }: { id: string; messages: UIMessage[] } = await request.json();
+  const stream = await transport.sendMessages({
+    trigger: "submit-message",
+    chatId: id,
+    messageId: undefined,
+    messages: messages as never,
     abortSignal: request.signal,
   });
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({ stream });
 }
 
 /** Answers `POST /api/chat` with a guide's scripted route until the returned function is called. */

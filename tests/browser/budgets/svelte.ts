@@ -41,4 +41,6 @@ export const budgets: Partial<Budgets> = {
   // measurement under load (AGENTS.md "Svelte conformance"); the stick to bottom runs its pass on the wrap's mutation
   // and resize too (28 reads when they share a window, as React's budget allows).
   terminalChunk: { writes: 13, renders: 0, notified: 2, layoutReads: 28 },
+  // Keyed rows over messages that keep their objects: a chunk writes the last text node and notifies its Markdown.
+  aiChatChunk: { writes: 2, renders: 0, notified: 2 },
 };

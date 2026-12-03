@@ -23,6 +23,8 @@ export const budgets = {
   // Widths come from a ResizeObserver's entries, so fitting the chips reads no layout.
   contextChip: { writes: 27, renders: 8, notified: 9, layoutReads: 0 },
   remount: { nodes: 0, listeners: 0 },
+  // A chunk renders the fixture's chat, the conversation's frame and the last row; the composer and earlier rows don't.
+  aiChatChunk: { writes: 6, renders: 21, notified: 0 },
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its budgets right below its own line.
 

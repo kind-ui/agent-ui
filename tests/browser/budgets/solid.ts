@@ -14,6 +14,8 @@ export const budgets: Partial<Budgets> = {
   contextChip: { writes: 13, renders: 0, notified: 0, layoutReads: 0 },
 
   toolStream: { writes: 6, renders: 0, notified: 3 },
+  // A chunk updates only the last row's Markdown text: earlier messages keep their objects, so their rows aren't touched.
+  aiChatChunk: { writes: 2, renders: 0, notified: 0 },
 
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after
   // (8 and 20 reads, 28 when both land in one window, as React's budget allows).

@@ -7,6 +7,8 @@ import { manifests } from "./layers/index.mjs";
 const pkg = JSON.parse(readFileSync(new URL("../packages/agent-ui/package.json", import.meta.url), "utf8"));
 const packageVersion = pkg.version;
 const uiSdkVersion = pkg.dependencies["@ui-sdk/core"];
+// The items that import `ai` at runtime take the package's peer range, so they never move a host's `ai` back.
+const aiRange = `^${/^>=(\S+)/.exec(pkg.peerDependencies.ai)?.[1]}`;
 
 export const components = {
   step: {
@@ -471,6 +473,19 @@ export const components = {
       "A find bar over a conversation's messages that counts matches, moves between them and marks them on the scrollbar.",
     uses: [],
   },
+
+  // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are
+  // the npm packages a layer's file needs beyond the package and UI SDK.
+  "ai-chat": {
+    group: "chat",
+    when: "you show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired.",
+    title: "AI Chat",
+    description:
+      "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry and approve.",
+    uses: ["conversation", "message", "markdown", "reasoning", "tool", "sources", "attachments", "composer"],
+    guide: "guides/ai-sdk-chat",
+    packages: { react: [], vue: [], svelte: [], solid: [`ai@${aiRange}`], web: [`ai@${aiRange}`] },
+  },
 };
 
 const internals = [
@@ -528,7 +543,7 @@ const internalInfo = (name, suffix) => ({
 
 const items = [setup];
 for (const [layer, { suffix }] of Object.entries(layers)) {
-  for (const [name, { title, description, uses }] of Object.entries(components)) {
+  for (const [name, { title, description, uses, packages }] of Object.entries(components)) {
     items.push({
       name: name + suffix,
       type: "registry:ui",
@@ -537,7 +552,7 @@ for (const [layer, { suffix }] of Object.entries(layers)) {
       description,
       files: [source(layer, name)],
       registryDependencies: [setup.name, ...uses.map((use) => use + suffix)].map((use) => `@kind-ui/${use}`),
-      dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer)],
+      dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer), ...(packages?.[layer] ?? [])],
     });
   }
   for (const name of internals) {
@@ -579,7 +594,7 @@ export function layerItems(layerManifests, list) {
       );
     for (const name of names) {
       if (!Object.hasOwn(components, name)) throw unknown("component", name);
-      const { title, description, uses } = components[name];
+      const { title, description, uses, packages } = components[name];
       result.push({
         name: `${name}-${layer}`,
         type: "registry:ui",
@@ -590,7 +605,7 @@ export function layerItems(layerManifests, list) {
         registryDependencies: [setup.name, ...uses.map((use) => `${use}-${layer}`)].map(
           (use) => `@kind-ui/${use}`,
         ),
-        dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer)],
+        dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer), ...(packages?.[layer] ?? [])],
       });
     }
     for (const name of wrappers) {

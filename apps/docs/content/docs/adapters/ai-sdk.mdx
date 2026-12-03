@@ -43,7 +43,12 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
     ```
   </Tab>
   <Tab value="Web Components">
-    The AI SDK has no Web Components package, so pass an `AbstractChat` of your own, as [Build an AI Chat with the AI SDK](../guides/ai-sdk-chat.mdx) builds, and read the view again when it changes.
+    The AI SDK has no Web Components package, so the `ai-chat-web` item's `createChat` makes one on the AI SDK's `AbstractChat`. Read the view again from its `subscribe`:
+
+    ```ts
+    const chat = createChat<ChatMessage>();
+    chat.subscribe(() => render(view.read(chat)));
+    ```
 
     In Angular, pass the `Chat` from `@ai-sdk/angular` and read the view in an `effect`, which runs again when the chat's signals change:
 
@@ -88,7 +93,14 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
     ```
   </Tab>
   <Tab value="Solid">
-    The AI SDK has no Solid package, so pass an `AbstractChat` of your own, as [Build an AI Chat with the AI SDK](../guides/ai-sdk-chat.mdx) builds, and read the view again when it changes.
+    The AI SDK has no Solid package, so the `ai-chat-solid` item's `createChat` makes one on the AI SDK's `AbstractChat`, keeping its messages in a Solid store. Read the view in a memo:
+
+    ```tsx
+    import { createMemo } from "solid-js";
+
+    const chat = createChat<ChatMessage>();
+    const state = createMemo(() => view.read(chat));
+    ```
   </Tab>
 </Tabs>
 

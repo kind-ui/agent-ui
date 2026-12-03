@@ -90,6 +90,22 @@ const OWN_PACKAGES = {
 };
 // Kind class helpers pass UI SDK parts through; React's is a `.ts` file, which its layer doesn't scan.
 const RENDER_EXEMPT = new Set(["src/vue/internal/kind-class.ts", "src/svelte/internal/kind-class.ts"]);
+// Composition files render Kind components only, so they call no `createParts` and wrap no UI SDK component, but
+// every forbidden pattern still applies (AI SDK bindings spec D2). They may import `ai` types; only the files that
+// build a chat on `AbstractChat` import `ai` at runtime. Svelte's is its folder.
+const COMPOSITION = new Set([
+  "src/react/ai-chat.tsx",
+  "src/vue/ai-chat.ts",
+  "src/svelte/ai-chat",
+  "src/solid/ai-chat.tsx",
+  "src/web/ai-chat.ts",
+]);
+const AI_RUNTIME = new Set(["src/solid/ai-chat.tsx", "src/web/ai-chat.ts"]);
+// A composition file listens only to these component events, never to keys, focus, presses or scrolling.
+const COMPONENT_EVENTS = ["composersubmit", "stop", "retry", "approve", "deny", "alwaysallow"];
+const COMPOSITION_LISTENER = new RegExp(
+  `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,
+);
 const KIND_CLASS = "/internal/kind-class.ts";
 const CORE_FORBIDDEN = [
   "addEventListener",
@@ -235,19 +251,32 @@ export function checkUiSdkUsage(root, exceptions) {
       if (RENDER_EXEMPT.has(file)) continue;
       const source = stripComments(readFileSync(path, "utf8"));
       const key = unit ? unit(file) : file;
+      const composition = COMPOSITION.has(key);
       units.set(key, `${units.get(key) ?? ""}\n${source}`);
-      for (const pattern of forbidden) {
+      for (const pattern of composition
+        ? [...forbidden.filter((each) => each !== "addEventListener"), COMPOSITION_LISTENER]
+        : forbidden) {
         const found = matches(source, pattern);
         if (found)
           errors.push(
             `${file}: ${pattern instanceof RegExp ? found : pattern} belongs in the primitive (UI SDK)`,
           );
       }
-      const specifiers = [...source.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]);
+      const valueSource = source.replace(/import\s+type\b[^"']*["'][^"']+["']\s*;?/g, "");
+      const specifiers = [
+        ...(composition ? valueSource : source).matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g),
+      ].map((m) => m[1]);
       for (const specifier of specifiers) {
         const pkg = specifier.startsWith("@")
           ? specifier.split("/").slice(0, 2).join("/")
           : specifier.split("/")[0];
+        if (pkg === "ai" && AI_RUNTIME.has(file)) continue;
+        if (pkg === "ai" && composition) {
+          errors.push(
+            `${file}: imports ai at runtime; only Solid's and Web's ai-chat may, others use \`import type\``,
+          );
+          continue;
+        }
         const crossLayer =
           (/^@ui-sdk\/(?!core$)/.test(pkg) && pkg !== `@ui-sdk/${layer}`) ||
           (LAYER_PACKAGES.includes(pkg) && !OWN_PACKAGES[layer]?.includes(pkg));
@@ -260,6 +289,7 @@ export function checkUiSdkUsage(root, exceptions) {
       }
     }
     for (const [key, source] of units) {
+      if (COMPOSITION.has(key)) continue;
       const usesParts = importsFrom(source, "createParts", partsFrom) && /\bcreateParts\s*\(/.test(source);
       // Web entries register their elements on import, so a bare `import "@ui-sdk/web/<name>"` wraps one too.
       // Type-only imports and the agent bridge wrap nothing.

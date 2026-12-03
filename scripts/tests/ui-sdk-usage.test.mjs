@@ -38,3 +38,12 @@ test("listener shorthands, other layers and other file types fail", () => {
   assert.match(errors, /vue\/widget\.ts: imports \.\.\/react\/widget\.js/);
   assert.match(errors, /solid\/helper\.ts: Solid render files are \.tsx \(plan D4\)/);
 });
+
+test("composition files compose Kind components under the same rules", () => {
+  const errors = checkUiSdkUsage(fx("bad"), {}).join("\n");
+  assert.match(errors, /src\/vue\/ai-chat\.ts: tabIndex belongs in the primitive/);
+  assert.match(errors, /src\/vue\/ai-chat\.ts: imports ai at runtime;/);
+  assert.match(errors, /src\/web\/ai-chat\.ts: .*addEventListener\(/);
+  assert.match(errors, /src\/react\/chat\.tsx: imports ai;/);
+  assert.doesNotMatch(errors, /ai-chat(\.tsx?)?: render file must use createParts/);
+});

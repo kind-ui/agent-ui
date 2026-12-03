@@ -1,9 +1,9 @@
 ---
 title: Build an AI Chat with the AI SDK
-description: Stream an AI SDK chat into a conversation, with Markdown answers and a composer that sends and stops.
+description: Pass an AI SDK chat to two components and get a streaming conversation and a composer that sends, stops and retries.
 ---
 
-To build an AI chat, keep its state in the AI SDK's chat, turn its messages into Agent UI's with `fromUIMessages`, and render them with [Conversation](../components/conversation.mdx), [Message](../components/message.mdx), [Markdown](../components/markdown.mdx) and [Composer](../components/composer.mdx).
+To build an AI chat, keep its state in the AI SDK's chat and pass that chat to `ChatConversation` and `ChatComposer` from the `ai-chat` item. They render it with [Conversation](../components/conversation.mdx), [Message](../components/message.mdx), [Markdown](../components/markdown.mdx), [Reasoning](../components/reasoning.mdx), [Tool](../components/tool.mdx), [Sources](../components/sources.mdx), [Attachments](../components/attachments.mdx) and [Composer](../components/composer.mdx), and wire Send, Stop and Retry to the chat.
 
 import Chat from "../../../examples/guides/chat";
 import Preview from "../../../examples/guides/preview";
@@ -16,42 +16,42 @@ import Preview from "../../../examples/guides/preview";
   <ExampleCode example="guides/chat" />
 </Example>
 
-## Install the Components
+## Install the Chat
 
-Set up the `@kind-ui` registry as [Get Started](../index.mdx#install-with-the-shadcn-cli) shows, then add the components and the AI SDK:
+Set up the `@kind-ui` registry as [Get Started](../index.mdx#install-with-the-shadcn-cli) shows, then add the `ai-chat` item, which brings the components it renders, and the AI SDK:
 
 <Tabs groupId="framework" persist items={["React", "Vue", "Svelte", "Solid", "Web Components"]}>
   <Tab value="React">
     ```bash
-    npx shadcn@latest add @kind-ui/conversation @kind-ui/message @kind-ui/markdown @kind-ui/composer
+    npx shadcn@latest add @kind-ui/ai-chat
     npm install ai @ai-sdk/react
     ```
   </Tab>
   <Tab value="Vue">
     ```bash
-    npx shadcn@latest add @kind-ui/conversation-vue @kind-ui/message-vue @kind-ui/markdown-vue @kind-ui/composer-vue
+    npx shadcn@latest add @kind-ui/ai-chat-vue
     npm install ai @ai-sdk/vue
     ```
   </Tab>
   <Tab value="Svelte">
     ```bash
-    npx shadcn@latest add @kind-ui/conversation-svelte @kind-ui/message-svelte @kind-ui/markdown-svelte @kind-ui/composer-svelte
+    npx shadcn@latest add @kind-ui/ai-chat-svelte
     npm install ai @ai-sdk/svelte
     ```
   </Tab>
   <Tab value="Solid">
     ```bash
-    npx shadcn@latest add @kind-ui/conversation-solid @kind-ui/message-solid @kind-ui/markdown-solid @kind-ui/composer-solid
-    npm install ai
+    npx shadcn@latest add @kind-ui/ai-chat-solid
     ```
   </Tab>
   <Tab value="Web Components">
     ```bash
-    npx shadcn@latest add @kind-ui/conversation-web @kind-ui/message-web @kind-ui/markdown-web @kind-ui/composer-web
-    npm install ai
+    npx shadcn@latest add @kind-ui/ai-chat-web
     ```
   </Tab>
 </Tabs>
+
+The AI SDK has no Solid or Web Components package, so those items install `ai` and make the chat themselves with `createChat`.
 
 ## Stream the Answer from a Route
 
@@ -75,12 +75,35 @@ It's a standard `Request` handler, so any server that takes one can serve it at 
 
 ## Render the Chat
 
-The code in the example above is the whole chat. React uses `useChat`, Vue and Svelte the AI SDK's `Chat`, and Solid and Web Components build a `Chat` on the AI SDK's `AbstractChat`, since it ships no package for them. Each one then renders the same way:
+Pass the same chat to both components, as the example does: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components.
 
-- **Messages:** `fromUIMessages(messages, { status, error })` gives the last message the chat's status and error, and marks the earlier ones complete.
-- **Rows:** each message is a `ConversationRow` with a stable `value` and its `index`, and `messageCount` says how many there are. The conversation follows new text while the reader is at the end, and **Jump to latest** brings them back once they scroll up.
-- **Markdown:** each text part renders in a `Markdown` with `streaming` set while it arrives, so a half-written list, table or code block renders cleanly.
-- **Sending and stopping:** `onSubmit` returns the promise `sendMessage` returns, so the composer stays pending until the answer ends, and Stop takes Send's place and calls `stop`.
-- **Failures:** when the request fails, `MessageOutcome` shows the error with **Retry**, which calls `regenerate`.
+- **`ChatConversation`** renders each message as a `ConversationRow` holding a `Message`. Its text streams through Markdown, its reasoning shows as Reasoning, each tool call as a Tool, its files as Attachments and its sources as one Sources under the answer. `emptyTitle` and `emptyDescription` show while there are no messages, and the other props go to the Conversation, so name it with `aria-label`.
+- **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**. `placeholder` goes to the prompt. Pass your own Composer parts as children to replace those, for example to add a [Model Control](../components/model-control.mdx).
+- **`ChatMessageParts`** renders one message's parts, for laying out messages yourself. In every layer but Web Components, `useChatView(chat)` gives you the mapped messages and the `actions` it takes.
 
-To show reasoning and tool calls, and ask before a tool runs, continue with [Show Tool Calls and Approvals](./tool-approvals.mdx).
+The components share one view of each chat, so a message the composer stopped shows as stopped in the conversation. Define `tools` once, outside your component, since a new object starts a new view.
+
+## Sending, Stopping and Failures
+
+- **Sending:** **Send** returns the promise `sendMessage` returns, so the composer stays pending until the answer ends, and **Stop** takes Send's place while the chat runs.
+- **Stopping:** **Stop** ends the answer, which shows "Stopped" until the next send.
+- **Failures:** when a request fails, the last message shows the error with **Retry**. Retry continues a turn that failed after a tool's output or an approval, so the person isn't asked again, and sends any other message again.
+- **Streaming:** only the last message is mapped again as it streams, and earlier rows don't render again, however long the chat.
+
+## Web Components and Angular
+
+`bindChat(chat, { conversation, composer })` draws a chat into a `kind-conversation` you wrote and wires a `kind-composer` to it, as the Web Components tab of the example shows. It returns `{ update, destroy }`: a chat from `createChat` tells it about changes through `subscribe`, and `destroy` stops following it.
+
+In Angular, pass the `Chat` from `@ai-sdk/angular` and call `update` from an `effect` that reads the chat's signals:
+
+```ts
+const chat = new Chat({});
+const view = bindChat(chat, { conversation, composer });
+effect(() => { chat.messages; chat.status; chat.error; view.update(); });
+```
+
+## Type Your Tools
+
+Give the chat its message type from your tools, `UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>`, and pass `tools` to `ChatConversation` to word each tool's calls with a `heading` or leave them out with `hidden`, as the [AI SDK adapter](../adapters/ai-sdk.mdx) describes. A tool name the chat doesn't have is a type error.
+
+To show reasoning and tool calls in more detail, and ask before a tool runs, continue with [Show Tool Calls and Approvals](./tool-approvals.mdx).
