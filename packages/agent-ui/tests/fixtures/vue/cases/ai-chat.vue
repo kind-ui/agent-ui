@@ -13,7 +13,7 @@ import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { handle: _, ...init } = fixtureChat(props.variant);
+const { handle: _, view, ...init } = fixtureChat(props.variant);
 const chat = useChat<FixtureMessage>({
   ...init,
   sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -22,7 +22,14 @@ const chat = useChat<FixtureMessage>({
 
 <template>
   <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
-    <ChatConversation :chat="chat" aria-label="Chat" empty-title="Ask anything" class="min-h-0 flex-1" />
+    <ChatConversation
+      :chat="chat"
+      :tools="view.tools"
+      :approvals="view.approvals"
+      aria-label="Chat"
+      empty-title="Ask anything"
+      class="min-h-0 flex-1"
+    />
     <ChatComposer :chat="chat" aria-label="Message" placeholder="Ask anything" />
   </div>
 </template>

@@ -1,5 +1,6 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  type ApprovalRules,
   type ChatActions,
   type ChatLike,
   type ChatView,
@@ -173,6 +174,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   tools?: ToolViews<UI>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
   /** Shown while there are no messages. */
   emptyTitle?: JSX.Element;
   emptyDescription?: JSX.Element;
@@ -182,7 +185,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
   const view = useChatView(
     () => props.chat,
-    () => ({ tools: props.tools, toolTitles: props.toolTitles }),
+    () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
   );
   const count = createMemo(() => view.messages.length);
   const title = createMemo(() => props.emptyTitle);
@@ -190,7 +193,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   return (
     <Conversation
       messageCount={count()}
-      {...omit(props, "chat", "tools", "toolTitles", "emptyTitle", "emptyDescription")}
+      {...omit(props, "chat", "tools", "toolTitles", "approvals", "emptyTitle", "emptyDescription")}
     >
       <ConversationViewport>
         <ConversationContent>
@@ -326,6 +329,16 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions }) {
               const approval = step().call.approval;
               return approval && props.actions.deny(approval, decision);
             }}
+            onAlwaysAllow={
+              step().alwaysScope
+                ? (decision) => {
+                    const approval = step().call.approval;
+                    return approval && props.actions.alwaysAllow(approval, decision);
+                  }
+                : undefined
+            }
+            alwaysTarget={step().call.name}
+            alwaysScope={step().alwaysScope}
           />
         )}
       </Match>

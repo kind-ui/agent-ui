@@ -1,9 +1,10 @@
 // biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
-import type { Approval, Message, Part } from "../../types/index.js";
+import type { Approval, Message, Part, ToolCall } from "../../types/index.js";
 import { toApprovalResponse } from "./approval.js";
 import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
+import type { ApprovalRules } from "./rules.js";
 import { fromChatStatus } from "./status.js";
 import type { ChatViewMessage, ToolHeadingProps, ToolName } from "./types.js";
 
@@ -32,6 +33,11 @@ export interface ToolView<UI extends UIMessage = UIMessage, Name extends ToolNam
   heading?: string | ((call: ToolHeadingProps<UI, Name>) => string);
   /** Leaves the call out of the messages, for internal tools. */
   hidden?: boolean;
+  /**
+   * Offers Always allow on the tool's approvals, with `approvals`. Set it only for tools the server lists in
+   * `toolApprovalWithRules`'s `alwaysAllowable`, which decides.
+   */
+  always?: boolean;
 }
 
 /** How the chat view shows each tool, by name. A name the chat's tools don't have is a type error. */
@@ -43,6 +49,8 @@ export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
   tools?: ToolViews<UI>;
   /** Titles by tool name, as `fromUIMessages` takes them. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** The person's Always allow rules and when requests expire, from `createApprovalRules`. */
+  approvals?: ApprovalRules;
 }
 
 /** The chat as `read` maps it. */
@@ -81,7 +89,7 @@ export interface ChatActions {
   approve(approval: Approval, decision?: ChatDecision): Promise<void>;
   /** Denies the call with `decision.reason`. Settles once the chat has the answer. */
   deny(approval: Approval, decision?: ChatDecision): Promise<void>;
-  /** Approves the call, as `approve` does. */
+  /** Approves the call and, with `approvals`, records a rule so the server approves the tool's next calls. */
   alwaysAllow(approval: Approval, decision?: ChatDecision): Promise<void>;
 }
 
@@ -93,12 +101,16 @@ export interface ChatView<UI extends UIMessage = UIMessage> {
   actions(chat: ChatLike<UI>): ChatActions;
   /**
    * Takes new options and keeps what the view remembers, like a stopped message. Options equal entry by entry to
-   * the current ones change nothing, so an inline `tools` object is fine.
+   * the current ones map nothing again, and a function is read when it's called, so an inline `tools` object is
+   * fine.
    */
   setOptions(options: ChatViewOptions<UI>): void;
 }
 
 const isRunning = (status: ChatStatus) => status === "submitted" || status === "streaming";
+
+/** The reason the view denies an expired request with. */
+const EXPIRED = "Expired";
 
 type ToolPart = Extract<UIPart, { toolCallId: string }>;
 
@@ -132,21 +144,31 @@ export function fromUIMessage(
   return mapped;
 }
 
-function headings(options: ChatViewOptions<UIMessage>): ToolTitles | undefined {
-  const titles: ToolTitles = { ...options.toolTitles };
-  for (const [name, view] of Object.entries(options.tools ?? {})) {
-    const heading = view?.heading;
-    // Until its first chunk, a call's input is `undefined`; a heading reads it as empty.
-    if (typeof heading === "function")
-      titles[name] = (call) => heading({ ...call, input: call.input ?? {} } as never);
-    else if (heading !== undefined) titles[name] = heading;
+// Each title reads the newest options when it's called, so a new function for the same tool needs no new mapping.
+function headings(options: ChatViewOptions<UIMessage>, read: () => ChatViewOptions<UIMessage>) {
+  const names = new Set(Object.keys(options.toolTitles ?? {}));
+  for (const [name, view] of Object.entries(options.tools ?? {}))
+    if (view?.heading !== undefined) names.add(name);
+  if (names.size === 0) return undefined;
+  const titles: ToolTitles = {};
+  for (const name of names) {
+    titles[name] = (call) => {
+      const { tools, toolTitles } = read();
+      const heading = (tools as ToolViews | undefined)?.[name]?.heading;
+      // Until its first chunk, a call's input is `undefined`; a heading reads it as empty.
+      if (typeof heading === "function") return heading({ ...call, input: call.input ?? {} } as never);
+      if (heading !== undefined) return heading;
+      const entry = toolTitles?.[name];
+      return (typeof entry === "function" ? entry(call) : entry) ?? "";
+    };
   }
-  return Object.keys(titles).length > 0 ? titles : undefined;
+  return titles;
 }
 
-// Two levels deep: `tools` holds an object per tool, `toolTitles` a string or function per tool.
+// Two levels deep: `tools` holds an object per tool, `toolTitles` a string or function per tool. Functions are
+// read when called, so any two are the same here.
 const sameEntries = (a: object | undefined, b: object | undefined, depth: number): boolean => {
-  if (a === b) return true;
+  if (a === b || (typeof a === "function" && typeof b === "function")) return true;
   if (!a || !b || depth === 0) return false;
   const keys = Object.keys(a);
   return (
@@ -173,14 +195,22 @@ function filesOf(draft: ChatDraft): FileList | undefined {
 export function createChatView<UI extends UIMessage = UIMessage>(
   options: ChatViewOptions<UI> = {},
 ): ChatView<UI> {
-  let current: ChatViewOptions<UI>;
+  let current: ChatViewOptions<UI> = options;
   let titles: ToolTitles | undefined;
   let hidden: Set<string>;
   // Bumped by new options, so earlier messages are mapped again under them.
   let version = 0;
+  // Approval ids the view denied as expired, requests with a deadline not yet watched, and the timers that deny.
+  const expired = new Set<string>();
+  const deadlines = new Map<string, string>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const setOptions = (options: ChatViewOptions<UI>) => {
+    if (options.approvals !== current.approvals) {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    }
     current = options;
-    titles = headings(options as ChatViewOptions<UIMessage>);
+    titles = headings(options as ChatViewOptions<UIMessage>, () => current as ChatViewOptions<UIMessage>);
     hidden = new Set(
       Object.entries(options.tools ?? {}).flatMap(([name, view]) =>
         (view as ToolView)?.hidden ? [name] : [],
@@ -191,14 +221,21 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   setOptions(options);
   // `AbstractChat` writes only the turn's own message, almost always the last. A state whose `snapshot` returns its
   // argument (Angular's) streams into the same object, so an entry is kept only while its last part is unchanged.
-  const cache = new WeakMap<UIMessage, { mapped: ChatViewMessage<UI>; key: unknown[] }>();
+  // An entry holding a request with a deadline is kept only until then, so it reads expired after it.
+  const cache = new WeakMap<UIMessage, { mapped: ChatViewMessage<UI>; key: unknown[]; until?: number }>();
   let aborted: string | undefined;
   let stopping = false;
 
   const view = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1]) => {
     const mapped = fromUIMessage(message, last, titles);
     mapped.parts = mapped.parts.flatMap((part) => {
-      if (part.type === "step" && part.step.kind === "tool" && hidden.has(part.step.call.name)) return [];
+      if (part.type === "step" && part.step.kind === "tool") {
+        const { call } = part.step;
+        if (hidden.has(call.name)) return [];
+        if (call.approval) approve(call, mapped);
+        const scope = offered(call.name)?.scopeText();
+        if (scope) return [{ ...part, step: { ...part.step, alwaysScope: scope } }];
+      }
       // Only the running turn streams; a stopped or failed one leaves its text `streaming`.
       if (
         (part.type === "text" || part.type === "reasoning") &&
@@ -212,13 +249,86 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return mapped as ChatViewMessage<UI>;
   };
 
+  // The approval as the person sees it: expired, or always allowed under a rule that holds. While a decision is in
+  // flight, Confirmation's own lock shows "Sending" from the promise `approve` returns.
+  const approve = (call: ToolCall, message: Message) => {
+    const approval = { ...(call.approval as Approval) };
+    call.approval = approval;
+    const { approvals } = current;
+    const expiresAt =
+      approval.state === "requested" || approval.decision?.approved === false
+        ? approvals?.expiresAt(call, message)
+        : undefined;
+    const past = expiresAt !== undefined && Date.parse(expiresAt) <= (approvals?.now() ?? Date.now());
+    if (approval.state === "requested") {
+      if (expiresAt) {
+        approval.expiresAt = expiresAt;
+        if (!expired.has(approval.approvalId)) deadlines.set(approval.approvalId, expiresAt);
+      }
+      if (past) approval.state = "expired";
+    } else if (
+      approval.decision?.approved === false &&
+      approval.state !== "auto" &&
+      (expired.has(approval.approvalId) || (past && approval.decision.reason === EXPIRED))
+    ) {
+      approval.state = "expired";
+      call.outcome = "cancelled";
+    } else if (approval.decision?.approved && approvals) {
+      const scope = approvals.allowedIn(approval.approvalId);
+      if (scope)
+        approval.decision = { ...approval.decision, always: true, scope: approvals.scopeText(scope) };
+    }
+  };
+
+  // With `onExpire: "deny"`, a request past its deadline is denied once, so the run doesn't wait on it.
+  const watch = (chat: ChatLike<UI>) => {
+    const { approvals } = current;
+    if (approvals?.onExpire !== "deny") return deadlines.clear();
+    for (const [approvalId, expiresAt] of deadlines) {
+      deadlines.delete(approvalId);
+      if (timers.has(approvalId) || expired.has(approvalId)) continue;
+      // A timer waits at most 2^31 - 1 ms, so one set for later wakes early and waits again.
+      const arm = () => {
+        const wait = Date.parse(expiresAt) - approvals.now();
+        timers.set(approvalId, setTimeout(deny, Math.min(Math.max(wait, 0), 2 ** 31 - 1)));
+      };
+      const deny = () => {
+        if (Date.parse(expiresAt) > approvals.now()) return arm();
+        timers.delete(approvalId);
+        expired.add(approvalId);
+        void chat.addToolApprovalResponse({ id: approvalId, approved: false, reason: EXPIRED });
+      };
+      arm();
+    }
+  };
+
+  const offered = (name: string) =>
+    current.approvals && (current.tools as Record<string, ToolView> | undefined)?.[name]?.always
+      ? current.approvals
+      : undefined;
+
   const earlier = (message: UIMessage) => {
     const part = message.parts.at(-1) as Record<string, unknown> | undefined;
-    const key = [version, message.parts.length, part, part?.state, part?.text, part?.input, part?.output];
+    const key = [
+      version,
+      current.approvals?.revision,
+      message.parts.length,
+      part,
+      part?.state,
+      part?.text,
+      part?.input,
+      part?.output,
+    ];
     const entry = cache.get(message);
-    if (entry?.key.every((value, index) => value === key[index])) return entry.mapped;
+    const fresh = entry?.until === undefined || (current.approvals?.now() ?? Date.now()) < entry.until;
+    if (fresh && entry?.key.every((value, index) => value === key[index])) return entry.mapped;
     const mapped = view(message);
-    cache.set(message, { mapped, key });
+    const until = mapped.parts.flatMap((part) => {
+      const approval =
+        part.type === "step" && part.step.kind === "tool" ? part.step.call.approval : undefined;
+      return approval?.state === "requested" && approval.expiresAt ? [Date.parse(approval.expiresAt)] : [];
+    });
+    cache.set(message, until.length > 0 ? { mapped, key, until: Math.min(...until) } : { mapped, key });
     return mapped;
   };
 
@@ -231,9 +341,11 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     setOptions(options) {
       if (
         !sameEntries(options.tools, current.tools, 2) ||
-        !sameEntries(options.toolTitles, current.toolTitles, 1)
+        !sameEntries(options.toolTitles, current.toolTitles, 1) ||
+        options.approvals !== current.approvals
       )
         setOptions(options);
+      else current = options;
     },
     read(chat) {
       const { messages, status, error } = chat;
@@ -241,20 +353,20 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       // A turn that started after the stop, from here or by the host, ends "Stopped".
       if (running && !stopping) aborted = undefined;
       const lastIndex = messages.length - 1;
-      return {
-        messages: messages.map((message, index) => {
-          if (index < lastIndex) return earlier(message);
-          const mapped = view(message, { status, error });
-          if (!running && message.id === aborted) mapped.status = "aborted";
-          return mapped;
-        }),
-        status,
-        running,
-      };
+      const mapped = messages.map((message, index) => {
+        if (index < lastIndex) return earlier(message);
+        const mapped = view(message, { status, error });
+        if (!running && message.id === aborted) mapped.status = "aborted";
+        return mapped;
+      });
+      watch(chat);
+      return { messages: mapped, status, running };
     },
     actions(chat) {
-      const answer = (approval: Approval, approved: boolean, decision?: ChatDecision) =>
-        Promise.resolve(
+      const answer = (approval: Approval, approved: boolean, decision?: ChatDecision) => {
+        clearTimeout(timers.get(approval.approvalId));
+        timers.delete(approval.approvalId);
+        return Promise.resolve(
           chat.addToolApprovalResponse(
             toApprovalResponse(
               approval,
@@ -262,6 +374,20 @@ export function createChatView<UI extends UIMessage = UIMessage>(
             ),
           ),
         );
+      };
+      const toolOf = (approvalId: string) => {
+        for (const message of chat.messages) {
+          for (const part of message.parts as UIPart[]) {
+            if ((part as ToolPart).approval?.id !== approvalId) continue;
+            const { type } = part as ToolPart & { type: string; toolName?: string };
+            return type === "dynamic-tool"
+              ? (part as { toolName: string }).toolName
+              : type.slice("tool-".length);
+          }
+        }
+        return undefined;
+      };
+
       return {
         submit(draft) {
           aborted = undefined;
@@ -287,7 +413,11 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         },
         approve: (approval, decision) => answer(approval, true, decision),
         deny: (approval, decision) => answer(approval, false, decision),
-        alwaysAllow: (approval, decision) => answer(approval, true, decision),
+        alwaysAllow(approval, decision) {
+          const name = toolOf(approval.approvalId);
+          if (name) offered(name)?.allow(name, chat.id, approval.approvalId);
+          return answer(approval, true, decision);
+        },
       };
     },
   };

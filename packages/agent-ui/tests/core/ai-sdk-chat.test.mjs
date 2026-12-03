@@ -223,6 +223,10 @@ test("chat view: new options keep the stopped message and word earlier calls aga
   const before = now();
   view.setOptions({ tools: { read_file: { heading: "Read" } } });
   assert.equal(now().messages[1], before.messages[1]);
+  view.setOptions({ tools: { read_file: { heading: () => "Read" } } });
+  const inline = now();
+  view.setOptions({ tools: { read_file: { heading: () => "Read it" } } });
+  assert.equal(now().messages[1], inline.messages[1]);
   view.setOptions({ tools: { read_file: { heading: "Read `sign-in.ts`" } } });
   const after = now();
   assert.equal(steps(after.messages[1])[0].call.title, "Read `sign-in.ts`");

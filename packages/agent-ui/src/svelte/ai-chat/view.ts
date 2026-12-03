@@ -1,4 +1,5 @@
 import {
+  type ApprovalRules,
   type ChatActions,
   type ChatLike,
   type ChatView,
@@ -67,6 +68,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   tools?: ToolViews<UI>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;

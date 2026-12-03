@@ -2,6 +2,7 @@
 
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  type ApprovalRules,
   type ChatActions,
   type ChatLike,
   type ChatView,
@@ -71,14 +72,15 @@ function useChatActions<UI extends UIMessage>(chat: ChatLike<UI>): ChatActions {
   useLayoutEffect(() => {
     latest.current = chat;
   });
-  const [actions, setActions] = useState(() => chatActions(latest));
-  if (actions.key !== chat.sendMessage) setActions(chatActions(latest));
+  const [actions, setActions] = useState(() => chatActions(latest, chat.sendMessage));
+  if (actions.key !== chat.sendMessage) setActions(chatActions(latest, chat.sendMessage));
   return actions;
 }
 
-function chatActions<UI extends UIMessage>(latest: {
-  current: ChatLike<UI>;
-}): ChatActions & { key: unknown } {
+function chatActions<UI extends UIMessage>(
+  latest: { current: ChatLike<UI> },
+  key: unknown,
+): ChatActions & { key: unknown } {
   const live: ChatLike<UI> = {
     get id() {
       return latest.current.id;
@@ -99,7 +101,7 @@ function chatActions<UI extends UIMessage>(latest: {
   };
   const run = () => viewOf(latest.current).actions(live);
   return {
-    key: latest.current.sendMessage,
+    key,
     submit: (draft) => run().submit(draft),
     stop: () => run().stop(),
     retry: (messageId) => run().retry(messageId),
@@ -132,6 +134,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   tools?: ToolViews<UI>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
   /** Shown while there are no messages. */
   emptyTitle?: ReactNode;
   emptyDescription?: ReactNode;
@@ -142,11 +146,12 @@ export function ChatConversation<UI extends UIMessage>({
   chat,
   tools,
   toolTitles,
+  approvals,
   emptyTitle,
   emptyDescription,
   ...props
 }: ChatConversationProps<UI>) {
-  const { messages, actions } = useChatView(chat, { tools, toolTitles });
+  const { messages, actions } = useChatView(chat, { tools, toolTitles, approvals });
   return (
     <Conversation messageCount={messages.length} {...props}>
       <ConversationViewport>
@@ -236,7 +241,7 @@ function ChatPart({ part, actions }: { part: ChatViewPart; actions: ChatActions 
     return <Reasoning status={part.state === "streaming" ? "running" : "complete"} text={part.text} />;
   }
   if (part.type === "step" && part.step.kind === "tool") {
-    const { call, error } = part.step;
+    const { call, error, alwaysScope: scope } = part.step;
     const approval = call.approval;
     return (
       <Tool
@@ -244,6 +249,9 @@ function ChatPart({ part, actions }: { part: ChatViewPart; actions: ChatActions 
         error={error}
         onApprove={(decision) => approval && actions.approve(approval, decision)}
         onDeny={(decision) => approval && actions.deny(approval, decision)}
+        onAlwaysAllow={scope ? (decision) => approval && actions.alwaysAllow(approval, decision) : undefined}
+        alwaysTarget={call.name}
+        alwaysScope={scope}
       />
     );
   }

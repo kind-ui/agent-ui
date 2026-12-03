@@ -1,5 +1,6 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  type ApprovalRules,
   type ChatActions,
   type ChatLike,
   type ChatView,
@@ -148,6 +149,8 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   tools?: ToolViews<UI>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -217,7 +220,7 @@ export const ChatConversation = defineComponent(
   ) => {
     const { messages, actions } = useChatView(
       () => props.chat,
-      () => ({ tools: props.tools, toolTitles: props.toolTitles }),
+      () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
     );
     const count = computed(() => messages.value.length);
     const emptyPart = (
@@ -261,7 +264,7 @@ export const ChatConversation = defineComponent(
   {
     name: "ChatConversation",
     inheritAttrs: false,
-    props: ["chat", "tools", "toolTitles", "emptyTitle", "emptyDescription"],
+    props: ["chat", "tools", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
 );
@@ -288,13 +291,18 @@ const ChatPart = defineComponent({
         return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        const { call, error } = part.step;
+        const { call, error, alwaysScope: scope } = part.step;
         const approval = call.approval;
         return h(Tool, {
           call,
           error,
           onApprove: (decision: { reason?: string }) => approval && actions.approve(approval, decision),
           onDeny: (decision: { reason?: string }) => approval && actions.deny(approval, decision),
+          onAlwaysAllow: scope
+            ? (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision)
+            : undefined,
+          alwaysTarget: call.name,
+          alwaysScope: scope,
         });
       }
       return null;

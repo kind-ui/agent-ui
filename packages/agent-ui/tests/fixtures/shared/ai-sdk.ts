@@ -1,11 +1,14 @@
+import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import {
   AbstractChat,
   type ChatInit,
   type ChatState,
   type ChatStatus,
+  type ChatTransport,
   DirectChatTransport,
   type InferUITools,
   jsonSchema,
+  type ToolApprovalConfiguration,
   ToolLoopAgent,
   tool,
   type UIDataTypes,
@@ -23,6 +26,7 @@ export type ScriptName =
   | "approval"
   | "auto-approval"
   | "denial"
+  | "always"
   | "tool-error"
   | "sources"
   | "preliminary"
@@ -51,11 +55,13 @@ export function textChunks(text: string, id = "t1"): LanguageModelV4StreamPart[]
   ];
 }
 
-function call(
-  toolName: string,
-  input: unknown,
-  toolCallId = `call-${toolName}`,
-): LanguageModelV4StreamPart[] {
+let calls = 0;
+
+function call(toolName: string, input: unknown): () => LanguageModelV4StreamPart[] {
+  return () => streamCall(toolName, input, `call-${toolName}-${++calls}`);
+}
+
+function streamCall(toolName: string, input: unknown, toolCallId: string): LanguageModelV4StreamPart[] {
   const json = JSON.stringify(input);
   return [
     { type: "tool-input-start", id: toolCallId, toolName },
@@ -68,7 +74,10 @@ function call(
 
 const reply = "Merged branches are cleaned up. ";
 
-const scripts: Record<Exclude<ScriptName, "fail" | "endless">, LanguageModelV4StreamPart[]> = {
+const scripts: Record<
+  Exclude<ScriptName, "fail" | "endless">,
+  LanguageModelV4StreamPart[] | (() => LanguageModelV4StreamPart[])
+> = {
   text: [...textChunks("Here is a short answer in a few words. ")],
   reasoning: [
     { type: "reasoning-start", id: "r1" },
@@ -78,6 +87,7 @@ const scripts: Record<Exclude<ScriptName, "fail" | "endless">, LanguageModelV4St
   ],
   tool: call("read_file", { path: "src/sign-in.ts" }),
   approval: call("delete_branch", { name: "feature/login" }),
+  always: call("search_docs", { query: "approvals" }),
   "auto-approval": call("run_tests", { filter: "auth" }),
   denial: call("drop_table", { table: "users" }),
   "tool-error": call("fetch_url", { url: "https://example.com" }),
@@ -127,6 +137,12 @@ export const tools = {
     }),
     execute: async () => ({ passed: 12, failed: 0 }),
   }),
+  search_docs: tool({
+    title: "Search the docs",
+    description: "Searches the docs.",
+    inputSchema: jsonSchema<{ query: string }>({ type: "object", properties: { query: { type: "string" } } }),
+    execute: async ({ query }) => ({ query, hits: 3 }),
+  }),
   drop_table: tool({
     description: "Drops a table.",
     inputSchema: jsonSchema<{ table: string }>({ type: "object", properties: { table: { type: "string" } } }),
@@ -162,15 +178,27 @@ function scriptOf(prompt: Prompt): ScriptName {
   return text.trim() as ScriptName;
 }
 
+/** The server's approval policy. `search_docs` asks, and a person may always allow it. */
+export const policy: ToolApprovalConfiguration<typeof tools, Record<string, unknown>> = {
+  delete_branch: { type: "user-approval", reason: "Deletes a branch on the remote" },
+  search_docs: "user-approval",
+  run_tests: "approved",
+  drop_table: { type: "denied", reason: "Tables are never dropped" },
+};
+
+export const alwaysAllowable = ["search_docs"] as const;
+
 export interface MockAgent {
-  transport: DirectChatTransport<never, typeof tools>;
+  /** Answers like a route would: the policy, wrapped with the Always allow rules in the request body. */
+  transport: ChatTransport<FixtureMessage>;
   model: MockLanguageModelV4;
   failNext(message?: string): void;
   /** Streams more text into the open "endless" answer. */
   push(text: string): void;
 }
 
-export function createMockAgent(): MockAgent {
+/** `body` is what an HTTP transport's `body` would send, like the rules from `createApprovalRules`. */
+export function createMockAgent({ body }: { body?: () => { approvalRules?: unknown } } = {}): MockAgent {
   let failure: string | undefined;
   let held: ReadableStreamDefaultController<LanguageModelV4StreamPart> | undefined;
   const model = new MockLanguageModelV4({
@@ -198,9 +226,12 @@ export function createMockAgent(): MockAgent {
       }
       const afterTool = (prompt as Prompt).at(-1)?.role === "tool";
       if (afterTool && script === "tool-fail") throw new Error("Network error");
+      const scripted = scripts[script];
       const parts = afterTool
         ? textChunks(reply)
-        : (scripts[script] ?? textChunks(`Unknown script ${script}. `));
+        : typeof scripted === "function"
+          ? scripted()
+          : (scripted ?? textChunks(`Unknown script ${script}. `));
       const reason = parts.some((part) => part.type === "tool-call") ? "tool-calls" : "stop";
       return {
         stream: convertArrayToReadableStream([
@@ -211,23 +242,24 @@ export function createMockAgent(): MockAgent {
       };
     },
   });
-  const agent = new ToolLoopAgent({
-    model,
-    tools,
-    maxRetries: 0,
-    onError: () => {},
-    toolApproval: {
-      delete_branch: { type: "user-approval", reason: "Deletes a branch on the remote" },
-      run_tests: "approved",
-      drop_table: { type: "denied", reason: "Tables are never dropped" },
-    },
-  });
-  return {
-    transport: new DirectChatTransport({
+  const route: ChatTransport<FixtureMessage>["sendMessages"] = (options) => {
+    const { approvalRules } = { ...body?.(), ...(options.body as { approvalRules?: unknown }) };
+    const agent = new ToolLoopAgent({
+      model,
+      tools,
+      maxRetries: 0,
+      onError: () => {},
+      toolApproval: toolApprovalWithRules(approvalRules, policy, { alwaysAllowable, chatId: options.chatId }),
+    });
+    const direct = new DirectChatTransport({
       agent,
       sendSources: true,
       onError: (error) => (error instanceof Error ? error.message : String(error)),
-    }),
+    });
+    return direct.sendMessages(options as never);
+  };
+  return {
+    transport: { sendMessages: route, reconnectToStream: async () => null },
     model,
     failNext(message = "Network error") {
       failure = message;

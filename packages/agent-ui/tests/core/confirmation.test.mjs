@@ -204,3 +204,11 @@ test("a denial keeps its reason apart from its words, and each outcome has its m
   assert.equal(expired.get().outcomeMark, "expired");
   assert.equal(expired.api.approve, undefined);
 });
+
+test("the request's reason shows where riskText does, and riskText wins", () => {
+  const approval = { ...request("requested"), requestReason: "Writes outside the project" };
+  const confirmation = confirmationPrimitive({ approval });
+  assert.equal(confirmation.get().riskText, "Writes outside the project");
+  confirmation.setOptions({ approval, riskText: "Changes how releases publish." });
+  assert.equal(confirmation.get().riskText, "Changes how releases publish.");
+});

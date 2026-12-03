@@ -38,14 +38,16 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
+  const { view, ...init } = fixtureChat(variant);
   bindChat(
     createChat<FixtureMessage>({
-      ...fixtureChat(variant),
+      ...init,
       sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     }),
     {
       conversation: root.querySelector("kind-conversation") as KindConversationElement,
       composer: root.querySelector("kind-composer") as KindComposerElement,
+      ...view,
     },
   );
 }

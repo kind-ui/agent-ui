@@ -99,3 +99,58 @@ test("Deny keeps the tool from running, and says so", async ({ page }) => {
   await expect(tool).toHaveAttribute("data-status", "cancelled");
   await expect(tool).toContainText("Denied");
 });
+
+test("an approval shows the policy's reason, and an automatic denial says so", async ({ page }) => {
+  await open(page);
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toContainText("Deletes a branch on the remote");
+  await expect(tool.getByRole("button", { name: /^Always allow/ })).toHaveCount(0);
+
+  await send(page, "denial");
+  const refused = assistant(page).last().locator('[data-slot="kind-tool"]');
+  await expect(refused).toHaveAttribute("data-status", "cancelled");
+  await expect(refused).toContainText("Denied automatically");
+});
+
+test("Always allow approves, and the server approves the next call itself", async ({ page }) => {
+  await open(page);
+  await send(page, "always");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await tool.getByRole("button", { name: "Always allow search_docs in this chat" }).click();
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await expect(tool).toContainText("Always allowed search_docs in this chat");
+
+  await send(page, "always");
+  const next = assistant(page).last().locator('[data-slot="kind-tool"]');
+  await expect(next).toHaveAttribute("data-status", "complete");
+  await expect(next).toContainText("Approved automatically");
+  await expect(next.getByRole("button", { name: "Approve" })).toHaveCount(0);
+});
+
+test("a request past its deadline reads Expired, and the run goes on", async ({ page }) => {
+  await page.clock.install();
+  await open(page, "expiry");
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toContainText("Decide in 1 min");
+  await page.clock.fastForward(61_000);
+  await expect(tool).toContainText("Expired before a decision");
+  await expect(tool).not.toContainText("Denied");
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+});
+
+test("a turn that fails after Approve continues on Retry without asking again", async ({ page }) => {
+  await open(page);
+  await send(page, "approval");
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.failNext("Network error"));
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await tool.getByRole("button", { name: "Approve" }).click();
+  await expect(assistant(page)).toHaveAttribute("data-status", "error");
+  await expect(tool).toContainText("Approved");
+  await assistant(page).getByRole("button", { name: "Retry" }).click();
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+  await expect(assistant(page)).toHaveCount(1);
+  await expect(tool.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(tool).toContainText("Approved");
+});
