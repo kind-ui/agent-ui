@@ -1,0 +1,62 @@
+// biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
+/** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
+import type { DeepPartial, UIDataTypes, UIMessage, UITools } from "ai";
+import type { Approval, Message, Part, Step, StepBase, StepStatus, ToolCall } from "../../types/index.js";
+
+/** The tools a chat's message type declares, by name: `UIMessage`'s third type argument. */
+export type ToolsOf<UI extends UIMessage> =
+  UI extends UIMessage<unknown, UIDataTypes, infer Tools extends UITools> ? Tools : UITools;
+
+/** A name of one of the chat's tools. */
+export type ToolName<UI extends UIMessage> = keyof ToolsOf<UI> & string;
+
+type InputOf<UI extends UIMessage, Name extends ToolName<UI>> = DeepPartial<ToolsOf<UI>[Name]["input"]>;
+type OutputOf<UI extends UIMessage, Name extends ToolName<UI>> = ToolsOf<UI>[Name]["output"];
+
+/** A call to the tool `Name`, typed from the chat's tools. Its input is partial while `input.state` is `"streaming"`. */
+export type ToolCallOf<UI extends UIMessage, Name extends ToolName<UI> = ToolName<UI>> = {
+  [N in Name]: Omit<ToolCall<unknown, OutputOf<UI, N>>, "input"> & {
+    name: N;
+    input:
+      | { state: "streaming"; value: InputOf<UI, N> | undefined }
+      | { state: "ready"; value: ToolsOf<UI>[N]["input"] };
+  };
+}[Name];
+
+/** What a tool's `heading` reads to word a call. */
+export interface ToolHeadingProps<UI extends UIMessage, Name extends ToolName<UI>> {
+  input: InputOf<UI, Name>;
+  status: StepStatus;
+}
+
+/** What a renderer for the tool `Name` gets. */
+export interface ToolRendererProps<UI extends UIMessage, Name extends ToolName<UI>> {
+  /** The whole call, as Tool takes it. */
+  call: ToolCallOf<UI, Name>;
+  /** The call's input so far: partial while it streams, `{}` before its first chunk. */
+  input: InputOf<UI, Name>;
+  /** `undefined` until the tool has output. */
+  output: OutputOf<UI, Name> | undefined;
+  /** The call's step status, like `"running"` or `"awaiting-input"` while it waits for a person. */
+  status: StepStatus;
+  /** The call's approval request, while it has one. */
+  approval: Approval | undefined;
+  /** Approves the call. Settles once the chat has the answer, not when the tool has run. */
+  approve(): Promise<void>;
+  /** Denies the call, with an optional reason. Settles once the chat has the answer. */
+  deny(reason?: string): Promise<void>;
+}
+
+/** A message whose tool calls are typed from the chat's tools. It's a `Message` wherever one is taken. */
+export interface ChatViewMessage<UI extends UIMessage = UIMessage> extends Omit<Message, "parts"> {
+  parts: ChatViewPart<UI>[];
+}
+
+/** A part of a `ChatViewMessage`: a `Part` whose tool steps carry `ToolCallOf<UI>`. */
+export type ChatViewPart<UI extends UIMessage = UIMessage> =
+  | Exclude<Part, { type: "step" }>
+  | {
+      type: "step";
+      id: string;
+      step: Exclude<Step, { kind: "tool" }> | (StepBase & { kind: "tool"; call: ToolCallOf<UI> });
+    };

@@ -80,7 +80,7 @@
     "stacktrace-parser": "0.1.11"
   },
   "peerDependencies": {
-    "ai": "^7.0.0"
+    "ai": ">=7.0.173 <8"
   },
   "peerDependenciesMeta": {
     "ai": {

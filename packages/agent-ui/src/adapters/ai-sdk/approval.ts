@@ -22,6 +22,7 @@ export interface SdkApproval {
   approved?: boolean;
   reason?: string;
   isAutomatic?: boolean;
+  requestReason?: string;
 }
 
 // The SDK has no request generation. Opaque fields (`descriptor`, `signature`, …) carry no authority.
@@ -32,6 +33,7 @@ export function fromSdkApproval(approval: SdkApproval): Approval {
     generation: 0,
     state: approval.isAutomatic ? "auto" : answered ? "responded" : "requested",
   };
+  if (approval.requestReason) mapped.requestReason = approval.requestReason;
   if (approval.approved !== undefined) {
     mapped.decision =
       approval.reason === undefined

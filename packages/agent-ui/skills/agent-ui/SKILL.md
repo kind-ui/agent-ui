@@ -20,7 +20,7 @@ Agent UI is the parts of an AI interface: a conversation, messages, streaming Ma
 1. **Choose components:** [references/components.md](references/components.md) lists all 58 by job, with when to use each.
 2. **Install them:** [references/install.md](references/install.md): the framework layer, `components.json`, `npx shadcn@latest add @kind-ui/<name>` and version floors.
 3. **Compose the interface:** [references/compose.md](references/compose.md): a chat with a composer and steering, tool calls with approval, reviewing edits with Diff, the composer's controls, usage limits and the sidebar shell.
-4. **Connect the AI SDK:** [references/ai-sdk.md](references/ai-sdk.md): `fromUIMessages`, parts, tool states and streaming.
+4. **Connect the AI SDK:** [references/ai-sdk.md](references/ai-sdk.md): `createChatView`, parts, tool states and streaming.
 5. **Expose it to agents:** [references/agents.md](references/agents.md): `createAgent`, the `snapshot`, `act` and `query` tools (with `agentTools` for a model and `registerTools` for WebMCP), passing `signal` from the chat's Stop, and `data-agent-confirm`.
 6. **Ask before risky actions:** [references/approvals.md](references/approvals.md): Tool and Terminal approval, Confirmation, Diff, Plan, Checkpoint, Approval Mode.
 7. **Style it:** [references/design.md](references/design.md): tokens, shared controls, focus rings and what not to add.
