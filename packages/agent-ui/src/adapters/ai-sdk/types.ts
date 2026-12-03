@@ -10,8 +10,14 @@ export type ToolsOf<UI extends UIMessage> =
 /** A name of one of the chat's tools. */
 export type ToolName<UI extends UIMessage> = keyof ToolsOf<UI> & string;
 
-type InputOf<UI extends UIMessage, Name extends ToolName<UI>> = DeepPartial<ToolsOf<UI>[Name]["input"]>;
-type OutputOf<UI extends UIMessage, Name extends ToolName<UI>> = ToolsOf<UI>[Name]["output"];
+/** The tool `Name`'s input as a renderer reads it: partial, since it may still be streaming. */
+export type ToolInputOf<UI extends UIMessage, Name extends ToolName<UI>> = DeepPartial<
+  ToolsOf<UI>[Name]["input"]
+>;
+/** The tool `Name`'s output. */
+export type ToolOutputOf<UI extends UIMessage, Name extends ToolName<UI>> = ToolsOf<UI>[Name]["output"];
+type InputOf<UI extends UIMessage, Name extends ToolName<UI>> = ToolInputOf<UI, Name>;
+type OutputOf<UI extends UIMessage, Name extends ToolName<UI>> = ToolOutputOf<UI, Name>;
 
 /** A call to the tool `Name`, typed from the chat's tools. Its input is partial while `input.state` is `"streaming"`. */
 export type ToolCallOf<UI extends UIMessage, Name extends ToolName<UI> = ToolName<UI>> = {
@@ -41,9 +47,9 @@ export interface ToolRendererProps<UI extends UIMessage, Name extends ToolName<U
   status: StepStatus;
   /** The call's approval request, while it has one. */
   approval: Approval | undefined;
-  /** Approves the call. Settles once the chat has the answer, not when the tool has run. */
+  /** Approves the call while its request is open. Settles once the chat has the answer, not when the tool has run. */
   approve(): Promise<void>;
-  /** Denies the call, with an optional reason. Settles once the chat has the answer. */
+  /** Denies the call while its request is open, with an optional reason. Settles once the chat has the answer. */
   deny(reason?: string): Promise<void>;
 }
 

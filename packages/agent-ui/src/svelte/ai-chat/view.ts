@@ -6,14 +6,26 @@ import {
   type ChatViewMessage,
   type ChatViewOptions,
   createChatView,
+  type DataRenderers,
+  defineToolRenderers as defineRenderers,
+  type ToolRenderers,
   type ToolTitles,
-  type ToolViews,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
 
 export type UIMessage = ChatLike["messages"][number];
+
+/** What a renderer returns: a snippet's, so `output` and `render` are snippets that take the renderer's props. */
+export type SnippetNode = ReturnType<Snippet>;
+
+/**
+ * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
+ * Each reads its tool's typed input and output, and a name the chat's tools don't have is a type error. `output`
+ * and `render` are snippets, like `{#snippet weather({ output })}…{/snippet}`.
+ */
+export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, SnippetNode>();
 
 export const isRunning = (status: ChatLike["status"]) => status === "submitted" || status === "streaming";
 
@@ -64,8 +76,10 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
 } & {
   /** `new Chat()` from `@ai-sdk/svelte`. */
   chat: ChatLike<UI>;
-  /** How each tool shows, by name: its `heading`, or `hidden`. */
-  tools?: ToolViews<UI>;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, SnippetNode>;
+  /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
+  data?: DataRenderers<UI, SnippetNode>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
@@ -80,6 +94,10 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** The chat's handlers, which a tool's approval calls. */
   actions: ChatActions;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, SnippetNode> | undefined;
+  /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
+  data?: DataRenderers<UI, SnippetNode> | undefined;
 }
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = {

@@ -154,3 +154,62 @@ test("a turn that fails after Approve continues on Retry without asking again", 
   await expect(tool.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await expect(tool).toContainText("Approved");
 });
+
+test("a command shows as a Terminal that asks to run it, then reads its exit code", async ({ page }) => {
+  await open(page);
+  await send(page, "terminal");
+  const terminal = assistant(page).locator('[data-slot="kind-terminal"]');
+  await expect(terminal.locator('[data-slot="kind-terminal-title"]')).toHaveText("Run npm test?");
+  await expect(terminal).toContainText("Runs on your machine");
+  await expect(terminal.getByRole("button", { name: /^Always allow/ })).toHaveCount(0);
+  await terminal.locator('[data-slot="kind-confirmation-approve"]').click();
+  await expect(terminal.locator('[data-slot="kind-terminal-exit"]')).toHaveText("Exit 1");
+  await expect(terminal).toContainText("1 failing");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(0);
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+});
+
+test("a patch shows its file as a Diff inside the Tool", async ({ page }) => {
+  await open(page);
+  await send(page, "patch");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+  await tool.locator('[data-slot="kind-tool-trigger"]').click();
+  const diff = tool.locator('[data-slot="kind-diff"]');
+  await expect(diff).toBeVisible();
+  await expect(diff).toContainText("src/sign-in.ts");
+  await expect(diff).toContainText("return true;");
+});
+
+test("an output renderer shows inside the Tool, which keeps its title", async ({ page }) => {
+  await open(page);
+  await send(page, "weather");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool.locator('[data-slot="kind-tool-title"]')).toHaveText("Weather in Lisbon");
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await tool.locator('[data-slot="kind-tool-trigger"]').click();
+  await expect(tool.locator('[data-slot="kind-tool-output"]')).toHaveText("Sunny, 21 °C");
+  await expect(tool.locator('[data-slot="kind-tool-input"]')).toContainText("Lisbon");
+});
+
+test("a render replaces the Tool, and a hidden tool shows nothing", async ({ page }) => {
+  await open(page);
+  await send(page, "render");
+  await expect(assistant(page).locator("[data-user-card]")).toHaveText("Ada Lovelace");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(0);
+
+  await send(page, "hidden");
+  const last = assistant(page).last();
+  await expect(last).toContainText("Merged branches are cleaned up.");
+  await expect(last.locator('[data-slot="kind-tool"], [data-slot="kind-terminal"]')).toHaveCount(0);
+});
+
+test("seeded calls keep their renderers, and a data part renders through its own", async ({ page }) => {
+  await open(page, "tools");
+  await expect(assistant(page).locator('[data-slot="kind-terminal-exit"]')).toHaveText("Exit 1");
+  await expect(assistant(page).locator('[data-slot="kind-diff"]')).toHaveCount(1);
+  await expect(assistant(page).locator("[data-user-card]")).toHaveText("Ada Lovelace");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(2);
+  await expect(assistant(page).locator("[data-forecast]")).toHaveText("Lisbon, 19 °C");
+});

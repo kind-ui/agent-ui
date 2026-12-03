@@ -1,5 +1,10 @@
-import { createApprovalRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { createMockAgent, type FixtureMessage } from "./ai-sdk.js";
+import {
+  createApprovalRules,
+  diffTool,
+  type ToolRenderers,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { createMockAgent, type FixtureMessage, SIGN_IN_PATCH } from "./ai-sdk.js";
 import { expose } from "./expose.js";
 
 const lines = [
@@ -20,6 +25,36 @@ export function seed(variant: string): FixtureMessage[] {
     return Array.from({ length: Number(count) }, (_, index) =>
       text(`h${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string),
     );
+  }
+  if (variant === "tools") {
+    const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
+      ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
+    return [
+      text("u0", "user", "Run the tests and fix sign in."),
+      {
+        id: "a0",
+        role: "assistant",
+        parts: [
+          done("run_command", "c1", { command: "npm test" }, { stdout: "1 failing", code: 1 }),
+          done(
+            "apply_patch",
+            "c2",
+            { path: "src/sign-in.ts", patch: SIGN_IN_PATCH },
+            { applied: "src/sign-in.ts" },
+          ),
+          done("get_weather", "c3", { city: "Lisbon" }, { city: "Lisbon", temperature: 21, sky: "Sunny" }),
+          done(
+            "lookup_user",
+            "c4",
+            { email: "ada@example.com" },
+            { email: "ada@example.com", name: "Ada Lovelace" },
+          ),
+          done("log_event", "c5", { name: "asked" }, { logged: true }),
+          { type: "data-forecast", id: "d1", data: { city: "Lisbon", temperature: 19 } },
+          { type: "text", text: "Fixed sign in.", state: "done" },
+        ],
+      },
+    ];
   }
   if (variant === "file") {
     return [
@@ -42,13 +77,28 @@ export function seed(variant: string): FixtureMessage[] {
   return [];
 }
 
+export const fixtureTools = <Node>() =>
+  ({
+    search_docs: { always: true },
+    run_command: terminalTool({
+      risk: "danger",
+      riskText: "Runs on your machine",
+      command: (input) => input.command,
+      output: (output) => output.stdout,
+      exitCode: (output) => output.code,
+    }),
+    apply_patch: diffTool({ path: (input) => input.path, patch: (input) => input.patch }),
+    get_weather: { heading: ({ input }) => `Weather in ${input.city ?? ""}` },
+    log_event: { hidden: true },
+  }) satisfies ToolRenderers<FixtureMessage, Node>;
+
 // A request in the `expiry` variant can be answered for a minute from when it's first seen.
 const deadlines = new Map<string, string>();
 
 /**
  * The chat options every layer's `ai-chat` case passes its binding: the scripted agent (send a script's name, like
- * "reasoning", to play it) and the variant's messages. `view` is what the case passes `ChatConversation`: Always allow
- * on `search_docs`, with rules the agent's requests carry. `kindAiChat` fails the next turn or streams into an
+ * "reasoning", to play it) and the variant's messages. `view` is what the case passes `ChatConversation` beside
+ * `fixtureTools`: the Always allow rules the agent's requests carry. `kindAiChat` fails the next turn or streams into an
  * "endless" answer.
  */
 export function fixtureChat(variant: string) {
@@ -66,8 +116,8 @@ export function fixtureChat(variant: string) {
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
   const handle = { failNext: agent.failNext, push: agent.push };
   expose({ kindAiChat: handle });
-  const view = { tools: { search_docs: { always: true } }, approvals };
+  const view = { approvals };
   return { transport: agent.transport, messages: seed(variant), handle, view };
 }
 
-export const AI_CHAT_VARIANTS = ["chat", "file", "expiry", "history-10", "history-500"];
+export const AI_CHAT_VARIANTS = ["chat", "file", "tools", "expiry", "history-10", "history-500"];

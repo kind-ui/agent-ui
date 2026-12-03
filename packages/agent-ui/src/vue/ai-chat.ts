@@ -8,8 +8,16 @@ import {
   type ChatViewOptions,
   type ChatViewPart,
   createChatView,
+  type DataRenderers,
+  type DiffToolMap,
+  defineToolRenderers as defineRenderers,
+  diffFiles,
+  type TerminalToolMap,
+  type ToolRenderer,
+  type ToolRenderers,
   type ToolTitles,
-  type ToolViews,
+  terminalProps,
+  toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import {
@@ -44,13 +52,47 @@ import {
   ConversationRow,
   ConversationViewport,
 } from "./conversation.js";
+import { Diff } from "./diff.js";
 import { Markdown } from "./markdown.js";
 import { Message, MessageContent, MessageOutcome } from "./message.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
-import { Tool } from "./tool.js";
+import { Terminal } from "./terminal.js";
+import {
+  Tool,
+  ToolApproval,
+  ToolContent,
+  ToolError,
+  ToolIcon,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolTitle,
+  ToolTrigger,
+} from "./tool.js";
 
 type UIMessage = ChatLike["messages"][number];
+
+export type {
+  DataRendererProps,
+  DataRenderers,
+  ToolRenderer,
+  ToolRendererProps,
+  ToolRenderers,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
+ * Each reads its tool's typed input and output, and a name the chat's tools don't have is a type error. `output`
+ * and `render` return what a render function does, like `h(WeatherCard, output)`.
+ */
+export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, VNodeChild>();
+
+type Renderers = {
+  tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
+  data?: DataRenderers<UIMessage, VNodeChild> | undefined;
+};
 
 /**
  * `useChat()`'s return, whose `messages`, `status` and `error` are refs, or the deprecated `Chat`, whose are plain
@@ -145,8 +187,10 @@ export function useChatView<UI extends UIMessage>(
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
-  /** How each tool shows, by name: its `heading`, or `hidden`. */
-  tools?: ToolViews<UI>;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, VNodeChild>;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, VNodeChild>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
@@ -156,13 +200,16 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   emptyDescription?: string;
 }
 
-// Earlier messages keep their objects, so a streamed chunk updates only the last row.
+// Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
+// theirs.
 const ChatRow = defineComponent({
   name: "ChatRow",
   props: {
     message: { type: Object as PropType<ChatViewMessage>, required: true },
     index: { type: Number, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
+    tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    data: { type: Object as PropType<Renderers["data"]>, default: undefined },
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
@@ -179,7 +226,12 @@ const ChatRow = defineComponent({
           },
           () => [
             h(MessageContent, null, () =>
-              h(ChatMessageParts, { message: props.message, actions: props.actions }),
+              h(ChatMessageParts, {
+                message: props.message,
+                actions: props.actions,
+                tools: props.tools,
+                data: props.data,
+              }),
             ),
             h(MessageOutcome),
           ],
@@ -237,7 +289,14 @@ export const ChatConversation = defineComponent(
         title || description || props.emptyTitle !== undefined || props.emptyDescription !== undefined;
       return [
         ...messages.value.map((message, index) =>
-          h(ChatRow, { key: message.id, message: message as ChatViewMessage, index, actions }),
+          h(ChatRow, {
+            key: message.id,
+            message: message as ChatViewMessage,
+            index,
+            actions,
+            tools: props.tools as Renderers["tools"],
+            data: props.data as Renderers["data"],
+          }),
         ),
         empty
           ? h(ConversationEmpty, null, () => [
@@ -264,7 +323,7 @@ export const ChatConversation = defineComponent(
   {
     name: "ChatConversation",
     inheritAttrs: false,
-    props: ["chat", "tools", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
+    props: ["chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
 );
@@ -274,6 +333,55 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, VNodeChild> | undefined;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, VNodeChild> | undefined;
+}
+
+type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
+
+function chatTool(
+  step: ToolStep,
+  actions: ChatActions,
+  renderer: ToolRenderer<UIMessage, string, VNodeChild> | undefined,
+): VNodeChild {
+  const { call, error, alwaysScope: scope } = step;
+  const approval = call.approval;
+  const decide = {
+    onApprove: (decision: { reason?: string }) => approval && actions.approve(approval, decision),
+    onDeny: (decision: { reason?: string }) => approval && actions.deny(approval, decision),
+    onAlwaysAllow: scope
+      ? (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision)
+      : undefined,
+    alwaysTarget: call.name,
+    alwaysScope: scope,
+    risk: renderer?.risk,
+    riskText: renderer?.riskText,
+  };
+  if (renderer?.render) return renderer.render(toolRendererProps(step, actions));
+  if (renderer?.terminal) {
+    return h(Terminal, {
+      ...terminalProps(renderer.terminal as TerminalToolMap, step, error),
+      approval,
+      ...decide,
+    });
+  }
+  const { output, diff } = renderer ?? {};
+  if (!output && !diff) return h(Tool, { call, error, ...decide });
+  return h(Tool, { call, error, ...decide }, () => [
+    h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
+    h(ToolContent, null, () => [
+      diff ? h(Diff, { files: diffFiles(diff as DiffToolMap, step) }) : h(ToolInput),
+      output && call.output !== undefined
+        ? h(ToolOutput, null, () => output(toolRendererProps(step, actions)))
+        : diff
+          ? null
+          : h(ToolOutput),
+      h(ToolError),
+    ]),
+    h(ToolApproval),
+  ]);
 }
 
 const ChatPart = defineComponent({
@@ -281,6 +389,8 @@ const ChatPart = defineComponent({
   props: {
     part: { type: Object as PropType<ChatViewPart>, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
+    tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    data: { type: Object as PropType<Renderers["data"]>, default: undefined },
   },
   setup(props) {
     return (): VNodeChild => {
@@ -290,20 +400,12 @@ const ChatPart = defineComponent({
       if (part.type === "reasoning") {
         return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
       }
+      if (part.type === "data") {
+        const render = props.data && Object.hasOwn(props.data, part.name) ? props.data[part.name] : undefined;
+        return render?.({ id: part.id, data: part.data }) ?? null;
+      }
       if (part.type === "step" && part.step.kind === "tool") {
-        const { call, error, alwaysScope: scope } = part.step;
-        const approval = call.approval;
-        return h(Tool, {
-          call,
-          error,
-          onApprove: (decision: { reason?: string }) => approval && actions.approve(approval, decision),
-          onDeny: (decision: { reason?: string }) => approval && actions.deny(approval, decision),
-          onAlwaysAllow: scope
-            ? (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision)
-            : undefined,
-          alwaysTarget: call.name,
-          alwaysScope: scope,
-        });
+        return chatTool(part.step, actions, props.tools?.[part.step.call.name]);
       }
       return null;
     };
@@ -311,8 +413,8 @@ const ChatPart = defineComponent({
 });
 
 /**
- * One message's parts: text as Markdown, reasoning as Reasoning, each tool call as a Tool, its files as Attachments
- * before them and its sources as one Sources after them. Data parts render nothing.
+ * One message's parts: text as Markdown, reasoning as Reasoning, each tool call through its renderer or as a Tool,
+ * its files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
  */
 export const ChatMessageParts = defineComponent(
   <UI extends UIMessage>(props: ChatMessagePartsProps<UI>) =>
@@ -327,11 +429,19 @@ export const ChatMessageParts = defineComponent(
       }
       return h(Fragment, [
         files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
-        ...parts.map((part) => h(ChatPart, { key: part.id, part, actions: props.actions })),
+        ...parts.map((part) =>
+          h(ChatPart, {
+            key: part.id,
+            part,
+            actions: props.actions,
+            tools: props.tools as Renderers["tools"],
+            data: props.data as Renderers["data"],
+          }),
+        ),
         sources.length > 0 ? h(Sources, { sources }) : null,
       ]);
     },
-  { name: "ChatMessageParts", props: ["message", "actions"] },
+  { name: "ChatMessageParts", props: ["message", "actions", "tools", "data"] },
 );
 
 export interface ChatComposerProps<UI extends UIMessage = UIMessage> {

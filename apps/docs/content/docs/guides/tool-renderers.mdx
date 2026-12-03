@@ -1,0 +1,93 @@
+---
+title: Render Each Tool Its Own Way
+description: Give each of an agent's tools a typed renderer, show commands as a Terminal and patches as a Diff, and keep Tool for the rest.
+---
+
+To show a tool call your own way, give `ChatConversation` a renderer for that tool's name. A renderer reads the tool's own input and output types, so a misspelled tool or field is a type error, and a tool without one stays a [Tool](../components/tool.mdx).
+
+import Chat from "../../../examples/guides/tools";
+import Preview from "../../../examples/guides/preview";
+
+<Example caption="Send a prompt. The agent reads a file, which its renderer titles in words and shows as code, then asks to run the tests in a Terminal: press Run, and it reads the failing test and its exit code. The preview answers from a scripted model in your browser.">
+  <Preview route="tools">
+    <Chat />
+  </Preview>
+
+  <ExampleCode example="guides/tools" />
+</Example>
+
+## Type the Chat from Its Tools
+
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings Tool, Terminal and Diff. Keep your tools in one module that the route and the chat both read, and make the chat's message type from them with the AI SDK's `InferUITools`:
+
+```ts title="lib/tools.ts"
+import { type InferUITools, tool, type UIDataTypes, type UIMessage } from "ai";
+import { z } from "zod";
+
+export const tools = {
+  read_file: tool({
+    description: "Read a file in the project",
+    inputSchema: z.object({ path: z.string() }),
+    execute: async ({ path }) => ({ path, content: await readFile(path, "utf8") }),
+  }),
+  run_command: tool({
+    description: "Run a shell command",
+    inputSchema: z.object({ command: z.string() }),
+    execute: async ({ command }) => run(command),
+  }),
+};
+
+export type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>;
+```
+
+Pass `ChatMessage` to the chat (`useChat<ChatMessage>()`, `new Chat<ChatMessage>()`, `createChat<ChatMessage>()`) and to `defineToolRenderers<ChatMessage>()`. Import it with `import type` on the client, so the tools' `execute` functions stay on the server.
+
+## Give a Tool a Renderer
+
+`defineToolRenderers<ChatMessage>()({ … })` takes a renderer per tool name. Every key is optional:
+
+| Key | Does |
+| --- | --- |
+| `heading` | Tool's title in words: a string, or a function of the call's `input` and `status`, like "Read `sign-in.ts`". Code goes in backticks |
+| `output` | Your node in place of Tool's output, once there is one. Tool keeps its title, status, input and approval |
+| `render` | Your node in place of the whole Tool |
+| `risk`, `riskText` | `"danger"` makes Approve a danger button and leaves out Always allow; `riskText` says what could go wrong |
+| `always` | Offers Always allow ([Show Tool Calls and Approvals](./tool-approvals.mdx)) |
+| `hidden` | Leaves the call out, for internal tools |
+
+`output` and `render` get the call's typed `input` and `output`, its `status`, its `approval`, and `approve()` and `deny(reason?)` wired to the chat. The input is partial while it streams, so read its fields as possibly missing; the output is `undefined` until the tool has run.
+
+A tool without a renderer is a Tool titled by its AI SDK `title`, else its name in words, with its input and output as code. `heading` supersedes the 0.9 `toolTitles`, which still works.
+
+Each framework renders its own nodes:
+
+<Tabs groupId="framework" persist items={["React", "Vue", "Svelte", "Solid", "Web Components"]}>
+  <Tab value="React">
+    `output` and `render` return a `ReactNode`. Define `tools` and `data` outside the component, or in `useMemo`, so a streamed chunk renders only the last message. Renderers are called as functions, so keep hooks in the components they return.
+  </Tab>
+  <Tab value="Vue">
+    `output` and `render` return what a render function does, like `h(CodeBlock, { code })`.
+  </Tab>
+  <Tab value="Svelte">
+    `output` and `render` are snippets that take the renderer's props. Declare them in the markup and type their parameter with `ToolRendererProps<ChatMessage, "read_file">`.
+  </Tab>
+  <Tab value="Solid">
+    `output` and `render` return a `JSX.Element`.
+  </Tab>
+  <Tab value="Web Components">
+    `output` and `render` return an element or a text node. `bindChat` calls them again only when the call changes.
+  </Tab>
+</Tabs>
+
+## Show a Command or a Patch
+
+Two presets map a tool's fields onto components that already show a tool's outcome:
+
+- **`terminalTool({ command, output, exitCode })`** shows the call as a [Terminal](../components/terminal.mdx). While the call waits for approval, Terminal asks "Run `npm test`?"; once it ran, it shows what the command printed and "Exit 1" for a code other than 0.
+- **`diffTool({ path, patch })`**, or `before` and `after` in place of `patch`, shows the file as a [Diff](../components/diff.mdx) inside Tool, which keeps its title, status and approval. It offers no Keep or Undo: render a Diff yourself with `render` for those.
+
+Each field is a function of the tool's typed input or output, and a preset takes `heading`, `always`, `risk` and `riskText` too.
+
+## Render Data Parts
+
+`data`, beside `tools` on `ChatConversation` and `bindChat`, renders the AI SDK's `data-*` parts by name, without the `data-` prefix, typed from the message type's data parts, like `{ weather: ({ data }) => … }`. A data part without a renderer renders nothing.

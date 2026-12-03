@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: d02ee222
+Last reviewed: 5f50cf65
 
 ## Settled
 
+- A renderer's `approve()` and `deny()` answer only an open request (`requested` or `submit-failed`), as Confirmation offers choices only then; `terminalProps` reads the exit code only from final output (Task 4).
 - Composer's `submit` stays a plain method while a turn runs and refuses there, though the bridge lists it: a getter would drop it from web's `element.api`, which hosts call. `steer`, `queue` and `stopAndSend` are the running turn's actions (Wave 7 layer 4).
 - Wave 7: `scripts/tests/words.test.mjs` scans `src/` only. Docs prose quotes the words on purpose, so it isn't scanned.
 - **Core is the one contract for five render layers (framework layers plan, 2026-11-20):** the Vue, Svelte and Solid layers call `createParts` on the same primitives. A behavior gap a new layer finds is fixed here, with React's and Web's specs for that component run again; never patched in one render layer. Don't propose framework-specific options, state or actions.
@@ -57,7 +58,8 @@ Last reviewed: d02ee222
 
 ## Known and open (don't report again, check whether fixed)
 
-- `ai-chat` (SDK bindings Task 2): `createChatView` reads its options once, so a binding replaces the view when `tools` or `toolTitles` change identity, which forgets a stopped message and remaps every earlier one. Needs an options update in core (Task 4 renderers will meet it); until then the docs say to define `tools` once. A stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
+- `ai-chat` (SDK bindings Task 2): a stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
+- Tool renderers (SDK bindings Task 4): an unknown part type maps to a `data` part named after its type, so a `data` renderer whose name matches one (say `custom`) gets the whole part as its data.
 - Send's menu marks the current mode with `data-current` and an `aria-hidden` check only, so a screen reader doesn't hear which mode Enter uses; Send's own name says it (Wave 7 layer 4).
 - A queued message given back by Edit to a controlled composer that cancels the change is lost: the host has already removed the item. The composer refuses while disabled, so Edit isn't offered then (Wave 7 layer 4).
 - **A command with backticks loses them in Terminal's Confirmation name** (`terminal.ts` `question`): the label wraps the command in backticks and Confirmation's `codeSpans` splits on the command's own, so `echo \`date\`` is named "Run echo date?". The header title is right (it uses `titleSpans`). Needs Confirmation to take pieces or an escape (Wave 7 layer 3 review).
@@ -126,6 +128,7 @@ Last reviewed: d02ee222
 
 ## Resolved
 
+- `createChatView` reading its options once: `setOptions` (Task 3) takes new options in place, comparing `tools` three levels deep (Task 4) so an inline preset maps nothing again.
 - **Style guards missed `outline-color`, `font` shorthands, offsets and Tailwind ring classes** (Design Wave 0 review): `scripts/tests/styles.test.mjs` now checks all four.
 - **`nearestTabStop` missed shadow roots (Wave 3 Task 10, fixed in Wave 6 Task 12):** it walks the flat tree, as Tab does: an open shadow root in its host's place, a slot's assigned elements where the slot is, and an inert ancestor of the lost element counts as passing it. It stops at the first stop after the lost element, so it reads less than the old whole-page filter. `connection-status.spec.ts` moves focus into a shadow root, to a slotted child, and out of a slot to the shadow button after it.
 - **Message's relative time didn't roll over at midnight (Wave 6 Task 9, fixed in Task 12):** the time part now joins Day Separator's page-wide minute clock (`core/today.ts`, `everyMinute`), one timer for the page however many messages; a `now` option still replaces the clock. `message.spec.ts` runs the clock past midnight.

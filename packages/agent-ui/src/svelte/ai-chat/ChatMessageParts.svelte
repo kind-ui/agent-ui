@@ -1,6 +1,6 @@
 <!--
-  One message's parts: text as Markdown, reasoning as Reasoning, each tool call as a Tool, its files as Attachments
-  before them and its sources as one Sources after them. Data parts render nothing.
+  One message's parts: text as Markdown, reasoning as Reasoning, each tool call through its renderer or as a Tool, its
+  files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
   import type { Source } from "@kind-ui/agent-ui";
@@ -11,7 +11,7 @@
   import ChatPart from "./ChatPart.svelte";
   import type { ChatMessagePartsProps, UIMessage } from "./view.js";
 
-  let { message, actions }: ChatMessagePartsProps<UI> = $props();
+  let { message, actions, tools, data }: ChatMessagePartsProps<UI> = $props();
 
   const parts = $derived(message.parts as ChatViewPart[]);
   const files = $derived(
@@ -25,4 +25,6 @@
 {#if files.length > 0}<Attachments aria-label="Files" items={files} />{/if}{#each parts as part (part.id)}<ChatPart
     {part}
     {actions}
+    tools={tools as ChatMessagePartsProps["tools"]}
+    data={data as ChatMessagePartsProps["data"]}
   />{/each}{#if sources.length > 0}<Sources {sources} />{/if}

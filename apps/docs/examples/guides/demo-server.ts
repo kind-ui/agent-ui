@@ -13,6 +13,7 @@ import {
   type UIMessage,
 } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { tools as codingTools } from "./coding-tools";
 
 type DoStream = MockLanguageModelV4["doStream"];
 type StreamPart = Awaited<ReturnType<DoStream>>["stream"] extends ReadableStream<infer T> ? T : never;
@@ -113,6 +114,24 @@ const agent = {
   } satisfies ToolSet,
 };
 
+// Reads the file, asks to run the tests, then says what failed.
+const coding = {
+  model: model((prompt) => {
+    const last = prompt.at(-1);
+    const result =
+      last?.role === "tool" ? last.content.findLast((part) => part.type === "tool-result") : undefined;
+    if (!result) return [call("call_read", "read_file", { path: "src/sign-in.ts" })];
+    if (result.toolName === "read_file") return [call("call_test", "run_command", { command: "npm test" })];
+    return result.output.type === "execution-denied"
+      ? text("answer", "Okay, I didn't run the tests.")
+      : text(
+          "answer",
+          "One test fails: `signIn` accepts an empty password. It should check the password itself.",
+        );
+  }),
+  tools: codingTools,
+};
+
 // The route's policy: both tools ask a person, and a person may always allow listing branches.
 const policy = {
   list_branches: "user-approval" as const,
@@ -123,6 +142,14 @@ type Body = { id: string; messages: UIMessage[]; approvalRules?: unknown };
 
 const routes = {
   chat: () => new DirectChatTransport({ agent: new ToolLoopAgent(chat) }),
+  tools: () =>
+    new DirectChatTransport({
+      agent: new ToolLoopAgent({
+        ...coding,
+        toolApproval: { run_command: "user-approval" },
+        stopWhen: stepCountIs(5),
+      }),
+    }),
   agent: ({ id, approvalRules }: Body) =>
     new DirectChatTransport({
       agent: new ToolLoopAgent({

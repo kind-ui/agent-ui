@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: d02ee222
+Last reviewed: 5f50cf65
 
 ## Settled
 
@@ -23,6 +23,7 @@ Last reviewed: d02ee222
 
 ## Known and open (don't report again, check whether fixed)
 
+- `ai-chat` `diffTool` (Task 4): Diff gets a new `files` array on each chunk of its message; not checked whether Solid's Diff keeps its file rows.
 - `ai-chat`: the fixture seeds its messages from a store to cover `snapshot` unwrapping, but no spec continues a seeded message, so the unwrap runs only on approvals of new ones.
 - **`CommandPage` warns `STRICT_READ_UNTRACKED` while server rendering** (`@ui-sdk/solid` `command.jsx:198`, its `PageContext` value reads `props.value`): still logged in `0.1.0-beta.17`, harmless. `MenuContent`'s `SERVER_WRITE` is gone.
 - **Part state is a keyless proxy** (`slotState` in `use-primitive.jsx` has no `ownKeys`): still so in `0.1.0-beta.17`, so `menuProps` and `menuTriggerProps` stay.

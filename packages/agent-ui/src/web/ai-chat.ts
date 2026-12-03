@@ -5,17 +5,47 @@ import {
   type ChatViewOptions,
   type ChatViewPart,
   createChatView,
+  type DataRenderers,
+  type DiffToolMap,
+  defineToolRenderers as defineRenderers,
+  diffFiles,
+  type TerminalToolMap,
+  type ToolRenderer,
+  type ToolRenderers,
+  terminalProps,
+  toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import type { KindConversationElement } from "./conversation.js";
+import { defineDiff } from "./diff.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
+import { defineTerminal } from "./terminal.js";
 import { defineTool, type KindToolEvents } from "./tool.js";
+
+export type {
+  DataRendererProps,
+  DataRenderers,
+  ToolRenderer,
+  ToolRendererProps,
+  ToolRenderers,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
+ * Each reads its tool's typed input and output, and a name the chat's tools don't have is a type error. `output` and
+ * `render` return an element or a text node, made again on each change of the call.
+ */
+export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, RenderedNode>();
+
+/** What a renderer returns: one element or text node, which `bindChat` places and removes. */
+export type RenderedNode = Element | Text;
 
 /** An AI SDK chat that tells its listeners when its messages, status or error change. */
 export interface Chat<UI extends UIMessage = UIMessage> extends AbstractChat<UI> {
@@ -85,7 +115,12 @@ export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> 
   return new SubscribableChat(init);
 }
 
-export interface BindChatOptions<UI extends UIMessage = UIMessage> extends ChatViewOptions<UI> {
+export interface BindChatOptions<UI extends UIMessage = UIMessage>
+  extends Omit<ChatViewOptions<UI>, "tools"> {
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
+  tools?: ToolRenderers<UI, RenderedNode>;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, RenderedNode>;
   /** A `kind-conversation` holding a `kind-conversation-content`, where each message gets a row. */
   conversation: KindConversationElement;
   /** A `kind-composer` that sends to the chat and stops it. */
@@ -104,12 +139,26 @@ type Row = {
   row: HTMLElementTagNameMap["kind-conversation-row"];
   message: HTMLElementTagNameMap["kind-message"];
   content: HTMLElement;
-  parts: Map<string, HTMLElement>;
+  parts: Map<string, ChildNode>;
+  outputs: Map<string, ChildNode>;
+  // What each renderer's node was made from, so a chunk elsewhere in the message doesn't make it again.
+  made: Map<string, string>;
   files?: AttachmentItem[];
   sources?: Source[];
   index?: number;
   drawn?: ChatViewMessage;
 };
+
+type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
+type Renderer = ToolRenderer<UIMessage, string, RenderedNode>;
+
+const TOOL_HEADER = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger>`;
+
+// A Tool whose input is a Diff, or whose output is the renderer's, with Tool's header, error and approval kept.
+const customTool = ({ diff, output }: Renderer) =>
+  `${TOOL_HEADER}<kind-tool-content>${diff ? "<kind-diff></kind-diff>" : "<kind-tool-input></kind-tool-input>"}${
+    output || !diff ? "<kind-tool-output></kind-tool-output>" : ""
+  }<kind-tool-error></kind-tool-error></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 
 // The streaming message is mapped afresh on every chunk, so its files and sources are compared by content.
 const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (keyof T)[]) =>
@@ -122,8 +171,10 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  */
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
-  { conversation, composer, ...options }: BindChatOptions<UI>,
+  { conversation, composer, data, ...options }: BindChatOptions<UI>,
 ): ChatBinding {
+  defineDiff();
+  defineTerminal();
   defineMessage();
   defineMarkdown();
   defineReasoning();
@@ -131,18 +182,21 @@ export function bindChat<UI extends UIMessage>(
   defineSources();
   defineAttachments();
   defineComposer();
-  const view = createChatView(options);
+  const view = createChatView(options as ChatViewOptions<UI>);
+  const tools = options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined;
+  const dataRenderers = data as DataRenderers<UIMessage, RenderedNode> | undefined;
+  const own = <T>(record: Record<string, T> | undefined, name: string) =>
+    record && Object.hasOwn(record, name) ? record[name] : undefined;
   const actions = view.actions(chat);
   const content = conversation.querySelector("kind-conversation-content") as HTMLElement;
   const rows = new Map<string, Row>();
-  const approvals = new WeakMap<Element, ChatViewPart & { type: "step" }>();
+  const approvals = new WeakMap<Element, ToolStep>();
   const controller = new AbortController();
   const { signal } = controller;
 
   const decide =
     (tool: Element, choice: "approve" | "deny" | "alwaysAllow") => (event: KindToolEvents["approve"]) => {
-      const step = approvals.get(tool)?.step;
-      const approval = step?.kind === "tool" ? step.call.approval : undefined;
+      const approval = approvals.get(tool)?.call.approval;
       if (approval) event.detail.waitUntil(actions[choice](approval, event.detail.value));
     };
 
@@ -150,20 +204,116 @@ export function bindChat<UI extends UIMessage>(
     entry: Row,
     id: string,
     tag: Tag,
-    create?: (element: HTMLElementTagNameMap[Tag]) => void,
+    create: () => HTMLElementTagNameMap[Tag] = () => document.createElement(tag),
   ) => {
     let found = entry.parts.get(id) as HTMLElementTagNameMap[Tag] | undefined;
     if (!found) {
-      found = document.createElement(tag);
-      create?.(found);
+      found = create();
       entry.parts.set(id, found);
     }
     return found;
   };
 
+  const asking = <Tag extends "kind-tool" | "kind-terminal">(tag: Tag) => {
+    const tool = document.createElement(tag);
+    tool.canApprove = tool.canDeny = true;
+    // Both fire Confirmation's events.
+    const events = tool as HTMLElementTagNameMap["kind-tool"];
+    events.addEventListener("approve", decide(tool, "approve"), { signal });
+    events.addEventListener("deny", decide(tool, "deny"), { signal });
+    events.addEventListener("alwaysallow", decide(tool, "alwaysAllow"), { signal });
+    return tool;
+  };
+
+  const writeApproval = (
+    tool: HTMLElementTagNameMap["kind-tool" | "kind-terminal"],
+    step: ToolStep,
+    renderer?: Renderer,
+  ) => {
+    approvals.set(tool, step);
+    tool.canAlwaysAllow = Boolean(step.alwaysScope);
+    tool.alwaysTarget = step.call.name;
+    tool.alwaysScope = step.alwaysScope;
+    tool.risk = renderer?.risk;
+    tool.riskText = renderer?.riskText;
+  };
+
+  // The node a renderer makes for `key` from `source`, made again only when `source` changes.
+  const rendered = (
+    entry: Row,
+    key: string,
+    source: unknown,
+    make: () => RenderedNode | undefined,
+    nodes = entry.parts,
+  ) => {
+    const previous = nodes.get(key);
+    const from = JSON.stringify(source) ?? "";
+    if (previous && entry.made.get(key) === from) return previous;
+    entry.made.set(key, from);
+    const node = make() as ChildNode | undefined;
+    if (previous !== node) {
+      previous?.remove();
+      if (node) nodes.set(key, node);
+      else nodes.delete(key);
+    }
+    return node;
+  };
+
+  const drawTool = (entry: Row, step: ToolStep, order: ChildNode[]) => {
+    const renderer = own(tools, step.call.name);
+    const id = step.call.toolCallId;
+    if (renderer?.render) {
+      const node = rendered(entry, `${id}:render`, step, () =>
+        renderer.render?.(toolRendererProps(step, actions)),
+      );
+      if (node) order.push(node);
+      return;
+    }
+    if (renderer?.terminal) {
+      const terminal = element(entry, `${id}:terminal`, "kind-terminal", () => asking("kind-terminal"));
+      writeApproval(terminal, step, renderer);
+      Object.assign(terminal, terminalProps(renderer.terminal as TerminalToolMap, step, step.error));
+      terminal.approval = step.call.approval;
+      order.push(terminal);
+      return;
+    }
+    const custom = renderer?.output || renderer?.diff ? renderer : undefined;
+    const tool = element(entry, `${id}:${custom ? "custom" : "tool"}`, "kind-tool", () => {
+      const tool = asking("kind-tool");
+      if (custom) tool.innerHTML = customTool(custom);
+      return tool;
+    });
+    writeApproval(tool, step, renderer);
+    tool.call = step.call;
+    tool.error = step.error;
+    if (custom?.diff) {
+      const diff = tool.querySelector("kind-diff");
+      if (diff) diff.files = diffFiles(custom.diff as DiffToolMap, step);
+    }
+    const output = custom?.output && tool.querySelector("kind-tool-output");
+    if (output && step.call.output !== undefined) {
+      const node = rendered(
+        entry,
+        id,
+        step,
+        () => {
+          const made = custom.output?.(toolRendererProps(step, actions));
+          // A Tool fills an output part without elements with its own, so text goes in a span.
+          if (!made || made instanceof Element) return made;
+          const span = document.createElement("span");
+          span.append(made);
+          return span;
+        },
+        entry.outputs,
+      );
+      if (node && output.firstChild !== node) output.replaceChildren(node);
+    }
+    order.push(tool);
+  };
+
   const drawParts = (entry: Row, message: ChatViewMessage<UI>) => {
     const parts = message.parts as ChatViewPart[];
-    const order: HTMLElement[] = [];
+    const order: ChildNode[] = [];
     const files: AttachmentItem[] = [];
     const sources: Source[] = [];
     for (const part of parts) {
@@ -172,8 +322,10 @@ export function bindChat<UI extends UIMessage>(
       if (part.type === "source") sources.push(part.source);
     }
     if (files.length > 0) {
-      const attachments = element(entry, "files", "kind-attachments", (attachments) => {
+      const attachments = element(entry, "files", "kind-attachments", () => {
+        const attachments = document.createElement("kind-attachments");
         attachments.ariaLabel = "Files";
+        return attachments;
       }) as KindAttachmentsElement;
       if (!same(entry.files, files, ["id", "name", "mediaType", "url"]))
         attachments.items = entry.files = files;
@@ -191,19 +343,12 @@ export function bindChat<UI extends UIMessage>(
         if (reasoning.text !== part.text) reasoning.text = part.text;
         order.push(reasoning);
       } else if (part.type === "step" && part.step.kind === "tool") {
-        const tool = element(entry, part.id, "kind-tool", (tool) => {
-          tool.canApprove = tool.canDeny = true;
-          tool.addEventListener("approve", decide(tool, "approve"), { signal });
-          tool.addEventListener("deny", decide(tool, "deny"), { signal });
-          tool.addEventListener("alwaysallow", decide(tool, "alwaysAllow"), { signal });
-        });
-        approvals.set(tool, part);
-        tool.canAlwaysAllow = Boolean(part.step.alwaysScope);
-        tool.alwaysTarget = part.step.call.name;
-        tool.alwaysScope = part.step.alwaysScope;
-        tool.call = part.step.call;
-        tool.error = part.step.error;
-        order.push(tool);
+        drawTool(entry, part.step, order);
+      } else if (part.type === "data") {
+        const render = own(dataRenderers, part.name);
+        const node =
+          render && rendered(entry, part.id, part.data, () => render({ id: part.id, data: part.data }));
+        if (node) order.push(node);
       }
     }
     if (sources.length > 0) {
@@ -219,8 +364,8 @@ export function bindChat<UI extends UIMessage>(
       }
     }
     order.forEach((child, index) => {
-      if (entry.content.children[index] !== child)
-        entry.content.insertBefore(child, entry.content.children[index] ?? null);
+      if (entry.content.childNodes[index] !== child)
+        entry.content.insertBefore(child, entry.content.childNodes[index] ?? null);
     });
   };
 
@@ -253,7 +398,14 @@ export function bindChat<UI extends UIMessage>(
         });
         element.append(body, document.createElement("kind-message-outcome"));
         row.append(element);
-        entry = { row, message: element, content: body, parts: new Map() };
+        entry = {
+          row,
+          message: element,
+          content: body,
+          parts: new Map(),
+          outputs: new Map(),
+          made: new Map(),
+        };
         rows.set(message.id, entry);
       }
       // Read nothing back from the elements, so a chunk re-reads only the last row's parts.
