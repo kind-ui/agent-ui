@@ -534,10 +534,10 @@ const ChatQueue = defineComponent({
 
 const defaultComposer = (
   placeholder: string | undefined,
-  queued: () => QueueItem[],
+  queued: (() => QueueItem[]) | undefined,
   actions: ChatActions,
 ) => [
-  h(ChatQueue, { items: queued, actions }),
+  queued ? h(ChatQueue, { items: queued, actions }) : null,
   h(ComposerAttachments),
   h(ComposerInput, { "aria-label": "Prompt", placeholder }),
   h(ComposerAttach),
@@ -573,7 +573,9 @@ export const ChatComposer = defineComponent(
     const sends = computed(() =>
       composerSends(actions, { queue: queue(), steer: props.steer !== undefined }),
     );
-    const parts = () => slots.default?.() ?? defaultComposer(props.placeholder, () => queued.value, actions);
+    const parts = () =>
+      slots.default?.() ??
+      defaultComposer(props.placeholder, queue() ? () => queued.value : undefined, actions);
     return () =>
       h(
         Composer,

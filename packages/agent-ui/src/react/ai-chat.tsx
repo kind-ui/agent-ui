@@ -472,13 +472,15 @@ const ChatComposerForm = memo(function ChatComposerForm({
     >
       {children ?? (
         <>
-          <Queue
-            label="Queued messages"
-            items={queued}
-            onSend={actions.sendQueuedNow}
-            onEdit={actions.editQueued}
-            onRemove={actions.removeQueued}
-          />
+          {queue ? (
+            <Queue
+              label="Queued messages"
+              items={queued}
+              onSend={actions.sendQueuedNow}
+              onEdit={actions.editQueued}
+              onRemove={actions.removeQueued}
+            />
+          ) : null}
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder={placeholder} />
           <ComposerAttach />

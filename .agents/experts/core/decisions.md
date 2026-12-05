@@ -59,6 +59,7 @@ Last reviewed: 448a786a
 
 ## Known and open (don't report again, check whether fixed)
 
+- A steer the server says was delivered but that streams no part (`HarnessAgent`) stays in the view's `steers` for the chat's life, as the pieces map does; and `retry` while a turn still runs could re-send queued messages before `regenerate` trims (AI SDK native Task 2, not reproduced).
 - AI SDK 7.1 alignment (AI SDK native Task 1): the view's map of pieces before a steer, keyed by piece id, isn't pruned (one entry per steer for the chat's life). `check:package`'s floor check runs with `skipLibCheck`, so a 7.1-only type in our `.d.ts` would read `any` against 7.0.173 rather than fail.
 - `ai-chat` (SDK bindings Task 2): a stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
 - Tool renderers (SDK bindings Task 4): an unknown part type maps to a `data` part named after its type, so a `data` renderer whose name matches one (say `custom`) gets the whole part as its data.

@@ -458,7 +458,13 @@ export function bindChat<UI extends UIMessage>(
     if (composer && wasRunning !== running) composer.running = wasRunning = running;
   };
 
-  const canStop = composer?.canStop;
+  // What the binding changes on the host's elements, given back by `destroy()`.
+  const given = composer && {
+    canStop: composer.canStop,
+    canSteer: composer.canSteer,
+    steerModes: composer.steerModes,
+  };
+  let hostQueue: Pick<KindQueueElement, "label" | "items" | "canSend" | "canEdit" | "canRemove"> | undefined;
   const sends = composerSends(actions, { queue, steer: steer !== undefined });
   let dock: KindQueueElement | null = null;
   const added: Element[] = [];
@@ -493,6 +499,10 @@ export function bindChat<UI extends UIMessage>(
     }
     if (queue) {
       dock = place("kind-queue", true);
+      if (!added.includes(dock)) {
+        const { label, items, canSend, canEdit, canRemove } = dock;
+        hostQueue = { label, items, canSend, canEdit, canRemove };
+      }
       dock.label ||= "Queued messages";
       dock.canSend = dock.canEdit = dock.canRemove = true;
       dock.addEventListener(
@@ -534,14 +544,14 @@ export function bindChat<UI extends UIMessage>(
       unsubscribe?.();
       unwatch();
       for (const element of added) element.remove();
+      if (dock && hostQueue) Object.assign(dock, hostQueue);
       controller.abort();
       for (const { row } of rows.values()) row.remove();
       rows.clear();
       conversation.messageCount = 0;
       if (composer) {
         composer.running = false;
-        composer.canStop = Boolean(canStop);
-        if (sends) composer.canSteer = false;
+        Object.assign(composer, given);
       }
     },
   };

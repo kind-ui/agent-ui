@@ -29,12 +29,12 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import {
   type Accessor,
+  createEffect,
   createMemo,
   createSignal,
   For,
   Match,
   omit,
-  onCleanup,
   Show,
   Switch,
   snapshot,
@@ -194,9 +194,6 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> extends Readon
   actions: ChatActions;
 }
 
-/** Options for `useChatView`'s handlers: the chat's queue, and a way to steer. */
-export type ChatViewSend = ChatSendOptions | Accessor<ChatSendOptions>;
-
 /**
  * Maps a reactive chat (`createChat`'s) for the components. Its fields are getters, so read them in JSX or a memo.
  * Every component given the same chat shares one view.
@@ -204,14 +201,22 @@ export type ChatViewSend = ChatSendOptions | Accessor<ChatSendOptions>;
 export function useChatView<UI extends UIMessage>(
   chat: ChatLike<UI> | Accessor<ChatLike<UI>>,
   options?: ChatViewOptions<UI> | Accessor<ChatViewOptions<UI> | undefined>,
-  send?: ChatViewSend,
 ): ChatViewResult<UI> {
-  const current = typeof chat === "function" ? chat : () => chat;
+  return chatView(typeof chat === "function" ? chat : () => chat, options, () => undefined);
+}
+
+function chatView<UI extends UIMessage>(
+  current: Accessor<ChatLike<UI>>,
+  options: ChatViewOptions<UI> | Accessor<ChatViewOptions<UI> | undefined> | undefined,
+  sending: Accessor<ChatSendOptions | undefined>,
+): ChatViewResult<UI> {
   const settings = typeof options === "function" ? options : () => options;
-  const sending = typeof send === "function" ? send : () => send;
   // The view changes without the chat when a steer is sent.
   const [changes, changed] = createSignal(undefined, { equals: false });
-  createMemo(() => onCleanup(viewOf(current()).subscribe(() => changed(undefined))));
+  createEffect(
+    () => viewOf(current()),
+    (view) => view.subscribe(() => changed(undefined)),
+  );
   // Lazy, so a component that reads only `status` or `running` (the composer) never maps the messages.
   const view = createMemo(
     () => {
@@ -557,7 +562,7 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
  * Send and Stop; `children` replace them, as Composer's do.
  */
 export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>) {
-  const view = useChatView(
+  const view = chatView(
     () => props.chat,
     undefined,
     () => ({ queue: props.queue, steer: props.steer }),
@@ -576,13 +581,15 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
     >
       {props.children ?? (
         <>
-          <Queue
-            label="Queued messages"
-            items={view.queued}
-            onSend={view.actions.sendQueuedNow}
-            onEdit={view.actions.editQueued}
-            onRemove={view.actions.removeQueued}
-          />
+          <Show when={props.queue}>
+            <Queue
+              label="Queued messages"
+              items={view.queued}
+              onSend={view.actions.sendQueuedNow}
+              onEdit={view.actions.editQueued}
+              onRemove={view.actions.removeQueued}
+            />
+          </Show>
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder={props.placeholder} />
           <ComposerAttach />

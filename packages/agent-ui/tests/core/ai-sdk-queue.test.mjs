@@ -295,6 +295,60 @@ test("Stop and send: with the queue, the draft goes next, before what's queued",
   assert.equal(lastUserText(requests[1]), "Now");
 });
 
+test("queue: a message with a file keeps its place before a text sent after it", async () => {
+  // Node has no FileReader; this one reads a moment later, as a browser's does.
+  globalThis.FileReader ??= class {
+    readAsDataURL(file) {
+      setImmediate(() => {
+        this.result = `data:${file.type};base64,`;
+        this.onload();
+      });
+    }
+  };
+  const { actions, read, requests } = setup();
+  await actions.submit({ text: "Running" });
+  await waitFor(() => requests.length === 1);
+  const photo = new File(["x"], "photo.png", { type: "image/png" });
+  await actions.submit({ text: "Photo", attachments: [{ file: photo }] });
+  await actions.submit({ text: "After" });
+  assert.deepEqual(
+    read().queued.map(({ title }) => title),
+    ["Photo", "After"],
+  );
+});
+
+test("steer: a steer the queue's next turn starts past wasn't sent", async () => {
+  const { chat, actions, read, requests, finish } = setup({ steer: async () => {} });
+  await actions.submit({ text: "Hi" });
+  await waitFor(() => requests.length === 1);
+  await actions.submit({ text: "Next" });
+  await actions.steer({ text: "Shorter." });
+  finish("a1", "Hello.");
+  await waitFor(() => requests.length === 2);
+  assert.equal(chat.status === "submitted" || chat.status === "streaming", true);
+  const row = read().messages.find((message) => textOf(message) === "Shorter.");
+  assert.equal(row.delivery, "not-sent");
+});
+
+test("steer: a steer sent before the answer starts keeps its row once its part arrives", async () => {
+  const sent = [];
+  const { chat, actions, read, push, requests } = setup({
+    steer: async (_text, { id }) => void sent.push(id),
+  });
+  await actions.submit({ text: "Hi" });
+  await waitFor(() => requests.length === 1);
+  await actions.steer({ text: "Shorter." });
+  const before = read().messages.at(-1);
+  push(
+    { type: "start", messageId: "m1" },
+    { type: "steering-message", id: sent[0], parts: [{ type: "text", text: "Shorter." }] },
+  );
+  await waitFor(() => chat.messages.length === 2);
+  const after = read().messages.find((message) => textOf(message) === "Shorter.");
+  assert.equal(after.id, before.id);
+  assert.equal(after.delivery, undefined);
+});
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 async function waitFor(check) {
