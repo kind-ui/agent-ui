@@ -1,6 +1,6 @@
 # Agent UI run runtime: design
 
-Status: proposed 2026-12-04, for review in the plan PR. Nothing is built yet.
+Status: **superseded** on 2026-12-05 by [`2026-12-05-agent-ui-ai-sdk-native.md`](2026-12-05-agent-ui-ai-sdk-native.md). The AI SDK now ships the queue, steering and coding-agent harnesses this design planned to build. Kept for history; don't implement it.
 
 Plan: [`docs/superpowers/plans/2026-12-04-agent-ui-run-runtime.md`](../plans/2026-12-04-agent-ui-run-runtime.md).
 

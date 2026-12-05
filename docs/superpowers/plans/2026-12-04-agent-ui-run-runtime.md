@@ -1,5 +1,7 @@
 # Agent UI run runtime Implementation Plan
 
+> **Superseded** on 2026-12-05 by [`2026-12-05-agent-ui-ai-sdk-native.md`](2026-12-05-agent-ui-ai-sdk-native.md). Don't implement it.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Each task is one session and one PR.
 
 **Goal:** A framework-free thread and run runtime in core, with a message tree (edit, regenerate, branches, rewind), runs with status and elapsed time, a queue, threads with persistence, attachments and resume. The AI SDK backend comes first, ACP second. Every render layer reads it through the same store.
