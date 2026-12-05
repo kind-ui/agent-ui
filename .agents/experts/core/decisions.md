@@ -6,6 +6,7 @@ Last reviewed: 5f50cf65
 
 ## Settled
 
+- Always allow reads from any approved decision whose reason is "Always allowed <scope>", the person's own included (the view sends that reason), not only `isAutomatic` ones as spec R4 words it. A steered message's metadata stays on the piece with the message's id only, so per-message sums count it once (AI SDK native Task 1).
 - A renderer's `approve()` and `deny()` answer only an open request (`requested` or `submit-failed`), as Confirmation offers choices only then; `terminalProps` reads the exit code only from final output (Task 4).
 - Composer's `submit` stays a plain method while a turn runs and refuses there, though the bridge lists it: a getter would drop it from web's `element.api`, which hosts call. `steer`, `queue` and `stopAndSend` are the running turn's actions (Wave 7 layer 4).
 - Wave 7: `scripts/tests/words.test.mjs` scans `src/` only. Docs prose quotes the words on purpose, so it isn't scanned.
@@ -58,6 +59,7 @@ Last reviewed: 5f50cf65
 
 ## Known and open (don't report again, check whether fixed)
 
+- AI SDK 7.1 alignment (AI SDK native Task 1): the view's map of pieces before a steer, keyed by piece id, isn't pruned (one entry per steer for the chat's life). `check:package`'s floor check runs with `skipLibCheck`, so a 7.1-only type in our `.d.ts` would read `any` against 7.0.173 rather than fail.
 - `ai-chat` (SDK bindings Task 2): a stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
 - Tool renderers (SDK bindings Task 4): an unknown part type maps to a `data` part named after its type, so a `data` renderer whose name matches one (say `custom`) gets the whole part as its data.
 - Send's menu marks the current mode with `data-current` and an `aria-hidden` check only, so a screen reader doesn't hear which mode Enter uses; Send's own name says it (Wave 7 layer 4).

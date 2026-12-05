@@ -56,6 +56,8 @@ export function chatActions<UI extends UIMessage>(current: () => ChatLike<UI>): 
     approve: (approval, decision) => run().approve(approval, decision),
     deny: (approval, decision) => run().deny(approval, decision),
     alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
+    answer: (toolCallId, output) => run().answer(toolCallId, output),
+    answerError: (toolCallId, errorText) => run().answerError(toolCallId, errorText),
   };
 }
 

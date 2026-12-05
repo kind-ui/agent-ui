@@ -18,7 +18,10 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
   parts: [{ type: "text", text: body, state: "done" }],
 });
 
-/** The messages a variant starts with: `history-<n>` seeds n, `file` a sent file and its answer. */
+/**
+ * The messages a variant starts with: `history-<n>` seeds n, `file` a sent file and its answer, `steered` an answer
+ * the person steered while it ran.
+ */
 export function seed(variant: string): FixtureMessage[] {
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) {
@@ -52,6 +55,26 @@ export function seed(variant: string): FixtureMessage[] {
           done("log_event", "c5", { name: "asked" }, { logged: true }),
           { type: "data-forecast", id: "d1", data: { city: "Lisbon", temperature: 19 } },
           { type: "text", text: "Fixed sign in.", state: "done" },
+        ],
+      },
+    ];
+  }
+  if (variant === "steered") {
+    return [
+      text("s0", "user", "What's the weather in Paris?"),
+      {
+        id: "s1",
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          { type: "text", text: "Checking Paris, France.", state: "done" },
+          {
+            type: "steering-message",
+            id: "st1",
+            parts: [{ type: "text", text: "Use Paris, Texas instead." }],
+          },
+          { type: "step-start" },
+          { type: "text", text: "Paris, Texas is sunny.", state: "done" },
         ],
       },
     ];
@@ -120,4 +143,4 @@ export function fixtureChat(variant: string) {
   return { transport: agent.transport, messages: seed(variant), handle, view };
 }
 
-export const AI_CHAT_VARIANTS = ["chat", "file", "tools", "expiry", "history-10", "history-500"];
+export const AI_CHAT_VARIANTS = ["chat", "file", "steered", "tools", "expiry", "history-10", "history-500"];

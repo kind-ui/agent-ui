@@ -51,6 +51,10 @@ export interface ToolRendererProps<UI extends UIMessage, Name extends ToolName<U
   approve(): Promise<void>;
   /** Denies the call while its request is open, with an optional reason. Settles once the chat has the answer. */
   deny(reason?: string): Promise<void>;
+  /** Gives a client tool, one without `execute`, its output through the chat's `addToolOutput`. */
+  answer(output: OutputOf<UI, Name>): Promise<void>;
+  /** Fails a client tool with `errorText`, like a person declining it. */
+  answerError(errorText: string): Promise<void>;
 }
 
 /** A message whose tool calls are typed from the chat's tools. It's a `Message` wherever one is taken. */

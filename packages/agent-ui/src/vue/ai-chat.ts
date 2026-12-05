@@ -103,7 +103,7 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
   messages: MaybeRefOrGetter<readonly UI[]>;
   status: MaybeRefOrGetter<ChatLike<UI>["status"]>;
   error: MaybeRefOrGetter<Error | undefined>;
-} & Pick<ChatLike<UI>, "sendMessage" | "regenerate" | "stop" | "addToolApprovalResponse">;
+} & Pick<ChatLike<UI>, "sendMessage" | "regenerate" | "stop" | "addToolApprovalResponse" | "addToolOutput">;
 
 // One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
 // stopped. A chat is known by its `sendMessage`, which `useChat()` and `Chat` keep for the chat's life.
@@ -150,6 +150,11 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
     regenerate: (options) => current().regenerate(options),
     stop: () => current().stop(),
     addToolApprovalResponse: (response) => current().addToolApprovalResponse(response),
+    get addToolOutput() {
+      const chat = current();
+      const add = chat.addToolOutput;
+      return add && ((output: Parameters<typeof add>[0]) => add.call(chat, output));
+    },
   };
 }
 
@@ -164,6 +169,8 @@ function chatActions<UI extends UIMessage>(current: () => VueChat<UI>): ChatActi
     approve: (approval, decision) => run().approve(approval, decision),
     deny: (approval, decision) => run().deny(approval, decision),
     alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
+    answer: (toolCallId, output) => run().answer(toolCallId, output),
+    answerError: (toolCallId, errorText) => run().answerError(toolCallId, errorText),
   };
 }
 
