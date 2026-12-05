@@ -4,6 +4,7 @@ import type {
   ChatViewOptions,
   ChatViewState,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { createSubscriber } from "svelte/reactivity";
 import { chatActions, isRunning, type UIMessage, viewOf } from "./view.js";
 
 /** What `useChatView` returns: the chat as the components show it, read reactively, and its handlers. */
@@ -21,8 +22,15 @@ export function useChatView<UI extends UIMessage>(
   options?: ChatViewOptions<UI> | (() => ChatViewOptions<UI> | undefined),
 ): ChatViewResult<UI> {
   const settings = typeof options === "function" ? options : () => options;
+  // The view changes without the chat when a steer is sent.
+  const changes = createSubscriber((update) => viewOf(chat()).subscribe(update));
   // Earlier messages keep their objects, so a streamed chunk changes only the last.
-  const messages = $derived(viewOf(chat(), settings()).read(chat()).messages);
+  const read = $derived.by(() => {
+    changes();
+    return viewOf(chat(), settings()).read(chat());
+  });
+  const messages = $derived(read.messages);
+  const queued = $derived(viewOf(chat()).queued(chat()));
   // Read from the chat itself, so reading them doesn't map the messages.
   const status = $derived(chat().status);
   const running = $derived(isRunning(status));
@@ -35,6 +43,9 @@ export function useChatView<UI extends UIMessage>(
     },
     get running() {
       return running;
+    },
+    get queued() {
+      return queued;
     },
     actions: chatActions(chat),
   };

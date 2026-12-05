@@ -120,9 +120,10 @@ const deadlines = new Map<string, string>();
 
 /**
  * The chat options every layer's `ai-chat` case passes its binding: the scripted agent (send a script's name, like
- * "reasoning", to play it) and the variant's messages. `view` is what the case passes `ChatConversation` beside
- * `fixtureTools`: the Always allow rules the agent's requests carry. `kindAiChat` fails the next turn or streams into an
- * "endless" answer.
+ * "reasoning", to play it), the variant's messages and, for `queue` and `queue-only`, `experimental_queue`. `view` is
+ * what the case passes `ChatConversation` beside `fixtureTools`: the Always allow rules the agent's requests carry.
+ * `send` is what it passes `ChatComposer`: `queue`, and the agent's `steer` for `queue`. `kindAiChat` fails the next
+ * turn, streams into an "endless" answer, ends it, or steers.
  */
 export function fixtureChat(variant: string) {
   const approvals = createApprovalRules(
@@ -137,10 +138,29 @@ export function fixtureChat(variant: string) {
       : {},
   );
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
-  const handle = { failNext: agent.failNext, push: agent.push };
+  const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
   expose({ kindAiChat: handle });
   const view = { approvals };
-  return { transport: agent.transport, messages: seed(variant), handle, view };
+  const queued = variant === "queue" || variant === "queue-only";
+  const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
+  return {
+    transport: agent.transport,
+    messages: seed(variant),
+    ...(queued && { experimental_queue: true }),
+    handle,
+    view,
+    send,
+  };
 }
 
-export const AI_CHAT_VARIANTS = ["chat", "file", "steered", "tools", "expiry", "history-10", "history-500"];
+export const AI_CHAT_VARIANTS = [
+  "chat",
+  "file",
+  "steered",
+  "tools",
+  "expiry",
+  "queue",
+  "queue-only",
+  "history-10",
+  "history-500",
+];
