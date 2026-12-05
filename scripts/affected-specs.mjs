@@ -4,8 +4,10 @@
 //
 //   node scripts/affected-specs.mjs              A pull request's merge commit against its base (HEAD^1).
 //   node scripts/affected-specs.mjs main HEAD    Any `git diff` range.
+//   node scripts/affected-specs.mjs --ci [--smoke] [range]
+//                                                CI's plan (see `ciPlan`), also written to $GITHUB_OUTPUT.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -137,11 +139,87 @@ export function affectedSpecs(changed, { dependents, specs } = loadGraph(), laye
   return [...affected].sort();
 }
 
+// CI runs Chromium against React's fixtures only (`KIND_LAYERS=react`, projects `wave-<n>-react`); the other layers,
+// StrictMode and the root-level specs run locally in `npm run check` before a release. A change whose reach is unknown,
+// or that reaches more than `MAX_TESTS` tests, runs the smoke set instead, plus Vue's parity pages for the same
+// components, so the job always ends well inside its timeout.
+export const CI_LAYERS = "react";
+export const CI_PROJECT = "wave-*-react";
+export const SMOKE = [
+  "wave-1/composer",
+  "wave-1/conversation",
+  "wave-1/message",
+  "wave-2/tool",
+  "wave-3/confirmation",
+  "wave-6/ai-chat",
+].map((name) => `tests/browser/${name}.spec.ts`);
+export const SMOKE_PARITY = "vue: (ai-chat|composer|confirmation|conversation|message|tool) /";
+export const MAX_TESTS = 300;
+const ONE_SHARD = 150;
+
+const smoke = (reason) => ({ mode: "smoke", reason, specs: SMOKE, parity: SMOKE_PARITY, shards: 1 });
+
+/** CI's browser plan for `affected` (from `affectedSpecs`); `countTests` counts the tests a list of specs holds. */
+export function ciPlan(affected, countTests) {
+  if (affected === "all") return smoke("a change of unknown reach");
+  const specs = affected.filter((spec) => /^tests\/browser\/wave-\d\//.test(spec));
+  if (!specs.length) return { mode: "none", specs: [], parity: "", shards: 0 };
+  const tests = countTests(specs);
+  if (tests > MAX_TESTS)
+    return smoke(`${specs.length} affected specs hold ${tests} tests, over ${MAX_TESTS}`);
+  return { mode: "affected", specs, tests, parity: "", shards: tests > ONE_SHARD ? 2 : 1 };
+}
+
+function countTests(specs) {
+  const output = execFileSync("npx", ["playwright", "test", "--list", `--project=${CI_PROJECT}`, ...specs], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, KIND_LAYERS: CI_LAYERS },
+  });
+  const total = output.match(/^Total: (\d+) tests?/m);
+  if (!total) throw new Error(`can't count the tests in ${specs.join(" ")}:\n${output}`);
+  return Number(total[1]);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const range = process.argv.length > 2 ? process.argv.slice(2) : ["HEAD^1", "HEAD"];
-  const changed = execFileSync("git", ["diff", "--name-only", ...range], { cwd: root, encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean);
-  const specs = affectedSpecs(changed);
-  console.log(specs === "all" ? "all" : specs.join(" "));
+  const args = process.argv.slice(2);
+  const ci = args.includes("--ci");
+  const range = args.filter((arg) => !arg.startsWith("--"));
+  const changed = () =>
+    execFileSync("git", ["diff", "--name-only", ...(range.length ? range : ["HEAD^1", "HEAD"])], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+  if (!ci) {
+    const specs = affectedSpecs(changed());
+    console.log(specs === "all" ? "all" : specs.join(" "));
+  } else {
+    let affected;
+    try {
+      affected = args.includes("--smoke") ? "all" : affectedSpecs(changed());
+    } catch (error) {
+      console.error(`Can't read the diff, so the smoke set runs: ${error.message}`);
+      affected = "all";
+    }
+    let plan;
+    try {
+      plan = ciPlan(affected, countTests);
+    } catch (error) {
+      console.error(error.message);
+      plan = ciPlan("all");
+    }
+    console.error(`Browser plan: ${plan.mode}${plan.reason ? ` (${plan.reason})` : ""}`);
+    if (affected !== "all" && plan.mode === "smoke") console.error(`Run locally: ${affected.join(" ")}`);
+    const outputs = {
+      specs: plan.specs.join(" "),
+      parity: plan.parity,
+      shards: JSON.stringify(Array.from({ length: plan.shards }, (_, index) => index + 1)),
+      "shard-count": String(plan.shards),
+    };
+    const lines = Object.entries(outputs).map(([key, value]) => `${key}=${value}`);
+    console.log(lines.join("\n"));
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+  }
 }

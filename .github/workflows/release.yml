@@ -81,7 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-registry-namespace.mjs
       - uses: ./.github/actions/playwright
-      # `npm run check` but its browser tests, which CI ran on the pull request.
+      # `npm run check` but its browser tests, which the maintainer runs locally before a release (.github/CI.md).
       - run: node scripts/run-checks.mjs check:fast
       - run: node scripts/run-checks.mjs check:packed
       - run: node scripts/run-checks.mjs build:docs
