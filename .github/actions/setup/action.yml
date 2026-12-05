@@ -4,6 +4,9 @@ inputs:
   install:
     description: Run `npm ci`.
     default: "true"
+  cache:
+    description: Package manager cache for setup-node; empty turns it off.
+    default: npm
   registry-url:
     description: Registry for publishing, passed to setup-node.
     default: ""
@@ -14,10 +17,13 @@ runs:
       with:
         node-version-file: .nvmrc
         check-latest: true
-        cache: npm
+        cache: ${{ inputs.cache }}
         registry-url: ${{ inputs.registry-url }}
+    # The npm version is pinned exactly in packageManager.
     - shell: bash
-      run: npm install --global "$(node -p "require('./package.json').packageManager")"
+      run: npm install --global "$(node -p "require('./package.json').packageManager")" # zizmor: ignore[adhoc-packages]
     - if: inputs.install == 'true'
       shell: bash
+      env:
+        SKIP_INSTALL_SIMPLE_GIT_HOOKS: "1"
       run: npm ci

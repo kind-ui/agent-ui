@@ -1,9 +1,7 @@
 name: Release
 
+# Manual only: a maintainer runs it after merging a version PR. See .github/CI.md.
 on:
-  push:
-    branches: [main]
-    paths: [packages/agent-ui/package.json]
   workflow_dispatch:
     inputs:
       version:
@@ -36,7 +34,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - id: plan
         env:
           EXPECTED_VERSION: ${{ inputs.version }}
@@ -44,18 +41,7 @@ jobs:
         run: |
           manifest=packages/agent-ui/package.json
           version=$(node -p "require('./$manifest').version")
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            # The push that adds the package has no previous manifest, so no previous version.
-            previous=
-            if git cat-file -e "HEAD^:$manifest" 2>/dev/null; then
-              previous=$(git show "HEAD^:$manifest" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
-            fi
-            if [ "$previous" = "$version" ]; then
-              echo "::notice::$manifest changed without a version change; nothing to release."
-              echo "release=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          elif [ "$EXPECTED_VERSION" != "$version" ]; then
+          if [ "$EXPECTED_VERSION" != "$version" ]; then
             echo "::error::$manifest is at $version, not $EXPECTED_VERSION."
             exit 1
           fi
@@ -94,8 +80,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-registry-namespace.mjs
-      - run: npx playwright install --with-deps chromium
-      # `npm run check` but its browser tests, which CI's push to main already ran on this commit.
+      - uses: ./.github/actions/playwright
+      # `npm run check` but its browser tests, which CI ran on the pull request.
       - run: node scripts/run-checks.mjs check:fast
       - run: node scripts/run-checks.mjs check:packed
       - run: node scripts/run-checks.mjs build:docs
@@ -168,6 +154,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           install: "false"
+          # Publishing restores no cache.
+          cache: ""
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

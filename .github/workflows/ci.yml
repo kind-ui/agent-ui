@@ -1,27 +1,48 @@
 name: CI
 
-# Runs only for pull requests into main (not stacked layers, not drafts) and pushes to main.
+# Pull requests into main (not drafts, not stacked layers), pushes to main, and manual runs. See .github/CI.md.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-env:
-  CROSS_BROWSER: ${{ contains(github.event.pull_request.labels.*.name, 'ci:cross-browser') }}
-
 jobs:
+  changes:
+    name: Changes
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      browser: ${{ steps.changes.outputs.browser }}
+      docs: ${{ steps.changes.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A pull request checks out its merge commit and a push its commit; the first parent is the base.
+          fetch-depth: 2
+      - id: changes
+        env:
+          ALL: ${{ github.event_name == 'workflow_dispatch' && '--all' || '' }}
+        run: |
+          # shellcheck disable=SC2086 # ALL is empty or one argument.
+          node scripts/ci-changes.mjs $ALL
+
   fast:
     name: Fast
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -34,30 +55,8 @@ jobs:
 
   packed:
     name: Packed
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      # The registry consumer check renders each consumer in Chromium.
-      - run: npx playwright install --with-deps chromium
-      - run: npm run check:packed
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: packed
-          path: |
-            artifacts/package/*.tgz
-            artifacts/package/manifest.json
-            artifacts/registry/consumer-evidence.json
-          if-no-files-found: ignore
-
-  docs:
-    name: Docs
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -65,16 +64,33 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The docs check opens built pages in Chromium.
-      - run: npx playwright install --with-deps chromium
+      # The registry consumer check renders each consumer in Chromium.
+      - uses: ./.github/actions/playwright
+      - run: npm run check:packed
+
+  docs:
+    name: Docs
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The docs check opens the built pages in Chromium.
+      - uses: ./.github/actions/playwright
+      - run: node --test scripts/tests/docs.test.mjs
       - run: npm run build:docs
       - run: node scripts/run-checks.mjs check:docs
 
   browser:
     name: Browser (${{ matrix.shard }}/2)
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +99,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A pull request checks out its merge commit; the first parent is the base it diffs against.
           fetch-depth: 2
       - uses: ./.github/actions/setup
       - id: specs
@@ -97,29 +112,34 @@ jobs:
           echo "specs=$specs" >> "$GITHUB_OUTPUT"
           echo "Browser specs: ${specs:-none}"
       - if: steps.specs.outputs.specs != ''
-        run: npx playwright install --with-deps chromium ${{ env.CROSS_BROWSER == 'true' && 'firefox webkit' || '' }}
+        uses: ./.github/actions/playwright
       - if: steps.specs.outputs.specs != ''
         env:
+          SHARD: ${{ matrix.shard }}
           SPECS: ${{ steps.specs.outputs.specs != 'all' && steps.specs.outputs.specs || '' }}
         run: |
           # shellcheck disable=SC2086 # SPECS is a list of arguments.
-          npm run test:browser -- --shard=${{ matrix.shard }}/2 --pass-with-no-tests $SPECS
+          npm run test:browser -- --shard="$SHARD/2" --pass-with-no-tests $SPECS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-results-${{ matrix.shard }}
           path: artifacts/test-results
+          retention-days: 7
           if-no-files-found: ignore
 
-  all-checks:
-    name: All checks
-    if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [fast, packed, docs, browser]
+  check:
+    name: Check
+    if: always()
+    needs: [changes, fast, packed, docs, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # A skipped job passes; a failed or cancelled one fails the check.
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "Results: $RESULTS"
-          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+          for result in $RESULTS; do
+            case "$result" in success | skipped) ;; *) exit 1 ;; esac
+          done

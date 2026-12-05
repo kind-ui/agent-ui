@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// Maps a diff to the CI jobs it needs: `code` (check:fast, check:packed), `browser` (browser tests) and `docs`
+// (the docs build). Fails open: a diff it can't read, `--all`, or a change to CI itself runs everything.
+//
+//   node scripts/ci-changes.mjs              HEAD^1..HEAD: a pull request's merge commit, or a push to main.
+//   node scripts/ci-changes.mjs main HEAD    Any `git diff` range.
+//   node scripts/ci-changes.mjs --all        Everything.
+import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const ci = [/^\.github\//, /^scripts\/ci-changes\.mjs$/];
+const lockfile = /^package(-lock)?\.json$/;
+const browser = [
+  /^packages\/agent-ui\/(package\.json$|src\/|tests\/fixtures\/)/,
+  /^tests\/browser\//,
+  /^playwright\.config\.mjs$/,
+  /^registry\/layers\//,
+  /^scripts\/affected-specs\.mjs$/,
+  lockfile,
+];
+const docs = [
+  /^apps\/docs\//,
+  /^(?!\.agents\/|\.claude\/|docs\/superpowers\/).*\.mdx?$/,
+  /^scripts\/(check-docs\.mjs|tests\/docs\.test\.mjs)$/,
+  lockfile,
+];
+// Prose and docs content no code check reads; everything else, unknown files included, runs the code checks.
+const prose = [
+  /^(docs|\.agents|\.claude|\.vscode|\.changeset)\//,
+  /^apps\/docs\/(content|public)\//,
+  /^[^/]+\.md$/,
+  /^LICENSE$/,
+];
+
+const all = { code: true, browser: true, docs: true };
+
+export function classify(files) {
+  if (files.some((file) => ci.some((pattern) => pattern.test(file)))) return { ...all };
+  const matches = (patterns) => files.some((file) => patterns.some((pattern) => pattern.test(file)));
+  return {
+    code: files.some((file) => !prose.some((pattern) => pattern.test(file))),
+    browser: matches(browser),
+    docs: matches(docs),
+  };
+}
+
+function changedFiles(range) {
+  try {
+    return execFileSync("git", ["diff", "--name-only", ...range], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+      .split("\n")
+      .filter(Boolean);
+  } catch (error) {
+    console.error(
+      `Can't diff ${range.join("..")}, so everything runs: ${error.stderr?.trim() || error.message}`,
+    );
+    return undefined;
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const args = process.argv.slice(2);
+  const files = args.includes("--all") ? undefined : changedFiles(args.length ? args : ["HEAD^1", "HEAD"]);
+  if (files)
+    console.error(`Changed files (${files.length}):\n${files.map((file) => `  ${file}`).join("\n")}`);
+  const result = files ? classify(files) : all;
+  const lines = Object.entries(result).map(([key, value]) => `${key}=${value}`);
+  console.log(lines.join("\n"));
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+}
