@@ -25,7 +25,7 @@
 - Changing `@kind-ui/charts`, or depending on kind-ui/charts code, scripts, or configuration. This repository mirrors its tooling conventions by copying the conventions, not by importing anything.
 - Vue, Svelte, and Solid render layers at launch. They are scheduled for 0.7, after Wave 6 (§7 "Framework layers").
 - A TanStack AI adapter at launch. It is scheduled after Wave 4.
-- An LLM backend, agent runtime, agent bridge, model provider, transport, store, or universal chat schema.
+- An LLM backend, agent runtime, agent bridge, model provider, transport, server, protocol, or storage, or a universal chat schema. A client-side store of what the screen shows (threads, a message tree, runs, a queue) is in scope: the run runtime (`2026-12-04-agent-ui-run-runtime.md` D1) calls a backend through an adapter and persists through the host's adapters, and never opens a connection or writes storage of its own.
 - Math (KaTeX), Mermaid, and raw HTML rendering in Markdown.
 
 ## 2. Architecture

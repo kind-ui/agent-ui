@@ -48,5 +48,21 @@ export type {
   UsageLimit,
   UsageSlice,
 } from "./records.js";
+export type {
+  AttachmentAdapter,
+  BackendCapabilities,
+  BackendMessage,
+  BackendSnapshot,
+  HistoryAdapter,
+  RunState,
+  RunStatus,
+  RuntimeAttachment,
+  RuntimeDecision,
+  RuntimeDraft,
+  StoredTree,
+  ThreadBackend,
+  ThreadListAdapter,
+  UploadedAttachment,
+} from "./runtime.js";
 export type { Step, StepBase, StepStatus } from "./step.js";
 export type { Approval, ToolCall } from "./tool.js";

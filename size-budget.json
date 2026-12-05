@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 284400,
+  "./core": 285800,
   "./adapters/ai-sdk": 5000,
   "imports": {
     "stepBase": 7200,
@@ -39,6 +39,7 @@
     "toolPrimitive": 12200,
     "stepGroupPrimitive": 12000,
     "diffPrimitive": 28800,
-    "checkpointPrimitive": 42000
+    "checkpointPrimitive": 42000,
+    "createMessageTree": 1800
   }
 }

@@ -783,6 +783,22 @@ export {
 
 // wave-6-task-11: Conversation Search
 
+export type {
+  AttachmentAdapter,
+  BackendCapabilities,
+  BackendMessage,
+  BackendSnapshot,
+  HistoryAdapter,
+  RunState,
+  RunStatus,
+  RuntimeAttachment,
+  RuntimeDecision,
+  RuntimeDraft,
+  StoredTree,
+  ThreadBackend,
+  ThreadListAdapter,
+  UploadedAttachment,
+} from "../types/index.js";
 export { aggregateStatus } from "./aggregate.js";
 export {
   type ConversationSearchApi,
@@ -825,6 +841,15 @@ export {
 } from "./diff/index.js";
 export { leftText, type ResetOptions, type ResetStyle, resetWhen } from "./reset.js";
 export { failedAfterText, retryAnnouncement, retryReason, retryText } from "./retry.js";
+export type { RuntimeStore } from "./runtime-store.js";
+export {
+  createMessageTree,
+  type MessageTree,
+  type MessageTreeSnapshot,
+  type TreeBranch,
+  type TreeNode,
+  type TreePlan,
+} from "./runtime-tree.js";
 export {
   NOT_STALLED,
   type StalledOptions,
