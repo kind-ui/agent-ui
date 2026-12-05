@@ -12,9 +12,17 @@ export default defineConfig(({ mode }) => ({
   plugins: [tailwindcss(), identityPlugin("react")],
   // A file written during a run would otherwise reload open pages and destroy the context a test evaluates in.
   server: { hmr: false },
-  resolve: { alias: { "@kind-ui/agent-ui/core": here("../../../src/core/index.ts") } },
+  resolve: {
+    alias: {
+      "@kind-ui/agent-ui/core": here("../../../src/core/index.ts"),
+      "@kind-ui/agent-ui/adapters/ai-sdk": here("../../../src/adapters/ai-sdk/index.ts"),
+    },
+  },
   optimizeDeps: {
     include: [
+      "ai",
+      "ai/test",
+      "@ai-sdk/react",
       "react",
       "react/jsx-dev-runtime",
       "react-dom/client",

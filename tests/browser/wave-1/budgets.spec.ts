@@ -35,6 +35,7 @@ type Fixture = {
   kindTerminal: { append(id: string, text: string): void };
   kindTranscript: { set(id: string, next: Record<string, unknown>): void };
   kindContext: { add(): void };
+  kindAiChat: { push(text: string): void };
 };
 type Fiber = {
   tag: number;
@@ -219,6 +220,28 @@ for (const size of SIZES) {
       20,
       `kindTool.setCall("tool-0", { input: { state: "streaming", value: { query: "q".repeat(window.kindChunk = (window.kindChunk ?? 0) + 1) } } })`,
     );
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
+// A chunk the AI SDK chat streams costs the same after 10 messages as after 500: the binding maps the last message
+// again and keeps every earlier one, so only the last row's parts render.
+for (const size of SIZES) {
+  test(`a streamed chunk in an AI SDK chat of ${size} messages`, async ({ page }) => {
+    const limit = BUDGETS.aiChatChunk;
+    await page.goto(`/?c=ai-chat&case=history-${size}`);
+    const prompt = page.getByRole("textbox", { name: "Prompt" });
+    await prompt.fill("endless");
+    await prompt.press("Enter");
+    const answer = page.getByRole("article", { name: "Assistant message" }).last();
+    await expect(answer).toContainText("Thinking about");
+    // The new row's entrance ends before counting; the edge fades run on a scroll timeline, which never ends.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.timeline !== document.timeline),
+    );
+    const counts = await most(page, 20, 'kindAiChat.push(" word")');
     expect(counts.writes).toBeLessThanOrEqual(limit.writes);
     expect(counts.renders).toBeLessThanOrEqual(limit.renders);
     expect(counts.notified).toBeLessThanOrEqual(limit.notified);

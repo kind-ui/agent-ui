@@ -88,6 +88,12 @@ import { defineShareDialog } from "./components/ui/web/share-dialog.js";
 
 import { defineConversationSearch } from "./components/ui/web/conversation-search.js";
 
+// SDK bindings: AI Chat
+
+import { bindChat, createChat } from "./components/ui/web/ai-chat.js";
+import type { KindComposerElement } from "./components/ui/web/composer.js";
+import type { KindConversationElement } from "./components/ui/web/conversation.js";
+
 import "./index.css";
 
 for (const define of [
@@ -301,6 +307,26 @@ const items = {
   // wave-6-task-11: Conversation Search
 
   "conversation-search": `<kind-conversation-search default-open></kind-conversation-search>`,
+
+  // SDK bindings: AI Chat
+
+  "ai-chat": `<kind-conversation aria-label="Chat" class="h-40">
+      <kind-conversation-viewport><kind-conversation-content></kind-conversation-content></kind-conversation-viewport>
+      <kind-conversation-jump><button hidden></button></kind-conversation-jump>
+    </kind-conversation>
+    <kind-composer>
+      <form aria-label="Message">
+        <ui-file-input>
+          <ui-file-input-dropzone>
+            <kind-composer-input>
+              <ui-token-input><ui-token-input-editor aria-label="Prompt"></ui-token-input-editor></ui-token-input>
+            </kind-composer-input>
+            <kind-composer-submit><button></button></kind-composer-submit>
+            <kind-composer-stop><button></button></kind-composer-stop>
+          </ui-file-input-dropzone>
+        </ui-file-input>
+      </form>
+    </kind-composer>`,
 };
 
 const main = document.createElement("main");
@@ -309,6 +335,15 @@ main.innerHTML = Object.entries(items)
   .map(([name, markup]) => `<section data-item="${name}">${markup}</section>`)
   .join("");
 document.body.append(main);
+
+const chatSection = main.querySelector('[data-item="ai-chat"]') as HTMLElement;
+bindChat(
+  createChat({ messages: [{ id: "m1", role: "assistant", parts: [{ type: "text", text: "Hello." }] }] }),
+  {
+    conversation: chatSection.querySelector("kind-conversation") as KindConversationElement,
+    composer: chatSection.querySelector("kind-composer") as KindComposerElement,
+  },
+);
 
 main
   .querySelector("kind-markdown")

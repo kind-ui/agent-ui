@@ -8,85 +8,33 @@ npm install ai @ai-sdk/react
 
 ## The chat page
 
-A chat with tool calls and approvals. Add `@kind-ui/conversation @kind-ui/message @kind-ui/markdown @kind-ui/composer @kind-ui/tool` first ([install.md](install.md)).
+The `ai-chat` item renders a whole AI SDK chat: `npx shadcn@latest add @kind-ui/ai-chat` (`-vue`, `-svelte`, `-solid`, `-web` for the other layers) brings Conversation, Message, Markdown, Reasoning, Tool, Sources, Attachments and Composer with it.
 
 ```tsx
 "use client";
 import { useChat } from "@ai-sdk/react";
-import { createChatView, type ChatViewPart } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { useState } from "react";
-import { Composer, ComposerInput, ComposerStop, ComposerSubmit } from "@/components/ui/composer";
-import {
-  Conversation,
-  ConversationContent,
-  ConversationJump,
-  ConversationRow,
-  ConversationViewport,
-} from "@/components/ui/conversation";
-import { Markdown } from "@/components/ui/markdown";
-import { Message, MessageContent, MessageOutcome } from "@/components/ui/message";
-import { Tool } from "@/components/ui/tool";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-chat";
+
+const tools = { delete_branch: { heading: "Delete a branch" } };
 
 export default function Chat() {
   const chat = useChat({ sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses });
-  const [view] = useState(() => createChatView({ tools: { delete_branch: { heading: "Delete a branch" } } }));
-  const { messages, running } = view.read(chat);
-  const { submit, stop, retry, approve, deny } = view.actions(chat);
-
-  const renderPart = (part: ChatViewPart) => {
-    if (part.type === "text") {
-      return <Markdown key={part.id} source={part.text} streaming={part.state === "streaming"} />;
-    }
-    if (part.type === "step" && part.step.kind === "tool") {
-      const { call, error } = part.step;
-      const approval = call.approval;
-      return (
-        <Tool
-          key={part.id}
-          call={call}
-          error={error}
-          approvalReason
-          onApprove={(decision) => approval && approve(approval, decision)}
-          onDeny={(decision) => approval && deny(approval, decision)}
-        />
-      );
-    }
-    return null;
-  };
-
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col gap-4 p-4">
-      <Conversation aria-label="Chat" messageCount={messages.length} className="min-h-0 flex-1">
-        <ConversationViewport>
-          <ConversationContent>
-            {messages.map((message, index) => (
-              <ConversationRow key={message.id} value={message.id} index={index}>
-                <Message
-                  aria-label={message.role === "user" ? "Your message" : "Assistant message"}
-                  messageRole={message.role}
-                  status={message.status}
-                  error={message.error?.message}
-                  onRetry={() => retry(message.id)}
-                >
-                  <MessageContent>{message.parts.map(renderPart)}</MessageContent>
-                  <MessageOutcome />
-                </Message>
-              </ConversationRow>
-            ))}
-          </ConversationContent>
-        </ConversationViewport>
-        <ConversationJump />
-      </Conversation>
-      <Composer aria-label="Message" running={running} onSubmit={submit} onStop={stop}>
-        <ComposerInput aria-label="Prompt" placeholder="Ask anything" />
-        <ComposerSubmit />
-        <ComposerStop />
-      </Composer>
+      <ChatConversation chat={chat} tools={tools} aria-label="Chat" emptyTitle="Ask anything" className="min-h-0 flex-1" />
+      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
     </main>
   );
 }
 ```
+
+- Pass the framework's chat as is: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, `createChat()` from the item in Solid. Web Components call `bindChat(createChat(), { conversation, composer })` on a `kind-conversation` and `kind-composer` they wrote; in Angular pass `@ai-sdk/angular`'s `Chat` and call the binding's `update()` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.
+- Both components share one view per chat, so Stop marks the answer the conversation shows "Stopped". Define `tools` once, outside the component.
+- `ChatComposer`'s children replace its default prompt, attachments, Attach, Send and Stop. `ChatMessageParts` renders one message's parts with `useChatView(chat).actions` (React, Vue, Solid) when you lay out messages yourself.
+- Don't map parts with a `switch` or wire `onSubmit`/`onStop`/`onRetry`/`onApprove` by hand: the item does.
+
+Underneath, the item runs `createChatView`, which you can use directly:
 
 - `createChatView({ tools })` makes one view per chat. `tools` gives a tool a `heading` (a string or `({ status, input }) => string`, code in backticks) or `hidden: true`; without a heading a call takes its AI SDK `title`. `toolTitles` still works, as in `fromUIMessages`.
 - `view.read(chat)` maps the chat on every render: the last message gets the chat's status and error, earlier messages keep their objects, and a stopped message reads `aborted` ("Stopped") until the next send.

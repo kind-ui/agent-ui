@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { Action } from "./components/ui/action.js";
 import { AddMenu } from "./components/ui/add-menu.js";
+import { ChatComposer, ChatConversation } from "./components/ui/ai-chat.js";
 import { ApprovalMode } from "./components/ui/approval-mode.js";
 import { Attachments } from "./components/ui/attachments.js";
 import { ChainOfThought } from "./components/ui/chain-of-thought.js";
@@ -102,6 +103,18 @@ import { ShareDialog } from "./components/ui/share-dialog.js";
 import { ConversationSearch } from "./components/ui/conversation-search.js";
 
 import "./index.css";
+
+// A chat that never sends: the consumer only renders what the item draws.
+const chat = {
+  id: "consumer",
+  messages: [{ id: "m1", role: "assistant" as const, parts: [{ type: "text" as const, text: "Hello." }] }],
+  status: "ready" as const,
+  error: undefined,
+  sendMessage: async () => {},
+  regenerate: async () => {},
+  stop: async () => {},
+  addToolApprovalResponse: () => {},
+};
 
 const items = {
   step: (
@@ -421,6 +434,15 @@ const items = {
   // wave-6-task-11: Conversation Search
 
   "conversation-search": <ConversationSearch defaultOpen messages={[{ id: "1", text: "Hello." }]} />,
+
+  // SDK bindings: AI Chat
+
+  "ai-chat": (
+    <>
+      <ChatConversation chat={chat} aria-label="Chat" className="h-40" />
+      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
+    </>
+  ),
 };
 
 createRoot(document.getElementById("root") as HTMLElement).render(

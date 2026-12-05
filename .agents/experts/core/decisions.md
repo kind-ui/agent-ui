@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 2d09eea1
+Last reviewed: d02ee222
 
 ## Settled
 
@@ -57,6 +57,7 @@ Last reviewed: 2d09eea1
 
 ## Known and open (don't report again, check whether fixed)
 
+- `ai-chat` (SDK bindings Task 2): `createChatView` reads its options once, so a binding replaces the view when `tools` or `toolTitles` change identity, which forgets a stopped message and remaps every earlier one. Needs an options update in core (Task 4 renderers will meet it); until then the docs say to define `tools` once. A stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
 - Send's menu marks the current mode with `data-current` and an `aria-hidden` check only, so a screen reader doesn't hear which mode Enter uses; Send's own name says it (Wave 7 layer 4).
 - A queued message given back by Edit to a controlled composer that cancels the change is lost: the host has already removed the item. The composer refuses while disabled, so Edit isn't offered then (Wave 7 layer 4).
 - **A command with backticks loses them in Terminal's Confirmation name** (`terminal.ts` `question`): the label wraps the command in backticks and Confirmation's `codeSpans` splits on the command's own, so `echo \`date\`` is named "Run echo date?". The header title is right (it uses `titleSpans`). Needs Confirmation to take pieces or an escape (Wave 7 layer 3 review).

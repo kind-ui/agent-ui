@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 2d09eea1
+Last reviewed: d02ee222
 
 ## Settled
 
+- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - **React is the structural reference (framework layers plan D6):** parts, default children and classes match `src/react/`; renaming a part is a change to all five layers.
 - **`withKindClass` wraps the component function with a props `Proxy`:** the registry ships one `kind-class.ts` per layer, which can't hold a `.svelte` file, and a proxy passes bindings, snippets and attachments through as the caller wrote them. Svelte 5 components are functions (`Component<Props>`), as `@ui-sdk/svelte`'s own generic part types declare.
 - **`class` takes Svelte class values, not a state function:** `@ui-sdk/svelte` parts pass `class` through as an attribute. A state-dependent class keys on the part's `data-*` attributes, as every Kind class already does.
@@ -24,6 +25,7 @@ Last reviewed: 2d09eea1
 
 ## Known and open (don't report again, check whether fixed)
 
+- `ai-chat`: `emptyTitle` and `emptyDescription` take strings only, not snippets.
 - Send's menu leaves while the Composer stays; `composer-steer.spec.ts` checks a `running` change after that and passes on beta.17, so `ComposerSendMenu` passes part state straight through (Wave 7 layer 4).
 - **Passing `id` to a component's root unnames it in agent snapshots** (`@ui-sdk/svelte` keys the root by `id`, still in 0.1.0-beta.17; AGENTS.md "Svelte chat core"). It reaches components named by their root (Queue, Question, Suggestion, Feedback, Context Meter, Context Bar, File Tree, Generated Image, Selection, Thread List, Share Dialog, and since beta.17's label fallback, Message and Connection Status, which now take their Retry button's name). Every check it breaks, in the component specs and the Wave 2 to 4 agent specs, skips through `tests/browser/svelte-root-id.ts` (`rootIdGap`); delete that file and its callers together once UI SDK fixes it. Report upstream.
 - **`ComposerTriggerMenu` mounts its Trigger Menu one effect late** to work around UI SDK connecting it before the Token Input's editor exists (AGENTS.md "Svelte chat core"), still needed in 0.1.0-beta.17. Remove it once UI SDK fixes the order. Report upstream.

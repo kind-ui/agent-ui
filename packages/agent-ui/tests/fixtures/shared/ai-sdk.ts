@@ -166,10 +166,13 @@ export interface MockAgent {
   transport: DirectChatTransport<never, typeof tools>;
   model: MockLanguageModelV4;
   failNext(message?: string): void;
+  /** Streams more text into the open "endless" answer. */
+  push(text: string): void;
 }
 
 export function createMockAgent(): MockAgent {
   let failure: string | undefined;
+  let held: ReadableStreamDefaultController<LanguageModelV4StreamPart> | undefined;
   const model = new MockLanguageModelV4({
     doStream: async ({ prompt, abortSignal }) => {
       const script = scriptOf(prompt as Prompt);
@@ -186,6 +189,7 @@ export function createMockAgent(): MockAgent {
         ];
         const stream = new ReadableStream<LanguageModelV4StreamPart>({
           start(controller) {
+            held = controller;
             for (const part of parts) controller.enqueue(part);
             abortSignal?.addEventListener("abort", () => controller.error(abortSignal.reason));
           },
@@ -227,6 +231,9 @@ export function createMockAgent(): MockAgent {
     model,
     failNext(message = "Network error") {
       failure = message;
+    },
+    push(delta) {
+      held?.enqueue({ type: "text-delta", id: "t1", delta });
     },
   };
 }
