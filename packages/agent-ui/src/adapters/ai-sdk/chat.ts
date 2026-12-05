@@ -379,9 +379,36 @@ function filesOf(draft: ChatDraft): FileList | undefined {
   return transfer.files;
 }
 
-// A text alone goes as `files: []`, which the AI SDK takes without awaiting a conversion, so the message is in
-// `messages` or the queue by the time `sendMessage` returns.
-const sendNow = (draft: ChatDraft) => ({ text: draft.text, files: filesOf(draft) ?? [] });
+const dataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+// Files read up front, as the AI SDK's `convertFileListToFileUIParts` does, so `sendMessage` takes the message
+// without awaiting and it's in `messages` or the queue by the time `sendMessage` returns.
+async function readDraft(draft: ChatDraft): Promise<{ text: string; files: FileUIPart[] }> {
+  const files = draft.attachments?.filter((attachment) => !attachment.error).map(({ file }) => file) ?? [];
+  const parts = await Promise.all(
+    files.map(
+      async (file): Promise<FileUIPart> => ({
+        type: "file",
+        mediaType: file.type,
+        filename: file.name,
+        url: await dataUrl(file),
+      }),
+    ),
+  );
+  return { text: draft.text, files: parts };
+}
+
+// Once the message is in the chat, a failed turn shows as the chat's error.
+const quietly = (sent: Promise<void>) => {
+  sent.catch(() => {});
+  return sent;
+};
 
 const hasFiles = (message: UIMessage) => message.parts.some((part) => part.type === "file");
 
@@ -540,9 +567,16 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     if (!mapped.parts.some(waiting)) pieces.set(message.id, { mapped, key });
     return mapped;
   };
+  // The row a steer showed in before an assistant message held it, so the row keeps its key once the part arrives.
+  const steerRows = new Map<string, string>();
+  const renamed = (message: UIMessage) => (each: UIMessage) => {
+    const prefix = `${message.id}:steer:`;
+    const id = each.id.startsWith(prefix) ? steerRows.get(each.id.slice(prefix.length)) : undefined;
+    return id ? ({ ...each, id } as UIMessage) : each;
+  };
   // A piece with nothing to show is left out, unless it's the last and still has something to say.
   const split = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1], stopped = false) => {
-    const split = splitSteering(message);
+    const split = splitSteering(message).map(renamed(message));
     const tail = split.pop() as UIMessage;
     if (split.length === 0) {
       const mapped = view(tail, last);
@@ -584,24 +618,27 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   };
 
   // Steers the run hasn't read yet, by id, shown after the message they went into. `delivery` is `undefined` once
-  // the server said the run took one that streams no part of its own.
+  // the server said the run took one that streams no part of its own. `turn` is the last user message then.
   type PendingSteer = {
     id: string;
     text: string;
     anchor: string | undefined;
+    turn: string | undefined;
     delivery: "steering" | "not-sent" | undefined;
     row?: ChatViewMessage<UI>;
   };
   const steers = new Map<string, PendingSteer>();
+  let sending: ChatSendOptions = {};
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of listeners) listener();
   };
-  let wasRunning = false;
+  const lastUser = (chat: ChatLike<UI>) => chat.messages.findLast((message) => message.role === "user")?.id;
   // A row keeps the id the steer gets once its part arrives, so the row stays where it is.
   const steerRow = (steer: PendingSteer) => {
     if (steer.row && steer.row.delivery === steer.delivery) return steer.row;
     const id = steer.anchor ? `${steer.anchor}:steer:${steer.id}` : `steer:${steer.id}`;
+    if (!steer.anchor) steerRows.set(steer.id, id);
     const row = fromUIMessage(
       { id, role: "user", parts: [{ type: "text", text: steer.text }] } as UIMessage,
       undefined,
@@ -618,11 +655,13 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     }
     return false;
   };
-  const withSteers = (chat: ChatLike<UI>, mapped: ChatViewMessage<UI>[], ended: boolean) => {
+  // A steer the run didn't read before its turn ended, or the queue started the next, wasn't sent.
+  const withSteers = (chat: ChatLike<UI>, mapped: ChatViewMessage<UI>[], running: boolean) => {
     if (steers.size === 0) return mapped;
     for (const steer of [...steers.values()]) {
       if (arrived(chat, steer.id, steer.anchor)) steers.delete(steer.id);
-      else if (ended && steer.delivery === "steering") steer.delivery = "not-sent";
+      else if (steer.delivery === "steering" && (!running || lastUser(chat) !== steer.turn))
+        steer.delivery = "not-sent";
     }
     const rows = [...mapped];
     for (const steer of steers.values()) {
@@ -671,16 +710,25 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         return split(message, { status, error }, !running && message.id === aborted);
       });
       watch(chat);
-      const ended = wasRunning && !running;
-      wasRunning = running;
-      return { messages: withSteers(chat, mapped, ended), status, running, queued: queued(chat) };
+      return {
+        messages: withSteers(chat, mapped, running),
+        status,
+        running,
+        // Read only when asked, so a binding that reads the messages doesn't follow the queue too.
+        get queued() {
+          return queued(chat);
+        },
+      };
     },
     queued,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    actions(chat, send = {}) {
+    actions(chat, given) {
+      // The composer's options, which the conversation's Retry on a steer sends with too.
+      if (given) sending = given;
+      const send = given ?? sending;
       const decide = (approval: Approval, approved: boolean, decision?: ChatDecision) => {
         clearTimeout(timers.get(approval.approvalId));
         timers.delete(approval.approvalId);
@@ -723,13 +771,12 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       const actions: ChatActions = {
         submit(draft) {
           aborted = undefined;
-          const files = filesOf(draft);
-          if (!send.queue)
+          if (!send.queue) {
+            const files = filesOf(draft);
             return chat.sendMessage(files ? { text: draft.text, files } : { text: draft.text });
-          // The AI SDK has it once `sendMessage` returns, queued while a turn runs; when nothing runs, its promise
-          // settles only as the turn it starts ends, so the composer isn't held until then.
-          void chat.sendMessage(sendNow(draft));
-          return Promise.resolve();
+          }
+          // Settles once the AI SDK has it: from idle, `sendMessage` settles only as the turn it starts ends.
+          return readDraft(draft).then((message) => void quietly(chat.sendMessage(message)));
         },
         async stop() {
           if (!isRunning(chat.status)) return chat.stop();
@@ -758,7 +805,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           const sendMessage = chat.sendMessage as unknown as (message: UIMessage) => Promise<void>;
           for (const each of kept) {
             chat.experimental_removeQueuedMessage?.(each.id);
-            void sendMessage(each);
+            quietly(sendMessage(each));
           }
           return run;
         },
@@ -775,12 +822,12 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         answer: (toolCallId, output) => addOutput(toolCallId, { output }),
         answerError: (toolCallId, errorText) => addOutput(toolCallId, { state: "output-error", errorText }),
         async removeQueued(id) {
-          queuedMessage(id);
           chat.experimental_removeQueuedMessage?.(id);
         },
         async sendQueuedNow(id) {
           queuedMessage(id);
-          void chat.experimental_sendQueuedMessageNow?.(id);
+          const sent = chat.experimental_sendQueuedMessageNow?.(id);
+          if (sent) quietly(sent);
         },
         async editQueued(id) {
           if (hasFiles(queuedMessage(id))) throw new Error("A queued message with files can't be edited");
@@ -792,6 +839,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           if (filesOf(draft)) throw new Error("A steer sends text only");
           const id = `steer-${Date.now().toString(36)}-${++steerCount}`;
           const anchor = lastAssistant(chat);
+          const turn = lastUser(chat);
           const outcome = (await steer(draft.text, { id })) as { type?: unknown } | undefined;
           // A part that arrived first, or a run that ended reading it, leaves nothing to show.
           if (arrived(chat, id, anchor)) return;
@@ -801,7 +849,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
               : outcome?.type === "delivered"
                 ? undefined
                 : "steering";
-          steers.set(id, { id, text: draft.text, anchor, delivery });
+          steers.set(id, { id, text: draft.text, anchor, turn, delivery });
           changed();
         },
         async stopAndSend(draft) {
@@ -810,13 +858,14 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           if (send.queue && queuedNow && isRunning(chat.status)) {
             const before = new Set(chat.experimental_queuedMessages?.map((message) => message.id));
             // Settles once it's queued, since a turn runs.
-            await chat.sendMessage(sendNow(draft));
+            await chat.sendMessage(await readDraft(draft));
             const added = chat.experimental_queuedMessages?.find((message) => !before.has(message.id));
             if (added) void queuedNow.call(chat, added.id);
             return;
           }
+          const message = await readDraft(draft);
           await actions.stop();
-          void chat.sendMessage(sendNow(draft));
+          quietly(chat.sendMessage(message));
         },
         resend(messageId) {
           const steer = [...steers.values()].find((each) => each.row?.id === messageId);

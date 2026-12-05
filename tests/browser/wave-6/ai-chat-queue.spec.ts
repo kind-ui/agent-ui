@@ -113,3 +113,24 @@ test("a steer reads Steering until the run reads it, then as the person's turn",
   await expect(yours(page)).toHaveCount(2);
   await expect(yours(page).last()).not.toContainText("Steering");
 });
+
+test("Send's menu queues for later, and Stop and send sends next", async ({ page }) => {
+  await open(page, "queue");
+  await run(page);
+  await prompt(page).fill("later");
+  await page.getByRole("button", { name: "More ways to send" }).click();
+  await page.getByRole("menuitem", { name: /Queue for later/ }).click();
+  await expect(queued(page)).toHaveText([/later/]);
+
+  await prompt(page).fill("now");
+  await page.getByRole("button", { name: "More ways to send" }).click();
+  await page.getByRole("menuitem", { name: /Stop and send/ }).click();
+  await expect(yours(page)).toHaveCount(3);
+  await expectSent(page, ["endless", "now", "later"]);
+});
+
+test("without queue, the composer has no Queue", async ({ page }) => {
+  await page.goto("/?c=ai-chat&case=chat");
+  await expect(prompt(page)).toBeVisible();
+  await expect(page.locator('[data-slot="kind-queue"]')).toHaveCount(0);
+});

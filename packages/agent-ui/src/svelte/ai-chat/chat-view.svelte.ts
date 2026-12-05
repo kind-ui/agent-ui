@@ -1,11 +1,23 @@
 import type {
   ChatActions,
   ChatLike,
+  ChatView,
   ChatViewOptions,
   ChatViewState,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { createSubscriber } from "svelte/reactivity";
 import { chatActions, isRunning, type UIMessage, viewOf } from "./view.js";
+
+// One per view, so a component given another chat follows that chat's view.
+const subscribers = new WeakMap<ChatView<never>, () => void>();
+const changesOf = (view: ChatView<never>) => {
+  let changes = subscribers.get(view);
+  if (!changes) {
+    changes = createSubscriber((update) => view.subscribe(update));
+    subscribers.set(view, changes);
+  }
+  return changes;
+};
 
 /** What `useChatView` returns: the chat as the components show it, read reactively, and its handlers. */
 export interface ChatViewResult<UI extends UIMessage = UIMessage> extends Readonly<ChatViewState<UI>> {
@@ -22,12 +34,12 @@ export function useChatView<UI extends UIMessage>(
   options?: ChatViewOptions<UI> | (() => ChatViewOptions<UI> | undefined),
 ): ChatViewResult<UI> {
   const settings = typeof options === "function" ? options : () => options;
-  // The view changes without the chat when a steer is sent.
-  const changes = createSubscriber((update) => viewOf(chat()).subscribe(update));
-  // Earlier messages keep their objects, so a streamed chunk changes only the last.
+  // Earlier messages keep their objects, so a streamed chunk changes only the last. The view changes without the
+  // chat when a steer is sent.
   const read = $derived.by(() => {
-    changes();
-    return viewOf(chat(), settings()).read(chat());
+    const view = viewOf(chat(), settings());
+    changesOf(view as ChatView<never>)();
+    return view.read(chat());
   });
   const messages = $derived(read.messages);
   const queued = $derived(viewOf(chat()).queued(chat()));

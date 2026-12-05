@@ -635,11 +635,6 @@
     }
   }
 
-  /* Web keeps the chevron's part in the page with `hidden` when there's no menu. */
-  [data-slot="kind-composer-send-menu-trigger"][hidden] {
-    display: none;
-  }
-
   /* With one way to send and no menu, Send is the whole pill. */
   :where(
       [data-slot="kind-composer-send-menu"]:not(

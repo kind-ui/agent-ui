@@ -47,13 +47,13 @@
   {#if children}
     {@render children()}
   {:else}
-    <Queue
-      label="Queued messages"
-      items={queued}
-      onSend={actions.sendQueuedNow}
-      onEdit={actions.editQueued}
-      onRemove={actions.removeQueued}
-    /><ComposerAttachments
+    {#if queue}<Queue
+        label="Queued messages"
+        items={queued}
+        onSend={actions.sendQueuedNow}
+        onEdit={actions.editQueued}
+        onRemove={actions.removeQueued}
+      />{/if}<ComposerAttachments
     /><ComposerInput aria-label="Prompt" {placeholder}
     /><ComposerAttach
     /><ComposerSubmit

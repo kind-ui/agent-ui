@@ -117,7 +117,7 @@ export type ComposerOptions = {
   steerMode?: "steer" | "queue";
   /**
    * The ways to send while `running` that your host has: leave out `"steer"` when it can't reach the running turn,
-   * or `"queue"` when it can't queue. `steerMode` falls back to the first.
+   * or `"queue"` when it can't queue. `steerMode` falls back to the first; an empty list reads as both.
    * @default ["steer", "queue"]
    */
   steerModes?: readonly ("steer" | "queue")[];
