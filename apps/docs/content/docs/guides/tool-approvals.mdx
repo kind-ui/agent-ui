@@ -1,14 +1,14 @@
 ---
 title: Show Tool Calls and Approvals
-description: Show an agent's reasoning and tool calls in the chat, and ask a person before a risky tool runs.
+description: Ask a person before a tool runs, let them always allow a safe one, and show each decision in the chat.
 ---
 
-To show what an agent is doing, render each part of its messages with the component that fits: reasoning as [Reasoning](../components/reasoning.mdx), tool calls as [Tool](../components/tool.mdx). This guide extends the chat from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx).
+To ask a person before an agent's tool runs, have your route mark the tools that ask with the AI SDK's `toolApproval`. The [AI chat](./ai-sdk-chat.mdx) shows each request as a [Tool](../components/tool.mdx) with a [Confirmation](../components/confirmation.mdx): **Approve** and **Deny**, the reason the route gave, and **Always allow** for tools a person may stop being asked about.
 
 import Chat from "../../../examples/guides/agent";
 import Preview from "../../../examples/guides/preview";
 
-<Example caption="Send a prompt. The agent thinks, lists the branches, then waits: press Approve or Deny to decide whether it deletes fix-retry. The preview answers from a scripted model in your browser.">
+<Example caption="Send a prompt. The agent asks to list the branches: press Always allow, and the next time you ask it lists them without asking. Then it asks to delete fix-retry: press Approve or Deny. The preview answers from a scripted model in your browser.">
   <Preview route="agent">
     <Chat />
   </Preview>
@@ -16,48 +16,22 @@ import Preview from "../../../examples/guides/preview";
   <ExampleCode example="guides/agent" />
 </Example>
 
-## Install the Components
+## Install the Chat
 
-Add Reasoning and Tool to the chat's components:
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings Tool and Confirmation. The route below also uses `zod`:
 
-<Tabs groupId="framework" persist items={["React", "Vue", "Svelte", "Solid", "Web Components"]}>
-  <Tab value="React">
-    ```bash
-    npx shadcn@latest add @kind-ui/reasoning @kind-ui/tool
-    npm install zod
-    ```
-  </Tab>
-  <Tab value="Vue">
-    ```bash
-    npx shadcn@latest add @kind-ui/reasoning-vue @kind-ui/tool-vue
-    npm install zod
-    ```
-  </Tab>
-  <Tab value="Svelte">
-    ```bash
-    npx shadcn@latest add @kind-ui/reasoning-svelte @kind-ui/tool-svelte
-    npm install zod
-    ```
-  </Tab>
-  <Tab value="Solid">
-    ```bash
-    npx shadcn@latest add @kind-ui/reasoning-solid @kind-ui/tool-solid
-    npm install zod
-    ```
-  </Tab>
-  <Tab value="Web Components">
-    ```bash
-    npx shadcn@latest add @kind-ui/reasoning-web @kind-ui/tool-web
-    npm install zod
-    ```
-  </Tab>
-</Tabs>
+```bash
+npm install zod
+```
 
-## Mark the Tools That Need a Person
+## Mark the Tools That Ask
 
-Give the route its tools. `list_branches` runs on its own. `delete_branch` has `needsApproval: true`, so its call waits for a decision before `execute` runs.
+Give the route its tools and a `toolApproval` policy. A tool set to `"user-approval"` waits for a person before `execute` runs; `{ type: "user-approval", reason }` also says why, and the chat shows that reason above the choices. `"approved"` and `"denied"` decide without asking, and the chat shows "Approved automatically" or "Denied automatically". Tool-level `needsApproval` is deprecated in AI SDK 7.
+
+Wrap the policy in `toolApprovalWithRules`, which reads the person's Always allow rules from the request body:
 
 ```ts title="app/api/chat/route.ts"
+import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { convertToModelMessages, stepCountIs, streamText, tool, type UIMessage } from "ai";
 import { z } from "zod";
 
@@ -73,17 +47,27 @@ const tools = {
   delete_branch: tool({
     description: "Delete a git branch",
     inputSchema: z.object({ branch: z.string() }),
-    needsApproval: true,
     execute: async ({ branch }) => ({ deleted: branch }),
   }),
 };
 
+const policy = {
+  list_branches: "user-approval",
+  delete_branch: { type: "user-approval", reason: "Deletes the branch on the remote" },
+} as const;
+
 export async function POST(request: Request) {
-  const { messages }: { messages: UIMessage[] } = await request.json();
+  const { id, messages, approvalRules }: { id: string; messages: UIMessage[]; approvalRules?: unknown } =
+    await request.json();
   const result = streamText({
     model: "openai/gpt-5",
     messages: await convertToModelMessages(messages, { tools }),
     tools,
+    toolApproval: toolApprovalWithRules(approvalRules, policy, {
+      alwaysAllowable: ["list_branches"],
+      chatId: id,
+    }),
+    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
     stopWhen: stepCountIs(5),
     abortSignal: request.signal,
   });
@@ -91,15 +75,31 @@ export async function POST(request: Request) {
 }
 ```
 
-The model must send its reasoning for the chat to show it; some providers turn that on through their own options.
+`toolApprovalWithRules` approves a call only when the policy would ask a person, the tool is in `alwaysAllowable`, and a rule for it holds in this chat. It never turns `"denied"` into an approval and ignores a rule for any other tool, so a forged request body can't approve more than a person could. Set `experimental_toolApprovalSecret` too: the AI SDK then signs each request and refuses an approval the client made up.
 
-## Render Reasoning and Tools
+## Pass the Rules
 
-The example's code renders each part by its `type`:
+On the client, `createApprovalRules` keeps the person's Always allow rules. Send them with every request through the transport's `body`, give them to `ChatConversation` as `approvals`, and set `always: true` on the tools the route lists in `alwaysAllowable`. `sendAutomaticallyWhen` sends the chat back once every waiting call has a decision, so an approved call runs and the model goes on. The example's code does all three.
 
-- **Reasoning:** a `reasoning` part renders as a Reasoning, `running` while the part streams, so it shows the thoughts, then `complete`, when it collapses to "Thought".
-- **Tool calls:** a tool call is a `step` part whose `step.kind` is `"tool"`. Pass its `call` and `error` to a Tool, which shows the input and output and closes into its header when the call completes.
-- **Approval:** `onApprove` and `onDeny` show **Approve** and **Deny** while the call waits. Each passes `toApprovalResponse(approval, { approved })` to `addToolApprovalResponse`. Once the decision is recorded, the buttons give way to the outcome, like "Approved".
-- **Continuing:** `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` sends the chat back once every waiting call has a decision, so an approved call runs and the model answers.
+Pressing **Always allow** approves the call and records a rule for the tool in this chat; from then on the route approves its calls itself. `createApprovalRules` takes:
 
-Pass `approvalReason` to let a person say why they deny a call; `onDeny` gets it as `reason`, which `toApprovalResponse` sends along.
+- `storage`, like `sessionStorage`, to keep rules across reloads; without it they last as long as the page.
+- `scope: "session"` to make a rule hold in every chat while the storage keeps it, and `scopes` to word each scope.
+- `ruleLifetime`, in milliseconds, after which a rule stops holding.
+- `expiresAt(call, message)`, when a request stops being answerable, and `onExpire`. Confirmation counts down to it ("Decide in 4 min"). Past it, `"deny"`, the default, sends one denial with the reason "Expired", so the run doesn't wait forever; `"keep"` shows it expired and sends nothing.
+
+`approvals.rules()` lists the rules that hold and `approvals.revoke(tool, scope?)` removes them, for a settings screen.
+
+## What Each Decision Shows
+
+Once a call has a decision, its buttons give way to the outcome:
+
+| The call | Shows |
+| --- | --- |
+| waits for a person | **Approve**, **Deny**, the route's reason, and **Always allow** for an always-allowable tool |
+| was approved or denied by a person | "Approved", or "Denied" and the reason |
+| was always allowed | "Always allowed `list_branches` in this chat" |
+| was decided by the route's policy or a rule | "Approved automatically" or "Denied automatically" |
+| passed its deadline | "Expired before a decision" |
+
+If the request after an approval fails, the decision stays and the message shows its error with **Retry**, which continues the turn, so nobody is asked again.

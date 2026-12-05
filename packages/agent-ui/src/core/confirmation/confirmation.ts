@@ -84,7 +84,10 @@ export type ConfirmationOptions = {
   alwaysDetail?: string;
   /** `"danger"` makes Approve a danger button and leaves out Always allow. */
   risk?: "danger";
-  /** What could go wrong, shown above the choices after a warning mark, like "Changes how releases publish.". */
+  /**
+   * What could go wrong, shown above the choices after a warning mark, like "Changes how releases publish.". Without
+   * it, the approval's `requestReason` shows there.
+   */
   riskText?: string;
   /** Where focus goes when a choice leaves while focused, like a tool's trigger. Defaults to the outcome. */
   focusFallback?: () => HTMLElement | null | undefined;
@@ -138,7 +141,7 @@ export type ConfirmationState = {
   alwaysDetail: string | undefined;
   /** The `risk` option. */
   risk: "danger" | undefined;
-  /** The `riskText` option. */
+  /** The `riskText` option, else the approval's `requestReason`. */
   riskText: string | undefined;
   /** The `reason` option. */
   reason: boolean;
@@ -257,7 +260,7 @@ const presentation = (options: ConfirmationOptions) => {
     alwaysName: [plainText(alwaysLabel), alwaysScope].filter(Boolean).join(" "),
     alwaysDetail: options.alwaysDetail,
     risk: options.risk === "danger" ? ("danger" as const) : undefined,
-    riskText: options.riskText,
+    riskText: options.riskText ?? approval?.requestReason,
     reason: options.reason ?? false,
     approveLabel: options.approveLabel ?? WORDS.approve,
     denyLabel: options.denyLabel ?? WORDS.deny,

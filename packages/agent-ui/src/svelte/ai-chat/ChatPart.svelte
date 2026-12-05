@@ -9,6 +9,8 @@
   const approval = $derived(part.type === "step" && part.step.kind === "tool" ? part.step.call.approval : undefined);
   const approve = (decision: { reason?: string }) => approval && actions.approve(approval, decision);
   const deny = (decision: { reason?: string }) => approval && actions.deny(approval, decision);
+  const tool = $derived(part.type === "step" && part.step.kind === "tool" ? part.step : undefined);
+  const always = (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision);
 </script>
 
 {#if part.type === "text"}<Markdown source={part.text} streaming={part.state === "streaming"} />{:else if part.type === "reasoning"}<Reasoning
@@ -19,4 +21,7 @@
     error={part.step.error}
     onApprove={approve}
     onDeny={deny}
+    onAlwaysAllow={tool?.alwaysScope ? always : undefined}
+    alwaysTarget={tool?.call.name}
+    alwaysScope={tool?.alwaysScope}
   />{/if}

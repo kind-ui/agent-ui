@@ -213,6 +213,26 @@ test("chat view: a turn the host sends itself clears Stopped too", async () => {
   );
 });
 
+test("chat view: new options keep the stopped message and word earlier calls again", async () => {
+  const { view, actions, chat, now } = setup({ tools: { read_file: { heading: "Read" } } });
+  await actions.submit({ text: "tool" });
+  const sending = actions.submit({ text: "endless" });
+  await waitFor(() => chat.status === "streaming");
+  await actions.stop();
+  await sending;
+  const before = now();
+  view.setOptions({ tools: { read_file: { heading: "Read" } } });
+  assert.equal(now().messages[1], before.messages[1]);
+  view.setOptions({ tools: { read_file: { heading: () => "Read" } } });
+  const inline = now();
+  view.setOptions({ tools: { read_file: { heading: () => "Read it" } } });
+  assert.equal(now().messages[1], inline.messages[1]);
+  view.setOptions({ tools: { read_file: { heading: "Read `sign-in.ts`" } } });
+  const after = now();
+  assert.equal(steps(after.messages[1])[0].call.title, "Read `sign-in.ts`");
+  assert.equal(last(after).status, "aborted");
+});
+
 test("chat view: stop() while idle marks nothing", async () => {
   const { actions, now } = setup();
   await actions.submit({ text: "text" });

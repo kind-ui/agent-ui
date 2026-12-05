@@ -25,7 +25,7 @@ const { messages, running } = view.read(chat);
 const { submit, stop, retry, approve, deny } = view.actions(chat);
 ```
 
-Call `read` whenever the chat changes. It maps the last message again and keeps every earlier message's object, so a streamed chunk maps one message however long the chat is. Create one view per chat on screen, since it remembers which message was stopped.
+Call `read` whenever the chat changes. It maps the last message again and keeps every earlier message's object, so a streamed chunk maps one message however long the chat is. Create one view per chat on screen, since it remembers which message was stopped. To change its tools later, call `view.setOptions(options)`: it keeps what the view remembers, and options equal tool by tool to the current ones change nothing.
 
 A tool's `heading` words its calls, a string or a function of the call's `status` and `input`, code in backticks, so a [Tool](../components/tool.mdx) shows "Read `sign-in.ts`" rather than `read_file`. Without one, a call takes its tool's `title` from the AI SDK. `hidden` leaves a tool's calls out, for tools that work behind the scenes.
 
@@ -129,7 +129,9 @@ The view reads every state from the AI SDK's own fields:
 | A tool's `output-error` | The step `error`, with the tool's error text |
 | A tool's preliminary output | "Preliminary" |
 | An approval the AI SDK decided (`isAutomatic`) | The approval `auto`: "Approved automatically" or "Denied automatically" |
-| An approval's `requestReason` | The approval's `requestReason` |
+| An approval's `requestReason` | The approval's `requestReason`, which Confirmation shows above its choices |
+| A request past `approvals.expiresAt` | The approval `expired`, and with `onExpire: "deny"` one denial with the reason "Expired" |
+| An approval a person always allowed | The decision with `always` and `scope`: "Always allowed `list_branches` in this chat" |
 | A part type the components don't have | A `data` part named after its type |
 
 `running` is true while the chat is `submitted` or `streaming`, so a [Composer](../components/composer.mdx) shows Stop.
@@ -141,7 +143,7 @@ The view reads every state from the AI SDK's own fields:
 - **`submit(draft)`** sends a Composer draft and its attachments. It settles when the turn ends, so the composer stays pending until then.
 - **`stop()`** stops the turn, and its message reads "Stopped" until the next send.
 - **`retry(messageId)`** tries a failed message again. A turn that failed after an approval or a tool's output continues with `sendMessage()`, so the approval stays on screen and nobody is asked again; any other failed message is regenerated.
-- **`approve(approval)`**, **`deny(approval, { reason })`** and **`alwaysAllow(approval)`** send the decision with `addToolApprovalResponse`.
+- **`approve(approval)`**, **`deny(approval, { reason })`** and **`alwaysAllow(approval)`** send the decision with `addToolApprovalResponse`. With `approvals`, `alwaysAllow` also records a rule for the tool, and a tool step whose view sets `always` carries `alwaysScope`, where Always allow reaches ("in this chat"), for Tool's `alwaysScope`.
 
 ## Map Messages Yourself
 
@@ -167,9 +169,11 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 
 | Export | Does |
 | --- | --- |
-| `createChatView(options?)` | The chat view: `read(chat)` and `actions(chat)` |
+| `createChatView(options?)` | The chat view: `read(chat)`, `actions(chat)` and `setOptions(options)` |
 | `fromUIMessages(messages, { status, error }?, { toolTitles }?)` | Maps `UIMessage[]` to `Message[]` |
 | `fromUIMessagePart(part, { messageId, index, toolTitles })` | Maps one part; `null` only for `step-start` |
 | `fromChatStatus(status)` | Maps `submitted`, `streaming`, `ready` and `error` to a message status |
 | `toApprovalResponse(approval, decision)` | Builds the argument for `addToolApprovalResponse` |
+| `createApprovalRules(options?)` | A person's Always allow rules and request deadlines, for `approvals` and the request body ([Show Tool Calls and Approvals](../guides/tool-approvals.mdx)) |
+| `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
 | `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |

@@ -14,7 +14,7 @@
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
-  const { handle: _, transport, ...init } = untrack(() => fixtureChat(variant));
+  const { handle: _, view, transport, ...init } = untrack(() => fixtureChat(variant));
   const chat = new Chat<FixtureMessage>({
     ...init,
     // The chat hands its transport the `$state` messages, which the in-process agent's `structuredClone` of an
@@ -29,6 +29,12 @@
 </script>
 
 <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
-  <ChatConversation {chat} aria-label="Chat" emptyTitle="Ask anything" class="min-h-0 flex-1"
+  <ChatConversation
+    {chat}
+    tools={view.tools}
+    approvals={view.approvals}
+    aria-label="Chat"
+    emptyTitle="Ask anything"
+    class="min-h-0 flex-1"
   /><ChatComposer {chat} aria-label="Message" placeholder="Ask anything" />
 </div>

@@ -58,5 +58,12 @@ export type ChatViewPart<UI extends UIMessage = UIMessage> =
   | {
       type: "step";
       id: string;
-      step: Exclude<Step, { kind: "tool" }> | (StepBase & { kind: "tool"; call: ToolCallOf<UI> });
+      step:
+        | Exclude<Step, { kind: "tool" }>
+        | (StepBase & {
+            kind: "tool";
+            call: ToolCallOf<UI>;
+            /** Where Always allow reaches, like "in this chat", for a tool that offers it: Tool's `alwaysScope`. */
+            alwaysScope?: string;
+          });
     };

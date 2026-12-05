@@ -139,13 +139,12 @@ export function bindChat<UI extends UIMessage>(
   const controller = new AbortController();
   const { signal } = controller;
 
-  const decide = (tool: Element, approve: boolean) => (event: KindToolEvents["approve"]) => {
-    const step = approvals.get(tool)?.step;
-    const approval = step?.kind === "tool" ? step.call.approval : undefined;
-    if (!approval) return;
-    const decision = event.detail.value;
-    event.detail.waitUntil(approve ? actions.approve(approval, decision) : actions.deny(approval, decision));
-  };
+  const decide =
+    (tool: Element, choice: "approve" | "deny" | "alwaysAllow") => (event: KindToolEvents["approve"]) => {
+      const step = approvals.get(tool)?.step;
+      const approval = step?.kind === "tool" ? step.call.approval : undefined;
+      if (approval) event.detail.waitUntil(actions[choice](approval, event.detail.value));
+    };
 
   const element = <Tag extends keyof HTMLElementTagNameMap>(
     entry: Row,
@@ -194,10 +193,14 @@ export function bindChat<UI extends UIMessage>(
       } else if (part.type === "step" && part.step.kind === "tool") {
         const tool = element(entry, part.id, "kind-tool", (tool) => {
           tool.canApprove = tool.canDeny = true;
-          tool.addEventListener("approve", decide(tool, true), { signal });
-          tool.addEventListener("deny", decide(tool, false), { signal });
+          tool.addEventListener("approve", decide(tool, "approve"), { signal });
+          tool.addEventListener("deny", decide(tool, "deny"), { signal });
+          tool.addEventListener("alwaysallow", decide(tool, "alwaysAllow"), { signal });
         });
         approvals.set(tool, part);
+        tool.canAlwaysAllow = Boolean(part.step.alwaysScope);
+        tool.alwaysTarget = part.step.call.name;
+        tool.alwaysScope = part.step.alwaysScope;
         tool.call = part.step.call;
         tool.error = part.step.error;
         order.push(tool);

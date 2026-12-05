@@ -1,5 +1,6 @@
 // Answers the guides' `/api/chat` in the browser, so their previews run without a server or a model: an agent
 // with a scripted model in place of a real one, streamed through `DirectChatTransport` as the route would stream it.
+import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import {
   createUIMessageStreamResponse,
   DirectChatTransport,
@@ -82,6 +83,8 @@ const agent = {
         call("call_list", "list_branches", {}),
       ];
     }
+    if (result.output.type === "execution-denied" && result.toolName === "list_branches")
+      return text("answer", "Okay, I didn't look at the branches.");
     if (result.toolName === "list_branches")
       return [call("call_delete", "delete_branch", { branch: "fix-retry" })];
     return result.output.type === "execution-denied"
@@ -108,17 +111,35 @@ const agent = {
       execute: async ({ branch }) => ({ deleted: branch }),
     }),
   } satisfies ToolSet,
-  toolApproval: { delete_branch: "user-approval" as const },
 };
+
+// The route's policy: both tools ask a person, and a person may always allow listing branches.
+const policy = {
+  list_branches: "user-approval" as const,
+  delete_branch: { type: "user-approval" as const, reason: "Deletes the branch on the remote" },
+};
+
+type Body = { id: string; messages: UIMessage[]; approvalRules?: unknown };
 
 const routes = {
-  chat: new DirectChatTransport({ agent: new ToolLoopAgent(chat) }),
-  agent: new DirectChatTransport({ agent: new ToolLoopAgent({ ...agent, stopWhen: stepCountIs(5) }) }),
+  chat: () => new DirectChatTransport({ agent: new ToolLoopAgent(chat) }),
+  agent: ({ id, approvalRules }: Body) =>
+    new DirectChatTransport({
+      agent: new ToolLoopAgent({
+        ...agent,
+        toolApproval: toolApprovalWithRules(approvalRules, policy, {
+          alwaysAllowable: ["list_branches"],
+          chatId: id,
+        }),
+        stopWhen: stepCountIs(5),
+      }),
+    }),
 };
 
-async function respond(request: Request, transport: (typeof routes)[keyof typeof routes]) {
-  const { id, messages }: { id: string; messages: UIMessage[] } = await request.json();
-  const stream = await transport.sendMessages({
+async function respond(request: Request, route: keyof typeof routes) {
+  const body: Body = await request.json();
+  const { id, messages } = body;
+  const stream = await routes[route](body).sendMessages({
     trigger: "submit-message",
     chatId: id,
     messageId: undefined,
@@ -134,7 +155,7 @@ export function serveChat(route: keyof typeof routes) {
   window.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (url.pathname !== "/api/chat") return original(input, init);
-    return respond(new Request(url, init), routes[route]);
+    return respond(new Request(url, init), route);
   };
   return () => {
     window.fetch = original;

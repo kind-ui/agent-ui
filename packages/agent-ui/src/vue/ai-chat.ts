@@ -1,5 +1,6 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  type ApprovalRules,
   type ChatActions,
   type ChatLike,
   type ChatView,
@@ -64,17 +65,15 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
 
 // One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
 // stopped. A chat is known by its `sendMessage`, which `useChat()` and `Chat` keep for the chat's life.
-const views = new WeakMap<object, { view: ChatView<never>; options: ChatViewOptions<never> | undefined }>();
+const views = new WeakMap<object, ChatView<never>>();
 
 function viewOf<UI extends UIMessage>(chat: VueChat<UI>, options?: ChatViewOptions<UI>): ChatView<UI> {
-  let entry = views.get(chat.sendMessage);
-  const changed =
-    options && (entry?.options?.tools !== options.tools || entry?.options?.toolTitles !== options.toolTitles);
-  if (!entry || changed) {
-    entry = { view: createChatView(options) as ChatView<never>, options: options as ChatViewOptions<never> };
-    views.set(chat.sendMessage, entry);
-  }
-  return entry.view as unknown as ChatView<UI>;
+  let view = views.get(chat.sendMessage) as ChatView<UI> | undefined;
+  if (!view) {
+    view = createChatView(options);
+    views.set(chat.sendMessage, view as ChatView<never>);
+  } else if (options) view.setOptions(options);
+  return view;
 }
 
 /** What `useChatView` returns: the chat as the components show it, and its handlers. */
@@ -128,8 +127,7 @@ function chatActions<UI extends UIMessage>(current: () => VueChat<UI>): ChatActi
 
 /**
  * Maps `useChat()`'s return, or the deprecated `Chat`, for the components, again whenever its messages, status or
- * error change. Every component given the same chat shares one view. Define `tools` once, outside the component: a
- * new object makes a new view.
+ * error change. Every component given the same chat shares one view.
  */
 export function useChatView<UI extends UIMessage>(
   chat: MaybeRefOrGetter<VueChat<UI>>,
@@ -147,10 +145,12 @@ export function useChatView<UI extends UIMessage>(
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
-  /** How each tool shows, by name: its `heading`, or `hidden`. Define it once, outside the component. */
+  /** How each tool shows, by name: its `heading`, or `hidden`. */
   tools?: ToolViews<UI>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -220,7 +220,7 @@ export const ChatConversation = defineComponent(
   ) => {
     const { messages, actions } = useChatView(
       () => props.chat,
-      () => ({ tools: props.tools, toolTitles: props.toolTitles }),
+      () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
     );
     const count = computed(() => messages.value.length);
     const emptyPart = (
@@ -264,7 +264,7 @@ export const ChatConversation = defineComponent(
   {
     name: "ChatConversation",
     inheritAttrs: false,
-    props: ["chat", "tools", "toolTitles", "emptyTitle", "emptyDescription"],
+    props: ["chat", "tools", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
 );
@@ -291,13 +291,18 @@ const ChatPart = defineComponent({
         return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        const { call, error } = part.step;
+        const { call, error, alwaysScope: scope } = part.step;
         const approval = call.approval;
         return h(Tool, {
           call,
           error,
           onApprove: (decision: { reason?: string }) => approval && actions.approve(approval, decision),
           onDeny: (decision: { reason?: string }) => approval && actions.deny(approval, decision),
+          onAlwaysAllow: scope
+            ? (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision)
+            : undefined,
+          alwaysTarget: call.name,
+          alwaysScope: scope,
         });
       }
       return null;

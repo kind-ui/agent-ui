@@ -5,7 +5,7 @@ When the agent wants to do something a person should decide, the person decides.
 ## Never decide for the person
 
 - Don't call `onApprove`, `addToolApprovalResponse({ approved: true })`, a Plan's accept, or a Checkpoint's restore from code that runs without a person's press.
-- Don't make a tool skip approval on the client. Whether a tool needs approval is the server's `needsApproval`; don't remove it to make a demo run.
+- Don't make a tool skip approval on the client. Whether a tool needs approval is the server's `toolApproval` policy; don't loosen it to make a demo run, and let `toolApprovalWithRules` decide what a person's Always allow covers.
 - Don't pick a risky Approval Mode by default, and don't change the mode for the person.
 - Don't return `true` for `confirm` questions in `createAgent`'s `allow`, and don't set `agentConfirm={false}` unless your app asks the person another way.
 - An approval the AI SDK made automatically maps to `approval.state: "auto"`, and the Tool shows no buttons for it. That's the server's decision, not yours to fake.

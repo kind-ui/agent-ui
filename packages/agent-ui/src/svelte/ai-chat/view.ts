@@ -1,4 +1,5 @@
 import {
+  type ApprovalRules,
   type ChatActions,
   type ChatLike,
   type ChatView,
@@ -18,21 +19,19 @@ export const isRunning = (status: ChatLike["status"]) => status === "submitted" 
 
 // One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
 // stopped. A chat is known by its `sendMessage`, which `Chat` keeps for its life.
-const views = new WeakMap<object, { view: ChatView<never>; options: ChatViewOptions<never> | undefined }>();
+const views = new WeakMap<object, ChatView<never>>();
 
-/** The chat's shared view. Define `tools` once, outside the component: a new object makes a new view. */
+/** The chat's shared view, given the newest options. */
 export function viewOf<UI extends UIMessage>(
   chat: ChatLike<UI>,
   options?: ChatViewOptions<UI>,
 ): ChatView<UI> {
-  let entry = views.get(chat.sendMessage);
-  const changed =
-    options && (entry?.options?.tools !== options.tools || entry?.options?.toolTitles !== options.toolTitles);
-  if (!entry || changed) {
-    entry = { view: createChatView(options) as ChatView<never>, options: options as ChatViewOptions<never> };
-    views.set(chat.sendMessage, entry);
-  }
-  return entry.view as unknown as ChatView<UI>;
+  let view = views.get(chat.sendMessage) as ChatView<UI> | undefined;
+  if (!view) {
+    view = createChatView(options);
+    views.set(chat.sendMessage, view as ChatView<never>);
+  } else if (options) view.setOptions(options);
+  return view;
 }
 
 /** The chat's handlers, stable for the component's life; they read `current()` when called. */
@@ -65,10 +64,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
 } & {
   /** `new Chat()` from `@ai-sdk/svelte`. */
   chat: ChatLike<UI>;
-  /** How each tool shows, by name: its `heading`, or `hidden`. Define it once, outside the component. */
+  /** How each tool shows, by name: its `heading`, or `hidden`. */
   tools?: ToolViews<UI>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;

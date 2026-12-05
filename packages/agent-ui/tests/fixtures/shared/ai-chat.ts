@@ -1,4 +1,4 @@
-import type { ChatTransport } from "ai";
+import { createApprovalRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { createMockAgent, type FixtureMessage } from "./ai-sdk.js";
 import { expose } from "./expose.js";
 
@@ -42,18 +42,32 @@ export function seed(variant: string): FixtureMessage[] {
   return [];
 }
 
+// A request in the `expiry` variant can be answered for a minute from when it's first seen.
+const deadlines = new Map<string, string>();
+
 /**
- * The chat options every layer's `ai-chat` case passes its binding: the scripted agent behind `DirectChatTransport`
- * (send a script's name, like "reasoning", to play it) and the variant's messages. `kindAiChat` fails the next turn
- * or streams into an "endless" answer.
+ * The chat options every layer's `ai-chat` case passes its binding: the scripted agent (send a script's name, like
+ * "reasoning", to play it) and the variant's messages. `view` is what the case passes `ChatConversation`: Always allow
+ * on `search_docs`, with rules the agent's requests carry. `kindAiChat` fails the next turn or streams into an
+ * "endless" answer.
  */
 export function fixtureChat(variant: string) {
-  const agent = createMockAgent();
+  const approvals = createApprovalRules(
+    variant === "expiry"
+      ? {
+          expiresAt: (call) => {
+            const id = call.approval?.approvalId ?? call.toolCallId;
+            if (!deadlines.has(id)) deadlines.set(id, new Date(Date.now() + 60_000).toISOString());
+            return deadlines.get(id);
+          },
+        }
+      : {},
+  );
+  const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
   const handle = { failNext: agent.failNext, push: agent.push };
   expose({ kindAiChat: handle });
-  // The agent's transport is typed for its own message type, whose data parts are `never`.
-  const transport = agent.transport as unknown as ChatTransport<FixtureMessage>;
-  return { transport, messages: seed(variant), handle };
+  const view = { tools: { search_docs: { always: true } }, approvals };
+  return { transport: agent.transport, messages: seed(variant), handle, view };
 }
 
-export const AI_CHAT_VARIANTS = ["chat", "file", "history-10", "history-500"];
+export const AI_CHAT_VARIANTS = ["chat", "file", "expiry", "history-10", "history-500"];

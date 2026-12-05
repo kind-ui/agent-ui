@@ -22,6 +22,16 @@ export type {
 export { createChatView } from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
+export type {
+  ApprovalRule,
+  ApprovalRules,
+  ApprovalRulesOptions,
+  ApprovalScope,
+  ApprovalScopeWords,
+  PolicyTools,
+  ToolApprovalWithRulesOptions,
+} from "./rules.js";
+export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
 export { fromChatStatus } from "./status.js";
 export type {
   ChatViewMessage,
