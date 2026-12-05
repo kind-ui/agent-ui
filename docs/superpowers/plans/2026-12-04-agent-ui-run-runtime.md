@@ -33,7 +33,7 @@
   - The `core/runtime-*.ts` files import `types` and `@ui-sdk/core` only.
   - `adapters/ai-sdk` and `adapters/acp` import `types` and their SDK's types only, never `core`.
   - The layers' `runtime` files are composition files (the guard's `COMPOSITION` list), as `ai-chat` is.
-- **No new UI.** No primitive, token, stylesheet or custom element. A missing look goes in the PR body as a component gap.
+- **No new UI.** No primitive, token, stylesheet or custom element. The one component change is Confirmation's Always deny (Task 7). A missing look goes in the PR body as a component gap.
 - **Tests.** Fixtures, the mock agent, recorded ACP sessions and fixed clocks only: no live model, no agent process, no keys, no timing sleeps.
 - **Repo hygiene.** Never name an outside library or product in code, docs, tests or PRs (the backends' own SDKs excepted). No sparkle icons. Focus rings only for keyboard.
 - **Docs.** One page per task with React, Vue, Svelte, Solid and Web Components tabs; every live example runs the code it shows. Write with `write-docs` and `fumadocs`.
@@ -106,7 +106,7 @@ Steps:
   - one run from send through an approval and its follow-up to complete (same `id`, `startedAt` kept, `endedAt` set once);
   - `lastActivityAt` moves on each backend change while running and not after;
   - steps become `StepGroupItem`s with `kind` and `target`;
-  - D7: `send` settles on acceptance, not at the turn's end; a send while running queues; the queue drains on complete, holds on `error`, `cancelled` and `awaiting-approval`; a thread with drafts and no active run reads `queued`; `queue.send` sends now; `queue.edit` returns the draft; `onSteer` with `"queue"` queues and with `"steer"` calls `steer`, or stops then sends;
+  - D7: `send` settles on acceptance, not at the turn's end; a send while running queues; the queue drains on complete and holds on `awaiting-approval` until it's answered; after `error` or `cancelled` it holds until the person's next send, which goes first, and drains after that run; a thread with drafts and no active run reads `queued`; `queue.send` sends now; `queue.edit` returns the draft; `onSteer` with `"queue"` queues and with `"steer"` calls `steer`, or stops then sends;
   - `edit`, `regenerate` and `switchBranch` call `setHistory` with the tree's path, and are `undefined` without the capability; `switchBranch` rejects while running;
   - `update()` makes a non-notifying backend's change visible; `dispose` disposes the backend.
 
@@ -184,7 +184,7 @@ Spec D9, D6 (off-screen runs), D11 (resume on open), D16 (`threads`). Based on T
 **Files:**
 
 - **Modify:** `packages/agent-ui/src/core/runtime.ts`; each layer's `runtime` file (adds `RuntimeThreadList`, and Checkpoint's `"conversation"` restore through `rewind`); the `runtime` fixture cases and `tests/browser/wave-6/runtime.spec.ts`; `tests/fixtures/shared/fake-backend.ts`.
-- **Create:** `packages/agent-ui/tests/core/runtime-threads.test.mjs`; `apps/docs/content/docs/guides/threads.mdx` and `apps/docs/examples/guides/threads.{tsx,vue,svelte,solid.tsx,web.ts}`.
+- **Create:** `packages/agent-ui/src/core/runtime-idb.ts`; `packages/agent-ui/tests/core/runtime-threads.test.mjs`; `apps/docs/content/docs/guides/threads.mdx` and `apps/docs/examples/guides/threads.{tsx,vue,svelte,solid.tsx,web.ts}`.
 
 Steps:
 
@@ -200,7 +200,8 @@ Steps:
   Run `npm run test:unit -- --test-name-pattern "runtime threads"`. Expected: FAIL.
 - [ ] **Implement** threads and history in `createThreadRuntime`. Re-run. Expected: PASS.
 - [ ] **Layers.** `RuntimeThreadList` per layer (Thread List with `groupBy: "status"` available). Extend the browser spec on every layer: start a run in thread A, switch to B, A's row shows "Running", then "Needs you" when its approval arrives; open A, approve, it completes. `npx playwright test tests/browser/wave-6/runtime.spec.ts tests/browser/parity.spec.ts`. Expected: PASS.
-- [ ] **Docs.** `guides/threads.mdx`: the two adapters, AI SDK persistence with the server keeping the path and the client keeping off-path branches (spec open question 1's answer), resume on open. `node --test scripts/tests/docs.test.mjs && npm run build:docs && npm run check:docs`. Expected: PASS.
+- [ ] **IndexedDB default.** `core/runtime-idb.ts`: `createIndexedDBHistory({ name })` over `idb-keyval@6.3.0` (exact pin in `packages/agent-ui/package.json` `dependencies`; add it to `AGENTS.md`'s `core` import row and the main spec's). Test it with `fake-indexeddb` (dev only): save then load gives an equal tree with branches; an unavailable IndexedDB loads `null` and saves nothing. Add an `imports` line in `size-budget.json` so `createThreadRuntime` alone doesn't pull it in. `npm run test:unit && npm run check:size && npm run check:package`. Expected: PASS.
+- [ ] **Docs.** `guides/threads.mdx`: the two adapters, the IndexedDB default keeping the whole tree while the AI SDK server keeps the active path, a server-side adapter for hosts that want one, resume on open. `node --test scripts/tests/docs.test.mjs && npm run build:docs && npm run check:docs`. Expected: PASS.
 - [ ] Task routine.
 
 ### Task 6: Attachments
@@ -230,12 +231,13 @@ Spec D13, D8 (ACP), D15 (ACP), D16 (`acp`). Based on Task 6's branch.
   - `packages/agent-ui/tests/core/acp-backend.test.mjs` and `packages/agent-ui/tests/fixtures/shared/acp-sessions/*.json` (recorded `session/update` and `session/request_permission` sequences: text, thought, a read, an edit with a diff, an execute, a plan, a permission allowed, one cancelled);
   - `tests/types/with-acp/backend.ts`;
   - `apps/docs/content/docs/guides/acp.mdx`, `apps/docs/examples/guides/acp-bridge.ts`, `apps/docs/examples/guides/acp.{tsx,vue,svelte,solid.tsx,web.ts}`.
-- **Modify:** `packages/agent-ui/package.json` (`./adapters/acp` export, optional peer `@agentclientprotocol/sdk >=2.12.1 <3`, dev pin `2.12.1`); `scripts/check-package.mjs` (the new entry, compiled with and without the SDK); `size-budget.json`; each layer's `runtime` file (Diff for ACP `edit` diffs, Terminal for `execute`).
+- **Modify:** `packages/agent-ui/src/core/confirmation/confirmation.ts`, `packages/agent-ui/src/core/approval.ts` and each layer's Confirmation and Tool render files (Always deny); `packages/agent-ui/package.json` (`./adapters/acp` export, optional peer `@agentclientprotocol/sdk >=2.12.1 <3`, dev pin `2.12.1`); `scripts/check-package.mjs` (the new entry, compiled with and without the SDK); `size-budget.json`; each layer's `runtime` file (Diff for ACP `edit` diffs, Terminal for `execute`).
 
 Steps:
 
 - [ ] **Spike first, ten minutes:** confirm `@agentclientprotocol/sdk@2.12.1`'s stable entry bundles for the browser with Vite (no `node:` imports), as §0 expects. If it doesn't, the backend keeps its structural `AcpConnectionLike` and the example builds the client from the SDK's stream API in a worker-free page; note the result in the PR.
-- [ ] **Failing tests first**, replaying each recorded session through an in-memory connection: every row of the D13 table; `stopReason` to `ended`; D8's option table (`allow_always`'s `name` becomes the scope words; `reject_always` not offered); `session/cancel` answers open permissions `cancelled` and the approval reads `cancelled`; `session/load` replay becomes the stored path; `capabilities.branches` is `false`. Run `npm run test:unit -- --test-name-pattern "ACP"`. Expected: FAIL.
+- [ ] **Failing tests first**, replaying each recorded session through an in-memory connection: every row of the D13 table; `stopReason` to `ended`; D8's option table (`allow_always`'s and `reject_always`'s `name` become the scope words; `reject_always` answers through Always deny); `session/cancel` answers open permissions `cancelled` and the approval reads `cancelled`; `session/load` replay becomes the stored path; `capabilities.branches` is `false`. Run `npm run test:unit -- --test-name-pattern "ACP"`. Expected: FAIL.
+- [ ] **Always deny.** Confirmation gains `onAlwaysDeny`, shown only when set, recording `{ approved: false, always: true, scope }`; `approvalLabel` words the outcome ("Always denied … "). Core unit cases, then each layer's Confirmation and Tool pass it through; `npx playwright test tests/browser/wave-3/confirmation.spec.ts` on every layer, with a new case for the choice and its outcome. Expected: PASS.
 - [ ] **Implement** the adapter. Re-run. Expected: PASS. `npm run typecheck && npm run check:package && npm run check:size`. Expected: PASS.
 - [ ] **Bridge example.** `acp-bridge.ts`: spawn the agent command given on the command line, relay newline-delimited JSON-RPC over one WebSocket on `127.0.0.1`, no `fs` or `terminal` capability. It isn't run in tests. The browser fixture (React and Web) replays a recorded session through the in-memory connection and checks Diff, Terminal, Plan and a permission on screen. `KIND_LAYERS=react,web npx playwright test tests/browser/wave-6/runtime.spec.ts`. Expected: PASS.
 - [ ] **Docs.** `guides/acp.mdx`: the backend, the mapping table, the bridge with its limits (local only, one session, no auth), and that ACP threads have no branches until `session/fork` lands. The live preview replays a recorded session. `node --test scripts/tests/docs.test.mjs && npm run build:docs && npm run check:docs`. Expected: PASS.
@@ -246,6 +248,6 @@ Steps:
 ## Self-Review Notes
 
 - **Every spec decision has a task:** D1, D2, D3, D5 → Task 1; D4, D6, D7, D8 → Task 2; D8 (AI SDK), D11, D12 → Task 3; D14, D15 browser, D16 runtime and branches → Task 4; D9, D11 (open) → Task 5; D10 → Task 6; D8 (ACP), D13, D16 acp → Task 7.
-- **Open questions** (spec §10) block only Task 5 (question 1), Task 7 (questions 2 and 4) and Task 2 (question 3, which defaults to holding the queue). Each task reads the answer recorded in the PR thread before starting.
+- **Coordinator defaults** (spec §10) are built in: the IndexedDB history in Task 5, the queue holding after a failure in Task 2, and Always deny and the plain WebSocket relay in Task 7. The user can still change any of them; a task that starts after a change follows the PR thread.
 - **Workflow SDK** has no task: it waits for the `ai` pin to reach 7.1.1 and gets its own spec (spec §9).
 - **The timeline engine** (follow, anchoring, paging, folding) is phase 2; nothing here changes Conversation's scrolling.

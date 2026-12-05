@@ -90,6 +90,7 @@ The main spec's non-goal becomes: *an LLM backend, agent runtime, agent bridge, 
 | `core/runtime-tree.ts` | `createMessageTree` (D5) | `types` |
 | `core/runtime-run.ts` | `runState`, run derivation (D6) | `types` |
 | `core/runtime.ts` | `createThreadRuntime` (D4–D11) | the three above, `@ui-sdk/core` (`createController`) |
+| `core/runtime-idb.ts` | `createIndexedDBHistory` (D9) | `types`, `idb-keyval` |
 | `adapters/ai-sdk/backend.ts` | `aiSdkBackend(chat, options)` (D12) | `types`, `ai` types |
 | `adapters/acp/` | `acpBackend(connection, options)` (D13), new entry `@kind-ui/agent-ui/adapters/acp` | `types`, `@agentclientprotocol/sdk` types |
 | `<layer>/runtime.*` | per-layer glue and three composition components (D14) | `@kind-ui/agent-ui/core`, the layer's own packages |
@@ -97,7 +98,7 @@ The main spec's non-goal becomes: *an LLM backend, agent runtime, agent bridge, 
 - Core files are flat, not a `core/runtime/` folder, since the guard reads a folder as a component.
 - The contracts sit in `types/` because both `core` and the adapters implement them, and the adapters may not import `core`.
 - `./core` exports `createThreadRuntime`, `createMessageTree` and the runtime types. `size-budget.json` gains an `imports` line for `createThreadRuntime`, so the runtime never pulls a component in.
-- No new runtime dependency in `core`. The ACP adapter takes the SDK as an optional peer, type-only, as the AI SDK adapter takes `ai`.
+- One new runtime dependency in `core`: `idb-keyval@6.3.0` (Apache-2.0), used only by `core/runtime-idb.ts`, the default IndexedDB history (D9), and tree-shaken away from hosts that don't import it. The main spec's `core` import list gains it. The ACP adapter takes the SDK as an optional peer, type-only, as the AI SDK adapter takes `ai`.
 
 ### D3. One store contract for every layer
 
@@ -231,7 +232,7 @@ Status derivation. Terminal states come first, so a stop or a failure is never h
 - **`send` settles on acceptance**: when the draft is queued or its request has started, not when the turn ends. Composer's pending lock is for the send itself; while the run goes on, Composer shows Stop from `running`, and the person can type and queue the next draft. (0.10's `ai-chat` kept the composer pending for the whole turn; under the runtime it doesn't.)
 - **Composer's modes route explicitly.** `onSubmit` while idle sends; `onSteer` with `"queue"` queues; with `"steer"` it steers, or stops then sends when the backend can't steer.
 - **Sending while a run is in flight** queues the draft in the thread (`queue: QueueItem[]` with each draft kept beside it). Composer's queue mode and the docked Queue read it; `onSend` (Send now), `onEdit` (back to the composer), `onRemove` and `onReorder` act on it.
-- **When the run ends**, the first queued draft sends. A run that ends `error` or `cancelled`, or waits on an approval, holds the queue, and Queue's `sendDisabledReason` says why ("Sends after you answer the request").
+- **When the run ends**, the first queued draft sends. A run that waits on an approval holds the queue until it's answered. A run that ends `error` or `cancelled` holds the queue until the person sends the next message: their send (or Send now on a queued item) goes first, then the queue drains after that run as usual (§10, default 3). Queue's `sendDisabledReason` says why while it holds ("Sends after you answer the request", "Sends after your next message").
 - **Steer** calls `backend.steer` when the backend has it. Without it, Composer's steer mode is "Stop and send": stop the run, then send. The AI SDK has no stable steering (its steering part is experimental), so the AI SDK backend has none in this phase.
 - **Delivery.** A queued draft shows in the conversation only through Queue, not as a Message with `delivery: "queued"`, so a message never moves from the queue into the transcript.
 
@@ -245,9 +246,10 @@ Status derivation. Terminal states come first, so a stop or a failure is never h
 | `allow_once` | Approve |
 | `allow_always` | Always allow, with the option's `name` as the scope words |
 | `reject_once` | Deny |
-| `reject_always` | not offered in this phase (open question 2) |
+| `reject_always` | Always deny, with the option's `name` as the scope words (§10, default 2) |
 
   The outcome is `{ outcome: "selected", optionId }`. When the turn is cancelled, the backend answers every open request `{ outcome: "cancelled" }`, as the spec requires, and the approval reads `cancelled`. The agent owns remembered decisions, so `createApprovalRules` isn't used with ACP.
+- **Always deny** is a Confirmation change: an `onAlwaysDeny` option beside `onAlwaysAllow`, shown only when set, recorded as `decision: { approved: false, always: true, scope }`, and read in the outcome as "Always denied … ". `approvalLabel` gains the wording; nothing else in Confirmation moves. Only the ACP backend offers it in this phase.
 - **Run status.** An open approval makes the run `awaiting-approval`, with `waitingSince` set on its thread, so Thread List's "Needs you" group fills from the runtime.
 
 ### D9. Threads and persistence
@@ -264,8 +266,8 @@ const runtime = createThreadRuntime({
 - **`ThreadListAdapter`** (host): `list({ cursor, view }) → { threads: Thread[]; cursor? }`, and optional `create()`, `rename(id, title)`, `archive(id)`, `unarchive(id)`, `delete(id)`. A missing method hides its menu item.
 - **Thread state** is `threads` (the host's list, with `status`, `waitingSince` and `unread` overlaid from runs), `threadId` (current), and per thread its tree, run and queue.
 - **Switching** keeps the old thread's run going (D6), loads the new one's history, and creates its backend with the stored path.
-- **`HistoryAdapter`** (host): `load(threadId) → StoredTree | null` and `save(threadId, tree)`. The runtime saves when a send is accepted (so a reload before the first chunk keeps the person's message), when a run ends, and after a branch switch; never per chunk.
-- **Stored tree and server path.** On opening a thread, the stored tree gives the shape and `head`; the backend's first snapshot (the server's path, for the AI SDK) is then reconciled into it by D5's rules, so a server path newer than the stored tree extends it rather than replacing it. A host whose server already keeps the active path (AI SDK) stores only the tree's shape and the off-path messages; the docs show both.
+- **`HistoryAdapter`**: `load(threadId) → StoredTree | null` and `save(threadId, tree)`. It keeps the whole tree, branches included; the app chooses where (§10, default 1). The default, `createIndexedDBHistory({ name })`, stores one `StoredTree` per thread in IndexedDB through `idb-keyval`, so branches survive a reload with any server. A host with a server store writes its own adapter over the same two methods. The runtime saves when a send is accepted (so a reload before the first chunk keeps the person's message), when a run ends, and after a branch switch; never per chunk.
+- **Stored tree and server path.** On opening a thread, the stored tree gives the shape and `head`; the backend's first snapshot (the server's path, for the AI SDK) is then reconciled into it by D5's rules, so a server path newer than the stored tree extends it rather than replacing it. With the AI SDK, the server keeps the active path as it does today, and the history adapter keeps the tree around it.
 - **Unread.** A run that ends in a thread that isn't current sets `unread`; opening the thread clears it.
 - **Drafts.** Composer's `draftKey` is the thread id, so its existing draft storage keeps one draft per thread.
 
@@ -321,7 +323,7 @@ interface AttachmentAdapter {
 
 - `stopReason` sets `ended`: `end_turn` → `complete`, `cancelled` → `cancelled`, `max_tokens`/`max_turn_requests` → `length`, `refusal` → `refusal`.
 - **`session/load`** replays history; the backend turns the replay into the stored path, so ACP threads reload without a `HistoryAdapter`.
-- **Bridge.** One docs example, `apps/docs/examples/guides/acp-bridge.ts`: a Node script that spawns an ACP agent over stdio and relays newline-delimited JSON-RPC over one WebSocket. It declares no `fs` or `terminal` client capability, so the agent does its own file and terminal work. It's an example, not a package: no auth, no multi-session, local use only, and the docs say so.
+- **Bridge.** A plain WebSocket relay, not the SDK's experimental WebSocket client (§10, default 4). One docs example, `apps/docs/examples/guides/acp-bridge.ts`: a Node script that spawns an ACP agent over stdio and relays newline-delimited JSON-RPC over one WebSocket. It declares no `fs` or `terminal` client capability, so the agent does its own file and terminal work. It's an example, not a package: no auth, no multi-session, local use only, and the docs say so.
 
 ### D14. How components read the runtime
 
@@ -396,7 +398,7 @@ Additive. `ChatLike` gains optional members; `createChatView`, `fromUIMessages` 
 
 ## 6. Scope
 
-In: the runtime core (D2–D11), the AI SDK backend (D12), the ACP backend and bridge example (D13), per-layer bindings and the three composition components (D14), the docs pages (D16).
+In: the runtime core (D2–D11), the IndexedDB history default (D9), Confirmation's Always deny (D8), the AI SDK backend (D12), the ACP backend and bridge example (D13), per-layer bindings and the three composition components (D14), the docs pages (D16).
 
 Out:
 
@@ -405,7 +407,7 @@ Out:
 - **Composer internals** (mentions, slash commands from ACP's `available_commands_update`): phase 4.
 - **A packaged bridge, ACP v2, `session/fork`, and the ACP `fs`/`terminal` client capabilities.**
 - **Workflow SDK durable runs:** §9.
-- **New components, primitives, tokens or stylesheets.**
+- **New components, primitives, tokens or stylesheets.** Always deny (D8) is the one change to an existing component.
 
 ## 7. Quality bar
 
@@ -435,9 +437,11 @@ Out:
 - **Durable runs:** a `workflowBackend` over `WorkflowChatTransport` once the `ai` pin reaches 7.1.1, with its own spec. It maps a hook or webhook pause to `awaiting-input` and `sleep` to a waiting run.
 - **ACP after v1:** `session/fork` gives ACP threads branches once it leaves draft; v2's `state_update` maps onto `RunStatus` directly.
 
-## 10. Open questions
+## 10. Coordinator defaults
 
-1. **Off-path branch storage.** Should the docs' default `HistoryAdapter` keep off-path AI SDK messages in IndexedDB on the client (works with any server), or should the threads guide store the whole tree on the server (one source of truth, needs a server change)?
-2. **`reject_always`.** Confirmation offers Always allow but no Always deny. Add an "Always deny" choice for ACP's `reject_always`, or leave it out?
-3. **Queue on failure.** When a run fails, hold the queue until the person acts (this design) or send the next draft anyway?
-4. **ACP bridge transport.** Plain WebSocket relay in the example (this design), or the SDK's experimental WebSocket client, which ties the example to an experimental API?
+The four open questions from review were decided by the coordinator, using its recommendations, while the user was away. Each is a default the user can still change; the decisions above follow them.
+
+1. **Branch storage:** the `history` adapter keeps the whole tree, and the app chooses where. An IndexedDB adapter ships as the default (D9).
+2. **ACP `reject_always`:** an "Always deny" choice, paired with Always allow (D8).
+3. **Queue after a failed or stopped run:** it holds until the person sends their next message (D7).
+4. **ACP bridge:** a plain WebSocket relay, with no experimental SDK client (D13).
