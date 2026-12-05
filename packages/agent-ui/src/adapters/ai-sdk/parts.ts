@@ -23,7 +23,7 @@ export type ToolTitles = Record<string, string | ((call: ToolTitleInput) => stri
 export interface PartContext {
   messageId: string;
   index: number;
-  /** Becomes each call's `title` and its step's `title`. */
+  /** Becomes each call's `title` and its step's `title`, before the part's own `title`. */
   toolTitles?: ToolTitles | undefined;
 }
 
@@ -66,7 +66,8 @@ function fromToolPart(part: ToolPart, toolTitles?: ToolTitles): Extract<Part, { 
 
   const status = toolStatus[part.state];
   const entry = toolTitles && Object.hasOwn(toolTitles, name) ? toolTitles[name] : undefined;
-  const title = typeof entry === "function" ? entry({ input: call.input.value, status }) : entry;
+  const title =
+    (typeof entry === "function" ? entry({ input: call.input.value, status }) : entry) || part.title;
   if (title) call.title = title;
   const step: Step = { id: part.toolCallId, kind: "tool", status, title: title || name, call };
   if (part.state === "output-error") step.error = { message: part.errorText };

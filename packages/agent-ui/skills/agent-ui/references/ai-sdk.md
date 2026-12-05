@@ -13,9 +13,9 @@ A chat with tool calls and approvals. Add `@kind-ui/conversation @kind-ui/messag
 ```tsx
 "use client";
 import { useChat } from "@ai-sdk/react";
-import type { Part } from "@kind-ui/agent-ui";
-import { fromUIMessages, toApprovalResponse } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { createChatView, type ChatViewPart } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { useState } from "react";
 import { Composer, ComposerInput, ComposerStop, ComposerSubmit } from "@/components/ui/composer";
 import {
   Conversation,
@@ -29,12 +29,12 @@ import { Message, MessageContent, MessageOutcome } from "@/components/ui/message
 import { Tool } from "@/components/ui/tool";
 
 export default function Chat() {
-  const { messages, status, error, sendMessage, stop, regenerate, addToolApprovalResponse } = useChat({
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-  });
-  const rendered = fromUIMessages(messages, { status, error });
+  const chat = useChat({ sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses });
+  const [view] = useState(() => createChatView({ tools: { delete_branch: { heading: "Delete a branch" } } }));
+  const { messages, running } = view.read(chat);
+  const { submit, stop, retry, approve, deny } = view.actions(chat);
 
-  const renderPart = (part: Part) => {
+  const renderPart = (part: ChatViewPart) => {
     if (part.type === "text") {
       return <Markdown key={part.id} source={part.text} streaming={part.state === "streaming"} />;
     }
@@ -47,10 +47,8 @@ export default function Chat() {
           call={call}
           error={error}
           approvalReason
-          onApprove={() => approval && addToolApprovalResponse(toApprovalResponse(approval, { approved: true }))}
-          onDeny={({ reason }) =>
-            approval && addToolApprovalResponse(toApprovalResponse(approval, { approved: false, reason }))
-          }
+          onApprove={(decision) => approval && approve(approval, decision)}
+          onDeny={(decision) => approval && deny(approval, decision)}
         />
       );
     }
@@ -59,17 +57,17 @@ export default function Chat() {
 
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col gap-4 p-4">
-      <Conversation aria-label="Chat" messageCount={rendered.length} className="min-h-0 flex-1">
+      <Conversation aria-label="Chat" messageCount={messages.length} className="min-h-0 flex-1">
         <ConversationViewport>
           <ConversationContent>
-            {rendered.map((message, index) => (
+            {messages.map((message, index) => (
               <ConversationRow key={message.id} value={message.id} index={index}>
                 <Message
                   aria-label={message.role === "user" ? "Your message" : "Assistant message"}
                   messageRole={message.role}
                   status={message.status}
                   error={message.error?.message}
-                  onRetry={() => regenerate()}
+                  onRetry={() => retry(message.id)}
                 >
                   <MessageContent>{message.parts.map(renderPart)}</MessageContent>
                   <MessageOutcome />
@@ -80,7 +78,7 @@ export default function Chat() {
         </ConversationViewport>
         <ConversationJump />
       </Conversation>
-      <Composer aria-label="Message" onSubmit={(draft) => sendMessage({ text: draft.text })} onStop={stop}>
+      <Composer aria-label="Message" running={running} onSubmit={submit} onStop={stop}>
         <ComposerInput aria-label="Prompt" placeholder="Ask anything" />
         <ComposerSubmit />
         <ComposerStop />
@@ -90,11 +88,13 @@ export default function Chat() {
 }
 ```
 
-- `fromUIMessages(messages, { status, error }, { toolTitles })`: `toolTitles` maps a tool name to a title in words, a string or `({ status, input }) => string`, which becomes each call's `title`.
-- `fromUIMessages(messages, { status, error })` gives the last message the chat's status (`submitted`, `streaming`, `complete` or `error`) and its error, and marks earlier messages `complete`.
+- `createChatView({ tools })` makes one view per chat. `tools` gives a tool a `heading` (a string or `({ status, input }) => string`, code in backticks) or `hidden: true`; without a heading a call takes its AI SDK `title`. `toolTitles` still works, as in `fromUIMessages`.
+- `view.read(chat)` maps the chat on every render: the last message gets the chat's status and error, earlier messages keep their objects, and a stopped message reads `aborted` ("Stopped") until the next send.
+- `view.actions(chat)`: `submit` returns `sendMessage`'s promise, so the composer stays pending until the answer ends. `retry(messageId)` continues a turn that failed after an approval or tool output (`sendMessage()`) and regenerates anything else. `approve`, `deny` and `alwaysAllow` call `addToolApprovalResponse`.
 - `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` sends the chat back once every waiting tool call has a decision, so an approved tool runs and the model goes on.
-- `onSubmit` returns `sendMessage`'s promise, so the composer stays pending, and Stop shows, until the answer ends.
-- Map in render; the components keep their own state by `part.id`.
+- The view takes any chat with `id`, `messages`, `status`, `error`, `sendMessage`, `regenerate`, `stop` and `addToolApprovalResponse` (`ChatLike`): `useChat()` in React, Svelte's and Angular's `Chat`, or Vue's `useChat()` refs read into one object.
+- Type it with `createChatView<ChatMessage>()`, where `type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>`: unknown tool names are type errors, and checking `call.name` narrows `call.input.value` and `call.output?.value`.
+- `fromUIMessages(messages, { status, error }, { toolTitles })` is the low-level mapping when you don't want a view.
 
 ## The server route
 
@@ -161,7 +161,7 @@ Each part's `id` is `<messageId>:<index>`, except a tool step, which keeps its `
 | `output-error` | `error` | `outcome: "error"`, and the step's `error.message` |
 | `output-denied` | `cancelled` | `outcome: "denied"` |
 
-An unknown state becomes a `data` part, never a guessed status. Mapped approvals have `generation: 0`; an automatic approval maps to `approval.state: "auto"`.
+An unknown state becomes a `data` part, never a guessed status. Mapped approvals have `generation: 0`; an automatic approval maps to `approval.state: "auto"`, and a policy's `requestReason` to `approval.requestReason`.
 
 ## Reasoning, plans and other parts
 
@@ -179,6 +179,7 @@ Reasoning streams its thoughts open while `running`, then collapses to "Thought"
 
 | Export | Does |
 | --- | --- |
+| `fromUIMessages(messages, { status, error }?, { toolTitles }?)` | Maps a list once; the last message gets the chat's status and error |
 | `fromUIMessagePart(part, { messageId, index })` | Maps one part; `null` only for `step-start` |
 | `fromChatStatus(status)` | `submitted`, `streaming`, `ready`, `error` to `submitted`, `streaming`, `complete`, `error` |
 | `toApprovalResponse(approval, { approved, reason? })` | `{ id, approved, reason? }` for `addToolApprovalResponse` |

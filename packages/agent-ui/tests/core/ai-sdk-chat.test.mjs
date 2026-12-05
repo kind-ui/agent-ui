@@ -1,0 +1,326 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createChatView } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { createMockAgent, FixtureChat } from "../fixtures/shared/ai-sdk.ts";
+
+function setup({ snapshot = "clone", tools, toolTitles, automatic = false, messages } = {}) {
+  const agent = createMockAgent();
+  const view = createChatView({ tools, toolTitles });
+  const reads = [];
+  const chat = new FixtureChat({
+    transport: agent.transport,
+    snapshot,
+    messages,
+    sendAutomaticallyWhen:
+      automatic === true ? lastAssistantMessageIsCompleteWithApprovalResponses : automatic || undefined,
+    onWrite: () => reads.push(view.read(chat)),
+  });
+  const calls = { sendMessage: [], regenerate: [] };
+  for (const name of Object.keys(calls)) {
+    const original = chat[name];
+    chat[name] = (...args) => {
+      calls[name].push(args);
+      return original(...args);
+    };
+  }
+  return { agent, view, chat, reads, calls, actions: view.actions(chat), now: () => view.read(chat) };
+}
+
+const last = (state) => state.messages.at(-1);
+const steps = (message) => message.parts.filter((part) => part.type === "step").map((part) => part.step);
+
+test("chat view: submitted, then streaming, then complete", async () => {
+  const { actions, reads, now } = setup();
+  await actions.submit({ text: "text", attachments: [] });
+  const submitted = reads.find((state) => state.status === "submitted");
+  assert.equal(submitted.running, true);
+  assert.equal(last(submitted).role, "user");
+  assert.equal(last(submitted).status, "submitted");
+  const streaming = reads.find((state) => state.status === "streaming" && last(state).role === "assistant");
+  assert.equal(last(streaming).status, "streaming");
+  assert.equal(streaming.messages[0].status, "complete");
+  assert.equal(last(streaming).parts[0].state, "streaming");
+  const done = now();
+  assert.equal(done.running, false);
+  assert.equal(last(done).status, "complete");
+  assert.equal(last(done).parts[0].text, "Here is a short answer in a few words. ");
+});
+
+test("chat view: reasoning runs, then settles", async () => {
+  const { actions, reads, now } = setup();
+  await actions.submit({ text: "reasoning" });
+  assert.ok(
+    reads.some((state) => last(state).parts.some((p) => p.type === "reasoning" && p.state === "streaming")),
+  );
+  const [reasoning, text] = last(now()).parts;
+  assert.deepEqual([reasoning.type, reasoning.state, text.type], ["reasoning", "done", "text"]);
+});
+
+test("chat view: a tool streams its input, then completes, titled by its part", async () => {
+  const { actions, reads, now } = setup();
+  await actions.submit({ text: "tool" });
+  const partial = reads
+    .flatMap((state) => steps(last(state)))
+    .find((step) => step.call.input.state === "streaming");
+  assert.equal(partial.status, "running");
+  const [step] = steps(last(now()));
+  assert.equal(step.status, "complete");
+  assert.deepEqual(step.call.output, {
+    state: "available",
+    value: { path: "src/sign-in.ts", content: "export function signIn() {}" },
+  });
+  assert.equal(step.call.title, "Read a file");
+  assert.equal(step.title, "Read a file");
+});
+
+test("chat view: toolTitles and a tool's heading word a call before its part's title", async () => {
+  const titled = setup({ toolTitles: { read_file: "Read `sign-in.ts`" } });
+  await titled.actions.submit({ text: "tool" });
+  assert.equal(steps(last(titled.now()))[0].call.title, "Read `sign-in.ts`");
+
+  const headed = setup({
+    toolTitles: { read_file: "Read `sign-in.ts`" },
+    tools: {
+      read_file: {
+        heading: ({ input, status }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path}\``,
+      },
+    },
+  });
+  await headed.actions.submit({ text: "tool" });
+  assert.equal(steps(last(headed.now()))[0].call.title, "Read `src/sign-in.ts`");
+});
+
+test("chat view: a hidden tool leaves no part", async () => {
+  const { actions, now } = setup({ tools: { read_file: { hidden: true } } });
+  await actions.submit({ text: "tool" });
+  assert.deepEqual(steps(last(now())), []);
+  assert.equal(last(now()).parts.at(-1).type, "text");
+});
+
+test("chat view: a tool's output-error is the step's error", async () => {
+  const { actions, now } = setup();
+  await actions.submit({ text: "tool-error" });
+  const [step] = steps(last(now()));
+  assert.equal(step.status, "error");
+  assert.equal(step.call.outcome, "error");
+  assert.deepEqual(step.error, { message: "Connection refused" });
+});
+
+test("chat view: preliminary output reads preliminary until the last", async () => {
+  const { actions, reads, now } = setup();
+  await actions.submit({ text: "preliminary" });
+  const outputs = reads.flatMap((state) => steps(last(state))).map((step) => step.call.output?.state);
+  assert.ok(outputs.includes("preliminary"));
+  assert.equal(steps(last(now()))[0].call.output.state, "available");
+});
+
+test("chat view: a provider-executed tool completes without an approval", async () => {
+  const { actions, now } = setup();
+  await actions.submit({ text: "provider" });
+  const [step] = steps(last(now()));
+  assert.equal(step.status, "complete");
+  assert.equal(step.call.approval, undefined);
+  assert.deepEqual(step.call.output.value, { hits: 3 });
+});
+
+test("chat view: sources map to source parts", async () => {
+  const { actions, now } = setup();
+  await actions.submit({ text: "sources" });
+  const source = last(now()).parts.find((part) => part.type === "source");
+  assert.deepEqual(source.source, { id: "s1", title: "Docs", url: "https://example.com/docs" });
+});
+
+test("chat view: an approval asks with the policy's reason, then Approve runs the tool", async () => {
+  const { actions, chat, now } = setup({ automatic: true });
+  await actions.submit({ text: "approval" });
+  const [asked] = steps(last(now()));
+  assert.equal(asked.status, "awaiting-input");
+  assert.equal(asked.call.approval.state, "requested");
+  assert.equal(asked.call.approval.requestReason, "Deletes a branch on the remote");
+  await actions.approve(asked.call.approval, { approvalId: asked.call.approval.approvalId, generation: 0 });
+  await waitFor(() => chat.status === "ready" && last(now()).parts.at(-1).type === "text");
+  const [ran] = steps(last(now()));
+  assert.equal(ran.status, "complete");
+  assert.equal(ran.call.approval.state, "responded");
+  assert.deepEqual(ran.call.approval.decision, { approved: true });
+});
+
+test("chat view: Deny sends its reason", async () => {
+  const { actions, chat, now } = setup({ automatic: true });
+  await actions.submit({ text: "approval" });
+  await actions.deny(steps(last(now()))[0].call.approval, { reason: "Not today" });
+  await waitFor(() => chat.status === "ready" && last(now()).parts.at(-1).type === "text");
+  const [denied] = steps(last(now()));
+  assert.equal(denied.status, "cancelled");
+  assert.equal(denied.call.outcome, "denied");
+  assert.deepEqual(denied.call.approval.decision, { approved: false, reason: "Not today" });
+});
+
+test("chat view: Always allow approves", async () => {
+  const { actions, chat, now } = setup({ automatic: true });
+  await actions.submit({ text: "approval" });
+  await actions.alwaysAllow(steps(last(now()))[0].call.approval, { always: true, scope: "in this chat" });
+  await waitFor(() => chat.status === "ready" && last(now()).parts.at(-1).type === "text");
+  assert.deepEqual(steps(last(now()))[0].call.approval.decision, { approved: true });
+});
+
+test("chat view: automatic approvals and denials map to auto", async () => {
+  const approved = setup();
+  await approved.actions.submit({ text: "auto-approval" });
+  const [ran] = steps(last(approved.now()));
+  assert.equal(ran.call.approval.state, "auto");
+  assert.deepEqual(ran.call.approval.decision, { approved: true });
+
+  const denied = setup();
+  await denied.actions.submit({ text: "denial" });
+  const [refused] = steps(last(denied.now()));
+  assert.equal(refused.call.approval.state, "auto");
+  assert.equal(refused.call.outcome, "denied");
+  assert.deepEqual(refused.call.approval.decision, { approved: false, reason: "Tables are never dropped" });
+});
+
+test("chat view: stop() marks the turn's message aborted until the next send", async () => {
+  const { actions, chat, now } = setup();
+  const sending = actions.submit({ text: "endless" });
+  await waitFor(() => chat.status === "streaming");
+  await actions.stop();
+  await sending;
+  const stopped = now();
+  assert.equal(stopped.running, false);
+  assert.equal(last(stopped).role, "assistant");
+  assert.equal(last(stopped).status, "aborted");
+  assert.equal(last(stopped).parts[0].state, "done");
+  assert.equal(last(now()).status, "aborted");
+
+  await actions.submit({ text: "text" });
+  const after = now();
+  assert.equal(after.messages[1].status, "complete");
+  assert.equal(after.messages[1].parts[0].state, "done");
+  assert.equal(last(after).status, "complete");
+});
+
+test("chat view: a turn the host sends itself clears Stopped too", async () => {
+  const { actions, chat, now } = setup();
+  const sending = actions.submit({ text: "endless" });
+  await waitFor(() => chat.status === "streaming");
+  await actions.stop();
+  await sending;
+  await chat.sendMessage({ text: "text" });
+  assert.deepEqual(
+    now().messages.map((message) => message.status),
+    ["complete", "complete", "complete", "complete"],
+  );
+});
+
+test("chat view: stop() while idle marks nothing", async () => {
+  const { actions, now } = setup();
+  await actions.submit({ text: "text" });
+  await actions.stop();
+  assert.equal(last(now()).status, "complete");
+});
+
+test("chat view: a failed request shows the error and Retry regenerates", async () => {
+  const { actions, calls, now } = setup();
+  await actions.submit({ text: "fail" });
+  const failed = last(now());
+  assert.equal(failed.role, "user");
+  assert.equal(failed.status, "error");
+  assert.deepEqual(failed.error, { message: "Rate limited" });
+  await actions.retry(failed.id);
+  assert.deepEqual(calls.regenerate, [[{ messageId: failed.id }]]);
+  assert.equal(calls.sendMessage.length, 1);
+});
+
+test("chat view: Retry after an approval continues the turn, not regenerates it", async () => {
+  const { actions, agent, chat, calls, now } = setup({ automatic: true });
+  await actions.submit({ text: "approval" });
+  agent.failNext();
+  await actions.approve(steps(last(now()))[0].call.approval);
+  await waitFor(() => chat.status === "error");
+  const failed = last(now());
+  assert.equal(failed.status, "error");
+  assert.deepEqual(failed.error, { message: "Network error" });
+  assert.equal(steps(failed)[0].call.approval.state, "responded");
+
+  await actions.retry(failed.id);
+  assert.deepEqual(calls.regenerate, []);
+  assert.deepEqual(calls.sendMessage.at(-1), []);
+  const continued = last(now());
+  assert.equal(continued.id, failed.id);
+  assert.equal(continued.status, "complete");
+  assert.deepEqual(steps(continued)[0].call.approval.decision, { approved: true });
+  assert.equal(continued.parts.at(-1).text, "Merged branches are cleaned up. ");
+});
+
+test("chat view: Retry after a tool output continues the turn", async () => {
+  const { actions, calls, now } = setup();
+  await actions.submit({ text: "tool-fail" });
+  const failed = last(now());
+  assert.equal(failed.status, "error");
+  assert.equal(steps(failed)[0].status, "complete");
+  calls.sendMessage.length = 0;
+  await actions.retry(failed.id);
+  assert.deepEqual(calls.regenerate, []);
+  assert.deepEqual(calls.sendMessage, [[]]);
+});
+
+test("chat view: an unknown part type is data", () => {
+  const view = createChatView();
+  const chat = {
+    id: "c",
+    status: "ready",
+    error: undefined,
+    messages: [{ id: "a", role: "assistant", parts: [{ type: "x-custom", value: 1 }] }],
+  };
+  assert.deepEqual(view.read(chat).messages[0].parts, [
+    { type: "data", id: "a:0", name: "x-custom", data: { type: "x-custom", value: 1 } },
+  ]);
+});
+
+for (const snapshot of ["clone", "identity"]) {
+  test(`chat view: a chunk keeps every earlier message object (${snapshot} snapshot)`, async () => {
+    const { actions, reads } = setup({ snapshot });
+    await actions.submit({ text: "text" });
+    await actions.submit({ text: "reasoning" });
+    const streamed = reads.filter((state) => state.status === "streaming" && state.messages.length === 4);
+    assert.ok(streamed.length > 2);
+    const [first, ...rest] = streamed;
+    for (const state of rest) {
+      for (let index = 0; index < 3; index++) assert.equal(state.messages[index], first.messages[index]);
+      assert.notEqual(last(state), last(first));
+    }
+  });
+}
+
+for (const snapshot of ["clone", "identity"]) {
+  test(`chat view: a turn that streams into an earlier message maps it again (${snapshot} snapshot)`, async () => {
+    const messages = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "tool" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "tool-read_file", toolCallId: "c1", state: "input-available", input: { path: "a.ts" } },
+        ],
+      },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "text" }] },
+    ];
+    let sends = 1;
+    const { chat, now } = setup({ snapshot, messages, automatic: () => sends-- > 0 });
+    assert.equal(now().messages[1].parts.length, 1);
+    await chat.addToolOutput({ tool: "read_file", toolCallId: "c1", output: { path: "a.ts", content: "" } });
+    await waitFor(() => chat.status === "ready");
+    const raw = chat.messages[1].parts.filter((part) => part.type === "text").map((part) => part.text);
+    const mapped = now()
+      .messages[1].parts.filter((part) => part.type === "text")
+      .map((part) => part.text);
+    assert.ok(raw.length > 0);
+    assert.deepEqual(mapped, raw);
+  });
+}
+
+async function waitFor(check) {
+  for (let turn = 0; turn < 1000 && !check(); turn++) await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(check(), "condition never held");
+}

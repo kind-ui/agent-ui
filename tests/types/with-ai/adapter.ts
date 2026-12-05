@@ -1,12 +1,23 @@
 // Compile-time assignability of the pinned `ai` UI types to the adapter.
 import type { Message, MessageStatus, Part } from "@kind-ui/agent-ui";
 import {
+  type ChatLike,
+  type ChatViewMessage,
+  createChatView,
   fromChatStatus,
   fromUIMessagePart,
   fromUIMessages,
   toApprovalResponse,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import type { ChatAddToolApproveResponseFunction, ChatStatus, UIMessage } from "ai";
+import type {
+  AbstractChat,
+  ChatAddToolApproveResponseFunction,
+  ChatStatus,
+  InferUITools,
+  Tool,
+  UIDataTypes,
+  UIMessage,
+} from "ai";
 
 type Tools = { search: { input: { query: string }; output: { temp: number } } };
 type Data = { weather: { temp: number } };
@@ -28,4 +39,40 @@ const messageStatus: MessageStatus = fromChatStatus(status);
 const approval = { approvalId: "appr-1", generation: 0, state: "requested" } as const;
 void addToolApprovalResponse(toApprovalResponse(approval, { approved: true }));
 
-export { mapped, messageStatus, part, plain, typedPart };
+declare const chatTools: {
+  read_file: Tool<{ path: string }, { content: string }>;
+  delete_branch: Tool<{ name: string }, { deleted: string }>;
+};
+type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof chatTools>>;
+declare const sdkChat: AbstractChat<ChatMessage>;
+const chat: ChatLike<ChatMessage> = sdkChat;
+
+const view = createChatView<ChatMessage>({
+  tools: {
+    read_file: {
+      heading: ({ input, status }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path}\``,
+    },
+  },
+});
+// @ts-expect-error A tool the chat doesn't have.
+createChatView<ChatMessage>({ tools: { read_files: { hidden: true } } });
+// @ts-expect-error `read_file` takes a `path`, not a `name`.
+createChatView<ChatMessage>({ tools: { read_file: { heading: ({ input }) => input.name ?? "" } } });
+
+const viewMessages: ChatViewMessage<ChatMessage>[] = view.read(chat).messages;
+const neutral: Message[] = viewMessages;
+for (const viewPart of viewMessages.flatMap((message) => message.parts)) {
+  if (viewPart.type !== "step" || viewPart.step.kind !== "tool") continue;
+  const { call } = viewPart.step;
+  if (call.name === "read_file") {
+    const path: string | undefined =
+      call.input.state === "ready" ? call.input.value.path : call.input.value?.path;
+    const content: string | undefined = call.output?.value.content;
+    // @ts-expect-error `read_file`'s output has no `deleted`.
+    void call.output?.value.deleted;
+    void [path, content];
+  }
+}
+void view.actions(chat).retry("m1");
+
+export { mapped, messageStatus, neutral, part, plain, typedPart };
