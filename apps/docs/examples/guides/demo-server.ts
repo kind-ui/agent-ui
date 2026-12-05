@@ -2,8 +2,11 @@
 // with a scripted model in place of a real one, streamed through `DirectChatTransport` as the route would stream it.
 import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import {
+  createAgentUIStreamResponse,
   createUIMessageStreamResponse,
   DirectChatTransport,
+  type Experimental_Steering,
+  experimental_createSteering,
   jsonSchema,
   simulateReadableStream,
   stepCountIs,
@@ -40,7 +43,7 @@ const call = (toolCallId: string, toolName: string, input: object): StreamPart =
   input: JSON.stringify(input),
 });
 
-function model(reply: (prompt: Prompt) => StreamPart[]) {
+function model(reply: (prompt: Prompt) => StreamPart[], chunkDelayInMs = 40) {
   return new MockLanguageModelV4({
     doStream: async ({ prompt }) => {
       const parts = reply(prompt);
@@ -55,7 +58,7 @@ function model(reply: (prompt: Prompt) => StreamPart[]) {
           outputTokens: { total: 0, text: 0, reasoning: 0 },
         },
       };
-      return { stream: simulateReadableStream({ chunks: [...parts, finish], chunkDelayInMs: 40 }) };
+      return { stream: simulateReadableStream({ chunks: [...parts, finish], chunkDelayInMs }) };
     },
   });
 }
@@ -132,6 +135,21 @@ const coding = {
   tools: codingTools,
 };
 
+// Answers each message, or the steer that came in while it ran, slowly enough to send more meanwhile.
+const queue = {
+  model: model((prompt) => {
+    const last = prompt.findLast((message) => message.role === "user");
+    const said = last?.content.map((part) => (part.type === "text" ? part.text : "")).join("") ?? "";
+    return text(
+      "answer",
+      `On "${said}": this scripted answer takes a few seconds, so you can queue, edit or steer while it streams. Your route streams a real model's answer.`,
+    );
+  }, 120),
+};
+
+// The running turn's steering by chat id, as a route keeps it.
+const runs = new Map<string, Experimental_Steering>();
+
 // The route's policy: both tools ask a person, and a person may always allow listing branches.
 const policy = {
   list_branches: "user-approval" as const,
@@ -163,6 +181,29 @@ const routes = {
     }),
 };
 
+async function respondQueue(request: Request) {
+  const { id, messages }: Body = await request.json();
+  const steering = experimental_createSteering();
+  runs.set(id, steering);
+  return createAgentUIStreamResponse({
+    agent: new ToolLoopAgent(queue),
+    uiMessages: messages,
+    experimental_steering: steering,
+    abortSignal: request.signal,
+    onFinish: () => {
+      if (runs.get(id) === steering) runs.delete(id);
+    },
+  });
+}
+
+async function steer(request: Request) {
+  const { chatId, id, text }: { chatId: string; id: string; text: string } = await request.json();
+  const steering = runs.get(chatId);
+  if (!steering) return new Response(null, { status: 409 });
+  void steering.steer(text, { id });
+  return new Response(null, { status: 202 });
+}
+
 async function respond(request: Request, route: keyof typeof routes) {
   const body: Body = await request.json();
   const { id, messages } = body;
@@ -176,13 +217,18 @@ async function respond(request: Request, route: keyof typeof routes) {
   return createUIMessageStreamResponse({ stream });
 }
 
-/** Answers `POST /api/chat` with a guide's scripted route until the returned function is called. */
-export function serveChat(route: keyof typeof routes) {
+/**
+ * Answers `POST /api/chat` with a guide's scripted route until the returned function is called; `queue` also answers
+ * `POST /api/chat/steer`.
+ */
+export function serveChat(route: keyof typeof routes | "queue") {
   const original = window.fetch;
   window.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const request = () => new Request(url, init);
+    if (route === "queue" && url.pathname === "/api/chat/steer") return steer(request());
     if (url.pathname !== "/api/chat") return original(input, init);
-    return respond(new Request(url, init), route);
+    return route === "queue" ? respondQueue(request()) : respond(request(), route);
   };
   return () => {
     window.fetch = original;

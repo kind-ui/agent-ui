@@ -635,6 +635,22 @@
     }
   }
 
+  /* Web keeps the chevron's part in the page with `hidden` when there's no menu. */
+  [data-slot="kind-composer-send-menu-trigger"][hidden] {
+    display: none;
+  }
+
+  /* With one way to send and no menu, Send is the whole pill. */
+  :where(
+      [data-slot="kind-composer-send-menu"]:not(
+        :has([data-slot="kind-composer-send-menu-trigger"]:not([hidden]))
+      )
+    )
+    [data-slot="kind-composer-steer"] {
+    padding-inline: 0.875rem;
+    border-radius: var(--kind-radius-full);
+  }
+
   /* The chevron, behind a hairline in Send's own ink. */
   :where([data-slot="kind-composer-send-menu"]) [data-slot="menu-trigger"] {
     position: relative;

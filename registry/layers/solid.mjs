@@ -173,6 +173,7 @@ export default {
     "wave-6/share-dialog.spec.ts",
     "wave-6/conversation-search.spec.ts",
     "wave-6/ai-chat.spec.ts",
+    "wave-6/ai-chat-queue.spec.ts",
 
     "wave-1/agent.spec.ts",
     "wave-2/agent.spec.ts",

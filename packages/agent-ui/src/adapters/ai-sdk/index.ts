@@ -13,13 +13,16 @@ export type {
   ChatDecision,
   ChatDraft,
   ChatLike,
+  ChatSendOptions,
+  ChatSteer,
   ChatView,
   ChatViewOptions,
   ChatViewState,
+  ComposerSends,
   ToolView,
   ToolViews,
 } from "./chat.js";
-export { createChatView } from "./chat.js";
+export { composerSends, createChatView, liveActions } from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {

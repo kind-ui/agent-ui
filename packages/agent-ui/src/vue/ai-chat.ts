@@ -1,17 +1,21 @@
-import type { Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
   type ChatLike,
+  type ChatSendOptions,
+  type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  composerSends,
   createChatView,
   type DataRenderers,
   type DiffToolMap,
   defineToolRenderers as defineRenderers,
   diffFiles,
+  liveActions,
   type TerminalToolMap,
   type ToolRenderer,
   type ToolRenderers,
@@ -27,9 +31,11 @@ import {
   Fragment,
   h,
   type MaybeRefOrGetter,
+  onScopeDispose,
   type PropType,
   type Slot,
   type SlotsType,
+  shallowRef,
   toValue,
   type VNodeChild,
 } from "vue";
@@ -39,6 +45,7 @@ import {
   ComposerAttach,
   ComposerAttachments,
   ComposerInput,
+  ComposerSendMenu,
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
@@ -54,7 +61,8 @@ import {
 } from "./conversation.js";
 import { Diff } from "./diff.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageOutcome } from "./message.js";
+import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
 import { Terminal } from "./terminal.js";
@@ -103,7 +111,18 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
   messages: MaybeRefOrGetter<readonly UI[]>;
   status: MaybeRefOrGetter<ChatLike<UI>["status"]>;
   error: MaybeRefOrGetter<Error | undefined>;
-} & Pick<ChatLike<UI>, "sendMessage" | "regenerate" | "stop" | "addToolApprovalResponse" | "addToolOutput">;
+  /** `useChat({ experimental_queue: true })`'s queue. */
+  experimental_queuedMessages?: MaybeRefOrGetter<readonly UI[]>;
+} & Pick<
+  ChatLike<UI>,
+  | "sendMessage"
+  | "regenerate"
+  | "stop"
+  | "addToolApprovalResponse"
+  | "addToolOutput"
+  | "experimental_removeQueuedMessage"
+  | "experimental_sendQueuedMessageNow"
+>;
 
 // One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
 // stopped. A chat is known by its `sendMessage`, which `useChat()` and `Chat` keep for the chat's life.
@@ -125,6 +144,8 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> {
   status: ComputedRef<ChatLike<UI>["status"]>;
   /** The chat is sending or streaming a turn, so Composer shows Stop. */
   running: ComputedRef<boolean>;
+  /** The messages waiting in the AI SDK's queue, as Queue's items. */
+  queued: ComputedRef<QueueItem[]>;
   /** Stable for the component's life; they read the chat when called. */
   actions: ChatActions;
 }
@@ -155,22 +176,40 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
       const add = chat.addToolOutput;
       return add && ((output: Parameters<typeof add>[0]) => add.call(chat, output));
     },
+    get experimental_queuedMessages() {
+      const queued = current().experimental_queuedMessages;
+      return queued === undefined ? undefined : toValue(queued);
+    },
+    experimental_removeQueuedMessage: (id) => current().experimental_removeQueuedMessage?.(id),
+    experimental_sendQueuedMessageNow: (id) =>
+      current().experimental_sendQueuedMessageNow?.(id) ?? Promise.resolve(),
   };
 }
 
-// Handlers stable for the component's life, which read the chat when called.
-function chatActions<UI extends UIMessage>(current: () => VueChat<UI>): ChatActions {
+// Handlers stable for the component's life, which read the chat and `send` when called.
+function chatActions<UI extends UIMessage>(
+  current: () => VueChat<UI>,
+  send?: () => ChatSendOptions,
+): ChatActions {
   const live = liveChat(current);
-  const run = () => viewOf(current()).actions(live);
-  return {
-    submit: (draft) => run().submit(draft),
-    stop: () => run().stop(),
-    retry: (messageId) => run().retry(messageId),
-    approve: (approval, decision) => run().approve(approval, decision),
-    deny: (approval, decision) => run().deny(approval, decision),
-    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
-    answer: (toolCallId, output) => run().answer(toolCallId, output),
-    answerError: (toolCallId, errorText) => run().answerError(toolCallId, errorText),
+  return liveActions(() => viewOf(current()).actions(live, send?.()));
+}
+
+// A count that changes when the view does without the chat, as when a steer is sent; read it to update then.
+function viewChanges(view: () => ChatView<never>) {
+  const version = shallowRef(0);
+  let watched: ChatView<never> | undefined;
+  let stop = () => {};
+  onScopeDispose(() => stop());
+  return () => {
+    const current = view();
+    if (current !== watched) {
+      stop();
+      watched = current;
+      const off = current.subscribe(() => version.value++);
+      stop = () => void off();
+    }
+    return version.value;
   };
 }
 
@@ -185,10 +224,15 @@ export function useChatView<UI extends UIMessage>(
   const current = () => toValue(chat);
   const actions = chatActions(current);
   const live = liveChat(current);
-  const messages = computed(() => viewOf(current(), toValue(options)).read(live).messages);
+  const changes = viewChanges(() => viewOf(current()) as ChatView<never>);
+  const messages = computed(() => {
+    changes();
+    return viewOf(current(), toValue(options)).read(live).messages;
+  });
   // Read from the chat itself, so reading them doesn't map the messages.
   const status = computed(() => toValue(current().status));
-  return { messages, status, running: computed(() => isRunning(status.value)), actions };
+  const queued = computed(() => viewOf(current()).queued(live));
+  return { messages, status, running: computed(() => isRunning(status.value)), queued, actions };
 }
 
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
@@ -220,6 +264,7 @@ const ChatRow = defineComponent({
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
+    const resend = () => props.actions.resend(props.message.id);
     return () =>
       h(ConversationRow, { value: props.message.id, index: props.index }, () =>
         h(
@@ -230,6 +275,8 @@ const ChatRow = defineComponent({
             status: props.message.status,
             error: props.message.error?.message,
             onRetry: retry,
+            delivery: props.message.delivery,
+            onResend: props.message.delivery === "not-sent" ? resend : undefined,
           },
           () => [
             h(MessageContent, null, () =>
@@ -240,6 +287,7 @@ const ChatRow = defineComponent({
                 data: props.data,
               }),
             ),
+            h(MessageDelivery),
             h(MessageOutcome),
           ],
         ),
@@ -454,28 +502,60 @@ export const ChatMessageParts = defineComponent(
 export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send. */
+  steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
 }
 
-const defaultComposer = (placeholder: string | undefined) => [
+// The docked Queue, which reads the queue itself, so a change updates it and not the composer.
+const ChatQueue = defineComponent({
+  name: "ChatQueue",
+  props: {
+    items: { type: Function as PropType<() => QueueItem[]>, required: true },
+    actions: { type: Object as PropType<ChatActions>, required: true },
+  },
+  setup(props) {
+    return () =>
+      h(Queue, {
+        label: "Queued messages",
+        items: props.items(),
+        onSend: props.actions.sendQueuedNow,
+        onEdit: props.actions.editQueued,
+        onRemove: props.actions.removeQueued,
+      });
+  },
+});
+
+const defaultComposer = (
+  placeholder: string | undefined,
+  queued: () => QueueItem[],
+  actions: ChatActions,
+) => [
+  h(ChatQueue, { items: queued, actions }),
   h(ComposerAttachments),
   h(ComposerInput, { "aria-label": "Prompt", placeholder }),
   h(ComposerAttach),
   h(ComposerSubmit),
   h(ComposerStop),
+  h(ComposerSendMenu),
 ];
 
 type ChatComposerSlots = {
-  /** Replaces the default attachments, prompt, Attach, Send and Stop. */
+  /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   default?: () => VNodeChild;
   render?: Slot;
 };
 
 /**
- * A Composer that sends to the chat and stops it. Without a default slot it has attachments, a prompt, Attach, Send
- * and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer: name it with
- * `aria-label`. It updates only when `running` changes, not on every chunk.
+ * A Composer that sends to the chat and stops it. Without a default slot it has the queue, attachments, a prompt,
+ * Attach, Send and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer:
+ * name it with `aria-label`. It updates only when `running` or the queue changes, not on every chunk.
  */
 export const ChatComposer = defineComponent(
   <UI extends UIMessage>(
@@ -483,21 +563,28 @@ export const ChatComposer = defineComponent(
     { attrs, slots }: { attrs: Record<string, unknown>; slots: Readonly<ChatComposerSlots> },
   ) => {
     const current = () => props.chat;
-    const actions = chatActions(current);
+    // A bare `queue` attribute arrives as `""`.
+    const queue = () => props.queue === true || (props.queue as unknown) === "";
+    const actions = chatActions(current, () => ({ queue: queue(), steer: props.steer }));
     // Read from the chat itself, so a chunk doesn't map the messages for the composer.
     const running = computed(() => isRunning(toValue(current().status)));
-    const parts = () => slots.default?.() ?? defaultComposer(props.placeholder);
+    const live = liveChat(current);
+    const queued = computed(() => viewOf(current()).queued(live));
+    const sends = computed(() =>
+      composerSends(actions, { queue: queue(), steer: props.steer !== undefined }),
+    );
+    const parts = () => slots.default?.() ?? defaultComposer(props.placeholder, () => queued.value, actions);
     return () =>
       h(
         Composer,
-        { ...attrs, running: running.value, onSubmit: actions.submit, onStop: actions.stop },
+        { ...attrs, running: running.value, onSubmit: actions.submit, onStop: actions.stop, ...sends.value },
         withSlots(slots, ["default"], parts),
       );
   },
   {
     name: "ChatComposer",
     inheritAttrs: false,
-    props: ["chat", "placeholder"],
+    props: ["chat", "queue", "steer", "placeholder"],
     slots: Object as SlotsType<ChatComposerSlots>,
   },
 );

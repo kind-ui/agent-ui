@@ -116,8 +116,14 @@ export type ComposerOptions = {
    */
   steerMode?: "steer" | "queue";
   /**
+   * The ways to send while `running` that your host has: leave out `"steer"` when it can't reach the running turn,
+   * or `"queue"` when it can't queue. `steerMode` falls back to the first.
+   * @default ["steer", "queue"]
+   */
+  steerModes?: readonly ("steer" | "queue")[];
+  /**
    * Offers Stop and send in Send's menu, and on Shift+Mod+Enter.
-   * @default true when `onStop` and `onSteer` are set
+   * @default true when `onStop` and `onSteer` are set and `steerModes` has `"steer"`
    */
   stopAndSend?: boolean;
   /**
@@ -178,8 +184,10 @@ export type ComposerState = {
   running: boolean;
   /** Whether `running` and `onSteer` are both set, so Send shows beside Stop once there's text. */
   canSteer: boolean;
-  /** The `steerMode` option. */
+  /** The `steerMode` option, one of `steerModes`. */
   steerMode: "steer" | "queue";
+  /** The `steerModes` option. */
+  steerModes: readonly ("steer" | "queue")[];
   /** Whether Stop and send is offered. */
   stopAndSend: boolean;
   /** Whether a pending submission carries attachments, so Stop reads "Cancel sending". */
@@ -369,14 +377,26 @@ const tokensOf = (segments: TokenInputValue): ComposerToken[] =>
 const lengthOf = (segments: TokenInputValue) =>
   segments.reduce((length, segment) => length + (typeof segment === "string" ? segment.length : 1), 0);
 
+// One array per set, so a sync that keeps them changes no state.
+const STEER_MODES = { both: ["steer", "queue"], steer: ["steer"], queue: ["queue"] } as const;
+
 const presentation = (options: ComposerOptions) => {
   const running = options.running ?? false;
+  const { steerModes: modes } = options;
+  const steerModes: readonly ("steer" | "queue")[] =
+    modes?.includes("steer") === modes?.includes("queue")
+      ? STEER_MODES.both
+      : STEER_MODES[modes?.includes("steer") ? "steer" : "queue"];
+  const wanted = options.steerMode === "queue" ? "queue" : "steer";
   return {
     canStop: options.onStop !== undefined,
     running,
     canSteer: running && options.onSteer !== undefined,
-    steerMode: options.steerMode === "queue" ? ("queue" as const) : ("steer" as const),
-    stopAndSend: options.stopAndSend ?? (options.onStop !== undefined && options.onSteer !== undefined),
+    steerMode: steerModes.includes(wanted) ? wanted : (steerModes[0] as "steer" | "queue"),
+    steerModes,
+    stopAndSend:
+      options.stopAndSend ??
+      (options.onStop !== undefined && options.onSteer !== undefined && steerModes.includes("steer")),
     disabled: options.disabled ?? false,
     submitOn: options.submitOn ?? "enter",
     agentConfirm: options.agentConfirm ?? true,
@@ -414,6 +434,9 @@ const keysOf = (submitOn: ComposerState["submitOn"], mode: ComposerState["steerM
   };
 };
 
+const offers = (state: ComposerState, mode: ComposerSteerMode) =>
+  mode === "stop-and-send" ? state.stopAndSend : state.steerModes.includes(mode);
+
 /** Whether Send shows beside Stop: a turn runs, `onSteer` is set and there's something to send. */
 const showsSend = (state: ComposerState) => state.canSteer && isSubmittable(state.value);
 
@@ -428,6 +451,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     running: "boolean",
     onSteer: "action",
     steerMode: "string",
+    steerModes: "value",
     stopAndSend: "boolean",
     submitOn: "string",
     mentions: "value",
@@ -765,7 +789,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       reason: ComposerSteerDetails["reason"],
     ) => {
       const { onSteer } = context.options();
-      if (!onSteer || !canSend() || (mode === "stop-and-send" && !store.get().stopAndSend)) return;
+      if (!onSteer || !canSend() || !offers(store.get(), mode)) return;
       const sent = store.get().value;
       const details: ComposerSteerDetails = {
         mode,
@@ -786,10 +810,13 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         });
     };
     const offered = (mode: ComposerSteerMode) =>
-      canSend() && (mode !== "stop-and-send" || store.get().stopAndSend)
+      canSend() && offers(store.get(), mode)
         ? (event?: Event) => runSteer(mode, event, event ? "send-press" : "imperative")
         : undefined;
-    const otherMode = (mode: ComposerState["steerMode"]) => (mode === "steer" ? "queue" : "steer");
+    const otherMode = (state: ComposerState) => {
+      const other = state.steerMode === "steer" ? "queue" : "steer";
+      return offers(state, other) ? other : undefined;
+    };
 
     const sendMenu = createMenuController();
     const onSendMenuOpenChange = (open: boolean) => store.set({ sendMenuOpen: open });
@@ -805,13 +832,13 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     const sendMenuState = memo(
       (
         mode: ComposerState["steerMode"],
+        steerModes: ComposerState["steerModes"],
         stopAndSend: boolean,
         keys: ComposerKeys | null,
         open: boolean,
       ): ComposerSendMenuState => {
         const modes: ComposerSteerMode[] = [
-          "steer",
-          "queue",
+          ...steerModes,
           ...(stopAndSend ? (["stop-and-send"] as const) : []),
         ];
         return {
@@ -864,7 +891,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     const sendKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return false;
-      const { canSteer, steerMode, value, disabled } = store.get();
+      const { canSteer, value, disabled } = store.get();
       if (matchesShortcut(event, "alt+ArrowUp")) {
         const root = context.element("root");
         if (disabled || !root || isSubmittable(value) || !takeBackText(root, "keyboard")) return false;
@@ -876,7 +903,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         ? "stop-and-send"
         : matchesShortcut(event, "alt+Enter") ||
             (store.get().submitOn === "enter" && matchesShortcut(event, "mod+Enter"))
-          ? otherMode(steerMode)
+          ? otherMode(store.get())
           : undefined;
       if (!mode) return false;
       // Never a new line while a turn runs, even when there's nothing to send.
@@ -973,7 +1000,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         attachments: (state) => attachments(state.value.attachments, state.motion, state.disabled),
         steer: (state) => steerState(state.steerMode),
         sendMenu: (state) =>
-          sendMenuState(state.steerMode, state.stopAndSend, state.keys, state.sendMenuOpen),
+          sendMenuState(state.steerMode, state.steerModes, state.stopAndSend, state.keys, state.sendMenuOpen),
         sendMenuTrigger: (state) =>
           sendMenuTriggerState(state.disabled || state.pending || state.steerPending),
       },
@@ -1112,7 +1139,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     }),
     // Wraps UI SDK's `MenuTrigger`, which agents don't see: `steer`, `queue` and `stopAndSend` are its actions.
     "send-menu-trigger": slot<BaseSlotProps, ComposerSendMenuTriggerState>({
-      present: showsSend,
+      present: (state) => showsSend(state) && state.steerModes.length + (state.stopAndSend ? 1 : 0) > 1,
       state: (state, { api }) => api.partState.sendMenuTrigger(state),
     }),
     stop: slot({

@@ -77,7 +77,7 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  const { view, ...init } = fixtureChat(variant);
+  const { view, send, ...init } = fixtureChat(variant);
   bindChat(
     createChat<FixtureMessage>({
       ...init,
@@ -87,6 +87,7 @@ function chat(root: HTMLElement, variant: string) {
       conversation: root.querySelector("kind-conversation") as KindConversationElement,
       composer: root.querySelector("kind-composer") as KindComposerElement,
       ...view,
+      ...send,
       tools,
       data,
     },
