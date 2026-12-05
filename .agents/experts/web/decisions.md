@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: d02ee222
+Last reviewed: 5f50cf65
 
 ## Settled
 
@@ -30,6 +30,7 @@ Last reviewed: d02ee222
 
 ## Known and open (don't report again, check whether fixed)
 
+- `bindChat` renderers (Task 4): a node is made again when the call's JSON changes, so a change only a `Map`, `Set` or `undefined` field carries isn't seen; an `output` renderer that later returns nothing leaves Tool's output part empty until the call changes; `outputs` and `made` keep entries for tool parts that left a row until the row goes.
 - `ai-chat`: `bindChat` draws every row, so a `virtualize`d `kind-conversation` doesn't fit it; host markup in `kind-conversation-content` ends up after the rows. Neither has a test, nor does the `update()`-only (Angular) path.
 - A Steer button a framework fills after the composer drew is already owned, so `draw` writes the label over the host's text (Wave 7 layer 4).
 - `kind-composer` with steering has no `written`, `moved` or `shadow` fixture case, and a `kind-queue` moved into or out of a `kind-composer` in the same tick keeps its old dock until the composer's `running` changes (Wave 7 layer 4).

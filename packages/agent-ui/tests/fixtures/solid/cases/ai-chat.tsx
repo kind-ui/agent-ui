@@ -1,9 +1,33 @@
 import type { JSX } from "@solidjs/web";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { createStore } from "solid-js";
-import { ChatComposer, ChatConversation, createChat } from "../../../../src/solid/ai-chat.js";
-import { AI_CHAT_VARIANTS, fixtureChat } from "../../shared/ai-chat.js";
+import {
+  ChatComposer,
+  ChatConversation,
+  createChat,
+  type DataRenderers,
+  defineToolRenderers,
+} from "../../../../src/solid/ai-chat.js";
+import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
+
+const shared = fixtureTools<JSX.Element>();
+const tools = defineToolRenderers<FixtureMessage>()({
+  ...shared,
+  get_weather: {
+    ...shared.get_weather,
+    output: ({ output }) => output && <p data-weather="">{`${output.sky}, ${output.temperature} °C`}</p>,
+  },
+  lookup_user: {
+    render: ({ input, output }) => (
+      <p data-user-card="">{output ? output.name : `Looking up ${input.email ?? ""}`}</p>
+    ),
+  },
+});
+
+const data: DataRenderers<FixtureMessage, JSX.Element> = {
+  forecast: ({ data }) => <p data-forecast="">{`${data.city}, ${data.temperature} °C`}</p>,
+};
 
 function chat(variant: string) {
   const { handle: _handle, view, messages, ...init } = fixtureChat(variant);
@@ -27,7 +51,8 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
         <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
           <ChatConversation
             chat={instance}
-            tools={view.tools}
+            tools={tools}
+            data={data}
             approvals={view.approvals}
             aria-label="Chat"
             emptyTitle="Ask anything"

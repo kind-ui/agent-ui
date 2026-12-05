@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: d02ee222
+Last reviewed: 5f50cf65
 
 ## Settled
 
+- `ai-chat` rows take `tools` and `data` as props, so `memo` sees a new renderer: hosts define them outside the component or in `useMemo` (the guide says so), rather than rows reading a ref during render (Task 4).
 - `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - Wave 7: `withCode` (React, Vue) and `WithCode` (Svelte, Solid, private) are each layer's own helpers, like other lowercase exports; parity compares PascalCase parts only.
 - **React is the structural reference for the Vue, Svelte and Solid layers (framework layers plan, 2026-11-20):** they export the same part names and render the same default children and classes, which `scripts/tests/parity.test.mjs` and `tests/browser/parity.spec.ts` compare against React. Renaming or restructuring a React part is a change to all five layers.
@@ -19,7 +20,7 @@ Last reviewed: d02ee222
 
 ## Known and open (don't report again, check whether fixed)
 
-- `ai-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). An inline `tools` object makes a new view per render (core's `createChatView` can't update options). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
+- `ai-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
 - `ComposerSendMenu`'s children replace Steer, the chevron and the rows together, with no content part that hands a custom row its words and keys (Wave 7 layer 4).
 - **No fixture covers a controlled Composer taking dictated text (Task 17):** a throwaway case passed in both React projects; the docs examples are uncontrolled now.
 - **Context Bar server markup shows every chip until the bar measures** (Wave 5 Task 10): widths exist only in the browser, so hydration swaps the chip clipped at the edge for "+N" (nothing below moves; the root has a fixed height), and the server markup exposes every chip to assistive technology until then.

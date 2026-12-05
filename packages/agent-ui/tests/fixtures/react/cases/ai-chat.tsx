@@ -1,10 +1,33 @@
 import { useChat } from "@ai-sdk/react";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { useEffect, useState } from "react";
-import { ChatComposer, ChatConversation } from "../../../../src/react/ai-chat.js";
-import { AI_CHAT_VARIANTS, fixtureChat } from "../../shared/ai-chat.js";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  ChatComposer,
+  ChatConversation,
+  type DataRenderers,
+  defineToolRenderers,
+} from "../../../../src/react/ai-chat.js";
+import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { expose } from "../../shared/expose.js";
+
+const shared = fixtureTools<ReactNode>();
+const tools = defineToolRenderers<FixtureMessage>()({
+  ...shared,
+  get_weather: {
+    ...shared.get_weather,
+    output: ({ output }) => output && <p data-weather="">{`${output.sky}, ${output.temperature} °C`}</p>,
+  },
+  lookup_user: {
+    render: ({ input, output }) => (
+      <p data-user-card="">{output ? output.name : `Looking up ${input.email ?? ""}`}</p>
+    ),
+  },
+});
+
+const data: DataRenderers<FixtureMessage, ReactNode> = {
+  forecast: ({ data }) => <p data-forecast="">{`${data.city}, ${data.temperature} °C`}</p>,
+};
 
 function Chat({ variant }: { variant: string }) {
   const [{ handle, view, ...init }] = useState(() => fixtureChat(variant));
@@ -18,7 +41,8 @@ function Chat({ variant }: { variant: string }) {
     <div className="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
       <ChatConversation
         chat={chat}
-        tools={view.tools}
+        tools={tools}
+        data={data}
         approvals={view.approvals}
         aria-label="Chat"
         emptyTitle="Ask anything"

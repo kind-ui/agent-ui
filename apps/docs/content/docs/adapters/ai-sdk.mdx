@@ -147,7 +147,7 @@ The view reads every state from the AI SDK's own fields:
 
 ## Map Messages Yourself
 
-`fromUIMessages` is the low-level path: it maps a list of messages once, giving the last one the chat's status and error. `toolTitles` words each tool's calls, as a tool's `heading` does.
+`fromUIMessages` is the low-level path: it maps a list of messages once, giving the last one the chat's status and error. `toolTitles` words each tool's calls. In the chat view a tool's `heading` supersedes it; `toolTitles` stays for 0.9 code.
 
 ```ts
 import { fromUIMessages, toApprovalResponse } from "@kind-ui/agent-ui/adapters/ai-sdk";
@@ -177,3 +177,4 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 | `createApprovalRules(options?)` | A person's Always allow rules and request deadlines, for `approvals` and the request body ([Show Tool Calls and Approvals](../guides/tool-approvals.mdx)) |
 | `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
 | `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |
+| `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/tool-renderers.mdx)) |

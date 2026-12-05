@@ -16,8 +16,16 @@
   import { useChatView } from "./chat-view.svelte.js";
   import type { ChatConversationProps, UIMessage } from "./view.js";
 
-  let { chat, tools, toolTitles, approvals, emptyTitle, emptyDescription, ...props }: ChatConversationProps<UI> =
-    $props();
+  let {
+    chat,
+    tools,
+    data,
+    toolTitles,
+    approvals,
+    emptyTitle,
+    emptyDescription,
+    ...props
+  }: ChatConversationProps<UI> = $props();
 
   // Earlier messages keep their objects, so a streamed chunk updates only the last row.
   const view = useChatView(
@@ -30,7 +38,7 @@
   <ConversationViewport>
     <ConversationContent>
       {#each view.messages as message, index (message.id)}
-        <ChatRow {message} {index} actions={view.actions} />
+        <ChatRow {message} {index} actions={view.actions} {tools} {data} />
       {/each}{#if emptyTitle !== undefined || emptyDescription !== undefined}
         <ConversationEmpty
           >{#if emptyTitle !== undefined}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle

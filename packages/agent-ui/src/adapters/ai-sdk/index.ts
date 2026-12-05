@@ -23,6 +23,22 @@ export { createChatView } from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
+  DataRendererProps,
+  DataRenderers,
+  DiffToolMap,
+  TerminalToolMap,
+  ToolRenderer,
+  ToolRenderers,
+} from "./renderers.js";
+export {
+  defineToolRenderers,
+  diffFiles,
+  diffTool,
+  terminalProps,
+  terminalTool,
+  toolRendererProps,
+} from "./renderers.js";
+export type {
   ApprovalRule,
   ApprovalRules,
   ApprovalRulesOptions,
@@ -38,7 +54,9 @@ export type {
   ChatViewPart,
   ToolCallOf,
   ToolHeadingProps,
+  ToolInputOf,
   ToolName,
+  ToolOutputOf,
   ToolRendererProps,
   ToolsOf,
 } from "./types.js";

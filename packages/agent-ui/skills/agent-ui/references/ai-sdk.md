@@ -8,7 +8,7 @@ npm install ai @ai-sdk/react
 
 ## The chat page
 
-The `ai-chat` item renders a whole AI SDK chat: `npx shadcn@latest add @kind-ui/ai-chat` (`-vue`, `-svelte`, `-solid`, `-web` for the other layers) brings Conversation, Message, Markdown, Reasoning, Tool, Sources, Attachments and Composer with it.
+The `ai-chat` item renders a whole AI SDK chat: `npx shadcn@latest add @kind-ui/ai-chat` (`-vue`, `-svelte`, `-solid`, `-web` for the other layers) brings Conversation, Message, Markdown, Reasoning, Tool, Terminal, Diff, Sources, Attachments and Composer with it.
 
 ```tsx
 "use client";
@@ -34,9 +34,33 @@ export default function Chat() {
 - `ChatComposer`'s children replace its default prompt, attachments, Attach, Send and Stop. `ChatMessageParts` renders one message's parts with `useChatView(chat).actions` (React, Vue, Solid) when you lay out messages yourself.
 - Don't map parts with a `switch` or wire `onSubmit`/`onStop`/`onRetry`/`onApprove` by hand: the item does.
 
+## Tool renderers
+
+`tools` takes a renderer per tool name, typed from the chat's message type. Use the item's `defineToolRenderers<ChatMessage>()(…)` so each renderer reads its tool's own input and output, and a misspelled name is a type error:
+
+```tsx
+import { defineToolRenderers, diffTool, terminalTool } from "@/components/ui/ai-chat";
+import { CodeBlock } from "@/components/ui/code-block";
+
+const tools = defineToolRenderers<ChatMessage>()({
+  read_file: {
+    heading: ({ input, status }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path ?? ""}\``,
+    output: ({ input, output }) => output && <CodeBlock aria-label={input.path} code={output.content} language="ts" />,
+  },
+  run_command: terminalTool({ command: (input) => input.command, output: (output) => output.stdout, exitCode: (output) => output.code }),
+  apply_patch: diffTool({ path: (input) => input.path, patch: (input) => input.patch }),
+  log_event: { hidden: true },
+});
+```
+
+- Keys: `heading` (Tool's title in words, code in backticks; partial `input` while it streams), `output` (your node in Tool's output, Tool keeps its header, input and approval), `render` (your node in place of the whole Tool, given `{ call, input, output, status, approval, approve, deny }`), `risk` and `riskText` (the approval's), `always` (offers Always allow) and `hidden`. A tool without one is a Tool.
+- `terminalTool` shows the call as a Terminal ("Run `npm test`?" while it waits, "Exit 1" after); `diffTool` puts a Diff of its file inside Tool. Keep and Undo stay yours: render Diff yourself for them.
+- Nodes are the layer's: React and Solid elements, a Vue render function's result (`h(…)`), a Svelte snippet taking the props, or a DOM node for Web Components.
+- `data={{ weather: ({ data }) => … }}` renders `data-weather` parts, typed from the message's data parts; other data parts render nothing.
+
 Underneath, the item runs `createChatView`, which you can use directly:
 
-- `createChatView({ tools })` makes one view per chat. `tools` gives a tool a `heading` (a string or `({ status, input }) => string`, code in backticks) or `hidden: true`; without a heading a call takes its AI SDK `title`. `toolTitles` still works, as in `fromUIMessages`.
+- `createChatView({ tools })` makes one view per chat. `tools` gives a tool a `heading` (a string or `({ status, input }) => string`, code in backticks) or `hidden: true`; without a heading a call takes its AI SDK `title`. `toolTitles` still works, as in `fromUIMessages`, but `heading` supersedes it.
 - `view.read(chat)` maps the chat on every render: the last message gets the chat's status and error, earlier messages keep their objects, and a stopped message reads `aborted` ("Stopped") until the next send.
 - `view.actions(chat)`: `submit` returns `sendMessage`'s promise, so the composer stays pending until the answer ends. `retry(messageId)` continues a turn that failed after an approval or tool output (`sendMessage()`) and regenerates anything else. `approve`, `deny` and `alwaysAllow` call `addToolApprovalResponse`.
 - Approvals: pass `approvals={createApprovalRules()}` and `tools={{ name: { always: true } }}` to `ChatConversation` to offer Always allow on a tool, and send `approvals.rules()` in the transport's `body` (`new DefaultChatTransport({ body: () => ({ approvalRules: approvals.rules() }) })`). The route wraps its `toolApproval` policy in `toolApprovalWithRules(approvalRules, policy, { alwaysAllowable, chatId: id })`, which only approves calls the policy would ask about for tools in `alwaysAllowable`. `createApprovalRules({ expiresAt, onExpire })` adds request deadlines: past one, `"deny"` (the default) sends one denial with the reason "Expired". A policy's `user-approval` reason shows above Confirmation's choices.

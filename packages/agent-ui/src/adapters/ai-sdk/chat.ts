@@ -45,9 +45,9 @@ export type ToolViews<UI extends UIMessage = UIMessage> = { [Name in ToolName<UI
 
 /** How `createChatView` shows the chat. */
 export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
-  /** How each tool shows, by name: its `heading`, or `hidden` to leave it out. */
+  /** How each tool shows, by name: its `heading`, `hidden` to leave it out, `always` to offer Always allow. */
   tools?: ToolViews<UI>;
-  /** Titles by tool name, as `fromUIMessages` takes them. A tool's `heading` wins. */
+  /** Titles by tool name, as `fromUIMessages` takes them. Superseded by a tool's `heading`, which wins. */
   toolTitles?: ToolTitles;
   /** The person's Always allow rules and when requests expire, from `createApprovalRules`. */
   approvals?: ApprovalRules;
@@ -165,8 +165,8 @@ function headings(options: ChatViewOptions<UIMessage>, read: () => ChatViewOptio
   return titles;
 }
 
-// Two levels deep: `tools` holds an object per tool, `toolTitles` a string or function per tool. Functions are
-// read when called, so any two are the same here.
+// `tools` holds an object per tool, which may hold a preset's map of functions; `toolTitles` a string or function
+// per tool. Functions are read when called, so any two are the same here.
 const sameEntries = (a: object | undefined, b: object | undefined, depth: number): boolean => {
   if (a === b || (typeof a === "function" && typeof b === "function")) return true;
   if (!a || !b || depth === 0) return false;
@@ -340,7 +340,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   return {
     setOptions(options) {
       if (
-        !sameEntries(options.tools, current.tools, 2) ||
+        !sameEntries(options.tools, current.tools, 3) ||
         !sameEntries(options.toolTitles, current.toolTitles, 1) ||
         options.approvals !== current.approvals
       )

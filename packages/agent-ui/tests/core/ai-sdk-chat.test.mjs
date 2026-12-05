@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChatView } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import {
+  createChatView,
+  diffFiles,
+  diffTool,
+  terminalProps,
+  terminalTool,
+  toolRendererProps,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { createMockAgent, FixtureChat } from "../fixtures/shared/ai-sdk.ts";
+import { createMockAgent, FixtureChat, SIGN_IN_PATCH } from "../fixtures/shared/ai-sdk.ts";
 
 function setup({ snapshot = "clone", tools, toolTitles, automatic = false, messages } = {}) {
   const agent = createMockAgent();
@@ -231,6 +238,91 @@ test("chat view: new options keep the stopped message and word earlier calls aga
   const after = now();
   assert.equal(steps(after.messages[1])[0].call.title, "Read `sign-in.ts`");
   assert.equal(last(after).status, "aborted");
+});
+
+test("chat view: an inline preset maps nothing again", async () => {
+  const terminal = () => terminalTool({ command: (input) => input.command });
+  const { view, actions, now } = setup({ tools: { run_command: terminal() } });
+  await actions.submit({ text: "tool" });
+  await actions.submit({ text: "text" });
+  const before = now();
+  view.setOptions({ tools: { run_command: terminal() } });
+  assert.equal(now().messages[1], before.messages[1]);
+});
+
+test("chat view: terminalTool reads the command, then its output and exit code", async () => {
+  const map = terminalTool({
+    command: (input) => input.command,
+    output: (output) => output.stdout,
+    exitCode: (output) => output.code,
+  }).terminal;
+  const { actions, chat, now } = setup({ automatic: true });
+  await actions.submit({ text: "terminal" });
+  const waiting = steps(last(now()))[0];
+  assert.deepEqual(terminalProps(map, waiting), {
+    command: "npm test",
+    output: "",
+    exitCode: undefined,
+    status: "awaiting-input",
+  });
+  await toolRendererProps(waiting, actions).approve();
+  await waitFor(() => chat.status === "ready" && last(now()).parts.some((part) => part.type === "text"));
+  const ran = terminalProps(map, steps(last(now()))[0]);
+  assert.equal(ran.exitCode, 1);
+  assert.equal(ran.status, "error");
+  assert.match(ran.output, /1 failing/);
+});
+
+test("chat view: a renderer's Approve and Deny answer only an open request", async () => {
+  const sent = [];
+  const actions = {
+    approve: async (approval) => sent.push(["approve", approval.state]),
+    deny: async () => sent.push(["deny"]),
+  };
+  const step = (state) => ({
+    status: "awaiting-input",
+    call: {
+      toolCallId: "c",
+      name: "t",
+      dynamic: false,
+      input: { state: "ready", value: {} },
+      approval: { approvalId: "a", generation: 0, state },
+    },
+  });
+  for (const state of ["expired", "responded", "auto"]) {
+    await toolRendererProps(step(state), actions).approve();
+    await toolRendererProps(step(state), actions).deny("no");
+  }
+  await toolRendererProps(step("requested"), actions).approve();
+  assert.deepEqual(sent, [["approve", "requested"]]);
+});
+
+test("chat view: terminalTool waits for the final output's exit code", () => {
+  const map = terminalTool({ command: () => "npm test", exitCode: (output) => output.code }).terminal;
+  const call = (state) => ({
+    toolCallId: "c",
+    name: "run_command",
+    dynamic: false,
+    input: { state: "ready", value: {} },
+    output: { state, value: { code: 0 } },
+  });
+  assert.equal(terminalProps(map, { status: "running", call: call("preliminary") }).status, "running");
+  assert.equal(terminalProps(map, { status: "complete", call: call("available") }).exitCode, 0);
+});
+
+test("chat view: diffTool makes one file, streaming while its input does", async () => {
+  const map = diffTool({ path: (input) => input.path, patch: (input) => input.patch }).diff;
+  const { actions, now } = setup();
+  await actions.submit({ text: "patch" });
+  const step = steps(last(now()))[0];
+  assert.deepEqual(diffFiles(map, step), [
+    { path: "src/sign-in.ts", patch: SIGN_IN_PATCH, streaming: false },
+  ]);
+  const streaming = (value) => ({ ...step, call: { ...step.call, input: { state: "streaming", value } } });
+  assert.deepEqual(diffFiles(map, streaming({ path: "src/sign-in.ts" })), [
+    { path: "src/sign-in.ts", streaming: true },
+  ]);
+  assert.deepEqual(diffFiles(map, streaming(undefined)), []);
 });
 
 test("chat view: stop() while idle marks nothing", async () => {

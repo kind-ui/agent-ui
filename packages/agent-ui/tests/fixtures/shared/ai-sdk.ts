@@ -32,6 +32,11 @@ export type ScriptName =
   | "preliminary"
   | "provider"
   | "tool-fail"
+  | "terminal"
+  | "patch"
+  | "weather"
+  | "render"
+  | "hidden"
   | "endless"
   | "fail";
 
@@ -74,6 +79,20 @@ function streamCall(toolName: string, input: unknown, toolCallId: string): Langu
 
 const reply = "Merged branches are cleaned up. ";
 
+export const SIGN_IN_PATCH = [
+  "--- a/src/sign-in.ts",
+  "+++ b/src/sign-in.ts",
+  "@@ -1,3 +1,3 @@",
+  " export function signIn() {",
+  "-  return false;",
+  "+  return true;",
+  " }",
+  "",
+].join("\n");
+
+const object = <T>(properties: Record<keyof T, { type: string }>) =>
+  jsonSchema<T>({ type: "object", properties });
+
 const scripts: Record<
   Exclude<ScriptName, "fail" | "endless">,
   LanguageModelV4StreamPart[] | (() => LanguageModelV4StreamPart[])
@@ -111,6 +130,11 @@ const scripts: Record<
     ...textChunks("Found three pages. "),
   ],
   "tool-fail": call("read_file", { path: "src/sign-in.ts" }),
+  terminal: call("run_command", { command: "npm test" }),
+  patch: call("apply_patch", { path: "src/sign-in.ts", patch: SIGN_IN_PATCH }),
+  weather: call("get_weather", { city: "Lisbon" }),
+  render: call("lookup_user", { email: "ada@example.com" }),
+  hidden: call("log_event", { name: "asked" }),
   sources: [
     { type: "source", sourceType: "url", id: "s1", url: "https://example.com/docs", title: "Docs" },
     ...textChunks("See the docs. "),
@@ -156,6 +180,37 @@ export const tools = {
       yield { progress: 100 };
     },
   }),
+  run_command: tool({
+    description: "Runs a shell command.",
+    inputSchema: object<{ command: string }>({ command: { type: "string" } }),
+    execute: async () => ({
+      stdout: "\u001b[31m1 failing\u001b[0m\n  sign in rejects a bad password",
+      code: 1,
+    }),
+  }),
+  apply_patch: tool({
+    description: "Applies a patch to a file.",
+    inputSchema: object<{ path: string; patch: string }>({
+      path: { type: "string" },
+      patch: { type: "string" },
+    }),
+    execute: async ({ path }) => ({ applied: path }),
+  }),
+  get_weather: tool({
+    description: "Gets the weather in a city.",
+    inputSchema: object<{ city: string }>({ city: { type: "string" } }),
+    execute: async ({ city }) => ({ city, temperature: 21, sky: "Sunny" }),
+  }),
+  lookup_user: tool({
+    description: "Looks up a user by email.",
+    inputSchema: object<{ email: string }>({ email: { type: "string" } }),
+    execute: async ({ email }) => ({ email, name: "Ada Lovelace" }),
+  }),
+  log_event: tool({
+    description: "Logs an event.",
+    inputSchema: object<{ name: string }>({ name: { type: "string" } }),
+    execute: async () => ({ logged: true }),
+  }),
   fetch_url: tool({
     description: "Fetches a URL.",
     inputSchema: jsonSchema<{ url: string }>({ type: "object", properties: { url: { type: "string" } } }),
@@ -165,7 +220,11 @@ export const tools = {
   }),
 };
 
-export type FixtureMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>;
+export type FixtureMessage = UIMessage<
+  unknown,
+  { forecast: { city: string; temperature: number } },
+  InferUITools<typeof tools>
+>;
 
 type Prompt = { role: string; content: unknown }[];
 
@@ -184,6 +243,7 @@ export const policy: ToolApprovalConfiguration<typeof tools, Record<string, unkn
   search_docs: "user-approval",
   run_tests: "approved",
   drop_table: { type: "denied", reason: "Tables are never dropped" },
+  run_command: "user-approval",
 };
 
 export const alwaysAllowable = ["search_docs"] as const;

@@ -1,9 +1,38 @@
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { bindChat, createChat } from "../../../../src/web/ai-chat.js";
+import {
+  bindChat,
+  createChat,
+  type DataRenderers,
+  defineToolRenderers,
+} from "../../../../src/web/ai-chat.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
-import { AI_CHAT_VARIANTS, fixtureChat } from "../../shared/ai-chat.js";
+import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
+
+const paragraph = (attribute: string, text: string) => {
+  const p = document.createElement("p");
+  p.setAttribute(attribute, "");
+  p.textContent = text;
+  return p;
+};
+
+const shared = fixtureTools<Element | Text>();
+const tools = defineToolRenderers<FixtureMessage>()({
+  ...shared,
+  get_weather: {
+    ...shared.get_weather,
+    output: ({ output }) => paragraph("data-weather", `${output?.sky}, ${output?.temperature} °C`),
+  },
+  lookup_user: {
+    render: ({ input, output }) =>
+      paragraph("data-user-card", output ? output.name : `Looking up ${input.email ?? ""}`),
+  },
+});
+
+const data: DataRenderers<FixtureMessage, Element | Text> = {
+  forecast: ({ data }) => paragraph("data-forecast", `${data.city}, ${data.temperature} °C`),
+};
 
 function chat(root: HTMLElement, variant: string) {
   defineConversation();
@@ -48,6 +77,8 @@ function chat(root: HTMLElement, variant: string) {
       conversation: root.querySelector("kind-conversation") as KindConversationElement,
       composer: root.querySelector("kind-composer") as KindComposerElement,
       ...view,
+      tools,
+      data,
     },
   );
 }

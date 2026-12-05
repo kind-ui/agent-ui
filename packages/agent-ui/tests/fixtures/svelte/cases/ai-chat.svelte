@@ -8,8 +8,15 @@
   import { Chat } from "@ai-sdk/svelte";
   import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
   import { untrack } from "svelte";
-  import { ChatComposer, ChatConversation } from "../../../../src/svelte/ai-chat/index.js";
-  import { fixtureChat } from "../../shared/ai-chat.js";
+  import {
+    ChatComposer,
+    ChatConversation,
+    defineToolRenderers,
+    type DataRendererProps,
+    type SnippetNode,
+    type ToolRendererProps,
+  } from "../../../../src/svelte/ai-chat/index.js";
+  import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
@@ -26,12 +33,32 @@
     },
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
+  const shared = fixtureTools<SnippetNode>();
+  const tools = defineToolRenderers<FixtureMessage>()({
+    ...shared,
+    get_weather: { ...shared.get_weather, output: weather },
+    lookup_user: { render: user },
+  });
+  const data = { forecast };
 </script>
+
+{#snippet weather({ output }: ToolRendererProps<FixtureMessage, "get_weather">)}{#if output}<p data-weather=""
+    >{`${output.sky}, ${output.temperature} °C`}</p
+  >{/if}{/snippet}
+
+{#snippet forecast({ data }: DataRendererProps<{ city: string; temperature: number }>)}<p data-forecast=""
+  >{`${data.city}, ${data.temperature} °C`}</p
+>{/snippet}
+
+{#snippet user({ input, output }: ToolRendererProps<FixtureMessage, "lookup_user">)}<p data-user-card=""
+  >{output ? output.name : `Looking up ${input.email ?? ""}`}</p
+>{/snippet}
 
 <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
   <ChatConversation
     {chat}
-    tools={view.tools}
+    {tools}
+    {data}
     approvals={view.approvals}
     aria-label="Chat"
     emptyTitle="Ask anything"
