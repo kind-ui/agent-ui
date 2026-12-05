@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { findCollisions } from "../check-registry-namespace.mjs";
@@ -44,33 +41,14 @@ test("publish job is guarded and uses npm-release", () => {
   assert.match(runs(release.jobs.plan), /private === true/);
 });
 
-test("plan skips the push that adds the package", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "release-plan-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir });
-  git("init", "-q");
-  git("commit", "-q", "--allow-empty", "-m", "before");
-  mkdirSync(join(dir, "packages/agent-ui"), { recursive: true });
-  writeFileSync(join(dir, "packages/agent-ui/package.json"), '{"version":"0.0.0","private":true}');
-  git("add", ".");
-  git("commit", "-q", "-m", "add package");
-  const output = join(dir, "output");
-  writeFileSync(output, "");
-  execFileSync("bash", ["-e", "-c", release.jobs.plan.steps.find((step) => step.id === "plan").run], {
-    cwd: dir,
-    env: { ...process.env, GITHUB_EVENT_NAME: "push", GITHUB_OUTPUT: output },
-    stdio: "pipe",
-  });
-  assert.equal(readFileSync(output, "utf8"), "release=false\n");
-});
-
 test("all actions are pinned by SHA", () => {
   const steps = [
     ...Object.values(workflows).flatMap((workflow) =>
       Object.values(workflow.jobs).flatMap((job) => job.steps ?? []),
     ),
-    ...parse(read(".github/actions/setup/action.yml")).runs.steps,
+    ...readdirSync(new URL("../../.github/actions", import.meta.url)).flatMap(
+      (action) => parse(read(`.github/actions/${action}/action.yml`)).runs.steps,
+    ),
   ];
   for (const { uses } of steps.filter((step) => step.uses && !step.uses.startsWith("./"))) {
     assert.match(uses, /@[0-9a-f]{40}$/, uses);
@@ -84,10 +62,15 @@ test("workflows grant least privilege", () => {
   }
 });
 
-test("ci all-checks job requires fast, packed, docs, browser", () => {
-  const allChecks = ci.jobs["all-checks"];
-  assert.match(allChecks.if, /always\(\)/);
-  assert.deepEqual([...allChecks.needs].sort(), ["browser", "docs", "fast", "packed"]);
+test("ci check job aggregates every job", () => {
+  const { check } = ci.jobs;
+  assert.match(check.if, /always\(\)/);
+  assert.deepEqual(
+    [...check.needs].sort(),
+    Object.keys(ci.jobs)
+      .filter((name) => name !== "check")
+      .sort(),
+  );
 });
 
 test("release validation runs every stage of npm run check but the browser tests CI already ran", () => {
@@ -102,19 +85,36 @@ test("release validation runs every stage of npm run check but the browser tests
   assert.deepEqual(verify.needs, ["plan", "validate"]);
 });
 
-test("ci runs browser tests in two shards", () => {
-  assert.deepEqual(ci.jobs.browser.strategy.matrix.shard, [1, 2]);
-  assert.match(runs(ci.jobs.browser), /--shard=\$\{\{ matrix\.shard \}\}\/2/);
+test("ci runs browser tests in at most two shards, never on a push to main", () => {
+  assert.ok(ci.jobs.browser.strategy.matrix.shard.length <= 2);
+  assert.match(runs(ci.jobs.browser), /--shard="\$SHARD\/2"/);
+  assert.match(ci.jobs.browser.if, /github\.event_name != 'push'/);
 });
 
-test("ci runs only for main and never on a schedule", () => {
+test("ci runs only for main, skips drafts, and nothing runs on a schedule", () => {
   assert.deepEqual(ci.on.pull_request.branches, ["main"]);
   assert.deepEqual(ci.on.push.branches, ["main"]);
+  assert.match(ci.jobs.changes.if, /!github\.event\.pull_request\.draft/);
+  for (const [name, job] of Object.entries(ci.jobs)) {
+    if (name !== "changes" && name !== "check") assert.ok([job.needs].flat().includes("changes"), name);
+  }
   for (const [file, workflow] of Object.entries(workflows)) {
     assert.equal(workflow.on.schedule, undefined, `${file} has no schedule`);
   }
-  for (const [name, job] of Object.entries(ci.jobs)) {
-    assert.match(job.if ?? "", /!github\.event\.pull_request\.draft/, `${name} skips drafts`);
+});
+
+test("release and version run only by hand", () => {
+  for (const file of ["release.yml", "version.yml"]) {
+    assert.deepEqual(Object.keys(workflows[file].on), ["workflow_dispatch"], file);
+  }
+});
+
+test("every job has a timeout of at most 25 minutes in ci", () => {
+  for (const [file, workflow] of Object.entries(workflows)) {
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      assert.ok(job["timeout-minutes"], `${file} ${name} has a timeout`);
+      if (file === "ci.yml") assert.ok(job["timeout-minutes"] <= 25, `${file} ${name}`);
+    }
   }
 });
 

@@ -1,0 +1,4 @@
+rules:
+  # GitHub's `uses: $/...` syntax is newer than actionlint 1.7.12, which rejects it; revisit once actionlint takes it.
+  self-repository:
+    disable: true

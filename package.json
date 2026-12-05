@@ -14,6 +14,7 @@
     "build": "npm run build -w @kind-ui/agent-ui",
     "lint": "biome check . && node scripts/check-ui-sdk-usage.mjs",
     "format": "biome check --write .",
+    "lint:workflows": "uvx zizmor@1.33.1 --offline .github && uvx --from actionlint-py==1.7.12.25 actionlint",
     "typecheck": "node scripts/run-checks.mjs typecheck",
     "test:unit": "node scripts/run-checks.mjs test:unit",
     "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
@@ -30,7 +31,11 @@
     "dev:docs": "node scripts/run-checks.mjs dev:docs",
     "build:docs": "node scripts/run-checks.mjs build:docs",
     "changeset": "changeset",
-    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts"
+    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
+    "prepare": "simple-git-hooks"
+  },
+  "simple-git-hooks": {
+    "pre-push": "npm run check:fast"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
@@ -50,6 +55,7 @@
     "publint": "0.3.25",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "simple-git-hooks": "2.14.0",
     "solid-js": "2.0.3",
     "svelte": "5.59.1",
     "svelte-check": "4.7.8",

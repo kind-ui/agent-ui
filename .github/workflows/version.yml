@@ -1,9 +1,8 @@
 name: Version
 
+# Manual only: a maintainer runs it to open or update the version PR. See .github/CI.md.
 on:
-  push:
-    branches: [main]
-    paths: [".changeset/**"]
+  workflow_dispatch:
 
 concurrency:
   group: version
@@ -22,6 +21,9 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # changesets/action pushes with its own token header, not checkout's.
+          persist-credentials: false
       - uses: ./.github/actions/setup
       # Opens or updates a draft version PR while changesets are pending; it never publishes.
       # CI runs on the version PR once someone marks it ready for review.

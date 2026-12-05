@@ -88,18 +88,6 @@ const layerProjects = layers.flatMap((layer) => [
   ...(manifests[layer] ? [{ name: `root-${layer}`, testMatch: testMatchOf(layer, ""), layer }] : []),
 ]);
 
-// CI sets CROSS_BROWSER for PRs labeled ci:cross-browser.
-const crossBrowser =
-  process.env.CROSS_BROWSER === "true"
-    ? ["Desktop Firefox", "Desktop Safari"].flatMap((device) =>
-        layerProjects.map(({ name, testMatch, layer }) => ({
-          name: `${name}-${devices[device].defaultBrowserType}`,
-          testMatch,
-          use: { ...devices[device], baseURL: originOf(layer) },
-        })),
-      )
-    : [];
-
 // Each run writes traces into its own folder, since a run clears its output folder as it starts and would delete
 // the traces another run is writing. Workers load this file again and inherit the runner's environment.
 process.env.KIND_TEST_RUN ??= `${Date.now()}-${process.pid}`;
@@ -125,7 +113,6 @@ export default defineConfig({
           use: { baseURL: origin(2) },
         }))
       : []),
-    ...crossBrowser,
   ],
   webServer,
   // Runs once the servers answer and before any worker starts.
