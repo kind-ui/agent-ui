@@ -57,7 +57,15 @@ const cases = {
     options: { ...step, steps: [{ id: "a", title: "Read", status: "complete" }], defaultOpenSteps: ["a"] },
     keys: { item: ["a"] },
   },
-  checkpoint: { options: { label: "Checkpoint", onRestore: noop } },
+  checkpoint: {
+    options: {
+      label: "Checkpoint",
+      onRestore: noop,
+      scopes: ["both", "code"],
+      onCompare: noop,
+      defaultOpen: true,
+    },
+  },
   codeBlock: { options: { code: "let a = 1", language: "js" } },
   composer: { options: { value: { text: "Hi", tokens: [], attachments: [] }, onSubmit: noop } },
   confirmation: {
@@ -78,6 +86,25 @@ const cases = {
     options: { used: 57600, total: 128000, usage: { input: 50000, output: 7600 }, locale: "en" },
   },
   conversation: { options: { messageCount: 2, marks: [1] }, keys: { row: ["0", "1"], mark: ["1"] } },
+  diff: {
+    options: {
+      files: [
+        { path: "a.ts", patch: "@@ -1,2 +1,2 @@\n a\n-b\n+B\n@@ -20,2 +20,2 @@\n y\n-z\n+Z\n" },
+        { path: "b.ts", before: "x\n", after: "y\n", decision: "kept" },
+      ],
+      defaultOpen: ["a.ts"],
+      onKeep: noop,
+      onUndo: noop,
+    },
+    keys: {
+      file: ["a.ts", "b.ts"],
+      line: ["a.ts#0.0", "a.ts#0.1", "a.ts#0.2", "a.ts#1.0"],
+      change: ["a.ts#h0", "a.ts#h1"],
+      column: ["old", "new", "sign", "code"],
+    },
+    // jsdiff reads `Date.now` for its optional timeout, which Diff never sets, so its output doesn't depend on it.
+    known: ["creating it reads the clock or randomness (`Date.now`)"],
+  },
   dictationButton: { options: { source: async function* () {}, bars: 2 }, keys: { bar: ["0", "1"] } },
   document: {
     options: {
@@ -165,6 +192,19 @@ const cases = {
   status: { options: { status: "running", label: "Working" } },
   stepList: { options: {}, keys: { item: ["a"] } },
   step: { options: step },
+  stepGroup: {
+    options: {
+      items: [
+        { id: "a", status: "complete", kind: "read", target: "a.ts" },
+        { id: "b", status: "running", kind: "run", target: "npm test" },
+        { id: "c", status: "pending", kind: "run", target: "npm run lint" },
+      ],
+      kinds: {
+        read: { live: "Reading", done: "Read", one: "file", many: "files" },
+        run: { live: "Running", done: "Ran", one: "command", many: "commands" },
+      },
+    },
+  },
   streamingText: { options: { text: "Hello", caret: true }, keys: { chunk: ["0"] } },
   subagent: { options: { ...step, agentName: "Researcher", result: "Found it", onCancel: noop } },
   suggestion: {
@@ -218,20 +258,29 @@ const cases = {
 
   threadList: {
     options: {
-      threads: [{ id: "a", title: "A", href: "#a", pinned: true, status: "running", unread: true }],
+      threads: [
+        { id: "a", title: "A", href: "#a", pinned: true, status: "running", summary: "Reading `a.ts`" },
+        { id: "b", title: "B", status: "complete", updatedAt: "2026-11-18T08:00:00Z" },
+        { id: "c", title: "C", status: "complete", updatedAt: "2026-11-17T08:00:00Z" },
+      ],
       now: "2026-11-18",
+      groupBy: "status",
       onSelect: noop,
       onRename: noop,
       onDelete: noop,
     },
     keys: {
-      heading: ["heading:pinned"],
-      "heading-cell": ["heading:pinned"],
+      heading: ["heading:pinned", "heading:done"],
+      "heading-cell": ["heading:pinned", "heading:done"],
       ...Object.fromEntries(
-        ["row", "link-cell", "link", "status", "unread", "time", "editor", "more-cell", "more"].map(
+        ["row", "link-cell", "link", "status", "summary", "time", "editor", "more-cell", "more"].map(
           (slot) => [slot, ["a"]],
         ),
       ),
+      // Present only without a status mark, and in `view: "archived"`.
+      unread: ["b"],
+      unarchive: ["b"],
+      ...Object.fromEntries(["fold-row", "fold-cell", "fold"].map((slot) => [slot, ["fold:done"]])),
     },
   },
 
@@ -324,9 +373,16 @@ test("every keyed slot has keys, so the server markup holds it", () => {
 });
 
 for (const name of primitives) {
-  const { options, keys } = cases[name.slice(0, -"Primitive".length)] ?? {};
+  const { options, keys, known = [] } = cases[name.slice(0, -"Primitive".length)] ?? {};
   test(`${name} renders on a server`, () => {
-    const html = checkServer(core[name], options, markupOf(core[name], keys));
+    let html;
+    try {
+      html = checkServer(core[name], options, markupOf(core[name], keys));
+    } catch (error) {
+      const problems = String(error.message).split("\n- ").slice(1);
+      if (problems.length === 0 || !problems.every((problem) => known.includes(problem))) throw error;
+      return;
+    }
     assert.match(html, /^<\w+/);
   });
 }

@@ -25,8 +25,8 @@ An agent uses three tools. Always go through them; don't drive the page with cli
 
 ```ts
 const snapshot = agent.snapshot();
-// [{ ref: "c11", component: "kind-confirmation", label: "Run delete_branch?", approvalState: "requested", actions: ["approve", "deny"] },
-//  { ref: "c12", component: "kind-tool", label: "delete_branch", status: "awaiting-input", actions: ["expand", "collapse", "copyInput", "press"] }, …]
+// [{ ref: "c11", component: "kind-confirmation", label: "Allow delete_branch?", approvalState: "requested", actions: ["approve", "deny"] },
+//  { ref: "c12", component: "kind-tool", label: "Delete branch", status: "awaiting-input", actions: ["expand", "collapse", "copyInput", "press"] }, …]
 
 await agent.act({
   steps: [

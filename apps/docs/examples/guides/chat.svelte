@@ -1,0 +1,11 @@
+<script lang="ts">
+  import { Chat } from "@ai-sdk/svelte";
+  import { ChatComposer, ChatConversation } from "@/components/ui/svelte/ai-chat/index.js";
+
+  const chat = new Chat({});
+</script>
+
+<div class="flex h-96 flex-col gap-3">
+  <ChatConversation {chat} aria-label="Chat" emptyTitle="Ask anything" class="min-h-0 flex-1" />
+  <ChatComposer {chat} aria-label="Message" placeholder="Ask anything" />
+</div>

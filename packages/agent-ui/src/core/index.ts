@@ -17,7 +17,14 @@ export {
   addMenuSections,
 } from "./add-menu/index.js";
 export { type AnsiLine, type AnsiLines, type AnsiSpan, createAnsiLines } from "./ansi.js";
-export { approvalKey, approvalLabel, isActionable } from "./approval.js";
+export {
+  type AlwaysScope,
+  approvalKey,
+  approvalLabel,
+  approvalMark,
+  isActionable,
+  isSettled,
+} from "./approval.js";
 export {
   APPROVAL_MODE_GROUP,
   APPROVAL_MODE_LEARN_MORE,
@@ -33,6 +40,13 @@ export {
   approvalModePrimitive,
   approvalModeRows,
 } from "./approval-mode/index.js";
+export {
+  type ApprovalPartConfig,
+  type ApprovalPartOptions,
+  type ApprovalPartState,
+  type ApprovalState,
+  approvalPart,
+} from "./approval-part.js";
 export {
   ATTACHMENT_ERRORS,
   type AttachmentItem,
@@ -58,9 +72,13 @@ export {
 } from "./chain-of-thought/index.js";
 export {
   type CheckpointApi,
+  type CheckpointChanges,
   type CheckpointDialogState,
   type CheckpointOptions,
   type CheckpointPrimitive,
+  type CheckpointRestoreDetails,
+  type CheckpointScope,
+  type CheckpointScopeState,
   type CheckpointState,
   checkpointPrimitive,
 } from "./checkpoint/index.js";
@@ -81,10 +99,17 @@ export {
   type ComposerAttachmentsState,
   type ComposerDraft,
   type ComposerInputState,
+  type ComposerKeys,
   type ComposerOptions,
   type ComposerPrimitive,
   type ComposerRootState,
+  type ComposerSendItem,
+  type ComposerSendMenuState,
+  type ComposerSendMenuTriggerState,
   type ComposerState,
+  type ComposerSteerDetails,
+  type ComposerSteerMode,
+  type ComposerSteerState,
   type ComposerToken,
   type ComposerTriggerItem,
   type ComposerTriggerMenuState,
@@ -96,11 +121,13 @@ export {
 export {
   type ConfirmationApi,
   type ConfirmationCallback,
+  type ConfirmationChoice,
   type ConfirmationDecision,
   type ConfirmationOptions,
   type ConfirmationPrimitive,
   type ConfirmationReasonState,
   type ConfirmationState,
+  confirmationMeta,
   confirmationPrimitive,
 } from "./confirmation/index.js";
 export {
@@ -118,17 +145,24 @@ export {
   fitChips,
 } from "./context-bar/index.js";
 export {
+  type ContextBreakdown,
   type ContextLevel,
+  type ContextLimitRow,
   type ContextMeterApi,
+  type ContextMeterBarState,
   type ContextMeterOpenChangeReason,
   type ContextMeterOptions,
   type ContextMeterPrimitive,
   type ContextMeterState,
   type ContextMeterValueState,
   type ContextRow,
+  type ContextSlice,
+  contextBreakdown,
+  contextLimits,
   contextMeterPrimitive,
   contextRows,
   contextValueText,
+  limitAmount,
 } from "./context-meter/index.js";
 export {
   type ConversationApi,
@@ -217,7 +251,12 @@ export {
   type GuardrailNoticeState,
   guardrailNoticePrimitive,
 } from "./guardrail-notice/index.js";
-export type { IndicatorOptions, IndicatorPrimitive, IndicatorState } from "./indicator.js";
+export {
+  type IndicatorOptions,
+  type IndicatorPrimitive,
+  type IndicatorState,
+  indicatorLabel,
+} from "./indicator.js";
 export {
   type InlineCitationApi,
   type InlineCitationCarouselState,
@@ -277,6 +316,8 @@ export {
   type MessageApi,
   type MessageAvatarState,
   type MessageBranchChangeReason,
+  type MessageDelivery,
+  type MessageDeliveryDetails,
   type MessageOptions,
   type MessageOutcome,
   type MessageOutcomeDetails,
@@ -287,8 +328,10 @@ export {
   type MessageRegenerateState,
   type MessageState,
   type MessageTimeState,
+  messageDeliveryText,
   messageOutcomeText,
   messagePrimitive,
+  messageRetryText,
 } from "./message/index.js";
 export {
   MODEL_CONTROL_EFFORT,
@@ -382,6 +425,7 @@ export {
 } from "./question/index.js";
 export {
   type QueueApi,
+  type QueueItemActionDetails,
   type QueueOptions,
   type QueuePrimitive,
   type QueueReorderReason,
@@ -389,6 +433,7 @@ export {
   type QueueSectionState,
   type QueueState,
   queueInstructions,
+  queueItemName,
   queuePrimitive,
   queueRows,
   queueSection,
@@ -536,6 +581,7 @@ export {
 } from "./task/index.js";
 export {
   type TerminalApi,
+  type TerminalApprovalState,
   type TerminalCopyReason,
   type TerminalOptions,
   type TerminalPrimitive,
@@ -562,7 +608,14 @@ export {
   testValue,
 } from "./test-results/index.js";
 export { thinkingIndicatorPrimitive } from "./thinking-indicator/index.js";
-export { type ThreadGroup, type ThreadGroupOptions, threadGroups } from "./thread-groups.js";
+export {
+  statusGroup,
+  type ThreadGroup,
+  type ThreadGroupOptions,
+  type ThreadStatusGroupKey,
+  threadGroups,
+} from "./thread-groups.js";
+export { type ThreadMark, threadMark } from "./thread-mark.js";
 export {
   compactTimeLabel,
   type DateGroup,
@@ -580,8 +633,11 @@ export {
   todayKey,
 } from "./time.js";
 export {
+  humanizeToolName,
   type ToolApi,
   type ToolApprovalState,
+  type ToolHeading,
+  type ToolHeadingInput,
   type ToolOptions,
   type ToolPrimitive,
   type ToolState,
@@ -624,6 +680,7 @@ export {
 // wave-6-task-2: Thread List
 
 export {
+  foldLabel,
   type ThreadListAction,
   type ThreadListApi,
   type ThreadListDialogState,
@@ -636,7 +693,9 @@ export {
   type ThreadListPrimitive,
   type ThreadListReason,
   type ThreadListRow,
+  type ThreadListRowsOptions,
   type ThreadListState,
+  type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
   threadListRows,
@@ -724,6 +783,7 @@ export {
 
 // wave-6-task-11: Conversation Search
 
+export { aggregateStatus } from "./aggregate.js";
 export {
   type ConversationSearchApi,
   type ConversationSearchInputState,
@@ -738,3 +798,55 @@ export {
   findMatches,
   searchText,
 } from "./conversation-search/index.js";
+export { costName } from "./cost.js";
+export { type Countdown, type CountdownOptions, countdownText, createCountdown } from "./countdown.js";
+export {
+  type DiffAction,
+  type DiffActionDetails,
+  type DiffApi,
+  type DiffChangeView,
+  type DiffFileView,
+  type DiffLineView,
+  type DiffOpenReason,
+  type DiffOptions,
+  type DiffPiece,
+  type DiffPrimitive,
+  type DiffRow,
+  type DiffRows,
+  type DiffState,
+  type DiffSummaryView,
+  type DiffTableRow,
+  type DiffTarget,
+  type DiffWord,
+  diffCounts,
+  diffCountsName,
+  diffPrimitive,
+  diffRows,
+} from "./diff/index.js";
+export { leftText, type ResetOptions, type ResetStyle, resetWhen } from "./reset.js";
+export { failedAfterText, retryAnnouncement, retryReason, retryText } from "./retry.js";
+export {
+  NOT_STALLED,
+  type StalledOptions,
+  type StalledState,
+  stalledFor,
+  stalledText,
+  watchStalled,
+} from "./stalled.js";
+export {
+  type StepGroupApi,
+  type StepGroupKind,
+  type StepGroupKinds,
+  type StepGroupMetaInput,
+  type StepGroupOptions,
+  type StepGroupPrimitive,
+  type StepGroupState,
+  type StepGroupTitleInput,
+  stepGroupFinished,
+  stepGroupLive,
+  stepGroupMeta,
+  stepGroupPrimitive,
+  stepGroupSentence,
+  stepGroupTitle,
+} from "./step-group/index.js";
+export { codeSpans, plainText, WORDS } from "./words.js";

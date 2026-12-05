@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
+Last reviewed: 5f50cf65
 
 ## Settled
 
+- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - **React is the structural reference** (framework layers plan D6): Solid files export React's part names and render its default children and classes; the parity test and spec compare them.
 - **A Kind part is another Kind part's `render` target when it's created first inside that `render` with the part's props** (Task Solid-1): Solid's `render` is a function, so the wrapper can't look inside it as React's does with an element. `withKindClass` keeps the outer part's `data-slot` while it calls a Kind part's `render`; the first Kind part created then with that `data-slot` renders its bare UI SDK part. `render={KindButton}` and `render={(props) => <KindMenuTrigger {...props} />}` both work.
 - **The fixture doesn't prebundle `@ui-sdk/solid`** (Task Solid-1): its entries ship JSX under the `solid` condition, which only the Solid plugin compiles; the optimizer's own JSX transform turned it into `React.createElement`. `@ui-sdk/core`'s entries are prebundled instead.
@@ -22,6 +23,8 @@ Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
 
 ## Known and open (don't report again, check whether fixed)
 
+- `ai-chat` `diffTool` (Task 4): Diff gets a new `files` array on each chunk of its message; not checked whether Solid's Diff keeps its file rows.
+- `ai-chat`: the fixture seeds its messages from a store to cover `snapshot` unwrapping, but no spec continues a seeded message, so the unwrap runs only on approvals of new ones.
 - **`CommandPage` warns `STRICT_READ_UNTRACKED` while server rendering** (`@ui-sdk/solid` `command.jsx:198`, its `PageContext` value reads `props.value`): still logged in `0.1.0-beta.17`, harmless. `MenuContent`'s `SERVER_WRITE` is gone.
 - **Part state is a keyless proxy** (`slotState` in `use-primitive.jsx` has no `ownKeys`): still so in `0.1.0-beta.17`, so `menuProps` and `menuTriggerProps` stay.
 - **`internal.spec.ts`'s composition test skips every layer but React**: it passes on Solid (checked by hand in Task Solid-1); turning it on is a shared spec change for its own PR.

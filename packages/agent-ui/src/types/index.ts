@@ -13,6 +13,8 @@ export type {
   Answers,
   ApprovalModeOption,
   ContextChip,
+  DiffDecision,
+  DiffFile,
   EffortLevel,
   FileTreeEntry,
   MenuEntry,
@@ -25,6 +27,7 @@ export type {
   QuestionOption,
   QueueItem,
   RegenerateOption,
+  RetryState,
   SelectionActionItem,
   SettingsChoice,
   SettingsEntry,
@@ -33,6 +36,7 @@ export type {
   SettingsValues,
   Source,
   StackFrame,
+  StepGroupItem,
   SuggestionItem,
   TaskItem,
   TestCase,
@@ -41,6 +45,8 @@ export type {
   TokenUsage,
   TranscriptSegment,
   TranscriptWord,
+  UsageLimit,
+  UsageSlice,
 } from "./records.js";
 export type { Step, StepBase, StepStatus } from "./step.js";
 export type { Approval, ToolCall } from "./tool.js";

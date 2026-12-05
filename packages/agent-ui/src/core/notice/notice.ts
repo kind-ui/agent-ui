@@ -1,5 +1,6 @@
-import { definePrimitive, type SlotDefinition } from "@ui-sdk/core";
+import type { SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { definePrimitive } from "../define-primitive.js";
 import { type NoticeApi, type NoticeOptions, type NoticeState, noticeBase } from "./base.js";
 
 type Slot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -20,6 +21,7 @@ export type NoticePrimitive = ReturnType<
       icon: Slot;
       title: Slot<{ label: string }>;
       description: Slot;
+      reset: Slot<{ text: string }>;
       actions: Slot;
       dismiss: Slot;
     }
@@ -28,5 +30,5 @@ export type NoticePrimitive = ReturnType<
 
 export const noticePrimitive: NoticePrimitive = definePrimitive({
   name: "kind-notice",
-  ...noticeBase(),
+  ...noticeBase({ alertOnError: true }),
 });

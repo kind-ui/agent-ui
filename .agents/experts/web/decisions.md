@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
+Last reviewed: 5f50cf65
 
 ## Settled
 
+- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - **The Vue, Svelte and Solid layers follow React's structure, not Web's (framework layers plan, 2026-11-20):** the Web layer's `draw` hooks, `can-*` attributes and renamed events are Web Components needs that the component frameworks don't share. `wave-1/light-dom.spec.ts` stays Web-only.
 - **`kind-connection-status` fires `connectionretry`, not `retry`** (Wave 6 Task 7): it sits inside a `kind-conversation`, which fires its own `retry` for its error state, and a capture listener on the conversation hears both (UI SDK events don't bubble, but capture still passes ancestors). A distinct name, as `uploadretry` is, keeps them apart without checking `event.target`.
 - **A Dictation in a shadow root nested inside the Composer doesn't reach it (Task 17):** `insertText` walks `parentElement`, as a button in a shadow root doesn't submit an outer form.
@@ -29,6 +30,10 @@ Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
 
 ## Known and open (don't report again, check whether fixed)
 
+- `bindChat` renderers (Task 4): a node is made again when the call's JSON changes, so a change only a `Map`, `Set` or `undefined` field carries isn't seen; an `output` renderer that later returns nothing leaves Tool's output part empty until the call changes; `outputs` and `made` keep entries for tool parts that left a row until the row goes.
+- `ai-chat`: `bindChat` draws every row, so a `virtualize`d `kind-conversation` doesn't fit it; host markup in `kind-conversation-content` ends up after the rows. Neither has a test, nor does the `update()`-only (Angular) path.
+- A Steer button a framework fills after the composer drew is already owned, so `draw` writes the label over the host's text (Wave 7 layer 4).
+- `kind-composer` with steering has no `written`, `moved` or `shadow` fixture case, and a `kind-queue` moved into or out of a `kind-composer` in the same tick keeps its old dock until the composer's `running` changes (Wave 7 layer 4).
 - **Switching a filled `kind-suggestion`'s `layout` rebuilds its chips and drops focus** (Design Wave 1 A): the two layouts usually sit in separate elements; move the items with `moveBefore` if a host switches one in place. In a shadow root, Escape on Save or Enter on Cancel leaves focus on `<body>`, as UI SDK's `keepFocus` reads the document's active element (report upstream beside focus recovery).
 - **Only Settings Menu pins the pointer-open highlight fix** (Design Wave 0): Add Menu, Approval Mode, Model Control and Message's regenerate menu share `menuBase` and passed a probe, but have no test of their own.
 - **Dictation's web `draw` runs on every level (Wave 5 Task 11):** cheap and guarded; no `written` or `moved` fixture case yet.
@@ -39,7 +44,7 @@ Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
 - **`kind-model-selector` has no moved or shadow-root fixture case** (Wave 5 Task 3): both paths were checked by hand in review (a moved element redraws and keeps working; in a shadow root focus, `aria-controls` and `modelchange` behave); add cases when Picker gains its own.
 - **A `kind-picker` removed while open and put back stays `open` with its popover hidden (Wave 5 Task 2):** it takes two clicks to reopen; a bare `ui-popover` does the same, so it's UI SDK's to report. An empty `kind-picker` also draws its trigger only once upgraded, the layout shift already listed for other elements.
 - **Closing a Step or Guardrail Notice panel inside a shadow root leaves focus on a hidden button** (Wave 4 Task 12): the trigger lookup is now `context.element`, but UI SDK's `bindPanel` asks for it only when `el.contains(document.activeElement)`, which is the shadow host there. Add to the upstream report beside `focus-recovery.js`; a shadow-root test comes with the fix.
-- **Checkpoint's Alert Dialog is named differently by layer in the snapshot:** "Restore checkpoint" in React, "Restore this checkpoint?" on web (Wave 3, seen in Task 12).
+- **Checkpoint's Alert Dialog is named differently by layer in the snapshot:** "Restore checkpoint" in React, "Restore to this point?" on web (Wave 3, seen in Task 12; the title changed in Wave 7).
 - **The Transcript web fixture has no shadow-root, moved or written-parts case** (Wave 4 Task 10): checked by hand in review, not in the spec, as for Inline Citation and Sources.
 - **Firefox crashes running axe after Playwright's role query on a UI SDK tree row too** (Wave 4 Task 9), not only `ui-radio`/`ui-checkbox`: `test-results.spec.ts` waits with a CSS locator before axe. Add to the upstream report.
 - **macOS WebKit's Tab skips Terminal's Copy button** (Wave 4 Task 7), as it skips buttons without Full Keyboard Access; the keyboard test fails there locally. CI's WebKit runs on Linux, where Tab reaches buttons; not checked there yet.
@@ -81,6 +86,7 @@ Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
 - **A Retry or Continue pending when a `kind-message` is moved comes back pressable (Wave 6 Task 9):** `outcomePending` isn't carried to the rebuilt instance, as with Plan's Accept and Subagent's Stop.
 - **`kind-conversation-search`'s `open` property doesn't reflect to the `open` attribute** (Wave 6 Task 11), the same class as the Picker and `menuBase` entry.
 - **`kind-thread-search` has no moved, shadow-root or written-parts fixture case** (Wave 6 Task 3): all three, and a removal while open, were checked by hand in review; add cases with Picker's. Its uncontrolled search text isn't root state, so a move while open may lose it (not reproduced).
+- With two composers under the same nearest ancestor, `textTargetNearby` picks the one registered first, not the nearer one (layer 5).
 
 ## Resolved
 

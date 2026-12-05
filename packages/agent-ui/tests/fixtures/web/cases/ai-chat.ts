@@ -1,0 +1,88 @@
+import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import {
+  bindChat,
+  createChat,
+  type DataRenderers,
+  defineToolRenderers,
+} from "../../../../src/web/ai-chat.js";
+import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
+import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
+import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
+import type { FixtureMessage } from "../../shared/ai-sdk.js";
+
+const paragraph = (attribute: string, text: string) => {
+  const p = document.createElement("p");
+  p.setAttribute(attribute, "");
+  p.textContent = text;
+  return p;
+};
+
+const shared = fixtureTools<Element | Text>();
+const tools = defineToolRenderers<FixtureMessage>()({
+  ...shared,
+  get_weather: {
+    ...shared.get_weather,
+    output: ({ output }) => paragraph("data-weather", `${output?.sky}, ${output?.temperature} °C`),
+  },
+  lookup_user: {
+    render: ({ input, output }) =>
+      paragraph("data-user-card", output ? output.name : `Looking up ${input.email ?? ""}`),
+  },
+});
+
+const data: DataRenderers<FixtureMessage, Element | Text> = {
+  forecast: ({ data }) => paragraph("data-forecast", `${data.city}, ${data.temperature} °C`),
+};
+
+function chat(root: HTMLElement, variant: string) {
+  defineConversation();
+  defineComposer();
+  root.innerHTML = `
+    <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
+      <kind-conversation aria-label="Chat" class="min-h-0 flex-1">
+        <kind-conversation-viewport>
+          <kind-conversation-content>
+            <kind-conversation-empty>
+              <kind-conversation-empty-title>Ask anything</kind-conversation-empty-title>
+            </kind-conversation-empty>
+          </kind-conversation-content>
+        </kind-conversation-viewport>
+        <kind-conversation-jump><button hidden></button></kind-conversation-jump>
+      </kind-conversation>
+      <kind-composer>
+        <form aria-label="Message">
+          <ui-file-input>
+            <ui-file-input-dropzone>
+              <kind-composer-attachments><kind-attachments aria-label="Attachments"></kind-attachments></kind-composer-attachments>
+              <kind-composer-input>
+                <ui-token-input>
+                  <ui-token-input-editor aria-label="Prompt" placeholder="Ask anything"></ui-token-input-editor>
+                </ui-token-input>
+              </kind-composer-input>
+              <ui-file-input-trigger><button type="button" aria-label="Attach files"></button></ui-file-input-trigger>
+              <kind-composer-submit><button></button></kind-composer-submit>
+              <kind-composer-stop><button></button></kind-composer-stop>
+            </ui-file-input-dropzone>
+          </ui-file-input>
+        </form>
+      </kind-composer>
+    </div>`;
+  const { view, ...init } = fixtureChat(variant);
+  bindChat(
+    createChat<FixtureMessage>({
+      ...init,
+      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    }),
+    {
+      conversation: root.querySelector("kind-conversation") as KindConversationElement,
+      composer: root.querySelector("kind-composer") as KindComposerElement,
+      ...view,
+      tools,
+      data,
+    },
+  );
+}
+
+export const cases = Object.fromEntries(
+  AI_CHAT_VARIANTS.map((variant) => [variant, (root: HTMLElement) => chat(root, variant)]),
+);

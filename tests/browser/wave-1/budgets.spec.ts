@@ -35,6 +35,7 @@ type Fixture = {
   kindTerminal: { append(id: string, text: string): void };
   kindTranscript: { set(id: string, next: Record<string, unknown>): void };
   kindContext: { add(): void };
+  kindAiChat: { push(text: string): void };
 };
 type Fiber = {
   tag: number;
@@ -225,6 +226,28 @@ for (const size of SIZES) {
   });
 }
 
+// A chunk the AI SDK chat streams costs the same after 10 messages as after 500: the binding maps the last message
+// again and keeps every earlier one, so only the last row's parts render.
+for (const size of SIZES) {
+  test(`a streamed chunk in an AI SDK chat of ${size} messages`, async ({ page }) => {
+    const limit = BUDGETS.aiChatChunk;
+    await page.goto(`/?c=ai-chat&case=history-${size}`);
+    const prompt = page.getByRole("textbox", { name: "Prompt" });
+    await prompt.fill("endless");
+    await prompt.press("Enter");
+    const answer = page.getByRole("article", { name: "Assistant message" }).last();
+    await expect(answer).toContainText("Thinking about");
+    // The new row's entrance ends before counting; the edge fades run on a scroll timeline, which never ends.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.timeline !== document.timeline),
+    );
+    const counts = await most(page, 20, 'kindAiChat.push(" word")');
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
 // A chunk that lengthens the last line, and one that starts a new line, cost the same at 10 lines as at 1,000: only
 // the line parts the chunk changed render, and the lines in view are drawn, not the output.
 for (const lines of [10, 1000]) {
@@ -248,6 +271,21 @@ for (const lines of [10, 1000]) {
     const limit = BUDGETS.terminalLine;
     await openTerminal(page);
     const counts = await most(page, 20, 'kindTerminal.append("stream", "\\nnext line")');
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
+  });
+}
+
+// A streamed line costs the same in a file of 10 lines as in one of 1,000: the new row renders, and its file's table,
+// not the rows before it.
+for (const lines of [10, 1000]) {
+  test(`a streamed line after ${lines} diff lines`, async ({ page }) => {
+    const limit = BUDGETS.diffStream;
+    await page.goto(`/?c=diff&case=budget&lines=${lines}`);
+    await expect(page.locator('[data-slot="kind-diff-line"]').first()).toBeVisible();
+    const counts = await most(page, 20, "kindDiffStream()");
     expect(counts.writes).toBeLessThanOrEqual(limit.writes);
     expect(counts.renders).toBeLessThanOrEqual(limit.renders);
     expect(counts.notified).toBeLessThanOrEqual(limit.notified);

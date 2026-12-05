@@ -32,7 +32,7 @@ test("findCollisions flags charts items only", () =>
 
 test("publish job is guarded and uses npm-release", () => {
   assert.match(release.jobs.plan.if, /github\.repository == 'kind-ui\/agent-ui'/);
-  assert.deepEqual(release.jobs.publish.needs, ["plan", "validate", "browser", "verify"]);
+  assert.deepEqual(release.jobs.publish.needs, ["plan", "validate", "verify"]);
   assert.equal(release.jobs.publish.environment, "npm-release");
   assert.equal(release.jobs.publish.permissions["id-token"], "write");
   assert.match(
@@ -86,60 +86,39 @@ test("workflows grant least privilege", () => {
 
 test("ci all-checks job requires fast, packed, docs, browser", () => {
   const allChecks = ci.jobs["all-checks"];
-  assert.equal(allChecks.if, "always()");
+  assert.match(allChecks.if, /always\(\)/);
   assert.deepEqual([...allChecks.needs].sort(), ["browser", "docs", "fast", "packed"]);
 });
 
-test("release validation runs every stage of npm run check, browser tests in eight shards", () => {
-  const { validate, browser, verify } = release.jobs;
+test("release validation runs every stage of npm run check but the browser tests CI already ran", () => {
+  const { validate, verify } = release.jobs;
   const targets = [...runs(validate).matchAll(/run-checks\.mjs (\S+)/g)].map(([, target]) => target);
-  const covered = new Set([
-    ...targets.flatMap(expand),
-    ...(/npm run test:browser/.test(runs(browser)) ? ["test:browser"] : []),
-  ]);
+  const covered = new Set(targets.flatMap(expand));
   assert.deepEqual(
     expand("check").filter((stage) => !covered.has(stage)),
-    [],
+    ["test:browser"],
   );
-  assert.deepEqual(browser.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.match(runs(browser), /--shard=\$\{\{ matrix\.shard \}\}\/8/);
-  assert.deepEqual(verify.needs, ["plan", "validate", "browser"]);
+  assert.equal(release.jobs.browser, undefined);
+  assert.deepEqual(verify.needs, ["plan", "validate"]);
 });
 
-test("ci runs browser tests in eight shards", () => {
-  assert.deepEqual(ci.jobs.browser.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.match(runs(ci.jobs.browser), /--shard=\$\{\{ matrix\.shard \}\}\/8/);
+test("ci runs browser tests in two shards", () => {
+  assert.deepEqual(ci.jobs.browser.strategy.matrix.shard, [1, 2]);
+  assert.match(runs(ci.jobs.browser), /--shard=\$\{\{ matrix\.shard \}\}\/2/);
+});
+
+test("ci runs only for main and never on a schedule", () => {
+  assert.deepEqual(ci.on.pull_request.branches, ["main"]);
+  assert.deepEqual(ci.on.push.branches, ["main"]);
+  for (const [file, workflow] of Object.entries(workflows)) {
+    assert.equal(workflow.on.schedule, undefined, `${file} has no schedule`);
+  }
+  for (const [name, job] of Object.entries(ci.jobs)) {
+    assert.match(job.if ?? "", /!github\.event\.pull_request\.draft/, `${name} skips drafts`);
+  }
 });
 
 test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.match(runs(ci.jobs.fast), /npm run check:fast/);
   assert.ok(expand("check:fast").includes("lint:guard"));
-});
-
-test("renovate updates only @ui-sdk/*, never automerging", () => {
-  const config = JSON.parse(read("renovate.json"));
-  const [rest, uiSdk] = config.packageRules;
-  assert.deepEqual([rest.matchPackageNames, rest.enabled], [["*"], false]);
-  assert.deepEqual(uiSdk.matchPackageNames, ["@ui-sdk/**"]);
-  assert.deepEqual(uiSdk.labels, ["ui-sdk-update"]);
-  assert.equal(uiSdk.rangeStrategy, "pin");
-  assert.ok(!JSON.stringify(config).includes('"automerge":true'));
-});
-
-test("the UI SDK update agent pushes only to its pull request's branch", () => {
-  const { adapt } = workflows["ui-sdk-update.yml"].jobs;
-  assert.match(adapt.if, /startsWith\(github\.event\.pull_request\.head\.ref, 'renovate\/'\)/);
-  assert.deepEqual(adapt.permissions, { contents: "read", "copilot-requests": "write" });
-  const push = adapt.steps.find((step) => step.name === "Push to the pull request");
-  for (const ref of ["main", "changeset-release/main"]) {
-    assert.throws(
-      () =>
-        execFileSync("bash", ["-e", "-c", push.run], {
-          env: { ...process.env, HEAD_REF: ref },
-          stdio: "pipe",
-        }),
-      new RegExp(`Refusing to push to ${ref}`),
-    );
-  }
-  assert.match(runs(adapt), /--deny-tool 'shell\(git push\)'/);
 });

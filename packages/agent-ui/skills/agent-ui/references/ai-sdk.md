@@ -8,96 +8,70 @@ npm install ai @ai-sdk/react
 
 ## The chat page
 
-A chat with tool calls and approvals. Add `@kind-ui/conversation @kind-ui/message @kind-ui/markdown @kind-ui/composer @kind-ui/tool` first ([install.md](install.md)).
+The `ai-chat` item renders a whole AI SDK chat: `npx shadcn@latest add @kind-ui/ai-chat` (`-vue`, `-svelte`, `-solid`, `-web` for the other layers) brings Conversation, Message, Markdown, Reasoning, Tool, Terminal, Diff, Sources, Attachments and Composer with it.
 
 ```tsx
 "use client";
 import { useChat } from "@ai-sdk/react";
-import type { Part } from "@kind-ui/agent-ui";
-import { fromUIMessages, toApprovalResponse } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { Composer, ComposerInput, ComposerStop, ComposerSubmit } from "@/components/ui/composer";
-import {
-  Conversation,
-  ConversationContent,
-  ConversationJump,
-  ConversationRow,
-  ConversationViewport,
-} from "@/components/ui/conversation";
-import { Markdown } from "@/components/ui/markdown";
-import { Message, MessageContent, MessageOutcome } from "@/components/ui/message";
-import { Tool } from "@/components/ui/tool";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-chat";
+
+const tools = { delete_branch: { heading: "Delete a branch" } };
 
 export default function Chat() {
-  const { messages, status, error, sendMessage, stop, regenerate, addToolApprovalResponse } = useChat({
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-  });
-  const rendered = fromUIMessages(messages, { status, error });
-
-  const renderPart = (part: Part) => {
-    if (part.type === "text") {
-      return <Markdown key={part.id} source={part.text} streaming={part.state === "streaming"} />;
-    }
-    if (part.type === "step" && part.step.kind === "tool") {
-      const { call, error } = part.step;
-      const approval = call.approval;
-      return (
-        <Tool
-          key={part.id}
-          call={call}
-          error={error}
-          approvalReason
-          onApprove={() => approval && addToolApprovalResponse(toApprovalResponse(approval, { approved: true }))}
-          onDeny={({ reason }) =>
-            approval && addToolApprovalResponse(toApprovalResponse(approval, { approved: false, reason }))
-          }
-        />
-      );
-    }
-    return null;
-  };
-
+  const chat = useChat({ sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses });
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col gap-4 p-4">
-      <Conversation aria-label="Chat" messageCount={rendered.length} className="min-h-0 flex-1">
-        <ConversationViewport>
-          <ConversationContent>
-            {rendered.map((message, index) => (
-              <ConversationRow key={message.id} value={message.id} index={index}>
-                <Message
-                  aria-label={message.role === "user" ? "Your message" : "Assistant message"}
-                  messageRole={message.role}
-                  status={message.status}
-                  error={message.error?.message}
-                  onRetry={() => regenerate()}
-                >
-                  <MessageContent>{message.parts.map(renderPart)}</MessageContent>
-                  <MessageOutcome />
-                </Message>
-              </ConversationRow>
-            ))}
-          </ConversationContent>
-        </ConversationViewport>
-        <ConversationJump />
-      </Conversation>
-      <Composer aria-label="Message" onSubmit={(draft) => sendMessage({ text: draft.text })} onStop={stop}>
-        <ComposerInput aria-label="Prompt" placeholder="Ask anything" />
-        <ComposerSubmit />
-        <ComposerStop />
-      </Composer>
+      <ChatConversation chat={chat} tools={tools} aria-label="Chat" emptyTitle="Ask anything" className="min-h-0 flex-1" />
+      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
     </main>
   );
 }
 ```
 
-- `fromUIMessages(messages, { status, error })` gives the last message the chat's status (`submitted`, `streaming`, `complete` or `error`) and its error, and marks earlier messages `complete`.
+- Pass the framework's chat as is: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, `createChat()` from the item in Solid. Web Components call `bindChat(createChat(), { conversation, composer })` on a `kind-conversation` and `kind-composer` they wrote; in Angular pass `@ai-sdk/angular`'s `Chat` and call the binding's `update()` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.
+- Both components share one view per chat, so Stop marks the answer the conversation shows "Stopped".
+- `ChatComposer`'s children replace its default prompt, attachments, Attach, Send and Stop. `ChatMessageParts` renders one message's parts with `useChatView(chat).actions` (React, Vue, Solid) when you lay out messages yourself.
+- Don't map parts with a `switch` or wire `onSubmit`/`onStop`/`onRetry`/`onApprove` by hand: the item does.
+
+## Tool renderers
+
+`tools` takes a renderer per tool name, typed from the chat's message type. Use the item's `defineToolRenderers<ChatMessage>()(…)` so each renderer reads its tool's own input and output, and a misspelled name is a type error:
+
+```tsx
+import { defineToolRenderers, diffTool, terminalTool } from "@/components/ui/ai-chat";
+import { CodeBlock } from "@/components/ui/code-block";
+
+const tools = defineToolRenderers<ChatMessage>()({
+  read_file: {
+    heading: ({ input, status }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path ?? ""}\``,
+    output: ({ input, output }) => output && <CodeBlock aria-label={input.path} code={output.content} language="ts" />,
+  },
+  run_command: terminalTool({ command: (input) => input.command, output: (output) => output.stdout, exitCode: (output) => output.code }),
+  apply_patch: diffTool({ path: (input) => input.path, patch: (input) => input.patch }),
+  log_event: { hidden: true },
+});
+```
+
+- Keys: `heading` (Tool's title in words, code in backticks; partial `input` while it streams), `output` (your node in Tool's output, Tool keeps its header, input and approval), `render` (your node in place of the whole Tool, given `{ call, input, output, status, approval, approve, deny }`), `risk` and `riskText` (the approval's), `always` (offers Always allow) and `hidden`. A tool without one is a Tool.
+- `terminalTool` shows the call as a Terminal ("Run `npm test`?" while it waits, "Exit 1" after); `diffTool` puts a Diff of its file inside Tool. Keep and Undo stay yours: render Diff yourself for them.
+- Nodes are the layer's: React and Solid elements, a Vue render function's result (`h(…)`), a Svelte snippet taking the props, or a DOM node for Web Components.
+- `data={{ weather: ({ data }) => … }}` renders `data-weather` parts, typed from the message's data parts; other data parts render nothing.
+
+Underneath, the item runs `createChatView`, which you can use directly:
+
+- `createChatView({ tools })` makes one view per chat. `tools` gives a tool a `heading` (a string or `({ status, input }) => string`, code in backticks) or `hidden: true`; without a heading a call takes its AI SDK `title`. `toolTitles` still works, as in `fromUIMessages`, but `heading` supersedes it.
+- `view.read(chat)` maps the chat on every render: the last message gets the chat's status and error, earlier messages keep their objects, and a stopped message reads `aborted` ("Stopped") until the next send.
+- `view.actions(chat)`: `submit` returns `sendMessage`'s promise, so the composer stays pending until the answer ends. `retry(messageId)` continues a turn that failed after an approval or tool output (`sendMessage()`) and regenerates anything else. `approve`, `deny` and `alwaysAllow` call `addToolApprovalResponse`.
+- Approvals: pass `approvals={createApprovalRules()}` and `tools={{ name: { always: true } }}` to `ChatConversation` to offer Always allow on a tool, and send `approvals.rules()` in the transport's `body` (`new DefaultChatTransport({ body: () => ({ approvalRules: approvals.rules() }) })`). The route wraps its `toolApproval` policy in `toolApprovalWithRules(approvalRules, policy, { alwaysAllowable, chatId: id })`, which only approves calls the policy would ask about for tools in `alwaysAllowable`. `createApprovalRules({ expiresAt, onExpire })` adds request deadlines: past one, `"deny"` (the default) sends one denial with the reason "Expired". A policy's `user-approval` reason shows above Confirmation's choices.
 - `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` sends the chat back once every waiting tool call has a decision, so an approved tool runs and the model goes on.
-- `onSubmit` returns `sendMessage`'s promise, so the composer stays pending, and Stop shows, until the answer ends.
-- Map in render; the components keep their own state by `part.id`.
+- The view takes any chat with `id`, `messages`, `status`, `error`, `sendMessage`, `regenerate`, `stop` and `addToolApprovalResponse` (`ChatLike`): `useChat()` in React, Svelte's and Angular's `Chat`, or Vue's `useChat()` refs read into one object.
+- Type it with `createChatView<ChatMessage>()`, where `type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>`: unknown tool names are type errors, and checking `call.name` narrows `call.input.value` and `call.output?.value`.
+- `fromUIMessages(messages, { status, error }, { toolTitles })` is the low-level mapping when you don't want a view.
 
 ## The server route
 
-A tool with `needsApproval: true` stops and waits for a person before `execute` runs:
+A tool the route's `toolApproval` sends to `"user-approval"` stops and waits for a person before `execute` runs (tool-level `needsApproval` is deprecated in AI SDK 7):
 
 ```ts
 import { convertToModelMessages, stepCountIs, streamText, tool, type UIMessage } from "ai";
@@ -112,7 +86,6 @@ const tools = {
   delete_branch: tool({
     description: "Delete a git branch",
     inputSchema: z.object({ branch: z.string() }),
-    needsApproval: true,
     execute: async ({ branch }) => ({ deleted: branch }),
   }),
 };
@@ -123,6 +96,7 @@ export async function POST(request: Request) {
     model: "openai/gpt-5", // through the AI Gateway (AI_GATEWAY_API_KEY), or any AI SDK provider's model
     messages: await convertToModelMessages(messages, { tools }),
     tools,
+    toolApproval: { delete_branch: { type: "user-approval", reason: "Deletes the branch on the remote" } },
     stopWhen: stepCountIs(5),
   });
   return result.toUIMessageStreamResponse();
@@ -160,7 +134,7 @@ Each part's `id` is `<messageId>:<index>`, except a tool step, which keeps its `
 | `output-error` | `error` | `outcome: "error"`, and the step's `error.message` |
 | `output-denied` | `cancelled` | `outcome: "denied"` |
 
-An unknown state becomes a `data` part, never a guessed status. Mapped approvals have `generation: 0`; an automatic approval maps to `approval.state: "auto"`.
+An unknown state becomes a `data` part, never a guessed status. Mapped approvals have `generation: 0`; an automatic approval maps to `approval.state: "auto"`, and a policy's `requestReason` to `approval.requestReason`.
 
 ## Reasoning, plans and other parts
 
@@ -178,6 +152,7 @@ Reasoning streams its thoughts open while `running`, then collapses to "Thought"
 
 | Export | Does |
 | --- | --- |
+| `fromUIMessages(messages, { status, error }?, { toolTitles }?)` | Maps a list once; the last message gets the chat's status and error |
 | `fromUIMessagePart(part, { messageId, index })` | Maps one part; `null` only for `step-start` |
 | `fromChatStatus(status)` | `submitted`, `streaming`, `ready`, `error` to `submitted`, `streaming`, `complete`, `error` |
 | `toApprovalResponse(approval, { approved, reason? })` | `{ id, approved, reason? }` for `addToolApprovalResponse` |

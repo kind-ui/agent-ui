@@ -7,6 +7,8 @@ import { manifests } from "./layers/index.mjs";
 const pkg = JSON.parse(readFileSync(new URL("../packages/agent-ui/package.json", import.meta.url), "utf8"));
 const packageVersion = pkg.version;
 const uiSdkVersion = pkg.dependencies["@ui-sdk/core"];
+// The items that import `ai` at runtime take the package's peer range, so they never move a host's `ai` back.
+const aiRange = `^${/^>=(\S+)/.exec(pkg.peerDependencies.ai)?.[1]}`;
 
 export const components = {
   step: {
@@ -44,6 +46,13 @@ export const components = {
     description: "A summary of the steps an agent took, which opens into each step's details.",
     uses: [],
   },
+  "step-group": {
+    group: "steps",
+    when: "a turn's tool calls, commands or agents fold under one line that names the work and its status.",
+    title: "Step Group",
+    description: "One line that names a turn's work, with its status in words, over the host's own steps.",
+    uses: [],
+  },
   task: {
     group: "steps",
     when: "an agent works through a list of steps and you count how many are done.",
@@ -67,9 +76,10 @@ export const components = {
   },
   queue: {
     group: "steps",
-    when: "prompts wait their turn, and a person can reorder or clear them.",
+    when: "prompts wait their turn, and a person can reorder, send now, edit or clear them; inside a Composer it docks to its top edge.",
     title: "Queue",
-    description: "The agent's to-do list, queued and completed, that people can reorder and clear.",
+    description:
+      "The agent's to-do list, queued and completed, that people can reorder, send now, edit and clear, or the messages queued in a Composer.",
     uses: [],
   },
   confirmation: {
@@ -89,17 +99,18 @@ export const components = {
   },
   checkpoint: {
     group: "steps",
-    when: "a person can restore the conversation to an earlier point, after a dialog asks first.",
+    when: "a person can restore the code, the conversation or both to an earlier point, after a dialog says what's lost.",
     title: "Checkpoint",
-    description: "A marker in the conversation that restores to that point, after a dialog asks first.",
-    uses: ["internal-alert-dialog", "internal-tooltip"],
+    description:
+      "A marker in the conversation that restores to that point, after a dialog asks what to restore and says what's lost.",
+    uses: ["internal-alert-dialog", "internal-radio", "internal-tooltip"],
   },
   "model-selector": {
     group: "composer",
     when: "a person picks the model from a searchable list grouped by provider.",
     title: "Model Selector",
     description:
-      "A button that opens a searchable list of models grouped by provider, with their logos and footer actions.",
+      "A button that opens a searchable list of models grouped by provider, with their logos, costs and footer actions.",
     uses: ["picker"],
   },
   "reasoning-effort": {
@@ -119,10 +130,10 @@ export const components = {
   },
   "context-meter": {
     group: "composer",
-    when: "you show how full the context window is, with token counts and cost.",
+    when: "you show how full the context window is, what fills it, and how much of the plan's usage limits is left.",
     title: "Context Meter",
     description:
-      "How full the context window is, as a ring and a percentage, with token counts and cost in a popover.",
+      "How full the context window is, as a ring and a percentage, with a breakdown, Compact, token counts, cost and usage limits in a popover or in the page.",
     uses: [],
   },
   feedback: {
@@ -134,7 +145,7 @@ export const components = {
   },
   notice: {
     group: "indicators",
-    when: "you show a calm info, success, warning or error callout, optionally dismissible.",
+    when: "you show a calm info, success, warning or error callout, optionally dismissible, like a usage limit with its reset.",
     title: "Notice",
     description:
       "A calm callout for info, success, a warning or an error, with optional actions and Dismiss.",
@@ -179,6 +190,14 @@ export const components = {
       "An image the agent is making, from progress and a blurred preview to the image, which opens full size.",
     uses: [],
   },
+  diff: {
+    group: "output",
+    when: "a person reviews what an agent changed and keeps or undoes it, by file or by change.",
+    title: "Diff",
+    description:
+      "One file's changes or a run's, with Keep and Undo for each file and change, and Keep all and Undo all.",
+    uses: [],
+  },
   "file-tree": {
     group: "output",
     when: "you show the files a change touched, with lines added and removed.",
@@ -188,11 +207,11 @@ export const components = {
   },
   terminal: {
     group: "output",
-    when: "you show a command's output in ANSI colors as it streams, with its exit code.",
+    when: "you show a command's output in ANSI colors as it streams, with its exit code, or ask to run it first.",
     title: "Terminal",
     description:
-      "A command and its output in ANSI colors, following the end as it streams, with its exit code and duration.",
-    uses: [],
+      "A command and its output in ANSI colors, following the end as it streams, with its approval, exit code and duration.",
+    uses: ["confirmation"],
   },
   "stack-trace": {
     group: "output",
@@ -297,7 +316,7 @@ export const components = {
   },
   message: {
     group: "chat",
-    when: "you render one turn, with its role, status, author, time and copy, regenerate, edit or retry.",
+    when: "you render one turn, with its role, status, author, time, delivery or retrying, and copy, regenerate, edit or retry.",
     title: "Message",
     description: "A chat message with copy, regenerate, edit and branch controls.",
     uses: ["internal-toolbar", "internal-menu"],
@@ -325,10 +344,11 @@ export const components = {
   },
   composer: {
     group: "chat",
-    when: "a person writes the prompt: send and stop, mentions, commands, attachments and saved drafts.",
+    when: "a person writes the prompt: send and stop, steering a running turn, mentions, commands, attachments and saved drafts.",
     title: "Composer",
-    description: "A prompt input with mentions, commands, attachments, submit and stop.",
-    uses: ["attachments", "internal-trigger-menu"],
+    description:
+      "A prompt input with mentions, commands, attachments, submit, stop, and steer or queue while a turn runs.",
+    uses: ["attachments", "internal-menu", "internal-trigger-menu"],
   },
   attachments: {
     group: "chat",
@@ -378,9 +398,10 @@ export const components = {
 
   "thread-list": {
     group: "shell",
-    when: "you list past chats, grouped by date, with rename, pin, share and delete.",
+    when: "you list past chats by date, or background runs by what needs the person, with rename, pin, share, archive and delete.",
     title: "Thread List",
-    description: "Threads grouped by date, with one menu to rename, pin, share and delete.",
+    description:
+      "Threads grouped by date, or runs by Needs you, Running and Done, with one menu to rename, pin, share, archive and delete.",
     uses: ["internal-menu", "internal-alert-dialog"],
   },
 
@@ -452,6 +473,30 @@ export const components = {
       "A find bar over a conversation's messages that counts matches, moves between them and marks them on the scrollbar.",
     uses: [],
   },
+
+  // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are
+  // the npm packages a layer's file needs beyond the package and UI SDK.
+  "ai-chat": {
+    group: "chat",
+    when: "you show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff.",
+    title: "AI Chat",
+    description:
+      "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry and approve, with typed tool renderers.",
+    uses: [
+      "conversation",
+      "message",
+      "markdown",
+      "reasoning",
+      "tool",
+      "terminal",
+      "diff",
+      "sources",
+      "attachments",
+      "composer",
+    ],
+    guide: "guides/ai-sdk-chat",
+    packages: { react: [], vue: [], svelte: [], solid: [`ai@${aiRange}`], web: [`ai@${aiRange}`] },
+  },
 };
 
 const internals = [
@@ -509,7 +554,7 @@ const internalInfo = (name, suffix) => ({
 
 const items = [setup];
 for (const [layer, { suffix }] of Object.entries(layers)) {
-  for (const [name, { title, description, uses }] of Object.entries(components)) {
+  for (const [name, { title, description, uses, packages }] of Object.entries(components)) {
     items.push({
       name: name + suffix,
       type: "registry:ui",
@@ -518,7 +563,7 @@ for (const [layer, { suffix }] of Object.entries(layers)) {
       description,
       files: [source(layer, name)],
       registryDependencies: [setup.name, ...uses.map((use) => use + suffix)].map((use) => `@kind-ui/${use}`),
-      dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer)],
+      dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer), ...(packages?.[layer] ?? [])],
     });
   }
   for (const name of internals) {
@@ -560,7 +605,7 @@ export function layerItems(layerManifests, list) {
       );
     for (const name of names) {
       if (!Object.hasOwn(components, name)) throw unknown("component", name);
-      const { title, description, uses } = components[name];
+      const { title, description, uses, packages } = components[name];
       result.push({
         name: `${name}-${layer}`,
         type: "registry:ui",
@@ -571,7 +616,7 @@ export function layerItems(layerManifests, list) {
         registryDependencies: [setup.name, ...uses.map((use) => `${use}-${layer}`)].map(
           (use) => `@kind-ui/${use}`,
         ),
-        dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer)],
+        dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer), ...(packages?.[layer] ?? [])],
       });
     }
     for (const name of wrappers) {

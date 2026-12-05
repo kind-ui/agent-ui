@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { Action } from "./components/ui/action.js";
 import { AddMenu } from "./components/ui/add-menu.js";
+import { ChatComposer, ChatConversation } from "./components/ui/ai-chat.js";
 import { ApprovalMode } from "./components/ui/approval-mode.js";
 import { Attachments } from "./components/ui/attachments.js";
 import { ChainOfThought } from "./components/ui/chain-of-thought.js";
@@ -19,6 +20,7 @@ import {
   ConversationViewport,
 } from "./components/ui/conversation.js";
 import { Dictation } from "./components/ui/dictation.js";
+import { Diff } from "./components/ui/diff.js";
 import { Document } from "./components/ui/document.js";
 import { Feedback } from "./components/ui/feedback.js";
 import { FileTree } from "./components/ui/file-tree.js";
@@ -45,6 +47,7 @@ import { Sources } from "./components/ui/sources.js";
 import { StackTrace } from "./components/ui/stack-trace.js";
 import { Status } from "./components/ui/status.js";
 import { Step, StepContent, StepIcon, StepTitle, StepTrigger } from "./components/ui/step.js";
+import { StepGroup } from "./components/ui/step-group.js";
 import { StreamingText } from "./components/ui/streaming-text.js";
 import { Subagent } from "./components/ui/subagent.js";
 import { Suggestion } from "./components/ui/suggestion.js";
@@ -101,6 +104,18 @@ import { ConversationSearch } from "./components/ui/conversation-search.js";
 
 import "./index.css";
 
+// A chat that never sends: the consumer only renders what the item draws.
+const chat = {
+  id: "consumer",
+  messages: [{ id: "m1", role: "assistant" as const, parts: [{ type: "text" as const, text: "Hello." }] }],
+  status: "ready" as const,
+  error: undefined,
+  sendMessage: async () => {},
+  regenerate: async () => {},
+  stop: async () => {},
+  addToolApprovalResponse: () => {},
+};
+
 const items = {
   step: (
     <Step status="complete">
@@ -149,6 +164,20 @@ const items = {
       defaultOpen
     />
   ),
+  diff: <Diff files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />,
+  "step-group": (
+    <StepGroup
+      label="Read 3 files"
+      items={[
+        { id: "a", status: "complete" },
+        { id: "b", status: "complete" },
+        { id: "c", status: "complete" },
+      ]}
+      defaultOpen
+    >
+      <p>Read three files.</p>
+    </StepGroup>
+  ),
   subagent: (
     <Subagent agentName="Code reviewer" status="complete" result="No issues found." defaultOpen>
       <p>Read two files.</p>
@@ -182,7 +211,14 @@ const items = {
       onSubmit={() => {}}
     />
   ),
-  checkpoint: <Checkpoint description="Before editing auth.ts" onRestore={() => {}} />,
+  checkpoint: (
+    <Checkpoint
+      description="Before editing auth.ts"
+      scopes={["both", "code"]}
+      changes={{ files: 1, additions: 4, deletions: 2 }}
+      onRestore={() => {}}
+    />
+  ),
   "model-selector": (
     <ModelSelector
       models={[{ id: "sonnet-4", name: "Sonnet 4", group: "Anthropic" }]}
@@ -398,6 +434,15 @@ const items = {
   // wave-6-task-11: Conversation Search
 
   "conversation-search": <ConversationSearch defaultOpen messages={[{ id: "1", text: "Hello." }]} />,
+
+  // SDK bindings: AI Chat
+
+  "ai-chat": (
+    <>
+      <ChatConversation chat={chat} aria-label="Chat" className="h-40" />
+      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
+    </>
+  ),
 };
 
 createRoot(document.getElementById("root") as HTMLElement).render(

@@ -136,9 +136,13 @@ if (!existsSync(new URL(import.meta.resolve("${pkg.name}/styles.css")))) throw n
     );
     cpSync(join(root, "tests/types/with-ai/adapter.ts"), join(consumer, "adapter.ts"));
     // `ai`'s own declarations fail under exactOptionalPropertyTypes.
-    typecheck(consumer, "with-ai", { module: "NodeNext", moduleResolution: "NodeNext", skipLibCheck: true }, [
-      "adapter.ts",
-    ]);
+    const withAi = { module: "NodeNext", moduleResolution: "NodeNext", skipLibCheck: true };
+    typecheck(consumer, "with-ai", withAi, ["adapter.ts"]);
+    // The peer range takes any 7.x, so the newest one must compile too: a renamed field fails here first.
+    run("npm", ["install", "ai@7", "--no-audit", "--no-fund", "--no-package-lock"], consumer);
+    const latest = JSON.parse(readFileSync(join(consumer, "node_modules/ai/package.json"), "utf8")).version;
+    console.log(`with-ai-latest: ai@${latest}`);
+    typecheck(consumer, "with-ai-latest", withAi, ["adapter.ts"]);
   } finally {
     rmSync(consumer, { recursive: true, force: true });
   }

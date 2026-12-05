@@ -12,6 +12,7 @@ import { defineContextBar } from "./components/ui/web/context-bar.js";
 import { defineContextMeter } from "./components/ui/web/context-meter.js";
 import { defineConversation } from "./components/ui/web/conversation.js";
 import { defineDictation } from "./components/ui/web/dictation.js";
+import { defineDiff } from "./components/ui/web/diff.js";
 import { defineDocument } from "./components/ui/web/document.js";
 import { defineFeedback } from "./components/ui/web/feedback.js";
 import { defineFileTree } from "./components/ui/web/file-tree.js";
@@ -38,6 +39,7 @@ import { defineSources } from "./components/ui/web/sources.js";
 import { defineStackTrace } from "./components/ui/web/stack-trace.js";
 import { defineStatus } from "./components/ui/web/status.js";
 import { defineStep } from "./components/ui/web/step.js";
+import { defineStepGroup } from "./components/ui/web/step-group.js";
 import { defineStreamingText } from "./components/ui/web/streaming-text.js";
 import { defineSubagent } from "./components/ui/web/subagent.js";
 import { defineSuggestion } from "./components/ui/web/suggestion.js";
@@ -86,6 +88,12 @@ import { defineShareDialog } from "./components/ui/web/share-dialog.js";
 
 import { defineConversationSearch } from "./components/ui/web/conversation-search.js";
 
+// SDK bindings: AI Chat
+
+import { bindChat, createChat } from "./components/ui/web/ai-chat.js";
+import type { KindComposerElement } from "./components/ui/web/composer.js";
+import type { KindConversationElement } from "./components/ui/web/conversation.js";
+
 import "./index.css";
 
 for (const define of [
@@ -96,6 +104,7 @@ for (const define of [
   defineChainOfThought,
   defineTask,
   definePlan,
+  defineStepGroup,
   defineSubagent,
   defineQueue,
   defineConfirmation,
@@ -112,6 +121,7 @@ for (const define of [
   defineInlineCitation,
   defineDocument,
   defineGeneratedImage,
+  defineDiff,
   defineFileTree,
   defineTerminal,
   defineStackTrace,
@@ -190,6 +200,10 @@ const items = {
   "chain-of-thought": `<kind-chain-of-thought label="Researching flights" status="complete" default-open></kind-chain-of-thought>`,
   task: `<kind-task label="Migrating the users table" default-open></kind-task>`,
   plan: `<kind-plan label="Migration plan" default-open></kind-plan>`,
+  diff: `<kind-diff></kind-diff>`,
+  "step-group": `<kind-step-group label="Read 3 files" default-open>
+      <kind-step-group-content><kind-step-group-children><p>Read three files.</p></kind-step-group-children></kind-step-group-content>
+    </kind-step-group>`,
   subagent: `<kind-subagent agent-name="Code reviewer" status="complete" result="No issues found." default-open>
       <kind-subagent-content><p>Read two files.</p></kind-subagent-content>
     </kind-subagent>`,
@@ -293,6 +307,26 @@ const items = {
   // wave-6-task-11: Conversation Search
 
   "conversation-search": `<kind-conversation-search default-open></kind-conversation-search>`,
+
+  // SDK bindings: AI Chat
+
+  "ai-chat": `<kind-conversation aria-label="Chat" class="h-40">
+      <kind-conversation-viewport><kind-conversation-content></kind-conversation-content></kind-conversation-viewport>
+      <kind-conversation-jump><button hidden></button></kind-conversation-jump>
+    </kind-conversation>
+    <kind-composer>
+      <form aria-label="Message">
+        <ui-file-input>
+          <ui-file-input-dropzone>
+            <kind-composer-input>
+              <ui-token-input><ui-token-input-editor aria-label="Prompt"></ui-token-input-editor></ui-token-input>
+            </kind-composer-input>
+            <kind-composer-submit><button></button></kind-composer-submit>
+            <kind-composer-stop><button></button></kind-composer-stop>
+          </ui-file-input-dropzone>
+        </ui-file-input>
+      </form>
+    </kind-composer>`,
 };
 
 const main = document.createElement("main");
@@ -301,6 +335,15 @@ main.innerHTML = Object.entries(items)
   .map(([name, markup]) => `<section data-item="${name}">${markup}</section>`)
   .join("");
 document.body.append(main);
+
+const chatSection = main.querySelector('[data-item="ai-chat"]') as HTMLElement;
+bindChat(
+  createChat({ messages: [{ id: "m1", role: "assistant", parts: [{ type: "text", text: "Hello." }] }] }),
+  {
+    conversation: chatSection.querySelector("kind-conversation") as KindConversationElement,
+    composer: chatSection.querySelector("kind-composer") as KindComposerElement,
+  },
+);
 
 main
   .querySelector("kind-markdown")
@@ -336,6 +379,16 @@ Object.assign(main.querySelector("kind-suggestion") as HTMLElement, {
 });
 Object.assign(main.querySelector("kind-chain-of-thought") as HTMLElement, {
   steps: [{ id: "search", status: "complete", title: "Search flights", durationSeconds: 3 }],
+});
+Object.assign(main.querySelector("kind-diff") as HTMLElement, {
+  files: [{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }],
+});
+Object.assign(main.querySelector("kind-step-group") as HTMLElement, {
+  items: [
+    { id: "a", status: "complete" },
+    { id: "b", status: "complete" },
+    { id: "c", status: "complete" },
+  ],
 });
 Object.assign(main.querySelector("kind-task") as HTMLElement, {
   items: [{ id: "schema", status: "complete", title: "Read the schema", files: ["db/schema.sql"] }],

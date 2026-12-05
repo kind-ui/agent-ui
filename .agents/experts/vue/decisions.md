@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
+Last reviewed: 5f50cf65
 
 ## Settled
 
+- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - Everything in AGENTS.md "UI SDK API notes", and the framework layers plan's D3 to D6 (render-function `.ts` files, React's part names, `#render` composition, Composition API only).
 - **A Kind wrapper's `class` can't be a function of the part's state (Task Vue-1):** Vue binds `class` as a string, an array or an object, and `@ui-sdk/vue` passes it to the element unchanged (`styling-and-animation.md`). React's `className` function becomes a `data-*` selector or a `#render` slot.
 - **Fixtures match React's attributes, not Vue's defaults (Task Vue-1):** where React writes a boolean JSX attribute as `"true"` (`<span data-menu-text>`), the Vue case writes the same. Text split into nodes differently isn't a difference: `tests/browser/tree.ts` joins adjacent text nodes in every layer.
@@ -26,6 +27,7 @@ Last reviewed: `cb3f3e12` (UI SDK 0.1.0-beta.17 upgrade)
 
 ## Known and open (don't report again, check whether fixed)
 
+- `ai-chat`: `ChatComposer` owns `submit` and `stop`, so a host's `@submit`/`@stop` is replaced, not merged; `ChatConversation` can't type out Conversation's `virtualize` attrs, which it ignores.
 - **No spec covers a scroll area hydrated under the pointer** (the case the removed `KindScrollAreaViewport` workaround fixed, UI SDK 0.1.0-beta.17). Checked by hand: hold the client script back with `page.route`, hover the server markup, then load. A Vue test of that would catch a regression on a later upgrade.
 
 - **`internal.spec.ts`'s composition test ("a Kind part rendered as a toolbar button gets one class list") skips every layer but React:** the spec is shared, so Vue's run waits for a shared change; `parity.spec.ts` on `?c=internal&case=toolbar-menu` compares the trigger's sorted class list with React's and passes.

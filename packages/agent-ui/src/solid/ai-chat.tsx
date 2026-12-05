@@ -1,0 +1,530 @@
+import type { Source } from "@kind-ui/agent-ui";
+import {
+  type ApprovalRules,
+  type ChatActions,
+  type ChatLike,
+  type ChatView,
+  type ChatViewMessage,
+  type ChatViewOptions,
+  type ChatViewPart,
+  type ChatViewState,
+  createChatView,
+  type DataRenderers,
+  type DiffToolMap,
+  defineToolRenderers as defineRenderers,
+  diffFiles,
+  type TerminalToolMap,
+  type ToolRenderer,
+  type ToolRenderers,
+  type ToolTitles,
+  terminalProps,
+  toolRendererProps,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { AttachmentItem } from "@kind-ui/agent-ui/core";
+import type { ComponentProps, JSX } from "@solidjs/web";
+import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
+import { type Accessor, createMemo, createSignal, For, Match, omit, Show, Switch, snapshot } from "solid-js";
+import { Attachments } from "./attachments.js";
+import {
+  Composer,
+  ComposerAttach,
+  ComposerAttachments,
+  ComposerInput,
+  type ComposerProps,
+  ComposerStop,
+  ComposerSubmit,
+} from "./composer.js";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmpty,
+  ConversationEmptyDescription,
+  ConversationEmptyTitle,
+  ConversationJump,
+  ConversationRow,
+  ConversationViewport,
+} from "./conversation.js";
+import { Diff } from "./diff.js";
+import { Markdown } from "./markdown.js";
+import { Message, MessageContent, MessageOutcome } from "./message.js";
+import { Reasoning } from "./reasoning.js";
+import { Sources } from "./sources.js";
+import { Terminal } from "./terminal.js";
+import {
+  Tool,
+  ToolApproval,
+  ToolContent,
+  ToolError,
+  ToolIcon,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolTitle,
+  ToolTrigger,
+} from "./tool.js";
+
+export type {
+  DataRendererProps,
+  DataRenderers,
+  ToolRenderer,
+  ToolRendererProps,
+  ToolRenderers,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
+ * Each reads its tool's typed input and output, and a name the chat's tools don't have is a type error.
+ */
+export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, JSX.Element>();
+
+type Renderers = {
+  tools?: ToolRenderers<UIMessage, JSX.Element> | undefined;
+  data?: DataRenderers<UIMessage, JSX.Element> | undefined;
+};
+
+// A store's messages are proxies, which `structuredClone` refuses, so each is unwrapped first.
+const clone = <T,>(thing: T): T => structuredClone(snapshot(thing));
+
+class SolidChat<UI extends UIMessage> extends AbstractChat<UI> {
+  constructor({ messages = [], ...init }: ChatInit<UI>) {
+    // Solid shows a write to a signal only after its flush, and the chat reads back what it just wrote, so the values
+    // live in plain variables and the signals only tell readers they changed.
+    const changed = { equals: false } as const;
+    const [trackMessages, messagesChanged] = createSignal(undefined, changed);
+    const [trackStatus, statusChanged] = createSignal(undefined, changed);
+    const [trackError, errorChanged] = createSignal(undefined, changed);
+    let list = messages;
+    let status: ChatStatus = "ready";
+    let error: Error | undefined;
+    // Each write keeps every other message's object, so the view maps only the one that changed.
+    const state: ChatState<UI> = {
+      get status() {
+        trackStatus();
+        return status;
+      },
+      set status(next) {
+        status = next;
+        statusChanged(undefined);
+      },
+      get error() {
+        trackError();
+        return error;
+      },
+      set error(next) {
+        error = next;
+        errorChanged(undefined);
+      },
+      get messages() {
+        trackMessages();
+        return list;
+      },
+      set messages(next) {
+        list = next;
+        messagesChanged(undefined);
+      },
+      pushMessage(message) {
+        state.messages = [...list, clone(message)];
+      },
+      popMessage() {
+        state.messages = list.slice(0, -1);
+      },
+      replaceMessage(index, message) {
+        state.messages = list.map((current, at) => (at === index ? clone(message) : current));
+      },
+      snapshot: clone,
+    };
+    super({ ...init, state });
+  }
+}
+
+/**
+ * Makes an AI SDK chat whose `messages`, `status` and `error` are reactive: read them in a memo or JSX and they update.
+ * Takes `ChatInit`; without a `transport` it posts to `/api/chat`.
+ */
+export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> = {}): AbstractChat<UI> {
+  return new SolidChat(init);
+}
+
+// One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
+// stopped. A chat is known by its `sendMessage`, which every binding keeps for the chat's life.
+const views = new WeakMap<object, ChatView<never>>();
+
+function viewOf<UI extends UIMessage>(chat: ChatLike<UI>, options?: ChatViewOptions<UI>): ChatView<UI> {
+  let view = views.get(chat.sendMessage) as ChatView<UI> | undefined;
+  if (!view) {
+    view = createChatView(options);
+    views.set(chat.sendMessage, view as ChatView<never>);
+  } else if (options) view.setOptions(options);
+  return view;
+}
+
+const isRunning = (status: ChatStatus) => status === "submitted" || status === "streaming";
+
+/** What `useChatView` returns: the chat as the components show it, read reactively, and its handlers. */
+export interface ChatViewResult<UI extends UIMessage = UIMessage> extends Readonly<ChatViewState<UI>> {
+  /** Stable for the chat's life; each reads the chat when called. */
+  actions: ChatActions;
+}
+
+/**
+ * Maps a reactive chat (`createChat`'s) for the components. Its fields are getters, so read them in JSX or a memo.
+ * Every component given the same chat shares one view.
+ */
+export function useChatView<UI extends UIMessage>(
+  chat: ChatLike<UI> | Accessor<ChatLike<UI>>,
+  options?: ChatViewOptions<UI> | Accessor<ChatViewOptions<UI> | undefined>,
+): ChatViewResult<UI> {
+  const current = typeof chat === "function" ? chat : () => chat;
+  const settings = typeof options === "function" ? options : () => options;
+  // Lazy, so a component that reads only `status` or `running` (the composer) never maps the messages.
+  const view = createMemo(() => viewOf(current(), settings()).read(current()), { lazy: true });
+  const status = createMemo(() => current().status);
+  const running = createMemo(() => isRunning(status()));
+  const run = () => viewOf(current()).actions(current());
+  const actions: ChatActions = {
+    submit: (draft) => run().submit(draft),
+    stop: () => run().stop(),
+    retry: (messageId) => run().retry(messageId),
+    approve: (approval, decision) => run().approve(approval, decision),
+    deny: (approval, decision) => run().deny(approval, decision),
+    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
+  };
+  return {
+    get messages() {
+      return view().messages;
+    },
+    get status() {
+      return status();
+    },
+    get running() {
+      return running();
+    },
+    actions,
+  };
+}
+
+export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
+  ComponentProps<typeof Conversation>,
+  // Every message renders, so the conversation isn't virtualized.
+  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "onRowsChange"
+> & {
+  /** `createChat()`'s chat, or any chat whose fields are reactive. */
+  chat: ChatLike<UI>;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, JSX.Element>;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, JSX.Element>;
+  /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
+  toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
+  /** Shown while there are no messages. */
+  emptyTitle?: JSX.Element;
+  emptyDescription?: JSX.Element;
+};
+
+/** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
+export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
+  const view = useChatView(
+    () => props.chat,
+    () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
+  );
+  const count = createMemo(() => view.messages.length);
+  const title = createMemo(() => props.emptyTitle);
+  const description = createMemo(() => props.emptyDescription);
+  return (
+    <Conversation
+      messageCount={count()}
+      {...omit(props, "chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription")}
+    >
+      <ConversationViewport>
+        <ConversationContent>
+          {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. */}
+          <For each={view.messages} keyed={(message) => message.id}>
+            {(message, index) => (
+              <ChatRow
+                message={message()}
+                index={index()}
+                actions={view.actions}
+                tools={props.tools as Renderers["tools"]}
+                data={props.data as Renderers["data"]}
+              />
+            )}
+          </For>
+          <Show when={title() !== undefined || description() !== undefined}>
+            <ConversationEmpty>
+              <Show when={title() !== undefined}>
+                <ConversationEmptyTitle>{title()}</ConversationEmptyTitle>
+              </Show>
+              <Show when={description() !== undefined}>
+                <ConversationEmptyDescription>{description()}</ConversationEmptyDescription>
+              </Show>
+            </ConversationEmpty>
+          </Show>
+        </ConversationContent>
+      </ConversationViewport>
+      <ConversationJump />
+    </Conversation>
+  );
+}
+
+function ChatRow(props: { message: ChatViewMessage; index: number; actions: ChatActions } & Renderers) {
+  return (
+    <ConversationRow value={props.message.id} index={props.index}>
+      <Message
+        aria-label={props.message.role === "user" ? "Your message" : "Assistant message"}
+        messageRole={props.message.role}
+        status={props.message.status}
+        error={props.message.error?.message}
+        onRetry={() => props.actions.retry(props.message.id)}
+      >
+        <MessageContent>
+          <ChatMessageParts
+            message={props.message}
+            actions={props.actions}
+            tools={props.tools}
+            data={props.data}
+          />
+        </MessageContent>
+        <MessageOutcome />
+      </Message>
+    </ConversationRow>
+  );
+}
+
+export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
+  /** A message from `useChatView(chat).messages`. */
+  message: ChatViewMessage<UI>;
+  /** `useChatView(chat).actions`, which a tool's approval calls. */
+  actions: ChatActions;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, JSX.Element> | undefined;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, JSX.Element> | undefined;
+}
+
+const sameFiles = (a: AttachmentItem[], b: AttachmentItem[]) =>
+  a.length === b.length &&
+  a.every(
+    (file, index) =>
+      file.id === b[index]?.id &&
+      file.name === b[index]?.name &&
+      file.mediaType === b[index]?.mediaType &&
+      file.url === b[index]?.url,
+  );
+
+const sameSources = (a: Source[], b: Source[]) =>
+  a.length === b.length &&
+  a.every(
+    (source, index) =>
+      source.id === b[index]?.id &&
+      source.title === b[index]?.title &&
+      source.url === b[index]?.url &&
+      source.mediaType === b[index]?.mediaType,
+  );
+
+/**
+ * One message's parts: text as Markdown, reasoning as Reasoning, each tool call through its renderer or as a Tool,
+ * its files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
+ */
+export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsProps<UI>) {
+  const parts = createMemo(() => props.message.parts as ChatViewPart[]);
+  const files = createMemo(
+    () =>
+      parts().flatMap((part) =>
+        part.type === "file"
+          ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }]
+          : [],
+      ),
+    { equals: sameFiles },
+  );
+  const sources = createMemo(() => parts().flatMap((part) => (part.type === "source" ? [part.source] : [])), {
+    equals: sameSources,
+  });
+  return (
+    <>
+      <Show when={files().length > 0}>
+        <Attachments aria-label="Files" items={files()} />
+      </Show>
+      <For each={parts()} keyed={(part) => part.id}>
+        {(part) => (
+          <ChatPart
+            part={part()}
+            actions={props.actions}
+            tools={props.tools as Renderers["tools"]}
+            data={props.data as Renderers["data"]}
+          />
+        )}
+      </For>
+      <Show when={sources().length > 0}>
+        <Sources sources={sources()} />
+      </Show>
+    </>
+  );
+}
+
+type PartOf<Type extends ChatViewPart["type"]> = Extract<ChatViewPart, { type: Type }>;
+
+function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderers) {
+  const of = <Type extends ChatViewPart["type"]>(type: Type) =>
+    props.part.type === type ? (props.part as PartOf<Type>) : undefined;
+  const tool = () => {
+    const part = of("step");
+    return part?.step.kind === "tool" ? part.step : undefined;
+  };
+  // Read in `Match`'s plain children, which it tracks, so a data part updated in place renders again, and only then.
+  const dataPart = createMemo(
+    () => {
+      const part = of("data");
+      if (!part || !props.data || !Object.hasOwn(props.data, part.name)) return undefined;
+      const render = props.data[part.name];
+      return render && { render, id: part.id, data: part.data };
+    },
+    {
+      equals: (a, b) =>
+        a?.render === b?.render && a?.id === b?.id && JSON.stringify(a?.data) === JSON.stringify(b?.data),
+    },
+  );
+  return (
+    <Switch>
+      <Match when={of("text")}>
+        {(part) => <Markdown source={part().text} streaming={part().state === "streaming"} />}
+      </Match>
+      <Match when={of("reasoning")}>
+        {(part) => (
+          <Reasoning status={part().state === "streaming" ? "running" : "complete"} text={part().text} />
+        )}
+      </Match>
+      <Match when={dataPart()}>
+        {dataPart()?.render({ id: dataPart()?.id ?? "", data: dataPart()?.data })}
+      </Match>
+      <Match when={tool()}>
+        {(step) => (
+          <ChatTool step={step()} actions={props.actions} renderer={props.tools?.[step().call.name]} />
+        )}
+      </Match>
+    </Switch>
+  );
+}
+
+type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
+
+function ChatTool(props: {
+  step: ToolStep;
+  actions: ChatActions;
+  renderer: ToolRenderer<UIMessage, string, JSX.Element> | undefined;
+}) {
+  const approval = () => props.step.call.approval;
+  const approve = (decision: { reason?: string }) => {
+    const current = approval();
+    return current && props.actions.approve(current, decision);
+  };
+  const deny = (decision: { reason?: string }) => {
+    const current = approval();
+    return current && props.actions.deny(current, decision);
+  };
+  const always = (decision: { reason?: string }) => {
+    const current = approval();
+    return current && props.actions.alwaysAllow(current, decision);
+  };
+  // A chunk elsewhere in the message maps the step again; the host's nodes are made again only when the call changes.
+  const given = createMemo(() => toolRendererProps(props.step, props.actions), {
+    equals: (a, b) => JSON.stringify([a.status, a.call]) === JSON.stringify([b.status, b.call]),
+  });
+  const terminal = createMemo(() => {
+    const map = props.renderer?.terminal;
+    return map && terminalProps(map as TerminalToolMap, props.step, props.step.error);
+  });
+  const decide = {
+    onApprove: approve,
+    onDeny: deny,
+    get onAlwaysAllow() {
+      return props.step.alwaysScope ? always : undefined;
+    },
+    get alwaysTarget() {
+      return props.step.call.name;
+    },
+    get alwaysScope() {
+      return props.step.alwaysScope;
+    },
+    get risk() {
+      return props.renderer?.risk;
+    },
+    get riskText() {
+      return props.renderer?.riskText;
+    },
+  };
+  return (
+    <Switch fallback={<Tool call={props.step.call} error={props.step.error} {...decide} />}>
+      <Match when={props.renderer?.render}>{props.renderer?.render?.(given())}</Match>
+      <Match when={terminal()}>
+        {(shown) => (
+          <Terminal
+            command={shown().command}
+            output={shown().output}
+            exitCode={shown().exitCode}
+            status={shown().status}
+            approval={approval()}
+            {...decide}
+          />
+        )}
+      </Match>
+      <Match when={props.renderer?.output || props.renderer?.diff}>
+        <Tool call={props.step.call} error={props.step.error} {...decide}>
+          <ToolTrigger>
+            <ToolIcon />
+            <ToolTitle />
+            <ToolMeta />
+          </ToolTrigger>
+          <ToolContent>
+            <Show when={props.renderer?.diff} fallback={<ToolInput />}>
+              {(diff) => <Diff files={diffFiles(diff() as DiffToolMap, props.step)} />}
+            </Show>
+            <Show when={props.renderer?.output} fallback={props.renderer?.diff ? null : <ToolOutput />}>
+              {(output) => <ToolOutput>{given().call.output !== undefined && output()(given())}</ToolOutput>}
+            </Show>
+            <ToolError />
+          </ToolContent>
+          <ToolApproval />
+        </Tool>
+      </Match>
+    </Switch>
+  );
+}
+
+export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
+  ComposerProps,
+  "onSubmit" | "onStop" | "running"
+> & {
+  /** `createChat()`'s chat, or any chat whose fields are reactive. */
+  chat: ChatLike<UI>;
+  /** The default prompt's placeholder. */
+  placeholder?: string;
+};
+
+/**
+ * A Composer that sends to the chat and stops it. Without `children` it has attachments, a prompt, Attach, Send and
+ * Stop; `children` replace them, as Composer's do.
+ */
+export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>) {
+  const view = useChatView(() => props.chat);
+  return (
+    <Composer
+      running={view.running}
+      onSubmit={view.actions.submit}
+      onStop={view.actions.stop}
+      {...omit(props, "chat", "placeholder", "children")}
+    >
+      {props.children ?? (
+        <>
+          <ComposerAttachments />
+          <ComposerInput aria-label="Prompt" placeholder={props.placeholder} />
+          <ComposerAttach />
+          <ComposerSubmit />
+          <ComposerStop />
+        </>
+      )}
+    </Composer>
+  );
+}

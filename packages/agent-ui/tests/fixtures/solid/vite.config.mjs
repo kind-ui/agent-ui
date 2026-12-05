@@ -21,6 +21,14 @@ export default defineConfig({
   plugins: [solid({ ssr: true }), tailwindcss(), identityPlugin("solid"), ssrPlugin()],
   // A file written during a run would otherwise reload open pages and destroy the context a test evaluates in.
   server: { hmr: false },
-  resolve: { alias: { "@kind-ui/agent-ui/core": here("../../../src/core/index.ts") } },
-  optimizeDeps: { include: ["solid-js", "@solidjs/web", ...coreEntries], exclude: ["@ui-sdk/solid"] },
+  resolve: {
+    alias: {
+      "@kind-ui/agent-ui/core": here("../../../src/core/index.ts"),
+      "@kind-ui/agent-ui/adapters/ai-sdk": here("../../../src/adapters/ai-sdk/index.ts"),
+    },
+  },
+  optimizeDeps: {
+    include: ["solid-js", "ai", "ai/test", "@solidjs/web", ...coreEntries],
+    exclude: ["@ui-sdk/solid"],
+  },
 });

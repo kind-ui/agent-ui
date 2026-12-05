@@ -11,6 +11,8 @@ export const budgets: Partial<Budgets> = {
   conversationFollow: { layoutReads: 18 },
   markdownStream: { parses: 1, writes: 2, renders: 5, notified: 0 },
   remount: { nodes: 0, listeners: 0 },
+  // A chunk updates the conversation's content and the last row; the frame, the composer and earlier rows don't.
+  aiChatChunk: { writes: 10, renders: 16, notified: 0 },
 
   contextChip: { writes: 5, renders: 9, notified: 0, layoutReads: 0 },
 

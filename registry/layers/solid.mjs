@@ -45,6 +45,7 @@ export default {
     "task",
     "plan",
     "subagent",
+    "step-group",
     "queue",
 
     "sources",
@@ -52,6 +53,7 @@ export default {
     "document",
     "generated-image",
     "file-tree",
+    "diff",
     "terminal",
     "stack-trace",
     "test-results",
@@ -66,6 +68,7 @@ export default {
     "connection-status",
     "share-dialog",
     "conversation-search",
+    "ai-chat",
   ],
   // Internal wrapper names, without the `internal-` prefix.
   internals: [
@@ -110,7 +113,10 @@ export default {
     "wave-1/budgets.spec.ts",
     "wave-1/conversation.spec.ts",
     "wave-1/message.spec.ts",
+    "wave-1/message-delivery.spec.ts",
+    "wave-1/stalled.spec.ts",
     "wave-1/composer.spec.ts",
+    "wave-1/composer-steer.spec.ts",
     "wave-3/suggestion.spec.ts",
     "wave-3/feedback.spec.ts",
     "wave-3/confirmation.spec.ts",
@@ -141,6 +147,7 @@ export default {
     "wave-2/task.spec.ts",
     "wave-2/plan.spec.ts",
     "wave-2/subagent.spec.ts",
+    "wave-2/step-group.spec.ts",
     "wave-2/queue.spec.ts",
 
     "wave-4/sources.spec.ts",
@@ -148,6 +155,8 @@ export default {
     "wave-4/document.spec.ts",
     "wave-4/generated-image.spec.ts",
     "wave-4/file-tree.spec.ts",
+    "wave-4/diff.spec.ts",
+    "wave-4/terminal-approval.spec.ts",
     "wave-4/terminal.spec.ts",
     "wave-4/stack-trace.spec.ts",
     "wave-4/test-results.spec.ts",
@@ -156,12 +165,14 @@ export default {
     "wave-4/action.spec.ts",
 
     "wave-6/thread-list.spec.ts",
+    "wave-6/thread-list-inbox.spec.ts",
     "wave-6/thread-search.spec.ts",
     "wave-6/sidebar.spec.ts",
     "wave-6/day-separator.spec.ts",
     "wave-6/connection-status.spec.ts",
     "wave-6/share-dialog.spec.ts",
     "wave-6/conversation-search.spec.ts",
+    "wave-6/ai-chat.spec.ts",
 
     "wave-1/agent.spec.ts",
     "wave-2/agent.spec.ts",

@@ -54,6 +54,11 @@ const internal = (variant: string, interaction?: readonly ParityStep[]): readonl
 ];
 
 export const parityPages: Record<string, readonly ParityPage[]> = {
+  "ai-chat": [
+    { c: "ai-chat", case: "chat" },
+    { c: "ai-chat", case: "file" },
+    { c: "ai-chat", case: "tools" },
+  ],
   action: [
     { c: "action", case: "all", interaction: press('[data-slot="kind-action-trigger"]') },
     { c: "action", case: "owned" },
@@ -74,13 +79,19 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
       interaction: press('[data-slot="kind-chain-of-thought-item-trigger"]'),
     },
   ],
-  checkpoint: [checkpoint],
+  checkpoint: [checkpoint, { ...checkpoint, case: "scoped" }],
   "code-block": [
     { c: "markdown", case: "highlight", interaction: press('[data-slot="kind-code-block-wrap"]') },
     { c: "markdown", case: "code-stream" },
   ],
   composer: [
     { c: "composer", case: "shell" },
+    {
+      c: "composer-steer",
+      case: "text",
+      interaction: press('[data-slot="kind-composer-send-menu-trigger"] [aria-haspopup="menu"]'),
+      needs: ["queue", "add-menu", "model-control"],
+    },
     { c: "composer", case: "full" },
     {
       c: "full-composer",
@@ -102,6 +113,14 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "context-meter", case: "all", interaction: press('[data-slot="kind-context-meter-trigger"]') },
     { c: "context-meter", case: "high" },
     { c: "context-meter", case: "german" },
+    { c: "context-meter", case: "limits", interaction: press('[data-slot="kind-context-meter-trigger"]') },
+    { c: "context-meter", case: "near-cap", interaction: press('[data-slot="kind-context-meter-trigger"]') },
+    {
+      c: "context-meter",
+      case: "compacting",
+      interaction: press('[data-slot="kind-context-meter-trigger"]'),
+    },
+    { c: "context-meter", case: "inline" },
   ],
   conversation: [
     { c: "conversation", case: "chat" },
@@ -188,18 +207,24 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "message", case: "options", interaction: openMenu },
     { c: "message", case: "author" },
     { c: "message", case: "outcomes" },
+    { c: "message", case: "delivery" },
     { c: "message", case: "custom-rows" },
   ],
-  "model-control": [{ c: "model-control", case: "all", interaction: openMenu }],
+  "model-control": [
+    { c: "model-control", case: "all", interaction: openMenu },
+    { c: "model-control", case: "cost", interaction: openMenu },
+  ],
   "model-selector": [
     modelSelector,
     { c: "model-selector", case: "groups", interaction: press('[data-slot="kind-model-selector-trigger"]') },
     { c: "model-selector", case: "logos" },
     { c: "model-selector", case: "composer", needs: ["composer"] },
+    { c: "model-selector", case: "cost", interaction: press('[data-slot="kind-model-selector-trigger"]') },
   ],
   notice: [
     { c: "notice", case: "all" },
     { c: "notice", case: "fallback" },
+    { c: "notice", case: "quota" },
   ],
   picker: [
     { c: "picker", case: "all", interaction: press('[data-slot="kind-picker-trigger"]') },
@@ -208,6 +233,12 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   plan: [{ c: "plan", case: "all", interaction: press('[data-slot="kind-plan-trigger"]') }],
   question: [question],
   queue: [
+    {
+      c: "composer-steer",
+      case: "docked",
+      interaction: press('[data-slot="kind-queue-section-trigger"]'),
+      needs: ["composer", "add-menu", "model-control"],
+    },
     {
       c: "queue",
       case: "all",
@@ -235,8 +266,21 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "stack-trace", case: "owned" },
   ],
   status: [{ c: "status", case: "all" }],
-  step: [{ c: "step", case: "list", interaction: press('[data-slot="kind-step-trigger"]') }],
+  step: [
+    { c: "step", case: "list", interaction: press('[data-slot="kind-step-trigger"]') },
+    { c: "stalled", case: "all" },
+  ],
   "streaming-text": [indicators],
+  diff: [
+    { c: "diff", case: "all", interaction: press('#ready [data-slot="kind-diff-undo-all"]') },
+    { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },
+    { c: "diff", case: "single" },
+  ],
+  "step-group": [
+    { c: "step-group", case: "all", interaction: press('#done [data-slot="kind-step-group-trigger"]') },
+    { c: "step-group", case: "live" },
+    { c: "step-group", case: "titles" },
+  ],
   subagent: [{ c: "subagent", case: "all", interaction: press('[data-slot="kind-subagent-trigger"]') }],
   suggestion: [
     suggestion,
@@ -249,6 +293,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "terminal", case: "all", interaction: press('[data-slot="kind-terminal-trigger"]') },
     { c: "terminal", case: "owned" },
     { c: "terminal", case: "stream-10" },
+    { c: "terminal", case: "approval", interaction: press('[data-slot="kind-confirmation-deny"]') },
   ],
   "test-results": [
     { c: "test-results", case: "all", interaction: press('[data-slot="kind-test-results-count"]') },
@@ -258,6 +303,9 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   "thread-list": [
     { c: "thread-list", case: "all", interaction: press('[data-slot="kind-thread-list-more"]') },
     { c: "thread-list", case: "ten" },
+    { c: "thread-list", case: "inbox", interaction: press('[data-slot="kind-thread-list-fold"]') },
+    { c: "thread-list", case: "nothing-waiting" },
+    { c: "thread-list", case: "archived" },
   ],
   "thread-search": [
     { c: "thread-search", case: "all", interaction: press('[data-slot="kind-thread-search-trigger"]') },

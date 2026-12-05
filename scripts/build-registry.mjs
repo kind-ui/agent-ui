@@ -113,7 +113,12 @@ export function validateCatalog(input, pkg) {
     for (const dependency of item.dependencies) {
       const [name, version] = splitVersion(dependency);
       const pin = name.startsWith("@ui-sdk/") ? uiSdkPin : pins[name];
-      if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version))
+      // A peer dependency takes the package's own range, written as a caret from its floor.
+      const peer = /^>=(\S+) <\d+$/.exec(pkg.peerDependencies?.[name] ?? "")?.[1];
+      if (peer) {
+        if (version !== `^${peer}`)
+          errors.push(`${where}: ${dependency} differs from the peer range ^${peer}`);
+      } else if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version))
         errors.push(`${where}: ${dependency} is not an exact version`);
       else if (pin && version !== pin)
         errors.push(`${where}: ${dependency} differs from the pin ${name}@${pin}`);

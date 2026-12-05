@@ -1,30 +1,180 @@
 ---
 title: AI SDK
-description: Render AI SDK chat messages with the components.
+description: Turn an AI SDK chat into the messages, parts and handlers the components take.
 ---
 
-Use the AI SDK adapter to turn the AI SDK's `UIMessage`s into the message, part, step and approval types the components render. It only imports types from `ai`, so `ai` stays an optional peer dependency.
+Use the AI SDK adapter to connect a chat from the AI SDK to the components. Pass the chat your framework's AI SDK package returns to `createChatView`, and it gives you the messages to render and the handlers for sending, stopping, retrying and approving. It imports only types from `ai`, which stays an optional peer dependency: any `ai` from 7.0.173 up to 8.
+
+## Create a Chat View
+
+`createChatView` takes how to show your tools and returns a view with two methods. `read(chat)` maps the chat as it is now, and `actions(chat)` wires the handlers to it:
 
 ```ts
-import { useChat } from "@ai-sdk/react";
+import { createChatView } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+const view = createChatView<ChatMessage>({
+  tools: {
+    read_file: {
+      heading: ({ status, input }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path}\``,
+    },
+    log_usage: { hidden: true },
+  },
+});
+
+const { messages, running } = view.read(chat);
+const { submit, stop, retry, approve, deny } = view.actions(chat);
+```
+
+Call `read` whenever the chat changes. It maps the last message again and keeps every earlier message's object, so a streamed chunk maps one message however long the chat is. Create one view per chat on screen, since it remembers which message was stopped. To change its tools later, call `view.setOptions(options)`: it keeps what the view remembers, and options equal tool by tool to the current ones change nothing.
+
+A tool's `heading` words its calls, a string or a function of the call's `status` and `input`, code in backticks, so a [Tool](../components/tool.mdx) shows "Read `sign-in.ts`" rather than `read_file`. Without one, a call takes its tool's `title` from the AI SDK. `hidden` leaves a tool's calls out, for tools that work behind the scenes.
+
+## Pass Your Framework's Chat
+
+The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `error`, and its `sendMessage`, `regenerate`, `stop` and `addToolApprovalResponse` (`ChatLike`):
+
+<Tabs groupId="framework" persist items={["React", "Web Components", "Vue", "Svelte", "Solid"]}>
+  <Tab value="React">
+    ```tsx
+    import { useChat } from "@ai-sdk/react";
+
+    const chat = useChat<ChatMessage>();
+    const { messages } = view.read(chat);
+    ```
+  </Tab>
+  <Tab value="Web Components">
+    The AI SDK has no Web Components package, so the `ai-chat-web` item's `createChat` makes one on the AI SDK's `AbstractChat`. Read the view again from its `subscribe`:
+
+    ```ts
+    const chat = createChat<ChatMessage>();
+    chat.subscribe(() => render(view.read(chat)));
+    ```
+
+    In Angular, pass the `Chat` from `@ai-sdk/angular` and read the view in an `effect`, which runs again when the chat's signals change:
+
+    ```ts
+    import { effect } from "@angular/core";
+    import { Chat } from "@ai-sdk/angular";
+
+    const chat = new Chat<ChatMessage>({});
+    effect(() => render(view.read(chat)));
+    ```
+  </Tab>
+  <Tab value="Vue">
+    `useChat` returns refs, so read their values:
+
+    ```ts
+    import { useChat } from "@ai-sdk/vue";
+    import { computed } from "vue";
+
+    const { id, messages, status, error, sendMessage, regenerate, stop, addToolApprovalResponse } =
+      useChat<ChatMessage>();
+    const chat = computed(() => ({
+      id: id.value,
+      messages: messages.value,
+      status: status.value,
+      error: error.value,
+      sendMessage,
+      regenerate,
+      stop,
+      addToolApprovalResponse,
+    }));
+    const state = computed(() => view.read(chat.value));
+    ```
+  </Tab>
+  <Tab value="Svelte">
+    ```svelte
+    <script lang="ts">
+      import { Chat } from "@ai-sdk/svelte";
+
+      const chat = new Chat<ChatMessage>({});
+      const state = $derived(view.read(chat));
+    </script>
+    ```
+  </Tab>
+  <Tab value="Solid">
+    The AI SDK has no Solid package, so the `ai-chat-solid` item's `createChat` makes one on the AI SDK's `AbstractChat`, keeping its messages in a Solid store. Read the view in a memo:
+
+    ```tsx
+    import { createMemo } from "solid-js";
+
+    const chat = createChat<ChatMessage>();
+    const state = createMemo(() => view.read(chat));
+    ```
+  </Tab>
+</Tabs>
+
+## Type Your Tools
+
+Give the chat its message type once, from your tools, and the view types each call from it:
+
+```ts
+import type { InferUITools, UIDataTypes, UIMessage } from "ai";
+
+type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>;
+```
+
+A tool name in `tools` that the chat doesn't have is a type error, and so is a field its input doesn't have. In the messages `read` returns, checking a call's `name` narrows its `input` and `output` to that tool's types. The input is partial while it streams.
+
+## What It Shows
+
+The view reads every state from the AI SDK's own fields:
+
+| The chat | Shows |
+| --- | --- |
+| `status: "submitted"` | The person's message, sending; the answer appears with its first chunk |
+| `status: "streaming"` | The last message streaming, its text and reasoning as they arrive, a tool's input as "Partial" |
+| `status: "ready"` after Stop | The last message `aborted`, which a [Message](../components/message.mdx) shows as "Stopped", until the next send |
+| `status: "error"` | The last message `error`, with the chat's error message |
+| A tool's `output-error` | The step `error`, with the tool's error text |
+| A tool's preliminary output | "Preliminary" |
+| An approval the AI SDK decided (`isAutomatic`) | The approval `auto`: "Approved automatically" or "Denied automatically" |
+| An approval's `requestReason` | The approval's `requestReason`, which Confirmation shows above its choices |
+| A request past `approvals.expiresAt` | The approval `expired`, and with `onExpire: "deny"` one denial with the reason "Expired" |
+| An approval a person always allowed | The decision with `always` and `scope`: "Always allowed `list_branches` in this chat" |
+| A part type the components don't have | A `data` part named after its type |
+
+`running` is true while the chat is `submitted` or `streaming`, so a [Composer](../components/composer.mdx) shows Stop.
+
+## Handlers
+
+`actions(chat)` returns the handlers to pass to the components:
+
+- **`submit(draft)`** sends a Composer draft and its attachments. It settles when the turn ends, so the composer stays pending until then.
+- **`stop()`** stops the turn, and its message reads "Stopped" until the next send.
+- **`retry(messageId)`** tries a failed message again. A turn that failed after an approval or a tool's output continues with `sendMessage()`, so the approval stays on screen and nobody is asked again; any other failed message is regenerated.
+- **`approve(approval)`**, **`deny(approval, { reason })`** and **`alwaysAllow(approval)`** send the decision with `addToolApprovalResponse`. With `approvals`, `alwaysAllow` also records a rule for the tool, and a tool step whose view sets `always` carries `alwaysScope`, where Always allow reaches ("in this chat"), for Tool's `alwaysScope`.
+
+## Map Messages Yourself
+
+`fromUIMessages` is the low-level path: it maps a list of messages once, giving the last one the chat's status and error. `toolTitles` words each tool's calls. In the chat view a tool's `heading` supersedes it; `toolTitles` stays for 0.9 code.
+
+```ts
 import { fromUIMessages, toApprovalResponse } from "@kind-ui/agent-ui/adapters/ai-sdk";
 
-const { messages, status, error, addToolApprovalResponse } = useChat();
-const rendered = fromUIMessages(messages, { status, error });
+const rendered = fromUIMessages(messages, { status, error }, {
+  toolTitles: { search_docs: "Searched the docs" },
+});
 
-// When someone approves a tool call, with the `approval` from its step's tool call:
 addToolApprovalResponse(toApprovalResponse(approval, { approved: true }));
 ```
 
-`fromUIMessages` gives the last message the chat's status and error, and marks earlier ones complete. Each tool call becomes a step with a status. A part type the components don't have becomes a `data` part named after its type, so nothing is dropped.
-
-For whole chats built on the adapter, see the guides: [AI Chat with the AI SDK in React](../guides/ai-sdk-chat.mdx), [Tool Calls and Approvals](../guides/tool-approvals.mdx) and [Reasoning and Agent Steps](../guides/reasoning-and-steps.mdx).
+For whole chats in every framework, see [Build an AI Chat with the AI SDK](../guides/ai-sdk-chat.mdx) and [Show Tool Calls and Approvals](../guides/tool-approvals.mdx).
 
 ## API Reference
 
-| Export | Maps |
+<auto-type-table path="../../../../../packages/agent-ui/src/adapters/ai-sdk/chat.ts" name="ChatViewOptions" />
+
+<auto-type-table path="../../../../../packages/agent-ui/src/adapters/ai-sdk/chat.ts" name="ChatActions" />
+
+| Export | Does |
 | --- | --- |
-| `fromUIMessages(messages, { status, error }?)` | `UIMessage[]` to `Message[]` |
-| `fromUIMessagePart(part, { messageId, index })` | One part; `null` only for `step-start` |
-| `fromChatStatus(status)` | `submitted`, `streaming`, `ready` and `error` to a message status |
-| `toApprovalResponse(approval, decision)` | The argument for `addToolApprovalResponse` |
+| `createChatView(options?)` | The chat view: `read(chat)`, `actions(chat)` and `setOptions(options)` |
+| `fromUIMessages(messages, { status, error }?, { toolTitles }?)` | Maps `UIMessage[]` to `Message[]` |
+| `fromUIMessagePart(part, { messageId, index, toolTitles })` | Maps one part; `null` only for `step-start` |
+| `fromChatStatus(status)` | Maps `submitted`, `streaming`, `ready` and `error` to a message status |
+| `toApprovalResponse(approval, decision)` | Builds the argument for `addToolApprovalResponse` |
+| `createApprovalRules(options?)` | A person's Always allow rules and request deadlines, for `approvals` and the request body ([Show Tool Calls and Approvals](../guides/tool-approvals.mdx)) |
+| `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
+| `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |
+| `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/tool-renderers.mdx)) |

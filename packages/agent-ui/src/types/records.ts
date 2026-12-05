@@ -1,3 +1,5 @@
+import type { StepStatus } from "./step.js";
+
 export interface Source {
   id: string;
   title: string;
@@ -14,6 +16,53 @@ export interface MessageAuthor {
   name: string;
   /** An image of the author. Without one, the avatar shows the name's initials. */
   avatarUrl?: string;
+  /** People's avatars are circles, agents' rounded squares. */
+  kind?: "agent" | "person";
+}
+
+/** A retry in progress. The status under it stays `"submitted"` or `"streaming"`. */
+export interface RetryState {
+  /** Counts from 1 for the first retry. */
+  attempt: number;
+  maxAttempts?: number;
+  /** Seconds until the next attempt, as the server reported it, counted from when the host passes it. */
+  retryAfter?: number;
+  /** What went wrong, in words, like "Rate limited". Leads the line. */
+  reason?: string;
+}
+
+/** One of the steps a Step Group holds, which core can't read from the host's rows. */
+export interface StepGroupItem {
+  id: string;
+  status: StepStatus;
+  /** Which entry of the group's `kinds` words the step, like `"read"` or `"agent"`. */
+  kind?: string;
+  /** What the step acts on, like a file or a command. Shown as code in the group's title. */
+  target?: string;
+}
+
+/** A decision on an edit that's already applied: kept, or undone. */
+export type DiffDecision = "kept" | "undone";
+
+/** One file a run changed, for Diff. Give a unified `patch`, or `before` and `after` to diff. */
+export interface DiffFile {
+  path: string;
+  /** The path before a rename. */
+  oldPath?: string;
+  /** Defaults to what the patch's headers say, else `"modified"`. */
+  status?: "added" | "modified" | "deleted" | "renamed";
+  /** Handed to `highlight`. */
+  language?: string;
+  /** A unified diff of this file, as `git diff` writes it. While `streaming`, only its complete changes show. */
+  patch?: string;
+  before?: string;
+  after?: string;
+  /** Whether the patch is still arriving. No file can be kept or undone until every file's patch has arrived. */
+  streaming?: boolean;
+  /** What the person decided for the whole file. */
+  decision?: DiffDecision;
+  /** What the person decided for each change (hunk), by its index in the file. */
+  changes?: ({ decision?: DiffDecision } | undefined)[];
 }
 
 /** A conversation in a list of them. */
@@ -27,8 +76,17 @@ export interface Thread {
   group?: string;
   /** The thread's own URL, so its row is a real link. */
   href?: string;
-  /** Work still going on in the background. */
-  status?: "running" | "awaiting-input" | "error";
+  /**
+   * Where the thread's run is: `"queued"` before it starts, `"running"`, waiting on the person for an approval
+   * (`"awaiting-approval"`) or an answer (`"awaiting-input"`), `"error"` once it failed, or `"complete"`.
+   */
+  status?: "queued" | "running" | "awaiting-approval" | "awaiting-input" | "error" | "complete";
+  /** ISO 8601: when it started waiting on the person. Orders "Needs you", oldest first. */
+  waitingSince?: string;
+  /** The row's second line: "+120 −8 in 4 files", the latest step while running, or what it waits on. */
+  summary?: string;
+  /** Whether it's archived: listed only in Thread List's `view: "archived"`. */
+  archived?: boolean;
   unread?: boolean;
   /** The text that matched a search. */
   snippet?: string;
@@ -101,6 +159,8 @@ export interface ModelOption<Icon = string> {
    * a model without effort levels.
    */
   efforts?: string[];
+  /** A short relative cost the host writes, like "1×", "3×", "Free" or "$0.40", shown at the end of the model's row. */
+  cost?: string;
 }
 
 export interface SuggestionItem {
@@ -115,6 +175,30 @@ export interface TokenUsage {
   output?: number;
   reasoning?: number;
   cached?: number;
+}
+
+/** What part of a context window holds, like messages or files, in tokens. Slices don't overlap. */
+export interface UsageSlice {
+  id: string;
+  label: string;
+  value: number;
+}
+
+/** A usage limit over a window of time, like a 5-hour or a weekly limit. */
+export interface UsageLimit {
+  id: string;
+  /** Names it, like "5-hour limit" or "Weekly limit". */
+  label: string;
+  used: number;
+  total: number;
+  /** What `used` and `total` count. Defaults to `"requests"`. */
+  unit?: "tokens" | "requests" | "credits" | "currency";
+  /** The ISO 4217 code of a `"currency"` limit. Defaults to `"USD"`. */
+  currency?: string;
+  /** ISO 8601: when the window resets. */
+  resetsAt?: string;
+  /** ISO 8601: when the window started. With `resetsAt`, gives the pace. */
+  windowStartedAt?: string;
 }
 
 /** A file or folder in a file tree. */
@@ -174,6 +258,8 @@ export interface PickerItem<Icon = unknown> {
   description?: string;
   /** Trailing text, like a branch's ahead and behind counts. */
   meta?: string;
+  /** What screen readers hear in place of `meta`, after the label, like ", 3 times the cost". */
+  metaLabel?: string;
   icon?: Icon;
   /** More words the search matches. */
   keywords?: string[];
@@ -218,6 +304,10 @@ export interface SettingsOption<Icon = unknown> {
   group?: string;
   /** Shown dimmed: it can be focused but not chosen. Defaults to `false`. */
   disabled?: boolean;
+  /** Trailing text, like a model's cost. */
+  meta?: string;
+  /** What screen readers hear in place of `meta`, after the label, like ", 3 times the cost". */
+  metaLabel?: string;
 }
 
 /** A setting with one value of several, chosen in a submenu of its own. */

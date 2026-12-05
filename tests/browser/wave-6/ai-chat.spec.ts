@@ -1,0 +1,215 @@
+import { expect, type Page, test } from "@playwright/test";
+
+type Fixture = { kindAiChat: { failNext(message?: string): void; push(text: string): void } };
+
+const assistant = (page: Page) => page.getByRole("article", { name: "Assistant message" });
+const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt" });
+
+const open = async (page: Page, variant = "chat") => {
+  await page.goto(`/?c=ai-chat&case=${variant}`);
+  await expect(prompt(page)).toBeVisible();
+};
+
+/** Sends a script's name, which the fixture's scripted model plays. */
+const send = async (page: Page, script: string) => {
+  await prompt(page).fill(script);
+  await prompt(page).press("Enter");
+  await expect(page.getByRole("article", { name: "Your message" }).last()).toContainText(script);
+};
+
+test("a sent prompt streams its answer as Markdown", async ({ page }) => {
+  await open(page);
+  await expect(page.getByText("Ask anything", { exact: true }).first()).toBeVisible();
+  await send(page, "text");
+  await expect(assistant(page)).toContainText("Here is a short answer in a few words.");
+  await expect(assistant(page)).toHaveAttribute("data-status", "complete");
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("Stop ends the answer, which reads Stopped until the next send", async ({ page }) => {
+  await open(page);
+  await send(page, "endless");
+  await expect(assistant(page)).toContainText("Thinking about");
+  await page.getByRole("button", { name: /^(Stop generating|Cancel sending)$/ }).click();
+  await expect(assistant(page)).toHaveAttribute("data-status", "aborted");
+  await expect(assistant(page)).toContainText("Stopped");
+  await send(page, "text");
+  await expect(assistant(page).last()).toContainText("Here is a short answer");
+  await expect(assistant(page).first()).not.toContainText("Stopped");
+});
+
+test("a failed request shows its error, and Retry sends it again", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.failNext("Network error"));
+  await send(page, "text");
+  const failed = page.getByRole("article", { name: "Your message" });
+  await expect(failed).toHaveAttribute("data-status", "error");
+  await expect(failed).toContainText("Network error");
+  await failed.getByRole("button", { name: "Retry" }).click();
+  await expect(assistant(page)).toContainText("Here is a short answer in a few words.");
+  await expect(failed).not.toHaveAttribute("data-status", "error");
+});
+
+test("reasoning streams, then collapses once the answer arrives", async ({ page }) => {
+  await open(page);
+  await send(page, "reasoning");
+  await expect(assistant(page)).toContainText("Two branches are merged.");
+  const thought = assistant(page).getByRole("button", { name: /^Thought/ });
+  await expect(thought).toHaveAttribute("aria-expanded", "false");
+  await thought.click();
+  await expect(assistant(page)).toContainText("Check the branches first.");
+});
+
+test("a tool call streams its input, then completes and the model goes on", async ({ page }) => {
+  await open(page);
+  await send(page, "tool");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toContainText("Read a file");
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+});
+
+test("a source renders under the answer, and a sent file above the prompt", async ({ page }) => {
+  await open(page);
+  await send(page, "sources");
+  await expect(assistant(page).getByRole("button", { name: "Used 1 source" })).toBeVisible();
+
+  await open(page, "file");
+  const files = page.getByRole("list", { name: "Files" });
+  await expect(files).toContainText("notes.txt");
+  await expect(assistant(page)).toContainText("The notes say hello.");
+});
+
+test("Approve runs the tool, and the model goes on", async ({ page }) => {
+  await open(page);
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toHaveAttribute("data-status", "awaiting-input");
+  await tool.getByRole("button", { name: "Approve" }).click();
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await expect(tool).toContainText("Approved");
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+});
+
+test("Deny keeps the tool from running, and says so", async ({ page }) => {
+  await open(page);
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await tool.getByRole("button", { name: "Deny" }).click();
+  await expect(tool).toHaveAttribute("data-status", "cancelled");
+  await expect(tool).toContainText("Denied");
+});
+
+test("an approval shows the policy's reason, and an automatic denial says so", async ({ page }) => {
+  await open(page);
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toContainText("Deletes a branch on the remote");
+  await expect(tool.getByRole("button", { name: /^Always allow/ })).toHaveCount(0);
+
+  await send(page, "denial");
+  const refused = assistant(page).last().locator('[data-slot="kind-tool"]');
+  await expect(refused).toHaveAttribute("data-status", "cancelled");
+  await expect(refused).toContainText("Denied automatically");
+});
+
+test("Always allow approves, and the server approves the next call itself", async ({ page }) => {
+  await open(page);
+  await send(page, "always");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await tool.getByRole("button", { name: "Always allow search_docs in this chat" }).click();
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await expect(tool).toContainText("Always allowed search_docs in this chat");
+
+  await send(page, "always");
+  const next = assistant(page).last().locator('[data-slot="kind-tool"]');
+  await expect(next).toHaveAttribute("data-status", "complete");
+  await expect(next).toContainText("Approved automatically");
+  await expect(next.getByRole("button", { name: "Approve" })).toHaveCount(0);
+});
+
+test("a request past its deadline reads Expired, and the run goes on", async ({ page }) => {
+  await page.clock.install();
+  await open(page, "expiry");
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toContainText("Decide in 1 min");
+  await page.clock.fastForward(61_000);
+  await expect(tool).toContainText("Expired before a decision");
+  await expect(tool).not.toContainText("Denied");
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+});
+
+test("a turn that fails after Approve continues on Retry without asking again", async ({ page }) => {
+  await open(page);
+  await send(page, "approval");
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.failNext("Network error"));
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await tool.getByRole("button", { name: "Approve" }).click();
+  await expect(assistant(page)).toHaveAttribute("data-status", "error");
+  await expect(tool).toContainText("Approved");
+  await assistant(page).getByRole("button", { name: "Retry" }).click();
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+  await expect(assistant(page)).toHaveCount(1);
+  await expect(tool.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(tool).toContainText("Approved");
+});
+
+test("a command shows as a Terminal that asks to run it, then reads its exit code", async ({ page }) => {
+  await open(page);
+  await send(page, "terminal");
+  const terminal = assistant(page).locator('[data-slot="kind-terminal"]');
+  await expect(terminal.locator('[data-slot="kind-terminal-title"]')).toHaveText("Run npm test?");
+  await expect(terminal).toContainText("Runs on your machine");
+  await expect(terminal.getByRole("button", { name: /^Always allow/ })).toHaveCount(0);
+  await terminal.locator('[data-slot="kind-confirmation-approve"]').click();
+  await expect(terminal.locator('[data-slot="kind-terminal-exit"]')).toHaveText("Exit 1");
+  await expect(terminal).toContainText("1 failing");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(0);
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+});
+
+test("a patch shows its file as a Diff inside the Tool", async ({ page }) => {
+  await open(page);
+  await send(page, "patch");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+  await tool.locator('[data-slot="kind-tool-trigger"]').click();
+  const diff = tool.locator('[data-slot="kind-diff"]');
+  await expect(diff).toBeVisible();
+  await expect(diff).toContainText("src/sign-in.ts");
+  await expect(diff).toContainText("return true;");
+});
+
+test("an output renderer shows inside the Tool, which keeps its title", async ({ page }) => {
+  await open(page);
+  await send(page, "weather");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool.locator('[data-slot="kind-tool-title"]')).toHaveText("Weather in Lisbon");
+  await expect(tool).toHaveAttribute("data-status", "complete");
+  await tool.locator('[data-slot="kind-tool-trigger"]').click();
+  await expect(tool.locator('[data-slot="kind-tool-output"]')).toHaveText("Sunny, 21 °C");
+  await expect(tool.locator('[data-slot="kind-tool-input"]')).toContainText("Lisbon");
+});
+
+test("a render replaces the Tool, and a hidden tool shows nothing", async ({ page }) => {
+  await open(page);
+  await send(page, "render");
+  await expect(assistant(page).locator("[data-user-card]")).toHaveText("Ada Lovelace");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(0);
+
+  await send(page, "hidden");
+  const last = assistant(page).last();
+  await expect(last).toContainText("Merged branches are cleaned up.");
+  await expect(last.locator('[data-slot="kind-tool"], [data-slot="kind-terminal"]')).toHaveCount(0);
+});
+
+test("seeded calls keep their renderers, and a data part renders through its own", async ({ page }) => {
+  await open(page, "tools");
+  await expect(assistant(page).locator('[data-slot="kind-terminal-exit"]')).toHaveText("Exit 1");
+  await expect(assistant(page).locator('[data-slot="kind-diff"]')).toHaveCount(1);
+  await expect(assistant(page).locator("[data-user-card]")).toHaveText("Ada Lovelace");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(2);
+  await expect(assistant(page).locator("[data-forecast]")).toHaveText("Lisbon, 19 °C");
+});

@@ -150,6 +150,8 @@ export function Chat() {
 
 The results are plain objects, so they go back to the model as JSON. A failed step comes back with `ok: false` and a message that names what is on the page, so the model can correct it in the next call.
 
+UI SDK's [Run the Model on Your Server](https://ui-sdk.dev/docs/agents/connect-an-agent/run-on-your-server) recipe covers the rest of this path with the AI SDK: declaring `snapshot`, `act` and `query` on the server, running them in the browser and stopping them with the turn. Agent UI adds nothing to it, so follow it as written.
+
 ## Ask the Person First
 
 Some actions need a person, like a plan's Accept, a checkpoint's Restore or sending from a composer. Those components render `data-agent-confirm`, most of them only while their `agentConfirm` option is on, and the bridge passes a `confirm` question to your `allow` for each of their actions. Return the person's answer, or decide for any other action:

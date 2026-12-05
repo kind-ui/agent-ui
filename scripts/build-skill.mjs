@@ -35,10 +35,13 @@ export function componentCatalog() {
   ];
   for (const [group, title] of Object.entries(groups)) {
     lines.push("", `## ${title}`, "", "| Item | Component | Use it when |", "| --- | --- | --- |");
-    for (const [name, { title: component, group: of, when }] of Object.entries(components)) {
+    for (const [name, { title: component, group: of, when, guide }] of Object.entries(components)) {
       if (of !== group) continue;
       const missing = missingLayers(name);
-      const note = missing.length ? ` Not yet in ${missing.join(", ")}.` : "";
+      const page = guide
+        ? ` Its page is the guide, \`https://kindui.dev/llms.mdx/docs/agent-ui/${guide}.md\`.`
+        : "";
+      const note = (missing.length ? ` Not yet in ${missing.join(", ")}.` : "") + page;
       lines.push(`| \`${name}\` | ${component} | ${when[0].toUpperCase()}${when.slice(1)}${note} |`);
     }
   }

@@ -1,0 +1,496 @@
+import type { Source } from "@kind-ui/agent-ui";
+import {
+  type ApprovalRules,
+  type ChatActions,
+  type ChatLike,
+  type ChatView,
+  type ChatViewMessage,
+  type ChatViewOptions,
+  type ChatViewPart,
+  createChatView,
+  type DataRenderers,
+  type DiffToolMap,
+  defineToolRenderers as defineRenderers,
+  diffFiles,
+  type TerminalToolMap,
+  type ToolRenderer,
+  type ToolRenderers,
+  type ToolTitles,
+  terminalProps,
+  toolRendererProps,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { AttachmentItem } from "@kind-ui/agent-ui/core";
+import {
+  type ComputedRef,
+  computed,
+  defineComponent,
+  Fragment,
+  h,
+  type MaybeRefOrGetter,
+  type PropType,
+  type Slot,
+  type SlotsType,
+  toValue,
+  type VNodeChild,
+} from "vue";
+import { Attachments } from "./attachments.js";
+import {
+  Composer,
+  ComposerAttach,
+  ComposerAttachments,
+  ComposerInput,
+  ComposerStop,
+  ComposerSubmit,
+} from "./composer.js";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmpty,
+  ConversationEmptyDescription,
+  ConversationEmptyTitle,
+  ConversationJump,
+  ConversationRow,
+  ConversationViewport,
+} from "./conversation.js";
+import { Diff } from "./diff.js";
+import { Markdown } from "./markdown.js";
+import { Message, MessageContent, MessageOutcome } from "./message.js";
+import { Reasoning } from "./reasoning.js";
+import { Sources } from "./sources.js";
+import { Terminal } from "./terminal.js";
+import {
+  Tool,
+  ToolApproval,
+  ToolContent,
+  ToolError,
+  ToolIcon,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolTitle,
+  ToolTrigger,
+} from "./tool.js";
+
+type UIMessage = ChatLike["messages"][number];
+
+export type {
+  DataRendererProps,
+  DataRenderers,
+  ToolRenderer,
+  ToolRendererProps,
+  ToolRenderers,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
+ * Each reads its tool's typed input and output, and a name the chat's tools don't have is a type error. `output`
+ * and `render` return what a render function does, like `h(WeatherCard, output)`.
+ */
+export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, VNodeChild>();
+
+type Renderers = {
+  tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
+  data?: DataRenderers<UIMessage, VNodeChild> | undefined;
+};
+
+/**
+ * `useChat()`'s return, whose `messages`, `status` and `error` are refs, or the deprecated `Chat`, whose are plain
+ * values. Both are read through `toValue`.
+ */
+export type VueChat<UI extends UIMessage = UIMessage> = {
+  id: MaybeRefOrGetter<string>;
+  messages: MaybeRefOrGetter<readonly UI[]>;
+  status: MaybeRefOrGetter<ChatLike<UI>["status"]>;
+  error: MaybeRefOrGetter<Error | undefined>;
+} & Pick<ChatLike<UI>, "sendMessage" | "regenerate" | "stop" | "addToolApprovalResponse">;
+
+// One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
+// stopped. A chat is known by its `sendMessage`, which `useChat()` and `Chat` keep for the chat's life.
+const views = new WeakMap<object, ChatView<never>>();
+
+function viewOf<UI extends UIMessage>(chat: VueChat<UI>, options?: ChatViewOptions<UI>): ChatView<UI> {
+  let view = views.get(chat.sendMessage) as ChatView<UI> | undefined;
+  if (!view) {
+    view = createChatView(options);
+    views.set(chat.sendMessage, view as ChatView<never>);
+  } else if (options) view.setOptions(options);
+  return view;
+}
+
+/** What `useChatView` returns: the chat as the components show it, and its handlers. */
+export interface ChatViewResult<UI extends UIMessage = UIMessage> {
+  /** The chat's messages, mapped. Every message but the last keeps its object while it's unchanged. */
+  messages: ComputedRef<ChatViewMessage<UI>[]>;
+  status: ComputedRef<ChatLike<UI>["status"]>;
+  /** The chat is sending or streaming a turn, so Composer shows Stop. */
+  running: ComputedRef<boolean>;
+  /** Stable for the component's life; they read the chat when called. */
+  actions: ChatActions;
+}
+
+const isRunning = (status: ChatLike["status"]) => status === "submitted" || status === "streaming";
+
+// The chat as the view reads it, its refs unwrapped as each field is read.
+function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI> {
+  return {
+    get id() {
+      return toValue(current().id);
+    },
+    get messages() {
+      return toValue(current().messages);
+    },
+    get status() {
+      return toValue(current().status);
+    },
+    get error() {
+      return toValue(current().error);
+    },
+    sendMessage: (message) => current().sendMessage(message),
+    regenerate: (options) => current().regenerate(options),
+    stop: () => current().stop(),
+    addToolApprovalResponse: (response) => current().addToolApprovalResponse(response),
+  };
+}
+
+// Handlers stable for the component's life, which read the chat when called.
+function chatActions<UI extends UIMessage>(current: () => VueChat<UI>): ChatActions {
+  const live = liveChat(current);
+  const run = () => viewOf(current()).actions(live);
+  return {
+    submit: (draft) => run().submit(draft),
+    stop: () => run().stop(),
+    retry: (messageId) => run().retry(messageId),
+    approve: (approval, decision) => run().approve(approval, decision),
+    deny: (approval, decision) => run().deny(approval, decision),
+    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
+  };
+}
+
+/**
+ * Maps `useChat()`'s return, or the deprecated `Chat`, for the components, again whenever its messages, status or
+ * error change. Every component given the same chat shares one view.
+ */
+export function useChatView<UI extends UIMessage>(
+  chat: MaybeRefOrGetter<VueChat<UI>>,
+  options?: MaybeRefOrGetter<ChatViewOptions<UI> | undefined>,
+): ChatViewResult<UI> {
+  const current = () => toValue(chat);
+  const actions = chatActions(current);
+  const live = liveChat(current);
+  const messages = computed(() => viewOf(current(), toValue(options)).read(live).messages);
+  // Read from the chat itself, so reading them doesn't map the messages.
+  const status = computed(() => toValue(current().status));
+  return { messages, status, running: computed(() => isRunning(status.value)), actions };
+}
+
+export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
+  /** `useChat()`'s return, or the deprecated `Chat`. */
+  chat: VueChat<UI>;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, VNodeChild>;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, VNodeChild>;
+  /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
+  toolTitles?: ToolTitles;
+  /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
+  approvals?: ApprovalRules;
+  /** Shown while there are no messages. */
+  emptyTitle?: string;
+  emptyDescription?: string;
+}
+
+// Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
+// theirs.
+const ChatRow = defineComponent({
+  name: "ChatRow",
+  props: {
+    message: { type: Object as PropType<ChatViewMessage>, required: true },
+    index: { type: Number, required: true },
+    actions: { type: Object as PropType<ChatActions>, required: true },
+    tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    data: { type: Object as PropType<Renderers["data"]>, default: undefined },
+  },
+  setup(props) {
+    const retry = () => props.actions.retry(props.message.id);
+    return () =>
+      h(ConversationRow, { value: props.message.id, index: props.index }, () =>
+        h(
+          Message,
+          {
+            "aria-label": props.message.role === "user" ? "Your message" : "Assistant message",
+            messageRole: props.message.role,
+            status: props.message.status,
+            error: props.message.error?.message,
+            onRetry: retry,
+          },
+          () => [
+            h(MessageContent, null, () =>
+              h(ChatMessageParts, {
+                message: props.message,
+                actions: props.actions,
+                tools: props.tools,
+                data: props.data,
+              }),
+            ),
+            h(MessageOutcome),
+          ],
+        ),
+      );
+  },
+});
+
+// Without slots of the caller's, which may change, a part's slots are marked stable, so it doesn't update when the
+// component renders again.
+const noSlots = (slots: object) => Object.keys(slots).length === 0;
+
+// The caller's slots but `skip`, with `render` as the default.
+function withSlots(slots: object, skip: string[], render: () => VNodeChild) {
+  if (noSlots(slots)) return { $stable: true, default: render };
+  return {
+    ...Object.fromEntries(Object.entries(slots).filter(([name]) => !skip.includes(name))),
+    default: render,
+  };
+}
+
+type ChatConversationSlots = {
+  /** Replaces the empty state's title, and wins over `emptyTitle`. */
+  "empty-title"?: () => VNodeChild;
+  /** Replaces the empty state's description, and wins over `emptyDescription`. */
+  "empty-description"?: () => VNodeChild;
+  render?: Slot;
+};
+
+/**
+ * The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. Attributes and
+ * slots but the empty state's go to the Conversation: name it with `aria-label`. Every message renders.
+ */
+export const ChatConversation = defineComponent(
+  <UI extends UIMessage>(
+    props: ChatConversationProps<UI>,
+    { attrs, slots }: { attrs: Record<string, unknown>; slots: Readonly<ChatConversationSlots> },
+  ) => {
+    const { messages, actions } = useChatView(
+      () => props.chat,
+      () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
+    );
+    const count = computed(() => messages.value.length);
+    const emptyPart = (
+      part: typeof ConversationEmptyTitle,
+      slot: (() => VNodeChild) | undefined,
+      text: string | undefined,
+    ) => (slot ? h(part, null, { default: slot }) : text !== undefined ? h(part, null, () => text) : null);
+    // Only the content reads the messages, so a chunk updates it and the last row, not the frame. Without the
+    // caller's slots its slots are stable, so a new message count doesn't update the parts inside it.
+    const content = () => {
+      const title = slots["empty-title"];
+      const description = slots["empty-description"];
+      const empty =
+        title || description || props.emptyTitle !== undefined || props.emptyDescription !== undefined;
+      return [
+        ...messages.value.map((message, index) =>
+          h(ChatRow, {
+            key: message.id,
+            message: message as ChatViewMessage,
+            index,
+            actions,
+            tools: props.tools as Renderers["tools"],
+            data: props.data as Renderers["data"],
+          }),
+        ),
+        empty
+          ? h(ConversationEmpty, null, () => [
+              emptyPart(ConversationEmptyTitle, title, props.emptyTitle),
+              emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
+            ])
+          : null,
+      ];
+    };
+    const frame = () => [
+      h(ConversationViewport, null, {
+        $stable: noSlots(slots),
+        default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
+      }),
+      h(ConversationJump),
+    ];
+    return () =>
+      h(
+        Conversation,
+        { ...attrs, messageCount: count.value },
+        withSlots(slots, ["default", "empty-title", "empty-description"], frame),
+      );
+  },
+  {
+    name: "ChatConversation",
+    inheritAttrs: false,
+    props: ["chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
+    slots: Object as SlotsType<ChatConversationSlots>,
+  },
+);
+
+export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
+  /** A message from `useChatView(chat).messages`. */
+  message: ChatViewMessage<UI>;
+  /** `useChatView(chat).actions`, which a tool's approval calls. */
+  actions: ChatActions;
+  /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
+  tools?: ToolRenderers<UI, VNodeChild> | undefined;
+  /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
+  data?: DataRenderers<UI, VNodeChild> | undefined;
+}
+
+type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
+
+function chatTool(
+  step: ToolStep,
+  actions: ChatActions,
+  renderer: ToolRenderer<UIMessage, string, VNodeChild> | undefined,
+): VNodeChild {
+  const { call, error, alwaysScope: scope } = step;
+  const approval = call.approval;
+  const decide = {
+    onApprove: (decision: { reason?: string }) => approval && actions.approve(approval, decision),
+    onDeny: (decision: { reason?: string }) => approval && actions.deny(approval, decision),
+    onAlwaysAllow: scope
+      ? (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision)
+      : undefined,
+    alwaysTarget: call.name,
+    alwaysScope: scope,
+    risk: renderer?.risk,
+    riskText: renderer?.riskText,
+  };
+  if (renderer?.render) return renderer.render(toolRendererProps(step, actions));
+  if (renderer?.terminal) {
+    return h(Terminal, {
+      ...terminalProps(renderer.terminal as TerminalToolMap, step, error),
+      approval,
+      ...decide,
+    });
+  }
+  const { output, diff } = renderer ?? {};
+  if (!output && !diff) return h(Tool, { call, error, ...decide });
+  return h(Tool, { call, error, ...decide }, () => [
+    h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
+    h(ToolContent, null, () => [
+      diff ? h(Diff, { files: diffFiles(diff as DiffToolMap, step) }) : h(ToolInput),
+      output && call.output !== undefined
+        ? h(ToolOutput, null, () => output(toolRendererProps(step, actions)))
+        : diff
+          ? null
+          : h(ToolOutput),
+      h(ToolError),
+    ]),
+    h(ToolApproval),
+  ]);
+}
+
+const ChatPart = defineComponent({
+  name: "ChatPart",
+  props: {
+    part: { type: Object as PropType<ChatViewPart>, required: true },
+    actions: { type: Object as PropType<ChatActions>, required: true },
+    tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    data: { type: Object as PropType<Renderers["data"]>, default: undefined },
+  },
+  setup(props) {
+    return (): VNodeChild => {
+      const { part, actions } = props;
+      if (part.type === "text")
+        return h(Markdown, { source: part.text, streaming: part.state === "streaming" });
+      if (part.type === "reasoning") {
+        return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
+      }
+      if (part.type === "data") {
+        const render = props.data && Object.hasOwn(props.data, part.name) ? props.data[part.name] : undefined;
+        return render?.({ id: part.id, data: part.data }) ?? null;
+      }
+      if (part.type === "step" && part.step.kind === "tool") {
+        return chatTool(part.step, actions, props.tools?.[part.step.call.name]);
+      }
+      return null;
+    };
+  },
+});
+
+/**
+ * One message's parts: text as Markdown, reasoning as Reasoning, each tool call through its renderer or as a Tool,
+ * its files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
+ */
+export const ChatMessageParts = defineComponent(
+  <UI extends UIMessage>(props: ChatMessagePartsProps<UI>) =>
+    () => {
+      const parts = props.message.parts as ChatViewPart[];
+      const files: AttachmentItem[] = [];
+      const sources: Source[] = [];
+      for (const part of parts) {
+        if (part.type === "file")
+          files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
+        if (part.type === "source") sources.push(part.source);
+      }
+      return h(Fragment, [
+        files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
+        ...parts.map((part) =>
+          h(ChatPart, {
+            key: part.id,
+            part,
+            actions: props.actions,
+            tools: props.tools as Renderers["tools"],
+            data: props.data as Renderers["data"],
+          }),
+        ),
+        sources.length > 0 ? h(Sources, { sources }) : null,
+      ]);
+    },
+  { name: "ChatMessageParts", props: ["message", "actions", "tools", "data"] },
+);
+
+export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
+  /** `useChat()`'s return, or the deprecated `Chat`. */
+  chat: VueChat<UI>;
+  /** The default prompt's placeholder. */
+  placeholder?: string;
+}
+
+const defaultComposer = (placeholder: string | undefined) => [
+  h(ComposerAttachments),
+  h(ComposerInput, { "aria-label": "Prompt", placeholder }),
+  h(ComposerAttach),
+  h(ComposerSubmit),
+  h(ComposerStop),
+];
+
+type ChatComposerSlots = {
+  /** Replaces the default attachments, prompt, Attach, Send and Stop. */
+  default?: () => VNodeChild;
+  render?: Slot;
+};
+
+/**
+ * A Composer that sends to the chat and stops it. Without a default slot it has attachments, a prompt, Attach, Send
+ * and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer: name it with
+ * `aria-label`. It updates only when `running` changes, not on every chunk.
+ */
+export const ChatComposer = defineComponent(
+  <UI extends UIMessage>(
+    props: ChatComposerProps<UI>,
+    { attrs, slots }: { attrs: Record<string, unknown>; slots: Readonly<ChatComposerSlots> },
+  ) => {
+    const current = () => props.chat;
+    const actions = chatActions(current);
+    // Read from the chat itself, so a chunk doesn't map the messages for the composer.
+    const running = computed(() => isRunning(toValue(current().status)));
+    const parts = () => slots.default?.() ?? defaultComposer(props.placeholder);
+    return () =>
+      h(
+        Composer,
+        { ...attrs, running: running.value, onSubmit: actions.submit, onStop: actions.stop },
+        withSlots(slots, ["default"], parts),
+      );
+  },
+  {
+    name: "ChatComposer",
+    inheritAttrs: false,
+    props: ["chat", "placeholder"],
+    slots: Object as SlotsType<ChatComposerSlots>,
+  },
+);

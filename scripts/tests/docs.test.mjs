@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import catalog from "../../registry/catalog.mjs";
+import catalog, { components as catalogComponents } from "../../registry/catalog.mjs";
 import { manifests } from "../../registry/layers/index.mjs";
 
 const docs = new URL("../../apps/docs/", import.meta.url);
 const content = new URL("content/docs/", docs);
 const examples = new URL("examples/", docs);
+// A binding such as `ai-chat` has a guide, not a component page.
 const components = catalog.items
-  .filter((item) => item.layer === "react" && !item.hidden)
+  .filter((item) => item.layer === "react" && !item.hidden && !catalogComponents[item.name]?.guide)
   .map((item) => item.name);
 const page = (name) => readFileSync(new URL(`components/${name}.mdx`, content), "utf8");
 
@@ -43,7 +44,7 @@ for (const name of components) {
 
 test("a layer that ships a component has its example", () => {
   for (const [layer, file] of Object.entries(frameworkFiles)) {
-    for (const name of manifests[layer].components) {
+    for (const name of manifests[layer].components.filter((each) => !catalogComponents[each]?.guide)) {
       assert.ok(existsSync(new URL(`${name}/${file}`, examples)), `${name}/${file}`);
     }
   }
@@ -175,7 +176,7 @@ test("examples import only the frameworks, the package, ui components and other 
     for (const [, specifier] of source.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)) {
       const allowed = specifier.startsWith(".")
         ? new URL(specifier, url).href.startsWith(examples.href)
-        : /^(?:react|vue|svelte|solid-js|@solidjs\/web|@kind-ui\/agent-ui(?:\/(?:core|adapters\/ai-sdk|styles\.css))?|@\/components\/ui\/.+)$/.test(
+        : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte)|@kind-ui\/agent-ui(?:\/(?:core|adapters\/ai-sdk|styles\.css))?|@\/components\/ui\/.+)$/.test(
             specifier,
           );
       assert.ok(allowed, `${file}: ${specifier}`);
@@ -193,5 +194,11 @@ test("the sidebar has a Guides section listing every guide", () => {
   for (const name of meta.pages) {
     const source = readFileSync(new URL(`guides/${name}.mdx`, content), "utf8");
     assert.match(source, /^---\ntitle: .+\ndescription: .+\n---\n\nTo .+/, name);
+  }
+});
+
+test("every binding's guide is a page", () => {
+  for (const [name, { guide }] of Object.entries(catalogComponents)) {
+    if (guide) assert.ok(existsSync(new URL(`${guide}.mdx`, content)), `${name}: ${guide}.mdx`);
   }
 });
