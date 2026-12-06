@@ -330,8 +330,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   group?: ChatGroup;
   /**
    * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
-   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
@@ -341,6 +341,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
+  // Read once per chat: a tree made inline in `branches` would be made again on every read of the prop.
+  const branches = createMemo(() => branchesOf(props.chat, props.branches));
   const view = useChatView(
     () => props.chat,
     () => ({
@@ -348,11 +350,10 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       dynamic: props.dynamic,
       toolTitles: props.toolTitles,
       approvals: props.approvals,
-      branches: branchesOf(props.chat, props.branches),
+      branches: branches(),
     }),
   );
   const count = createMemo(() => view.messages.length);
-  const versions = createMemo(() => props.branches !== undefined && props.branches !== false);
   const title = createMemo(() => props.emptyTitle);
   const description = createMemo(() => props.emptyDescription);
   return (
@@ -375,7 +376,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       <ConversationViewport>
         <ConversationContent>
           {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. */}
-          <For each={view.messages} keyed={(message) => message.id}>
+          <For each={view.messages} keyed={(message) => message.branch?.key ?? message.id}>
             {(message, index) => (
               <ChatRow
                 message={message()}
@@ -385,7 +386,6 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
                 dynamic={props.dynamic}
                 data={props.data as Renderers["data"]}
                 group={props.group}
-                versions={versions()}
               />
             )}
           </For>
@@ -415,12 +415,11 @@ function ChatRow(
     index: number;
     actions: ChatActions;
     group?: ChatGroup | undefined;
-    versions: boolean;
   } & Renderers,
 ) {
   const user = () => props.message.role === "user";
   return (
-    <ConversationRow value={props.message.id} index={props.index}>
+    <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
       <Message
         aria-label={user() ? "Your message" : "Assistant message"}
         messageRole={props.message.role}
@@ -431,20 +430,20 @@ function ChatRow(
         onResend={
           props.message.delivery === "not-sent" ? () => props.actions.resend(props.message.id) : undefined
         }
-        text={props.versions ? messageText(props.message) : undefined}
-        branchIndex={props.versions ? props.message.branch?.index : undefined}
-        branchCount={props.versions ? props.message.branch?.count : undefined}
-        branchDisabled={props.versions ? props.message.branch?.disabled : undefined}
+        text={props.message.revisable ? messageText(props.message) : undefined}
+        branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
+        branchCount={props.message.revisable ? props.message.branch?.count : undefined}
+        branchDisabled={props.message.revisable ? props.message.branch?.disabled : undefined}
         onBranchChange={
-          props.versions ? (at) => void props.actions.switchBranch(props.message.id, at) : undefined
+          props.message.revisable ? (at) => void props.actions.switchBranch(props.message.id, at) : undefined
         }
         onEdit={
-          props.versions && user()
+          props.message.revisable && user()
             ? (text) => void props.actions.edit(props.message.id, text).catch(() => {})
             : undefined
         }
         onRegenerate={
-          props.versions && !user()
+          props.message.revisable && !user()
             ? () => void props.actions.regenerate(props.message.id).catch(() => {})
             : undefined
         }
@@ -459,7 +458,7 @@ function ChatRow(
             group={props.group}
           />
         </MessageContent>
-        <Show when={props.versions}>
+        <Show when={props.message.revisable}>
           <VersionTools user={user()} />
         </Show>
         <MessageDelivery />

@@ -32,6 +32,8 @@ export interface ChatLike<UI extends UIMessage = UIMessage> {
   stop(): Promise<void>;
   /** React's `useChat()` has it; without it, branches write the chat's `messages`, as on any `AbstractChat`. */
   setMessages?(messages: UI[]): void;
+  /** Every AI SDK chat has it: switching versions clears an error the version shown before ended in. */
+  clearError?(): void;
   addToolApprovalResponse(response: {
     id: string;
     approved: boolean;
@@ -111,7 +113,8 @@ export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
   approvals?: ApprovalRules;
   /**
    * Keeps every version edit and regenerate replace, from `createChatBranches`, so `switchBranch` can show it again.
-   * Each message with other versions gets a `branch`.
+   * Each message with other versions gets a `branch`, and the rows Edit and Regenerate reach are `revisable`. Without
+   * it, edit and regenerate replace, and no versions are kept.
    */
   branches?: ChatBranches<UI> | undefined;
 }
@@ -795,23 +798,36 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return rows;
   };
 
-  // A message with other versions gets its `branch`, one object while its place and the chat's running don't change.
-  const withBranch = new WeakMap<ChatViewMessage<UI>, ChatViewMessage<UI>>();
+  // With `branches`, the rows Edit and Regenerate reach are `revisable`: a person's message that isn't a steer, and
+  // the last piece of each answer. Each carries its message's `branch`, one object while its place and the chat's
+  // running don't change.
+  const revised = new WeakMap<ChatViewMessage<UI>, ChatViewMessage<UI>>();
   const branched = (
     rows: ChatViewMessage<UI>[],
     branches: Readonly<Record<string, Branch>>,
     disabled: boolean,
-  ) =>
-    rows.map((row) => {
-      const at = branches[row.id];
-      if (!at) return row;
-      const kept = withBranch.get(row);
-      const { index, count } = kept?.branch ?? {};
-      if (kept && index === at.index && count === at.count && kept.branch?.disabled === disabled) return kept;
-      const next = { ...row, branch: { index: at.index, count: at.count, disabled } };
-      withBranch.set(row, next);
+  ) => {
+    const last = new Map<string, ChatViewMessage<UI>>();
+    for (const row of rows) if (row.role === "assistant") last.set(sources.get(row.id) ?? row.id, row);
+    return rows.map((row) => {
+      const source = sources.get(row.id) ?? row.id;
+      if (row.role === "user" ? source !== row.id : last.get(source) !== row) return row;
+      const at = branches[source];
+      const kept = revised.get(row);
+      if (
+        kept &&
+        kept.branch?.index === at?.index &&
+        kept.branch?.count === at?.count &&
+        kept.branch?.key === at?.key &&
+        (!at || kept.branch?.disabled === disabled)
+      )
+        return kept;
+      const next: ChatViewMessage<UI> = { ...row, revisable: true };
+      if (at) next.branch = { ...at, disabled };
+      revised.set(row, next);
       return next;
     });
+  };
 
   const queueItems = new WeakMap<object, QueueItem>();
   let queue: { list: readonly UIMessage[]; items: QueueItem[] } = { list: [], items: [] };
@@ -1052,8 +1068,15 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           record();
           const messages = branches.select(sources.get(id) ?? id, index);
           if (!messages) return false;
-          if (chat.setMessages) chat.setMessages(messages);
-          else (chat as unknown as { messages: UI[] }).messages = messages;
+          try {
+            if (chat.setMessages) chat.setMessages(messages);
+            else (chat as unknown as { messages: UI[] }).messages = messages;
+          } catch {
+            // A chat whose messages can't be written keeps the versions it shows.
+            record();
+            return false;
+          }
+          chat.clearError?.();
           return true;
         },
       };

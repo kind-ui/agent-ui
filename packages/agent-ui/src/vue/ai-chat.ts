@@ -45,6 +45,7 @@ import {
   Fragment,
   getCurrentScope,
   h,
+  isReadonly,
   isRef,
   type MaybeRefOrGetter,
   onScopeDispose,
@@ -177,6 +178,7 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
   | "sendMessage"
   | "regenerate"
   | "stop"
+  | "clearError"
   | "addToolApprovalResponse"
   | "addToolOutput"
   | "experimental_removeQueuedMessage"
@@ -229,12 +231,16 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
     sendMessage: (message) => current().sendMessage(message),
     regenerate: (options) => current().regenerate(options),
     stop: () => current().stop(),
-    // `useChat()`'s `messages` is a ref; the deprecated `Chat`'s a property.
+    // `useChat()`'s `messages` is a ref; the deprecated `Chat`'s a property. A getter or a read-only ref can't be
+    // written, so switching is refused.
     setMessages: (messages) => {
       const chat = current();
-      if (isRef(chat.messages)) (chat.messages as { value: readonly UI[] }).value = messages;
-      else (chat as { messages: readonly UI[] }).messages = messages;
+      if (isRef(chat.messages) && !isReadonly(chat.messages))
+        (chat.messages as { value: readonly UI[] }).value = messages;
+      else if (Array.isArray(chat.messages)) (chat as { messages: readonly UI[] }).messages = messages;
+      else throw new Error("The chat's messages can't be written");
     },
+    clearError: () => current().clearError?.(),
     addToolApprovalResponse: (response) => current().addToolApprovalResponse(response),
     get addToolOutput() {
       const chat = current();
@@ -320,8 +326,8 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   group?: ChatGroup;
   /**
    * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
-   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
@@ -341,7 +347,6 @@ const ChatRow = defineComponent({
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
     group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
-    versions: { type: Boolean, default: false },
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
@@ -362,7 +367,7 @@ const ChatRow = defineComponent({
       };
     };
     return () =>
-      h(ConversationRow, { value: props.message.id, index: props.index }, () =>
+      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
         h(
           Message,
           {
@@ -373,7 +378,7 @@ const ChatRow = defineComponent({
             onRetry: retry,
             delivery: props.message.delivery,
             onResend: props.message.delivery === "not-sent" ? resend : undefined,
-            ...(props.versions && versions()),
+            ...(props.message.revisable && versions()),
           },
           () => [
             h(MessageContent, null, () =>
@@ -386,7 +391,7 @@ const ChatRow = defineComponent({
                 group: props.group,
               }),
             ),
-            ...(props.versions ? versionTools(props.message.role === "user") : []),
+            ...(props.message.revisable ? versionTools(props.message.role === "user") : []),
             h(MessageDelivery),
             h(MessageOutcome),
           ],
@@ -483,7 +488,7 @@ export const ChatConversation = defineComponent(
       return [
         ...messages.value.map((message, index) =>
           h(ChatRow, {
-            key: message.id,
+            key: message.branch?.key ?? message.id,
             message: message as ChatViewMessage,
             index,
             actions,
@@ -491,7 +496,6 @@ export const ChatConversation = defineComponent(
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
             group: props.group,
-            versions: given() !== undefined && given() !== false,
           }),
         ),
         empty

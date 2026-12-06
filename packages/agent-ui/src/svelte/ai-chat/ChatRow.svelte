@@ -27,8 +27,7 @@
     dynamic,
     data,
     group,
-    versions = false,
-  }: { message: ChatViewMessage; index: number; actions: ChatActions; versions?: boolean } & Pick<
+  }: { message: ChatViewMessage; index: number; actions: ChatActions } & Pick<
     ChatMessagePartsProps,
     "tools" | "dynamic" | "data" | "group"
   > = $props();
@@ -39,11 +38,11 @@
   const edit = (text: string) => void actions.edit(message.id, text).catch(() => {});
   const regenerate = () => void actions.regenerate(message.id).catch(() => {});
   const user = $derived(message.role === "user");
-  const text = $derived(versions ? messageText(message) : undefined);
-
+  const revisable = $derived(message.revisable === true);
+  const text = $derived(revisable ? messageText(message) : undefined);
 </script>
 
-<ConversationRow value={message.id} {index}>
+<ConversationRow value={message.branch?.key ?? message.id} {index}>
   <Message
     aria-label={user ? "Your message" : "Assistant message"}
     messageRole={message.role}
@@ -56,11 +55,11 @@
     branchIndex={message.branch?.index}
     branchCount={message.branch?.count}
     branchDisabled={message.branch?.disabled}
-    onBranchChange={versions ? switchBranch : undefined}
-    onEdit={versions && user ? edit : undefined}
-    onRegenerate={versions && !user ? regenerate : undefined}
+    onBranchChange={revisable ? switchBranch : undefined}
+    onEdit={revisable && user ? edit : undefined}
+    onRegenerate={revisable && !user ? regenerate : undefined}
     ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent
-    >{#if versions}{#if user}<MessageEditor />{/if}<MessageToolbar
+    >{#if revisable}{#if user}<MessageEditor />{/if}<MessageToolbar
         ><MessageBranch><MessageBranchPrevious /><MessageBranchLabel /><MessageBranchNext /></MessageBranch
         ><KindToolbar aria-label="Message actions"
           >{#if user}<MessageEdit><KindToolbarButton aria-label="Edit" /></MessageEdit

@@ -198,11 +198,35 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   group?: ChatGroup;
   /**
    * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
-   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
 }
+
+const template = (html: string) => {
+  const made = document.createElement("template");
+  made.innerHTML = html;
+  return [...made.content.children];
+};
+
+// The tools go in while the row is `revisable`, before its delivery and outcome; the switcher once it has versions,
+// which never go away, so a long chat without them draws none.
+const drawVersions = (entry: Row, message: ChatViewMessage) => {
+  const user = message.role === "user";
+  if (message.revisable && !entry.tools) {
+    entry.tools = template(user ? USER_TOOLS : ANSWER_TOOLS);
+    entry.message.querySelector(":scope > kind-message-delivery")?.before(...entry.tools);
+  } else if (!message.revisable && entry.tools) {
+    for (const tool of entry.tools) tool.remove();
+    entry.tools = undefined;
+  }
+  const toolbar = entry.tools?.find((tool) => tool.localName === "kind-message-toolbar");
+  if (message.branch && toolbar && !toolbar.querySelector("kind-message-branch"))
+    toolbar.prepend(...template(BRANCH));
+  entry.message.canEdit = user && message.revisable === true;
+  entry.message.canRegenerate = !user && message.revisable === true;
+};
 
 const BRANCH = `<kind-message-branch hidden><kind-message-branch-previous><button></button></kind-message-branch-previous><kind-message-branch-label></kind-message-branch-label><kind-message-branch-next><button></button></kind-message-branch-next></kind-message-branch>`;
 const action = (slot: string, label: string) =>
@@ -233,6 +257,10 @@ type Parts = {
 };
 
 type Row = Parts & {
+  /** The message the row shows now: one of its versions. */
+  id: string;
+  /** Edit or Regenerate and the switcher, while the message is `revisable`. */
+  tools?: Element[];
   row: HTMLElementTagNameMap["kind-conversation-row"];
   message: HTMLElementTagNameMap["kind-message"];
   index?: number;
@@ -590,67 +618,29 @@ export function bindChat<UI extends UIMessage>(
     if (destroyed) return;
     const { messages, running, queued } = view.read(chat);
     if (dock && dock.items !== queued) dock.items = queued;
+    // A row is keyed by its message's versions, so switching keeps it, and its focus.
+    const keyOf = (message: ChatViewMessage) => message.branch?.key ?? message.id;
     // Dropped rows leave first, so placing the rest never moves (and blurs) one.
-    const ids = new Set(messages.map((message) => message.id));
-    for (const [id, { row }] of rows) {
-      if (!ids.has(id)) {
+    const keys = new Set(messages.map(keyOf));
+    for (const [key, { row }] of rows) {
+      if (!keys.has(key)) {
         row.remove();
-        rows.delete(id);
+        rows.delete(key);
       }
     }
     messages.forEach((message, index) => {
-      let entry = rows.get(message.id);
+      const key = keyOf(message);
+      let entry = rows.get(key);
       if (!entry) {
         const row = document.createElement("kind-conversation-row");
         const element = document.createElement("kind-message");
         const body = document.createElement("kind-message-content");
-        row.value = message.id;
+        row.value = key;
         element.messageRole = message.role;
         element.ariaLabel = message.role === "user" ? "Your message" : "Assistant message";
         element.canRetry = true;
-        element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(message.id)), {
-          signal,
-        });
-        element.addEventListener("resend", (event) => event.detail.waitUntil(actions.resend(message.id)), {
-          signal,
-        });
-        element.append(body);
-        if (branches) {
-          const user = message.role === "user";
-          element.insertAdjacentHTML("beforeend", user ? USER_TOOLS : ANSWER_TOOLS);
-          element.addEventListener(
-            "branchchange",
-            (event) => {
-              actions.switchBranch(message.id, event.detail.value);
-            },
-            { signal },
-          );
-          if (user) {
-            element.canEdit = true;
-            element.addEventListener(
-              "edit",
-              (event) => {
-                actions.edit(message.id, event.detail.value).catch(() => {});
-              },
-              { signal },
-            );
-          } else {
-            element.canRegenerate = true;
-            element.addEventListener(
-              "regenerate",
-              () => {
-                actions.regenerate(message.id).catch(() => {});
-              },
-              { signal },
-            );
-          }
-        }
-        element.append(
-          document.createElement("kind-message-delivery"),
-          document.createElement("kind-message-outcome"),
-        );
-        row.append(element);
-        entry = {
+        const made: Row = {
+          id: message.id,
           row,
           message: element,
           content: body,
@@ -658,8 +648,42 @@ export function bindChat<UI extends UIMessage>(
           outputs: new Map(),
           made: new Map(),
         };
-        rows.set(message.id, entry);
+        // Each reads the row's message as it is now, since a row shows each of its message's versions.
+        element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(made.id)), {
+          signal,
+        });
+        element.addEventListener("resend", (event) => event.detail.waitUntil(actions.resend(made.id)), {
+          signal,
+        });
+        if (branches) {
+          element.addEventListener(
+            "branchchange",
+            (event) => actions.switchBranch(made.id, event.detail.value),
+            {
+              signal,
+            },
+          );
+          element.addEventListener(
+            "edit",
+            (event) => void actions.edit(made.id, event.detail.value).catch(() => {}),
+            {
+              signal,
+            },
+          );
+          element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), {
+            signal,
+          });
+        }
+        element.append(
+          body,
+          document.createElement("kind-message-delivery"),
+          document.createElement("kind-message-outcome"),
+        );
+        row.append(element);
+        entry = made;
+        rows.set(key, entry);
       }
+      entry.id = message.id;
       // Read nothing back from the elements, so a chunk re-reads only the last row's parts.
       if (entry.index !== index) entry.row.index = entry.index = index;
       if (content.children[index] !== entry.row)
@@ -674,6 +698,7 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
+      if (branches) drawVersions(entry, message);
       if (branches)
         write(entry.message, {
           text: messageText(message),
@@ -801,7 +826,10 @@ export function createChatThreads<UI extends UIMessage>(
   return createThreads<UI, Chat<UI>>(options, (chat, changed) => chat.subscribe(changed));
 }
 
-export interface BindThreadsOptions<UI extends UIMessage = UIMessage> extends BindChatOptions<UI> {
+export interface BindThreadsOptions<UI extends UIMessage = UIMessage>
+  extends Omit<BindChatOptions<UI>, "branches"> {
+  /** Keeps every version edit and regenerate replace, one set for each thread's chat. */
+  branches?: boolean;
   /** A `kind-thread-list`, whose rows are the threads, with New chat, and Rename and Delete when your store has them. */
   list: KindThreadListElement;
 }

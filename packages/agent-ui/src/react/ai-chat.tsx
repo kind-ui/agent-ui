@@ -213,6 +213,7 @@ function chatActions<UI extends UIMessage>(
     regenerate: (options) => latest.current.regenerate(options),
     stop: () => latest.current.stop(),
     setMessages: (messages) => latest.current.setMessages?.(messages),
+    clearError: () => latest.current.clearError?.(),
     addToolApprovalResponse: (response) => latest.current.addToolApprovalResponse(response),
     get addToolOutput() {
       const chat = latest.current;
@@ -283,8 +284,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   group?: ChatGroup;
   /**
    * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
-   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
@@ -319,7 +320,7 @@ export function ChatConversation<UI extends UIMessage>({
         <ConversationContent>
           {messages.map((message, index) => (
             <ChatRow
-              key={message.id}
+              key={message.branch?.key ?? message.id}
               message={message}
               index={index}
               actions={actions}
@@ -327,7 +328,6 @@ export function ChatConversation<UI extends UIMessage>({
               dynamic={dynamic}
               data={data as Renderers["data"]}
               group={group}
-              versions={branches !== undefined && branches !== false}
             />
           ))}
           {emptyTitle !== undefined || emptyDescription !== undefined ? (
@@ -358,17 +358,15 @@ const ChatRow = memo(function ChatRow({
   dynamic,
   data,
   group,
-  versions,
 }: {
   message: ChatViewMessage;
   index: number;
   actions: ChatActions;
   group?: ChatGroup | undefined;
-  versions: boolean;
 } & Renderers) {
   const user = message.role === "user";
   return (
-    <ConversationRow value={message.id} index={index}>
+    <ConversationRow value={message.branch?.key ?? message.id} index={index}>
       <Message
         aria-label={user ? "Your message" : "Assistant message"}
         messageRole={message.role}
@@ -377,7 +375,7 @@ const ChatRow = memo(function ChatRow({
         onRetry={() => actions.retry(message.id)}
         delivery={message.delivery}
         onResend={message.delivery === "not-sent" ? () => actions.resend(message.id) : undefined}
-        {...(versions && {
+        {...(message.revisable && {
           text: messageText(message),
           branchIndex: message.branch?.index,
           branchCount: message.branch?.count,
@@ -398,7 +396,7 @@ const ChatRow = memo(function ChatRow({
             group={group}
           />
         </MessageContent>
-        {versions ? (user ? USER_TOOLS : ANSWER_TOOLS) : null}
+        {message.revisable ? (user ? USER_TOOLS : ANSWER_TOOLS) : null}
         <MessageDelivery />
         <MessageOutcome />
       </Message>

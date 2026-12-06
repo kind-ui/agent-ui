@@ -6,6 +6,8 @@ import type { UIMessage } from "ai";
 export interface Branch {
   index: number;
   count: number;
+  /** The first version's id, the same for every version, so a row keyed by it stays as its versions change. */
+  key: string;
 }
 
 /** The versions shown now. Each keeps its object while the path and its branches don't change. */
@@ -113,10 +115,11 @@ export function createChatBranches<UI extends UIMessage = UIMessage>(
       if (siblings.length < 2) continue;
       const index = siblings.indexOf(node.id);
       const previous = state.branches[node.message.id];
+      const key = nodeAt(siblings[0] as string).message.id;
       branches[node.message.id] =
-        previous?.index === index && previous.count === siblings.length
+        previous?.index === index && previous.count === siblings.length && previous.key === key
           ? previous
-          : { index, count: siblings.length };
+          : { index, count: siblings.length, key };
     }
     const samePath = next.length === path.length && next.every((node, index) => node === path[index]);
     const keys = Object.keys(branches);
