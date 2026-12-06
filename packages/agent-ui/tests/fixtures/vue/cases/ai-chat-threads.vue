@@ -26,12 +26,17 @@ const threads = useChatThreads({
       <ChatConversation
         :key="threads.value"
         :chat="threads.chat"
-        :status="threads.loading ? 'loading' : 'ready'"
+        :status="threads.loading ? 'loading' : threads.error ? 'error' : 'ready'"
+        :error="threads.error?.message"
+        @retry="threads.open(threads.value)"
         aria-label="Chat"
         empty-title="Ask anything"
         class="min-h-0 flex-1"
       />
-      <ChatComposer :chat="threads.chat" aria-label="Message" placeholder="Ask anything" />
+      <ChatComposer
+        :chat="threads.chat"
+        :disabled="threads.loading || threads.error !== undefined"
+        aria-label="Message" placeholder="Ask anything" />
     </div>
   </div>
 </template>

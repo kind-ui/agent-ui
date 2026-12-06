@@ -23,6 +23,7 @@ Last reviewed: 8aa9c01b
 
 ## Known and open (don't report again, check whether fixed)
 
+- The `ai-chat-threads` fixture and the threads guide don't remount `ChatConversation` per thread as React's `key` does, so scroll and following carry over a switch (AI SDK native Task 5).
 - `ai-chat` `diffTool` (Task 4): Diff gets a new `files` array on each chunk of its message; not checked whether Solid's Diff keeps its file rows.
 - `ai-chat`: the fixture seeds its messages from a store to cover `snapshot` unwrapping, but no spec continues a seeded message, so the unwrap runs only on approvals of new ones.
 - **`CommandPage` warns `STRICT_READ_UNTRACKED` while server rendering** (`@ui-sdk/solid` `command.jsx:198`, its `PageContext` value reads `props.value`): still logged in `0.1.0-beta.17`, harmless. `MenuContent`'s `SERVER_WRITE` is gone.

@@ -9,7 +9,10 @@
     ConversationEmpty,
     ConversationEmptyDescription,
     ConversationEmptyTitle,
+    ConversationError,
     ConversationJump,
+    ConversationLoading,
+    ConversationSkeleton,
     ConversationViewport,
   } from "../conversation/index.js";
   import ChatRow from "./ChatRow.svelte";
@@ -48,7 +51,7 @@
               >{emptyDescription}</ConversationEmptyDescription
             >{/if}</ConversationEmpty
         >
-      {/if}
+      {/if}<ConversationSkeleton /><ConversationLoading /><ConversationError />
     </ConversationContent>
   </ConversationViewport
   ><ConversationJump />

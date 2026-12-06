@@ -44,11 +44,16 @@ import {
   createRoot,
   createSignal,
   For,
+  getOwner,
   Match,
+  type Owner,
   omit,
+  onCleanup,
+  runWithOwner,
   Show,
   Switch,
   snapshot,
+  untrack,
 } from "solid-js";
 import { Attachments } from "./attachments.js";
 import {
@@ -67,8 +72,11 @@ import {
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
@@ -363,6 +371,9 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
               </Show>
             </ConversationEmpty>
           </Show>
+          <ConversationSkeleton />
+          <ConversationLoading />
+          <ConversationError />
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
@@ -784,19 +795,23 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
   );
 }
 
-// Each chat's effect lives as long as the chat, not the component that opened it.
-function watchChat(chat: ChatLike, changed: () => void) {
-  return createRoot((dispose) => {
-    createEffect(
-      () => {
-        const { messages, status, error } = chat;
-        return [status, error, messages.length, messages.at(-1)];
-      },
-      () => changed(),
-    );
-    return dispose;
-  });
-}
+// Under an owner of the threads' own, so a chat made in an effect or a component's body outlives it, as runs do.
+const chatWatcher = (host: Owner | null) => (chat: ChatLike, changed: () => void) =>
+  runWithOwner(host, () =>
+    createRoot((dispose) => {
+      createEffect(
+        () => {
+          const { messages, status, error } = chat;
+          return [status, error, messages.length, messages.at(-1)];
+        },
+        () => changed(),
+      );
+      return dispose;
+    }),
+  );
+
+const readChat = <UI extends UIMessage>(chat: ChatLike<UI>) =>
+  untrack(() => ({ messages: chat.messages, status: chat.status, error: chat.error }));
 
 /** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
 export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
@@ -805,14 +820,15 @@ export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
 /**
  * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
  * makes a thread's `createChat({ id, messages, transport })`. Its fields are getters: pass `threads.chat` to
- * `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`.
+ * `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`. The options are read once.
  */
 export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
   options: ChatThreadsOptions<UI, Chat>,
 ): ChatThreadsResult<Chat> {
-  const threads = createChatThreads(options, watchChat);
+  const host = runWithOwner(null, () => createRoot(() => getOwner()));
+  const threads = createChatThreads(options, chatWatcher(host), readChat);
   const [state, setState] = createSignal(threads.get());
-  threads.subscribe(() => setState(threads.get()));
+  onCleanup(threads.subscribe(() => setState(threads.get())));
   const { open, create, rename, remove, search, refresh } = threads;
   const result = { open, create, rename, remove, search, refresh };
   for (const key of Object.keys(threads.get()))

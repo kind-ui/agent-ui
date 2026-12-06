@@ -19,6 +19,9 @@ function threads(root: HTMLElement) {
               <kind-conversation-empty>
                 <kind-conversation-empty-title>Ask anything</kind-conversation-empty-title>
               </kind-conversation-empty>
+              <kind-conversation-skeleton hidden></kind-conversation-skeleton>
+              <kind-conversation-loading hidden></kind-conversation-loading>
+              <kind-conversation-error hidden></kind-conversation-error>
             </kind-conversation-content>
           </kind-conversation-viewport>
           <kind-conversation-jump><button hidden></button></kind-conversation-jump>

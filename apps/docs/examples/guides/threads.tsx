@@ -37,12 +37,19 @@ export default function Chats() {
         <ChatConversation
           key={threads.value}
           chat={chat}
-          status={threads.loading ? "loading" : "ready"}
+          status={threads.loading ? "loading" : threads.error ? "error" : "ready"}
+          error={threads.error?.message}
+          onRetry={() => threads.open(threads.value)}
           aria-label="Chat"
           emptyTitle="Ask anything"
           className="min-h-0 flex-1"
         />
-        <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
+        <ChatComposer
+          chat={chat}
+          disabled={threads.loading || threads.error !== undefined}
+          aria-label="Message"
+          placeholder="Ask anything"
+        />
       </div>
     </div>
   );

@@ -83,7 +83,7 @@ export async function GET(request: Request) {
 
 `useChatThreads` opens a new chat to start with. Selecting a row loads that chat's messages once and makes its chat; switching back reuses it, so a turn that was streaming is still streaming, and an approval it asked for is still waiting. **New chat** opens an empty chat, which joins the list, titled by its first message, once the person sends it.
 
-Give `threads.chat` to the conversation and the composer. In React, `useChat({ chat: threads.chat })` follows it; key the conversation by `threads.value` so each chat keeps its own scroll. While a chat's messages load, `threads.loading` is true and the chat shown before stays, so pass the conversation `status="loading"` then.
+Give `threads.chat` to the conversation and the composer. In React, `useChat({ chat: threads.chat })` follows it; key the conversation by `threads.value` so each chat keeps its own scroll. While a chat's messages load, `threads.loading` is true and the chat shown before stays, so disable the composer and pass the conversation `status="loading"`, as the example does. If they fail to load, `threads.error` says why: show it with the conversation's `status="error"` and `error`, and its **Retry** calls `threads.open(threads.value)` again. Web Components' `bindThreads` does all of this.
 
 Each open chat's row reads its run, from its last message:
 

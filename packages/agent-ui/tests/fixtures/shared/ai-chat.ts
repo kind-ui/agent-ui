@@ -272,7 +272,8 @@ export const AI_CHAT_VARIANTS = [
 
 /**
  * Threads over an in-memory store for every layer's `ai-chat-threads` case: two stored threads, each answered by the
- * scripted agent, so sending "approval" asks to delete a branch and "endless" runs until `kindAiChat.end()`. `init`
+ * scripted agent, so sending "approval" asks to delete a branch and "endless" runs until `kindAiChat.end()`;
+ * `kindThreads` holds loads until released, or fails them. `init`
  * is what the case's chat factory passes its layer's chat beside `id` and `messages`.
  */
 export function fixtureThreads() {
@@ -294,9 +295,28 @@ export function fixtureThreads() {
     { id: "launch", title: "Plan the launch", updatedAt: "2026-12-04T10:00:00.000Z" },
   ];
   let next = 0;
+  let held: (() => void)[] | undefined;
+  let failing = false;
+  const loads = {
+    hold: () => {
+      held = [];
+    },
+    release: () => {
+      for (const resume of held ?? []) resume();
+      held = undefined;
+    },
+    failLoads: (fail: boolean) => {
+      failing = fail;
+    },
+  };
+  expose({ kindThreads: loads });
   const store = {
     list: async () => threads,
-    load: async (id: string) => structuredClone(stored[id] ?? []),
+    load: async (id: string) => {
+      if (held) await new Promise<void>((resume) => held?.push(resume));
+      if (failing) throw new Error("Couldn't load the chat");
+      return structuredClone(stored[id] ?? []);
+    },
     rename: async (id: string, title: string) => {
       const thread = threads.find((each) => each.id === id);
       if (thread) thread.title = title;
@@ -311,5 +331,6 @@ export function fixtureThreads() {
       sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     },
     handle,
+    loads,
   };
 }

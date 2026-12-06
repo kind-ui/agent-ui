@@ -69,8 +69,11 @@ import {
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
@@ -414,6 +417,9 @@ export const ChatConversation = defineComponent(
               emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
             ])
           : null,
+        h(ConversationSkeleton),
+        h(ConversationLoading),
+        h(ConversationError),
       ];
     };
     const frame = () => [
@@ -731,7 +737,8 @@ export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
 /**
  * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
  * makes a thread's chat with `useChat({ id, messages, transport })`, run in a scope of its own so it outlives the
- * component. Pass `chat` to `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`.
+ * component. Pass `chat` to `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`. The options are read
+ * once.
  */
 export function useChatThreads<UI extends UIMessage, Chat extends VueChat<UI>>(
   options: ChatThreadsOptions<UI, Chat>,
@@ -759,7 +766,7 @@ export function useChatThreads<UI extends UIMessage, Chat extends VueChat<UI>>(
 
 /**
  * A Thread List over `useChatThreads`: each row's run, New chat, and Rename and Delete when your store has them.
- * Other attributes and slots go to the Thread List: name it with `label`.
+ * Other attributes and slots go to the Thread List: name it with `label`. Its selection and actions are the threads'.
  */
 export const ChatThreads = defineComponent(
   (props: { threads: ChatThreadsResult<unknown> }, { attrs, slots }) => {
@@ -769,6 +776,7 @@ export const ChatThreads = defineComponent(
       return h(
         ThreadList,
         {
+          ...attrs,
           threads: threads.threads,
           value: threads.value,
           status: threads.status,
@@ -779,7 +787,6 @@ export const ChatThreads = defineComponent(
           onLoadMore: ({ reason }: { reason: string }) => {
             if (reason === "retry-press") void threads.refresh();
           },
-          ...attrs,
         },
         slots,
       );
