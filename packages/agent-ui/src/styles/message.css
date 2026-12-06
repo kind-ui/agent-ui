@@ -35,6 +35,12 @@
     min-width: 0;
   }
 
+  /* Text and the parts around it, like a run of tool steps or a question, are a paragraph apart; steps stay a list. */
+  [data-slot="kind-message-content"] > [data-slot="kind-markdown"]:not(:first-child),
+  [data-slot="kind-message-content"] > [data-slot="kind-markdown"] + * {
+    margin-block-start: 0.75rem;
+  }
+
   [data-slot="kind-message"][data-role="user"] {
     justify-items: end;
   }

@@ -4,6 +4,7 @@ import {
   createChat,
   type DataRenderers,
   defineToolRenderers,
+  harnessTools,
 } from "../../../../src/web/ai-chat.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
@@ -77,8 +78,8 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  const { view, send, ...init } = fixtureChat(variant);
-  bindChat(
+  const { view, send, harness: coding, ...init } = fixtureChat(variant);
+  bindChat<FixtureMessage>(
     createChat<FixtureMessage>({
       ...init,
       sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -88,7 +89,7 @@ function chat(root: HTMLElement, variant: string) {
       composer: root.querySelector("kind-composer") as KindComposerElement,
       ...view,
       ...send,
-      tools,
+      ...(coding ? harnessTools() : { tools }),
       data,
     },
   );

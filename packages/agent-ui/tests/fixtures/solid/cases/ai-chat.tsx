@@ -7,6 +7,7 @@ import {
   createChat,
   type DataRenderers,
   defineToolRenderers,
+  harnessTools,
 } from "../../../../src/solid/ai-chat.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
@@ -40,7 +41,7 @@ const data: DataRenderers<FixtureMessage, JSX.Element> = {
 };
 
 function chat(variant: string) {
-  const { handle: _handle, view, send, messages, ...init } = fixtureChat(variant);
+  const { handle: _handle, view, send, messages, harness: coding, ...init } = fixtureChat(variant);
   // Seeded from a store, so the chat holds proxies, which its `snapshot` unwraps before cloning (a continue,
   // `sendMessage()`, snapshots the last one) and sends to the transport.
   const [seeded] = createStore({ messages });
@@ -49,19 +50,22 @@ function chat(variant: string) {
     messages: seeded.messages as FixtureMessage[],
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
-  return { instance, view, send };
+  return { instance, view, send, coding };
 }
+
+const harness = harnessTools();
 
 export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = Object.fromEntries(
   AI_CHAT_VARIANTS.map((variant) => [
     variant,
     () => {
-      const { instance, view, send } = chat(variant);
+      const { instance, view, send, coding } = chat(variant);
       return (
         <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
-          <ChatConversation
+          <ChatConversation<FixtureMessage>
             chat={instance}
-            tools={tools}
+            tools={coding ? harness.tools : tools}
+            dynamic={coding ? harness.dynamic : undefined}
             data={data}
             approvals={view.approvals}
             aria-label="Chat"

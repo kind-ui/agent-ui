@@ -77,10 +77,15 @@ export interface ToolView<UI extends UIMessage = UIMessage, Name extends ToolNam
 /** How the chat view shows each tool, by name. A name the chat's tools don't have is a type error. */
 export type ToolViews<UI extends UIMessage = UIMessage> = { [Name in ToolName<UI>]?: ToolView<UI, Name> };
 
+/** How the chat view shows dynamic tools, which aren't in the chat's tool types, like a coding agent's `fileChange`. */
+export type DynamicToolViews = Record<string, ToolView<UIMessage, string> | undefined>;
+
 /** How `createChatView` shows the chat. */
 export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
   /** How each tool shows, by name: its `heading`, `hidden` to leave it out, `always` to offer Always allow. */
   tools?: ToolViews<UI>;
+  /** How each dynamic tool shows, by name, as `tools` does for typed ones. */
+  dynamic?: DynamicToolViews;
   /** Titles by tool name, as `fromUIMessages` takes them. Superseded by a tool's `heading`, which wins. */
   toolTitles?: ToolTitles;
   /** The person's Always allow rules and when requests expire, from `createApprovalRules`. */
@@ -337,16 +342,23 @@ export function fromUIMessage(
 }
 
 // Each title reads the newest options when it's called, so a new function for the same tool needs no new mapping.
+const viewOf = (options: ChatViewOptions<UIMessage>, name: string): ToolView | undefined =>
+  (options.tools as ToolViews | undefined)?.[name] ?? options.dynamic?.[name];
+
 function headings(options: ChatViewOptions<UIMessage>, read: () => ChatViewOptions<UIMessage>) {
   const names = new Set(Object.keys(options.toolTitles ?? {}));
-  for (const [name, view] of Object.entries(options.tools ?? {}))
-    if (view?.heading !== undefined) names.add(name);
+  for (const [name, view] of [
+    ...Object.entries(options.tools ?? {}),
+    ...Object.entries(options.dynamic ?? {}),
+  ])
+    if ((view as ToolView | undefined)?.heading !== undefined) names.add(name);
   if (names.size === 0) return undefined;
   const titles: ToolTitles = {};
   for (const name of names) {
     titles[name] = (call) => {
-      const { tools, toolTitles } = read();
-      const heading = (tools as ToolViews | undefined)?.[name]?.heading;
+      const options = read();
+      const { toolTitles } = options;
+      const heading = viewOf(options, name)?.heading;
       // Until its first chunk, a call's input is `undefined`; a heading reads it as empty.
       if (typeof heading === "function") return heading({ ...call, input: call.input ?? {} } as never);
       if (heading !== undefined) return heading;
@@ -410,6 +422,9 @@ const quietly = (sent: Promise<void>) => {
   return sent;
 };
 
+const isMessage = (value: unknown): value is UIMessage =>
+  typeof value === "object" && value !== null && Array.isArray((value as { parts?: unknown }).parts);
+
 const hasFiles = (message: UIMessage) => message.parts.some((part) => part.type === "file");
 
 function queueItem(message: UIMessage): QueueItem {
@@ -446,8 +461,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     current = options;
     titles = headings(options as ChatViewOptions<UIMessage>, () => current as ChatViewOptions<UIMessage>);
     hidden = new Set(
-      Object.entries(options.tools ?? {}).flatMap(([name, view]) =>
-        (view as ToolView)?.hidden ? [name] : [],
+      [...Object.entries(options.tools ?? {}), ...Object.entries(options.dynamic ?? {})].flatMap(
+        ([name, view]) => ((view as ToolView | undefined)?.hidden ? [name] : []),
       ),
     );
     version++;
@@ -460,16 +475,28 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   let aborted: string | undefined;
   let stopping = false;
 
-  const view = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1]) => {
+  const view = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1]): ChatViewMessage<UI> => {
     const mapped = fromUIMessage(message, last, titles);
     const provided = providerExecuted(message);
     mapped.parts = mapped.parts.flatMap((part) => {
       if (part.type === "step" && part.step.kind === "tool") {
         const { call } = part.step;
-        if (hidden.has(call.name)) return [];
+        if (hidden.has(call.name) || (call.nativeName && hidden.has(call.nativeName))) return [];
         if (call.approval) approve(call, mapped);
         const scope = offered(call.name, provided.has(call.toolCallId))?.scopeText();
-        if (scope) return [{ ...part, step: { ...part.step, alwaysScope: scope } }];
+        // A `UIMessage` output, like a subagent's progress, is mapped as a message is, under the call's id.
+        const output: unknown = call.output?.value;
+        const nested = isMessage(output)
+          ? view({ ...output, id: call.toolCallId }, last && { status: last.status }).parts
+          : undefined;
+        if (scope || nested) {
+          const step = {
+            ...part.step,
+            ...(scope && { alwaysScope: scope }),
+            ...(nested && { parts: nested }),
+          };
+          return [{ ...part, step }];
+        }
       }
       // Only the running turn streams; a stopped or failed one leaves its text `streaming`.
       if (
@@ -481,7 +508,21 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       }
       return [part];
     });
+    replaced(mapped.parts);
     return mapped as ChatViewMessage<UI>;
+  };
+
+  // A call to a tool the message calls again later, like a todo list an agent rewrites as it works, is marked
+  // `replaced`, so a preset can show only the newest in full.
+  const replaced = (parts: Part[]) => {
+    const seen = new Set<string>();
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const part = parts[index] as Part;
+      if (part.type !== "step" || part.step.kind !== "tool") continue;
+      const { name } = part.step.call;
+      if (seen.has(name)) parts[index] = { ...part, step: { ...part.step, replaced: true } } as Part;
+      seen.add(name);
+    }
   };
 
   // The approval as the person sees it: expired, or always allowed under a rule that holds. While a decision is in
@@ -693,6 +734,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     setOptions(options) {
       if (
         !sameEntries(options.tools, current.tools, 3) ||
+        !sameEntries(options.dynamic, current.dynamic, 3) ||
         !sameEntries(options.toolTitles, current.toolTitles, 1) ||
         options.approvals !== current.approvals
       )

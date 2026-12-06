@@ -4,8 +4,30 @@ import {
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { ChatTransport, UIMessageChunk } from "ai";
 import { createMockAgent, type FixtureMessage, SIGN_IN_PATCH } from "./ai-sdk.js";
 import { expose } from "./expose.js";
+import claudeCode from "./harness-streams/claude-code.json?raw";
+import codex from "./harness-streams/codex.json?raw";
+import opencode from "./harness-streams/opencode.json?raw";
+
+// Recorded `HarnessAgent` runs, in each harness's tool shapes, replayed when the person sends anything.
+const HARNESS_STREAMS: Record<string, string> = {
+  "harness-claude-code": claudeCode,
+  "harness-opencode": opencode,
+  "harness-codex": codex,
+};
+
+const replay = (recorded: string): ChatTransport<FixtureMessage> => ({
+  sendMessages: async () =>
+    new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        for (const chunk of JSON.parse(recorded) as UIMessageChunk[]) controller.enqueue(chunk);
+        controller.close();
+      },
+    }),
+  reconnectToStream: async () => null,
+});
 
 const lines = [
   "How do I keep a chat scrolled to the newest reply?",
@@ -119,7 +141,8 @@ export const fixtureTools = <Node>() =>
 const deadlines = new Map<string, string>();
 
 /**
- * The chat options every layer's `ai-chat` case passes its binding: the scripted agent (send a script's name, like
+ * The chat options every layer's `ai-chat` case passes its binding, and `harness` for a `harness-*` variant, whose case
+ * shows `harnessTools()` and whose transport replays a recorded run: the scripted agent (send a script's name, like
  * "reasoning", to play it), the variant's messages and, for `queue` and `queue-only`, `experimental_queue`. `view` is
  * what the case passes `ChatConversation` beside `fixtureTools`: the Always allow rules the agent's requests carry.
  * `send` is what it passes `ChatComposer`: `queue`, and the agent's `steer` for `queue`. `kindAiChat` fails the next
@@ -143,8 +166,10 @@ export function fixtureChat(variant: string) {
   const view = { approvals };
   const queued = variant === "queue" || variant === "queue-only";
   const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
+  const recorded = HARNESS_STREAMS[variant];
   return {
-    transport: agent.transport,
+    transport: recorded ? replay(recorded) : agent.transport,
+    harness: recorded !== undefined,
     messages: seed(variant),
     ...(queued && { experimental_queue: true }),
     handle,
@@ -163,4 +188,5 @@ export const AI_CHAT_VARIANTS = [
   "queue-only",
   "history-10",
   "history-500",
+  ...Object.keys(HARNESS_STREAMS),
 ];

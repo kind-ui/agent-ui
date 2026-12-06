@@ -13,15 +13,15 @@ import {
   composerSends,
   createChatView,
   type DataRenderers,
-  type DiffToolMap,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  diffFiles,
+  harnessTools as harnessRenderers,
   liveActions,
-  type TerminalToolMap,
+  rendererFor,
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
-  terminalProps,
+  toolDisplay,
   toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
@@ -63,9 +63,12 @@ import {
 import { Diff } from "./diff.js";
 import { Markdown } from "./markdown.js";
 import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import { Plan } from "./plan.js";
+import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
 import {
   Tool,
@@ -83,11 +86,26 @@ import {
 export type {
   DataRendererProps,
   DataRenderers,
+  DynamicToolRenderers,
+  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export {
+  diffTool,
+  planTool,
+  questionTool,
+  rowTool,
+  subagentTool,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
+ * `{...harnessTools()}`.
+ */
+export const harnessTools = () => harnessRenderers<JSX.Element>();
 
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
@@ -97,6 +115,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 
 type Renderers = {
   tools?: ToolRenderers<UIMessage, JSX.Element> | undefined;
+  dynamic?: DynamicToolRenderers<JSX.Element> | undefined;
   data?: DataRenderers<UIMessage, JSX.Element> | undefined;
 };
 
@@ -255,6 +274,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   chat: ChatLike<UI>;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<JSX.Element>;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, JSX.Element>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
@@ -270,7 +291,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
   const view = useChatView(
     () => props.chat,
-    () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
+    () => ({
+      tools: props.tools,
+      dynamic: props.dynamic,
+      toolTitles: props.toolTitles,
+      approvals: props.approvals,
+    }),
   );
   const count = createMemo(() => view.messages.length);
   const title = createMemo(() => props.emptyTitle);
@@ -278,7 +304,17 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   return (
     <Conversation
       messageCount={count()}
-      {...omit(props, "chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription")}
+      {...omit(
+        props,
+        "chat",
+        "tools",
+        "dynamic",
+        "data",
+        "toolTitles",
+        "approvals",
+        "emptyTitle",
+        "emptyDescription",
+      )}
     >
       <ConversationViewport>
         <ConversationContent>
@@ -290,6 +326,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
                 index={index()}
                 actions={view.actions}
                 tools={props.tools as Renderers["tools"]}
+                dynamic={props.dynamic}
                 data={props.data as Renderers["data"]}
               />
             )}
@@ -330,6 +367,7 @@ function ChatRow(props: { message: ChatViewMessage; index: number; actions: Chat
             message={props.message}
             actions={props.actions}
             tools={props.tools}
+            dynamic={props.dynamic}
             data={props.data}
           />
         </MessageContent>
@@ -347,6 +385,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element> | undefined;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
+  dynamic?: DynamicToolRenderers<JSX.Element> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, JSX.Element> | undefined;
 }
@@ -376,7 +416,19 @@ const sameSources = (a: Source[], b: Source[]) =>
  * its files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
  */
 export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsProps<UI>) {
-  const parts = createMemo(() => props.message.parts as ChatViewPart[]);
+  return (
+    <ChatParts
+      parts={props.message.parts as ChatViewPart[]}
+      actions={props.actions}
+      tools={props.tools as Renderers["tools"]}
+      dynamic={props.dynamic}
+      data={props.data as Renderers["data"]}
+    />
+  );
+}
+
+function ChatParts(props: { parts: ChatViewPart[]; actions: ChatActions } & Renderers) {
+  const parts = createMemo(() => props.parts);
   const files = createMemo(
     () =>
       parts().flatMap((part) =>
@@ -399,8 +451,9 @@ export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsPr
           <ChatPart
             part={part()}
             actions={props.actions}
-            tools={props.tools as Renderers["tools"]}
-            data={props.data as Renderers["data"]}
+            tools={props.tools}
+            dynamic={props.dynamic}
+            data={props.data}
           />
         )}
       </For>
@@ -448,7 +501,13 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
       </Match>
       <Match when={tool()}>
         {(step) => (
-          <ChatTool step={step()} actions={props.actions} renderer={props.tools?.[step().call.name]} />
+          <ChatTool
+            step={step()}
+            actions={props.actions}
+            tools={props.tools}
+            dynamic={props.dynamic}
+            data={props.data}
+          />
         )}
       </Match>
     </Switch>
@@ -457,11 +516,11 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
 
 type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
 
-function ChatTool(props: {
-  step: ToolStep;
-  actions: ChatActions;
-  renderer: ToolRenderer<UIMessage, string, JSX.Element> | undefined;
-}) {
+function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
+  // A memo, so a chunk that maps the step again doesn't make the host's `render` nodes again.
+  const renderer = createMemo((): ToolRenderer<UIMessage, string, JSX.Element> | undefined =>
+    rendererFor({ tools: props.tools, dynamic: props.dynamic }, props.step.call),
+  );
   const approval = () => props.step.call.approval;
   const approve = (decision: { reason?: string }) => {
     const current = approval();
@@ -479,9 +538,14 @@ function ChatTool(props: {
   const given = createMemo(() => toolRendererProps(props.step, props.actions), {
     equals: (a, b) => JSON.stringify([a.status, a.call]) === JSON.stringify([b.status, b.call]),
   });
-  const terminal = createMemo(() => {
-    const map = props.renderer?.terminal;
-    return map && terminalProps(map as TerminalToolMap, props.step, props.step.error);
+  const shown = createMemo(() => toolDisplay(renderer(), props.step, props.actions));
+  const of = <Kind extends ReturnType<typeof shown>["kind"]>(kind: Kind) => {
+    const current = shown();
+    return current.kind === kind ? (current as Extract<typeof current, { kind: Kind }>) : undefined;
+  };
+  const toolBody = createMemo(() => {
+    const tool = of("tool");
+    return tool && (tool.files || tool.output) ? tool : undefined;
   });
   const decide = {
     onApprove: approve,
@@ -496,45 +560,99 @@ function ChatTool(props: {
       return props.step.alwaysScope;
     },
     get risk() {
-      return props.renderer?.risk;
+      return renderer()?.risk;
     },
     get riskText() {
-      return props.renderer?.riskText;
+      return renderer()?.riskText;
     },
   };
+  const trigger = () => (
+    <ToolTrigger>
+      <ToolIcon />
+      <ToolTitle />
+      <ToolMeta />
+    </ToolTrigger>
+  );
   return (
     <Switch fallback={<Tool call={props.step.call} error={props.step.error} {...decide} />}>
-      <Match when={props.renderer?.render}>{props.renderer?.render?.(given())}</Match>
-      <Match when={terminal()}>
+      <Match when={of("render")}>{renderer()?.render?.(given())}</Match>
+      <Match when={of("terminal")}>
         {(shown) => (
           <Terminal
-            command={shown().command}
-            output={shown().output}
-            exitCode={shown().exitCode}
-            status={shown().status}
+            command={shown().terminal.command}
+            output={shown().terminal.output}
+            exitCode={shown().terminal.exitCode}
+            status={shown().terminal.status}
             approval={approval()}
             {...decide}
           />
         )}
       </Match>
-      <Match when={props.renderer?.output || props.renderer?.diff}>
-        <Tool call={props.step.call} error={props.step.error} {...decide}>
-          <ToolTrigger>
-            <ToolIcon />
-            <ToolTitle />
-            <ToolMeta />
-          </ToolTrigger>
-          <ToolContent>
-            <Show when={props.renderer?.diff} fallback={<ToolInput />}>
-              {(diff) => <Diff files={diffFiles(diff() as DiffToolMap, props.step)} />}
+      <Match when={of("plan")}>
+        {(shown) => <Plan items={shown().plan.items} label={shown().plan.label} />}
+      </Match>
+      <Match when={of("subagent")}>
+        {(shown) => (
+          <Subagent
+            label={shown().subagent.label}
+            agentName={shown().subagent.agentName}
+            status={shown().subagent.status}
+            result={shown().subagent.result}
+          >
+            <Show when={shown().parts.length > 0}>
+              <ChatParts
+                parts={shown().parts}
+                actions={props.actions}
+                tools={props.tools}
+                dynamic={props.dynamic}
+                data={props.data}
+              />
             </Show>
-            <Show when={props.renderer?.output} fallback={props.renderer?.diff ? null : <ToolOutput />}>
-              {(output) => <ToolOutput>{given().call.output !== undefined && output()(given())}</ToolOutput>}
+          </Subagent>
+        )}
+      </Match>
+      <Match when={of("question")}>
+        {(shown) => (
+          <Question
+            questions={shown().question.questions}
+            submitted={shown().question.submitted}
+            onSubmit={shown().question.onSubmit}
+            onSkip={shown().question.onSkip}
+          />
+        )}
+      </Match>
+      <Match when={of("row")}>
+        {(shown) => (
+          <Tool call={props.step.call} error={props.step.error}>
+            {trigger()}
+            <Show when={shown().detail}>
+              {(detail) => (
+                <ToolContent>
+                  <Markdown source={detail()} />
+                </ToolContent>
+              )}
             </Show>
-            <ToolError />
-          </ToolContent>
-          <ToolApproval />
-        </Tool>
+          </Tool>
+        )}
+      </Match>
+      <Match when={toolBody()}>
+        {(shown) => (
+          <Tool call={props.step.call} error={props.step.error} {...decide}>
+            {trigger()}
+            <ToolContent>
+              <Show when={shown().files} fallback={<ToolInput />}>
+                {(files) => <Diff files={files()} />}
+              </Show>
+              <Show when={renderer()?.output} fallback={shown().files ? null : <ToolOutput />}>
+                {(output) => (
+                  <ToolOutput>{given().call.output !== undefined && output()(given())}</ToolOutput>
+                )}
+              </Show>
+              <ToolError />
+            </ToolContent>
+            <ToolApproval />
+          </Tool>
+        )}
       </Match>
     </Switch>
   );

@@ -12,15 +12,15 @@ import {
   composerSends,
   createChatView,
   type DataRenderers,
-  type DiffToolMap,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  diffFiles,
+  harnessTools as harnessRenderers,
   liveActions,
-  type TerminalToolMap,
+  rendererFor,
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
-  terminalProps,
+  toolDisplay,
   toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
@@ -62,9 +62,12 @@ import {
 import { Diff } from "./diff.js";
 import { Markdown } from "./markdown.js";
 import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import { Plan } from "./plan.js";
+import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
 import {
   Tool,
@@ -84,11 +87,26 @@ type UIMessage = ChatLike["messages"][number];
 export type {
   DataRendererProps,
   DataRenderers,
+  DynamicToolRenderers,
+  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export {
+  diffTool,
+  planTool,
+  questionTool,
+  rowTool,
+  subagentTool,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: bind them onto `ChatConversation`,
+ * `v-bind="harnessTools()"`.
+ */
+export const harnessTools = () => harnessRenderers<VNodeChild>();
 
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
@@ -99,6 +117,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 
 type Renderers = {
   tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
+  dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   data?: DataRenderers<UIMessage, VNodeChild> | undefined;
 };
 
@@ -240,6 +259,8 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   chat: VueChat<UI>;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<VNodeChild>;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, VNodeChild>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
@@ -260,6 +281,7 @@ const ChatRow = defineComponent({
     index: { type: Number, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
   },
   setup(props) {
@@ -284,6 +306,7 @@ const ChatRow = defineComponent({
                 message: props.message,
                 actions: props.actions,
                 tools: props.tools,
+                dynamic: props.dynamic,
                 data: props.data,
               }),
             ),
@@ -327,7 +350,12 @@ export const ChatConversation = defineComponent(
   ) => {
     const { messages, actions } = useChatView(
       () => props.chat,
-      () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
+      () => ({
+        tools: props.tools,
+        dynamic: props.dynamic,
+        toolTitles: props.toolTitles,
+        approvals: props.approvals,
+      }),
     );
     const count = computed(() => messages.value.length);
     const emptyPart = (
@@ -350,6 +378,7 @@ export const ChatConversation = defineComponent(
             index,
             actions,
             tools: props.tools as Renderers["tools"],
+            dynamic: props.dynamic,
             data: props.data as Renderers["data"],
           }),
         ),
@@ -378,7 +407,7 @@ export const ChatConversation = defineComponent(
   {
     name: "ChatConversation",
     inheritAttrs: false,
-    props: ["chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
+    props: ["chat", "tools", "dynamic", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
 );
@@ -390,17 +419,16 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild> | undefined;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
+  dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, VNodeChild> | undefined;
 }
 
 type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
 
-function chatTool(
-  step: ToolStep,
-  actions: ChatActions,
-  renderer: ToolRenderer<UIMessage, string, VNodeChild> | undefined,
-): VNodeChild {
+function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): VNodeChild {
+  const renderer: ToolRenderer<UIMessage, string, VNodeChild> | undefined = rendererFor(renderers, step.call);
   const { call, error, alwaysScope: scope } = step;
   const approval = call.approval;
   const decide = {
@@ -414,23 +442,39 @@ function chatTool(
     risk: renderer?.risk,
     riskText: renderer?.riskText,
   };
-  if (renderer?.render) return renderer.render(toolRendererProps(step, actions));
-  if (renderer?.terminal) {
-    return h(Terminal, {
-      ...terminalProps(renderer.terminal as TerminalToolMap, step, error),
-      approval,
-      ...decide,
-    });
+  const shown = toolDisplay(renderer, step, actions);
+  const trigger = () => h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]);
+  switch (shown.kind) {
+    case "render":
+      return renderer?.render?.(toolRendererProps(step, actions));
+    case "terminal":
+      return h(Terminal, { ...shown.terminal, approval, ...decide });
+    case "plan":
+      return h(Plan, { ...shown.plan });
+    case "subagent":
+      return h(Subagent, shown.subagent, () =>
+        shown.parts.length > 0 ? chatParts(shown.parts, actions, renderers) : null,
+      );
+    case "question":
+      return h(Question, { ...shown.question });
+    case "row": {
+      const { detail } = shown;
+      return h(Tool, { call, error }, () => [
+        trigger(),
+        detail ? h(ToolContent, null, () => h(Markdown, { source: detail })) : null,
+      ]);
+    }
   }
-  const { output, diff } = renderer ?? {};
-  if (!output && !diff) return h(Tool, { call, error, ...decide });
+  const { output } = renderer ?? {};
+  const { files } = shown;
+  if (!files && !output) return h(Tool, { call, error, ...decide });
   return h(Tool, { call, error, ...decide }, () => [
-    h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
+    trigger(),
     h(ToolContent, null, () => [
-      diff ? h(Diff, { files: diffFiles(diff as DiffToolMap, step) }) : h(ToolInput),
+      files ? h(Diff, { files }) : h(ToolInput),
       output && call.output !== undefined
         ? h(ToolOutput, null, () => output(toolRendererProps(step, actions)))
-        : diff
+        : files
           ? null
           : h(ToolOutput),
       h(ToolError),
@@ -445,6 +489,7 @@ const ChatPart = defineComponent({
     part: { type: Object as PropType<ChatViewPart>, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
   },
   setup(props) {
@@ -460,7 +505,7 @@ const ChatPart = defineComponent({
         return render?.({ id: part.id, data: part.data }) ?? null;
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        return chatTool(part.step, actions, props.tools?.[part.step.call.name]);
+        return chatTool(part.step, actions, { tools: props.tools, dynamic: props.dynamic, data: props.data });
       }
       return null;
     };
@@ -473,31 +518,29 @@ const ChatPart = defineComponent({
  */
 export const ChatMessageParts = defineComponent(
   <UI extends UIMessage>(props: ChatMessagePartsProps<UI>) =>
-    () => {
-      const parts = props.message.parts as ChatViewPart[];
-      const files: AttachmentItem[] = [];
-      const sources: Source[] = [];
-      for (const part of parts) {
-        if (part.type === "file")
-          files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-        if (part.type === "source") sources.push(part.source);
-      }
-      return h(Fragment, [
-        files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
-        ...parts.map((part) =>
-          h(ChatPart, {
-            key: part.id,
-            part,
-            actions: props.actions,
-            tools: props.tools as Renderers["tools"],
-            data: props.data as Renderers["data"],
-          }),
-        ),
-        sources.length > 0 ? h(Sources, { sources }) : null,
-      ]);
-    },
-  { name: "ChatMessageParts", props: ["message", "actions", "tools", "data"] },
+    () =>
+      chatParts(props.message.parts as ChatViewPart[], props.actions, {
+        tools: props.tools as Renderers["tools"],
+        dynamic: props.dynamic,
+        data: props.data as Renderers["data"],
+      }),
+  { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data"] },
 );
+
+function chatParts(parts: ChatViewPart[], actions: ChatActions, renderers: Renderers): VNodeChild {
+  const files: AttachmentItem[] = [];
+  const sources: Source[] = [];
+  for (const part of parts) {
+    if (part.type === "file")
+      files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
+    if (part.type === "source") sources.push(part.source);
+  }
+  return h(Fragment, [
+    files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
+    ...parts.map((part) => h(ChatPart, { key: part.id, part, actions, ...renderers })),
+    sources.length > 0 ? h(Sources, { sources }) : null,
+  ]);
+}
 
 export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */

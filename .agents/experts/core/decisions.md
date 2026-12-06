@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 296662ed
+Last reviewed: 8aa9c01b
 
 ## Settled
 
@@ -59,6 +59,7 @@ Last reviewed: 296662ed
 
 ## Known and open (don't report again, check whether fixed)
 
+- Coding-agent presets (AI SDK native Task 3, not reproduced): a Subagent's nested steps take the outer chat's `actions`, so a nested approval or question would answer a call the chat doesn't hold (no harness streams one); an `askUserQuestions` call in an earlier message that never got output keeps Submit and Skip. A one-line row without detail keeps Tool's trigger, a disclosure with nothing to open (`aria-controls` names no element): Tool's, to change with a content-less form.
 - A steer the server says was delivered but that streams no part (`HarnessAgent`) stays in the view's `steers` for the chat's life, as the pieces map does; and `retry` while a turn still runs could re-send queued messages before `regenerate` trims (AI SDK native Task 2, not reproduced).
 - AI SDK 7.1 alignment (AI SDK native Task 1): the view's map of pieces before a steer, keyed by piece id, isn't pruned (one entry per steer for the chat's life). `check:package`'s floor check runs with `skipLibCheck`, so a 7.1-only type in our `.d.ts` would read `any` against 7.0.173 rather than fail.
 - `ai-chat` (SDK bindings Task 2): a stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
