@@ -103,7 +103,7 @@ export {
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
- * `{...harnessTools()}`.
+ * `{...harnessTools()}`. Call it once, outside the component, so rows keep their renderers.
  */
 export const harnessTools = () => harnessRenderers<ReactNode>();
 

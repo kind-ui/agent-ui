@@ -1,8 +1,8 @@
 import type { UIMessageChunk } from "ai";
 
 /**
- * A recorded Claude Code run through `HarnessAgent`, as its route streams it: reads, a todo list, an edit, a command,
- * a search, a subagent, a compaction and a question for the person. The preview replays it in place of a route.
+ * A recorded Claude Code run through `HarnessAgent`, as its route streams it: its todo list, a read, an edit, a
+ * command, the todo list again once it's done, and a question for the person. The preview replays it.
  */
 export const harnessRun: UIMessageChunk[] = [
   {
@@ -19,42 +19,11 @@ export const harnessRun: UIMessageChunk[] = [
   {
     type: "text-delta",
     id: "t1",
-    delta: "I'll look at sign in first.",
+    delta: "I'll plan it, then fix sign in.",
   },
   {
     type: "text-end",
     id: "t1",
-  },
-  {
-    type: "tool-input-start",
-    toolCallId: "cc-read",
-    toolName: "read",
-    providerExecuted: true,
-    providerMetadata: {
-      "claude-code": {
-        nativeToolName: "Read",
-      },
-    },
-  },
-  {
-    type: "tool-input-available",
-    toolCallId: "cc-read",
-    toolName: "read",
-    input: {
-      file_path: "src/sign-in.ts",
-    },
-    providerExecuted: true,
-    providerMetadata: {
-      "claude-code": {
-        nativeToolName: "Read",
-      },
-    },
-  },
-  {
-    type: "tool-output-available",
-    toolCallId: "cc-read",
-    output: "export function signIn(user) {\n  return session.create(user);\n}",
-    providerExecuted: true,
   },
   {
     type: "tool-input-start",
@@ -94,6 +63,37 @@ export const harnessRun: UIMessageChunk[] = [
       oldTodos: [],
       newTodos: [],
     },
+    providerExecuted: true,
+  },
+  {
+    type: "tool-input-start",
+    toolCallId: "cc-read",
+    toolName: "read",
+    providerExecuted: true,
+    providerMetadata: {
+      "claude-code": {
+        nativeToolName: "Read",
+      },
+    },
+  },
+  {
+    type: "tool-input-available",
+    toolCallId: "cc-read",
+    toolName: "read",
+    input: {
+      file_path: "src/sign-in.ts",
+    },
+    providerExecuted: true,
+    providerMetadata: {
+      "claude-code": {
+        nativeToolName: "Read",
+      },
+    },
+  },
+  {
+    type: "tool-output-available",
+    toolCallId: "cc-read",
+    output: "export function signIn(user) {\n  return session.create(user);\n}",
     providerExecuted: true,
   },
   {
@@ -184,92 +184,43 @@ export const harnessRun: UIMessageChunk[] = [
   },
   {
     type: "tool-input-start",
-    toolCallId: "cc-grep",
-    toolName: "grep",
-    providerExecuted: true,
-    providerMetadata: {
-      "claude-code": {
-        nativeToolName: "Grep",
-      },
-    },
-  },
-  {
-    type: "tool-input-available",
-    toolCallId: "cc-grep",
-    toolName: "grep",
-    input: {
-      pattern: "signIn",
-      path: "src",
-    },
-    providerExecuted: true,
-    providerMetadata: {
-      "claude-code": {
-        nativeToolName: "Grep",
-      },
-    },
-  },
-  {
-    type: "tool-output-available",
-    toolCallId: "cc-grep",
-    output: "src/sign-in.ts\nsrc/app.ts",
-    providerExecuted: true,
-  },
-  {
-    type: "tool-input-start",
-    toolCallId: "cc-agent",
-    toolName: "Agent",
+    toolCallId: "cc-todo-2",
+    toolName: "TodoWrite",
     providerExecuted: true,
   },
   {
     type: "tool-input-available",
-    toolCallId: "cc-agent",
-    toolName: "Agent",
+    toolCallId: "cc-todo-2",
+    toolName: "TodoWrite",
     input: {
-      description: "Review the change",
-      prompt: "Review the sign in guard.",
-      subagent_type: "code-reviewer",
-    },
-    providerExecuted: true,
-  },
-  {
-    type: "tool-output-available",
-    toolCallId: "cc-agent",
-    output: {
-      content: [
+      todos: [
         {
-          type: "text",
-          text: "The guard is **correct**.",
+          content: "Read sign in",
+          status: "completed",
+          activeForm: "Reading sign in",
+        },
+        {
+          content: "Guard a missing user",
+          status: "completed",
+          activeForm: "Guarding a missing user",
+        },
+        {
+          content: "Run the tests",
+          status: "completed",
+          activeForm: "Running the tests",
         },
       ],
     },
     providerExecuted: true,
   },
   {
-    type: "tool-input-start",
-    toolCallId: "cc-compact",
-    toolName: "compaction",
-    providerExecuted: true,
-    dynamic: true,
-  },
-  {
-    type: "tool-input-available",
-    toolCallId: "cc-compact",
-    toolName: "compaction",
-    input: {},
-    providerExecuted: true,
-    dynamic: true,
-  },
-  {
     type: "tool-output-available",
-    toolCallId: "cc-compact",
+    toolCallId: "cc-todo-2",
     output: {
-      trigger: "auto",
-      summary: "Fixed sign in to guard a missing user; tests pass.",
-      tokensBefore: 182000,
-      tokensAfter: 41000,
+      oldTodos: [],
+      newTodos: [],
     },
     providerExecuted: true,
-    dynamic: true,
   },
   {
     type: "text-start",
@@ -278,7 +229,7 @@ export const harnessRun: UIMessageChunk[] = [
   {
     type: "text-delta",
     id: "t2",
-    delta: "One question before I commit.",
+    delta: "Fixed: sign in now refuses a missing user, and the tests pass.",
   },
   {
     type: "text-end",

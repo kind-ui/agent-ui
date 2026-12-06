@@ -517,8 +517,10 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
 type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
 
 function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
-  const renderer = (): ToolRenderer<UIMessage, string, JSX.Element> | undefined =>
-    rendererFor({ tools: props.tools, dynamic: props.dynamic }, props.step.call);
+  // A memo, so a chunk that maps the step again doesn't make the host's `render` nodes again.
+  const renderer = createMemo((): ToolRenderer<UIMessage, string, JSX.Element> | undefined =>
+    rendererFor({ tools: props.tools, dynamic: props.dynamic }, props.step.call),
+  );
   const approval = () => props.step.call.approval;
   const approve = (decision: { reason?: string }) => {
     const current = approval();
@@ -541,6 +543,10 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
     const current = shown();
     return current.kind === kind ? (current as Extract<typeof current, { kind: Kind }>) : undefined;
   };
+  const toolBody = createMemo(() => {
+    const tool = of("tool");
+    return tool && (tool.files || tool.output) ? tool : undefined;
+  });
   const decide = {
     onApprove: approve,
     onDeny: deny,
@@ -629,12 +635,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
           </Tool>
         )}
       </Match>
-      <Match
-        when={(() => {
-          const tool = of("tool");
-          return tool && (tool.files || tool.output) ? tool : undefined;
-        })()}
-      >
+      <Match when={toolBody()}>
         {(shown) => (
           <Tool call={props.step.call} error={props.step.error} {...decide}>
             {trigger()}

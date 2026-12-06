@@ -21,11 +21,14 @@ test("a Claude Code run shows a Terminal, a Diff, a Plan, a Subagent, a compacti
   await expect(answer.locator("[data-slot=kind-terminal]")).toContainText("npm test");
   await expect(answer.locator("[data-slot=kind-terminal]")).toContainText("12 passing");
 
+  // The todo list the agent rewrote is one line; the newest is the Plan, done and folded.
+  await expect(answer.getByRole("group", { name: /^Plan, 1 of 3 done/ })).toBeVisible();
   const plan = answer.locator("[data-slot=kind-plan]");
-  await expect(plan.getByRole("button", { name: "Plan 1 of 3" })).toHaveAttribute("aria-expanded", "true");
+  await expect(plan).toHaveCount(1);
+  await plan.getByRole("button", { name: "Plan 3 of 3" }).click();
   await expect(plan.getByRole("listitem")).toHaveText([
     /Read sign in/,
-    /Guarding a missing user/,
+    /Guard a missing user/,
     /Run the tests/,
   ]);
 
@@ -41,8 +44,10 @@ test("a Claude Code run shows a Terminal, a Diff, a Plan, a Subagent, a compacti
   await expect(answer.getByRole("group", { name: /^Review the change/ })).toBeVisible();
   await expect(answer.locator("[data-slot=kind-subagent]")).toContainText("The guard is correct.");
 
-  await answer.getByRole("button", { name: "Compacted the conversation, 182,000 to 41,000 tokens" }).click();
-  await expect(answer).toContainText("Fixed sign in to guard a missing user; tests pass.");
+  const summary = answer.getByText("Fixed sign in to guard a missing user; tests pass.");
+  await expect(summary).toBeHidden();
+  await answer.getByRole("button", { name: "Compacted the conversation" }).click();
+  await expect(summary).toBeVisible();
 
   const question = answer.locator("[data-slot=kind-question]");
   await question.getByRole("radio", { name: "Yes, commit" }).check();

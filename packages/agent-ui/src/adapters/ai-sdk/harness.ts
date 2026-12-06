@@ -57,6 +57,7 @@ function exitCode(output: unknown): number | undefined {
 /** What a todo's status says, in Plan's words. Claude Code's are fixed; OpenCode's and Cursor's are free strings. */
 function itemStatus(status: unknown): PlanItem["status"] {
   const value = typeof status === "string" ? status.toLowerCase() : "";
+  if (/\b(not|un|in)[\s_-]?(complete|done|finish)/.test(value)) return "pending";
   if (/progress|running|active|doing/.test(value)) return "running";
   if (/complete|done|finish/.test(value)) return "complete";
   if (/cancel|skip|delet|abandon/.test(value)) return "skipped";
@@ -88,6 +89,8 @@ interface HarnessQuestion {
   options: { id: string; label: string; description?: string }[];
   allowMultiple: boolean;
   allowFreeForm: boolean;
+  /** Free text that mustn't show, like a token. Question has no masked field, so such a call stays a Tool. */
+  secret: boolean;
 }
 
 function harnessQuestions(input: unknown): HarnessQuestion[] | undefined {
@@ -112,6 +115,7 @@ function harnessQuestions(input: unknown): HarnessQuestion[] | undefined {
         // `allowFreeForm` is `true` or `{ secret }`.
         allowFreeForm:
           options.length === 0 || values.allowFreeForm === true || typeof values.allowFreeForm === "object",
+        secret: (values.allowFreeForm as { secret?: unknown } | undefined)?.secret === true,
       },
     ];
   });
@@ -119,9 +123,14 @@ function harnessQuestions(input: unknown): HarnessQuestion[] | undefined {
 
 function toQuestions(input: unknown): Question[] | undefined {
   const partial = record(input).allowPartialAnswers === true;
-  return harnessQuestions(input)?.flatMap((entry): Question[] => {
-    const required = !partial;
-    if (entry.options.length === 0) return [{ id: entry.id, prompt: entry.question, kind: "text", required }];
+  const questions = harnessQuestions(input);
+  if (questions?.some((entry) => entry.secret)) return undefined;
+  return questions?.flatMap((entry): Question[] => {
+    if (entry.options.length === 0) {
+      return [{ id: entry.id, prompt: entry.question, kind: "text", required: !partial }];
+    }
+    // A choice with free text beside it is answered by either, so neither alone is required.
+    const required = !partial && !entry.allowFreeForm;
     const options = entry.options.map(({ id, label, description }) =>
       description ? { value: id, label, description } : { value: id, label },
     );
@@ -211,6 +220,7 @@ export function codexPatchFiles(patch: string): DiffFile[] {
       file.status = "renamed";
       continue;
     }
+    if (line === "*** End Patch") file = undefined;
     if (!file || line.startsWith("***")) continue;
     if (line.startsWith("@@")) continue;
     file.lines.push(line);
@@ -288,7 +298,15 @@ const applyPatch: Preset = diffTool({
   },
 });
 
-const todos: Preset = planTool({ items: todoItems });
+// An earlier version of the list reads as where the plan stood then.
+const todos: Preset = planTool({
+  items: todoItems,
+  heading: ({ input }) => {
+    const items = todoItems(input) ?? [];
+    const done = items.filter((item) => item.status === "complete" || item.status === "skipped").length;
+    return `Plan, ${done} of ${items.length} done`;
+  },
+});
 
 const subagent: Preset = subagentTool({
   label: (input) => first(input, "description", "prompt", "name"),
@@ -348,15 +366,15 @@ const fileChange: Preset = rowTool({
 const tokens = new Intl.NumberFormat("en");
 
 const compaction: Preset = rowTool({
-  heading: ({ output }) => {
-    const { tokensBefore, tokensAfter } = record(output);
+  heading: "Compacted the conversation",
+  detail: (output) => {
+    const { summary, tokensBefore, tokensAfter } = record(output);
     const counts =
       typeof tokensBefore === "number" && typeof tokensAfter === "number"
-        ? `, ${tokens.format(tokensBefore)} to ${tokens.format(tokensAfter)} tokens`
-        : "";
-    return `Compacted the conversation${counts}`;
+        ? `From ${tokens.format(tokensBefore)} to ${tokens.format(tokensAfter)} tokens.`
+        : undefined;
+    return [counts, text(summary)].filter(Boolean).join("\n\n") || undefined;
   },
-  detail: (output) => text(record(output).summary),
 });
 
 /** The renderers `harnessTools` returns: spread them onto a conversation. */

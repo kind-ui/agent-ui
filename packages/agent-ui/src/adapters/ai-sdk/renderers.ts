@@ -40,7 +40,10 @@ export interface DiffToolMap<UI extends UIMessage = UIMessage, Name extends Tool
   after?: (input: ToolInputOf<UI, Name>) => string | undefined;
 }
 
-/** How `planTool` reads a call: its steps, from the input. */
+/**
+ * How `planTool` reads a call: its steps, from the input. When the message calls the tool again, as an agent does
+ * each time a step changes, only the newest call shows as a Plan; earlier ones are one line titled by `heading`.
+ */
 export interface PlanToolMap<UI extends UIMessage = UIMessage, Name extends ToolName<UI> = ToolName<UI>> {
   /** The plan's steps so far. `undefined` once the input is whole shows the call as a Tool. */
   items: (input: ToolInputOf<UI, Name>) => PlanItem[] | undefined;
@@ -237,7 +240,12 @@ export type DataRenderers<UI extends UIMessage = UIMessage, Node = unknown> = {
   [Name in keyof DataOf<UI> & string]?: (props: DataRendererProps<DataOf<UI>[Name]>) => Node;
 };
 
-type ToolStep = { status: StepStatus; call: ToolCallOf<UIMessage> };
+type ToolStep = {
+  status: StepStatus;
+  call: ToolCallOf<UIMessage>;
+  parts?: ChatViewPart[] | undefined;
+  replaced?: boolean | undefined;
+};
 
 /** A renderer's props for one call, with Approve and Deny wired to the chat. */
 export function toolRendererProps<UI extends UIMessage, Name extends ToolName<UI>>(
@@ -307,18 +315,15 @@ export interface ToolRendererSets<Node = unknown> {
   dynamic?: DynamicToolRenderers<Node> | undefined;
 }
 
-/**
- * The renderer for a call: by its name, then by the agent's native name for it. A dynamic call looks in `dynamic`
- * first, a typed one in `tools`.
- */
+/** The renderer for a call: by its name, then by the agent's native name for it, in `tools` and then `dynamic`. */
 export function rendererFor<Node>(
   { tools, dynamic }: ToolRendererSets<Node>,
   call: { name: string; nativeName?: string; dynamic: boolean },
 ): ToolRenderer<UIMessage, string, Node> | undefined {
-  const sets = call.dynamic ? [dynamic, tools] : [tools, dynamic];
   for (const name of [call.name, call.nativeName]) {
     if (!name) continue;
-    for (const set of sets) {
+    // In the order the chat view reads headings, so a call's title and body come from one renderer.
+    for (const set of [tools, dynamic]) {
       const renderer = set && Object.hasOwn(set, name) ? set[name] : undefined;
       if (renderer) return renderer as ToolRenderer<UIMessage, string, Node>;
     }
@@ -328,6 +333,7 @@ export function rendererFor<Node>(
 
 /** The props of a Question a call shows as. */
 export interface QuestionDisplay {
+  /** The questions, as Question takes them. */
   questions: Question[];
   /** The recorded answers, once the call has output. */
   submitted?: Answers;
@@ -341,21 +347,36 @@ export interface QuestionDisplay {
 export type ToolDisplay =
   | { kind: "render" }
   | { kind: "terminal"; terminal: ReturnType<typeof terminalProps> }
-  | { kind: "plan"; plan: { items: PlanItem[]; label: string | undefined } }
+  | {
+      kind: "plan";
+      /** Plan's `items`, and its `label`, which defaults to "Plan". */
+      plan: { items: PlanItem[]; label: string | undefined };
+    }
   | {
       kind: "subagent";
+      /** Subagent's props: its title, its name, the call's status, and its answer as Markdown. */
       subagent: {
         label: string | undefined;
         agentName: string | undefined;
         status: StepStatus;
         result: string | undefined;
       };
-      /** A `UIMessage` output's parts, to show inside the Subagent as a message's are. */
+      /** A `UIMessage` output's parts, mapped as the view maps a message's, to show inside the Subagent. */
       parts: ChatViewPart[];
     }
   | { kind: "question"; question: QuestionDisplay }
-  | { kind: "row"; detail: string | undefined }
-  | { kind: "tool"; files: DiffFile[] | undefined; output: boolean };
+  | {
+      kind: "row";
+      /** Markdown the row opens to; without it, the row doesn't open. */
+      detail: string | undefined;
+    }
+  | {
+      kind: "tool";
+      /** Diff's files in place of Tool's input, from a `diff` preset. */
+      files: DiffFile[] | undefined;
+      /** The renderer has an `output`, which replaces Tool's output once there is one. */
+      output: boolean;
+    };
 
 const isMessage = (value: unknown): value is UIMessage =>
   typeof value === "object" && value !== null && Array.isArray((value as { parts?: unknown }).parts);
@@ -388,10 +409,14 @@ export function toolDisplay(
       return { kind: "terminal", terminal: terminalProps(renderer.terminal, step, step.error) };
     return plain;
   }
-  // Plan, Subagent and a row can't ask; Tool shows the request and its decision.
+  // Plan, Subagent and a row can't ask, and none of the presets shows an error; Tool shows both.
   const asking = call.approval !== undefined && call.approval.state !== "auto";
   if (asking && (renderer.plan || renderer.subagent || renderer.row)) return plain;
+  const failed = call.outcome !== undefined && call.output === undefined;
+  if (failed && (renderer.plan || renderer.subagent || renderer.row || renderer.question)) return plain;
   if (renderer.plan) {
+    // An earlier version of a plan the agent rewrote is one line; only the newest shows its steps.
+    if (step.replaced) return { kind: "row", detail: undefined };
     const items = orFallback(renderer.plan.items(input), streaming, []);
     if (!items) return plain;
     // Plan's status follows its items, so it opens while one runs.
@@ -400,10 +425,13 @@ export function toolDisplay(
   if (renderer.subagent) {
     const { label, agentName, result } = renderer.subagent;
     const nested = isMessage(value) ? value : undefined;
-    const parts = (nested?.parts ?? []).flatMap(
-      (part, index) =>
-        (fromUIMessagePart(part, { messageId: call.toolCallId, index }) ?? []) as ChatViewPart[],
-    );
+    // The chat view maps a `UIMessage` output's parts with the chat's titles; a step from elsewhere maps them bare.
+    const parts =
+      step.parts ??
+      (nested?.parts ?? []).flatMap(
+        (part, index) =>
+          (fromUIMessagePart(part, { messageId: call.toolCallId, index }) ?? []) as ChatViewPart[],
+      );
     return {
       kind: "subagent",
       subagent: {

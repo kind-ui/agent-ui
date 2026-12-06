@@ -21,37 +21,6 @@
   },
   {
     "type": "tool-input-start",
-    "toolCallId": "cc-read",
-    "toolName": "read",
-    "providerExecuted": true,
-    "providerMetadata": {
-      "claude-code": {
-        "nativeToolName": "Read"
-      }
-    }
-  },
-  {
-    "type": "tool-input-available",
-    "toolCallId": "cc-read",
-    "toolName": "read",
-    "input": {
-      "file_path": "src/sign-in.ts"
-    },
-    "providerExecuted": true,
-    "providerMetadata": {
-      "claude-code": {
-        "nativeToolName": "Read"
-      }
-    }
-  },
-  {
-    "type": "tool-output-available",
-    "toolCallId": "cc-read",
-    "output": "export function signIn(user) {\n  return session.create(user);\n}",
-    "providerExecuted": true
-  },
-  {
-    "type": "tool-input-start",
     "toolCallId": "cc-todo",
     "toolName": "TodoWrite",
     "providerExecuted": true
@@ -88,6 +57,37 @@
       "oldTodos": [],
       "newTodos": []
     },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cc-read",
+    "toolName": "read",
+    "providerExecuted": true,
+    "providerMetadata": {
+      "claude-code": {
+        "nativeToolName": "Read"
+      }
+    }
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cc-read",
+    "toolName": "read",
+    "input": {
+      "file_path": "src/sign-in.ts"
+    },
+    "providerExecuted": true,
+    "providerMetadata": {
+      "claude-code": {
+        "nativeToolName": "Read"
+      }
+    }
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cc-read",
+    "output": "export function signIn(user) {\n  return session.create(user);\n}",
     "providerExecuted": true
   },
   {
@@ -173,6 +173,46 @@
       "stdout": "\u001b[32m✓\u001b[0m 12 passing",
       "stderr": "",
       "interrupted": false
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cc-todo-2",
+    "toolName": "TodoWrite",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cc-todo-2",
+    "toolName": "TodoWrite",
+    "input": {
+      "todos": [
+        {
+          "content": "Read sign in",
+          "status": "completed",
+          "activeForm": "Reading sign in"
+        },
+        {
+          "content": "Guard a missing user",
+          "status": "completed",
+          "activeForm": "Guarding a missing user"
+        },
+        {
+          "content": "Run the tests",
+          "status": "completed",
+          "activeForm": "Running the tests"
+        }
+      ]
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cc-todo-2",
+    "output": {
+      "oldTodos": [],
+      "newTodos": []
     },
     "providerExecuted": true
   },

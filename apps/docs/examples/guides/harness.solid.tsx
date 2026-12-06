@@ -9,8 +9,7 @@ export default function Chat() {
     <div class="flex h-[32rem] flex-col gap-3">
       <ChatConversation
         chat={chat}
-        tools={coding.tools}
-        dynamic={coding.dynamic}
+        {...coding}
         aria-label="Chat"
         emptyTitle="Ask the agent"
         class="min-h-0 flex-1"
