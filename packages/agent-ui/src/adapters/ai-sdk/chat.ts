@@ -1096,7 +1096,10 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           return true;
         },
       };
-      return current.connection?.actions(chat, actions) ?? actions;
+      // In place, so Stop and send, edit and regenerate stop through the connection too.
+      return current.connection
+        ? Object.assign(actions, current.connection.actions(chat, { ...actions }))
+        : actions;
     },
   };
 }

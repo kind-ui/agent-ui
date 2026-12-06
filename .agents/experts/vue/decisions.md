@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: fdd6c831
+Last reviewed: f20ae31d
 
 ## Settled
 
@@ -37,3 +37,4 @@ Last reviewed: fdd6c831
 - **Slot `state` is a proxy with no keys (Task Vue-2):** it answers reads, but a spread, `v-bind` and `in` see nothing (still so in `0.1.0-beta.17`: its `Proxy` has only a `get` trap). UI SDK's; report upstream.
 - **The generated root reports every callback as set (Task Vue-2):** `createParts`' root passes an emitter for every `kind: "callback"` option whether the host listens or not (still so in `0.1.0-beta.17`). UI SDK's; report upstream, then drop the derived primitives.
 - **`@ui-sdk/vue` binds parts during hydration (Task Vue-8):** its server-rendering docs don't say a hydrated app needs a pending `<Suspense>` above the parts for `bind` to wait. UI SDK's; report upstream (wait for hydration, or document it). Consumers outside Nuxt need the `<Suspense>`. Still so in `0.1.0-beta.17`: without it, 7 `hydration.spec.ts` cases mismatch (Sources, Generated Image, Terminal, Transcript, the internal Avatar).
+- `useChatView(...).connection` is a new object on each `status` change, so the Conversation frame slot re-runs a few times per turn with a connection (its `$stable` children don't). Not budgeted.

@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: fdd6c831
+Last reviewed: f20ae31d
 
 ## Settled
 
@@ -130,6 +130,8 @@ Last reviewed: fdd6c831
 - **File Tree reads `tones` and `letters` with the host's `change` unchecked** (`file-tree.ts`): a value like `"constructor"` writes a function's text into `data-kind-badge`. Predates Batch D for `letters`.
 - An agent's snapshot doesn't show a message's `delivery` or retry, or a step's `stalled`, since none is in `controlled` (layer 5).
 - A remounted Message counts `retryAfter` again from the full value, since the deadline is per instance (layer 5).
+- `createChatConnection` keeps every chat view whose `read(chat, changed)` subscribed it; there is no undo. One connection per chat keeps that to one chat's views (Web `bindThreads` takes no `connection`).
+- With `connection`, Retry on an `offline` turn always resumes; a host without a resume route (404) stays offline. `stopAndSend` with `queue` stops through `experimental_sendQueuedMessageNow`, inside the AI SDK, so it skips the stop route.
 
 ## Resolved
 

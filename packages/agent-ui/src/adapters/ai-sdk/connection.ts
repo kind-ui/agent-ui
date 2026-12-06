@@ -79,11 +79,15 @@ function watchBody(
         }
         controller.enqueue(value);
       } catch (error) {
-        if (!aborted(error)) on.broken(error);
+        if (aborted(error)) on.end();
+        else on.broken(error);
         controller.error(error);
       }
     },
-    cancel: (reason) => reader.cancel(reason),
+    cancel: (reason) => {
+      on.end();
+      return reader.cancel(reason);
+    },
   });
   return new Response(stream, {
     status: response.status,
@@ -180,8 +184,11 @@ export function createChatConnection<UI extends UIMessage = UIMessage>(
             told = (async () =>
               options.stop?.({ chatId: chat.id, message: last?.role === "assistant" ? last : undefined }))();
           }
-          await actions.stop();
-          await told;
+          try {
+            await actions.stop();
+          } finally {
+            await told;
+          }
         },
         // A stream that dropped is still running on the server: resume it rather than ask again.
         retry: (id) =>
