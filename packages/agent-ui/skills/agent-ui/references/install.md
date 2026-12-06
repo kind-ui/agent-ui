@@ -113,4 +113,5 @@ npm install @kind-ui/agent-ui @ui-sdk/core
 | `@kind-ui/agent-ui` | Types: `Message`, `Part`, `Step`, `ToolCall`, `Approval`, `Thread`, … |
 | `@kind-ui/agent-ui/core` | The primitives, the Markdown engine, the motion helper and date helpers |
 | `@kind-ui/agent-ui/adapters/ai-sdk` | AI SDK message mapping ([ai-sdk.md](ai-sdk.md)) |
+| `@kind-ui/agent-ui/adapters/ai-sdk/harness` | `harnessTools()` and `codexPatchFiles`, for coding agents on `HarnessAgent` |
 | `@kind-ui/agent-ui/styles.css` | Component styles and theme tokens |

@@ -58,6 +58,7 @@ function Chat({ variant }: { variant: string }) {
         dynamic={coding ? harness.dynamic : undefined}
         data={data}
         approvals={view.approvals}
+        group={view.group}
         aria-label="Chat"
         emptyTitle="Ask anything"
         className="min-h-0 flex-1"

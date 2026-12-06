@@ -3,11 +3,11 @@
   files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
-  import type { ChatViewPart } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import { type ChatViewPart, streams } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import ChatParts from "./ChatParts.svelte";
   import type { ChatMessagePartsProps, UIMessage } from "./view.js";
 
-  let { message, actions, tools, dynamic, data }: ChatMessagePartsProps<UI> = $props();
+  let { message, actions, tools, dynamic, data, group }: ChatMessagePartsProps<UI> = $props();
 </script>
 
 <ChatParts
@@ -16,4 +16,7 @@
   tools={tools as ChatMessagePartsProps["tools"]}
   {dynamic}
   data={data as ChatMessagePartsProps["data"]}
+  summary={group ? message.summary : undefined}
+  {group}
+  live={streams(message)}
 />

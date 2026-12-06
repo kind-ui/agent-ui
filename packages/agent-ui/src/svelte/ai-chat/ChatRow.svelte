@@ -12,9 +12,10 @@
     tools,
     dynamic,
     data,
+    group,
   }: { message: ChatViewMessage; index: number; actions: ChatActions } & Pick<
     ChatMessagePartsProps,
-    "tools" | "dynamic" | "data"
+    "tools" | "dynamic" | "data" | "group"
   > = $props();
 
   const retry = () => actions.retry(message.id);
@@ -30,6 +31,6 @@
     onRetry={retry}
     delivery={message.delivery}
     onResend={message.delivery === "not-sent" ? resend : undefined}
-    ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} /></MessageContent><MessageDelivery /><MessageOutcome /></Message
+    ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent><MessageDelivery /><MessageOutcome /></Message
   >
 </ConversationRow>

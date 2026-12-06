@@ -23,6 +23,7 @@
     data,
     toolTitles,
     approvals,
+    group,
     emptyTitle,
     emptyDescription,
     ...props
@@ -39,7 +40,7 @@
   <ConversationViewport>
     <ConversationContent>
       {#each view.messages as message, index (message.id)}
-        <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} />
+        <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} {group} />
       {/each}{#if emptyTitle !== undefined || emptyDescription !== undefined}
         <ConversationEmpty
           >{#if emptyTitle !== undefined}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle
