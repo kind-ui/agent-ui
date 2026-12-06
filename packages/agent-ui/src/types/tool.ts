@@ -5,6 +5,8 @@ export interface ToolCall<Input = unknown, Output = unknown> {
   /** The call in words, like "Read `sign-in.ts`", shown in place of its name. */
   title?: string;
   dynamic: boolean;
+  /** The tool's name in the agent that ran it, when it differs from `name`, like Claude Code's `Bash` for `bash`. */
+  nativeName?: string;
   input: { state: "streaming" | "ready"; value: Input };
   /** Present once there is output; `0`, `false`, `""` and `null` are valid values. */
   output?: { state: "available" | "preliminary"; value: Output };

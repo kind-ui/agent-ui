@@ -1,0 +1,89 @@
+---
+title: Show a Coding Agent's Work
+description: Render a coding agent's commands, edits, todo lists, subagents and questions with real components, from the AI SDK's harnesses.
+---
+
+To show a coding agent that runs through the AI SDK's `HarnessAgent`, like Claude Code, Codex or OpenCode, spread `harnessTools()` onto `ChatConversation`. Its built-in tools then show as the components made for them, instead of each call's input and output as code.
+
+import Chat from "../../../examples/guides/harness";
+import Preview from "../../../examples/guides/preview";
+
+<Example caption="Send any prompt to replay a recorded Claude Code run: a command as a Terminal, an edit as a Diff, the todo list as a Plan, a subagent, a compacted conversation and a question to answer. The preview replays it in your browser.">
+  <Preview route="harness">
+    <Chat />
+  </Preview>
+
+  <ExampleCode example="guides/harness" />
+</Example>
+
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat). `HarnessAgent` and its adapters are experimental in AI SDK 7.1.
+
+## Stream the Agent
+
+Run the agent in a route that keeps a harness session per chat, as the AI SDK's [harness UI guide](https://ai-sdk.dev/docs/ai-sdk-harnesses/ui) shows, and stream its turn back to `useChat`:
+
+```ts title="app/api/chat/route.ts"
+import { getHarnessErrorMessage } from "@ai-sdk/harness/agent";
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, toUIMessageStream } from "ai";
+import { agent } from "./agent";
+import { detachAndPersist, resumeOrCreateSession } from "./session-store";
+
+export async function POST(request: Request) {
+  const { id, messages } = await request.json();
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream({
+      execute: async ({ writer }) => {
+        const { session } = await resumeOrCreateSession({ agent, chatId: id });
+        const result = await agent.stream({ session, messages: await convertToModelMessages(messages) });
+        writer.merge(
+          toUIMessageStream({
+            stream: result.stream,
+            onError: getHarnessErrorMessage,
+            onEnd: () => detachAndPersist({ chatId: id, session }),
+          }),
+        );
+      },
+      onError: getHarnessErrorMessage,
+    }),
+  });
+}
+```
+
+Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` would. With `harnessTools()`, the same parts show as components. Type the chat with the agent's tools, `UIMessage<unknown, never, InferUITools<typeof agent.tools>>`, and the presets fit it.
+
+## What Each Tool Shows
+
+`harnessTools()` returns `tools`, keyed by the names the harnesses use (common ones like `bash` and `edit`, and native ones like `TodoWrite`), and `dynamic` for the events `HarnessAgent` sends as dynamic tools.
+
+| Tools | Shows as |
+| --- | --- |
+| `bash`, `PowerShell` | A [Terminal](../components/terminal.mdx): the command, what it printed and its exit code. |
+| `edit`, `write`, `create`, Codex's `apply_patch` | A Tool titled "Edited `sign-in.ts`" holding a [Diff](../components/diff.mdx), which updates while the edit streams. A patch to several files shows each. |
+| `TodoWrite`, `todowrite`, `todo_write`, `write_todos`, `updateTodos` | A [Plan](../components/plan.mdx) of the todos; the running one reads its "doing" words. |
+| `Agent`, `agent`, `task`, `spawn_subagent` | A [Subagent](../components/subagent.mdx) titled by its task, with its answer, or its own steps while a preliminary `UIMessage` output streams. |
+| `askUserQuestions` | A [Question](../components/question.mdx). Submit and Skip answer it through `addToolOutput`. |
+| `read`, `grep`, `glob`, `ls`, `webSearch`, `WebFetch` and their native names | A Tool titled in words: "Read `sign-in.ts`", "Searched for `signIn`". |
+| `fileChange`, `compaction` (dynamic) | One line each: "Created `errors.ts`", "Compacted the conversation, 182,000 to 41,000 tokens", which opens to the summary. |
+
+Each harness names its fields its own way, so the presets read what they find. An input a preset can't read once it's whole shows as a plain Tool, so a field an agent renames degrades rather than breaks. A call waiting for approval shows as a Tool too, which asks for it.
+
+When a harness's tool name differs from the one a preset knows, the AI SDK's `nativeToolName` picks the preset. Codex's patches carry no line numbers, so their Diff counts lines from each change.
+
+## Add Your Own
+
+Spread your renderers after the presets to replace one or add your host's tools. The presets are made with `terminalTool`, `diffTool`, `planTool`, `subagentTool`, `questionTool` and `rowTool`, which your own tools can use too:
+
+```tsx
+const coding = harnessTools();
+const tools = { ...coding.tools, ...defineToolRenderers<HarnessMessage>()({ deploy: { heading: "Deploy" } }) };
+
+<ChatConversation chat={chat} tools={tools} dynamic={coding.dynamic} />;
+```
+
+No preset offers Always allow. A harness's built-ins follow the agent's `permissionMode`, not your `toolApproval`, so a rule the person made would never hold.
+
+## Choose the Agent's Permissions and Model
+
+`permissionMode` is set when you make a `HarnessAgent`, so offer [Approval Mode](../components/approval-mode.mdx) as a choice between agents: one per mode, picked in the route from what the person chose. The model can change each turn: pass the person's choice from [Model Control](../components/model-control.mdx) in the request body and set it in the agent's `prepareCall`.
+
+<Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation`, or into `bindChat`'s options.</Caption>

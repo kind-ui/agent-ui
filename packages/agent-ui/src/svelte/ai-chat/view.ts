@@ -9,7 +9,9 @@ import {
   type ChatViewOptions,
   createChatView,
   type DataRenderers,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
+  harnessTools as harnessRenderers,
   liveActions,
   type ToolRenderers,
   type ToolTitles,
@@ -29,6 +31,12 @@ export type SnippetNode = ReturnType<Snippet>;
  * and `render` are snippets, like `{#snippet weather({ output })}…{/snippet}`.
  */
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, SnippetNode>();
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
+ * `{...harnessTools()}`.
+ */
+export const harnessTools = () => harnessRenderers<SnippetNode>();
 
 export const isRunning = (status: ChatLike["status"]) => status === "submitted" || status === "streaming";
 
@@ -76,6 +84,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   chat: ChatLike<UI>;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<SnippetNode>;
   /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
   data?: DataRenderers<UI, SnippetNode>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
@@ -94,6 +104,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode> | undefined;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
+  dynamic?: DynamicToolRenderers<SnippetNode> | undefined;
   /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
   data?: DataRenderers<UI, SnippetNode> | undefined;
 }

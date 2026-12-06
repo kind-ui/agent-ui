@@ -32,6 +32,8 @@ export type ToolCallOf<UI extends UIMessage, Name extends ToolName<UI> = ToolNam
 /** What a tool's `heading` reads to word a call. */
 export interface ToolHeadingProps<UI extends UIMessage, Name extends ToolName<UI>> {
   input: InputOf<UI, Name>;
+  /** The call's output, once it has one. */
+  output?: OutputOf<UI, Name> | undefined;
   status: StepStatus;
 }
 
