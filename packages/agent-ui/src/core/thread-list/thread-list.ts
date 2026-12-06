@@ -1277,6 +1277,12 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           inlineEdit.start(id, { reason: "edit-key", event });
           return;
         }
+        // A link without an `href` gets no click from Enter, so Enter selects its thread here.
+        if (event.key === "Enter" && !threadOf(store.get(), id)?.href && store.get().canSelect) {
+          event.preventDefault();
+          select(id, event);
+          return;
+        }
         if (event.defaultPrevented || !isTypeaheadKey(event)) return;
         if (event.key === " " && typeahead.active()) event.preventDefault();
         const { rows, entries } = store.get();

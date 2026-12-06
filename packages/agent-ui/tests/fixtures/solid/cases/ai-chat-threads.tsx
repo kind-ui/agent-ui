@@ -23,12 +23,19 @@ function Threads() {
       <div class="flex min-w-0 flex-1 flex-col gap-3">
         <ChatConversation
           chat={threads.chat}
-          status={threads.loading ? "loading" : "ready"}
+          status={threads.loading ? "loading" : threads.error ? "error" : "ready"}
+          error={threads.error?.message}
+          onRetry={() => threads.open(threads.value)}
           aria-label="Chat"
           emptyTitle="Ask anything"
           class="min-h-0 flex-1"
         />
-        <ChatComposer chat={threads.chat} aria-label="Message" placeholder="Ask anything" />
+        <ChatComposer
+          chat={threads.chat}
+          disabled={threads.loading || threads.error !== undefined}
+          aria-label="Message"
+          placeholder="Ask anything"
+        />
       </div>
     </div>
   );

@@ -82,6 +82,7 @@ function setup(store = {}) {
       return () => watchers.delete(chat.id);
     },
   );
+  threads.subscribe(() => {});
   return { threads, wire, loads, lists, made };
 }
 
@@ -298,4 +299,112 @@ test("a load that fails says why and keeps the chat shown", async () => {
   assert.equal(threads.get().error?.message, "Not found");
   assert.equal(threads.get().loading, false);
   assert.equal(threads.get().chat, before);
+});
+
+test("a load that lands after a remove or destroy makes no chat", async () => {
+  const loads = [];
+  const { threads, made } = setup({
+    load: () => {
+      const load = deferred();
+      loads.push(load);
+      return load.promise;
+    },
+    remove: async () => {},
+  });
+  await settle();
+  const removed = threads.open("a");
+  await threads.remove("a");
+  loads[0].resolve(MESSAGES.a);
+  await removed;
+  const destroyed = threads.open("b");
+  threads.destroy();
+  loads[1].resolve(MESSAGES.b);
+  await destroyed;
+  // Removing the open thread went back to the empty new one, so only it has a chat.
+  assert.deepEqual(
+    made.map((chat) => chat.id),
+    ["new-0"],
+  );
+});
+
+test("a new thread renamed before the store lists it shows its new title", async () => {
+  const { threads, wire } = setup({ rename: async () => {} });
+  await settle();
+  const sending = threads.get().chat.sendMessage({ text: "hi" });
+  await settle();
+  await threads.rename("new-0", "Greeting");
+  assert.equal(row(threads, "new-0").title, "Greeting");
+  wire.push("new-0", { type: "finish" });
+  wire.close("new-0");
+  await sending;
+});
+
+const subscribed = (threads) => {
+  threads.subscribe(() => {});
+  return threads;
+};
+
+test("a watch may report at once", () => {
+  assert.doesNotThrow(() =>
+    subscribed(
+      createChatThreads(
+        {
+          store: { list: async () => [], load: async () => [] },
+          chat: ({ id }) => ({ id, messages: [], status: "ready", stop() {} }),
+        },
+        (_chat, changed) => {
+          changed();
+          return () => {};
+        },
+      ),
+    ),
+  );
+});
+
+test("destroy ends a refresh waiting to run again", async () => {
+  let lists = 0;
+  const first = deferred();
+  const { threads } = setup({
+    list: () => {
+      lists++;
+      return lists === 1 ? first.promise : Promise.resolve(STORED);
+    },
+  });
+  await settle();
+  void threads.refresh();
+  threads.destroy();
+  first.resolve(STORED);
+  await settle();
+  assert.equal(lists, 1);
+});
+
+test("the store is read and chats watched only while something listens", async () => {
+  let lists = 0;
+  const watching = new Set();
+  const threads = createChatThreads(
+    {
+      store: {
+        list: async () => {
+          lists++;
+          return STORED;
+        },
+        load: async () => [],
+      },
+      chat: ({ id, messages }) => new FixtureChat({ id, messages }),
+      newId: () => "fresh",
+    },
+    (chat) => {
+      watching.add(chat.id);
+      return () => watching.delete(chat.id);
+    },
+  );
+  await settle();
+  assert.equal(lists, 0);
+  assert.equal(watching.size, 0);
+  const stop = threads.subscribe(() => {});
+  await settle();
+  assert.equal(lists, 1);
+  assert.deepEqual([...watching], ["fresh"]);
+  stop();
+  assert.equal(watching.size, 0);
 });

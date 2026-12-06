@@ -62,6 +62,7 @@ export interface ChatThreadsState<Chat> {
 export interface ChatThreads<Chat> {
   /** The state now; the same object until something changes. */
   get(): ChatThreadsState<Chat>;
+  /** The first listener starts reading the store and watching the chats; the last one leaving stops watching. */
   subscribe(listener: () => void): () => void;
   /** Opens a thread, loading its messages unless its chat is open. A run in the thread left keeps going. */
   open(id: string): Promise<void>;
@@ -75,7 +76,7 @@ export interface ChatThreads<Chat> {
   search: ((query: string) => void) | undefined;
   /** Lists the threads again. Called when a run ends, so a title your server wrote shows. */
   refresh(): Promise<void>;
-  /** Stops watching the chats. Runs keep going. */
+  /** Stops watching the chats for good, as the last `subscribe` ending does until the next. Runs keep going. */
   destroy(): void;
 }
 
@@ -134,10 +135,13 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => crypto.randomUUID());
   const listeners = new Set<() => void>();
-  const chats = new Map<string, { chat: Chat; stop: () => void; live: Live; ran: boolean }>();
+  const chats = new Map<
+    string,
+    { chat: Chat; stop: () => void; watch: () => void; live: Live; ran: boolean }
+  >();
   const unread = new Set<string>();
   // New threads, newest first, until the store lists them, with when each was made.
-  const fresh: { id: string; at: string }[] = [];
+  const fresh: { id: string; at: string; title?: string }[] = [];
   let stored: StoredThread[] = [];
   let found: StoredThread[] = [];
   let rows = new Map<string, Thread>();
@@ -177,12 +181,12 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   const build = () => {
     const known = new Set(stored.map((thread) => thread.id));
     const local: StoredThread[] = [];
-    for (const { id, at } of fresh) {
+    for (const { id, at, title: renamed } of fresh) {
       const chat = chats.get(id)?.chat;
       const messages = chat ? read(chat).messages : [];
       if (known.has(id) || messages.length === 0) continue;
       const title = textOf(messages.find((message) => message.role === "user"));
-      local.push({ id, title: title || "New chat", updatedAt: at });
+      local.push({ id, title: renamed ?? (title || "New chat"), updatedAt: at });
     }
     const next = new Map<string, Thread>();
     const threads = listed([...local, ...stored], next);
@@ -202,9 +206,18 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   };
 
   const follow = (id: string, chat: Chat) => {
-    const entry = { chat, stop: () => {}, live: {} as Live, ran: false };
+    const entry = { chat, stop: () => {}, watch: () => {}, live: {} as Live, ran: false };
     chats.set(id, entry);
+    // A chunk's writes (its message, then the status) are read once, after them.
+    let pending = false;
     const changed = () => {
+      if (pending) return;
+      pending = true;
+      queueMicrotask(update);
+    };
+    const update = () => {
+      pending = false;
+      if (destroyed || chats.get(id) !== entry) return;
       const live = liveOf(read(chat), entry.live.waitingSince, now);
       const wasRunning = entry.ran;
       entry.ran = live.status === "running";
@@ -217,8 +230,16 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     };
     entry.live = liveOf(read(chat), undefined, now);
     entry.ran = entry.live.status === "running";
-    entry.stop = watch(chat, changed);
+    entry.watch = () => {
+      entry.stop = watch(chat, changed);
+    };
+    if (listeners.size > 0) entry.watch();
     return entry;
+  };
+
+  const unwatch = (entry: { stop: () => void }) => {
+    entry.stop();
+    entry.stop = () => {};
   };
 
   const make = (id: string, messages: UI[]) => follow(id, options.chat({ id, messages })).chat;
@@ -245,7 +266,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
       )
       .finally(() => {
         listing = undefined;
-        if (again) {
+        if (again && !destroyed) {
           again = false;
           void refresh();
         }
@@ -256,11 +277,11 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   const stamp = () => new Date(now()).toISOString();
   const firstId = options.initial ?? newId();
   if (!options.initial) fresh.unshift({ id: firstId, at: stamp() });
-  const first = make(firstId, []);
   let state: ChatThreadsState<Chat> = {
     threads: [],
     value: firstId,
-    chat: first,
+    // Made below, once `state` exists for a `watch` that reports at once.
+    chat: undefined as unknown as Chat,
     loading: options.initial !== undefined,
     error: undefined,
     status: "loading",
@@ -268,6 +289,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     results: [],
     searchStatus: "idle",
   };
+  state.chat = make(firstId, []);
 
   async function open(id: string) {
     const request = ++opening;
@@ -280,9 +302,9 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     set({ value: id, loading: true, error: undefined, ...build() });
     try {
       const messages = await store.load(id);
-      // Another open may have made it while this one loaded.
-      const chat = chats.get(id)?.chat ?? make(id, [...messages]);
-      if (request === opening && !destroyed) set({ chat, loading: false, ...build() });
+      // A later open, a remove or `destroy` makes this load stale, and its chat is never made.
+      if (request !== opening || destroyed) return;
+      set({ chat: make(id, [...messages]), loading: false, ...build() });
     } catch (error) {
       if (request === opening && !destroyed)
         set({ loading: false, error: error instanceof Error ? error : new Error(String(error)) });
@@ -291,20 +313,15 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
 
   if (options.initial) {
     // The first chat is a stand-in until the thread's messages arrive.
-    chats.get(firstId)?.stop();
     chats.delete(firstId);
   }
-  // The store is first read after the code that made the threads has run, as a component's render, not during it.
-  queueMicrotask(() => {
-    if (destroyed) return;
-    if (options.initial) void open(options.initial);
-    void refresh();
-  });
+  let started = false;
 
   const rename = store.rename
     ? async (id: string, title: string) => {
         await store.rename?.(id, title);
         stored = stored.map((thread) => (thread.id === id ? { ...thread, title } : thread));
+        for (const each of fresh) if (each.id === id) each.title = title;
         found = found.map((thread) => (thread.id === id ? { ...thread, title } : thread));
         redraw();
       }
@@ -315,7 +332,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
         await store.remove?.(id);
         const entry = chats.get(id);
         if (entry) {
-          entry.stop();
+          unwatch(entry);
           chats.delete(id);
           if (running(read(entry.chat).status)) void entry.chat.stop();
         }
@@ -368,10 +385,25 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
 
   return {
     get: () => state,
+    // The chats are watched, and the store first read, only while something listens, so making the threads during a
+    // render does nothing, and a component that unmounts stops them.
     subscribe(listener) {
+      if (listeners.size === 0 && !destroyed) {
+        for (const entry of chats.values()) {
+          entry.live = liveOf(read(entry.chat), entry.live.waitingSince, now);
+          entry.ran = entry.live.status === "running";
+          entry.watch();
+        }
+        if (!started) {
+          started = true;
+          if (options.initial) void open(options.initial);
+          void refresh();
+        } else redraw();
+      }
       listeners.add(listener);
       return () => {
-        listeners.delete(listener);
+        if (!listeners.delete(listener) || listeners.size > 0) return;
+        for (const entry of chats.values()) unwatch(entry);
       };
     },
     open,
@@ -382,7 +414,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     refresh,
     destroy() {
       destroyed = true;
-      for (const entry of chats.values()) entry.stop();
+      for (const entry of chats.values()) unwatch(entry);
       listeners.clear();
     },
   };

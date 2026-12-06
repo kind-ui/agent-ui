@@ -66,8 +66,11 @@ import {
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
@@ -227,6 +230,15 @@ export function useChatView<UI extends UIMessage>(
   return { ...view.read(chat), actions };
 }
 
+// One element for every render, so a chunk renders none of them.
+const STATE_PARTS = (
+  <>
+    <ConversationSkeleton />
+    <ConversationLoading />
+    <ConversationError />
+  </>
+);
+
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   ComponentProps<typeof Conversation>,
   // Every message renders, so the conversation isn't virtualized.
@@ -295,6 +307,7 @@ export function ChatConversation<UI extends UIMessage>({
               ) : null}
             </ConversationEmpty>
           ) : null}
+          {STATE_PARTS}
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
@@ -647,7 +660,8 @@ export type ChatThreadsResult<Chat> = ChatThreadsState<Chat> &
 
 /**
  * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. Pass its
- * `chat` to `useChat({ chat })`, and the result to `ChatThreads`. `chat` makes an `@ai-sdk/react` `Chat`.
+ * `chat` to `useChat({ chat })`, and the result to `ChatThreads`. `chat` makes an `@ai-sdk/react` `Chat`. The options
+ * are read once, on the first render: a store or factory made later isn't used.
  */
 export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
   options: ChatThreadsOptions<UI, Chat>,

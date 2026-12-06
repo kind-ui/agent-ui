@@ -759,6 +759,22 @@ export function bindThreads<UI extends UIMessage>(
   { list, ...options }: BindThreadsOptions<UI>,
 ): { destroy(): void } {
   defineThreadList();
+  const { conversation, composer } = options;
+  // What the binding changes on the host's elements, given back by `destroy()`.
+  const given = {
+    list: {
+      threads: list.threads,
+      value: list.value,
+      status: list.status,
+      canSelect: list.canSelect,
+      canNew: list.canNew,
+      canRename: list.canRename,
+      canDelete: list.canDelete,
+      canLoadMore: list.canLoadMore,
+    },
+    conversation: { status: conversation.status, error: conversation.error, canRetry: conversation.canRetry },
+    composer: composer && { disabled: composer.disabled },
+  };
   const controller = new AbortController();
   const { signal } = controller;
   list.addEventListener("threadselect", (event) => void threads.open(event.detail.value), { signal });
@@ -772,14 +788,19 @@ export function bindThreads<UI extends UIMessage>(
   list.addEventListener(
     "threaddelete",
     (event) => event.detail.waitUntil(threads.remove?.(event.detail.value) ?? Promise.resolve()),
-    {
-      signal,
-    },
+    { signal },
   );
   list.addEventListener(
     "loadmore",
     (event) => {
       if (event.detail.reason === "retry-press") void threads.refresh();
+    },
+    { signal },
+  );
+  conversation.addEventListener(
+    "retry",
+    (event) => {
+      if (event.target === conversation) event.detail.waitUntil(threads.open(threads.get().value));
     },
     { signal },
   );
@@ -796,7 +817,13 @@ export function bindThreads<UI extends UIMessage>(
       canDelete: threads.remove !== undefined,
       canLoadMore: true,
     });
-    options.conversation.status = state.loading ? "loading" : "ready";
+    // While a thread loads, or after it failed to, the chat shown is the one before, so nothing is sent to it.
+    Object.assign(conversation, {
+      status: state.loading ? "loading" : state.error ? "error" : "ready",
+      error: state.error?.message,
+      canRetry: state.error !== undefined,
+    });
+    if (composer) composer.disabled = state.loading || state.error !== undefined;
     if (bound?.chat === state.chat) return;
     bound?.binding.destroy();
     bound = { chat: state.chat, binding: bindChat(state.chat, options) };
@@ -808,6 +835,9 @@ export function bindThreads<UI extends UIMessage>(
       off();
       controller.abort();
       bound?.binding.destroy();
+      Object.assign(list, given.list);
+      Object.assign(conversation, given.conversation);
+      if (composer && given.composer) Object.assign(composer, given.composer);
     },
   };
 }

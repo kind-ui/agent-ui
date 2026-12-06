@@ -4,6 +4,14 @@ import { expect, type Page, test } from "@playwright/test";
 
 type Fixture = { kindAiChat: { end(): void; push(text: string): void } };
 type Watched = { kindMutations: number };
+type Loads = { kindThreads: { hold(): void; release(): void; failLoads(fail: boolean): void } };
+const loads = (page: Page, call: "hold" | "release" | "fail" | "succeed") =>
+  page.evaluate((call) => {
+    const { kindThreads } = window as unknown as Loads;
+    if (call === "hold") kindThreads.hold();
+    else if (call === "release") kindThreads.release();
+    else kindThreads.failLoads(call === "fail");
+  }, call);
 
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt" });
 const assistant = (page: Page) => page.getByRole("article", { name: "Assistant message" });
@@ -95,4 +103,35 @@ test("a chunk in the open chat changes nothing in the list", async ({ page }) =>
   await expect(assistant(page).last()).toContainText("callback path.");
   expect(await page.evaluate(() => (window as unknown as Watched).kindMutations)).toBe(0);
   await page.evaluate(() => (window as unknown as Fixture).kindAiChat.end());
+});
+
+test("while a thread loads, the chat shown before takes no message", async ({ page }) => {
+  await select(page, "Fix sign in");
+  await loads(page, "hold");
+  await page.getByRole("gridcell", { name: /^Plan the launch/ }).click();
+  await expect(prompt(page)).toHaveAttribute("contenteditable", "false");
+  await loads(page, "release");
+  await expect(assistant(page)).toContainText("Three steps: docs, demo, post.");
+  await expect(prompt(page)).toHaveAttribute("contenteditable", "true");
+});
+
+test("a thread that fails to load says so, and Retry loads it", async ({ page }) => {
+  await loads(page, "fail");
+  await page.getByRole("gridcell", { name: /^Plan the launch/ }).click();
+  await expect(page.getByText("Couldn't load the chat")).toBeVisible();
+  await expect(prompt(page)).toHaveAttribute("contenteditable", "false");
+  await loads(page, "succeed");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(assistant(page)).toContainText("Three steps: docs, demo, post.");
+});
+
+test("Enter opens a thread whose row has no link", async ({ page }) => {
+  await page
+    .getByRole("gridcell", { name: /^Plan the launch/ })
+    .locator("[tabindex]")
+    .first()
+    .focus();
+  await page.keyboard.press("Enter");
+  await expect(thread(page, "Plan the launch").locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(assistant(page)).toContainText("Three steps: docs, demo, post.");
 });
