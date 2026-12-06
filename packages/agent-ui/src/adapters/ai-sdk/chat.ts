@@ -422,6 +422,9 @@ const quietly = (sent: Promise<void>) => {
   return sent;
 };
 
+const isMessage = (value: unknown): value is UIMessage =>
+  typeof value === "object" && value !== null && Array.isArray((value as { parts?: unknown }).parts);
+
 const hasFiles = (message: UIMessage) => message.parts.some((part) => part.type === "file");
 
 function queueItem(message: UIMessage): QueueItem {
@@ -472,7 +475,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   let aborted: string | undefined;
   let stopping = false;
 
-  const view = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1]) => {
+  const view = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1]): ChatViewMessage<UI> => {
     const mapped = fromUIMessage(message, last, titles);
     const provided = providerExecuted(message);
     mapped.parts = mapped.parts.flatMap((part) => {
@@ -481,7 +484,19 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         if (hidden.has(call.name) || (call.nativeName && hidden.has(call.nativeName))) return [];
         if (call.approval) approve(call, mapped);
         const scope = offered(call.name, provided.has(call.toolCallId))?.scopeText();
-        if (scope) return [{ ...part, step: { ...part.step, alwaysScope: scope } }];
+        // A `UIMessage` output, like a subagent's progress, is mapped as a message is, under the call's id.
+        const output: unknown = call.output?.value;
+        const nested = isMessage(output)
+          ? view({ ...output, id: call.toolCallId }, last && { status: last.status }).parts
+          : undefined;
+        if (scope || nested) {
+          const step = {
+            ...part.step,
+            ...(scope && { alwaysScope: scope }),
+            ...(nested && { parts: nested }),
+          };
+          return [{ ...part, step }];
+        }
       }
       // Only the running turn streams; a stopped or failed one leaves its text `streaming`.
       if (
@@ -493,7 +508,21 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       }
       return [part];
     });
+    replaced(mapped.parts);
     return mapped as ChatViewMessage<UI>;
+  };
+
+  // A call to a tool the message calls again later, like a todo list an agent rewrites as it works, is marked
+  // `replaced`, so a preset can show only the newest in full.
+  const replaced = (parts: Part[]) => {
+    const seen = new Set<string>();
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const part = parts[index] as Part;
+      if (part.type !== "step" || part.step.kind !== "tool") continue;
+      const { name } = part.step.call;
+      if (seen.has(name)) parts[index] = { ...part, step: { ...part.step, replaced: true } } as Part;
+      seen.add(name);
+    }
   };
 
   // The approval as the person sees it: expired, or always allowed under a rule that holds. While a decision is in

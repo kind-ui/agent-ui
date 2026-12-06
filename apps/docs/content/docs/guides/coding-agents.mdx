@@ -8,7 +8,7 @@ To show a coding agent that runs through the AI SDK's `HarnessAgent`, like Claud
 import Chat from "../../../examples/guides/harness";
 import Preview from "../../../examples/guides/preview";
 
-<Example caption="Send any prompt to replay a recorded Claude Code run: a command as a Terminal, an edit as a Diff, the todo list as a Plan, a subagent, a compacted conversation and a question to answer. The preview replays it in your browser.">
+<Example caption="Send any prompt to replay a recorded Claude Code run: its todo list as a Plan, an edit as a Diff and a command as a Terminal, then a question to answer. The preview replays it in your browser.">
   <Preview route="harness">
     <Chat />
   </Preview>
@@ -59,11 +59,11 @@ Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` wo
 | --- | --- |
 | `bash`, `PowerShell` | A [Terminal](../components/terminal.mdx): the command, what it printed and its exit code. |
 | `edit`, `write`, `create`, Codex's `apply_patch` | A Tool titled "Edited `sign-in.ts`" holding a [Diff](../components/diff.mdx), which updates while the edit streams. A patch to several files shows each. |
-| `TodoWrite`, `todowrite`, `todo_write`, `write_todos`, `updateTodos` | A [Plan](../components/plan.mdx) of the todos; the running one reads its "doing" words. |
+| `TodoWrite`, `todowrite`, `todo_write`, `write_todos`, `updateTodos` | A [Plan](../components/plan.mdx) of the todos; the running one reads its "doing" words. An agent rewrites its list as it works, so only the newest is a Plan, and each earlier one is a line saying where it stood, like "Plan, 1 of 3 done". |
 | `Agent`, `agent`, `task`, `spawn_subagent` | A [Subagent](../components/subagent.mdx) titled by its task, with its answer, or its own steps while a preliminary `UIMessage` output streams. |
 | `askUserQuestions` | A [Question](../components/question.mdx). Submit and Skip answer it through `addToolOutput`. |
 | `read`, `grep`, `glob`, `ls`, `webSearch`, `WebFetch` and their native names | A Tool titled in words: "Read `sign-in.ts`", "Searched for `signIn`". |
-| `fileChange`, `compaction` (dynamic) | One line each: "Created `errors.ts`", "Compacted the conversation, 182,000 to 41,000 tokens", which opens to the summary. |
+| `fileChange`, `compaction` (dynamic) | One line each: "Created `errors.ts`", or "Compacted the conversation", which opens to the token counts and the summary. |
 
 Each harness names its fields its own way, so the presets read what they find. An input a preset can't read once it's whole shows as a plain Tool, so a field an agent renames degrades rather than breaks. A call waiting for approval shows as a Tool too, which asks for it.
 

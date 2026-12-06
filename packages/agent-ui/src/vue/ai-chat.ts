@@ -450,7 +450,7 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
     case "terminal":
       return h(Terminal, { ...shown.terminal, approval, ...decide });
     case "plan":
-      return h(Plan, shown.plan);
+      return h(Plan, { ...shown.plan });
     case "subagent":
       return h(Subagent, shown.subagent, () =>
         shown.parts.length > 0 ? chatParts(shown.parts, actions, renderers) : null,
@@ -505,7 +505,7 @@ const ChatPart = defineComponent({
         return render?.({ id: part.id, data: part.data }) ?? null;
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        return chatTool(part.step, actions, { tools: props.tools, dynamic: props.dynamic });
+        return chatTool(part.step, actions, { tools: props.tools, dynamic: props.dynamic, data: props.data });
       }
       return null;
     };

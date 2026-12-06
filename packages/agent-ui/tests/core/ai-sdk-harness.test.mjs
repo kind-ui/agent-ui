@@ -85,9 +85,10 @@ test("harness: a Claude Code run shows each built-in as its component", async ()
   const kinds = Object.fromEntries([...steps().keys()].map((id) => [id, display(id).kind]));
   assert.deepEqual(kinds, {
     "cc-read": "tool",
-    "cc-todo": "plan",
+    "cc-todo": "row",
     "cc-edit": "tool",
     "cc-bash": "terminal",
+    "cc-todo-2": "plan",
     "cc-grep": "tool",
     "cc-agent": "subagent",
     "cc-compact": "row",
@@ -97,10 +98,11 @@ test("harness: a Claude Code run shows each built-in as its component", async ()
   assert.equal(steps().get("cc-grep").call.title, "Searched for `signIn`");
   assert.equal(steps().get("cc-edit").call.title, "Edited `src/sign-in.ts`");
 
-  assert.deepEqual(display("cc-todo").plan.items, [
+  assert.equal(steps().get("cc-todo").call.title, "Plan, 1 of 3 done", "the rewritten plan is one line");
+  assert.deepEqual(display("cc-todo-2").plan.items, [
     { id: "0", title: "Read sign in", status: "complete" },
-    { id: "1", title: "Guarding a missing user", status: "running" },
-    { id: "2", title: "Run the tests", status: "pending" },
+    { id: "1", title: "Guard a missing user", status: "complete" },
+    { id: "2", title: "Run the tests", status: "complete" },
   ]);
   const [file] = display("cc-edit").files;
   assert.equal(file.path, "src/sign-in.ts");
@@ -120,8 +122,11 @@ test("harness: a Claude Code run shows each built-in as its component", async ()
   });
 
   const compaction = steps().get("cc-compact");
-  assert.equal(compaction.call.title, "Compacted the conversation, 182,000 to 41,000 tokens");
-  assert.equal(display("cc-compact").detail, "Fixed sign in to guard a missing user; tests pass.");
+  assert.equal(compaction.call.title, "Compacted the conversation");
+  assert.equal(
+    display("cc-compact").detail,
+    "From 182,000 to 41,000 tokens.\n\nFixed sign in to guard a missing user; tests pass.",
+  );
 
   const { question } = display("cc-ask");
   assert.deepEqual(question.questions, [
@@ -245,6 +250,18 @@ test("harness: an input a preset can't read falls back to Tool", () => {
     "tool",
     "Tool asks for approval",
   );
+  for (const [name, input] of [
+    ["askUserQuestions", { questions: [{ id: "q", question: "Ship?" }] }],
+    ["TodoWrite", { todos: [] }],
+    ["Agent", { description: "Review" }],
+  ]) {
+    const failed = ready(name, input, { outcome: "error" });
+    assert.equal(
+      toolDisplay(rendererFor(preset, failed.call), failed, actions).kind,
+      "tool",
+      `${name} shows its error`,
+    );
+  }
 });
 
 test("harness: the agent's native name picks the preset when the harness's name differs", () => {
@@ -302,6 +319,32 @@ test("harness: a Question answers through addToolOutput, and Skip declines", asy
   assert.deepEqual(skipped.answered.at(-1).output, { action: "declined" });
   await waitFor(() => skipped.display("cc-ask").question.submitted !== undefined);
   assert.deepEqual(skipped.display("cc-ask").question.submitted, {}, "reads Skipped");
+});
+
+test("harness: a todo that isn't done doesn't read as done", () => {
+  const todos = ["incomplete", "not_done", "undone", "done"].map((status, id) => ({
+    id: String(id),
+    content: status,
+    status,
+  }));
+  const step = ready("todowrite", { todos });
+  const { plan } = toolDisplay(rendererFor(harnessTools(), step.call), step, {});
+  assert.deepEqual(
+    plan.items.map((item) => item.status),
+    ["pending", "pending", "pending", "complete"],
+  );
+});
+
+test("harness: a question asking for a secret stays a Tool", () => {
+  const input = { questions: [{ id: "tok", question: "API token?", allowFreeForm: { secret: true } }] };
+  const step = ready("askUserQuestions", input);
+  assert.equal(toolDisplay(rendererFor(harnessTools(), step.call), step, {}).kind, "tool");
+});
+
+test("harness: a Codex patch ending in a newline adds no line", () => {
+  const step = ready("apply_patch", "*** Begin Patch\n*** Update File: a.ts\n-x\n+y\n*** End Patch\n");
+  const [file] = toolDisplay(rendererFor(harnessTools(), step.call), step, {}).files;
+  assert.deepEqual([file.before, file.after], ["x", "y"]);
 });
 
 test("harness: a question with options and free text answers both", () => {
@@ -363,17 +406,25 @@ test("harness: a subagent's preliminary UIMessage output shows as its own parts"
       output: nested([
         { type: "text", text: "Listing files.", state: "done" },
         { type: "tool-bash", toolCallId: "sa-ls", state: "input-available", input: { command: "ls" } },
+        {
+          type: "tool-read",
+          toolCallId: "sa-read",
+          state: "output-available",
+          input: { file_path: "a.ts" },
+          output: "",
+        },
       ]),
     },
   );
-  await waitFor(() => run.steps().has("sa") && run.display("sa").parts.length === 2);
+  await waitFor(() => run.steps().has("sa") && run.display("sa").parts.length === 3);
   const shown = run.display("sa");
   assert.equal(shown.kind, "subagent");
   assert.equal(shown.subagent.status, "running");
   assert.equal(shown.subagent.result, undefined);
   assert.deepEqual(
     shown.parts.map((part) => (part.type === "step" ? part.step.call.name : part.type)),
-    ["text", "bash"],
+    ["text", "bash", "read"],
   );
+  assert.equal(shown.parts[2].step.call.title, "Read `a.ts`", "nested steps take the chat's titles");
   run.close();
 });

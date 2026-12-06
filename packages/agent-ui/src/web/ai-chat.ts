@@ -397,21 +397,26 @@ export function bindChat<UI extends UIMessage>(
     }
     if (shown.kind === "row") {
       const { detail } = shown;
-      // A row without detail has no content to open.
-      const tool = element(entry, `${id}:row:${Boolean(detail)}`, "kind-tool", () => {
+      const tool = element(entry, `${id}:row`, "kind-tool", () => {
         const tool = document.createElement("kind-tool");
-        tool.innerHTML = detail
-          ? `${TOOL_HEADER}<kind-tool-content><kind-markdown></kind-markdown></kind-tool-content>`
-          : TOOL_HEADER;
+        tool.innerHTML = TOOL_HEADER;
         return tool;
       });
       tool.call = step.call;
       tool.error = step.error;
-      const markdown = tool.querySelector("kind-markdown");
+      // The detail arrives with the output; the row keeps its element, and the focus on its trigger.
+      let content = tool.querySelector("kind-tool-content");
+      if (detail && !content) {
+        content = document.createElement("kind-tool-content");
+        content.append(document.createElement("kind-markdown"));
+        tool.append(content);
+      } else if (!detail) content?.remove();
+      const markdown = content?.querySelector("kind-markdown");
       if (markdown && detail && markdown.source !== detail) markdown.source = detail;
       order.push(tool);
       return;
     }
+
     const custom = shown.files || shown.output ? shown : undefined;
     const tool = element(
       entry,

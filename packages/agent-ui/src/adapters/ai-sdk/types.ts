@@ -79,5 +79,9 @@ export type ChatViewPart<UI extends UIMessage = UIMessage> =
             call: ToolCallOf<UI>;
             /** Where Always allow reaches, like "in this chat", for a tool that offers it: Tool's `alwaysScope`. */
             alwaysScope?: string;
+            /** The parts of a `UIMessage` output, like a subagent's progress, mapped as the chat's are. */
+            parts?: ChatViewPart<UI>[];
+            /** The message calls the same tool again later, like a todo list rewritten as the agent works. */
+            replaced?: boolean;
           });
     };
