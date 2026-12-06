@@ -59,6 +59,9 @@ export function useChatView<UI extends UIMessage>(
     get queued() {
       return queued;
     },
+    get connection() {
+      return read.connection;
+    },
     actions: chatActions(chat),
   };
 }

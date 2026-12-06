@@ -14,6 +14,7 @@ import {
   type ToolSet,
   tool,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { tools as codingTools } from "./coding-tools";
@@ -303,16 +304,73 @@ async function respondThreads(request: Request) {
   });
 }
 
+// The durable guide's workflow runs, by run id, and each chat's active run, as a Workflow route keeps them: every
+// chunk the run has written, so a reconnect reads from any index, and whether a person stopped it.
+const workflowRuns = new Map<string, { chunks: UIMessageChunk[]; stopped: boolean }>();
+const activeRuns = new Map<string, string>();
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const durableAnswer = (messageId: string): UIMessageChunk[] => [
+  { type: "start", messageId },
+  { type: "start-step" },
+  { type: "text-start", id: "answer" },
+  ...words(
+    "This answer runs as a durable workflow. Halfway through, the function that streamed it timed out, as a long run's does, and the transport reconnected to the run through `GET /api/chat/{runId}/stream`, picking up at the chunk it stopped at, in the same message. Press Stop during an answer and the stop route cancels the run, so nothing reconnects.",
+  ).map((delta): UIMessageChunk => ({ type: "text-delta", id: "answer", delta })),
+  { type: "text-end", id: "answer" },
+  { type: "finish-step" },
+  { type: "finish", finishReason: "stop" },
+];
+
+// Streams a run's chunks from `from` to `to`, one every 80 ms, until a person stops it.
+function streamRun(runId: string, from: number, to?: number) {
+  const run = workflowRuns.get(runId);
+  let at = from;
+  const stream = new ReadableStream<UIMessageChunk>({
+    async pull(controller) {
+      await pause(80);
+      if (!run || run.stopped || at >= (to ?? run.chunks.length)) return controller.close();
+      controller.enqueue(run.chunks[at++] as UIMessageChunk);
+    },
+  });
+  return createUIMessageStreamResponse({ stream, headers: { "x-workflow-run-id": runId } });
+}
+
+// `POST /api/chat` starts a run and streams it until the function times out, halfway; the transport then reads the
+// rest from `GET /api/chat/{runId}/stream`. `POST /api/chat/{chatId}/stop` cancels the chat's run.
+async function respondDurable(url: URL, init: RequestInit | undefined) {
+  const [, , , id, action] = url.pathname.split("/");
+  if (action === "stop") {
+    const run = workflowRuns.get(activeRuns.get(decodeURIComponent(id ?? "")) ?? "");
+    if (run) run.stopped = true;
+    return Response.json({ success: true });
+  }
+  if (action === "stream") {
+    // A cold start, so the reconnect shows.
+    await pause(1200);
+    return streamRun(decodeURIComponent(id ?? ""), Number(url.searchParams.get("startIndex") ?? 0));
+  }
+  const { id: chatId }: Body = JSON.parse(String(init?.body));
+  const runId = `run-${workflowRuns.size + 1}`;
+  const chunks = durableAnswer(`${runId}-answer`);
+  workflowRuns.set(runId, { chunks, stopped: false });
+  activeRuns.set(chatId, runId);
+  return streamRun(runId, 0, Math.floor(chunks.length / 2));
+}
+
 /**
  * Answers `POST /api/chat` with a guide's scripted route until the returned function is called; `queue` also answers
- * `POST /api/chat/steer`, `threads` the `/api/chats` routes, and `harness` replays a recorded coding agent run.
+ * `POST /api/chat/steer`, `threads` the `/api/chats` routes, `harness` replays a recorded coding agent run, and `durable` runs a workflow
+ * whose function times out halfway through each answer.
  */
-export function serveChat(route: keyof typeof routes | "queue" | "harness" | "threads") {
+export function serveChat(route: keyof typeof routes | "queue" | "harness" | "threads" | "durable") {
   const original = window.fetch;
   window.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     const request = () => new Request(url, init);
     if (route === "queue" && url.pathname === "/api/chat/steer") return steer(request());
+    if (route === "durable")
+      return url.pathname.startsWith("/api/chat") ? respondDurable(url, init) : original(input, init);
     if (route === "threads") {
       if (url.pathname.startsWith("/api/chats")) return Promise.resolve(respondChats(url, init));
       return url.pathname === "/api/chat" ? respondThreads(request()) : original(input, init);

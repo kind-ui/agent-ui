@@ -31,6 +31,7 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection, ChatConnectionState } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatThreadsOptions,
@@ -62,6 +63,7 @@ import {
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
+import { ConnectionStatus } from "./connection-status.js";
 import {
   Conversation,
   ConversationContent,
@@ -135,6 +137,13 @@ export {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
@@ -212,6 +221,7 @@ function chatActions<UI extends UIMessage>(
     sendMessage: (message) => latest.current.sendMessage(message),
     regenerate: (options) => latest.current.regenerate(options),
     stop: () => latest.current.stop(),
+    resumeStream: () => latest.current.resumeStream?.() ?? Promise.resolve(),
     setMessages: (messages) => latest.current.setMessages?.(messages),
     clearError: () => latest.current.clearError?.(),
     addToolApprovalResponse: (response) => latest.current.addToolApprovalResponse(response),
@@ -288,6 +298,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: ReactNode;
   emptyDescription?: ReactNode;
@@ -303,17 +318,20 @@ export function ChatConversation<UI extends UIMessage>({
   approvals,
   group,
   branches,
+  connection,
   emptyTitle,
   emptyDescription,
   ...props
 }: ChatConversationProps<UI>) {
-  const { messages, actions } = useChatView(chat, {
+  const view = useChatView(chat, {
     tools,
     dynamic,
     toolTitles,
     approvals,
     branches: branchesOf(chat, branches),
+    connection,
   });
+  const { messages, actions } = view;
   return (
     <Conversation messageCount={messages.length} {...props}>
       <ConversationViewport>
@@ -344,9 +362,29 @@ export function ChatConversation<UI extends UIMessage>({
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      {connection && view.connection ? (
+        <ChatConnectionStatus {...view.connection} connection={connection} resume={chat.resumeStream} />
+      ) : null}
     </Conversation>
   );
 }
+
+// Its props stay the same while the chat streams, so a chunk doesn't render it.
+const ChatConnectionStatus = memo(function ChatConnectionStatus({
+  state,
+  resuming,
+  connection,
+  resume,
+}: ChatConnectionState & { connection: ChatConnection<never>; resume: (() => Promise<void>) | undefined }) {
+  // Retry only once the transport has given up: while it reconnects, another try would race it.
+  return (
+    <ConnectionStatus
+      state={state}
+      resuming={resuming}
+      onRetry={state === "offline" ? () => connection.reconnect({ resumeStream: resume }) : undefined}
+    />
+  );
+});
 
 // Earlier messages keep their objects, so a streamed chunk renders only the last row while `tools` and `data` keep
 // theirs: define them outside the component or in `useMemo`.

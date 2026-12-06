@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@ai-sdk/react": "4.0.196",
+    "@ai-sdk/workflow": "2.0.123",
     "@kind-ui/agent-ui": "0.9.0",
     "@ui-sdk/core": "0.1.0-beta.17",
     "@ui-sdk/react": "0.1.0-beta.17",
