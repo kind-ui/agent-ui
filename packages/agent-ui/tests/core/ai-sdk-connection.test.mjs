@@ -215,3 +215,35 @@ test("a reload resumes into the same message, quietly when there's nothing to re
   assert.equal(chat.messages[1].id, "answer-1");
   assert.equal(words(), "Deploying");
 });
+
+test("Stop and send, and editing while a turn runs, stop through the stop endpoint too", async (t) => {
+  quiet(t);
+  const told = [];
+  const { server, chat, actions } = setup({ workflow: false, stop: (request) => told.push(request.chatId) });
+  void chat.sendMessage({ text: "Deploy it" });
+  await until(() => server.streams.length === 1, "sent");
+  server.streams[0].push(...answerChunks("answer-1", "Deploying"));
+  await until(() => chat.status === "streaming", "streamed");
+  await actions.stopAndSend({ text: "No, stop" });
+  assert.deepEqual(told, ["chat-1"]);
+
+  await until(() => server.streams.length === 2, "sent again");
+  server.streams[1].push(...answerChunks("answer-2", "Stopping"));
+  await until(() => chat.status === "streaming", "streamed again");
+  const user = chat.messages.find((message) => message.role === "user");
+  void actions.edit(user.id, "Deploy to staging");
+  await until(() => told.length === 2, "edited");
+  assert.deepEqual(told, ["chat-1", "chat-1"]);
+});
+
+test("a resume stopped before its first bytes doesn't stay resuming", async () => {
+  const user = { id: "u1", role: "user", parts: [{ type: "text", text: "Deploy it" }] };
+  const { server, chat, state } = setup({ workflow: false, messages: [user] });
+  void chat.resumeStream();
+  await until(() => server.streams.length === 1, "asked");
+  server.streams[0].answer();
+  await until(() => state().resuming, "answered");
+  await chat.stop();
+  await until(() => !state().resuming, "settled");
+  assert.deepEqual(state(), { state: "online", resuming: false });
+});

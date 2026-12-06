@@ -236,21 +236,20 @@ function durableRun() {
     maxConsecutiveErrors: 2,
   });
   const latest = () => server.streams.at(-1);
-  expose({
-    kindResume: {
-      start: (text: string) => latest()?.push(...answerChunks("answer-1", text)),
-      drop: () => latest()?.end(),
-      answer: () => latest()?.answer(),
-      finish: (text: string) => {
-        latest()?.push({ type: "text-delta", id: "t1", delta: text }, ...finishChunks());
-        latest()?.end();
-      },
-      fail: () => latest()?.fail(),
-      requests: () => server.requests.map(({ method, url }) => `${method} ${url}`),
-      stops: () => stops,
+  const resume = {
+    start: (text: string) => latest()?.push(...answerChunks("answer-1", text)),
+    drop: () => latest()?.end(),
+    answer: () => latest()?.answer(),
+    finish: (text: string) => {
+      latest()?.push({ type: "text-delta", id: "t1", delta: text }, ...finishChunks());
+      latest()?.end();
     },
-  });
-  return { connection, transport };
+    fail: () => latest()?.fail(),
+    requests: () => server.requests.map(({ method, url }) => `${method} ${url}`),
+    stops: () => stops,
+  };
+  expose({ kindResume: resume });
+  return { connection, transport, resume };
 }
 
 // A request in the `expiry` variant can be answered for a minute from when it's first seen.
@@ -277,11 +276,17 @@ export function fixtureChat(variant: string) {
       : {},
   );
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
-  const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
+  const durable = variant === "resume" ? durableRun() : undefined;
+  // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
+  const handle = {
+    failNext: agent.failNext,
+    push: agent.push,
+    end: agent.end,
+    ...(durable && { resume: durable.resume }),
+  };
   expose({ kindAiChat: handle });
   // `grouped*` variants fold each turn's work into its summary line; one tool is enough to fold.
   // `branches*` variants keep every version edit and regenerate replace.
-  const durable = variant === "resume" ? durableRun() : undefined;
   const view = {
     approvals,
     ...(durable && { connection: durable.connection }),

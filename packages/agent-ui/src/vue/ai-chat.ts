@@ -279,10 +279,13 @@ function chatActions<UI extends UIMessage>(
   return liveActions(() => viewOf(current()).actions(live, send?.()));
 }
 
-// A count that changes when the view does without the chat, as when a steer is sent; read it to update then.
-function viewChanges(view: () => ChatView<never>) {
+type Changing = { subscribe(listener: () => void): () => void };
+
+// A count that changes when the view (or a connection) does without the chat, as when a steer is sent; read it to
+// update then.
+function viewChanges(view: () => Changing) {
   const version = shallowRef(0);
-  let watched: ChatView<never> | undefined;
+  let watched: Changing | undefined;
   let stop = () => {};
   onScopeDispose(() => stop());
   return () => {
@@ -316,9 +319,10 @@ export function useChatView<UI extends UIMessage>(
   // Read from the chat itself, so reading them doesn't map the messages.
   const status = computed(() => toValue(current().status));
   const queued = computed(() => viewOf(current()).queued(live));
-  // The view hears the connection once `messages` has read it, and tells `changes`.
+  // Heard directly, so a host that reads only `connection` follows it too.
+  const heard = viewChanges(() => toValue(options)?.connection ?? viewOf(current()));
   const connection = computed(() => {
-    changes();
+    heard();
     return toValue(options)?.connection?.read({ status: status.value });
   });
   return { messages, status, running: computed(() => isRunning(status.value)), queued, connection, actions };

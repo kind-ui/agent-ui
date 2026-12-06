@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: fdd6c831
+Last reviewed: f20ae31d
 
 ## Settled
 
@@ -18,6 +18,7 @@ Last reviewed: fdd6c831
 - Everything in AGENTS.md "UI SDK API notes".
 - **StrictMode runs on Chromium only:** its double render doesn't depend on the engine, so the cross-browser projects are `wave-1-react` and `wave-1-web`.
 - **A `Status` root's `className` or `render` function gets `{}`:** the root has no part state; style it through `data-status`.
+- `ChatConnectionStatus` takes `chat.resumeStream` unbound, so it stays stable for `memo`: every AI SDK chat (`AbstractChat`, `useChat`) defines it as an arrow property.
 
 ## Known and open (don't report again, check whether fixed)
 

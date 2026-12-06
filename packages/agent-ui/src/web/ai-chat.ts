@@ -343,16 +343,19 @@ export function bindChat<UI extends UIMessage>(
   const questions = new WeakMap<Element, QuestionDisplay>();
   const controller = new AbortController();
   const { signal } = controller;
-  // With a `connection`, a `kind-connection-status` in the conversation, offering Retry once it's offline.
-  let link: KindConnectionStatusElement | undefined;
+  // With a `connection`, the conversation's `kind-connection-status`, added when it has none, offering Retry once
+  // it's offline. A host's own is given back as it was.
+  let link: KindConnectionStatusElement | null = null;
+  let hostLink: Pick<KindConnectionStatusElement, "state" | "resuming" | "canRetry"> | undefined;
   const { connection } = options;
   if (connection) {
     defineConnectionStatus();
-    link = document.createElement("kind-connection-status");
+    link = conversation.querySelector(":scope > kind-connection-status");
+    if (link) hostLink = { state: link.state, resuming: link.resuming, canRetry: link.canRetry };
+    else link = conversation.appendChild(document.createElement("kind-connection-status"));
     link.addEventListener("connectionretry", (event) => event.detail.waitUntil(connection.reconnect(chat)), {
       signal,
     });
-    conversation.append(link);
   }
 
   const decide =
@@ -829,7 +832,8 @@ export function bindChat<UI extends UIMessage>(
       unsubscribe?.();
       unwatch();
       for (const element of added) element.remove();
-      link?.remove();
+      if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
+      else link?.remove();
       if (dock && hostQueue) Object.assign(dock, hostQueue);
       controller.abort();
       for (const { row } of rows.values()) row.remove();
@@ -854,7 +858,8 @@ export function createChatThreads<UI extends UIMessage>(
 }
 
 export interface BindThreadsOptions<UI extends UIMessage = UIMessage>
-  extends Omit<BindChatOptions<UI>, "branches"> {
+  // A connection follows one chat's transport, so threads take none.
+  extends Omit<BindChatOptions<UI>, "branches" | "connection"> {
   /** Keeps every version edit and regenerate replace, one set for each thread's chat. */
   branches?: boolean;
   /** A `kind-thread-list`, whose rows are the threads, with New chat, and Rename and Delete when your store has them. */
