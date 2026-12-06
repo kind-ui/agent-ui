@@ -257,6 +257,24 @@ test("new questions with the same content keep the focused choice", async ({ pag
   await expect(unit).toBeFocused();
 });
 
+test("the recorded answers settle when the host sets another property after them", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isWebElements(testInfo), "web elements only");
+  await open(page);
+  await record(page, { env: "prod" });
+  await expect(part(page, "summary")).toBeVisible();
+  await page.evaluate(() => {
+    const question = document.querySelector("kind-question");
+    if (question) question.canSkip = false;
+  });
+  // The summary's rows redrawn by the second change used to redraw it again, without end.
+  await expect(part(page, "summary").locator("dd").first()).toHaveText("Production");
+  expect(await page.evaluate(() => new Promise((resolve) => setTimeout(() => resolve("idle"), 50)))).toBe(
+    "idle",
+  );
+});
+
 test("a written item replaces the one the element added, and one written empty is filled in", async ({
   page,
 }, testInfo) => {

@@ -19,26 +19,43 @@ export type {
   ChatViewOptions,
   ChatViewState,
   ComposerSends,
+  DynamicToolViews,
   ToolView,
   ToolViews,
 } from "./chat.js";
 export { composerSends, createChatView, liveActions } from "./chat.js";
+export type { HarnessRenderers } from "./harness.js";
+export { codexPatchFiles, harnessTools } from "./harness.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
   DataRendererProps,
   DataRenderers,
   DiffToolMap,
+  DynamicToolRenderers,
+  PlanToolMap,
+  QuestionDisplay,
+  QuestionToolMap,
+  RowToolMap,
+  SubagentToolMap,
   TerminalToolMap,
+  ToolDisplay,
   ToolRenderer,
+  ToolRendererSets,
   ToolRenderers,
 } from "./renderers.js";
 export {
   defineToolRenderers,
   diffFiles,
   diffTool,
+  planTool,
+  questionTool,
+  rendererFor,
+  rowTool,
+  subagentTool,
   terminalProps,
   terminalTool,
+  toolDisplay,
   toolRendererProps,
 } from "./renderers.js";
 export type {

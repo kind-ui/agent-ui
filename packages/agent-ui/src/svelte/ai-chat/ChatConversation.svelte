@@ -19,6 +19,7 @@
   let {
     chat,
     tools,
+    dynamic,
     data,
     toolTitles,
     approvals,
@@ -30,7 +31,7 @@
   // Earlier messages keep their objects, so a streamed chunk updates only the last row.
   const view = useChatView(
     () => chat,
-    () => ({ tools, toolTitles, approvals }),
+    () => ({ tools, dynamic, toolTitles, approvals }),
   );
 </script>
 
@@ -38,7 +39,7 @@
   <ConversationViewport>
     <ConversationContent>
       {#each view.messages as message, index (message.id)}
-        <ChatRow {message} {index} actions={view.actions} {tools} {data} />
+        <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} />
       {/each}{#if emptyTitle !== undefined || emptyDescription !== undefined}
         <ConversationEmpty
           >{#if emptyTitle !== undefined}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle

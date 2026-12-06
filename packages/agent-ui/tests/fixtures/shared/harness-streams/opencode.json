@@ -1,0 +1,142 @@
+[
+  {
+    "type": "start",
+    "messageId": "oc1"
+  },
+  {
+    "type": "start-step"
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "oc-todo",
+    "toolName": "todowrite",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "oc-todo",
+    "toolName": "todowrite",
+    "input": {
+      "todos": [
+        {
+          "content": "Add a changelog entry",
+          "status": "completed",
+          "priority": "low"
+        },
+        {
+          "content": "Write the release notes",
+          "status": "in_progress",
+          "priority": "high"
+        },
+        {
+          "content": "Tag the release",
+          "status": "cancelled",
+          "priority": "medium"
+        }
+      ]
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "oc-todo",
+    "output": "3 todos",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "oc-write",
+    "toolName": "write",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "oc-write",
+    "toolName": "write",
+    "input": {
+      "file_path": "CHANGELOG.md",
+      "content": "# Changelog\n\n- Guard a missing user in sign in.\n"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "oc-write",
+    "output": "Wrote CHANGELOG.md",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "oc-bash",
+    "toolName": "bash",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "oc-bash",
+    "toolName": "bash",
+    "input": {
+      "command": "git status --short"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "oc-bash",
+    "output": {
+      "command": "git status --short",
+      "output": " M CHANGELOG.md\n"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "oc-glob",
+    "toolName": "glob",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "oc-glob",
+    "toolName": "glob",
+    "input": {
+      "pattern": "docs/**/*.md"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "oc-glob",
+    "output": "docs/release.md",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "oc-agent",
+    "toolName": "agent",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "oc-agent",
+    "toolName": "agent",
+    "input": {
+      "agent": "general",
+      "description": "Draft the release notes",
+      "prompt": "Draft notes for 1.2."
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "oc-agent",
+    "output": "Notes drafted for 1.2.",
+    "providerExecuted": true
+  },
+  {
+    "type": "finish-step"
+  },
+  {
+    "type": "finish"
+  }
+]

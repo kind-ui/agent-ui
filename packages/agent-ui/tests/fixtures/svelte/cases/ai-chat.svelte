@@ -12,16 +12,19 @@
     ChatComposer,
     ChatConversation,
     defineToolRenderers,
+    harnessTools,
     type DataRendererProps,
     type SnippetNode,
     type ToolRendererProps,
+    type ToolRenderers,
   } from "../../../../src/svelte/ai-chat/index.js";
   import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
-  const { handle: _, view, send, transport, ...init } = untrack(() => fixtureChat(variant));
+  const { handle: _, view, send, transport, harness: coding, ...init } = untrack(() => fixtureChat(variant));
+  const harness = harnessTools();
   const chat = new Chat<FixtureMessage>({
     ...init,
     // The chat hands its transport the `$state` messages, which the in-process agent's `structuredClone` of an
@@ -41,6 +44,7 @@
     pick_color: { render: color },
   });
   const data = { forecast };
+  const shownTools: ToolRenderers<FixtureMessage, SnippetNode> = coding ? harness.tools : tools;
 </script>
 
 {#snippet weather({ output }: ToolRendererProps<FixtureMessage, "get_weather">)}{#if output}<p data-weather=""
@@ -62,7 +66,8 @@
 <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
   <ChatConversation
     {chat}
-    {tools}
+    tools={shownTools}
+    dynamic={coding ? harness.dynamic : undefined}
     {data}
     approvals={view.approvals}
     aria-label="Chat"

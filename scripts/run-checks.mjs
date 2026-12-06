@@ -17,6 +17,7 @@ const stages = {
   "typecheck:types": ["npx", "tsc", "-p", "tests/types/nodenext/tsconfig.json"],
   "typecheck:bundler": ["npx", "tsc", "-p", "tests/types/bundler/tsconfig.json"],
   "typecheck:with-ai": ["npx", "tsc", "-p", "tests/types/with-ai/tsconfig.json"],
+  "typecheck:harness": ["npx", "tsc", "-p", "tests/types/harness/tsconfig.json"],
   "typecheck:no-ai": ["npx", "tsc", "-p", "tests/types/no-ai/tsconfig.json"],
   "test:scripts": ["node", "--test", "scripts/tests/*.test.mjs"],
   "test:unit:run": ["node", "--test", "packages/agent-ui/tests/core/*.test.mjs"],
@@ -41,6 +42,7 @@ const groups = {
     "typecheck:types",
     "typecheck:bundler",
     "typecheck:with-ai",
+    "typecheck:harness",
     "typecheck:no-ai",
   ],
   // Unit tests import the package by name, which resolves to the built dist.

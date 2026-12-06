@@ -17,6 +17,7 @@ import {
 } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { tools as codingTools } from "./coding-tools";
+import { harnessRun } from "./harness-run";
 
 type DoStream = MockLanguageModelV4["doStream"];
 type StreamPart = Awaited<ReturnType<DoStream>>["stream"] extends ReadableStream<infer T> ? T : never;
@@ -217,17 +218,24 @@ async function respond(request: Request, route: keyof typeof routes) {
   return createUIMessageStreamResponse({ stream });
 }
 
+// Replays the recorded run, as a `HarnessAgent` route would stream it, a chunk every few milliseconds.
+const respondHarness = () =>
+  createUIMessageStreamResponse({
+    stream: simulateReadableStream({ chunks: harnessRun, chunkDelayInMs: 40 }),
+  });
+
 /**
  * Answers `POST /api/chat` with a guide's scripted route until the returned function is called; `queue` also answers
- * `POST /api/chat/steer`.
+ * `POST /api/chat/steer`, and `harness` replays a recorded coding agent run.
  */
-export function serveChat(route: keyof typeof routes | "queue") {
+export function serveChat(route: keyof typeof routes | "queue" | "harness") {
   const original = window.fetch;
   window.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     const request = () => new Request(url, init);
     if (route === "queue" && url.pathname === "/api/chat/steer") return steer(request());
     if (url.pathname !== "/api/chat") return original(input, init);
+    if (route === "harness") return Promise.resolve(respondHarness());
     return route === "queue" ? respondQueue(request()) : respond(request(), route);
   };
   return () => {

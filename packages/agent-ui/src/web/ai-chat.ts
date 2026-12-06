@@ -8,13 +8,14 @@ import {
   composerSends,
   createChatView,
   type DataRenderers,
-  type DiffToolMap,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  diffFiles,
-  type TerminalToolMap,
+  harnessTools as harnessRenderers,
+  type QuestionDisplay,
+  rendererFor,
   type ToolRenderer,
   type ToolRenderers,
-  terminalProps,
+  toolDisplay,
   toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
@@ -25,20 +26,38 @@ import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
+import { definePlan } from "./plan.js";
+import { defineQuestion, type KindQuestionEvents } from "./question.js";
 import { defineQueue, type KindQueueElement } from "./queue.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
+import { defineSubagent } from "./subagent.js";
 import { defineTerminal } from "./terminal.js";
 import { defineTool, type KindToolEvents } from "./tool.js";
 
 export type {
   DataRendererProps,
   DataRenderers,
+  DynamicToolRenderers,
+  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export {
+  diffTool,
+  planTool,
+  questionTool,
+  rowTool,
+  subagentTool,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them into `bindChat`'s options,
+ * `{ ...harnessTools(), conversation }`.
+ */
+export const harnessTools = () => harnessRenderers<RenderedNode>();
 
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
@@ -127,9 +146,11 @@ export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> 
 }
 
 export interface BindChatOptions<UI extends UIMessage = UIMessage>
-  extends Omit<ChatViewOptions<UI>, "tools"> {
+  extends Omit<ChatViewOptions<UI>, "tools" | "dynamic"> {
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
   tools?: ToolRenderers<UI, RenderedNode>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<RenderedNode>;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, RenderedNode>;
   /** A `kind-conversation` holding a `kind-conversation-content`, where each message gets a row. */
@@ -156,9 +177,8 @@ export interface ChatBinding {
   destroy(): void;
 }
 
-type Row = {
-  row: HTMLElementTagNameMap["kind-conversation-row"];
-  message: HTMLElementTagNameMap["kind-message"];
+// Where a list of parts is drawn: a message's content, or a subagent's.
+type Parts = {
   content: HTMLElement;
   parts: Map<string, ChildNode>;
   outputs: Map<string, ChildNode>;
@@ -166,6 +186,13 @@ type Row = {
   made: Map<string, string>;
   files?: AttachmentItem[];
   sources?: Source[];
+  // A subagent's own parts, by its call.
+  nested?: Map<string, Parts>;
+};
+
+type Row = Parts & {
+  row: HTMLElementTagNameMap["kind-conversation-row"];
+  message: HTMLElementTagNameMap["kind-message"];
   index?: number;
   drawn?: ChatViewMessage;
 };
@@ -176,10 +203,24 @@ type Renderer = ToolRenderer<UIMessage, string, RenderedNode>;
 const TOOL_HEADER = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger>`;
 
 // A Tool whose input is a Diff, or whose output is the renderer's, with Tool's header, error and approval kept.
-const customTool = ({ diff, output }: Renderer) =>
+const customTool = (diff: boolean, output: boolean) =>
   `${TOOL_HEADER}<kind-tool-content>${diff ? "<kind-diff></kind-diff>" : "<kind-tool-input></kind-tool-input>"}${
     output || !diff ? "<kind-tool-output></kind-tool-output>" : ""
   }<kind-tool-error></kind-tool-error></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+
+// What was last written to each element, so a chunk elsewhere doesn't hand an element new objects to render again.
+const written = new WeakMap<Element, Map<string, string>>();
+
+const write = (element: Element, props: Record<string, unknown>) => {
+  const last = written.get(element) ?? new Map<string, string>();
+  written.set(element, last);
+  for (const [key, value] of Object.entries(props)) {
+    const json = JSON.stringify(value) ?? "";
+    if (last.get(key) === json) continue;
+    last.set(key, json);
+    (element as unknown as Record<string, unknown>)[key] = value;
+  }
+};
 
 // The streaming message is mapped afresh on every chunk, so its files and sources are compared by content.
 const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (keyof T)[]) =>
@@ -195,6 +236,9 @@ export function bindChat<UI extends UIMessage>(
   { conversation, composer, data, queue, steer, ...options }: BindChatOptions<UI>,
 ): ChatBinding {
   defineQueue();
+  definePlan();
+  defineQuestion();
+  defineSubagent();
   defineDiff();
   defineTerminal();
   defineMessage();
@@ -205,7 +249,10 @@ export function bindChat<UI extends UIMessage>(
   defineAttachments();
   defineComposer();
   const view = createChatView(options as ChatViewOptions<UI>);
-  const tools = options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined;
+  const renderers = {
+    tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
+    dynamic: options.dynamic,
+  };
   const dataRenderers = data as DataRenderers<UIMessage, RenderedNode> | undefined;
   const own = <T>(record: Record<string, T> | undefined, name: string) =>
     record && Object.hasOwn(record, name) ? record[name] : undefined;
@@ -213,6 +260,7 @@ export function bindChat<UI extends UIMessage>(
   const content = conversation.querySelector("kind-conversation-content") as HTMLElement;
   const rows = new Map<string, Row>();
   const approvals = new WeakMap<Element, ToolStep>();
+  const questions = new WeakMap<Element, QuestionDisplay>();
   const controller = new AbortController();
   const { signal } = controller;
 
@@ -222,8 +270,14 @@ export function bindChat<UI extends UIMessage>(
       if (approval) event.detail.waitUntil(actions[choice](approval, event.detail.value));
     };
 
+  const answer =
+    (question: Element, choice: "onSubmit" | "onSkip") => (event: KindQuestionEvents["questionsubmit"]) => {
+      const run = questions.get(question)?.[choice];
+      if (run) event.detail.waitUntil(run(event.detail.value));
+    };
+
   const element = <Tag extends keyof HTMLElementTagNameMap>(
-    entry: Row,
+    entry: Parts,
     id: string,
     tag: Tag,
     create: () => HTMLElementTagNameMap[Tag] = () => document.createElement(tag),
@@ -262,7 +316,7 @@ export function bindChat<UI extends UIMessage>(
 
   // The node a renderer makes for `key` from `source`, made again only when `source` changes.
   const rendered = (
-    entry: Row,
+    entry: Parts,
     key: string,
     source: unknown,
     make: () => RenderedNode | undefined,
@@ -281,36 +335,100 @@ export function bindChat<UI extends UIMessage>(
     return node;
   };
 
-  const drawTool = (entry: Row, step: ToolStep, order: ChildNode[]) => {
-    const renderer = own(tools, step.call.name);
+  const drawTool = (entry: Parts, step: ToolStep, order: ChildNode[]) => {
+    const renderer: Renderer | undefined = rendererFor(renderers, step.call);
     const id = step.call.toolCallId;
-    if (renderer?.render) {
+    const shown = toolDisplay(renderer, step, actions);
+    if (shown.kind === "render") {
       const node = rendered(entry, `${id}:render`, step, () =>
-        renderer.render?.(toolRendererProps(step, actions)),
+        renderer?.render?.(toolRendererProps(step, actions)),
       );
       if (node) order.push(node);
       return;
     }
-    if (renderer?.terminal) {
+    if (shown.kind === "terminal") {
       const terminal = element(entry, `${id}:terminal`, "kind-terminal", () => asking("kind-terminal"));
       writeApproval(terminal, step, renderer);
-      Object.assign(terminal, terminalProps(renderer.terminal as TerminalToolMap, step, step.error));
+      Object.assign(terminal, shown.terminal);
       terminal.approval = step.call.approval;
       order.push(terminal);
       return;
     }
-    const custom = renderer?.output || renderer?.diff ? renderer : undefined;
-    const tool = element(entry, `${id}:${custom ? "custom" : "tool"}`, "kind-tool", () => {
-      const tool = asking("kind-tool");
-      if (custom) tool.innerHTML = customTool(custom);
-      return tool;
-    });
+    if (shown.kind === "plan") {
+      const plan = element(entry, `${id}:plan`, "kind-plan");
+      write(plan, shown.plan);
+      order.push(plan);
+      return;
+    }
+    if (shown.kind === "subagent") {
+      const subagent = element(entry, `${id}:subagent`, "kind-subagent", () => {
+        const subagent = document.createElement("kind-subagent");
+        subagent.append(document.createElement("kind-subagent-content"));
+        return subagent;
+      });
+      write(subagent, shown.subagent);
+      entry.nested ??= new Map();
+      let nested = entry.nested.get(id);
+      if (!nested) {
+        const content = subagent.querySelector("kind-subagent-content") as HTMLElement;
+        nested = { content, parts: new Map(), outputs: new Map(), made: new Map() };
+        entry.nested.set(id, nested);
+      }
+      drawParts(nested, shown.parts);
+      order.push(subagent);
+      return;
+    }
+    if (shown.kind === "question") {
+      const question = element(entry, `${id}:question`, "kind-question", () => {
+        const question = document.createElement("kind-question");
+        question.addEventListener("questionsubmit", answer(question, "onSubmit"), { signal });
+        question.addEventListener("skip", answer(question, "onSkip"), { signal });
+        return question;
+      });
+      questions.set(question, shown.question);
+      write(question, {
+        questions: shown.question.questions,
+        submitted: shown.question.submitted,
+        canSubmit: shown.question.onSubmit !== undefined,
+        canSkip: shown.question.onSkip !== undefined,
+      });
+      order.push(question);
+      return;
+    }
+    if (shown.kind === "row") {
+      const { detail } = shown;
+      // A row without detail has no content to open.
+      const tool = element(entry, `${id}:row:${Boolean(detail)}`, "kind-tool", () => {
+        const tool = document.createElement("kind-tool");
+        tool.innerHTML = detail
+          ? `${TOOL_HEADER}<kind-tool-content><kind-markdown></kind-markdown></kind-tool-content>`
+          : TOOL_HEADER;
+        return tool;
+      });
+      tool.call = step.call;
+      tool.error = step.error;
+      const markdown = tool.querySelector("kind-markdown");
+      if (markdown && detail && markdown.source !== detail) markdown.source = detail;
+      order.push(tool);
+      return;
+    }
+    const custom = shown.files || shown.output ? shown : undefined;
+    const tool = element(
+      entry,
+      `${id}:${custom ? `custom:${Boolean(custom.files)}` : "tool"}`,
+      "kind-tool",
+      () => {
+        const tool = asking("kind-tool");
+        if (custom) tool.innerHTML = customTool(Boolean(custom.files), custom.output);
+        return tool;
+      },
+    );
     writeApproval(tool, step, renderer);
     tool.call = step.call;
     tool.error = step.error;
-    if (custom?.diff) {
+    if (custom?.files) {
       const diff = tool.querySelector("kind-diff");
-      if (diff) diff.files = diffFiles(custom.diff as DiffToolMap, step);
+      if (diff) diff.files = custom.files;
     }
     const output = custom?.output && tool.querySelector("kind-tool-output");
     if (output && step.call.output !== undefined) {
@@ -319,7 +437,7 @@ export function bindChat<UI extends UIMessage>(
         id,
         step,
         () => {
-          const made = custom.output?.(toolRendererProps(step, actions));
+          const made = renderer?.output?.(toolRendererProps(step, actions));
           // A Tool fills an output part without elements with its own, so text goes in a span.
           if (!made || made instanceof Element) return made;
           const span = document.createElement("span");
@@ -333,8 +451,7 @@ export function bindChat<UI extends UIMessage>(
     order.push(tool);
   };
 
-  const drawParts = (entry: Row, message: ChatViewMessage<UI>) => {
-    const parts = message.parts as ChatViewPart[];
+  const drawParts = (entry: Parts, parts: ChatViewPart[]) => {
     const order: ChildNode[] = [];
     const files: AttachmentItem[] = [];
     const sources: Source[] = [];
@@ -383,6 +500,7 @@ export function bindChat<UI extends UIMessage>(
       if (!order.includes(child)) {
         child.remove();
         entry.parts.delete(id);
+        if (id.endsWith(":subagent")) entry.nested?.delete(id.slice(0, -":subagent".length));
       }
     }
     order.forEach((child, index) => {
@@ -452,7 +570,7 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
-      drawParts(entry, message);
+      drawParts(entry, message.parts as ChatViewPart[]);
     });
     if (count !== messages.length) conversation.messageCount = count = messages.length;
     if (composer && wasRunning !== running) composer.running = wasRunning = running;

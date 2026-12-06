@@ -20,7 +20,7 @@ All 59 components, grouped by the job they do. The item is the React name: add `
 | `composer` | Composer | A person writes the prompt: send and stop, steering a running turn, mentions, commands, attachments and saved drafts. |
 | `attachments` | Attachments | You list attached files on their own, outside the Composer, which already shows them. |
 | `uploader` | Uploader | Files upload with progress, and a person can cancel or retry each one. |
-| `ai-chat` | AI Chat | You show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff. Its page is the guide, `https://kindui.dev/llms.mdx/docs/agent-ui/guides/ai-sdk-chat.md`. |
+| `ai-chat` | AI Chat | You show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff. Spread `harnessTools()` for a coding agent run through `HarnessAgent`. Its page is the guide, `https://kindui.dev/llms.mdx/docs/agent-ui/guides/ai-sdk-chat.md`. |
 
 ## Composer controls
 
