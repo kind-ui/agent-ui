@@ -481,7 +481,7 @@ export const components = {
     when: "you show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff.",
     title: "AI Chat",
     description:
-      "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry and approve, with typed tool renderers.",
+      "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry, approve, queue and steer, with typed tool renderers.",
     uses: [
       "conversation",
       "message",
@@ -493,6 +493,7 @@ export const components = {
       "sources",
       "attachments",
       "composer",
+      "queue",
     ],
     guide: "guides/ai-sdk-chat",
     packages: { react: [], vue: [], svelte: [], solid: [`ai@${aiRange}`], web: [`ai@${aiRange}`] },

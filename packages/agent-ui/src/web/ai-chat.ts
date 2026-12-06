@@ -1,9 +1,11 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
   type ChatLike,
+  type ChatSteer,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  composerSends,
   createChatView,
   type DataRenderers,
   type DiffToolMap,
@@ -23,6 +25,7 @@ import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
+import { defineQueue, type KindQueueElement } from "./queue.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
 import { defineTerminal } from "./terminal.js";
@@ -47,7 +50,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 /** What a renderer returns: one element or text node, which `bindChat` places and removes. */
 export type RenderedNode = Element | Text;
 
-/** An AI SDK chat that tells its listeners when its messages, status or error change. */
+/** An AI SDK chat that tells its listeners when its messages, status, error or queue change. */
 export interface Chat<UI extends UIMessage = UIMessage> extends AbstractChat<UI> {
   /** Calls `listener` after every change. Returns the function that stops it. */
   subscribe(listener: () => void): () => void;
@@ -64,6 +67,7 @@ class SubscribableChat<UI extends UIMessage> extends AbstractChat<UI> implements
     let list = messages;
     let status: ChatStatus = "ready";
     let error: Error | undefined;
+    let queued: UI[] = [];
     // Each write keeps every other message's object, so the view maps only the one that changed.
     const state: ChatState<UI> = {
       get status() {
@@ -85,6 +89,13 @@ class SubscribableChat<UI extends UIMessage> extends AbstractChat<UI> implements
       },
       set messages(next) {
         list = next;
+        notify();
+      },
+      get experimental_queuedMessages() {
+        return queued;
+      },
+      set experimental_queuedMessages(next) {
+        queued = next;
         notify();
       },
       pushMessage(message) {
@@ -123,8 +134,18 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   data?: DataRenderers<UI, RenderedNode>;
   /** A `kind-conversation` holding a `kind-conversation-content`, where each message gets a row. */
   conversation: KindConversationElement;
-  /** A `kind-composer` that sends to the chat and stops it. */
+  /**
+   * A `kind-composer` that sends to the chat and stops it. With `queue`, its `kind-queue` shows the queue, and with
+   * `queue` or `steer` its `kind-composer-send-menu` sends while a turn runs; each is added when it has none.
+   */
   composer?: KindComposerElement;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send to the composer. */
+  steer?: ChatSteer;
 }
 
 /** What `bindChat` returns. */
@@ -171,8 +192,9 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  */
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
-  { conversation, composer, data, ...options }: BindChatOptions<UI>,
+  { conversation, composer, data, queue, steer, ...options }: BindChatOptions<UI>,
 ): ChatBinding {
+  defineQueue();
   defineDiff();
   defineTerminal();
   defineMessage();
@@ -187,7 +209,7 @@ export function bindChat<UI extends UIMessage>(
   const dataRenderers = data as DataRenderers<UIMessage, RenderedNode> | undefined;
   const own = <T>(record: Record<string, T> | undefined, name: string) =>
     record && Object.hasOwn(record, name) ? record[name] : undefined;
-  const actions = view.actions(chat);
+  const actions = view.actions(chat, { queue, steer });
   const content = conversation.querySelector("kind-conversation-content") as HTMLElement;
   const rows = new Map<string, Row>();
   const approvals = new WeakMap<Element, ToolStep>();
@@ -374,7 +396,8 @@ export function bindChat<UI extends UIMessage>(
   let destroyed = false;
   const update = () => {
     if (destroyed) return;
-    const { messages, running } = view.read(chat);
+    const { messages, running, queued } = view.read(chat);
+    if (dock && dock.items !== queued) dock.items = queued;
     // Dropped rows leave first, so placing the rest never moves (and blurs) one.
     const ids = new Set(messages.map((message) => message.id));
     for (const [id, { row }] of rows) {
@@ -396,7 +419,14 @@ export function bindChat<UI extends UIMessage>(
         element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(message.id)), {
           signal,
         });
-        element.append(body, document.createElement("kind-message-outcome"));
+        element.addEventListener("resend", (event) => event.detail.waitUntil(actions.resend(message.id)), {
+          signal,
+        });
+        element.append(
+          body,
+          document.createElement("kind-message-delivery"),
+          document.createElement("kind-message-outcome"),
+        );
         row.append(element);
         entry = {
           row,
@@ -420,13 +450,35 @@ export function bindChat<UI extends UIMessage>(
       entry.drawn = message;
       entry.message.status = message.status;
       entry.message.error = message.error?.message;
+      entry.message.delivery = message.delivery;
+      entry.message.canResend = message.delivery === "not-sent";
       drawParts(entry, message);
     });
     if (count !== messages.length) conversation.messageCount = count = messages.length;
     if (composer && wasRunning !== running) composer.running = wasRunning = running;
   };
 
-  const canStop = composer?.canStop;
+  // What the binding changes on the host's elements, given back by `destroy()`.
+  const given = composer && {
+    canStop: composer.canStop,
+    canSteer: composer.canSteer,
+    steerModes: composer.steerModes,
+  };
+  let hostQueue: Pick<KindQueueElement, "label" | "items" | "canSend" | "canEdit" | "canRemove"> | undefined;
+  const sends = composerSends(actions, { queue, steer: steer !== undefined });
+  let dock: KindQueueElement | null = null;
+  const added: Element[] = [];
+  // Beside the composer's own parts, in its file input's dropzone.
+  const place = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, first: boolean) => {
+    const found = composer?.querySelector(tag);
+    if (found) return found;
+    const made = document.createElement(tag);
+    const parent = composer?.querySelector("ui-file-input-dropzone") ?? composer;
+    if (first) parent?.prepend(made);
+    else parent?.append(made);
+    added.push(made);
+    return made;
+  };
   if (composer) {
     composer.canStop = true;
     composer.addEventListener(
@@ -435,19 +487,54 @@ export function bindChat<UI extends UIMessage>(
       { signal },
     );
     composer.addEventListener("stop", () => void actions.stop(), { signal });
+    if (sends) {
+      place("kind-composer-send-menu", false);
+      composer.canSteer = true;
+      composer.steerModes = sends.steerModes;
+      composer.addEventListener(
+        "composersteer",
+        (event) => event.detail.waitUntil(sends.onSteer(event.detail.value, event.detail)),
+        { signal },
+      );
+    }
+    if (queue) {
+      dock = place("kind-queue", true);
+      if (!added.includes(dock)) {
+        const { label, items, canSend, canEdit, canRemove } = dock;
+        hostQueue = { label, items, canSend, canEdit, canRemove };
+      }
+      dock.label ||= "Queued messages";
+      dock.canSend = dock.canEdit = dock.canRemove = true;
+      dock.addEventListener(
+        "send",
+        (event) => event.detail.waitUntil(actions.sendQueuedNow(event.detail.value)),
+        {
+          signal,
+        },
+      );
+      dock.addEventListener(
+        "edit",
+        (event) => event.detail.waitUntil(actions.editQueued(event.detail.value)),
+        {
+          signal,
+        },
+      );
+      dock.addEventListener("remove", (event) => void actions.removeQueued(event.detail.value), { signal });
+    }
   }
 
   // Many writes land per chunk (the message, then the status); draw once after them.
-  let queued = false;
+  let scheduled = false;
   const schedule = () => {
-    if (queued) return;
-    queued = true;
+    if (scheduled) return;
+    scheduled = true;
     queueMicrotask(() => {
-      queued = false;
+      scheduled = false;
       update();
     });
   };
   const unsubscribe = chat.subscribe?.(schedule);
+  const unwatch = view.subscribe(schedule);
   update();
 
   return {
@@ -455,13 +542,16 @@ export function bindChat<UI extends UIMessage>(
     destroy() {
       destroyed = true;
       unsubscribe?.();
+      unwatch();
+      for (const element of added) element.remove();
+      if (dock && hostQueue) Object.assign(dock, hostQueue);
       controller.abort();
       for (const { row } of rows.values()) row.remove();
       rows.clear();
       conversation.messageCount = 0;
       if (composer) {
         composer.running = false;
-        composer.canStop = Boolean(canStop);
+        Object.assign(composer, given);
       }
     },
   };

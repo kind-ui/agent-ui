@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 448a786a
+Last reviewed: 296662ed
 
 ## Settled
 
+- `ChatComposer`'s `queue` stays an array-declared prop read as `true` or `""`: object props on the generic function form made `queue` and `steer` required in `vue-tsc` for every caller (AI SDK native Task 2).
 - `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - Everything in AGENTS.md "UI SDK API notes", and the framework layers plan's D3 to D6 (render-function `.ts` files, React's part names, `#render` composition, Composition API only).
 - **A Kind wrapper's `class` can't be a function of the part's state (Task Vue-1):** Vue binds `class` as a string, an array or an object, and `@ui-sdk/vue` passes it to the element unchanged (`styling-and-animation.md`). React's `className` function becomes a `data-*` selector or a `#render` slot.

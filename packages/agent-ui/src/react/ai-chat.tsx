@@ -1,20 +1,24 @@
 "use client";
 
-import type { Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
   type ChatLike,
+  type ChatSendOptions,
+  type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
   type ChatViewState,
+  composerSends,
   createChatView,
   type DataRenderers,
   type DiffToolMap,
   defineToolRenderers as defineRenderers,
   diffFiles,
+  liveActions,
   type TerminalToolMap,
   type ToolRenderer,
   type ToolRenderers,
@@ -23,7 +27,16 @@ import {
   toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
-import { type ComponentProps, memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  memo,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Attachments } from "./attachments.js";
 import {
   Composer,
@@ -31,6 +44,7 @@ import {
   ComposerAttachments,
   ComposerInput,
   type ComposerProps,
+  ComposerSendMenu,
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
@@ -46,7 +60,8 @@ import {
 } from "./conversation.js";
 import { Diff } from "./diff.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageOutcome } from "./message.js";
+import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
 import { Terminal } from "./terminal.js";
@@ -108,18 +123,21 @@ const isRunning = (status: ChatLike["status"]) => status === "submitted" || stat
 
 // `useChat()` returns a new object on every render; the handlers read the newest one when called, so they stay the
 // same for the chat's life.
-function useChatActions<UI extends UIMessage>(chat: ChatLike<UI>): ChatActions {
+function useChatActions<UI extends UIMessage>(chat: ChatLike<UI>, send?: ChatSendOptions): ChatActions {
   const latest = useRef(chat);
+  const sending = useRef(send);
   useLayoutEffect(() => {
     latest.current = chat;
+    sending.current = send;
   });
-  const [actions, setActions] = useState(() => chatActions(latest, chat.sendMessage));
-  if (actions.key !== chat.sendMessage) setActions(chatActions(latest, chat.sendMessage));
+  const [actions, setActions] = useState(() => chatActions(latest, sending, chat.sendMessage));
+  if (actions.key !== chat.sendMessage) setActions(chatActions(latest, sending, chat.sendMessage));
   return actions;
 }
 
 function chatActions<UI extends UIMessage>(
   latest: { current: ChatLike<UI> },
+  sending: { current: ChatSendOptions | undefined },
   key: unknown,
 ): ChatActions & { key: unknown } {
   const live: ChatLike<UI> = {
@@ -144,19 +162,20 @@ function chatActions<UI extends UIMessage>(
       const add = chat.addToolOutput;
       return add && ((output: Parameters<typeof add>[0]) => add.call(chat, output));
     },
+    get experimental_queuedMessages() {
+      return latest.current.experimental_queuedMessages;
+    },
+    experimental_removeQueuedMessage: (id) => latest.current.experimental_removeQueuedMessage?.(id),
+    experimental_sendQueuedMessageNow: (id) =>
+      latest.current.experimental_sendQueuedMessageNow?.(id) ?? Promise.resolve(),
   };
-  const run = () => viewOf(latest.current).actions(live);
-  return {
-    key,
-    submit: (draft) => run().submit(draft),
-    stop: () => run().stop(),
-    retry: (messageId) => run().retry(messageId),
-    approve: (approval, decision) => run().approve(approval, decision),
-    deny: (approval, decision) => run().deny(approval, decision),
-    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
-    answer: (toolCallId, output) => run().answer(toolCallId, output),
-    answerError: (toolCallId, errorText) => run().answerError(toolCallId, errorText),
-  };
+  return { key, ...liveActions(() => viewOf(latest.current).actions(live, sending.current)) };
+}
+
+// Renders again when the view changes without the chat, as when a steer is sent.
+function useViewChanges(view: ChatView<never>) {
+  const [, changed] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => view.subscribe(changed), [view]);
 }
 
 /**
@@ -168,7 +187,9 @@ export function useChatView<UI extends UIMessage>(
   options?: ChatViewOptions<UI>,
 ): ChatViewResult<UI> {
   const actions = useChatActions(chat);
-  return { ...viewOf(chat, options).read(chat), actions };
+  const view = viewOf(chat, options);
+  useViewChanges(view as ChatView<never>);
+  return { ...view.read(chat), actions };
 }
 
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
@@ -255,10 +276,13 @@ const ChatRow = memo(function ChatRow({
         status={message.status}
         error={message.error?.message}
         onRetry={() => actions.retry(message.id)}
+        delivery={message.delivery}
+        onResend={message.delivery === "not-sent" ? () => actions.resend(message.id) : undefined}
       >
         <MessageContent>
           <ChatMessageParts message={message} actions={actions} tools={tools} data={data} />
         </MessageContent>
+        <MessageDelivery />
         <MessageOutcome />
       </Message>
     </ConversationRow>
@@ -387,42 +411,82 @@ function ChatTerminal({
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   ComposerProps,
-  "onSubmit" | "onStop" | "running"
+  "onSubmit" | "onStop" | "running" | "onSteer" | "steerModes"
 > & {
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send. */
+  steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
 };
 
 /**
- * A Composer that sends to the chat and stops it. Without `children` it has attachments, a prompt, Attach, Send and
- * Stop; `children` replace them, as Composer's do. Children made in the component that calls `useChat()` render
- * again on every chunk, so make them in a component of their own.
+ * A Composer that sends to the chat and stops it. Without `children` it has the queue, attachments, a prompt, Attach,
+ * Send and Stop; `children` replace them, as Composer's do. Children made in the component that calls `useChat()`
+ * render again on every chunk, so make them in a component of their own.
  */
-export function ChatComposer<UI extends UIMessage>({ chat, ...props }: ChatComposerProps<UI>) {
-  const actions = useChatActions(chat);
-  return <ChatComposerForm running={isRunning(chat.status)} actions={actions} {...props} />;
+export function ChatComposer<UI extends UIMessage>({ chat, queue, steer, ...props }: ChatComposerProps<UI>) {
+  const actions = useChatActions(chat, { queue, steer });
+  return (
+    <ChatComposerForm
+      running={isRunning(chat.status)}
+      queued={viewOf(chat).queued(chat)}
+      queue={queue}
+      steering={steer !== undefined}
+      actions={actions}
+      {...props}
+    />
+  );
 }
 
-// Kept from rendering again while the chat streams: only `running` changes it, unless the host passes `children`
-// it makes on every render.
+// Kept from rendering again while the chat streams: only `running` and the queue change it, unless the host passes
+// `children` it makes on every render.
 const ChatComposerForm = memo(function ChatComposerForm({
   running,
+  queued,
+  queue,
+  steering,
   actions,
   placeholder,
   children,
   ...props
-}: Omit<ChatComposerProps, "chat"> & { running: boolean; actions: ChatActions }) {
+}: Omit<ChatComposerProps, "chat" | "steer"> & {
+  running: boolean;
+  queued: QueueItem[];
+  steering: boolean;
+  actions: ChatActions;
+}) {
   return (
-    <Composer running={running} onSubmit={actions.submit} onStop={actions.stop} {...props}>
+    <Composer
+      running={running}
+      onSubmit={actions.submit}
+      onStop={actions.stop}
+      {...composerSends(actions, { queue, steer: steering })}
+      {...props}
+    >
       {children ?? (
         <>
+          {queue ? (
+            <Queue
+              label="Queued messages"
+              items={queued}
+              onSend={actions.sendQueuedNow}
+              onEdit={actions.editQueued}
+              onRemove={actions.removeQueued}
+            />
+          ) : null}
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder={placeholder} />
           <ComposerAttach />
           <ComposerSubmit />
           <ComposerStop />
+          <ComposerSendMenu />
         </>
       )}
     </Composer>

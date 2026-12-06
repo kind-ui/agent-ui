@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 448a786a
+Last reviewed: 296662ed
 
 ## Settled
 
@@ -20,6 +20,7 @@ Last reviewed: 448a786a
 
 ## Known and open (don't report again, check whether fixed)
 
+- No browser spec reaches a "Not sent" steer and its Retry (`onResend`): the mock agent always reads a pending steer before its turn ends. `ai-sdk-queue.test.mjs` covers it in the view (AI SDK native Task 2).
 - `ai-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
 - `ComposerSendMenu`'s children replace Steer, the chevron and the rows together, with no content part that hands a custom row its words and keys (Wave 7 layer 4).
 - **No fixture covers a controlled Composer taking dictated text (Task 17):** a throwaway case passed in both React projects; the docs examples are uncontrolled now.

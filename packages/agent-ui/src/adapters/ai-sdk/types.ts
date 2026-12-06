@@ -60,6 +60,8 @@ export interface ToolRendererProps<UI extends UIMessage, Name extends ToolName<U
 /** A message whose tool calls are typed from the chat's tools. It's a `Message` wherever one is taken. */
 export interface ChatViewMessage<UI extends UIMessage = UIMessage> extends Omit<Message, "parts"> {
   parts: ChatViewPart<UI>[];
+  /** A steer the run hasn't read yet, `"steering"`, or didn't take, `"not-sent"`: Message's `delivery`. */
+  delivery?: "steering" | "not-sent";
 }
 
 /** A part of a `ChatViewMessage`: a `Part` whose tool steps carry `ToolCallOf<UI>`. */
