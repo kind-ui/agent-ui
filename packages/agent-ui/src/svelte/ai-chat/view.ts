@@ -17,6 +17,7 @@ import {
   type ToolTitles,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
@@ -105,6 +106,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
