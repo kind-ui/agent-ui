@@ -826,7 +826,7 @@ export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
   options: ChatThreadsOptions<UI, Chat>,
 ): ChatThreadsResult<Chat> {
   const host = runWithOwner(null, () => createRoot(() => getOwner()));
-  const threads = createChatThreads(options, chatWatcher(host), readChat);
+  const threads = createChatThreads<UI, Chat>(options, chatWatcher(host), readChat);
   const [state, setState] = createSignal(threads.get());
   onCleanup(threads.subscribe(() => setState(threads.get())));
   const { open, create, rename, remove, search, refresh } = threads;

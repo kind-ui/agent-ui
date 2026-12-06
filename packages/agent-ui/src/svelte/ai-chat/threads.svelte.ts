@@ -53,7 +53,7 @@ export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
 export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
   options: ChatThreadsOptions<UI, Chat>,
 ): ChatThreadsResult<Chat> {
-  const threads = createChatThreads(options, watchChat);
+  const threads = createChatThreads<UI, Chat>(options, watchChat);
   // Subscribed while something reads the threads, so they stop watching the chats once nothing does.
   const subscribe = createSubscriber((update) => threads.subscribe(update));
   const { rename, remove, refresh } = threads;
