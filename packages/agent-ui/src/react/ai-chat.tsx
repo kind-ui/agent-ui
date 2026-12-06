@@ -30,6 +30,12 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatThreadsOptions,
+  type ChatThreadsState,
+  createChatThreads,
+  type ChatThreads as Threads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import {
   type ComponentProps,
@@ -37,9 +43,11 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Attachments } from "./attachments.js";
 import {
@@ -58,8 +66,11 @@ import {
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
@@ -73,6 +84,7 @@ import { Sources } from "./sources.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
+import { ThreadList, type ThreadListProps } from "./thread-list.js";
 import {
   Tool,
   ToolApproval,
@@ -106,6 +118,7 @@ export {
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
@@ -217,6 +230,15 @@ export function useChatView<UI extends UIMessage>(
   return { ...view.read(chat), actions };
 }
 
+// One element for every render, so a chunk renders none of them.
+const STATE_PARTS = (
+  <>
+    <ConversationSkeleton />
+    <ConversationLoading />
+    <ConversationError />
+  </>
+);
+
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   ComponentProps<typeof Conversation>,
   // Every message renders, so the conversation isn't virtualized.
@@ -285,6 +307,7 @@ export function ChatConversation<UI extends UIMessage>({
               ) : null}
             </ConversationEmpty>
           ) : null}
+          {STATE_PARTS}
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
@@ -607,5 +630,85 @@ const ChatComposerForm = memo(function ChatComposerForm({
         </>
       )}
     </Composer>
+  );
+});
+
+// What `useChat` listens to on an `@ai-sdk/react` `Chat`; `subscribe` on any other.
+type Watchable = {
+  "~registerStatusCallback"?: (changed: () => void) => () => void;
+  "~registerMessagesCallback"?: (changed: () => void, throttle?: number) => () => void;
+  "~registerErrorCallback"?: (changed: () => void) => () => void;
+  subscribe?: (changed: () => void) => () => void;
+};
+
+function watchChat(chat: object, changed: () => void) {
+  const { subscribe, ...callbacks } = chat as Watchable;
+  if (subscribe) return subscribe.call(chat, changed);
+  const stops = [
+    callbacks["~registerStatusCallback"]?.(changed),
+    callbacks["~registerMessagesCallback"]?.(changed, 100),
+    callbacks["~registerErrorCallback"]?.(changed),
+  ];
+  return () => {
+    for (const stop of stops) stop?.();
+  };
+}
+
+/** What `useChatThreads` returns: the threads now, and what to do with them. */
+export type ChatThreadsResult<Chat> = ChatThreadsState<Chat> &
+  Omit<Threads<Chat>, "get" | "subscribe" | "destroy">;
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. Pass its
+ * `chat` to `useChat({ chat })`, and the result to `ChatThreads`. `chat` makes an `@ai-sdk/react` `Chat`. The options
+ * are read once, on the first render: a store or factory made later isn't used.
+ */
+export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
+  options: ChatThreadsOptions<UI, Chat>,
+): ChatThreadsResult<Chat> {
+  // Made once: its chats outlive the component, as runs do.
+  const [threads] = useState(() => createChatThreads<UI, Chat>(options, watchChat));
+  const state = useSyncExternalStore(threads.subscribe, threads.get, threads.get);
+  // Kept while the threads are, so `ChatThreads` doesn't render again on each chunk of the open chat.
+  return useMemo(() => {
+    const { open, create, rename, remove, search, refresh } = threads;
+    return { ...state, open, create, rename, remove, search, refresh };
+  }, [threads, state]);
+}
+
+export type ChatThreadsProps = Omit<
+  ThreadListProps,
+  "threads" | "value" | "status" | "onSelect" | "onNew" | "onRename" | "onDelete" | "onLoadMore" | "hasMore"
+> & {
+  /** `useChatThreads()`'s return. */
+  threads: ChatThreadsResult<unknown>;
+};
+
+/**
+ * A Thread List over `useChatThreads`: each row's run, New chat, and Rename and Delete when your store has them. It
+ * renders again only when the threads change, not on each chunk of the open chat.
+ */
+export const ChatThreads = memo(function ChatThreads({ threads, ...props }: ChatThreadsProps) {
+  const { open, create, rename, remove, refresh } = threads;
+  const handlers = useMemo(
+    () => ({
+      onSelect: (id: string) => void open(id),
+      onNew: () => create(),
+      onRename: rename && ((id: string, { title }: { title: string }) => rename(id, title)),
+      onDelete: remove && ((id: string) => remove(id)),
+      onLoadMore: ({ reason }: { reason: string }) => {
+        if (reason === "retry-press") void refresh();
+      },
+    }),
+    [open, create, rename, remove, refresh],
+  );
+  return (
+    <ThreadList
+      threads={threads.threads}
+      value={threads.value}
+      status={threads.status}
+      {...handlers}
+      {...props}
+    />
   );
 });

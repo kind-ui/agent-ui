@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { serveChat } from "./demo-server";
 
 /** Renders a guide's chat with its `/api/chat` answered in the browser. */
@@ -10,6 +10,11 @@ export default function Preview({
   route: Parameters<typeof serveChat>[0];
   children: ReactNode;
 }) {
-  useEffect(() => serveChat(route), [route]);
+  // Answered from the first render, since a chat list fetches as it's made, before this component's effects run.
+  const [first] = useState(() => (typeof window === "undefined" ? undefined : serveChat(route)));
+  useEffect(() => {
+    first?.();
+    return serveChat(route);
+  }, [first, route]);
   return children;
 }

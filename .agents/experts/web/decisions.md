@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 8aa9c01b
+Last reviewed: fdd6c831
 
 ## Settled
 
@@ -30,6 +30,7 @@ Last reviewed: 8aa9c01b
 
 ## Known and open (don't report again, check whether fixed)
 
+- `bindThreads` draws every thread into one `kind-conversation`, so a thread switched back to starts at its end rather than where it was read, and focus inside the conversation drops as the rows are drawn again (AI SDK native Task 5).
 - `bindChat` (AI SDK native Task 3, not reproduced): a Diff call whose files go from `[]` while streaming to none once whole swaps its `kind-tool` (key `custom:true` to `tool`), losing its open state and focus.
 - `bindChat`'s path that finds a host-written `kind-queue` or `kind-composer-send-menu` has no fixture, and a host that also listens to `composersteer` would get both handlers (AI SDK native Task 2).
 - `bindChat` renderers (Task 4): a node is made again when the call's JSON changes, so a change only a `Map`, `Set` or `undefined` field carries isn't seen; an `output` renderer that later returns nothing leaves Tool's output part empty until the call changes; `outputs` and `made` keep entries for tool parts that left a row until the row goes.

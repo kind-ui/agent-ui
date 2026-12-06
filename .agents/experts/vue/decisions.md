@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 8aa9c01b
+Last reviewed: fdd6c831
 
 ## Settled
 
@@ -28,6 +28,7 @@ Last reviewed: 8aa9c01b
 
 ## Known and open (don't report again, check whether fixed)
 
+- Every thread `useChatThreads` makes runs its `useChat` in one detached scope, so a removed thread's `VueChatState` isn't disposed (its throttle timer stays) (AI SDK native Task 5).
 - `ai-chat`: `ChatComposer` owns `submit` and `stop`, so a host's `@submit`/`@stop` is replaced, not merged; `ChatConversation` can't type out Conversation's `virtualize` attrs, which it ignores.
 - **No spec covers a scroll area hydrated under the pointer** (the case the removed `KindScrollAreaViewport` workaround fixed, UI SDK 0.1.0-beta.17). Checked by hand: hold the client script back with `page.route`, hover the server markup, then load. A Vue test of that would catch a regression on a later upgrade.
 

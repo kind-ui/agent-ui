@@ -1,0 +1,115 @@
+---
+title: Keep Many Chats Running
+description: List a person's chats from your own store, switch between them while each keeps running, and see which one needs them.
+---
+
+To give people more than one chat, pass your chat store to `useChatThreads` and its result to `ChatThreads`. Each chat the person opens keeps its own AI SDK chat, so a turn keeps streaming when they switch away, and its row shows whether it's running, waiting for an approval or done.
+
+import Chats from "../../../examples/guides/threads";
+import Preview from "../../../examples/guides/preview";
+
+<Example caption="Ask something, then switch chats while it answers: its row says when it waits for your approval and when it's done. The preview answers from a scripted model and keeps chats in your browser.">
+  <Preview route="threads">
+    <Chats />
+  </Preview>
+
+  <ExampleCode example="guides/threads" />
+</Example>
+
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Thread List](../components/thread-list.mdx).
+
+## Describe Your Store
+
+Persistence stays yours, as in the AI SDK's [message persistence](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-message-persistence) guide: your route saves each chat when its turn ends, and the page reads it back. `ChatStore` is the page's side of that, over your own routes:
+
+| Method | Returns |
+| --- | --- |
+| `list()` | Every chat, newest first, as `{ id, title, updatedAt }`, without messages. |
+| `load(id)` | A chat's `UIMessage`s, which its chat starts with. |
+| `rename(id, title)` | Optional. Offers **Rename** in each row's menu. |
+| `remove(id)` | Optional. Offers **Delete**, and stops the chat's turn if it's running. |
+| `search(query)` | Optional. Chats whose title or messages match, for [Thread Search](../components/thread-search.mdx). |
+
+A row can also carry the rest of a [Thread](../components/thread-list.mdx#api-reference), like `pinned`, `group` or `href`, which Thread List shows as it does.
+
+Save on the server where the turn ends, so a chat is stored even if the person closes the page:
+
+```ts title="app/api/chat/route.ts"
+import { createAgentUIStreamResponse, type UIMessage } from "ai";
+import { agent } from "./agent";
+import { saveChat } from "./chat-store";
+
+export async function POST(request: Request) {
+  const { id, messages }: { id: string; messages: UIMessage[] } = await request.json();
+  return createAgentUIStreamResponse({
+    agent,
+    uiMessages: messages,
+    originalMessages: messages,
+    abortSignal: request.signal,
+    onFinish: ({ messages }) => saveChat(id, messages),
+  });
+}
+```
+
+### Upstash
+
+Upstash's [`createChatHistory`](https://ai-sdk.dev/providers/community-providers/upstash-agentkit#chat-history) keeps transcripts in Redis and lists and searches them, so your routes map onto the store directly:
+
+```ts title="app/api/chats/route.ts"
+import { createChatHistory } from "@upstash/agentkit-ai-sdk";
+import { getSessionUserId } from "../session";
+
+const history = createChatHistory();
+
+export async function GET(request: Request) {
+  const userId = await getSessionUserId(request);
+  const query = new URL(request.url).searchParams.get("q");
+  const chats = query
+    ? await history.searchChats({ userId, query, target: "both", limit: 20 })
+    : await history.listChats({ userId, limit: 50 });
+  return Response.json(
+    chats.map(({ sessionId, title, updatedAt }) => ({
+      id: sessionId,
+      title: title ?? "New chat",
+      updatedAt: new Date(updatedAt).toISOString(),
+    })),
+  );
+}
+```
+
+`load` reads `getChat({ userId, sessionId })`'s `messages`, `remove` calls `deleteChat`, and `search` fetches `/api/chats?q=`. The chat route saves with `saveChat({ userId, sessionId: id, messages, title })`.
+
+## Switch Chats
+
+`useChatThreads` opens a new chat to start with. Selecting a row loads that chat's messages once and makes its chat; switching back reuses it, so a turn that was streaming is still streaming, and an approval it asked for is still waiting. **New chat** opens an empty chat, which joins the list, titled by its first message, once the person sends it.
+
+Give `threads.chat` to the conversation and the composer. In React, `useChat({ chat: threads.chat })` follows it; key the conversation by `threads.value` so each chat keeps its own scroll. While a chat's messages load, `threads.loading` is true and the chat shown before stays, so disable the composer and pass the conversation `status="loading"`, as the example does. If they fail to load, `threads.error` says why: show it with the conversation's `status="error"` and `error`, and its **Retry** calls `threads.open(threads.value)` again. Web Components' `bindThreads` does all of this.
+
+Each open chat's row reads its run, from its last message:
+
+| Row shows | When |
+| --- | --- |
+| **Running** | Its turn is streaming. |
+| **Waiting for approval** | A tool call asks for approval, named under the title. |
+| **Needs input** | A client tool waits for its output. |
+| **Failed** | The turn ended in an error, with its message under the title. |
+| **Done** | The turn ended while the person was in another chat. It goes once they open it. |
+
+When a turn ends, the list is read again, so a title your route wrote shows. Pass `groupBy="status"` to `ChatThreads` to put chats that need the person first.
+
+Chats stay open in the page's memory, so a reload starts from your store again. To pick a turn back up after a reload, add the AI SDK's [resumable streams](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams) to the chat each thread makes.
+
+## Search
+
+With your store's `search`, `threads.search(query)` sets `threads.query`, and `threads.results` once your store answers; an answer to an older query is dropped. Give them to [Thread Search](../components/thread-search.mdx):
+
+```tsx
+<ThreadSearch
+  threads={threads.results}
+  query={threads.query}
+  onQueryChange={(query) => threads.search?.(query)}
+  status={threads.searchStatus}
+  filter={false}
+  onSelect={(id) => void threads.open(id)}
+/>
+```

@@ -116,6 +116,11 @@ const COMPONENT_EVENTS = [
   "remove",
   "questionsubmit",
   "skip",
+  "threadselect",
+  "threadnew",
+  "threadrename",
+  "threaddelete",
+  "loadmore",
 ];
 const COMPOSITION_LISTENER = new RegExp(
   `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,

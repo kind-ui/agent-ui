@@ -4,7 +4,11 @@ import {
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import type { ChatTransport, UIMessageChunk } from "ai";
+import {
+  type ChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type UIMessageChunk,
+} from "ai";
 import { createMockAgent, type FixtureMessage, SIGN_IN_PATCH } from "./ai-sdk.js";
 import { expose } from "./expose.js";
 import claudeCode from "./harness-streams/claude-code.json?raw";
@@ -265,3 +269,68 @@ export const AI_CHAT_VARIANTS = [
   "grouped-harness-claude-code",
   ...Object.keys(HARNESS_STREAMS),
 ];
+
+/**
+ * Threads over an in-memory store for every layer's `ai-chat-threads` case: two stored threads, each answered by the
+ * scripted agent, so sending "approval" asks to delete a branch and "endless" runs until `kindAiChat.end()`;
+ * `kindThreads` holds loads until released, or fails them. `init`
+ * is what the case's chat factory passes its layer's chat beside `id` and `messages`.
+ */
+export function fixtureThreads() {
+  const agent = createMockAgent();
+  const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
+  expose({ kindAiChat: handle });
+  const stored: Record<string, FixtureMessage[]> = {
+    "sign-in": [
+      text("s0", "user", "Why does sign in drop the next path?"),
+      text("s1", "assistant", "The redirect drops it before the callback."),
+    ],
+    launch: [
+      text("l0", "user", "Plan the launch."),
+      text("l1", "assistant", "Three steps: docs, demo, post."),
+    ],
+  };
+  const threads = [
+    { id: "sign-in", title: "Fix sign in", updatedAt: "2026-12-05T10:00:00.000Z" },
+    { id: "launch", title: "Plan the launch", updatedAt: "2026-12-04T10:00:00.000Z" },
+  ];
+  let next = 0;
+  let held: (() => void)[] | undefined;
+  let failing = false;
+  const loads = {
+    hold: () => {
+      held = [];
+    },
+    release: () => {
+      for (const resume of held ?? []) resume();
+      held = undefined;
+    },
+    failLoads: (fail: boolean) => {
+      failing = fail;
+    },
+  };
+  expose({ kindThreads: loads });
+  const store = {
+    list: async () => threads,
+    load: async (id: string) => {
+      if (held) await new Promise<void>((resume) => held?.push(resume));
+      if (failing) throw new Error("Couldn't load the chat");
+      return structuredClone(stored[id] ?? []);
+    },
+    rename: async (id: string, title: string) => {
+      const thread = threads.find((each) => each.id === id);
+      if (thread) thread.title = title;
+    },
+  };
+  return {
+    store,
+    newId: () => `new-${next++}`,
+    now: () => Date.UTC(2026, 11, 5, 12),
+    init: {
+      transport: agent.transport,
+      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    },
+    handle,
+    loads,
+  };
+}
