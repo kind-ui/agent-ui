@@ -113,6 +113,8 @@ const COMPONENT_EVENTS = [
   "alwaysallow",
   "send",
   "edit",
+  "regenerate",
+  "branchchange",
   "remove",
   "questionsubmit",
   "skip",

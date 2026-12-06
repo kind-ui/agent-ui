@@ -3,12 +3,14 @@
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
 import type { Approval, Message, Part, QueueItem, ToolCall } from "../../types/index.js";
 import { toApprovalResponse } from "./approval.js";
+import type { Branch, ChatBranches } from "./branches.js";
 import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
 import { type ApprovalRules, alwaysReason, alwaysScopeOf } from "./rules.js";
 import { fromChatStatus } from "./status.js";
 import {
   type SummarizeOptions,
   stepStarts,
+  streams,
   summarize,
   type ToolSummary,
   type TurnSummary,
@@ -24,9 +26,12 @@ export interface ChatLike<UI extends UIMessage = UIMessage> {
   readonly messages: readonly UI[];
   readonly status: ChatStatus;
   readonly error: Error | undefined;
-  sendMessage(message?: { text: string; files?: FileList | FileUIPart[] }): Promise<void>;
+  /** With `messageId`, edits that user message in place and drops the messages after it. */
+  sendMessage(message?: { text: string; files?: FileList | FileUIPart[]; messageId?: string }): Promise<void>;
   regenerate(options?: { messageId?: string }): Promise<void>;
   stop(): Promise<void>;
+  /** React's `useChat()` has it; without it, branches write the chat's `messages`, as on any `AbstractChat`. */
+  setMessages?(messages: UI[]): void;
   addToolApprovalResponse(response: {
     id: string;
     approved: boolean;
@@ -104,6 +109,11 @@ export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
   toolTitles?: ToolTitles;
   /** The person's Always allow rules and when requests expire, from `createApprovalRules`. */
   approvals?: ApprovalRules;
+  /**
+   * Keeps every version edit and regenerate replace, from `createChatBranches`, so `switchBranch` can show it again.
+   * Each message with other versions gets a `branch`.
+   */
+  branches?: ChatBranches<UI> | undefined;
 }
 
 /** The chat as `read` maps it. */
@@ -179,6 +189,18 @@ export interface ChatActions {
   stopAndSend(draft: ChatDraft): Promise<void>;
   /** Sends a steer that wasn't sent again as a message of its own. */
   resend(messageId: string): Promise<void>;
+  /**
+   * Replaces a user message's text, keeping its files, and runs the turn again through `sendMessage({ messageId })`.
+   * A running turn stops first. With `branches`, the version before stays a branch.
+   */
+  edit(messageId: string, text: string): Promise<void>;
+  /** Asks for another answer through `regenerate({ messageId })`. With `branches`, the answer before stays a branch. */
+  regenerate(messageId: string): Promise<void>;
+  /**
+   * Shows another version of a message through the chat's `setMessages` (or `messages`), with the versions last shown
+   * below it. Refused, returning `false`, while the chat runs, without `branches`, or for a version it doesn't have.
+   */
+  switchBranch(messageId: string, index: number): boolean;
 }
 
 /** What `createChatView` returns. */
@@ -213,7 +235,7 @@ export function liveActions(run: () => ChatActions): ChatActions {
   const forward =
     <Key extends keyof ChatActions>(key: Key) =>
     (...args: Parameters<ChatActions[Key]>) =>
-      (run()[key] as (...args: Parameters<ChatActions[Key]>) => Promise<void>)(...args);
+      (run()[key] as (...args: Parameters<ChatActions[Key]>) => ReturnType<ChatActions[Key]>)(...args);
   return {
     submit: forward("submit"),
     stop: forward("stop"),
@@ -229,6 +251,9 @@ export function liveActions(run: () => ChatActions): ChatActions {
     steer: forward("steer"),
     stopAndSend: forward("stopAndSend"),
     resend: forward("resend"),
+    edit: forward("edit"),
+    regenerate: forward("regenerate"),
+    switchBranch: forward("switchBranch"),
   };
 }
 /** What a Composer takes to send while a turn runs: Composer's `onSteer` and `steerModes`. */
@@ -450,6 +475,15 @@ const isMessage = (value: unknown): value is UIMessage =>
   typeof value === "object" && value !== null && Array.isArray((value as { parts?: unknown }).parts);
 
 const hasFiles = (message: UIMessage) => message.parts.some((part) => part.type === "file");
+
+/**
+ * A message's text parts, joined: Message's `text`, which editing starts from. `undefined` while it streams, when
+ * Message shows no actions, so a chunk doesn't change it.
+ */
+export function messageText(message: Pick<Message, "parts" | "status">): string | undefined {
+  if (streams(message)) return undefined;
+  return message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+}
 
 function queueItem(message: UIMessage): QueueItem {
   const parts = message.parts as UIPart[];
@@ -761,6 +795,24 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return rows;
   };
 
+  // A message with other versions gets its `branch`, one object while its place and the chat's running don't change.
+  const withBranch = new WeakMap<ChatViewMessage<UI>, ChatViewMessage<UI>>();
+  const branched = (
+    rows: ChatViewMessage<UI>[],
+    branches: Readonly<Record<string, Branch>>,
+    disabled: boolean,
+  ) =>
+    rows.map((row) => {
+      const at = branches[row.id];
+      if (!at) return row;
+      const kept = withBranch.get(row);
+      const { index, count } = kept?.branch ?? {};
+      if (kept && index === at.index && count === at.count && kept.branch?.disabled === disabled) return kept;
+      const next = { ...row, branch: { index: at.index, count: at.count, disabled } };
+      withBranch.set(row, next);
+      return next;
+    });
+
   const queueItems = new WeakMap<object, QueueItem>();
   let queue: { list: readonly UIMessage[]; items: QueueItem[] } = { list: [], items: [] };
   const queued = (chat: ChatLike<UI>) => {
@@ -798,8 +850,10 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         return split(message, { status, error }, !running && message.id === aborted);
       });
       watch(chat);
+      const rows = summarized(mapped);
+      const tree = current.branches?.record(messages);
       return {
-        messages: withSteers(chat, summarized(mapped), running),
+        messages: withSteers(chat, tree ? branched(rows, tree.branches, running) : rows, running),
         status,
         running,
         // Read only when asked, so a binding that reads the messages doesn't follow the queue too.
@@ -850,6 +904,28 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         await chat.addToolOutput({ tool: toolName(part), toolCallId, ...result });
       };
 
+      // Editing or regenerating empties the AI SDK's queue, and continuing leaves it paused; sending its messages
+      // again keeps them, to go after this turn.
+      const keepingQueue = (start: () => Promise<void>) => {
+        const kept = [...(chat.experimental_queuedMessages ?? [])];
+        const run = start();
+        // Every AI SDK chat's `sendMessage` takes a message as well.
+        const sendMessage = chat.sendMessage as unknown as (message: UIMessage) => Promise<void>;
+        for (const each of kept) {
+          chat.experimental_removeQueuedMessage?.(each.id);
+          quietly(sendMessage(each));
+        }
+        return run;
+      };
+      // The versions shown now, kept before the chat replaces them.
+      const record = () => current.branches?.record(chat.messages);
+      // A turn that's still running stops first, so the new one doesn't race it.
+      const settle = async () => {
+        if (isRunning(chat.status)) await actions.stop();
+        aborted = undefined;
+        record();
+      };
+
       const queuedMessage = (id: string) => {
         const message = chat.experimental_queuedMessages?.find((each) => each.id === id);
         if (!message) throw new Error(`The chat has no queued message ${id}`);
@@ -885,17 +961,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           const continues =
             message?.role === "assistant" &&
             message.parts.some((part) => hasToolResult(part) || (part as { type: string }).type === STEERING);
-          // Regenerating empties the AI SDK's queue, and continuing leaves it paused; sending its messages again
-          // keeps them, to go after this turn.
-          const kept = [...(chat.experimental_queuedMessages ?? [])];
-          const run = continues ? chat.sendMessage() : chat.regenerate({ messageId });
-          // Every AI SDK chat's `sendMessage` takes a message as well.
-          const sendMessage = chat.sendMessage as unknown as (message: UIMessage) => Promise<void>;
-          for (const each of kept) {
-            chat.experimental_removeQueuedMessage?.(each.id);
-            quietly(sendMessage(each));
-          }
-          return run;
+          record();
+          return keepingQueue(() => (continues ? chat.sendMessage() : chat.regenerate({ messageId })));
         },
         approve: (approval, decision) => decide(approval, true, decision),
         deny: (approval, decision) => decide(approval, false, decision),
@@ -961,6 +1028,33 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           steers.delete(steer.id);
           changed();
           return actions.submit({ text: steer.text });
+        },
+        async edit(messageId, text) {
+          if (chat.messages.find((each) => each.id === messageId)?.role !== "user")
+            throw new Error(`The chat has no user message ${messageId}`);
+          await settle();
+          const message = chat.messages.find((each) => each.id === messageId) as UIMessage;
+          const files = message.parts.filter((part) => part.type === "file") as FileUIPart[];
+          return keepingQueue(() =>
+            chat.sendMessage(files.length > 0 ? { text, files, messageId } : { text, messageId }),
+          );
+        },
+        async regenerate(id) {
+          const messageId = sources.get(id) ?? id;
+          if (!chat.messages.some((each) => each.id === messageId))
+            throw new Error(`The chat has no message ${id}`);
+          await settle();
+          return keepingQueue(() => chat.regenerate({ messageId }));
+        },
+        switchBranch(id, index) {
+          const { branches } = current;
+          if (!branches || isRunning(chat.status)) return false;
+          record();
+          const messages = branches.select(sources.get(id) ?? id, index);
+          if (!messages) return false;
+          if (chat.setMessages) chat.setMessages(messages);
+          else (chat as unknown as { messages: UI[] }).messages = messages;
+          return true;
         },
       };
       return actions;

@@ -16,6 +16,7 @@ import {
   type ToolRenderers,
   type ToolTitles,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
@@ -98,6 +99,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
    */
   group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
+   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   */
+  branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;

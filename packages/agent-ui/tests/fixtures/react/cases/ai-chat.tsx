@@ -59,6 +59,7 @@ function Chat({ variant }: { variant: string }) {
         data={data}
         approvals={view.approvals}
         group={view.group}
+        branches={view.branches}
         aria-label="Chat"
         emptyTitle="Ask anything"
         className="min-h-0 flex-1"

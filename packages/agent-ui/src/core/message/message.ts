@@ -104,6 +104,8 @@ export type MessageOptions = {
    * @default 1
    */
   branchCount?: number;
+  /** Turns the switcher off, as while a chat runs, keeping it in place. */
+  branchDisabled?: boolean;
   /** Called with the index of the response someone asks for. Pass it back as `branchIndex` to show it. */
   onBranchChange?: (index: number, details: ChangeDetails<MessageBranchChangeReason>) => void;
   /** Called before `text` is copied. Cancel it to copy something else yourself. */
@@ -203,6 +205,7 @@ export type MessageState = MenuBaseState & {
   status: MessageStatus;
   branchIndex: number;
   branchCount: number;
+  branchDisabled: boolean;
   /** Whether `onRegenerate` is set. */
   canRegenerate: boolean;
   /** The host's `regenerateOptions` as passed, icons included. */
@@ -578,6 +581,7 @@ const presentation = (options: MessageOptions) => {
     status: options.status ?? "complete",
     branchIndex: options.branchIndex ?? 0,
     branchCount: options.branchCount ?? 1,
+    branchDisabled: options.branchDisabled ?? false,
     canRegenerate: options.onRegenerate !== undefined,
     regenerateOptions: options.regenerateOptions ?? NO_OPTIONS,
     canEdit: role === "user" && options.onEdit !== undefined,
@@ -593,6 +597,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     text: "string",
     branchIndex: "number",
     branchCount: "number",
+    branchDisabled: "boolean",
     onBranchChange: "callback",
     onCopy: "callback",
     onRegenerate: "callback",
@@ -806,7 +811,8 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
           void inlineEdit.start(EDITING, event ? { reason: "imperative", event } : undefined);
       },
       get setBranch() {
-        return store.get().branchCount > 1 ? setBranch : undefined;
+        const { branchCount, branchDisabled } = store.get();
+        return branchCount > 1 && !branchDisabled ? setBranch : undefined;
       },
       get retry() {
         const { canRetry, outcome, outcomePending } = store.get();
@@ -1188,7 +1194,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     branch: slot({
       role: "group",
       present: (state) => state.branchCount > 1,
-      attrs: () => ({ "aria-label": "Responses" }),
+      attrs: (state) => ({ "aria-label": state.role === "user" ? "Versions" : "Responses" }),
     }),
     "branch-previous": slot({
       role: "button",
@@ -1196,10 +1202,10 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       press: ({ api, store }, event) => api.setBranch?.(store.get().branchIndex - 1, event),
       attrs: (state) => ({
         type: "button",
-        "aria-label": "Previous response",
+        "aria-label": state.role === "user" ? "Previous version" : "Previous response",
         "data-kind-icon-button": "",
         "data-kind-size": "sm",
-        "aria-disabled": state.branchIndex <= 0 ? "true" : undefined,
+        "aria-disabled": state.branchDisabled || state.branchIndex <= 0 ? "true" : undefined,
       }),
     }),
     // Web has no render function to show `label`, so `bind` writes it; React renders the same text first.
@@ -1221,10 +1227,11 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       press: ({ api, store }, event) => api.setBranch?.(store.get().branchIndex + 1, event),
       attrs: (state) => ({
         type: "button",
-        "aria-label": "Next response",
+        "aria-label": state.role === "user" ? "Next version" : "Next response",
         "data-kind-icon-button": "",
         "data-kind-size": "sm",
-        "aria-disabled": state.branchIndex >= state.branchCount - 1 ? "true" : undefined,
+        "aria-disabled":
+          state.branchDisabled || state.branchIndex >= state.branchCount - 1 ? "true" : undefined,
       }),
     }),
   }),

@@ -228,8 +228,12 @@ for (const size of SIZES) {
 
 // A chunk the AI SDK chat streams costs the same after 10 messages as after 500: the binding maps the last message
 // again and keeps every earlier one, so only the last row's parts render. With `group`, each earlier turn keeps its
-// summary, so its folded Step Group doesn't render either.
-for (const variant of SIZES.flatMap((size) => [`history-${size}`, `grouped-history-${size}`])) {
+// summary, so its folded Step Group doesn't render either; with `branches`, each earlier row keeps its toolbar.
+for (const variant of SIZES.flatMap((size) => [
+  `history-${size}`,
+  `grouped-history-${size}`,
+  `branches-history-${size}`,
+])) {
   test(`a streamed chunk in an AI SDK chat of ${variant}`, async ({ page }) => {
     const limit = BUDGETS.aiChatChunk;
     await page.goto(`/?c=ai-chat&case=${variant}`);

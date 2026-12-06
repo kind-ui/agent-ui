@@ -11,6 +11,7 @@ import {
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
+  messageText,
   type QuestionDisplay,
   rendererFor,
   streams,
@@ -21,6 +22,7 @@ import {
   toolRendererProps,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatThreads,
@@ -33,6 +35,7 @@ import { defineAttachments, type KindAttachmentsElement } from "./attachments.js
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
+import { defineInternalToolbar } from "./internal/toolbar.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
 import { definePlan } from "./plan.js";
@@ -63,6 +66,8 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type {
   ChatStore,
@@ -165,7 +170,7 @@ export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> 
 }
 
 export interface BindChatOptions<UI extends UIMessage = UIMessage>
-  extends Omit<ChatViewOptions<UI>, "tools" | "dynamic"> {
+  extends Omit<ChatViewOptions<UI>, "tools" | "dynamic" | "branches"> {
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
   tools?: ToolRenderers<UI, RenderedNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -191,7 +196,20 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
    */
   group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
+   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   */
+  branches?: boolean | ChatBranches<UI>;
 }
+
+const BRANCH = `<kind-message-branch hidden><kind-message-branch-previous><button></button></kind-message-branch-previous><kind-message-branch-label></kind-message-branch-label><kind-message-branch-next><button></button></kind-message-branch-next></kind-message-branch>`;
+const action = (slot: string, label: string) =>
+  `<kind-internal-toolbar><ui-toolbar aria-label="Message actions"><kind-message-${slot}><ui-toolbar-button><button aria-label="${label}"></button></ui-toolbar-button></kind-message-${slot}></ui-toolbar></kind-internal-toolbar>`;
+// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
+const USER_TOOLS = `<kind-message-editor><textarea hidden></textarea></kind-message-editor><kind-message-toolbar>${BRANCH}${action("edit", "Edit")}</kind-message-toolbar>`;
+const ANSWER_TOOLS = `<kind-message-toolbar>${BRANCH}${action("regenerate", "Regenerate")}</kind-message-toolbar>`;
 
 /** What `bindChat` returns. */
 export interface ChatBinding {
@@ -257,7 +275,7 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  */
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
-  { conversation, composer, data, queue, steer, group: group_, ...options }: BindChatOptions<UI>,
+  { conversation, composer, data, queue, steer, group: group_, branches, ...options }: BindChatOptions<UI>,
 ): ChatBinding {
   defineQueue();
   definePlan();
@@ -273,7 +291,8 @@ export function bindChat<UI extends UIMessage>(
   defineSources();
   defineAttachments();
   defineComposer();
-  const view = createChatView(options as ChatViewOptions<UI>);
+  if (branches) defineInternalToolbar();
+  const view = createChatView({ ...options, branches: branchesOf(chat, branches) } as ChatViewOptions<UI>);
   const renderers = {
     tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
     dynamic: options.dynamic,
@@ -595,8 +614,38 @@ export function bindChat<UI extends UIMessage>(
         element.addEventListener("resend", (event) => event.detail.waitUntil(actions.resend(message.id)), {
           signal,
         });
+        element.append(body);
+        if (branches) {
+          const user = message.role === "user";
+          element.insertAdjacentHTML("beforeend", user ? USER_TOOLS : ANSWER_TOOLS);
+          element.addEventListener(
+            "branchchange",
+            (event) => {
+              actions.switchBranch(message.id, event.detail.value);
+            },
+            { signal },
+          );
+          if (user) {
+            element.canEdit = true;
+            element.addEventListener(
+              "edit",
+              (event) => {
+                actions.edit(message.id, event.detail.value).catch(() => {});
+              },
+              { signal },
+            );
+          } else {
+            element.canRegenerate = true;
+            element.addEventListener(
+              "regenerate",
+              () => {
+                actions.regenerate(message.id).catch(() => {});
+              },
+              { signal },
+            );
+          }
+        }
         element.append(
-          body,
           document.createElement("kind-message-delivery"),
           document.createElement("kind-message-outcome"),
         );
@@ -625,6 +674,13 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
+      if (branches)
+        write(entry.message, {
+          text: messageText(message),
+          branchIndex: message.branch?.index ?? 0,
+          branchCount: message.branch?.count ?? 1,
+          branchDisabled: message.branch?.disabled ?? false,
+        });
       drawParts(
         entry,
         message.parts as ChatViewPart[],
