@@ -28,6 +28,12 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatThreadsOptions,
+  type ChatThreadsState,
+  createChatThreads,
+  type ChatThreads as Threads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
@@ -35,6 +41,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   For,
   Match,
@@ -75,6 +82,7 @@ import { Sources } from "./sources.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
+import { ThreadList, type ThreadListProps } from "./thread-list.js";
 import {
   Tool,
   ToolApproval,
@@ -106,6 +114,7 @@ export {
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
@@ -772,5 +781,73 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
         </>
       )}
     </Composer>
+  );
+}
+
+// Each chat's effect lives as long as the chat, not the component that opened it.
+function watchChat(chat: ChatLike, changed: () => void) {
+  return createRoot((dispose) => {
+    createEffect(
+      () => {
+        const { messages, status, error } = chat;
+        return [status, error, messages.length, messages.at(-1)];
+      },
+      () => changed(),
+    );
+    return dispose;
+  });
+}
+
+/** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
+export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
+  Omit<Threads<Chat>, "get" | "subscribe" | "destroy">;
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
+ * makes a thread's `createChat({ id, messages, transport })`. Its fields are getters: pass `threads.chat` to
+ * `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`.
+ */
+export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
+  options: ChatThreadsOptions<UI, Chat>,
+): ChatThreadsResult<Chat> {
+  const threads = createChatThreads(options, watchChat);
+  const [state, setState] = createSignal(threads.get());
+  threads.subscribe(() => setState(threads.get()));
+  const { open, create, rename, remove, search, refresh } = threads;
+  const result = { open, create, rename, remove, search, refresh };
+  for (const key of Object.keys(threads.get()))
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      get: () => state()[key as keyof ChatThreadsState<Chat>],
+    });
+  return result as ChatThreadsResult<Chat>;
+}
+
+export type ChatThreadsProps = Omit<
+  ThreadListProps,
+  "threads" | "value" | "status" | "onSelect" | "onNew" | "onRename" | "onDelete" | "onLoadMore" | "hasMore"
+> & {
+  /** `useChatThreads()`'s return. */
+  threads: ChatThreadsResult<unknown>;
+};
+
+/** A Thread List over `useChatThreads`: each row's run, New chat, and Rename and Delete when your store has them. */
+export function ChatThreads(props: ChatThreadsProps) {
+  const rename = () => props.threads.rename;
+  const remove = () => props.threads.remove;
+  return (
+    <ThreadList
+      threads={props.threads.threads}
+      value={props.threads.value}
+      status={props.threads.status}
+      onSelect={(id) => void props.threads.open(id)}
+      onNew={() => props.threads.create()}
+      onRename={rename() && ((id, { title }) => rename()?.(id, title))}
+      onDelete={remove() && ((id) => remove()?.(id))}
+      onLoadMore={({ reason }) => {
+        if (reason === "retry-press") void props.threads.refresh();
+      }}
+      {...omit(props, "threads")}
+    />
   );
 }

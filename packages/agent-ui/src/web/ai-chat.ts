@@ -22,6 +22,11 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatThreads,
+  type ChatThreadsOptions,
+  createChatThreads as createThreads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
@@ -38,6 +43,7 @@ import { defineSources } from "./sources.js";
 import { defineStepGroup } from "./step-group.js";
 import { defineSubagent } from "./subagent.js";
 import { defineTerminal } from "./terminal.js";
+import { defineThreadList, type KindThreadListElement } from "./thread-list.js";
 import { defineTool, type KindToolEvents } from "./tool.js";
 
 export type {
@@ -58,6 +64,13 @@ export {
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type {
+  ChatStore,
+  ChatThreads,
+  ChatThreadsOptions,
+  ChatThreadsState,
+  StoredThread,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them into `bindChat`'s options,
@@ -718,6 +731,83 @@ export function bindChat<UI extends UIMessage>(
         composer.running = false;
         Object.assign(composer, given);
       }
+    },
+  };
+}
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
+ * makes a thread's `createChat({ id, messages, transport })`. Draw them with `bindThreads`.
+ */
+export function createChatThreads<UI extends UIMessage>(
+  options: ChatThreadsOptions<UI, Chat<UI>>,
+): ChatThreads<Chat<UI>> {
+  return createThreads(options, (chat, changed) => chat.subscribe(changed));
+}
+
+export interface BindThreadsOptions<UI extends UIMessage = UIMessage> extends BindChatOptions<UI> {
+  /** A `kind-thread-list`, whose rows are the threads, with New chat, and Rename and Delete when your store has them. */
+  list: KindThreadListElement;
+}
+
+/**
+ * Draws `createChatThreads`' threads into a `kind-thread-list`, and the open thread's chat into the conversation and
+ * composer, as `bindChat` does, binding the next chat when the person switches.
+ */
+export function bindThreads<UI extends UIMessage>(
+  threads: ChatThreads<Chat<UI>>,
+  { list, ...options }: BindThreadsOptions<UI>,
+): { destroy(): void } {
+  defineThreadList();
+  const controller = new AbortController();
+  const { signal } = controller;
+  list.addEventListener("threadselect", (event) => void threads.open(event.detail.value), { signal });
+  list.addEventListener("threadnew", () => threads.create(), { signal });
+  list.addEventListener(
+    "threadrename",
+    (event) =>
+      event.detail.waitUntil(threads.rename?.(event.detail.value, event.detail.title) ?? Promise.resolve()),
+    { signal },
+  );
+  list.addEventListener(
+    "threaddelete",
+    (event) => event.detail.waitUntil(threads.remove?.(event.detail.value) ?? Promise.resolve()),
+    {
+      signal,
+    },
+  );
+  list.addEventListener(
+    "loadmore",
+    (event) => {
+      if (event.detail.reason === "retry-press") void threads.refresh();
+    },
+    { signal },
+  );
+  let bound: { chat: Chat<UI>; binding: ChatBinding } | undefined;
+  const draw = () => {
+    const state = threads.get();
+    Object.assign(list, {
+      threads: state.threads,
+      value: state.value,
+      status: state.status,
+      canSelect: true,
+      canNew: true,
+      canRename: threads.rename !== undefined,
+      canDelete: threads.remove !== undefined,
+      canLoadMore: true,
+    });
+    options.conversation.status = state.loading ? "loading" : "ready";
+    if (bound?.chat === state.chat) return;
+    bound?.binding.destroy();
+    bound = { chat: state.chat, binding: bindChat(state.chat, options) };
+  };
+  const off = threads.subscribe(draw);
+  draw();
+  return {
+    destroy() {
+      off();
+      controller.abort();
+      bound?.binding.destroy();
     },
   };
 }
