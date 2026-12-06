@@ -1,4 +1,4 @@
 {
   "title": "Guides",
-  "pages": ["ai-sdk-chat", "tool-approvals", "tool-renderers", "queue-and-steering", "coding-agents"]
+  "pages": ["ai-sdk-chat", "tool-approvals", "tool-renderers", "queue-and-steering", "coding-agents", "threads"]
 }

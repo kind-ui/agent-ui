@@ -478,7 +478,7 @@ export const components = {
   // the npm packages a layer's file needs beyond the package and UI SDK.
   "ai-chat": {
     group: "chat",
-    when: "you show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff. Spread `harnessTools()` for a coding agent run through `HarnessAgent`, and pass `group` to fold each turn's work into one summary line.",
+    when: "you show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff. Spread `harnessTools()` for a coding agent run through `HarnessAgent`, and pass `group` to fold each turn's work into one summary line. For many chats over your store, `useChatThreads` keeps a chat per thread and `ChatThreads` lists them with each run's status.",
     title: "AI Chat",
     description:
       "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry, approve, queue and steer, with typed tool renderers.",
@@ -498,6 +498,7 @@ export const components = {
       "composer",
       "queue",
       "step-group",
+      "thread-list",
     ],
     guide: "guides/ai-sdk-chat",
     packages: { react: [], vue: [], svelte: [], solid: [`ai@${aiRange}`], web: [`ai@${aiRange}`] },

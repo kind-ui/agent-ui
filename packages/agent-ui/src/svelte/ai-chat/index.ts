@@ -1,6 +1,7 @@
 import ChatComposer from "./ChatComposer.svelte";
 import ChatConversation from "./ChatConversation.svelte";
 import ChatMessageParts from "./ChatMessageParts.svelte";
+import ChatThreads from "./ChatThreads.svelte";
 
 export type {
   ChatGroup,
@@ -20,7 +21,9 @@ export {
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 export { type ChatViewResult, useChatView } from "./chat-view.svelte.js";
+export { type ChatThreadsResult, useChatThreads } from "./threads.svelte.js";
 export type { ChatComposerProps, ChatConversationProps, ChatMessagePartsProps } from "./view.js";
 export { chatActions, defineToolRenderers, harnessTools, type SnippetNode, viewOf } from "./view.js";
-export { ChatComposer, ChatConversation, ChatMessageParts };
+export { ChatComposer, ChatConversation, ChatMessageParts, ChatThreads };
