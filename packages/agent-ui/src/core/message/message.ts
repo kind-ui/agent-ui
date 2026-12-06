@@ -95,18 +95,24 @@ export type MessageOptions = {
    */
   text?: string;
   /**
-   * The response shown, from 0. Change it in `onBranchChange`.
+   * The response, or a user message's version, shown, from 0. Change it in `onBranchChange`.
    * @default 0
    */
   branchIndex?: number;
   /**
-   * How many responses there are. The switcher shows above 1.
+   * How many responses, or versions of a user message, there are. The switcher shows above 1.
    * @default 1
    */
   branchCount?: number;
-  /** Turns the switcher off, as while a chat runs, keeping it in place. */
+  /**
+   * Turns the switcher off, as while a chat runs, keeping it in place.
+   * @default false
+   */
   branchDisabled?: boolean;
-  /** Called with the index of the response someone asks for. Pass it back as `branchIndex` to show it. */
+  /**
+   * Called with the index of the response, or a user message's version, someone asks for. Pass it back as
+   * `branchIndex` to show it.
+   */
   onBranchChange?: (index: number, details: ChangeDetails<MessageBranchChangeReason>) => void;
   /** Called before `text` is copied. Cancel it to copy something else yourself. */
   onCopy?: (text: string, details: ChangeDetails<"copy-press" | "imperative">) => void;
@@ -276,7 +282,10 @@ export type MessageApi = {
   readonly regenerate: ((optionId?: string, event?: Event) => boolean) | undefined;
   /** Starts editing in place. Offered once a user message with `onEdit` settles. */
   readonly edit: ((event?: Event) => void) | undefined;
-  /** Asks `onBranchChange` for the response at an index, from 0. Offered when there's more than one. */
+  /**
+   * Asks `onBranchChange` for the response at an index, from 0. Offered when there's more than one, unless
+   * `branchDisabled`.
+   */
   readonly setBranch: ((index: number, event?: Event) => void) | undefined;
   inlineEdit: InlineEdit;
   /** Calls `onRetry`. Offered while it's set, the message failed and nothing is pending. */

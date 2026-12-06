@@ -44,10 +44,13 @@ export function SavedChat({ id, saved }: { id: string; saved?: StoredBranches })
   const chat = useChat({
     id,
     messages: [...branches.get().messages],
-    onFinish: () => saveBranches(id, branches.snapshot()),
+    onFinish: ({ messages }) => {
+      branches.record(messages);
+      saveBranches(id, branches.snapshot());
+    },
   });
   return <ChatConversation chat={chat} branches={branches} aria-label="Chat" />;
 }
 ```
 
-`saveBranches` is yours, like the route that saves the messages. A snapshot holds every version's `UIMessage` once, as JSON. `branches.get().messages` are the versions shown when it was saved.
+`saveBranches` is yours, like the route that saves the messages. `record` takes the finished turn first, since the conversation records only what it has drawn. A snapshot holds every version's `UIMessage` once, as JSON, and `branches.get().messages` are the versions shown when it was saved. Make the versions once per chat: with many chats, pass `branches` as `true`, which keeps one set for each.

@@ -3,9 +3,8 @@
   to the Conversation: name it with `aria-label`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
-  
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
-import {
+  import {
     Conversation,
     ConversationContent,
     ConversationEmpty,
@@ -40,14 +39,13 @@ import {
     () => chat,
     () => ({ tools, dynamic, toolTitles, approvals, branches: branchesOf(chat, branches) }),
   );
-  const versions = $derived(branches !== undefined && branches !== false);
 </script>
 
 <Conversation messageCount={view.messages.length} {...props}>
   <ConversationViewport>
     <ConversationContent>
-      {#each view.messages as message, index (message.id)}
-        <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} {group} {versions} />
+      {#each view.messages as message, index (message.branch?.key ?? message.id)}
+        <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} {group} />
       {/each}{#if emptyTitle !== undefined || emptyDescription !== undefined}
         <ConversationEmpty
           >{#if emptyTitle !== undefined}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle

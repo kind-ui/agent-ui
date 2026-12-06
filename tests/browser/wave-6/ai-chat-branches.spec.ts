@@ -62,8 +62,12 @@ test("regenerating keeps the answer before, and switching waits for the run to e
   await expect(answer(page)).toHaveAttribute("data-status", "complete");
   const responses = answer(page).getByRole("group", { name: "Responses" });
   await expect(responses).toContainText("2 of 2");
-  await responses.getByRole("button", { name: "Previous response" }).click();
+  // The row stays through a switch, so the keyboard keeps its place.
+  const previous = responses.getByRole("button", { name: "Previous response" });
+  await previous.focus();
+  await page.keyboard.press("Enter");
   await expect(responses).toContainText("1 of 2");
+  await expect(responses.getByRole("button", { name: "Previous response" })).toBeFocused();
 
   await send(page, "endless");
   const first = answer(page).first();

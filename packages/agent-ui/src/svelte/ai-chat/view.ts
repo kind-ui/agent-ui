@@ -101,8 +101,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   group?: ChatGroup;
   /**
    * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
-   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
