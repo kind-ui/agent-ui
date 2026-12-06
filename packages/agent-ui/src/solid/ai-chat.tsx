@@ -29,6 +29,7 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatThreadsOptions,
@@ -68,6 +69,7 @@ import {
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
+import { ConnectionStatus } from "./connection-status.js";
 import {
   Conversation,
   ConversationContent,
@@ -139,6 +141,13 @@ export {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
@@ -302,6 +311,9 @@ function chatView<UI extends UIMessage>(
     get queued(): QueueItem[] {
       return queued();
     },
+    get connection() {
+      return view().connection;
+    },
     actions,
   };
 }
@@ -334,6 +346,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: JSX.Element;
   emptyDescription?: JSX.Element;
@@ -351,6 +368,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       toolTitles: props.toolTitles,
       approvals: props.approvals,
       branches: branches(),
+      connection: props.connection,
     }),
   );
   const count = createMemo(() => view.messages.length);
@@ -369,6 +387,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "approvals",
         "group",
         "branches",
+        "connection",
         "emptyTitle",
         "emptyDescription",
       )}
@@ -405,6 +424,16 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      <Show when={view.connection}>
+        {(state) => (
+          // Retry only once the transport has given up: while it reconnects, another try would race it.
+          <ConnectionStatus
+            state={state().state}
+            resuming={state().resuming}
+            onRetry={state().state === "offline" ? () => props.connection?.reconnect(props.chat) : undefined}
+          />
+        )}
+      </Show>
     </Conversation>
   );
 }

@@ -33,6 +33,7 @@ import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
+import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
 import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
 import { defineInternalToolbar } from "./internal/toolbar.js";
@@ -68,6 +69,13 @@ export {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type {
   ChatStore,
@@ -335,6 +343,17 @@ export function bindChat<UI extends UIMessage>(
   const questions = new WeakMap<Element, QuestionDisplay>();
   const controller = new AbortController();
   const { signal } = controller;
+  // With a `connection`, a `kind-connection-status` in the conversation, offering Retry once it's offline.
+  let link: KindConnectionStatusElement | undefined;
+  const { connection } = options;
+  if (connection) {
+    defineConnectionStatus();
+    link = document.createElement("kind-connection-status");
+    link.addEventListener("connectionretry", (event) => event.detail.waitUntil(connection.reconnect(chat)), {
+      signal,
+    });
+    conversation.append(link);
+  }
 
   const decide =
     (tool: Element, choice: "approve" | "deny" | "alwaysAllow") => (event: KindToolEvents["approve"]) => {
@@ -616,7 +635,14 @@ export function bindChat<UI extends UIMessage>(
   let destroyed = false;
   const update = () => {
     if (destroyed) return;
-    const { messages, running, queued } = view.read(chat);
+    const { messages, running, queued, connection: stream } = view.read(chat);
+    if (link && stream) {
+      if (link.state !== stream.state) link.state = stream.state;
+      if (link.resuming !== stream.resuming) link.resuming = stream.resuming;
+      // Retry only once the transport has given up: while it reconnects, another try would race it.
+      const offline = stream.state === "offline";
+      if (link.canRetry !== offline) link.canRetry = offline;
+    }
     if (dock && dock.items !== queued) dock.items = queued;
     // A row is keyed by its message's versions, so switching keeps it, and its focus.
     const keyOf = (message: ChatViewMessage) => message.branch?.key ?? message.id;
@@ -803,6 +829,7 @@ export function bindChat<UI extends UIMessage>(
       unsubscribe?.();
       unwatch();
       for (const element of added) element.remove();
+      link?.remove();
       if (dock && hostQueue) Object.assign(dock, hostQueue);
       controller.abort();
       for (const { row } of rows.values()) row.remove();

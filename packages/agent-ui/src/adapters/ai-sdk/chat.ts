@@ -4,6 +4,7 @@ import type { ChatStatus, FileUIPart, UIMessage } from "ai";
 import type { Approval, Message, Part, QueueItem, ToolCall } from "../../types/index.js";
 import { toApprovalResponse } from "./approval.js";
 import type { Branch, ChatBranches } from "./branches.js";
+import type { ChatConnection, ChatConnectionState } from "./connection.js";
 import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
 import { type ApprovalRules, alwaysReason, alwaysScopeOf } from "./rules.js";
 import { fromChatStatus } from "./status.js";
@@ -30,6 +31,8 @@ export interface ChatLike<UI extends UIMessage = UIMessage> {
   sendMessage(message?: { text: string; files?: FileList | FileUIPart[]; messageId?: string }): Promise<void>;
   regenerate(options?: { messageId?: string }): Promise<void>;
   stop(): Promise<void>;
+  /** Reconnects to the chat's active stream. Every AI SDK chat has it; `connection.reconnect` needs it. */
+  resumeStream?(): Promise<void>;
   /** React's `useChat()` has it; without it, branches write the chat's `messages`, as on any `AbstractChat`. */
   setMessages?(messages: UI[]): void;
   /** Every AI SDK chat has it: switching versions clears an error the version shown before ended in. */
@@ -117,6 +120,11 @@ export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
    * it, edit and regenerate replace, and no versions are kept.
    */
   branches?: ChatBranches<UI> | undefined;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`: `read` returns where it stands, Stop calls
+   * your stop endpoint first, and a message whose stream dropped resumes on Retry rather than regenerating.
+   */
+  connection?: ChatConnection<UI> | undefined;
 }
 
 /** The chat as `read` maps it. */
@@ -129,6 +137,8 @@ export interface ChatViewState<UI extends UIMessage = UIMessage> {
   running: boolean;
   /** The messages waiting in the AI SDK's queue, as Queue's items. Each keeps its object while its message does. */
   queued: QueueItem[];
+  /** Where the stream stands, for Connection Status, with `connection`. */
+  connection?: ChatConnectionState | undefined;
 }
 
 /** What the composer sends: `ComposerDraft` fits. Attachments with an `error` aren't sent. */
@@ -149,11 +159,15 @@ export interface ChatActions {
    * as soon as the AI SDK has the message, which it queues while a turn runs.
    */
   submit(draft: ChatDraft): Promise<void>;
-  /** Stops the turn. Its message reads `aborted` ("Stopped") until the next send. */
+  /**
+   * Stops the turn. Its message reads `aborted` ("Stopped") until the next send. With `connection`, its `stop` option
+   * gets the partial answer first, and the stream isn't resumed until the next send.
+   */
   stop(): Promise<void>;
   /**
    * Tries a failed message again: a turn that failed after an approval or a tool output continues, so the approval
-   * stays on screen and nobody is asked again; any other failed message is regenerated.
+   * stays on screen and nobody is asked again; any other failed message is regenerated. With `connection`, a turn
+   * whose stream dropped resumes instead.
    */
   retry(messageId: string): Promise<void>;
   /** Approves the call. Settles once the chat has the answer, not when the follow-up turn ends. */
@@ -869,6 +883,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       const rows = summarized(mapped);
       const tree = current.branches?.record(messages);
       return {
+        // Its changes reach `listeners` too, since they change what `read` returns but not the chat.
+        connection: current.connection?.read(chat, changed),
         messages: withSteers(chat, tree ? branched(rows, tree.branches, running) : rows, running),
         status,
         running,
@@ -1080,7 +1096,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           return true;
         },
       };
-      return actions;
+      return current.connection?.actions(chat, actions) ?? actions;
     },
   };
 }

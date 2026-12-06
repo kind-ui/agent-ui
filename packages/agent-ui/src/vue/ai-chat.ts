@@ -28,6 +28,7 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection, ChatConnectionState } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatRun,
@@ -67,6 +68,7 @@ import {
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
+import { ConnectionStatus } from "./connection-status.js";
 import {
   Conversation,
   ConversationContent,
@@ -140,6 +142,13 @@ export {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
@@ -178,6 +187,7 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
   | "sendMessage"
   | "regenerate"
   | "stop"
+  | "resumeStream"
   | "clearError"
   | "addToolApprovalResponse"
   | "addToolOutput"
@@ -207,6 +217,8 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> {
   running: ComputedRef<boolean>;
   /** The messages waiting in the AI SDK's queue, as Queue's items. */
   queued: ComputedRef<QueueItem[]>;
+  /** Where the stream stands, for Connection Status, with `connection`. */
+  connection: ComputedRef<ChatConnectionState | undefined>;
   /** Stable for the component's life; they read the chat when called. */
   actions: ChatActions;
 }
@@ -231,6 +243,7 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
     sendMessage: (message) => current().sendMessage(message),
     regenerate: (options) => current().regenerate(options),
     stop: () => current().stop(),
+    resumeStream: () => current().resumeStream?.() ?? Promise.resolve(),
     // `useChat()`'s `messages` is a ref; the deprecated `Chat`'s a property. A getter or a read-only ref can't be
     // written, so switching is refused.
     setMessages: (messages) => {
@@ -303,7 +316,12 @@ export function useChatView<UI extends UIMessage>(
   // Read from the chat itself, so reading them doesn't map the messages.
   const status = computed(() => toValue(current().status));
   const queued = computed(() => viewOf(current()).queued(live));
-  return { messages, status, running: computed(() => isRunning(status.value)), queued, actions };
+  // The view hears the connection once `messages` has read it, and tells `changes`.
+  const connection = computed(() => {
+    changes();
+    return toValue(options)?.connection?.read({ status: status.value });
+  });
+  return { messages, status, running: computed(() => isRunning(status.value)), queued, connection, actions };
 }
 
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
@@ -330,6 +348,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -462,7 +485,7 @@ export const ChatConversation = defineComponent(
   ) => {
     // A bare `branches` attribute is `""`, since the props are listed by name.
     const given = () => ((props.branches as unknown) === "" ? true : props.branches);
-    const { messages, actions } = useChatView(
+    const { messages, actions, connection } = useChatView(
       () => props.chat,
       () => ({
         tools: props.tools,
@@ -470,8 +493,20 @@ export const ChatConversation = defineComponent(
         toolTitles: props.toolTitles,
         approvals: props.approvals,
         branches: branchesOf(props.chat, given()),
+        connection: props.connection,
       }),
     );
+    // Retry only once the transport has given up: while it reconnects, another try would race it.
+    const status = () => {
+      const state = connection.value;
+      return state
+        ? h(ConnectionStatus, {
+            state: state.state,
+            resuming: state.resuming,
+            onRetry: state.state === "offline" ? () => props.connection?.reconnect(props.chat) : undefined,
+          })
+        : null;
+    };
     const count = computed(() => messages.value.length);
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
@@ -515,6 +550,7 @@ export const ChatConversation = defineComponent(
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
       }),
       h(ConversationJump),
+      status(),
     ];
     return () =>
       h(
@@ -535,6 +571,7 @@ export const ChatConversation = defineComponent(
       "approvals",
       "group",
       "branches",
+      "connection",
       "emptyTitle",
       "emptyDescription",
     ],
