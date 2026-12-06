@@ -68,6 +68,7 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             dynamic={coding ? harness.dynamic : undefined}
             data={data}
             approvals={view.approvals}
+            group={view.group}
             aria-label="Chat"
             emptyTitle="Ask anything"
             class="min-h-0 flex-1"

@@ -1,5 +1,6 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  type ChatGroup,
   type ChatLike,
   type ChatSteer,
   type ChatViewMessage,
@@ -10,14 +11,17 @@ import {
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  harnessTools as harnessRenderers,
   type QuestionDisplay,
   rendererFor,
+  streams,
   type ToolRenderer,
   type ToolRenderers,
+  type TurnSummary,
   toolDisplay,
   toolRendererProps,
+  workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
@@ -31,15 +35,16 @@ import { defineQuestion, type KindQuestionEvents } from "./question.js";
 import { defineQueue, type KindQueueElement } from "./queue.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
+import { defineStepGroup } from "./step-group.js";
 import { defineSubagent } from "./subagent.js";
 import { defineTerminal } from "./terminal.js";
 import { defineTool, type KindToolEvents } from "./tool.js";
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,
-  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
@@ -52,6 +57,7 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them into `bindChat`'s options,
@@ -167,6 +173,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   queue?: boolean;
   /** Steers the running turn through your server: adds Steer, and Stop and send to the composer. */
   steer?: ChatSteer;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
+   * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
 }
 
 /** What `bindChat` returns. */
@@ -233,7 +244,7 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  */
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
-  { conversation, composer, data, queue, steer, ...options }: BindChatOptions<UI>,
+  { conversation, composer, data, queue, steer, group: group_, ...options }: BindChatOptions<UI>,
 ): ChatBinding {
   defineQueue();
   definePlan();
@@ -245,6 +256,7 @@ export function bindChat<UI extends UIMessage>(
   defineMarkdown();
   defineReasoning();
   defineTool();
+  defineStepGroup();
   defineSources();
   defineAttachments();
   defineComposer();
@@ -456,7 +468,7 @@ export function bindChat<UI extends UIMessage>(
     order.push(tool);
   };
 
-  const drawParts = (entry: Parts, parts: ChatViewPart[]) => {
+  const drawParts = (entry: Parts, parts: ChatViewPart[], summary?: TurnSummary, live = false) => {
     const order: ChildNode[] = [];
     const files: AttachmentItem[] = [];
     const sources: Source[] = [];
@@ -475,24 +487,44 @@ export function bindChat<UI extends UIMessage>(
         attachments.items = entry.files = files;
       order.push(attachments);
     }
+    const { work } = summary ? workParts(parts, live) : { work: [] };
+    const working = new Set(work);
+    const folded: ChildNode[] = [];
+    if (summary && work.length > 0) {
+      const group = element(entry, "work", "kind-step-group", () => {
+        const group = document.createElement("kind-step-group");
+        group.append(document.createElement("kind-step-group-content"));
+        group.firstElementChild?.append(document.createElement("kind-step-group-children"));
+        return group;
+      });
+      write(group, {
+        status: summary.status,
+        items: summary.items,
+        kinds: summary.kinds,
+        durationSeconds: summary.durationSeconds,
+        ...(typeof group_ === "object" ? group_ : {}),
+      });
+      order.push(group);
+    }
     for (const part of parts) {
+      const order_ = working.has(part) ? folded : order;
       if (part.type === "text") {
         const markdown = element(entry, part.id, "kind-markdown");
         if (markdown.source !== part.text) markdown.source = part.text;
         markdown.streaming = part.state === "streaming";
-        order.push(markdown);
+        order_.push(markdown);
       } else if (part.type === "reasoning") {
         const reasoning = element(entry, part.id, "kind-reasoning");
         reasoning.status = part.state === "streaming" ? "running" : "complete";
         if (reasoning.text !== part.text) reasoning.text = part.text;
-        order.push(reasoning);
+        order_.push(reasoning);
       } else if (part.type === "step" && part.step.kind === "tool") {
-        drawTool(entry, part.step, order);
+        drawTool(entry, part.step, order_);
       } else if (part.type === "data") {
         const render = own(dataRenderers, part.name);
         const node =
           render && rendered(entry, part.id, part.data, () => render({ id: part.id, data: part.data }));
-        if (node) order.push(node);
+        if (node) order_.push(node);
       }
     }
     if (sources.length > 0) {
@@ -502,16 +534,21 @@ export function bindChat<UI extends UIMessage>(
       order.push(list);
     }
     for (const [id, child] of entry.parts) {
-      if (!order.includes(child)) {
+      if (!order.includes(child) && !folded.includes(child)) {
         child.remove();
         entry.parts.delete(id);
         if (id.endsWith(":subagent")) entry.nested?.delete(id.slice(0, -":subagent".length));
       }
     }
-    order.forEach((child, index) => {
-      if (entry.content.childNodes[index] !== child)
-        entry.content.insertBefore(child, entry.content.childNodes[index] ?? null);
-    });
+    const place = (into: ParentNode, nodes: ChildNode[]) =>
+      nodes.forEach((child, index) => {
+        if (into.childNodes[index] !== child) into.insertBefore(child, into.childNodes[index] ?? null);
+      });
+    place(entry.content, order);
+    const children = (entry.parts.get("work") as Element | undefined)?.querySelector(
+      "kind-step-group-children",
+    );
+    if (children && folded.length > 0) place(children, folded);
   };
 
   let count: number | undefined;
@@ -575,7 +612,12 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
-      drawParts(entry, message.parts as ChatViewPart[]);
+      drawParts(
+        entry,
+        message.parts as ChatViewPart[],
+        group_ ? message.summary : undefined,
+        streams(message),
+      );
     });
     if (count !== messages.length) conversation.messageCount = count = messages.length;
     if (composer && wasRunning !== running) composer.running = wasRunning = running;

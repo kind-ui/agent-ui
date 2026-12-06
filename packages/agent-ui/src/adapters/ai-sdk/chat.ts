@@ -6,6 +6,13 @@ import { toApprovalResponse } from "./approval.js";
 import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
 import { type ApprovalRules, alwaysReason, alwaysScopeOf } from "./rules.js";
 import { fromChatStatus } from "./status.js";
+import {
+  type SummarizeOptions,
+  stepStarts,
+  summarize,
+  type ToolSummary,
+  type TurnSummary,
+} from "./summary.js";
 import type { ChatViewMessage, ToolHeadingProps, ToolName } from "./types.js";
 
 /**
@@ -72,6 +79,13 @@ export interface ToolView<UI extends UIMessage = UIMessage, Name extends ToolNam
    * agent's built-in `bash`, whose approvals the server's `toolApproval` never sees.
    */
   always?: boolean;
+  /**
+   * How the tool's calls read in a turn's summary line, with `group`: "Read `auth.ts`, `db.ts` and ran 3 commands".
+   * A tool without one counts among "N other steps".
+   */
+  summary?: Omit<ToolSummary, "target"> & {
+    target?: (input: ToolHeadingProps<UI, Name>["input"]) => string | undefined;
+  };
 }
 
 /** How the chat view shows each tool, by name. A name the chat's tools don't have is a type error. */
@@ -341,6 +355,16 @@ export function fromUIMessage(
   return mapped;
 }
 
+/**
+ * A turn in numbers, from the AI SDK's message alone: its calls as Step Group's items, a status that says when it
+ * needs you, how long it took from `metadata.createdAt` and `finishedAt`, and its `metadata.totalUsage` or `usage`.
+ * `status` is the chat's, when the message is its last. Nothing is stored or guessed.
+ */
+export function summarizeTurn(message: UIMessage, options: SummarizeOptions = {}): TurnSummary {
+  const mapped = fromUIMessage(message, options.status ? { status: options.status } : undefined);
+  return summarize(mapped, stepStarts(message), { ...options, latest: options.status === "ready" });
+}
+
 // Each title reads the newest options when it's called, so a new function for the same tool needs no new mapping.
 const viewOf = (options: ChatViewOptions<UIMessage>, name: string): ToolView | undefined =>
   (options.tools as ToolViews | undefined)?.[name] ?? options.dynamic?.[name];
@@ -447,6 +471,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   let current: ChatViewOptions<UI> = options;
   let titles: ToolTitles | undefined;
   let hidden: Set<string>;
+  let kinds: Record<string, ToolSummary> | undefined;
   // Bumped by new options, so earlier messages are mapped again under them.
   let version = 0;
   // Approval ids the view denied as expired, requests with a deadline not yet watched, and the timers that deny.
@@ -465,9 +490,29 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         ([name, view]) => ((view as ToolView | undefined)?.hidden ? [name] : []),
       ),
     );
+    const worded = [...Object.entries(options.tools ?? {}), ...Object.entries(options.dynamic ?? {})].flatMap(
+      ([name, view]) => {
+        const words = (view as ToolView | undefined)?.summary;
+        return words ? [[name, words as ToolSummary] as const] : [];
+      },
+    );
+    kinds = worded.length > 0 ? Object.fromEntries(worded) : undefined;
     version++;
   };
   setOptions(options);
+  // `step-start` parts are dropped by mapping, so each mapped message's count is kept beside it.
+  const stepCounts = new WeakMap<object, number>();
+  const summaries = new Map<string, TurnSummary>();
+  const summarized = (messages: ChatViewMessage<UI>[]) => {
+    for (const message of messages) {
+      if (message.role !== "assistant" || message.summary) continue;
+      const previous = summaries.get(message.id);
+      const latest = message === messages.at(-1);
+      message.summary = summarize(message, stepCounts.get(message) ?? 0, { previous, latest }, kinds);
+      summaries.set(message.id, message.summary);
+    }
+    return messages;
+  };
   // `AbstractChat` writes only the turn's own message, almost always the last. A state whose `snapshot` returns its
   // argument (Angular's) streams into the same object, so an entry is kept only while its last part is unchanged.
   // An entry holding a request with a deadline is kept only until then, so it reads expired after it.
@@ -509,6 +554,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       return [part];
     });
     replaced(mapped.parts);
+    stepCounts.set(mapped, stepStarts(message));
     return mapped as ChatViewMessage<UI>;
   };
 
@@ -753,7 +799,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       });
       watch(chat);
       return {
-        messages: withSteers(chat, mapped, running),
+        messages: withSteers(chat, summarized(mapped), running),
         status,
         running,
         // Read only when asked, so a binding that reads the messages doesn't follow the queue too.

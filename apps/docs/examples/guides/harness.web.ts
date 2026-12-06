@@ -41,6 +41,7 @@ const chat = createChat();
 
 bindChat(chat, {
   ...harnessTools(),
+  group: true,
   conversation: root.querySelector("kind-conversation") as KindConversationElement,
   composer: root.querySelector("kind-composer") as KindComposerElement,
 });

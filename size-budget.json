@@ -1,7 +1,8 @@
 {
   ".": 265,
   "./core": 284400,
-  "./adapters/ai-sdk": 11300,
+  "./adapters/ai-sdk": 9500,
+  "./adapters/ai-sdk/harness": 3700,
   "imports": {
     "stepBase": 7200,
     "statusPrimitive": 5900,

@@ -2,6 +2,7 @@
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { DeepPartial, UIDataTypes, UIMessage, UITools } from "ai";
 import type { Approval, Message, Part, Step, StepBase, StepStatus, ToolCall } from "../../types/index.js";
+import type { TurnSummary } from "./summary.js";
 
 /** The tools a chat's message type declares, by name: `UIMessage`'s third type argument. */
 export type ToolsOf<UI extends UIMessage> =
@@ -64,6 +65,8 @@ export interface ChatViewMessage<UI extends UIMessage = UIMessage> extends Omit<
   parts: ChatViewPart<UI>[];
   /** A steer the run hasn't read yet, `"steering"`, or didn't take, `"not-sent"`: Message's `delivery`. */
   delivery?: "steering" | "not-sent";
+  /** An assistant turn in numbers, from `summarizeTurn`: kept as one object while a chunk doesn't change it. */
+  summary?: TurnSummary;
 }
 
 /** A part of a `ChatViewMessage`: a `Part` whose tool steps carry `ToolCallOf<UI>`. */
