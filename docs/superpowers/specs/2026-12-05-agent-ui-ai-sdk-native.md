@@ -121,7 +121,7 @@ Everything new is in `adapters/ai-sdk/` (framework-free, `ai` types only) and ea
 
 ### D3. Steering parts are user turns
 
-A `steering-message` part splits its assistant message in the view: the part before, a user message with the part's `parts` and id `<message id>:steer:<part id>`, then the rest under the original id. Ids are stable while the message streams, so rows don't remount.
+A `steering-message` part splits its assistant message in the view: the parts before under the original id, a user message with the part's `parts` and id `<message id>:steer:<part id>`, then the rest under `<message id>:after:<part id>`. Ids are only ever added while the message streams, so no row's key moves to other content (Task 1 found that keeping the original id on the rest moved the earlier row's DOM, focus and open state onto it in every layer). Retry on a piece names the original message, and on a steered message it continues the turn rather than regenerating, which would drop the steer.
 
 ### D4. Queue and steering bind to the SDK
 

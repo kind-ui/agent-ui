@@ -138,6 +138,11 @@ if (!existsSync(new URL(import.meta.resolve("${pkg.name}/styles.css")))) throw n
     // `ai`'s own declarations fail under exactOptionalPropertyTypes.
     const withAi = { module: "NodeNext", moduleResolution: "NodeNext", skipLibCheck: true };
     typecheck(consumer, "with-ai", withAi, ["adapter.ts"]);
+    // Hosts may stay on the oldest `ai` the peer range takes, which lacks newer parts like `steering-message`.
+    const floor = /^>=\s*(\S+)/.exec(pkg.peerDependencies.ai)?.[1];
+    if (!floor) throw new Error(`no floor in the ai peer range ${pkg.peerDependencies.ai}`);
+    run("npm", ["install", `ai@${floor}`, "--no-audit", "--no-fund", "--no-package-lock"], consumer);
+    typecheck(consumer, "with-ai-floor", withAi, ["adapter.ts"]);
     // The peer range takes any 7.x, so the newest one must compile too: a renamed field fails here first.
     run("npm", ["install", "ai@7", "--no-audit", "--no-fund", "--no-package-lock"], consumer);
     const latest = JSON.parse(readFileSync(join(consumer, "node_modules/ai/package.json"), "utf8")).version;

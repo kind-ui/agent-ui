@@ -142,6 +142,8 @@ export function toolRendererProps<UI extends UIMessage, Name extends ToolName<UI
     deny: async (reason) => {
       if (open) await actions.deny(approval, { reason });
     },
+    answer: (output) => actions.answer(call.toolCallId, output),
+    answerError: (errorText) => actions.answerError(call.toolCallId, errorText),
   };
 }
 

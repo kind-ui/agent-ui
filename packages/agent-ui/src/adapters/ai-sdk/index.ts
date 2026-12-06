@@ -3,7 +3,7 @@
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { ChatStatus, UIMessage } from "ai";
 import type { Message } from "../../types/index.js";
-import { fromUIMessage } from "./chat.js";
+import { fromUIMessage, splitSteering } from "./chat.js";
 import type { ToolTitles } from "./parts.js";
 
 export type { ApprovalDecision, ApprovalResponse } from "./approval.js";
@@ -77,7 +77,9 @@ export interface FromUIMessagesOptions {
 
 /**
  * Maps AI SDK UI messages to neutral messages. The chat's `status` describes the in-flight turn, so it applies to
- * the last message, as does its `error`; every earlier message is `"complete"`. Takes the `status` alone too.
+ * the last message, as does its `error`; every earlier message is `"complete"`. Takes the `status` alone too. A
+ * steered message splits at each `steering-message` part: the parts before keep its id, the steer is a user message
+ * `<id>:steer:<steer id>`, and the parts after are `<id>:after:<steer id>`.
  */
 export function fromUIMessages(
   messages: readonly UIMessage[],
@@ -87,7 +89,12 @@ export function fromUIMessages(
   const { status, error } =
     typeof chat === "object" && chat !== null ? chat : { status: chat, error: undefined };
   const last = messages.length - 1;
-  return messages.map((message, index) =>
-    fromUIMessage(message, index === last ? { status, error } : undefined, toolTitles),
-  );
+  return messages.flatMap((message, index) => {
+    const pieces = splitSteering(message);
+    return pieces.flatMap((piece, at) => {
+      const end = at === pieces.length - 1;
+      const mapped = fromUIMessage(piece, index === last && end ? { status, error } : undefined, toolTitles);
+      return mapped.parts.length > 0 || (end && mapped.status !== "complete") ? [mapped] : [];
+    });
+  });
 }

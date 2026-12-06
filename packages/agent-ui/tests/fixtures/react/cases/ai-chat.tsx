@@ -23,6 +23,16 @@ const tools = defineToolRenderers<FixtureMessage>()({
       <p data-user-card="">{output ? output.name : `Looking up ${input.email ?? ""}`}</p>
     ),
   },
+  pick_color: {
+    render: ({ output, answer }) =>
+      output ? (
+        <p data-color="">{`Picked ${output.color}`}</p>
+      ) : (
+        <button type="button" onClick={() => void answer({ color: "teal" })}>
+          Pick teal
+        </button>
+      ),
+  },
 });
 
 const data: DataRenderers<FixtureMessage, ReactNode> = {

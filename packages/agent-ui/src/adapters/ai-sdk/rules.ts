@@ -21,6 +21,13 @@ export type ApprovalScopeWords = Partial<Record<ApprovalScope, string>>;
 
 const SCOPE_WORDS: Record<ApprovalScope, string> = { chat: "in this chat", session: "in this session" };
 
+/** The reason an approval under a rule carries, which the chat view reads back: "Always allowed in this chat". */
+export const alwaysReason = (scopeText: string): string => `Always allowed ${scopeText}`;
+
+/** The scope in words an approval's reason names, like "in this chat", or `undefined` for any other reason. */
+export const alwaysScopeOf = (reason: string | undefined): string | undefined =>
+  reason === undefined ? undefined : /^Always allowed (.+)$/.exec(reason)?.[1];
+
 /** Options for `createApprovalRules`. */
 export interface ApprovalRulesOptions {
   /** Keeps the rules, like `sessionStorage`. Without it they last as long as the page. */
@@ -62,17 +69,18 @@ export interface ApprovalRules {
   expiresAt(call: ToolCall, message: Message): string | undefined;
   /** The rules that still hold, expired ones dropped. Send them in the request body for `toolApprovalWithRules`. */
   rules(): ApprovalRule[];
-  /** Records an Always allow for `tool` in `chatId`, and that `approvalId` was approved under it. */
+  /**
+   * Records an Always allow for `tool` in `chatId`. `approvalId` isn't kept: the approval's own `reason` says it was
+   * always allowed, so the words survive a reload.
+   */
   allow(tool: string, chatId: string, approvalId: string): ApprovalRule;
-  /** The scope `approvalId` was always-allowed in, while its rule holds. */
-  allowedIn(approvalId: string): ApprovalScope | undefined;
   /** Removes the rules for `tool`, in one scope or every one. */
   revoke(tool: string, scope?: ApprovalScope): void;
   /** Counts changes, so a view knows to map its messages again. */
   readonly revision: number;
 }
 
-type Saved = { rules: ApprovalRule[]; allowed: Record<string, Omit<ApprovalRule, "expiresAt">> };
+type Saved = { rules: ApprovalRule[] };
 
 const same = (a: Omit<ApprovalRule, "expiresAt">, b: Omit<ApprovalRule, "expiresAt">) =>
   a.tool === b.tool && a.scope === b.scope && (a.scope === "session" || a.chatId === b.chatId);
@@ -88,16 +96,16 @@ export function createApprovalRules(options: ApprovalRulesOptions = {}): Approva
   const { storage, storageKey = "kind-approval-rules", scope = "chat", ruleLifetime } = options;
   const words = { ...SCOPE_WORDS, ...options.scopes };
   const now = options.now ?? Date.now;
-  let memory: Saved = { rules: [], allowed: {} };
+  let memory: Saved = { rules: [] };
   let revision = 0;
 
   const read = (): Saved => {
     if (!storage) return memory;
     try {
       const saved = JSON.parse(storage.getItem(storageKey) ?? "null") as Partial<Saved> | null;
-      return { rules: saved?.rules ?? [], allowed: saved?.allowed ?? {} };
+      return { rules: saved?.rules ?? [] };
     } catch {
-      return { rules: [], allowed: {} };
+      return { rules: [] };
     }
   };
   const write = (saved: Saved) => {
@@ -109,8 +117,8 @@ export function createApprovalRules(options: ApprovalRulesOptions = {}): Approva
     const saved = read();
     const at = now();
     const rules = saved.rules.filter((rule) => live(rule, at));
-    if (rules.length !== saved.rules.length) write({ ...saved, rules });
-    return { ...saved, rules };
+    if (rules.length !== saved.rules.length) write({ rules });
+    return { rules };
   };
 
   return {
@@ -123,28 +131,14 @@ export function createApprovalRules(options: ApprovalRulesOptions = {}): Approva
     scopeText: (of = scope) => words[of],
     expiresAt: (call, message) => options.expiresAt?.(call, message),
     rules: () => current().rules,
-    allow(tool, chatId, approvalId) {
-      const saved = current();
+    allow(tool, chatId) {
       const rule: ApprovalRule = { tool, scope, ...(scope === "chat" && { chatId }) };
       if (ruleLifetime !== undefined) rule.expiresAt = new Date(now() + ruleLifetime).toISOString();
-      write({
-        rules: [...saved.rules.filter((each) => !same(each, rule)), rule],
-        allowed: { ...saved.allowed, [approvalId]: { tool, scope, ...(scope === "chat" && { chatId }) } },
-      });
+      write({ rules: [...current().rules.filter((each) => !same(each, rule)), rule] });
       return rule;
     },
-    allowedIn(approvalId) {
-      const { rules, allowed } = current();
-      const entry = allowed[approvalId];
-      return entry && rules.some((rule) => same(rule, entry)) ? entry.scope : undefined;
-    },
     revoke(tool, of) {
-      const saved = current();
-      const keep = (rule: Omit<ApprovalRule, "expiresAt">) => rule.tool !== tool || (of && rule.scope !== of);
-      write({
-        rules: saved.rules.filter(keep),
-        allowed: Object.fromEntries(Object.entries(saved.allowed).filter(([, rule]) => keep(rule))),
-      });
+      write({ rules: current().rules.filter((rule) => rule.tool !== tool || (of && rule.scope !== of)) });
     },
   };
 }
@@ -206,7 +200,7 @@ export function toolApprovalWithRules<Policy extends object>(
   const decide = (tool: string, status: ToolApprovalStatus): ToolApprovalStatus => {
     const scope = holding.get(tool);
     if (scope === undefined || statusType(status) !== "user-approval") return status;
-    return { type: "approved", reason: `Always allowed ${words[scope]}` };
+    return { type: "approved", reason: alwaysReason(words[scope]) };
   };
   const settle = (tool: string, status: ToolApprovalStatus | PromiseLike<ToolApprovalStatus>) =>
     typeof (status as PromiseLike<unknown> | undefined)?.then === "function"

@@ -31,6 +31,12 @@ const tools = defineToolRenderers<FixtureMessage>()({
     render: ({ input, output }) =>
       h("p", { "data-user-card": "" }, output ? output.name : `Looking up ${input.email ?? ""}`),
   },
+  pick_color: {
+    render: ({ output, answer }) =>
+      output
+        ? h("p", { "data-color": "" }, `Picked ${output.color}`)
+        : h("button", { type: "button", onClick: () => void answer({ color: "teal" }) }, "Pick teal"),
+  },
 });
 const data: DataRenderers<FixtureMessage, VNodeChild> = {
   forecast: ({ data }) => h("p", { "data-forecast": "" }, `${data.city}, ${data.temperature} °C`),
