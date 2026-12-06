@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 8aa9c01b
+Last reviewed: fdd6c831
 
 ## Settled
 
