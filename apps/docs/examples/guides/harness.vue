@@ -11,6 +11,7 @@ const coding = harnessTools();
     <ChatConversation
       :chat="chat"
       v-bind="coding"
+      group
       aria-label="Chat"
       empty-title="Ask the agent"
       class="min-h-0 flex-1"

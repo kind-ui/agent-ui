@@ -1,0 +1,144 @@
+// biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
+/** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
+import type { ChatStatus, UIMessage } from "ai";
+import type { Message, StepGroupItem, StepStatus, TokenUsage } from "../../types/index.js";
+
+/** How a tool's calls read in a turn's summary line: `{ live: "Reading", done: "Read", one: "file", many: "files" }`. */
+export interface ToolSummary {
+  live: string;
+  done: string;
+  one: string;
+  many: string;
+  /** What a call acts on, like its file or command, which the line names in code: "Read `auth.ts`". */
+  target?: (input: never) => string | undefined;
+}
+
+/** A turn in numbers, from its parts and `metadata`: what Step Group, Status and Context Meter show. */
+export interface TurnSummary {
+  /** The turn's status: its most urgent call's, and `running` while it streams. */
+  status: StepStatus;
+  /** Step Group's items: every tool call, in order, its `kind` the tool's name. */
+  items: StepGroupItem[];
+  /** How many model steps the turn took: its `step-start` parts. */
+  steps: number;
+  /** Calls waiting on the person: an open approval, or a client tool's output once the turn has ended. */
+  needsYou: number;
+  /** From `metadata.createdAt` to `metadata.finishedAt`, or `now` while running. Absent without them. */
+  durationSeconds?: number;
+  /** `metadata.totalUsage` or `metadata.usage`, the AI SDK's `LanguageModelUsage`, in Context Meter's shape. */
+  usage?: TokenUsage;
+  /** Step Group's `kinds`, by tool name, from each tool's `summary`. Only the chat view sets it. */
+  kinds?: Record<string, ToolSummary>;
+}
+
+export interface SummarizeOptions {
+  /** The chat's status, when the message is its last: the turn runs while it's `submitted` or `streaming`. */
+  status?: ChatStatus | undefined;
+  /** The person stopped the turn, so a call it left unfinished never finishes. */
+  stopped?: boolean | undefined;
+  /** The time, in milliseconds, that a running turn's elapsed time counts to. */
+  now?: number | undefined;
+  /** The summary you hold, returned as it is when nothing in it changed. */
+  previous?: TurnSummary | undefined;
+}
+
+type Loose = Record<string, unknown>;
+const record = (value: unknown): Loose =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Loose) : {};
+const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+const time = (value: unknown) =>
+  typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : Number.NaN;
+
+const URGENCY: readonly StepStatus[] = ["awaiting-input", "error", "running", "pending", "cancelled"];
+
+function usageOf(metadata: Loose): TokenUsage | undefined {
+  const usage = record(metadata.totalUsage ?? metadata.usage);
+  const entries = {
+    input: count(usage.inputTokens),
+    output: count(usage.outputTokens),
+    reasoning: count(record(usage.outputTokenDetails).reasoningTokens ?? usage.reasoningTokens),
+    cached: count(record(usage.inputTokenDetails).cacheReadTokens ?? usage.cachedInputTokens),
+  };
+  const found = Object.entries(entries).filter(([, value]) => value !== undefined);
+  return found.length > 0 ? (Object.fromEntries(found) as TokenUsage) : undefined;
+}
+
+const same = (a: TurnSummary, b: TurnSummary) =>
+  a.kinds === b.kinds &&
+  JSON.stringify({ ...a, kinds: undefined }) === JSON.stringify({ ...b, kinds: undefined });
+
+/** Summarizes a mapped message. `steps` counts its `step-start` parts, which mapping drops. */
+export function summarize(
+  message: Message,
+  steps: number,
+  { stopped, now, previous, latest }: Omit<SummarizeOptions, "status"> & { latest?: boolean } = {},
+  kinds?: Record<string, ToolSummary>,
+): TurnSummary {
+  const running = message.status === "submitted" || message.status === "streaming";
+  // Only the chat's last turn, once it's ready, can still be waiting on a client tool; an earlier one was left.
+  const ended = latest === true && message.status === "complete" && !stopped;
+  const items: StepGroupItem[] = [];
+  for (const part of message.parts) {
+    if (part.type !== "step" || part.step.kind !== "tool") continue;
+    const { call } = part.step;
+    let { status } = part.step;
+    if (!running && (status === "running" || status === "pending")) {
+      // A call that waits for its output once the turn has ended is a client tool, one without `execute`.
+      const client = ended && call.input.state === "ready" && !call.output && !call.approval;
+      status = client ? "awaiting-input" : "cancelled";
+    }
+    // A coding agent's built-in may be worded under its native name, as its renderer is.
+    const kind = kinds && !Object.hasOwn(kinds, call.name) && call.nativeName ? call.nativeName : call.name;
+    const item: StepGroupItem = { id: call.toolCallId, status, kind };
+    const words = kinds && Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
+    const named = words?.target?.((call.input.value ?? {}) as never);
+    if (named) item.target = named;
+    items.push(item);
+  }
+  const statuses = new Set(items.map((item) => item.status));
+  let status: StepStatus = URGENCY.find((each) => statuses.has(each)) ?? "complete";
+  if (running && (status === "complete" || status === "cancelled" || items.length === 0)) status = "running";
+  else if (message.status === "error" && status === "complete") status = "error";
+  else if ((stopped || message.status === "aborted") && status === "complete") status = "cancelled";
+
+  const summary: TurnSummary = {
+    status,
+    items,
+    steps,
+    needsYou: items.filter((item) => item.status === "awaiting-input").length,
+  };
+  const metadata = record(message.metadata);
+  const end = time(metadata.finishedAt ?? (running ? now : undefined));
+  const seconds = Math.round((end - time(metadata.createdAt)) / 1000);
+  if (seconds >= 0) summary.durationSeconds = seconds;
+  const usage = usageOf(metadata);
+  if (usage) summary.usage = usage;
+  if (kinds) summary.kinds = kinds;
+  if (previous && same(previous, summary)) return previous;
+  if (previous && JSON.stringify(previous.items) === JSON.stringify(items)) summary.items = previous.items;
+  return summary;
+}
+
+/** Folds a turn's work into one Step Group: `true`, or Step Group's `minItems` and `maxClauses`. */
+export type ChatGroup = boolean | { minItems?: number; maxClauses?: number };
+
+/**
+ * The parts of a turn its summary folds: everything up to its last tool call, so the answer after it stays out.
+ * While the turn `streams`, everything once a tool has run, so a part never moves out of the group and back in as
+ * the next tool arrives; the answer moves out once, when the turn ends.
+ */
+export function workParts<Part extends { type: string; step?: { kind: string } }>(
+  parts: readonly Part[],
+  streams = false,
+): { work: Part[]; after: Part[] } {
+  const last = parts.findLastIndex((part) => part.type === "step" && part.step?.kind === "tool");
+  const end = streams && last >= 0 ? parts.length : last + 1;
+  return { work: parts.slice(0, end), after: parts.slice(end) };
+}
+
+/** Whether a mapped message's turn still streams. */
+export const streams = (message: { status: string }) =>
+  message.status === "submitted" || message.status === "streaming";
+
+export const stepStarts = (message: UIMessage) =>
+  message.parts.filter((part: { type: string }) => part.type === "step-start").length;

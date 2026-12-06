@@ -136,7 +136,7 @@ export function defineToolRenderers<UI extends UIMessage, Node = unknown>() {
 
 type Shared<UI extends UIMessage, Name extends ToolName<UI>> = Pick<
   ToolRenderer<UI, Name>,
-  "heading" | "hidden" | "always" | "risk" | "riskText"
+  "heading" | "hidden" | "always" | "risk" | "riskText" | "summary"
 >;
 
 /**

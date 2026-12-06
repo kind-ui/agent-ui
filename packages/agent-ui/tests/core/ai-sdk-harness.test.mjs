@@ -4,10 +4,10 @@ import { test } from "node:test";
 import {
   createChatView,
   fromUIMessagePart,
-  harnessTools,
   rendererFor,
   toolDisplay,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { harnessTools } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import { FixtureChat } from "../fixtures/shared/ai-sdk.ts";
 
 const recordedStream = (name) =>

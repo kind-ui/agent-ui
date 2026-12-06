@@ -8,7 +8,7 @@ To show a coding agent that runs through the AI SDK's `HarnessAgent`, like Claud
 import Chat from "../../../examples/guides/harness";
 import Preview from "../../../examples/guides/preview";
 
-<Example caption="Send any prompt to replay a recorded Claude Code run: its todo list as a Plan, an edit as a Diff and a command as a Terminal, then a question to answer. The preview replays it in your browser.">
+<Example caption="Send any prompt to replay a recorded Claude Code run: its todo list as a Plan, an edit as a Diff and a command as a Terminal, all under one line that names the work, then a question to answer. The preview replays it in your browser.">
   <Preview route="harness">
     <Chat />
   </Preview>
@@ -69,6 +69,40 @@ Each harness names its fields its own way, so the presets read what they find. A
 
 When a harness's tool name differs from the one a preset knows, the AI SDK's `nativeToolName` picks the preset. Codex's patches carry no line numbers, so their Diff counts lines from each change.
 
+## Fold Each Turn's Work
+
+An agent's turn can hold dozens of calls. Pass `group` and each turn's work, everything up to its last tool call, sits under one [Step Group](../components/step-group.mdx) line that names it: "Read `auth.ts`, edited 2 files and ran `npm test`", then "4 min". While the turn runs the line stays open and says what's running. A second after the turn finishes it folds, so the answer after the work reads on its own. A turn that waits for an approval or an answer stays open on it.
+
+```tsx
+<ChatConversation chat={chat} {...coding} group />
+```
+
+The line comes from the message alone: each call's status from its part, how long the turn took from `metadata`, and nothing kept beside the chat. `group` also takes Step Group's `minItems` (default 3, below which the calls show without the line) and `maxClauses`.
+
+The presets word their calls ("Read", "Edited", "Ran"). Give your own tools a `summary` to be counted the same way, with `target` naming what a call acts on:
+
+```tsx
+deploy: { summary: { live: "Deploying", done: "Deployed", one: "site", many: "sites", target: (input) => input.site } },
+```
+
+A tool without one counts among "N other steps".
+
+### Time and Usage From Metadata
+
+How long a turn took is read from the message's `metadata`, only when your route writes it; it's never guessed. Write `createdAt` when the stream starts, and `finishedAt` with the AI SDK's usage when it ends:
+
+```ts title="app/api/chat/route.ts"
+toUIMessageStream({
+  stream: result.stream,
+  messageMetadata: ({ part }) => {
+    if (part.type === "start") return { createdAt: Date.now() };
+    if (part.type === "finish") return { finishedAt: Date.now(), totalUsage: part.totalUsage };
+  },
+});
+```
+
+Each assistant message from `useChatView` then carries a `summary`: its status, its calls, how many model steps it took, how many wait on the person, its `durationSeconds` and its `usage` in [Context Meter](../components/context-meter.mdx)'s shape. `summarizeTurn(message, { status })` from `@kind-ui/agent-ui/adapters/ai-sdk` gives the same for any `UIMessage`, like a saved thread's last turn.
+
 ## Add Your Own
 
 Spread your renderers after the presets to replace one or add your host's tools. The presets are made with `terminalTool`, `diffTool`, `planTool`, `subagentTool`, `questionTool` and `rowTool`, which your own tools can use too:
@@ -86,4 +120,4 @@ No preset offers Always allow. A harness's built-ins follow the agent's `permiss
 
 `permissionMode` is set when you make a `HarnessAgent`, so offer [Approval Mode](../components/approval-mode.mdx) as a choice between agents: one per mode, picked in the route from what the person chose. The model can change each turn: pass the person's choice from [Model Control](../components/model-control.mdx) in the request body and set it in the agent's `prepareCall`.
 
-<Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation`, or into `bindChat`'s options.</Caption>
+<Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation` and pass `group`, or put both in `bindChat`'s options. Outside the layers' `ai-chat` items, `harnessTools` is in `@kind-ui/agent-ui/adapters/ai-sdk/harness`, so a chat without a coding agent doesn't load it.</Caption>

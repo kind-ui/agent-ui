@@ -4,6 +4,7 @@ import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
   type ChatSteer,
@@ -17,15 +18,18 @@ import {
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  harnessTools as harnessRenderers,
   liveActions,
   rendererFor,
+  streams,
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSummary,
   toolDisplay,
   toolRendererProps,
+  workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import {
   type ComponentProps,
@@ -66,6 +70,7 @@ import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
 import {
@@ -84,10 +89,10 @@ import {
 type UIMessage = ChatLike["messages"][number];
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,
-  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
@@ -100,6 +105,7 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
@@ -228,6 +234,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
   approvals?: ApprovalRules;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
+   * ("Read `auth.ts`, edited 2 files and ran `npm test`") and how long it took. It folds a second after the turn
+   * finishes; the answer after the work stays out. Tools word themselves through their `summary`.
+   */
+  group?: ChatGroup;
   /** Shown while there are no messages. */
   emptyTitle?: ReactNode;
   emptyDescription?: ReactNode;
@@ -241,6 +253,7 @@ export function ChatConversation<UI extends UIMessage>({
   data,
   toolTitles,
   approvals,
+  group,
   emptyTitle,
   emptyDescription,
   ...props
@@ -259,6 +272,7 @@ export function ChatConversation<UI extends UIMessage>({
               tools={tools as Renderers["tools"]}
               dynamic={dynamic}
               data={data as Renderers["data"]}
+              group={group}
             />
           ))}
           {emptyTitle !== undefined || emptyDescription !== undefined ? (
@@ -287,10 +301,12 @@ const ChatRow = memo(function ChatRow({
   tools,
   dynamic,
   data,
+  group,
 }: {
   message: ChatViewMessage;
   index: number;
   actions: ChatActions;
+  group?: ChatGroup | undefined;
 } & Renderers) {
   return (
     <ConversationRow value={message.id} index={index}>
@@ -304,7 +320,14 @@ const ChatRow = memo(function ChatRow({
         onResend={message.delivery === "not-sent" ? () => actions.resend(message.id) : undefined}
       >
         <MessageContent>
-          <ChatMessageParts message={message} actions={actions} tools={tools} dynamic={dynamic} data={data} />
+          <ChatMessageParts
+            message={message}
+            actions={actions}
+            tools={tools}
+            dynamic={dynamic}
+            data={data}
+            group={group}
+          />
         </MessageContent>
         <MessageDelivery />
         <MessageOutcome />
@@ -324,6 +347,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   dynamic?: DynamicToolRenderers<ReactNode> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, ReactNode> | undefined;
+  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  group?: ChatGroup | undefined;
 }
 
 /**
@@ -336,19 +361,35 @@ export function ChatMessageParts<UI extends UIMessage>({
   tools,
   dynamic,
   data,
+  group,
 }: ChatMessagePartsProps<UI>) {
   const renderers = { tools, dynamic, data } as Renderers;
-  return <ChatParts parts={message.parts as ChatViewPart[]} actions={actions} renderers={renderers} />;
+  return (
+    <ChatParts
+      parts={message.parts as ChatViewPart[]}
+      actions={actions}
+      renderers={renderers}
+      summary={group ? message.summary : undefined}
+      group={group}
+      live={streams(message)}
+    />
+  );
 }
 
 function ChatParts({
   parts,
   actions,
   renderers,
+  summary,
+  group,
+  live,
 }: {
   parts: ChatViewPart[];
   actions: ChatActions;
   renderers: Renderers;
+  summary?: TurnSummary | undefined;
+  group?: ChatGroup | undefined;
+  live?: boolean;
 }) {
   const files: AttachmentItem[] = [];
   const sources: Source[] = [];
@@ -357,12 +398,24 @@ function ChatParts({
       files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
     if (part.type === "source") sources.push(part.source);
   }
+  const { work, after } = summary ? workParts(parts, live) : { work: [], after: parts };
+  const shown = (each: ChatViewPart[]) =>
+    each.map((part) => <ChatPart key={part.id} part={part} actions={actions} renderers={renderers} />);
   return (
     <>
       {files.length > 0 ? <Attachments aria-label="Files" items={files} /> : null}
-      {parts.map((part) => (
-        <ChatPart key={part.id} part={part} actions={actions} renderers={renderers} />
-      ))}
+      {summary && work.length > 0 ? (
+        <StepGroup
+          status={summary.status}
+          items={summary.items}
+          kinds={summary.kinds}
+          durationSeconds={summary.durationSeconds}
+          {...(typeof group === "object" ? group : {})}
+        >
+          {shown(work)}
+        </StepGroup>
+      ) : null}
+      {shown(after)}
       {sources.length > 0 ? <Sources sources={sources} /> : null}
     </>
   );

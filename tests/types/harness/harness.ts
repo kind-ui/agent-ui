@@ -5,10 +5,10 @@ import { claudeCode } from "@ai-sdk/harness-claude-code";
 import {
   type DynamicToolRenderers,
   defineToolRenderers,
-  harnessTools,
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { harnessTools } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { InferUITools, UIMessage } from "ai";
 
 // Only compiled: the type test never runs, so the agent never starts.

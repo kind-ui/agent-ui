@@ -23,9 +23,7 @@ export type {
   ToolView,
   ToolViews,
 } from "./chat.js";
-export { composerSends, createChatView, liveActions } from "./chat.js";
-export type { HarnessRenderers } from "./harness.js";
-export { codexPatchFiles, harnessTools } from "./harness.js";
+export { composerSends, createChatView, liveActions, summarizeTurn } from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
@@ -69,6 +67,8 @@ export type {
 } from "./rules.js";
 export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
 export { fromChatStatus } from "./status.js";
+export type { ChatGroup, SummarizeOptions, ToolSummary, TurnSummary } from "./summary.js";
+export { streams, workParts } from "./summary.js";
 export type {
   ChatViewMessage,
   ChatViewPart,

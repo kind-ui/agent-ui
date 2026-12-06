@@ -59,6 +59,7 @@ const chat = useChat<FixtureMessage>({
       :dynamic="coding ? harness.dynamic : undefined"
       :data="data"
       :approvals="view.approvals"
+      :group="view.group"
       aria-label="Chat"
       empty-title="Ask anything"
       class="min-h-0 flex-1"
