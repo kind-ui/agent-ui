@@ -667,7 +667,7 @@ export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
   options: ChatThreadsOptions<UI, Chat>,
 ): ChatThreadsResult<Chat> {
   // Made once: its chats outlive the component, as runs do.
-  const [threads] = useState(() => createChatThreads(options, watchChat));
+  const [threads] = useState(() => createChatThreads<UI, Chat>(options, watchChat));
   const state = useSyncExternalStore(threads.subscribe, threads.get, threads.get);
   // Kept while the threads are, so `ChatThreads` doesn't render again on each chunk of the open chat.
   return useMemo(() => {

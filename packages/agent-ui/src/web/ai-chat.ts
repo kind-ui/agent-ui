@@ -742,7 +742,7 @@ export function bindChat<UI extends UIMessage>(
 export function createChatThreads<UI extends UIMessage>(
   options: ChatThreadsOptions<UI, Chat<UI>>,
 ): ChatThreads<Chat<UI>> {
-  return createThreads(options, (chat, changed) => chat.subscribe(changed));
+  return createThreads<UI, Chat<UI>>(options, (chat, changed) => chat.subscribe(changed));
 }
 
 export interface BindThreadsOptions<UI extends UIMessage = UIMessage> extends BindChatOptions<UI> {

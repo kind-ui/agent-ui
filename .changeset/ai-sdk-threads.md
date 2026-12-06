@@ -10,4 +10,4 @@ Keep many chats running over your own store. `useChatThreads({ store, chat })` (
 - A new chat joins the list, titled by its first message, once it's sent, and the list is read again when a turn ends, so a title your route wrote shows.
 - While a thread's messages load, or after they failed to, `threads.loading` and `threads.error` say so; disable the composer then and pass the conversation `status`, `error` and `onRetry`, as the guide does (`bindThreads` does it for you). `ChatConversation` now shows Conversation's loading and error parts for the `status` you pass.
 - Thread List: Enter opens a thread whose row has no `href`.
-- The threads code is in `@kind-ui/agent-ui/adapters/ai-sdk/threads`, so a single chat doesn't load it.
+- The threads code is in `@kind-ui/agent-ui/adapters/ai-sdk/threads` (4.4 KB gzip), so a single chat doesn't load it.
