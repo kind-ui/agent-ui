@@ -10,6 +10,7 @@ test("package manifest follows spec §3", () => {
   assert.deepEqual(Object.keys(pkg.exports).sort(), [
     ".",
     "./adapters/ai-sdk",
+    "./adapters/ai-sdk/branches",
     "./adapters/ai-sdk/harness",
     "./adapters/ai-sdk/threads",
     "./core",

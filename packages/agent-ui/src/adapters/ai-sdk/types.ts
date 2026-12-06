@@ -67,6 +67,17 @@ export interface ChatViewMessage<UI extends UIMessage = UIMessage> extends Omit<
   delivery?: "steering" | "not-sent";
   /** An assistant turn in numbers, from `summarizeTurn`: kept as one object while a chunk doesn't change it. */
   summary?: TurnSummary;
+  /**
+   * Where it sits among its versions, with `branches`, while it has others: Message's `branchIndex` and
+   * `branchCount`. `disabled` while the chat runs, when switching is refused. Key its row by `key`, the same for
+   * every version, so switching keeps the row and its focus.
+   */
+  branch?: { index: number; count: number; disabled: boolean; key: string };
+  /**
+   * With `branches`, Edit (a person's message) or Regenerate (an answer) reach it: not a steer, nor an earlier piece
+   * of a steered answer.
+   */
+  revisable?: boolean;
 }
 
 /** A part of a `ChatViewMessage`: a `Part` whose tool steps carry `ToolCallOf<UI>`. */

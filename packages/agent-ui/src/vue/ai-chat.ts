@@ -16,6 +16,7 @@ import {
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
   liveActions,
+  messageText,
   rendererFor,
   streams,
   type ToolRenderer,
@@ -26,6 +27,7 @@ import {
   toolRendererProps,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatRun,
@@ -43,6 +45,8 @@ import {
   Fragment,
   getCurrentScope,
   h,
+  isReadonly,
+  isRef,
   type MaybeRefOrGetter,
   onScopeDispose,
   type PropType,
@@ -77,8 +81,22 @@ import {
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
+import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import {
+  Message,
+  MessageBranch,
+  MessageBranchLabel,
+  MessageBranchNext,
+  MessageBranchPrevious,
+  MessageContent,
+  MessageDelivery,
+  MessageEdit,
+  MessageEditor,
+  MessageOutcome,
+  MessageRegenerate,
+  MessageToolbar,
+} from "./message.js";
 import { Plan } from "./plan.js";
 import { Question } from "./question.js";
 import { Queue } from "./queue.js";
@@ -120,6 +138,8 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
@@ -158,6 +178,7 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
   | "sendMessage"
   | "regenerate"
   | "stop"
+  | "clearError"
   | "addToolApprovalResponse"
   | "addToolOutput"
   | "experimental_removeQueuedMessage"
@@ -210,6 +231,16 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
     sendMessage: (message) => current().sendMessage(message),
     regenerate: (options) => current().regenerate(options),
     stop: () => current().stop(),
+    // `useChat()`'s `messages` is a ref; the deprecated `Chat`'s a property. A getter or a read-only ref can't be
+    // written, so switching is refused.
+    setMessages: (messages) => {
+      const chat = current();
+      if (isRef(chat.messages) && !isReadonly(chat.messages))
+        (chat.messages as { value: readonly UI[] }).value = messages;
+      else if (Array.isArray(chat.messages)) (chat as { messages: readonly UI[] }).messages = messages;
+      else throw new Error("The chat's messages can't be written");
+    },
+    clearError: () => current().clearError?.(),
     addToolApprovalResponse: (response) => current().addToolApprovalResponse(response),
     get addToolOutput() {
       const chat = current();
@@ -293,6 +324,12 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
    */
   group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   */
+  branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -314,8 +351,23 @@ const ChatRow = defineComponent({
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
     const resend = () => props.actions.resend(props.message.id);
+    const switchBranch = (index: number) => void props.actions.switchBranch(props.message.id, index);
+    const edit = (text: string) => void props.actions.edit(props.message.id, text).catch(() => {});
+    const regenerate = () => void props.actions.regenerate(props.message.id).catch(() => {});
+    const versions = () => {
+      const { message } = props;
+      const user = message.role === "user";
+      return {
+        text: messageText(message),
+        branchIndex: message.branch?.index,
+        branchCount: message.branch?.count,
+        branchDisabled: message.branch?.disabled,
+        onBranchChange: switchBranch,
+        ...(user ? { onEdit: edit } : { onRegenerate: regenerate }),
+      };
+    };
     return () =>
-      h(ConversationRow, { value: props.message.id, index: props.index }, () =>
+      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
         h(
           Message,
           {
@@ -326,6 +378,7 @@ const ChatRow = defineComponent({
             onRetry: retry,
             delivery: props.message.delivery,
             onResend: props.message.delivery === "not-sent" ? resend : undefined,
+            ...(props.message.revisable && versions()),
           },
           () => [
             h(MessageContent, null, () =>
@@ -338,6 +391,7 @@ const ChatRow = defineComponent({
                 group: props.group,
               }),
             ),
+            ...(props.message.revisable ? versionTools(props.message.role === "user") : []),
             h(MessageDelivery),
             h(MessageOutcome),
           ],
@@ -345,6 +399,36 @@ const ChatRow = defineComponent({
       );
   },
 });
+
+// Stable slots, so a chunk in the row doesn't update the parts inside.
+const stable = (render: () => VNodeChild) => ({ $stable: true, default: render });
+const branch = () =>
+  h(
+    MessageBranch,
+    null,
+    stable(() => [h(MessageBranchPrevious), h(MessageBranchLabel), h(MessageBranchNext)]),
+  );
+const action = (part: typeof MessageEdit | typeof MessageRegenerate, label: string) =>
+  h(
+    KindToolbar,
+    { "aria-label": "Message actions" },
+    stable(() =>
+      h(
+        part,
+        null,
+        stable(() => h(KindToolbarButton, { "aria-label": label })),
+      ),
+    ),
+  );
+// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
+const versionTools = (user: boolean) => [
+  ...(user ? [h(MessageEditor)] : []),
+  h(
+    MessageToolbar,
+    null,
+    stable(() => [branch(), user ? action(MessageEdit, "Edit") : action(MessageRegenerate, "Regenerate")]),
+  ),
+];
 
 // Without slots of the caller's, which may change, a part's slots are marked stable, so it doesn't update when the
 // component renders again.
@@ -376,6 +460,8 @@ export const ChatConversation = defineComponent(
     props: ChatConversationProps<UI>,
     { attrs, slots }: { attrs: Record<string, unknown>; slots: Readonly<ChatConversationSlots> },
   ) => {
+    // A bare `branches` attribute is `""`, since the props are listed by name.
+    const given = () => ((props.branches as unknown) === "" ? true : props.branches);
     const { messages, actions } = useChatView(
       () => props.chat,
       () => ({
@@ -383,6 +469,7 @@ export const ChatConversation = defineComponent(
         dynamic: props.dynamic,
         toolTitles: props.toolTitles,
         approvals: props.approvals,
+        branches: branchesOf(props.chat, given()),
       }),
     );
     const count = computed(() => messages.value.length);
@@ -401,7 +488,7 @@ export const ChatConversation = defineComponent(
       return [
         ...messages.value.map((message, index) =>
           h(ChatRow, {
-            key: message.id,
+            key: message.branch?.key ?? message.id,
             message: message as ChatViewMessage,
             index,
             actions,
@@ -447,6 +534,7 @@ export const ChatConversation = defineComponent(
       "toolTitles",
       "approvals",
       "group",
+      "branches",
       "emptyTitle",
       "emptyDescription",
     ],

@@ -23,7 +23,7 @@ export type {
   ToolView,
   ToolViews,
 } from "./chat.js";
-export { composerSends, createChatView, liveActions, summarizeTurn } from "./chat.js";
+export { composerSends, createChatView, liveActions, messageText, summarizeTurn } from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
