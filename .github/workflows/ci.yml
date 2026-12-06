@@ -21,11 +21,14 @@ jobs:
     name: Changes
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.changes.outputs.code }}
-      browser: ${{ steps.changes.outputs.browser }}
       docs: ${{ steps.changes.outputs.docs }}
+      browser-specs: ${{ steps.browser.outputs.specs }}
+      browser-parity: ${{ steps.browser.outputs.parity }}
+      browser-shards: ${{ steps.browser.outputs.shards }}
+      browser-shard-count: ${{ steps.browser.outputs.shard-count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +41,16 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # ALL is empty or one argument.
           node scripts/ci-changes.mjs $ALL
+      # Browser tests run on pull requests and by hand: React's fixtures in Chromium, the affected specs or a smoke set.
+      - if: github.event_name != 'push' && steps.changes.outputs.browser == 'true'
+        uses: ./.github/actions/setup
+      - id: browser
+        if: github.event_name != 'push' && steps.changes.outputs.browser == 'true'
+        env:
+          SMOKE: ${{ github.event_name == 'workflow_dispatch' && '--smoke' || '' }}
+        run: |
+          # shellcheck disable=SC2086 # SMOKE is empty or one argument.
+          node scripts/affected-specs.mjs --ci $SMOKE
 
   fast:
     name: Fast
@@ -86,40 +99,35 @@ jobs:
       - run: node scripts/run-checks.mjs check:docs
 
   browser:
-    name: Browser (${{ matrix.shard }}/2)
+    name: Browser (${{ matrix.shard }}/${{ needs.changes.outputs.browser-shard-count }})
     needs: changes
-    if: github.event_name != 'push' && needs.changes.outputs.browser == 'true'
+    if: needs.changes.outputs.browser-specs != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The plan keeps a shard near 10 minutes (scripts/affected-specs.mjs, `MAX_TESTS`); this is only a guard.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.changes.outputs.browser-shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - uses: ./.github/actions/setup
-      - id: specs
-        name: Pick specs
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            specs=$(node scripts/affected-specs.mjs)
-          else
-            specs=all
-          fi
-          echo "specs=$specs" >> "$GITHUB_OUTPUT"
-          echo "Browser specs: ${specs:-none}"
-      - if: steps.specs.outputs.specs != ''
-        uses: ./.github/actions/playwright
-      - if: steps.specs.outputs.specs != ''
-        env:
-          SHARD: ${{ matrix.shard }}
-          SPECS: ${{ steps.specs.outputs.specs != 'all' && steps.specs.outputs.specs || '' }}
+      - uses: ./.github/actions/playwright
+      - env:
+          KIND_LAYERS: react
+          SHARD: ${{ matrix.shard }}/${{ needs.changes.outputs.browser-shard-count }}
+          SPECS: ${{ needs.changes.outputs.browser-specs }}
         run: |
           # shellcheck disable=SC2086 # SPECS is a list of arguments.
-          npm run test:browser -- --shard="$SHARD/2" --pass-with-no-tests $SPECS
+          npm run test:browser -- --project='wave-*-react' --shard="$SHARD" --pass-with-no-tests $SPECS
+      # The smoke set also compares Vue's pages for the same components with React's.
+      - if: needs.changes.outputs.browser-parity != '' && matrix.shard == 1
+        env:
+          KIND_LAYERS: react,vue
+          PARITY: ${{ needs.changes.outputs.browser-parity }}
+        run: npm run test:browser -- --project=root-vue --grep="$PARITY" tests/browser/parity.spec.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

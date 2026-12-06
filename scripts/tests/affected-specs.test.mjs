@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { affectedSpecs, importsOf } from "../affected-specs.mjs";
+import { affectedSpecs, ciPlan, importsOf, MAX_TESTS, SMOKE } from "../affected-specs.mjs";
 
 const spec = (name) => `tests/browser/wave-1/${name}.spec.ts`;
 
@@ -68,3 +68,30 @@ test("a layer fixture case reaches the root specs its manifest lists", () => {
   const listed = { vue: { specs: ["parity.spec.ts"] }, svelte: { specs: ["hydration.spec.ts"] } };
   assert.deepEqual(affectedSpecs([vueCase], graph, listed), ["tests/browser/parity.spec.ts"]);
 });
+
+test("CI runs the smoke set for a change of unknown reach", () => {
+  const plan = ciPlan("all", () => assert.fail("nothing to count"));
+  assert.deepEqual([plan.mode, plan.specs, plan.shards], ["smoke", SMOKE, 1]);
+  assert.ok(plan.parity);
+});
+
+test("CI runs the affected wave specs, on two shards past 150 tests", () => {
+  const affected = [spec("step"), "tests/browser/parity.spec.ts"];
+  assert.deepEqual(
+    ciPlan(affected, () => 40),
+    {
+      mode: "affected",
+      specs: [spec("step")],
+      tests: 40,
+      parity: "",
+      shards: 1,
+    },
+  );
+  assert.equal(ciPlan(affected, () => 200).shards, 2);
+});
+
+test("CI runs the smoke set when the affected specs hold too many tests", () =>
+  assert.equal(ciPlan([spec("step")], () => MAX_TESTS + 1).mode, "smoke"));
+
+test("CI runs nothing for root-level specs alone", () =>
+  assert.equal(ciPlan(["tests/browser/parity.spec.ts"], () => 1).mode, "none"));

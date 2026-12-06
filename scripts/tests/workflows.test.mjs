@@ -73,7 +73,7 @@ test("ci check job aggregates every job", () => {
   );
 });
 
-test("release validation runs every stage of npm run check but the browser tests CI already ran", () => {
+test("release validation runs every stage of npm run check but the browser tests, which run locally", () => {
   const { validate, verify } = release.jobs;
   const targets = [...runs(validate).matchAll(/run-checks\.mjs (\S+)/g)].map(([, target]) => target);
   const covered = new Set(targets.flatMap(expand));
@@ -85,10 +85,20 @@ test("release validation runs every stage of npm run check but the browser tests
   assert.deepEqual(verify.needs, ["plan", "validate"]);
 });
 
-test("ci runs browser tests in at most two shards, never on a push to main", () => {
-  assert.ok(ci.jobs.browser.strategy.matrix.shard.length <= 2);
-  assert.match(runs(ci.jobs.browser), /--shard="\$SHARD\/2"/);
-  assert.match(ci.jobs.browser.if, /github\.event_name != 'push'/);
+test("ci runs React's browser specs in at most two shards, never on a push to main", async () => {
+  const { ciPlan } = await import("../affected-specs.mjs");
+  assert.ok(
+    ciPlan("all").shards <= 2 && ciPlan(["tests/browser/wave-1/step.spec.ts"], () => 300).shards <= 2,
+  );
+  assert.match(ci.jobs.browser.strategy.matrix.shard, /fromJSON\(needs\.changes\.outputs\.browser-shards\)/);
+  const plan = ci.jobs.changes.steps.find((step) => step.id === "browser");
+  assert.match(plan.run, /affected-specs\.mjs --ci/);
+  assert.match(plan.if, /github\.event_name != 'push'/);
+  const tests = ci.jobs.browser.steps.filter((step) => step.run?.includes("test:browser"));
+  assert.equal(tests[0].env.KIND_LAYERS, "react");
+  assert.match(tests[0].run, /--project='wave-\*-react'/);
+  assert.match(tests[1].run, /--project=root-vue --grep=/);
+  assert.ok(ci.jobs.browser["timeout-minutes"] <= 20);
 });
 
 test("ci runs only for main, skips drafts, and nothing runs on a schedule", () => {
@@ -109,11 +119,11 @@ test("release and version run only by hand", () => {
   }
 });
 
-test("every job has a timeout of at most 25 minutes in ci", () => {
+test("every job has a timeout of at most 20 minutes in ci", () => {
   for (const [file, workflow] of Object.entries(workflows)) {
     for (const [name, job] of Object.entries(workflow.jobs)) {
       assert.ok(job["timeout-minutes"], `${file} ${name} has a timeout`);
-      if (file === "ci.yml") assert.ok(job["timeout-minutes"] <= 25, `${file} ${name}`);
+      if (file === "ci.yml") assert.ok(job["timeout-minutes"] <= 20, `${file} ${name}`);
     }
   }
 });
