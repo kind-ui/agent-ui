@@ -177,6 +177,7 @@ export default {
     "wave-6/ai-chat-harness.spec.ts",
     "wave-6/ai-chat-summary.spec.ts",
     "wave-6/ai-chat-threads.spec.ts",
+    "wave-6/ai-chat-branches.spec.ts",
 
     "wave-1/agent.spec.ts",
     "wave-2/agent.spec.ts",

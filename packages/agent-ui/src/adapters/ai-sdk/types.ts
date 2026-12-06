@@ -67,6 +67,11 @@ export interface ChatViewMessage<UI extends UIMessage = UIMessage> extends Omit<
   delivery?: "steering" | "not-sent";
   /** An assistant turn in numbers, from `summarizeTurn`: kept as one object while a chunk doesn't change it. */
   summary?: TurnSummary;
+  /**
+   * Where it sits among its versions, with `branches`, while it has others: Message's `branchIndex` and
+   * `branchCount`. `disabled` while the chat runs, when switching is refused.
+   */
+  branch?: { index: number; count: number; disabled: boolean };
 }
 
 /** A part of a `ChatViewMessage`: a `Part` whose tool steps carry `ToolCallOf<UI>`. */

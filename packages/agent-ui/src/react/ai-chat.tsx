@@ -19,6 +19,7 @@ import {
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
   liveActions,
+  messageText,
   rendererFor,
   streams,
   type ToolRenderer,
@@ -29,6 +30,7 @@ import {
   toolRendererProps,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatThreadsOptions,
@@ -74,8 +76,22 @@ import {
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
+import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import {
+  Message,
+  MessageBranch,
+  MessageBranchLabel,
+  MessageBranchNext,
+  MessageBranchPrevious,
+  MessageContent,
+  MessageDelivery,
+  MessageEdit,
+  MessageEditor,
+  MessageOutcome,
+  MessageRegenerate,
+  MessageToolbar,
+} from "./message.js";
 import { Plan } from "./plan.js";
 import { Question } from "./question.js";
 import { Queue } from "./queue.js";
@@ -117,6 +133,8 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
@@ -194,6 +212,7 @@ function chatActions<UI extends UIMessage>(
     sendMessage: (message) => latest.current.sendMessage(message),
     regenerate: (options) => latest.current.regenerate(options),
     stop: () => latest.current.stop(),
+    setMessages: (messages) => latest.current.setMessages?.(messages),
     addToolApprovalResponse: (response) => latest.current.addToolApprovalResponse(response),
     get addToolOutput() {
       const chat = latest.current;
@@ -262,6 +281,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * finishes; the answer after the work stays out. Tools word themselves through their `summary`.
    */
   group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life; pass
+   * `createChatBranches(saved)` to save its `snapshot()` beside your messages.
+   */
+  branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: ReactNode;
   emptyDescription?: ReactNode;
@@ -276,11 +301,18 @@ export function ChatConversation<UI extends UIMessage>({
   toolTitles,
   approvals,
   group,
+  branches,
   emptyTitle,
   emptyDescription,
   ...props
 }: ChatConversationProps<UI>) {
-  const { messages, actions } = useChatView(chat, { tools, dynamic, toolTitles, approvals });
+  const { messages, actions } = useChatView(chat, {
+    tools,
+    dynamic,
+    toolTitles,
+    approvals,
+    branches: branchesOf(chat, branches),
+  });
   return (
     <Conversation messageCount={messages.length} {...props}>
       <ConversationViewport>
@@ -295,6 +327,7 @@ export function ChatConversation<UI extends UIMessage>({
               dynamic={dynamic}
               data={data as Renderers["data"]}
               group={group}
+              versions={branches !== undefined && branches !== false}
             />
           ))}
           {emptyTitle !== undefined || emptyDescription !== undefined ? (
@@ -325,22 +358,35 @@ const ChatRow = memo(function ChatRow({
   dynamic,
   data,
   group,
+  versions,
 }: {
   message: ChatViewMessage;
   index: number;
   actions: ChatActions;
   group?: ChatGroup | undefined;
+  versions: boolean;
 } & Renderers) {
+  const user = message.role === "user";
   return (
     <ConversationRow value={message.id} index={index}>
       <Message
-        aria-label={message.role === "user" ? "Your message" : "Assistant message"}
+        aria-label={user ? "Your message" : "Assistant message"}
         messageRole={message.role}
         status={message.status}
         error={message.error?.message}
         onRetry={() => actions.retry(message.id)}
         delivery={message.delivery}
         onResend={message.delivery === "not-sent" ? () => actions.resend(message.id) : undefined}
+        {...(versions && {
+          text: messageText(message),
+          branchIndex: message.branch?.index,
+          branchCount: message.branch?.count,
+          branchDisabled: message.branch?.disabled,
+          onBranchChange: (at: number) => void actions.switchBranch(message.id, at),
+          ...(user
+            ? { onEdit: (text: string) => void actions.edit(message.id, text).catch(() => {}) }
+            : { onRegenerate: () => void actions.regenerate(message.id).catch(() => {}) }),
+        })}
       >
         <MessageContent>
           <ChatMessageParts
@@ -352,12 +398,45 @@ const ChatRow = memo(function ChatRow({
             group={group}
           />
         </MessageContent>
+        {versions ? (user ? USER_TOOLS : ANSWER_TOOLS) : null}
         <MessageDelivery />
         <MessageOutcome />
       </Message>
     </ConversationRow>
   );
 });
+
+const BRANCH = (
+  <MessageBranch>
+    <MessageBranchPrevious />
+    <MessageBranchLabel />
+    <MessageBranchNext />
+  </MessageBranch>
+);
+// One element each, so a chunk renders none of them.
+const USER_TOOLS = (
+  <>
+    <MessageEditor />
+    <MessageToolbar>
+      {BRANCH}
+      <KindToolbar aria-label="Message actions">
+        <MessageEdit>
+          <KindToolbarButton aria-label="Edit" />
+        </MessageEdit>
+      </KindToolbar>
+    </MessageToolbar>
+  </>
+);
+const ANSWER_TOOLS = (
+  <MessageToolbar>
+    {BRANCH}
+    <KindToolbar aria-label="Message actions">
+      <MessageRegenerate>
+        <KindToolbarButton aria-label="Regenerate" />
+      </MessageRegenerate>
+    </KindToolbar>
+  </MessageToolbar>
+);
 
 export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   /** A message from `useChatView(chat).messages`. */

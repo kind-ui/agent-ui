@@ -1,7 +1,8 @@
 {
   ".": 265,
-  "./core": 284400,
-  "./adapters/ai-sdk": 9500,
+  "./core": 284500,
+  "./adapters/ai-sdk": 9800,
+  "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/harness": 3700,
   "./adapters/ai-sdk/threads": 4500,
   "imports": {

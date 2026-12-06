@@ -6,6 +6,7 @@
     "tool-renderers",
     "queue-and-steering",
     "coding-agents",
-    "threads"
+    "threads",
+    "branches"
   ]
 }

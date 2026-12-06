@@ -60,6 +60,7 @@ const chat = useChat<FixtureMessage>({
       :data="data"
       :approvals="view.approvals"
       :group="view.group"
+      :branches="view.branches"
       aria-label="Chat"
       empty-title="Ask anything"
       class="min-h-0 flex-1"
