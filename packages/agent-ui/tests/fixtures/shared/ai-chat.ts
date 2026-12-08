@@ -1,11 +1,40 @@
+import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import {
   createApprovalRules,
   diffTool,
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { type ChatStopRequest, createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+import {
+  type ChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type UIMessageChunk,
+} from "ai";
 import { createMockAgent, type FixtureMessage, SIGN_IN_PATCH } from "./ai-sdk.js";
 import { expose } from "./expose.js";
+import claudeCode from "./harness-streams/claude-code.json?raw";
+import codex from "./harness-streams/codex.json?raw";
+import opencode from "./harness-streams/opencode.json?raw";
+import { answerChunks, finishChunks, scriptedServer } from "./stream-server.js";
+
+// Recorded `HarnessAgent` runs, in each harness's tool shapes, replayed when the person sends anything.
+const HARNESS_STREAMS: Record<string, string> = {
+  "harness-claude-code": claudeCode,
+  "harness-opencode": opencode,
+  "harness-codex": codex,
+};
+
+const replay = (recorded: string): ChatTransport<FixtureMessage> => ({
+  sendMessages: async () =>
+    new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        for (const chunk of JSON.parse(recorded) as UIMessageChunk[]) controller.enqueue(chunk);
+        controller.close();
+      },
+    }),
+  reconnectToStream: async () => null,
+});
 
 const lines = [
   "How do I keep a chat scrolled to the newest reply?",
@@ -18,13 +47,76 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
   parts: [{ type: "text", text: body, state: "done" }],
 });
 
-/** The messages a variant starts with: `history-<n>` seeds n, `file` a sent file and its answer. */
+/**
+ * The messages a variant starts with: `history-<n>` seeds n, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
+ * the person steered while it ran.
+ */
 export function seed(variant: string): FixtureMessage[] {
+  if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) {
     return Array.from({ length: Number(count) }, (_, index) =>
       text(`h${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string),
     );
+  }
+  // Every 25th answer did a piece of work first, folded into its summary line. Tools are costly to mount, so a page
+  // of them all would take most of a test's time to load.
+  const grouped = /^grouped-history-(\d+)$/.exec(variant)?.[1];
+  if (grouped) {
+    return Array.from({ length: Number(grouped) }, (_, index): FixtureMessage => {
+      if (index % 50 !== 1)
+        return text(`h${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string);
+      return {
+        id: `h${index}`,
+        role: "assistant",
+        metadata: { createdAt: 0, finishedAt: 4_000 },
+        parts: [
+          { type: "step-start" },
+          {
+            type: "tool-get_weather",
+            toolCallId: `w${index}`,
+            state: "output-available",
+            input: { city: "Lisbon" },
+            output: { city: "Lisbon", temperature: 21, sky: "Sunny" },
+          },
+          { type: "step-start" },
+          { type: "text", text: lines[1] as string, state: "done" },
+        ],
+      } as FixtureMessage;
+    });
+  }
+  if (variant === "grouped") {
+    const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
+      ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
+    return [
+      text("u0", "user", "Run the tests and fix sign in."),
+      {
+        id: "a0",
+        role: "assistant",
+        // Written by `messageMetadata` on `start` and `finish`: four minutes of work.
+        metadata: { createdAt: 1_765_000_000_000, finishedAt: 1_765_000_240_000 },
+        parts: [
+          { type: "step-start" },
+          { type: "text", text: "Running the tests first.", state: "done" },
+          done("run_command", "c1", { command: "npm test" }, { stdout: "1 failing", code: 1 }),
+          { type: "step-start" },
+          done(
+            "apply_patch",
+            "c2",
+            { path: "src/sign-in.ts", patch: SIGN_IN_PATCH },
+            { applied: "src/sign-in.ts" },
+          ),
+          { type: "step-start" },
+          done("run_command", "c3", { command: "npm test" }, { stdout: "All passing", code: 0 }),
+          { type: "step-start" },
+          {
+            type: "text",
+            text: "Fixed sign in: the redirect lost its `next` path. The tests pass.",
+            state: "done",
+          },
+        ],
+      },
+    ];
   }
   if (variant === "tools") {
     const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
@@ -52,6 +144,26 @@ export function seed(variant: string): FixtureMessage[] {
           done("log_event", "c5", { name: "asked" }, { logged: true }),
           { type: "data-forecast", id: "d1", data: { city: "Lisbon", temperature: 19 } },
           { type: "text", text: "Fixed sign in.", state: "done" },
+        ],
+      },
+    ];
+  }
+  if (variant === "steered") {
+    return [
+      text("s0", "user", "What's the weather in Paris?"),
+      {
+        id: "s1",
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          { type: "text", text: "Checking Paris, France.", state: "done" },
+          {
+            type: "steering-message",
+            id: "st1",
+            parts: [{ type: "text", text: "Use Paris, Texas instead." }],
+          },
+          { type: "step-start" },
+          { type: "text", text: "Paris, Texas is sunny.", state: "done" },
         ],
       },
     ];
@@ -86,20 +198,70 @@ export const fixtureTools = <Node>() =>
       command: (input) => input.command,
       output: (output) => output.stdout,
       exitCode: (output) => output.code,
+      summary: {
+        live: "Running",
+        done: "Ran",
+        one: "command",
+        many: "commands",
+        target: (input) => input.command,
+      },
     }),
-    apply_patch: diffTool({ path: (input) => input.path, patch: (input) => input.patch }),
+    apply_patch: diffTool({
+      path: (input) => input.path,
+      patch: (input) => input.patch,
+      summary: { live: "Editing", done: "Edited", one: "file", many: "files", target: (input) => input.path },
+    }),
     get_weather: { heading: ({ input }) => `Weather in ${input.city ?? ""}` },
     log_event: { hidden: true },
   }) satisfies ToolRenderers<FixtureMessage, Node>;
+
+/**
+ * A durable run for the `resume` variant: `WorkflowChatTransport` over a scripted server, through a chat connection
+ * whose stop endpoint records what it's sent. `kindResume` writes the newest response: `start` an answer, `drop` it
+ * without `finish`, `answer` a held reconnect, `finish` the answer, or `fail` the network.
+ */
+function durableRun() {
+  const server = scriptedServer({ holdResumes: true });
+  const stops: { chatId: string; text: string | undefined }[] = [];
+  const connection = createChatConnection<FixtureMessage>({
+    fetch: server.fetch,
+    stop: (request: ChatStopRequest<FixtureMessage>) => {
+      const part = request.message?.parts.find((each) => each.type === "text");
+      stops.push({ chatId: request.chatId, text: part?.type === "text" ? part.text : undefined });
+    },
+  });
+  const transport = new WorkflowChatTransport<FixtureMessage>({
+    api: "/api/chat",
+    fetch: connection.fetch,
+    maxConsecutiveErrors: 2,
+  });
+  const latest = () => server.streams.at(-1);
+  const resume = {
+    start: (text: string) => latest()?.push(...answerChunks("answer-1", text)),
+    drop: () => latest()?.end(),
+    answer: () => latest()?.answer(),
+    finish: (text: string) => {
+      latest()?.push({ type: "text-delta", id: "t1", delta: text }, ...finishChunks());
+      latest()?.end();
+    },
+    fail: () => latest()?.fail(),
+    requests: () => server.requests.map(({ method, url }) => `${method} ${url}`),
+    stops: () => stops,
+  };
+  expose({ kindResume: resume });
+  return { connection, transport, resume };
+}
 
 // A request in the `expiry` variant can be answered for a minute from when it's first seen.
 const deadlines = new Map<string, string>();
 
 /**
- * The chat options every layer's `ai-chat` case passes its binding: the scripted agent (send a script's name, like
- * "reasoning", to play it) and the variant's messages. `view` is what the case passes `ChatConversation` beside
- * `fixtureTools`: the Always allow rules the agent's requests carry. `kindAiChat` fails the next turn or streams into an
- * "endless" answer.
+ * The chat options every layer's `ai-chat` case passes its binding, and `harness` for a `harness-*` variant, whose case
+ * shows `harnessTools()` and whose transport replays a recorded run: the scripted agent (send a script's name, like
+ * "reasoning", to play it), the variant's messages and, for `queue` and `queue-only`, `experimental_queue`. `view` is
+ * what the case passes `ChatConversation` beside `fixtureTools`: the Always allow rules the agent's requests carry.
+ * `send` is what it passes `ChatComposer`: `queue`, and the agent's `steer` for `queue`. `kindAiChat` fails the next
+ * turn, streams into an "endless" answer, ends it, or steers.
  */
 export function fixtureChat(variant: string) {
   const approvals = createApprovalRules(
@@ -114,10 +276,120 @@ export function fixtureChat(variant: string) {
       : {},
   );
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
-  const handle = { failNext: agent.failNext, push: agent.push };
+  const durable = variant === "resume" ? durableRun() : undefined;
+  // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
+  const handle = {
+    failNext: agent.failNext,
+    push: agent.push,
+    end: agent.end,
+    ...(durable && { resume: durable.resume }),
+  };
   expose({ kindAiChat: handle });
-  const view = { approvals };
-  return { transport: agent.transport, messages: seed(variant), handle, view };
+  // `grouped*` variants fold each turn's work into its summary line; one tool is enough to fold.
+  // `branches*` variants keep every version edit and regenerate replace.
+  const view = {
+    approvals,
+    ...(durable && { connection: durable.connection }),
+    ...(variant.startsWith("grouped") && { group: { minItems: 1 } }),
+    ...(variant.startsWith("branches") && { branches: true }),
+  };
+  const queued = variant === "queue" || variant === "queue-only";
+  const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
+  const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
+  return {
+    transport: durable?.transport ?? (recorded ? replay(recorded) : agent.transport),
+    ...(durable && { id: "chat-1" }),
+    harness: recorded !== undefined,
+    messages: seed(variant),
+    ...(queued && { experimental_queue: true }),
+    handle,
+    view,
+    send,
+  };
 }
 
-export const AI_CHAT_VARIANTS = ["chat", "file", "tools", "expiry", "history-10", "history-500"];
+export const AI_CHAT_VARIANTS = [
+  "chat",
+  "file",
+  "steered",
+  "tools",
+  "expiry",
+  "queue",
+  "queue-only",
+  "history-10",
+  "history-500",
+  "grouped",
+  "grouped-history-10",
+  "grouped-history-500",
+  "grouped-harness-claude-code",
+  "branches",
+  "branches-history-10",
+  "branches-history-500",
+  "resume",
+  ...Object.keys(HARNESS_STREAMS),
+];
+
+/**
+ * Threads over an in-memory store for every layer's `ai-chat-threads` case: two stored threads, each answered by the
+ * scripted agent, so sending "approval" asks to delete a branch and "endless" runs until `kindAiChat.end()`;
+ * `kindThreads` holds loads until released, or fails them. `init`
+ * is what the case's chat factory passes its layer's chat beside `id` and `messages`.
+ */
+export function fixtureThreads() {
+  const agent = createMockAgent();
+  const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
+  expose({ kindAiChat: handle });
+  const stored: Record<string, FixtureMessage[]> = {
+    "sign-in": [
+      text("s0", "user", "Why does sign in drop the next path?"),
+      text("s1", "assistant", "The redirect drops it before the callback."),
+    ],
+    launch: [
+      text("l0", "user", "Plan the launch."),
+      text("l1", "assistant", "Three steps: docs, demo, post."),
+    ],
+  };
+  const threads = [
+    { id: "sign-in", title: "Fix sign in", updatedAt: "2026-12-05T10:00:00.000Z" },
+    { id: "launch", title: "Plan the launch", updatedAt: "2026-12-04T10:00:00.000Z" },
+  ];
+  let next = 0;
+  let held: (() => void)[] | undefined;
+  let failing = false;
+  const loads = {
+    hold: () => {
+      held = [];
+    },
+    release: () => {
+      for (const resume of held ?? []) resume();
+      held = undefined;
+    },
+    failLoads: (fail: boolean) => {
+      failing = fail;
+    },
+  };
+  expose({ kindThreads: loads });
+  const store = {
+    list: async () => threads,
+    load: async (id: string) => {
+      if (held) await new Promise<void>((resume) => held?.push(resume));
+      if (failing) throw new Error("Couldn't load the chat");
+      return structuredClone(stored[id] ?? []);
+    },
+    rename: async (id: string, title: string) => {
+      const thread = threads.find((each) => each.id === id);
+      if (thread) thread.title = title;
+    },
+  };
+  return {
+    store,
+    newId: () => `new-${next++}`,
+    now: () => Date.UTC(2026, 11, 5, 12),
+    init: {
+      transport: agent.transport,
+      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    },
+    handle,
+    loads,
+  };
+}

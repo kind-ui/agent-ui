@@ -1,37 +1,62 @@
-import type { Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatGroup,
   type ChatLike,
+  type ChatSendOptions,
+  type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  composerSends,
   createChatView,
   type DataRenderers,
-  type DiffToolMap,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  diffFiles,
-  type TerminalToolMap,
+  liveActions,
+  messageText,
+  rendererFor,
+  streams,
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
-  terminalProps,
+  type TurnSummary,
+  toolDisplay,
   toolRendererProps,
+  workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection, ChatConnectionState } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatRun,
+  type ChatThreadsOptions,
+  type ChatThreadsState,
+  createChatThreads,
+  type ChatThreads as Threads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import {
   type ComputedRef,
   computed,
   defineComponent,
+  effectScope,
   Fragment,
+  getCurrentScope,
   h,
+  isReadonly,
+  isRef,
   type MaybeRefOrGetter,
+  onScopeDispose,
   type PropType,
   type Slot,
   type SlotsType,
+  shallowRef,
   toValue,
   type VNodeChild,
+  watch,
 } from "vue";
 import { Attachments } from "./attachments.js";
 import {
@@ -39,25 +64,50 @@ import {
   ComposerAttach,
   ComposerAttachments,
   ComposerInput,
+  ComposerSendMenu,
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
+import { ConnectionStatus } from "./connection-status.js";
 import {
   Conversation,
   ConversationContent,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
+import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageOutcome } from "./message.js";
+import {
+  Message,
+  MessageBranch,
+  MessageBranchLabel,
+  MessageBranchNext,
+  MessageBranchPrevious,
+  MessageContent,
+  MessageDelivery,
+  MessageEdit,
+  MessageEditor,
+  MessageOutcome,
+  MessageRegenerate,
+  MessageToolbar,
+} from "./message.js";
+import { Plan } from "./plan.js";
+import { Question } from "./question.js";
+import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { StepGroup } from "./step-group.js";
+import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
+import { ThreadList } from "./thread-list.js";
 import {
   Tool,
   ToolApproval,
@@ -74,13 +124,39 @@ import {
 type UIMessage = ChatLike["messages"][number];
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
+  DynamicToolRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export {
+  diffTool,
+  planTool,
+  questionTool,
+  rowTool,
+  subagentTool,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: bind them onto `ChatConversation`,
+ * `v-bind="harnessTools()"`.
+ */
+export const harnessTools = () => harnessRenderers<VNodeChild>();
 
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
@@ -91,6 +167,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 
 type Renderers = {
   tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
+  dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   data?: DataRenderers<UIMessage, VNodeChild> | undefined;
 };
 
@@ -103,7 +180,20 @@ export type VueChat<UI extends UIMessage = UIMessage> = {
   messages: MaybeRefOrGetter<readonly UI[]>;
   status: MaybeRefOrGetter<ChatLike<UI>["status"]>;
   error: MaybeRefOrGetter<Error | undefined>;
-} & Pick<ChatLike<UI>, "sendMessage" | "regenerate" | "stop" | "addToolApprovalResponse">;
+  /** `useChat({ experimental_queue: true })`'s queue. */
+  experimental_queuedMessages?: MaybeRefOrGetter<readonly UI[]>;
+} & Pick<
+  ChatLike<UI>,
+  | "sendMessage"
+  | "regenerate"
+  | "stop"
+  | "resumeStream"
+  | "clearError"
+  | "addToolApprovalResponse"
+  | "addToolOutput"
+  | "experimental_removeQueuedMessage"
+  | "experimental_sendQueuedMessageNow"
+>;
 
 // One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
 // stopped. A chat is known by its `sendMessage`, which `useChat()` and `Chat` keep for the chat's life.
@@ -125,6 +215,10 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> {
   status: ComputedRef<ChatLike<UI>["status"]>;
   /** The chat is sending or streaming a turn, so Composer shows Stop. */
   running: ComputedRef<boolean>;
+  /** The messages waiting in the AI SDK's queue, as Queue's items. */
+  queued: ComputedRef<QueueItem[]>;
+  /** Where the stream stands, for Connection Status, with `connection`. */
+  connection: ComputedRef<ChatConnectionState | undefined>;
   /** Stable for the component's life; they read the chat when called. */
   actions: ChatActions;
 }
@@ -149,21 +243,60 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
     sendMessage: (message) => current().sendMessage(message),
     regenerate: (options) => current().regenerate(options),
     stop: () => current().stop(),
+    resumeStream: () => current().resumeStream?.() ?? Promise.resolve(),
+    // `useChat()`'s `messages` is a ref; the deprecated `Chat`'s a property. A getter or a read-only ref can't be
+    // written, so switching is refused.
+    setMessages: (messages) => {
+      const chat = current();
+      if (isRef(chat.messages) && !isReadonly(chat.messages))
+        (chat.messages as { value: readonly UI[] }).value = messages;
+      else if (Array.isArray(chat.messages)) (chat as { messages: readonly UI[] }).messages = messages;
+      else throw new Error("The chat's messages can't be written");
+    },
+    clearError: () => current().clearError?.(),
     addToolApprovalResponse: (response) => current().addToolApprovalResponse(response),
+    get addToolOutput() {
+      const chat = current();
+      const add = chat.addToolOutput;
+      return add && ((output: Parameters<typeof add>[0]) => add.call(chat, output));
+    },
+    get experimental_queuedMessages() {
+      const queued = current().experimental_queuedMessages;
+      return queued === undefined ? undefined : toValue(queued);
+    },
+    experimental_removeQueuedMessage: (id) => current().experimental_removeQueuedMessage?.(id),
+    experimental_sendQueuedMessageNow: (id) =>
+      current().experimental_sendQueuedMessageNow?.(id) ?? Promise.resolve(),
   };
 }
 
-// Handlers stable for the component's life, which read the chat when called.
-function chatActions<UI extends UIMessage>(current: () => VueChat<UI>): ChatActions {
+// Handlers stable for the component's life, which read the chat and `send` when called.
+function chatActions<UI extends UIMessage>(
+  current: () => VueChat<UI>,
+  send?: () => ChatSendOptions,
+): ChatActions {
   const live = liveChat(current);
-  const run = () => viewOf(current()).actions(live);
-  return {
-    submit: (draft) => run().submit(draft),
-    stop: () => run().stop(),
-    retry: (messageId) => run().retry(messageId),
-    approve: (approval, decision) => run().approve(approval, decision),
-    deny: (approval, decision) => run().deny(approval, decision),
-    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
+  return liveActions(() => viewOf(current()).actions(live, send?.()));
+}
+
+type Changing = { subscribe(listener: () => void): () => void };
+
+// A count that changes when the view (or a connection) does without the chat, as when a steer is sent; read it to
+// update then.
+function viewChanges(view: () => Changing) {
+  const version = shallowRef(0);
+  let watched: Changing | undefined;
+  let stop = () => {};
+  onScopeDispose(() => stop());
+  return () => {
+    const current = view();
+    if (current !== watched) {
+      stop();
+      watched = current;
+      const off = current.subscribe(() => version.value++);
+      stop = () => void off();
+    }
+    return version.value;
   };
 }
 
@@ -178,10 +311,21 @@ export function useChatView<UI extends UIMessage>(
   const current = () => toValue(chat);
   const actions = chatActions(current);
   const live = liveChat(current);
-  const messages = computed(() => viewOf(current(), toValue(options)).read(live).messages);
+  const changes = viewChanges(() => viewOf(current()) as ChatView<never>);
+  const messages = computed(() => {
+    changes();
+    return viewOf(current(), toValue(options)).read(live).messages;
+  });
   // Read from the chat itself, so reading them doesn't map the messages.
   const status = computed(() => toValue(current().status));
-  return { messages, status, running: computed(() => isRunning(status.value)), actions };
+  const queued = computed(() => viewOf(current()).queued(live));
+  // Heard directly, so a host that reads only `connection` follows it too.
+  const heard = viewChanges(() => toValue(options)?.connection ?? viewOf(current()));
+  const connection = computed(() => {
+    heard();
+    return toValue(options)?.connection?.read({ status: status.value });
+  });
+  return { messages, status, running: computed(() => isRunning(status.value)), queued, connection, actions };
 }
 
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
@@ -189,12 +333,30 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   chat: VueChat<UI>;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<VNodeChild>;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, VNodeChild>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
   approvals?: ApprovalRules;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   */
+  branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -209,12 +371,30 @@ const ChatRow = defineComponent({
     index: { type: Number, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
+    group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
+    const resend = () => props.actions.resend(props.message.id);
+    const switchBranch = (index: number) => void props.actions.switchBranch(props.message.id, index);
+    const edit = (text: string) => void props.actions.edit(props.message.id, text).catch(() => {});
+    const regenerate = () => void props.actions.regenerate(props.message.id).catch(() => {});
+    const versions = () => {
+      const { message } = props;
+      const user = message.role === "user";
+      return {
+        text: messageText(message),
+        branchIndex: message.branch?.index,
+        branchCount: message.branch?.count,
+        branchDisabled: message.branch?.disabled,
+        onBranchChange: switchBranch,
+        ...(user ? { onEdit: edit } : { onRegenerate: regenerate }),
+      };
+    };
     return () =>
-      h(ConversationRow, { value: props.message.id, index: props.index }, () =>
+      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
         h(
           Message,
           {
@@ -223,6 +403,9 @@ const ChatRow = defineComponent({
             status: props.message.status,
             error: props.message.error?.message,
             onRetry: retry,
+            delivery: props.message.delivery,
+            onResend: props.message.delivery === "not-sent" ? resend : undefined,
+            ...(props.message.revisable && versions()),
           },
           () => [
             h(MessageContent, null, () =>
@@ -230,15 +413,49 @@ const ChatRow = defineComponent({
                 message: props.message,
                 actions: props.actions,
                 tools: props.tools,
+                dynamic: props.dynamic,
                 data: props.data,
+                group: props.group,
               }),
             ),
+            ...(props.message.revisable ? versionTools(props.message.role === "user") : []),
+            h(MessageDelivery),
             h(MessageOutcome),
           ],
         ),
       );
   },
 });
+
+// Stable slots, so a chunk in the row doesn't update the parts inside.
+const stable = (render: () => VNodeChild) => ({ $stable: true, default: render });
+const branch = () =>
+  h(
+    MessageBranch,
+    null,
+    stable(() => [h(MessageBranchPrevious), h(MessageBranchLabel), h(MessageBranchNext)]),
+  );
+const action = (part: typeof MessageEdit | typeof MessageRegenerate, label: string) =>
+  h(
+    KindToolbar,
+    { "aria-label": "Message actions" },
+    stable(() =>
+      h(
+        part,
+        null,
+        stable(() => h(KindToolbarButton, { "aria-label": label })),
+      ),
+    ),
+  );
+// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
+const versionTools = (user: boolean) => [
+  ...(user ? [h(MessageEditor)] : []),
+  h(
+    MessageToolbar,
+    null,
+    stable(() => [branch(), user ? action(MessageEdit, "Edit") : action(MessageRegenerate, "Regenerate")]),
+  ),
+];
 
 // Without slots of the caller's, which may change, a part's slots are marked stable, so it doesn't update when the
 // component renders again.
@@ -270,10 +487,30 @@ export const ChatConversation = defineComponent(
     props: ChatConversationProps<UI>,
     { attrs, slots }: { attrs: Record<string, unknown>; slots: Readonly<ChatConversationSlots> },
   ) => {
-    const { messages, actions } = useChatView(
+    // A bare `branches` attribute is `""`, since the props are listed by name.
+    const given = () => ((props.branches as unknown) === "" ? true : props.branches);
+    const { messages, actions, connection } = useChatView(
       () => props.chat,
-      () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
+      () => ({
+        tools: props.tools,
+        dynamic: props.dynamic,
+        toolTitles: props.toolTitles,
+        approvals: props.approvals,
+        branches: branchesOf(props.chat, given()),
+        connection: props.connection,
+      }),
     );
+    // Retry only once the transport has given up: while it reconnects, another try would race it.
+    const status = () => {
+      const state = connection.value;
+      return state
+        ? h(ConnectionStatus, {
+            state: state.state,
+            resuming: state.resuming,
+            onRetry: state.state === "offline" ? () => props.connection?.reconnect(props.chat) : undefined,
+          })
+        : null;
+    };
     const count = computed(() => messages.value.length);
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
@@ -290,12 +527,14 @@ export const ChatConversation = defineComponent(
       return [
         ...messages.value.map((message, index) =>
           h(ChatRow, {
-            key: message.id,
+            key: message.branch?.key ?? message.id,
             message: message as ChatViewMessage,
             index,
             actions,
             tools: props.tools as Renderers["tools"],
+            dynamic: props.dynamic,
             data: props.data as Renderers["data"],
+            group: props.group,
           }),
         ),
         empty
@@ -304,6 +543,9 @@ export const ChatConversation = defineComponent(
               emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
             ])
           : null,
+        h(ConversationSkeleton),
+        h(ConversationLoading),
+        h(ConversationError),
       ];
     };
     const frame = () => [
@@ -312,6 +554,7 @@ export const ChatConversation = defineComponent(
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
       }),
       h(ConversationJump),
+      status(),
     ];
     return () =>
       h(
@@ -323,7 +566,19 @@ export const ChatConversation = defineComponent(
   {
     name: "ChatConversation",
     inheritAttrs: false,
-    props: ["chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
+    props: [
+      "chat",
+      "tools",
+      "dynamic",
+      "data",
+      "toolTitles",
+      "approvals",
+      "group",
+      "branches",
+      "connection",
+      "emptyTitle",
+      "emptyDescription",
+    ],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
 );
@@ -335,17 +590,18 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild> | undefined;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
+  dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, VNodeChild> | undefined;
+  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  group?: ChatGroup | undefined;
 }
 
 type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
 
-function chatTool(
-  step: ToolStep,
-  actions: ChatActions,
-  renderer: ToolRenderer<UIMessage, string, VNodeChild> | undefined,
-): VNodeChild {
+function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): VNodeChild {
+  const renderer: ToolRenderer<UIMessage, string, VNodeChild> | undefined = rendererFor(renderers, step.call);
   const { call, error, alwaysScope: scope } = step;
   const approval = call.approval;
   const decide = {
@@ -359,23 +615,39 @@ function chatTool(
     risk: renderer?.risk,
     riskText: renderer?.riskText,
   };
-  if (renderer?.render) return renderer.render(toolRendererProps(step, actions));
-  if (renderer?.terminal) {
-    return h(Terminal, {
-      ...terminalProps(renderer.terminal as TerminalToolMap, step, error),
-      approval,
-      ...decide,
-    });
+  const shown = toolDisplay(renderer, step, actions);
+  const trigger = () => h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]);
+  switch (shown.kind) {
+    case "render":
+      return renderer?.render?.(toolRendererProps(step, actions));
+    case "terminal":
+      return h(Terminal, { ...shown.terminal, approval, ...decide });
+    case "plan":
+      return h(Plan, { ...shown.plan });
+    case "subagent":
+      return h(Subagent, shown.subagent, () =>
+        shown.parts.length > 0 ? chatParts(shown.parts, actions, renderers) : null,
+      );
+    case "question":
+      return h(Question, { ...shown.question });
+    case "row": {
+      const { detail } = shown;
+      return h(Tool, { call, error }, () => [
+        trigger(),
+        detail ? h(ToolContent, null, () => h(Markdown, { source: detail })) : null,
+      ]);
+    }
   }
-  const { output, diff } = renderer ?? {};
-  if (!output && !diff) return h(Tool, { call, error, ...decide });
+  const { output } = renderer ?? {};
+  const { files } = shown;
+  if (!files && !output) return h(Tool, { call, error, ...decide });
   return h(Tool, { call, error, ...decide }, () => [
-    h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
+    trigger(),
     h(ToolContent, null, () => [
-      diff ? h(Diff, { files: diffFiles(diff as DiffToolMap, step) }) : h(ToolInput),
+      files ? h(Diff, { files }) : h(ToolInput),
       output && call.output !== undefined
         ? h(ToolOutput, null, () => output(toolRendererProps(step, actions)))
-        : diff
+        : files
           ? null
           : h(ToolOutput),
       h(ToolError),
@@ -390,6 +662,7 @@ const ChatPart = defineComponent({
     part: { type: Object as PropType<ChatViewPart>, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
   },
   setup(props) {
@@ -405,7 +678,7 @@ const ChatPart = defineComponent({
         return render?.({ id: part.id, data: part.data }) ?? null;
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        return chatTool(part.step, actions, props.tools?.[part.step.call.name]);
+        return chatTool(part.step, actions, { tools: props.tools, dynamic: props.dynamic, data: props.data });
       }
       return null;
     };
@@ -419,56 +692,121 @@ const ChatPart = defineComponent({
 export const ChatMessageParts = defineComponent(
   <UI extends UIMessage>(props: ChatMessagePartsProps<UI>) =>
     () => {
-      const parts = props.message.parts as ChatViewPart[];
-      const files: AttachmentItem[] = [];
-      const sources: Source[] = [];
-      for (const part of parts) {
-        if (part.type === "file")
-          files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-        if (part.type === "source") sources.push(part.source);
-      }
-      return h(Fragment, [
-        files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
-        ...parts.map((part) =>
-          h(ChatPart, {
-            key: part.id,
-            part,
-            actions: props.actions,
-            tools: props.tools as Renderers["tools"],
-            data: props.data as Renderers["data"],
-          }),
-        ),
-        sources.length > 0 ? h(Sources, { sources }) : null,
-      ]);
+      // Props listed by name aren't cast, so a bare `group` attribute arrives as "".
+      const group = (props.group as unknown) === "" ? true : props.group;
+      return chatParts(
+        props.message.parts as ChatViewPart[],
+        props.actions,
+        {
+          tools: props.tools as Renderers["tools"],
+          dynamic: props.dynamic,
+          data: props.data as Renderers["data"],
+        },
+        group ? props.message.summary : undefined,
+        group,
+        streams(props.message),
+      );
     },
-  { name: "ChatMessageParts", props: ["message", "actions", "tools", "data"] },
+  { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data", "group"] },
 );
+
+function chatParts(
+  parts: ChatViewPart[],
+  actions: ChatActions,
+  renderers: Renderers,
+  summary?: TurnSummary,
+  group?: ChatGroup,
+  live?: boolean,
+): VNodeChild {
+  const files: AttachmentItem[] = [];
+  const sources: Source[] = [];
+  for (const part of parts) {
+    if (part.type === "file")
+      files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
+    if (part.type === "source") sources.push(part.source);
+  }
+  const { work, after } = summary ? workParts(parts, live) : { work: [], after: parts };
+  const shown = (each: ChatViewPart[]) =>
+    each.map((part) => h(ChatPart, { key: part.id, part, actions, ...renderers }));
+  return h(Fragment, [
+    files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
+    summary && work.length > 0
+      ? h(
+          StepGroup,
+          {
+            key: "work",
+            status: summary.status,
+            items: summary.items,
+            kinds: summary.kinds,
+            durationSeconds: summary.durationSeconds,
+            ...(typeof group === "object" ? group : {}),
+          },
+          () => shown(work),
+        )
+      : null,
+    ...shown(after),
+    sources.length > 0 ? h(Sources, { sources }) : null,
+  ]);
+}
 
 export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send. */
+  steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
 }
 
-const defaultComposer = (placeholder: string | undefined) => [
+// The docked Queue, which reads the queue itself, so a change updates it and not the composer.
+const ChatQueue = defineComponent({
+  name: "ChatQueue",
+  props: {
+    items: { type: Function as PropType<() => QueueItem[]>, required: true },
+    actions: { type: Object as PropType<ChatActions>, required: true },
+  },
+  setup(props) {
+    return () =>
+      h(Queue, {
+        label: "Queued messages",
+        items: props.items(),
+        onSend: props.actions.sendQueuedNow,
+        onEdit: props.actions.editQueued,
+        onRemove: props.actions.removeQueued,
+      });
+  },
+});
+
+const defaultComposer = (
+  placeholder: string | undefined,
+  queued: (() => QueueItem[]) | undefined,
+  actions: ChatActions,
+) => [
+  queued ? h(ChatQueue, { items: queued, actions }) : null,
   h(ComposerAttachments),
   h(ComposerInput, { "aria-label": "Prompt", placeholder }),
   h(ComposerAttach),
   h(ComposerSubmit),
   h(ComposerStop),
+  h(ComposerSendMenu),
 ];
 
 type ChatComposerSlots = {
-  /** Replaces the default attachments, prompt, Attach, Send and Stop. */
+  /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   default?: () => VNodeChild;
   render?: Slot;
 };
 
 /**
- * A Composer that sends to the chat and stops it. Without a default slot it has attachments, a prompt, Attach, Send
- * and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer: name it with
- * `aria-label`. It updates only when `running` changes, not on every chunk.
+ * A Composer that sends to the chat and stops it. Without a default slot it has the queue, attachments, a prompt,
+ * Attach, Send and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer:
+ * name it with `aria-label`. It updates only when `running`, `waiting` or the queue changes, not on every chunk. While
+ * a turn waits on an approval or a tool's output, it queues, or without `queue` sends nothing until it's answered.
  */
 export const ChatComposer = defineComponent(
   <UI extends UIMessage>(
@@ -476,21 +814,121 @@ export const ChatComposer = defineComponent(
     { attrs, slots }: { attrs: Record<string, unknown>; slots: Readonly<ChatComposerSlots> },
   ) => {
     const current = () => props.chat;
-    const actions = chatActions(current);
+    // A bare `queue` attribute arrives as `""`.
+    const queue = () => props.queue === true || (props.queue as unknown) === "";
+    const actions = chatActions(current, () => ({ queue: queue(), steer: props.steer }));
     // Read from the chat itself, so a chunk doesn't map the messages for the composer.
     const running = computed(() => isRunning(toValue(current().status)));
-    const parts = () => slots.default?.() ?? defaultComposer(props.placeholder);
+    const live = liveChat(current);
+    // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+    const waiting = computed(() => viewOf(current()).waiting(live));
+    const queued = computed(() => viewOf(current()).queued(live));
+    const sends = computed(() =>
+      composerSends(actions, { queue: queue(), steer: props.steer !== undefined, waiting: waiting.value }),
+    );
+    const parts = () =>
+      slots.default?.() ??
+      defaultComposer(props.placeholder, queue() ? () => queued.value : undefined, actions);
     return () =>
       h(
         Composer,
-        { ...attrs, running: running.value, onSubmit: actions.submit, onStop: actions.stop },
+        {
+          ...attrs,
+          running: running.value || waiting.value,
+          onSubmit: actions.submit,
+          onStop: waiting.value ? undefined : actions.stop,
+          ...sends.value,
+        },
         withSlots(slots, ["default"], parts),
       );
   },
   {
     name: "ChatComposer",
     inheritAttrs: false,
-    props: ["chat", "placeholder"],
+    props: ["chat", "queue", "steer", "placeholder"],
     slots: Object as SlotsType<ChatComposerSlots>,
   },
+);
+
+const unwrap = <UI extends UIMessage>(chat: VueChat<UI>): ChatRun<UI> => ({
+  messages: toValue(chat.messages),
+  status: toValue(chat.status),
+  error: toValue(chat.error),
+});
+
+// Each chat's watcher lives as long as the chat, not the component that opened it.
+function watchChat<UI extends UIMessage>(chat: VueChat<UI>, changed: () => void) {
+  const scope = effectScope(true);
+  scope.run(() =>
+    watch(() => {
+      const { messages, status, error } = unwrap(chat);
+      return [status, error, messages.length, messages.at(-1)];
+    }, changed),
+  );
+  return () => scope.stop();
+}
+
+/** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
+export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
+  Omit<Threads<Chat>, "get" | "subscribe" | "destroy">;
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
+ * makes a thread's chat with `useChat({ id, messages, transport })`, run in a scope of its own so it outlives the
+ * component. Pass `chat` to `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`. The options are read
+ * once.
+ */
+export function useChatThreads<UI extends UIMessage, Chat extends VueChat<UI>>(
+  options: ChatThreadsOptions<UI, Chat>,
+): ChatThreadsResult<Chat> {
+  const scope = effectScope(true);
+  const threads = createChatThreads<UI, Chat>(
+    { ...options, chat: (init) => scope.run(() => options.chat(init)) as Chat },
+    watchChat,
+    unwrap,
+  );
+  const state = shallowRef(threads.get());
+  const off = threads.subscribe(() => {
+    state.value = threads.get();
+  });
+  if (getCurrentScope()) onScopeDispose(off);
+  const { open, create, rename, remove, search, refresh } = threads;
+  const result = { open, create, rename, remove, search, refresh };
+  for (const key of Object.keys(state.value))
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      get: () => state.value[key as keyof ChatThreadsState<Chat>],
+    });
+  return result as ChatThreadsResult<Chat>;
+}
+
+/**
+ * A Thread List over `useChatThreads`: each row's run, New chat, and Rename and Delete when your store has them.
+ * Other attributes and slots go to the Thread List: name it with `label`. Its selection and actions are the threads'.
+ */
+export const ChatThreads = defineComponent(
+  (props: { threads: ChatThreadsResult<unknown> }, { attrs, slots }) => {
+    return () => {
+      const { threads } = props;
+      const { rename, remove } = threads;
+      return h(
+        ThreadList,
+        {
+          ...attrs,
+          threads: threads.threads,
+          value: threads.value,
+          status: threads.status,
+          onSelect: (id: string) => void threads.open(id),
+          onNew: () => threads.create(),
+          onRename: rename && ((id: string, { title }: { title: string }) => rename(id, title)),
+          onDelete: remove && ((id: string) => remove(id)),
+          onLoadMore: ({ reason }: { reason: string }) => {
+            if (reason === "retry-press") void threads.refresh();
+          },
+        },
+        slots,
+      );
+    };
+  },
+  { name: "ChatThreads", inheritAttrs: false, props: ["threads"] },
 );

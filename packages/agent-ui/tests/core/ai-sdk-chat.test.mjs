@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  createApprovalRules,
   createChatView,
   diffFiles,
   diffTool,
@@ -8,7 +9,10 @@ import {
   terminalTool,
   toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import {
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  lastAssistantMessageIsCompleteWithToolCalls,
+} from "ai";
 import { createMockAgent, FixtureChat, SIGN_IN_PATCH } from "../fixtures/shared/ai-sdk.ts";
 
 function setup({ snapshot = "clone", tools, toolTitles, automatic = false, messages } = {}) {
@@ -129,6 +133,44 @@ test("chat view: a provider-executed tool completes without an approval", async 
   assert.equal(step.status, "complete");
   assert.equal(step.call.approval, undefined);
   assert.deepEqual(step.call.output.value, { hits: 3 });
+});
+
+test("chat view: always on a provider-executed tool offers nothing, and warns once", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const agent = createMockAgent();
+  const view = createChatView({ tools: { web_search: { always: true } }, approvals: createApprovalRules() });
+  const chat = new FixtureChat({ transport: agent.transport });
+  await view.actions(chat).submit({ text: "provider" });
+  view.read(chat);
+  const [step] = steps(last(view.read(chat)));
+  assert.equal(step.alwaysScope, undefined);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /web_search/);
+});
+
+test("chat view: answer() gives a client tool its output, and the turn goes on", async () => {
+  const { actions, chat, now } = setup({ automatic: lastAssistantMessageIsCompleteWithToolCalls });
+  await actions.submit({ text: "client" });
+  const [asked] = steps(last(now()));
+  assert.equal(asked.call.name, "pick_color");
+  assert.equal(asked.status, "running");
+  await actions.answer(asked.call.toolCallId, { color: "teal" });
+  await waitFor(() => chat.status === "ready" && last(now()).parts.at(-1).type === "text");
+  const [answered] = steps(last(now()));
+  assert.equal(answered.status, "complete");
+  assert.deepEqual(answered.call.output, { state: "available", value: { color: "teal" } });
+  await assert.rejects(actions.answer("call-unknown", {}), /call-unknown/);
+  await assert.rejects(actions.answer(asked.call.toolCallId, { color: "red" }), /isn't waiting/);
+});
+
+test("chat view: answerError() fails a client tool with its words", async () => {
+  const { actions, now } = setup();
+  await actions.submit({ text: "client" });
+  const [asked] = steps(last(now()));
+  await actions.answerError(asked.call.toolCallId, "The person declined");
+  const [failed] = steps(last(now()));
+  assert.equal(failed.status, "error");
+  assert.deepEqual(failed.error, { message: "The person declined" });
 });
 
 test("chat view: sources map to source parts", async () => {
@@ -271,6 +313,26 @@ test("chat view: terminalTool reads the command, then its output and exit code",
   assert.equal(ran.exitCode, 1);
   assert.equal(ran.status, "error");
   assert.match(ran.output, /1 failing/);
+});
+
+test("chat view: a denied command reads cancelled, though a harness fails its call", () => {
+  const map = terminalTool({ command: (input) => input.command }).terminal;
+  const denied = {
+    status: "error",
+    call: {
+      toolCallId: "c",
+      name: "bash",
+      dynamic: false,
+      input: { state: "ready", value: { command: "rm -rf src" } },
+      approval: { approvalId: "a", state: "responded", decision: { approved: false } },
+    },
+  };
+  assert.deepEqual(terminalProps(map, denied, { message: "The user denied this tool call" }), {
+    command: "rm -rf src",
+    output: "",
+    exitCode: undefined,
+    status: "cancelled",
+  });
 });
 
 test("chat view: a renderer's Approve and Deny answer only an open request", async () => {

@@ -7,7 +7,16 @@ const pkg = JSON.parse(
 );
 
 test("package manifest follows spec §3", () => {
-  assert.deepEqual(Object.keys(pkg.exports).sort(), [".", "./adapters/ai-sdk", "./core", "./styles.css"]);
+  assert.deepEqual(Object.keys(pkg.exports).sort(), [
+    ".",
+    "./adapters/ai-sdk",
+    "./adapters/ai-sdk/branches",
+    "./adapters/ai-sdk/connection",
+    "./adapters/ai-sdk/harness",
+    "./adapters/ai-sdk/threads",
+    "./core",
+    "./styles.css",
+  ]);
   for (const [n, r] of Object.entries(pkg.dependencies)) assert.match(r, /^\d+\.\d+\.\d+(-[\w.]+)?$/, n);
   for (const layer of ["react", "web", "vue", "svelte", "solid"])
     assert.equal(pkg.devDependencies[`@ui-sdk/${layer}`], pkg.dependencies["@ui-sdk/core"], layer);

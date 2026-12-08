@@ -57,6 +57,12 @@ test("folders sort before files, and each change reads as words", async ({ page 
   await expect(row(page, /^package\.json/)).toHaveAccessibleName(
     "package.json 1 addition, 1 deletion modified",
   );
+  await row(page, /^lib/).click();
+  await expect(row(page, /^format\.ts/)).toHaveAccessibleName("format.ts 40 additions added");
+  await expect(row(page, /^format\.ts/).locator('[data-file-tree-part="counts"]')).not.toHaveAttribute(
+    "data-deletions",
+    /./,
+  );
   await row(page, /^routes/).click();
   await expect(row(page, /^old\.tsx/)).toHaveAccessibleName("old.tsx 18 deletions deleted");
   await expect(row(page, /^home\.tsx/)).toHaveAccessibleName("home.tsx renamed");

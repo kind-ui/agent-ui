@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 5f50cf65
+Last reviewed: f76e4d5b
 
 ## Settled
 
+- `ChatComposer`'s `queue` stays an array-declared prop read as `true` or `""`: object props on the generic function form made `queue` and `steer` required in `vue-tsc` for every caller (AI SDK native Task 2).
 - `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - Everything in AGENTS.md "UI SDK API notes", and the framework layers plan's D3 to D6 (render-function `.ts` files, React's part names, `#render` composition, Composition API only).
 - **A Kind wrapper's `class` can't be a function of the part's state (Task Vue-1):** Vue binds `class` as a string, an array or an object, and `@ui-sdk/vue` passes it to the element unchanged (`styling-and-animation.md`). React's `className` function becomes a `data-*` selector or a `#render` slot.
@@ -27,6 +28,7 @@ Last reviewed: 5f50cf65
 
 ## Known and open (don't report again, check whether fixed)
 
+- Every thread `useChatThreads` makes runs its `useChat` in one detached scope, so a removed thread's `VueChatState` isn't disposed (its throttle timer stays) (AI SDK native Task 5).
 - `ai-chat`: `ChatComposer` owns `submit` and `stop`, so a host's `@submit`/`@stop` is replaced, not merged; `ChatConversation` can't type out Conversation's `virtualize` attrs, which it ignores.
 - **No spec covers a scroll area hydrated under the pointer** (the case the removed `KindScrollAreaViewport` workaround fixed, UI SDK 0.1.0-beta.17). Checked by hand: hold the client script back with `page.route`, hover the server markup, then load. A Vue test of that would catch a regression on a later upgrade.
 
@@ -35,3 +37,4 @@ Last reviewed: 5f50cf65
 - **Slot `state` is a proxy with no keys (Task Vue-2):** it answers reads, but a spread, `v-bind` and `in` see nothing (still so in `0.1.0-beta.17`: its `Proxy` has only a `get` trap). UI SDK's; report upstream.
 - **The generated root reports every callback as set (Task Vue-2):** `createParts`' root passes an emitter for every `kind: "callback"` option whether the host listens or not (still so in `0.1.0-beta.17`). UI SDK's; report upstream, then drop the derived primitives.
 - **`@ui-sdk/vue` binds parts during hydration (Task Vue-8):** its server-rendering docs don't say a hydrated app needs a pending `<Suspense>` above the parts for `bind` to wait. UI SDK's; report upstream (wait for hydration, or document it). Consumers outside Nuxt need the `<Suspense>`. Still so in `0.1.0-beta.17`: without it, 7 `hydration.spec.ts` cases mismatch (Sources, Generated Image, Terminal, Transcript, the internal Avatar).
+- `useChatView(...).connection` is a new object on each `status` change, so the Conversation frame slot re-runs a few times per turn with a connection (its `$stable` children don't). Not budgeted.

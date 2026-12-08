@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 5f50cf65
+Last reviewed: f76e4d5b
 
 ## Settled
 
+- `useChatThreads` reads its options once, on the first render, and says so: the threads and their chats outlive a store or factory made later (AI SDK native Task 5).
 - `ai-chat` rows take `tools` and `data` as props, so `memo` sees a new renderer: hosts define them outside the component or in `useMemo` (the guide says so), rather than rows reading a ref during render (Task 4).
 - `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - Wave 7: `withCode` (React, Vue) and `WithCode` (Svelte, Solid, private) are each layer's own helpers, like other lowercase exports; parity compares PascalCase parts only.
@@ -17,9 +18,12 @@ Last reviewed: 5f50cf65
 - Everything in AGENTS.md "UI SDK API notes".
 - **StrictMode runs on Chromium only:** its double render doesn't depend on the engine, so the cross-browser projects are `wave-1-react` and `wave-1-web`.
 - **A `Status` root's `className` or `render` function gets `{}`:** the root has no part state; style it through `data-status`.
+- `ChatConnectionStatus` takes `chat.resumeStream` unbound, so it stays stable for `memo`: every AI SDK chat (`AbstractChat`, `useChat`) defines it as an arrow property.
 
 ## Known and open (don't report again, check whether fixed)
 
+- `ChatTool` (AI SDK native Task 3): a preset whose fallback flips once the input is whole (Terminal while streaming, a plain Tool after) remounts the call; harmless while those parts keep no state.
+- No browser spec reaches a "Not sent" steer and its Retry (`onResend`): the mock agent always reads a pending steer before its turn ends. `ai-sdk-queue.test.mjs` covers it in the view (AI SDK native Task 2).
 - `ai-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
 - `ComposerSendMenu`'s children replace Steer, the chevron and the rows together, with no content part that hands a custom row its words and keys (Wave 7 layer 4).
 - **No fixture covers a controlled Composer taking dictated text (Task 17):** a throwaway case passed in both React projects; the docs examples are uncontrolled now.

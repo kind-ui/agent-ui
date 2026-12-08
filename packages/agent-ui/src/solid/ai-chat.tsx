@@ -1,29 +1,63 @@
-import type { Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatGroup,
   type ChatLike,
+  type ChatSendOptions,
+  type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
   type ChatViewState,
+  composerSends,
   createChatView,
   type DataRenderers,
-  type DiffToolMap,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  diffFiles,
-  type TerminalToolMap,
+  liveActions,
+  messageText,
+  rendererFor,
+  streams,
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
-  terminalProps,
+  type TurnSummary,
+  toolDisplay,
   toolRendererProps,
+  workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatThreadsOptions,
+  type ChatThreadsState,
+  createChatThreads,
+  type ChatThreads as Threads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
-import { type Accessor, createMemo, createSignal, For, Match, omit, Show, Switch, snapshot } from "solid-js";
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createRoot,
+  createSignal,
+  For,
+  getOwner,
+  Match,
+  type Owner,
+  omit,
+  onCleanup,
+  runWithOwner,
+  Show,
+  Switch,
+  snapshot,
+  untrack,
+} from "solid-js";
 import { Attachments } from "./attachments.js";
 import {
   Composer,
@@ -31,25 +65,50 @@ import {
   ComposerAttachments,
   ComposerInput,
   type ComposerProps,
+  ComposerSendMenu,
   ComposerStop,
   ComposerSubmit,
 } from "./composer.js";
+import { ConnectionStatus } from "./connection-status.js";
 import {
   Conversation,
   ConversationContent,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
+import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageOutcome } from "./message.js";
+import {
+  Message,
+  MessageBranch,
+  MessageBranchLabel,
+  MessageBranchNext,
+  MessageBranchPrevious,
+  MessageContent,
+  MessageDelivery,
+  MessageEdit,
+  MessageEditor,
+  MessageOutcome,
+  MessageRegenerate,
+  MessageToolbar,
+} from "./message.js";
+import { Plan } from "./plan.js";
+import { Question } from "./question.js";
+import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { StepGroup } from "./step-group.js";
+import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
+import { ThreadList, type ThreadListProps } from "./thread-list.js";
 import {
   Tool,
   ToolApproval,
@@ -64,13 +123,39 @@ import {
 } from "./tool.js";
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
+  DynamicToolRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export {
+  diffTool,
+  planTool,
+  questionTool,
+  rowTool,
+  subagentTool,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
+ * `{...harnessTools()}`.
+ */
+export const harnessTools = () => harnessRenderers<JSX.Element>();
 
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
@@ -80,6 +165,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 
 type Renderers = {
   tools?: ToolRenderers<UIMessage, JSX.Element> | undefined;
+  dynamic?: DynamicToolRenderers<JSX.Element> | undefined;
   data?: DataRenderers<UIMessage, JSX.Element> | undefined;
 };
 
@@ -94,7 +180,9 @@ class SolidChat<UI extends UIMessage> extends AbstractChat<UI> {
     const [trackMessages, messagesChanged] = createSignal(undefined, changed);
     const [trackStatus, statusChanged] = createSignal(undefined, changed);
     const [trackError, errorChanged] = createSignal(undefined, changed);
+    const [trackQueued, queuedChanged] = createSignal(undefined, changed);
     let list = messages;
+    let queued: UI[] = [];
     let status: ChatStatus = "ready";
     let error: Error | undefined;
     // Each write keeps every other message's object, so the view maps only the one that changed.
@@ -123,6 +211,14 @@ class SolidChat<UI extends UIMessage> extends AbstractChat<UI> {
         list = next;
         messagesChanged(undefined);
       },
+      get experimental_queuedMessages() {
+        trackQueued();
+        return queued;
+      },
+      set experimental_queuedMessages(next) {
+        queued = next;
+        queuedChanged(undefined);
+      },
       pushMessage(message) {
         state.messages = [...list, clone(message)];
       },
@@ -139,8 +235,8 @@ class SolidChat<UI extends UIMessage> extends AbstractChat<UI> {
 }
 
 /**
- * Makes an AI SDK chat whose `messages`, `status` and `error` are reactive: read them in a memo or JSX and they update.
- * Takes `ChatInit`; without a `transport` it posts to `/api/chat`.
+ * Makes an AI SDK chat whose `messages`, `status`, `error` and `experimental_queuedMessages` are reactive: read them in
+ * a memo or JSX and they update. Takes `ChatInit`; without a `transport` it posts to `/api/chat`.
  */
 export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> = {}): AbstractChat<UI> {
   return new SolidChat(init);
@@ -175,21 +271,33 @@ export function useChatView<UI extends UIMessage>(
   chat: ChatLike<UI> | Accessor<ChatLike<UI>>,
   options?: ChatViewOptions<UI> | Accessor<ChatViewOptions<UI> | undefined>,
 ): ChatViewResult<UI> {
-  const current = typeof chat === "function" ? chat : () => chat;
+  return chatView(typeof chat === "function" ? chat : () => chat, options, () => undefined);
+}
+
+function chatView<UI extends UIMessage>(
+  current: Accessor<ChatLike<UI>>,
+  options: ChatViewOptions<UI> | Accessor<ChatViewOptions<UI> | undefined> | undefined,
+  sending: Accessor<ChatSendOptions | undefined>,
+): ChatViewResult<UI> {
   const settings = typeof options === "function" ? options : () => options;
+  // The view changes without the chat when a steer is sent.
+  const [changes, changed] = createSignal(undefined, { equals: false });
+  createEffect(
+    () => viewOf(current()),
+    (view) => view.subscribe(() => changed(undefined)),
+  );
   // Lazy, so a component that reads only `status` or `running` (the composer) never maps the messages.
-  const view = createMemo(() => viewOf(current(), settings()).read(current()), { lazy: true });
+  const view = createMemo(
+    () => {
+      changes();
+      return viewOf(current(), settings()).read(current());
+    },
+    { lazy: true },
+  );
   const status = createMemo(() => current().status);
   const running = createMemo(() => isRunning(status()));
-  const run = () => viewOf(current()).actions(current());
-  const actions: ChatActions = {
-    submit: (draft) => run().submit(draft),
-    stop: () => run().stop(),
-    retry: (messageId) => run().retry(messageId),
-    approve: (approval, decision) => run().approve(approval, decision),
-    deny: (approval, decision) => run().deny(approval, decision),
-    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
-  };
+  const queued = createMemo(() => viewOf(current()).queued(current()));
+  const actions = liveActions(() => viewOf(current()).actions(current(), sending()));
   return {
     get messages() {
       return view().messages;
@@ -199,6 +307,12 @@ export function useChatView<UI extends UIMessage>(
     },
     get running() {
       return running();
+    },
+    get queued(): QueueItem[] {
+      return queued();
+    },
+    get connection() {
+      return view().connection;
     },
     actions,
   };
@@ -213,12 +327,30 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   chat: ChatLike<UI>;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<JSX.Element>;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, JSX.Element>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
   approvals?: ApprovalRules;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   */
+  branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: JSX.Element;
   emptyDescription?: JSX.Element;
@@ -226,9 +358,18 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
+  // Read once per chat: a tree made inline in `branches` would be made again on every read of the prop.
+  const branches = createMemo(() => branchesOf(props.chat, props.branches));
   const view = useChatView(
     () => props.chat,
-    () => ({ tools: props.tools, toolTitles: props.toolTitles, approvals: props.approvals }),
+    () => ({
+      tools: props.tools,
+      dynamic: props.dynamic,
+      toolTitles: props.toolTitles,
+      approvals: props.approvals,
+      branches: branches(),
+      connection: props.connection,
+    }),
   );
   const count = createMemo(() => view.messages.length);
   const title = createMemo(() => props.emptyTitle);
@@ -236,19 +377,34 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   return (
     <Conversation
       messageCount={count()}
-      {...omit(props, "chat", "tools", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription")}
+      {...omit(
+        props,
+        "chat",
+        "tools",
+        "dynamic",
+        "data",
+        "toolTitles",
+        "approvals",
+        "group",
+        "branches",
+        "connection",
+        "emptyTitle",
+        "emptyDescription",
+      )}
     >
       <ConversationViewport>
         <ConversationContent>
           {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. */}
-          <For each={view.messages} keyed={(message) => message.id}>
+          <For each={view.messages} keyed={(message) => message.branch?.key ?? message.id}>
             {(message, index) => (
               <ChatRow
                 message={message()}
                 index={index()}
                 actions={view.actions}
                 tools={props.tools as Renderers["tools"]}
+                dynamic={props.dynamic}
                 data={props.data as Renderers["data"]}
+                group={props.group}
               />
             )}
           </For>
@@ -262,34 +418,114 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
               </Show>
             </ConversationEmpty>
           </Show>
+          <ConversationSkeleton />
+          <ConversationLoading />
+          <ConversationError />
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      <Show when={view.connection}>
+        {(state) => (
+          // Retry only once the transport has given up: while it reconnects, another try would race it.
+          <ConnectionStatus
+            state={state().state}
+            resuming={state().resuming}
+            onRetry={state().state === "offline" ? () => props.connection?.reconnect(props.chat) : undefined}
+          />
+        )}
+      </Show>
     </Conversation>
   );
 }
 
-function ChatRow(props: { message: ChatViewMessage; index: number; actions: ChatActions } & Renderers) {
+function ChatRow(
+  props: {
+    message: ChatViewMessage;
+    index: number;
+    actions: ChatActions;
+    group?: ChatGroup | undefined;
+  } & Renderers,
+) {
+  const user = () => props.message.role === "user";
   return (
-    <ConversationRow value={props.message.id} index={props.index}>
+    <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
       <Message
-        aria-label={props.message.role === "user" ? "Your message" : "Assistant message"}
+        aria-label={user() ? "Your message" : "Assistant message"}
         messageRole={props.message.role}
         status={props.message.status}
         error={props.message.error?.message}
         onRetry={() => props.actions.retry(props.message.id)}
+        delivery={props.message.delivery}
+        onResend={
+          props.message.delivery === "not-sent" ? () => props.actions.resend(props.message.id) : undefined
+        }
+        text={props.message.revisable ? messageText(props.message) : undefined}
+        branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
+        branchCount={props.message.revisable ? props.message.branch?.count : undefined}
+        branchDisabled={props.message.revisable ? props.message.branch?.disabled : undefined}
+        onBranchChange={
+          props.message.revisable ? (at) => void props.actions.switchBranch(props.message.id, at) : undefined
+        }
+        onEdit={
+          props.message.revisable && user()
+            ? (text) => void props.actions.edit(props.message.id, text).catch(() => {})
+            : undefined
+        }
+        onRegenerate={
+          props.message.revisable && !user()
+            ? () => void props.actions.regenerate(props.message.id).catch(() => {})
+            : undefined
+        }
       >
         <MessageContent>
           <ChatMessageParts
             message={props.message}
             actions={props.actions}
             tools={props.tools}
+            dynamic={props.dynamic}
             data={props.data}
+            group={props.group}
           />
         </MessageContent>
+        <Show when={props.message.revisable}>
+          <VersionTools user={user()} />
+        </Show>
+        <MessageDelivery />
         <MessageOutcome />
       </Message>
     </ConversationRow>
+  );
+}
+
+// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
+function VersionTools(props: { user: boolean }) {
+  return (
+    <>
+      <Show when={props.user}>
+        <MessageEditor />
+      </Show>
+      <MessageToolbar>
+        <MessageBranch>
+          <MessageBranchPrevious />
+          <MessageBranchLabel />
+          <MessageBranchNext />
+        </MessageBranch>
+        <KindToolbar aria-label="Message actions">
+          <Show
+            when={props.user}
+            fallback={
+              <MessageRegenerate>
+                {(regenerate) => <KindToolbarButton aria-label="Regenerate" {...regenerate} />}
+              </MessageRegenerate>
+            }
+          >
+            <MessageEdit>
+              <KindToolbarButton aria-label="Edit" />
+            </MessageEdit>
+          </Show>
+        </KindToolbar>
+      </MessageToolbar>
+    </>
   );
 }
 
@@ -300,8 +536,12 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element> | undefined;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
+  dynamic?: DynamicToolRenderers<JSX.Element> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, JSX.Element> | undefined;
+  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  group?: ChatGroup | undefined;
 }
 
 const sameFiles = (a: AttachmentItem[], b: AttachmentItem[]) =>
@@ -329,7 +569,30 @@ const sameSources = (a: Source[], b: Source[]) =>
  * its files as Attachments before them and its sources as one Sources after them. Data parts render through `data`.
  */
 export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsProps<UI>) {
-  const parts = createMemo(() => props.message.parts as ChatViewPart[]);
+  return (
+    <ChatParts
+      parts={props.message.parts as ChatViewPart[]}
+      actions={props.actions}
+      tools={props.tools as Renderers["tools"]}
+      dynamic={props.dynamic}
+      data={props.data as Renderers["data"]}
+      summary={props.group ? props.message.summary : undefined}
+      group={props.group}
+      live={streams(props.message)}
+    />
+  );
+}
+
+function ChatParts(
+  props: {
+    parts: ChatViewPart[];
+    actions: ChatActions;
+    summary?: TurnSummary | undefined;
+    group?: ChatGroup | undefined;
+    live?: boolean;
+  } & Renderers,
+) {
+  const parts = createMemo(() => props.parts);
   const files = createMemo(
     () =>
       parts().flatMap((part) =>
@@ -342,21 +605,43 @@ export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsPr
   const sources = createMemo(() => parts().flatMap((part) => (part.type === "source" ? [part.source] : [])), {
     equals: sameSources,
   });
+  const split = createMemo(() =>
+    props.summary ? workParts(parts(), props.live) : { work: [], after: parts() },
+  );
+  const shown = (each: () => ChatViewPart[]) => (
+    <For each={each()} keyed={(part) => part.id}>
+      {(part) => (
+        <ChatPart
+          part={part()}
+          actions={props.actions}
+          tools={props.tools}
+          dynamic={props.dynamic}
+          data={props.data}
+        />
+      )}
+    </For>
+  );
+  const options = () => (typeof props.group === "object" ? props.group : {});
   return (
     <>
       <Show when={files().length > 0}>
         <Attachments aria-label="Files" items={files()} />
       </Show>
-      <For each={parts()} keyed={(part) => part.id}>
-        {(part) => (
-          <ChatPart
-            part={part()}
-            actions={props.actions}
-            tools={props.tools as Renderers["tools"]}
-            data={props.data as Renderers["data"]}
-          />
+      <Show when={props.summary && split().work.length > 0 ? props.summary : undefined}>
+        {(summary) => (
+          <StepGroup
+            status={summary().status}
+            items={summary().items}
+            kinds={summary().kinds}
+            durationSeconds={summary().durationSeconds}
+            minItems={options().minItems}
+            maxClauses={options().maxClauses}
+          >
+            {shown(() => split().work)}
+          </StepGroup>
         )}
-      </For>
+      </Show>
+      {shown(() => split().after)}
       <Show when={sources().length > 0}>
         <Sources sources={sources()} />
       </Show>
@@ -401,7 +686,13 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
       </Match>
       <Match when={tool()}>
         {(step) => (
-          <ChatTool step={step()} actions={props.actions} renderer={props.tools?.[step().call.name]} />
+          <ChatTool
+            step={step()}
+            actions={props.actions}
+            tools={props.tools}
+            dynamic={props.dynamic}
+            data={props.data}
+          />
         )}
       </Match>
     </Switch>
@@ -410,11 +701,11 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
 
 type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
 
-function ChatTool(props: {
-  step: ToolStep;
-  actions: ChatActions;
-  renderer: ToolRenderer<UIMessage, string, JSX.Element> | undefined;
-}) {
+function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
+  // A memo, so a chunk that maps the step again doesn't make the host's `render` nodes again.
+  const renderer = createMemo((): ToolRenderer<UIMessage, string, JSX.Element> | undefined =>
+    rendererFor({ tools: props.tools, dynamic: props.dynamic }, props.step.call),
+  );
   const approval = () => props.step.call.approval;
   const approve = (decision: { reason?: string }) => {
     const current = approval();
@@ -432,9 +723,14 @@ function ChatTool(props: {
   const given = createMemo(() => toolRendererProps(props.step, props.actions), {
     equals: (a, b) => JSON.stringify([a.status, a.call]) === JSON.stringify([b.status, b.call]),
   });
-  const terminal = createMemo(() => {
-    const map = props.renderer?.terminal;
-    return map && terminalProps(map as TerminalToolMap, props.step, props.step.error);
+  const shown = createMemo(() => toolDisplay(renderer(), props.step, props.actions));
+  const of = <Kind extends ReturnType<typeof shown>["kind"]>(kind: Kind) => {
+    const current = shown();
+    return current.kind === kind ? (current as Extract<typeof current, { kind: Kind }>) : undefined;
+  };
+  const toolBody = createMemo(() => {
+    const tool = of("tool");
+    return tool && (tool.files || tool.output) ? tool : undefined;
   });
   const decide = {
     onApprove: approve,
@@ -449,45 +745,99 @@ function ChatTool(props: {
       return props.step.alwaysScope;
     },
     get risk() {
-      return props.renderer?.risk;
+      return renderer()?.risk;
     },
     get riskText() {
-      return props.renderer?.riskText;
+      return renderer()?.riskText;
     },
   };
+  const trigger = () => (
+    <ToolTrigger>
+      <ToolIcon />
+      <ToolTitle />
+      <ToolMeta />
+    </ToolTrigger>
+  );
   return (
     <Switch fallback={<Tool call={props.step.call} error={props.step.error} {...decide} />}>
-      <Match when={props.renderer?.render}>{props.renderer?.render?.(given())}</Match>
-      <Match when={terminal()}>
+      <Match when={of("render")}>{renderer()?.render?.(given())}</Match>
+      <Match when={of("terminal")}>
         {(shown) => (
           <Terminal
-            command={shown().command}
-            output={shown().output}
-            exitCode={shown().exitCode}
-            status={shown().status}
+            command={shown().terminal.command}
+            output={shown().terminal.output}
+            exitCode={shown().terminal.exitCode}
+            status={shown().terminal.status}
             approval={approval()}
             {...decide}
           />
         )}
       </Match>
-      <Match when={props.renderer?.output || props.renderer?.diff}>
-        <Tool call={props.step.call} error={props.step.error} {...decide}>
-          <ToolTrigger>
-            <ToolIcon />
-            <ToolTitle />
-            <ToolMeta />
-          </ToolTrigger>
-          <ToolContent>
-            <Show when={props.renderer?.diff} fallback={<ToolInput />}>
-              {(diff) => <Diff files={diffFiles(diff() as DiffToolMap, props.step)} />}
+      <Match when={of("plan")}>
+        {(shown) => <Plan items={shown().plan.items} label={shown().plan.label} />}
+      </Match>
+      <Match when={of("subagent")}>
+        {(shown) => (
+          <Subagent
+            label={shown().subagent.label}
+            agentName={shown().subagent.agentName}
+            status={shown().subagent.status}
+            result={shown().subagent.result}
+          >
+            <Show when={shown().parts.length > 0}>
+              <ChatParts
+                parts={shown().parts}
+                actions={props.actions}
+                tools={props.tools}
+                dynamic={props.dynamic}
+                data={props.data}
+              />
             </Show>
-            <Show when={props.renderer?.output} fallback={props.renderer?.diff ? null : <ToolOutput />}>
-              {(output) => <ToolOutput>{given().call.output !== undefined && output()(given())}</ToolOutput>}
+          </Subagent>
+        )}
+      </Match>
+      <Match when={of("question")}>
+        {(shown) => (
+          <Question
+            questions={shown().question.questions}
+            submitted={shown().question.submitted}
+            onSubmit={shown().question.onSubmit}
+            onSkip={shown().question.onSkip}
+          />
+        )}
+      </Match>
+      <Match when={of("row")}>
+        {(shown) => (
+          <Tool call={props.step.call} error={props.step.error}>
+            {trigger()}
+            <Show when={shown().detail}>
+              {(detail) => (
+                <ToolContent>
+                  <Markdown source={detail()} />
+                </ToolContent>
+              )}
             </Show>
-            <ToolError />
-          </ToolContent>
-          <ToolApproval />
-        </Tool>
+          </Tool>
+        )}
+      </Match>
+      <Match when={toolBody()}>
+        {(shown) => (
+          <Tool call={props.step.call} error={props.step.error} {...decide}>
+            {trigger()}
+            <ToolContent>
+              <Show when={shown().files} fallback={<ToolInput />}>
+                {(files) => <Diff files={files()} />}
+              </Show>
+              <Show when={renderer()?.output} fallback={shown().files ? null : <ToolOutput />}>
+                {(output) => (
+                  <ToolOutput>{given().call.output !== undefined && output()(given())}</ToolOutput>
+                )}
+              </Show>
+              <ToolError />
+            </ToolContent>
+            <ToolApproval />
+          </Tool>
+        )}
       </Match>
     </Switch>
   );
@@ -495,36 +845,137 @@ function ChatTool(props: {
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   ComposerProps,
-  "onSubmit" | "onStop" | "running"
+  "onSubmit" | "onStop" | "running" | "onSteer" | "steerModes"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send. */
+  steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
 };
 
 /**
- * A Composer that sends to the chat and stops it. Without `children` it has attachments, a prompt, Attach, Send and
- * Stop; `children` replace them, as Composer's do.
+ * A Composer that sends to the chat and stops it. Without `children` it has the queue, attachments, a prompt, Attach,
+ * Send and Stop; `children` replace them, as Composer's do.
  */
 export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>) {
-  const view = useChatView(() => props.chat);
+  const view = chatView(
+    () => props.chat,
+    undefined,
+    () => ({ queue: props.queue, steer: props.steer }),
+  );
+  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+  const waiting = createMemo(() => viewOf(props.chat).waiting(props.chat));
+  const sends = createMemo(() =>
+    composerSends(view.actions, { queue: props.queue, steer: props.steer !== undefined, waiting: waiting() }),
+  );
   return (
     <Composer
-      running={view.running}
+      running={view.running || waiting()}
       onSubmit={view.actions.submit}
-      onStop={view.actions.stop}
-      {...omit(props, "chat", "placeholder", "children")}
+      onStop={waiting() ? undefined : view.actions.stop}
+      onSteer={sends()?.onSteer}
+      steerModes={sends()?.steerModes}
+      {...omit(props, "chat", "queue", "steer", "placeholder", "children")}
     >
       {props.children ?? (
         <>
+          <Show when={props.queue}>
+            <Queue
+              label="Queued messages"
+              items={view.queued}
+              onSend={view.actions.sendQueuedNow}
+              onEdit={view.actions.editQueued}
+              onRemove={view.actions.removeQueued}
+            />
+          </Show>
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder={props.placeholder} />
           <ComposerAttach />
           <ComposerSubmit />
           <ComposerStop />
+          <ComposerSendMenu />
         </>
       )}
     </Composer>
+  );
+}
+
+// Under an owner of the threads' own, so a chat made in an effect or a component's body outlives it, as runs do.
+const chatWatcher = (host: Owner | null) => (chat: ChatLike, changed: () => void) =>
+  runWithOwner(host, () =>
+    createRoot((dispose) => {
+      createEffect(
+        () => {
+          const { messages, status, error } = chat;
+          return [status, error, messages.length, messages.at(-1)];
+        },
+        () => changed(),
+      );
+      return dispose;
+    }),
+  );
+
+const readChat = <UI extends UIMessage>(chat: ChatLike<UI>) =>
+  untrack(() => ({ messages: chat.messages, status: chat.status, error: chat.error }));
+
+/** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
+export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
+  Omit<Threads<Chat>, "get" | "subscribe" | "destroy">;
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
+ * makes a thread's `createChat({ id, messages, transport })`. Its fields are getters: pass `threads.chat` to
+ * `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`. The options are read once.
+ */
+export function useChatThreads<UI extends UIMessage, Chat extends ChatLike<UI>>(
+  options: ChatThreadsOptions<UI, Chat>,
+): ChatThreadsResult<Chat> {
+  const host = runWithOwner(null, () => createRoot(() => getOwner()));
+  const threads = createChatThreads<UI, Chat>(options, chatWatcher(host), readChat);
+  const [state, setState] = createSignal(threads.get());
+  onCleanup(threads.subscribe(() => setState(threads.get())));
+  const { open, create, rename, remove, search, refresh } = threads;
+  const result = { open, create, rename, remove, search, refresh };
+  for (const key of Object.keys(threads.get()))
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      get: () => state()[key as keyof ChatThreadsState<Chat>],
+    });
+  return result as ChatThreadsResult<Chat>;
+}
+
+export type ChatThreadsProps = Omit<
+  ThreadListProps,
+  "threads" | "value" | "status" | "onSelect" | "onNew" | "onRename" | "onDelete" | "onLoadMore" | "hasMore"
+> & {
+  /** `useChatThreads()`'s return. */
+  threads: ChatThreadsResult<unknown>;
+};
+
+/** A Thread List over `useChatThreads`: each row's run, New chat, and Rename and Delete when your store has them. */
+export function ChatThreads(props: ChatThreadsProps) {
+  const rename = () => props.threads.rename;
+  const remove = () => props.threads.remove;
+  return (
+    <ThreadList
+      threads={props.threads.threads}
+      value={props.threads.value}
+      status={props.threads.status}
+      onSelect={(id) => void props.threads.open(id)}
+      onNew={() => props.threads.create()}
+      onRename={rename() && ((id, { title }) => rename()?.(id, title))}
+      onDelete={remove() && ((id) => remove()?.(id))}
+      onLoadMore={({ reason }) => {
+        if (reason === "retry-press") void props.threads.refresh();
+      }}
+      {...omit(props, "threads")}
+    />
   );
 }

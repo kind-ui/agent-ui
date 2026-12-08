@@ -1,0 +1,108 @@
+---
+title: Queue and Steer Messages While a Turn Runs
+description: Let people keep sending while the agent works, queued in the composer or steered into the running turn, with the AI SDK's queue and steering.
+---
+
+To let a person send while the agent is still answering, turn on the AI SDK's queue and pass `queue` to `ChatComposer`. A message sent mid-turn waits in a Queue docked in the composer, with **Send now**, **Edit** and **Remove**, and goes once the turn ends. Pass `steer` too, and **Steer** sends it into the running turn instead, where the model reads it at its next step.
+
+import Chat from "../../../examples/guides/queue";
+import Preview from "../../../examples/guides/preview";
+
+<Example caption="Send a prompt, then type while it answers: Enter steers the answer, and Send's menu queues a message for after it. The preview answers from a scripted model in your browser.">
+  <Preview route="queue">
+    <Chat />
+  </Preview>
+
+  <ExampleCode example="guides/queue" />
+</Example>
+
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Queue](../components/queue.mdx) and [Composer](../components/composer.mdx). The queue and steering are experimental in AI SDK 7.1, so their names start with `experimental_`.
+
+## Queue Messages
+
+Make the chat with `experimental_queue: true` and pass `queue` to `ChatComposer`. While a turn runs, Send reads **Queue**, and Enter adds the draft to the AI SDK's queue, so the composer empties at once and stays open. The queue also waits while a tool call waits for a person.
+
+The AI SDK sends what's queued one turn at a time, in order. Each queued message shows its controls:
+
+| Control | Does |
+| --- | --- |
+| **Send now** | Stops the turn and sends this message next; the rest follow it. |
+| **Edit** | Takes the message out of the queue and puts its text back in the composer. Sent again, it goes last: the queue can't be reordered. A message with files can't be edited. |
+| **Remove** | Takes the message out of the queue. |
+
+Stop and an error pause the queue, and the next message sent starts it again. **Retry** on a failed answer keeps what's queued and sends it after the new answer, though the AI SDK clears its queue when it regenerates.
+
+The queue lives in the page's memory: a reload loses what hasn't been sent.
+
+## Steer the Running Turn
+
+Steering hands a message to the run on your server, so the chat needs a route that reaches it. Keep each turn's steering object by chat id while it runs:
+
+```ts title="app/api/chat/route.ts"
+import { createAgentUIStreamResponse, experimental_createSteering, ToolLoopAgent, type UIMessage } from "ai";
+import { runs } from "./runs";
+
+const agent = new ToolLoopAgent({ model: "openai/gpt-5" });
+
+export async function POST(request: Request) {
+  const { id, messages }: { id: string; messages: UIMessage[] } = await request.json();
+  const steering = experimental_createSteering();
+  runs.set(id, steering);
+  return createAgentUIStreamResponse({
+    agent,
+    uiMessages: messages,
+    experimental_steering: steering,
+    abortSignal: request.signal,
+    onFinish: () => {
+      if (runs.get(id) === steering) runs.delete(id);
+    },
+  });
+}
+```
+
+```ts title="app/api/chat/runs.ts"
+import type { Experimental_Steering } from "ai";
+
+/** Each running turn's steering, by chat id. One server process holds it; a steer must reach that process. */
+export const runs = new Map<string, Experimental_Steering>();
+```
+
+Then answer the steer with a route that hands the text to the run with the id the composer gave it:
+
+```ts title="app/api/chat/steer/route.ts"
+import { runs } from "../runs";
+
+export async function POST(request: Request) {
+  const { chatId, id, text }: { chatId: string; id: string; text: string } = await request.json();
+  const steering = runs.get(chatId);
+  if (!steering) return new Response(null, { status: 409 });
+  void steering.steer(text, { id });
+  return new Response(null, { status: 202 });
+}
+```
+
+Pass `ChatComposer` a `steer` that posts to it, as the example's code does. With `steer`, Send reads **Steer**, its menu adds **Queue for later** and **Stop and send**, and Alt+Enter sends the other way.
+
+A steer the route took shows in the conversation as the person's turn, reading "Steering…", until the run reads it; then the AI SDK's `steering-message` part takes its place. A `steer` that rejects keeps the text in the composer. If the turn ends before reading it, it reads "Not sent", and **Retry** sends it as a message of its own.
+
+### With `HarnessAgent`
+
+A coding agent on `@ai-sdk/harness` steers its session with `experimental_steer`, which resolves once the runtime has the message, not once the model read it: the harness hands a steer to its next model request. It streams no `steering-message` part, so answer that the run has it, without saying it was delivered:
+
+```ts title="app/api/chat/steer/route.ts"
+import { agent, sessions } from "../agent";
+
+export async function POST(request: Request) {
+  const { chatId, text }: { chatId: string; text: string } = await request.json();
+  const session = sessions.get(chatId);
+  if (!session) return Response.json({ type: "not-delivered" });
+  await agent.experimental_steer({ session, text });
+  return Response.json({ type: "accepted" });
+}
+```
+
+The steer reads "Steering…" until the run starts its next model step, then as the person's turn just before that step. A steer sent during the final answer has no next step to join: when the turn ends first it reads "Not sent", and **Retry** sends it as a message of its own. Answer `{ type: "delivered" }` only when you know the model read it, as the AI SDK's own steering reports.
+
+While a turn waits on an approval, its run is paused and reads no steer: with `queue`, Send reads **Queue** and the message goes once the turn is answered; without it, the composer waits until the person answers.
+
+Your `steer` returns that JSON: `return response.json()`. `WorkflowAgent` can't steer, so pass only `queue` for a chat on one.

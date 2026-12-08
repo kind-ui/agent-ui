@@ -10,6 +10,8 @@ export type UIPart = UIMessage["parts"][number];
 export interface ToolTitleInput {
   /** The call's input so far; partial while it streams. */
   input: unknown;
+  /** The call's output, once it has one. */
+  output?: unknown;
   status: StepStatus;
 }
 
@@ -43,6 +45,23 @@ const toolStatus: Record<ToolPart["state"], StepStatus> = {
   "output-denied": "cancelled",
 };
 
+// A coding agent's built-in names its native tool, like Claude Code's `Bash`, in its provider's metadata.
+function nativeNameOf(part: ToolPart, name: string): string | undefined {
+  const metadata: unknown = part.callProviderMetadata;
+  if (typeof metadata !== "object" || metadata === null) return undefined;
+  for (const entry of Object.values(metadata)) {
+    const native: unknown = (entry as { nativeToolName?: unknown } | null)?.nativeToolName;
+    if (typeof native === "string" && native !== name) return native;
+  }
+  return undefined;
+}
+
+const titleOf = (toolTitles: ToolTitles | undefined, ...names: (string | undefined)[]) => {
+  for (const name of names)
+    if (name && toolTitles && Object.hasOwn(toolTitles, name)) return toolTitles[name];
+  return undefined;
+};
+
 function fromToolPart(part: ToolPart, toolTitles?: ToolTitles): Extract<Part, { type: "step" }> {
   const dynamic = part.type === "dynamic-tool";
   // A `dynamic-tool` part with `dynamic: false` is a static tool the SDK normalized; it keeps its static origin.
@@ -53,6 +72,8 @@ function fromToolPart(part: ToolPart, toolTitles?: ToolTitles): Extract<Part, { 
     dynamic: dynamic && part.dynamic !== false,
     input: { state: part.state === "input-streaming" ? "streaming" : "ready", value: part.input },
   };
+  const nativeName = nativeNameOf(part, name);
+  if (nativeName) call.nativeName = nativeName;
   if (part.state === "output-available") {
     call.output = { state: part.preliminary ? "preliminary" : "available", value: part.output };
   }
@@ -64,10 +85,13 @@ function fromToolPart(part: ToolPart, toolTitles?: ToolTitles): Extract<Part, { 
   if (part.state === "output-denied") call.outcome = "denied";
   if (part.approval) call.approval = fromSdkApproval(part.approval);
 
-  const status = toolStatus[part.state];
-  const entry = toolTitles && Object.hasOwn(toolTitles, name) ? toolTitles[name] : undefined;
+  // A preliminary output, like a subagent's progress, arrives while the tool still runs.
+  const status = part.state === "output-available" && part.preliminary ? "running" : toolStatus[part.state];
+  const entry = titleOf(toolTitles, name, nativeName);
   const title =
-    (typeof entry === "function" ? entry({ input: call.input.value, status }) : entry) || part.title;
+    (typeof entry === "function"
+      ? entry({ input: call.input.value, output: call.output?.value, status })
+      : entry) || part.title;
   if (title) call.title = title;
   const step: Step = { id: part.toolCallId, kind: "tool", status, title: title || name, call };
   if (part.state === "output-error") step.error = { message: part.errorText };

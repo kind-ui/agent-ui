@@ -50,6 +50,30 @@ test("a failed request shows its error, and Retry sends it again", async ({ page
   await expect(failed).not.toHaveAttribute("data-status", "error");
 });
 
+test("a steered answer reads as the person's turn where the model saw it", async ({ page }) => {
+  await open(page, "steered");
+  const turns = page.getByRole("article");
+  await expect(turns).toHaveCount(4);
+  const names = ["Your message", "Assistant message", "Your message", "Assistant message"];
+  const words = [
+    "weather in Paris",
+    "Checking Paris, France.",
+    "Use Paris, Texas instead.",
+    "Paris, Texas is sunny.",
+  ];
+  for (const [index, name] of names.entries()) {
+    await expect(turns.nth(index)).toHaveAccessibleName(name);
+    await expect(turns.nth(index)).toContainText(words[index] as string);
+  }
+});
+
+test("a client tool's renderer answers it, and the answer shows", async ({ page }) => {
+  await open(page);
+  await send(page, "client");
+  await assistant(page).getByRole("button", { name: "Pick teal" }).click();
+  await expect(assistant(page).locator("[data-color]")).toHaveText("Picked teal");
+});
+
 test("reasoning streams, then collapses once the answer arrives", async ({ page }) => {
   await open(page);
   await send(page, "reasoning");
@@ -106,6 +130,8 @@ test("an approval shows the policy's reason, and an automatic denial says so", a
   const tool = assistant(page).locator('[data-slot="kind-tool"]');
   await expect(tool).toContainText("Deletes a branch on the remote");
   await expect(tool.getByRole("button", { name: /^Always allow/ })).toHaveCount(0);
+  // A new message waits for the open request's answer.
+  await tool.getByRole("button", { name: "Deny" }).click();
 
   await send(page, "denial");
   const refused = assistant(page).last().locator('[data-slot="kind-tool"]');

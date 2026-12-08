@@ -5,7 +5,9 @@ import {
   type ChatState,
   type ChatStatus,
   type ChatTransport,
-  DirectChatTransport,
+  createAgentUIStream,
+  type Experimental_Steering,
+  experimental_createSteering,
   type InferUITools,
   jsonSchema,
   type ToolApprovalConfiguration,
@@ -37,6 +39,7 @@ export type ScriptName =
   | "weather"
   | "render"
   | "hidden"
+  | "client"
   | "endless"
   | "fail";
 
@@ -135,6 +138,7 @@ const scripts: Record<
   weather: call("get_weather", { city: "Lisbon" }),
   render: call("lookup_user", { email: "ada@example.com" }),
   hidden: call("log_event", { name: "asked" }),
+  client: call("pick_color", { prompt: "Which color?" }),
   sources: [
     { type: "source", sourceType: "url", id: "s1", url: "https://example.com/docs", title: "Docs" },
     ...textChunks("See the docs. "),
@@ -211,6 +215,14 @@ export const tools = {
     inputSchema: object<{ name: string }>({ name: { type: "string" } }),
     execute: async () => ({ logged: true }),
   }),
+  pick_color: tool({
+    description: "Asks the person to pick a color.",
+    inputSchema: object<{ prompt: string }>({ prompt: { type: "string" } }),
+    outputSchema: jsonSchema<{ color: string }>({
+      type: "object",
+      properties: { color: { type: "string" } },
+    }),
+  }),
   fetch_url: tool({
     description: "Fetches a URL.",
     inputSchema: jsonSchema<{ url: string }>({ type: "object", properties: { url: { type: "string" } } }),
@@ -255,6 +267,10 @@ export interface MockAgent {
   failNext(message?: string): void;
   /** Streams more text into the open "endless" answer. */
   push(text: string): void;
+  /** Finishes the open "endless" answer. */
+  end(): void;
+  /** Steers the running turn, as a route's steering object does. Rejects while no turn runs. */
+  steer(text: string, options: { id: string }): Promise<void>;
 }
 
 /** `body` is what an HTTP transport's `body` would send, like the rules from `createApprovalRules`. */
@@ -302,7 +318,9 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
       };
     },
   });
-  const route: ChatTransport<FixtureMessage>["sendMessages"] = (options) => {
+  // The running turn's steering, as a route keeps it by chat id.
+  let steering: Experimental_Steering | undefined;
+  const route: ChatTransport<FixtureMessage>["sendMessages"] = async (options) => {
     const { approvalRules } = { ...body?.(), ...(options.body as { approvalRules?: unknown }) };
     const agent = new ToolLoopAgent({
       model,
@@ -311,12 +329,19 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
       onError: () => {},
       toolApproval: toolApprovalWithRules(approvalRules, policy, { alwaysAllowable, chatId: options.chatId }),
     });
-    const direct = new DirectChatTransport({
+    const run = experimental_createSteering();
+    steering = run;
+    return createAgentUIStream({
       agent,
+      uiMessages: options.messages,
+      abortSignal: options.abortSignal,
+      experimental_steering: run,
       sendSources: true,
       onError: (error) => (error instanceof Error ? error.message : String(error)),
+      onFinish: () => {
+        if (steering === run) steering = undefined;
+      },
     });
-    return direct.sendMessages(options as never);
   };
   return {
     transport: { sendMessages: route, reconnectToStream: async () => null },
@@ -327,6 +352,16 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
     push(delta) {
       held?.enqueue({ type: "text-delta", id: "t1", delta });
     },
+    end() {
+      held?.enqueue({ type: "text-end", id: "t1" });
+      held?.enqueue(finish("stop"));
+      held?.close();
+      held = undefined;
+    },
+    async steer(text, { id }) {
+      if (!steering) throw new Error("No turn is running");
+      void steering.steer(text, { id });
+    },
   };
 }
 
@@ -336,6 +371,7 @@ export class FixtureChat<UI extends UIMessage = FixtureMessage> extends Abstract
     let status: ChatStatus = "ready";
     let error: Error | undefined;
     let list = [...messages];
+    let queued: UI[] = [];
     const copy = <T>(thing: T): T => (snapshot === "clone" ? structuredClone(thing) : thing);
     const state: ChatState<UI> = {
       get status() {
@@ -357,6 +393,13 @@ export class FixtureChat<UI extends UIMessage = FixtureMessage> extends Abstract
       },
       set messages(next) {
         list = next;
+        onWrite?.();
+      },
+      get experimental_queuedMessages() {
+        return queued;
+      },
+      set experimental_queuedMessages(next) {
+        queued = next;
         onWrite?.();
       },
       pushMessage(message) {

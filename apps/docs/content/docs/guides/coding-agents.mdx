@@ -1,0 +1,207 @@
+---
+title: Show a Coding Agent's Work
+description: Render a coding agent's commands, edits, todo lists, subagents and questions with real components, from the AI SDK's harnesses.
+---
+
+To show a coding agent that runs through the AI SDK's `HarnessAgent`, like Claude Code, Codex or OpenCode, spread `harnessTools()` onto `ChatConversation`. Its built-in tools then show as the components made for them, instead of each call's input and output as code.
+
+import Chat from "../../../examples/guides/harness";
+import Preview from "../../../examples/guides/preview";
+
+<Example caption="Send any prompt to replay a recorded Claude Code run: its todo list as a Plan, an edit as a Diff and a command as a Terminal, all under one line that names the work, then a question to answer. The preview replays it in your browser.">
+  <Preview route="harness">
+    <Chat />
+  </Preview>
+
+  <ExampleCode example="guides/harness" />
+</Example>
+
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat). `HarnessAgent` and its adapters are experimental in AI SDK 7.1.
+
+## Stream the Agent
+
+Make the agent once. fx's Codex provider has no default model (fx's default is an AI Gateway id), so name one:
+
+```ts title="app/api/chat/agent.ts"
+import { HarnessAgent } from "@ai-sdk/harness/agent";
+import { createFx } from "@ai-sdk/harness-fx";
+
+export const agent = new HarnessAgent({ harness: createFx(), model: "gpt-6.2-sol", permissionMode: "allow-reads" });
+```
+
+Run it in a route that keeps a harness session per chat, as the AI SDK's [harness UI guide](https://ai-sdk.dev/docs/ai-sdk-harnesses/ui) shows, and stream its turn back to `useChat`:
+
+```ts title="app/api/chat/route.ts"
+import { getHarnessErrorMessage } from "@ai-sdk/harness/agent";
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, toUIMessageStream } from "ai";
+import { agent } from "./agent";
+import { park, resumeOrCreateSession, runs } from "./session-store";
+
+export async function POST(request: Request) {
+  const { id, messages } = await request.json();
+  const stop = new AbortController();
+  runs.set(id, stop);
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream({
+      originalMessages: messages,
+      execute: async ({ writer }) => {
+        const { session } = await resumeOrCreateSession({ agent, chatId: id });
+        const result = await agent.stream({
+          session,
+          messages: await convertToModelMessages(messages),
+          abortSignal: stop.signal,
+        });
+        writer.merge(
+          toUIMessageStream({
+            stream: result.stream,
+            // With `onEnd`, the stream is replayed onto a message: without the chat's messages, a turn that goes on
+            // after an approval fails with "No tool invocation found for approval ID".
+            originalMessages: messages,
+            onError: report,
+            onEnd: () => park({ chatId: id, session, stopped: stop.signal.aborted }),
+          }),
+        );
+      },
+      onError: report,
+    }),
+  });
+}
+
+// `getHarnessErrorMessage` hides an unknown error's words from the page, like "provider codex needs a model", so
+// keep them in your server's log.
+function report(error: unknown) {
+  console.error(error);
+  return getHarnessErrorMessage(error);
+}
+```
+
+### Stop Without Losing the Session
+
+Stop calls your stop route (see [Durable Runs](./durable-runs.mdx#stop-the-run)), which aborts the turn. The harness keeps the session for the next turn only once it's parked, and a stopped turn ends its stream before the harness has wound it down: detaching then throws an `AbortError`, and the next turn starts a fresh session that remembers nothing. So wait for the turn to end before you park it:
+
+```ts title="app/api/chat/session-store.ts"
+import type { HarnessAgentSession } from "@ai-sdk/harness/agent";
+
+/** Each chat's running turn, which the stop route aborts. */
+export const runs = new Map<string, AbortController>();
+
+/** Parks the session so the next turn resumes it. A stopped turn waits until the harness has wound it down. */
+export async function park({ chatId, session, stopped }: { chatId: string; session: HarnessAgentSession; stopped: boolean }) {
+  runs.delete(chatId);
+  for (let tries = 0; stopped && session.hasUnfinishedTurn() && tries < 100; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  await detachAndPersist({ chatId, session });
+}
+```
+
+```ts title="app/api/chat/[id]/stop/route.ts"
+import { runs } from "../../session-store";
+
+export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  runs.get((await params).id)?.abort();
+  return new Response(null, { status: 204 });
+}
+```
+
+`detachAndPersist` and `resumeOrCreateSession` are the harness UI guide's.
+
+Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` would. With `harnessTools()`, the same parts show as components. Type the chat with the agent's tools, `UIMessage<unknown, never, InferUITools<typeof agent.tools>>`, and the presets fit it.
+
+## What Each Tool Shows
+
+`harnessTools()` returns `tools`, keyed by the names the harnesses use (common ones like `bash` and `edit`, and native ones like `TodoWrite`), and `dynamic` for the events `HarnessAgent` sends as dynamic tools.
+
+| Tools | Shows as |
+| --- | --- |
+| `bash`, `PowerShell` | A [Terminal](../components/terminal.mdx): the command, what it printed and its exit code. |
+| `edit`, `write`, `create`, Codex's `apply_patch` | A Tool titled "Edited `sign-in.ts`" holding a [Diff](../components/diff.mdx), which updates while the edit streams. A patch to several files shows each. |
+| `TodoWrite`, `todowrite`, `todo_write`, `write_todos`, `updateTodos` | A [Plan](../components/plan.mdx) of the todos; the running one reads its "doing" words. An agent rewrites its list as it works, so only the newest is a Plan, and each earlier one is a line saying where it stood, like "Plan, 1 of 3 done". |
+| `Agent`, `agent`, `task`, `spawn_subagent` | A [Subagent](../components/subagent.mdx) titled by its task, with its answer, or its own steps while a preliminary `UIMessage` output streams. |
+| `askUserQuestions` | A [Question](../components/question.mdx). Submit and Skip answer it through `addToolOutput`. |
+| `read`, `grep`, `glob`, `ls`, `webSearch`, `WebFetch` and their native names | A Tool titled in words: "Read `sign-in.ts`", "Searched for `signIn`". |
+| `fileChange`, `compaction` (dynamic) | One line each: "Created `errors.ts`", or "Compacted the conversation", which opens to the token counts and the summary. |
+
+Each harness names its fields its own way, so the presets read what they find. An input a preset can't read once it's whole shows as a plain Tool, so a field an agent renames degrades rather than breaks. A call waiting for approval shows as a Tool too, which asks for it.
+
+When a harness's tool name differs from the one a preset knows, the AI SDK's `nativeToolName` picks the preset. Codex's patches carry no line numbers, so their Diff counts lines from each change.
+
+## Fold Each Turn's Work
+
+An agent's turn can hold dozens of calls. Pass `group` and each turn's work, everything up to its last tool call, sits under one [Step Group](../components/step-group.mdx) line that names it: "Read `auth.ts`, edited 2 files and ran `npm test`", then "4 min". While the turn runs the line stays open and says what's running. A second after the turn finishes it folds, so the answer after the work reads on its own. A turn that waits for an approval or an answer stays open on it.
+
+```tsx
+<ChatConversation chat={chat} {...coding} group />
+```
+
+The line comes from the message alone: each call's status from its part, how long the turn took from `metadata`, and nothing kept beside the chat. `group` also takes Step Group's `minItems` (default 3, below which the calls show without the line) and `maxClauses`.
+
+The presets word their calls ("Read", "Edited", "Ran"). Give your own tools a `summary` to be counted the same way, with `target` naming what a call acts on:
+
+```tsx
+deploy: { summary: { live: "Deploying", done: "Deployed", one: "site", many: "sites", target: (input) => input.site } },
+```
+
+A tool without one counts among "N other steps".
+
+### Time and Usage From Metadata
+
+How long a turn took is read from the message's `metadata`, only when your route writes it; it's never guessed. Write `createdAt` when the stream starts, and `finishedAt` with the AI SDK's usage when it ends:
+
+```ts title="app/api/chat/route.ts"
+toUIMessageStream({
+  stream: result.stream,
+  messageMetadata: ({ part }) => {
+    if (part.type === "start") return { createdAt: Date.now() };
+    if (part.type === "finish") return { finishedAt: Date.now(), totalUsage: part.totalUsage };
+  },
+});
+```
+
+Each assistant message from `useChatView` then carries a `summary`: its status, its calls, how many model steps it took, how many wait on the person, its `durationSeconds` and its `usage` in [Context Meter](../components/context-meter.mdx)'s shape. `summarizeTurn(message, { status })` from `@kind-ui/agent-ui/adapters/ai-sdk` gives the same for any `UIMessage`, like a saved thread's last turn.
+
+## Add Your Own
+
+Spread your renderers after the presets to replace one or add your host's tools. The presets are made with `terminalTool`, `diffTool`, `planTool`, `subagentTool`, `questionTool` and `rowTool`, which your own tools can use too:
+
+```tsx
+const coding = harnessTools();
+const tools = { ...coding.tools, ...defineToolRenderers<HarnessMessage>()({ deploy: { heading: "Deploy" } }) };
+
+<ChatConversation chat={chat} tools={tools} dynamic={coding.dynamic} />;
+```
+
+No preset offers Always allow. A harness's built-ins follow the agent's `permissionMode`, not your `toolApproval`, so a rule the person made would never hold.
+
+## Choose the Agent's Permissions and Model
+
+`permissionMode` is set when you make a `HarnessAgent`, so offer [Approval Mode](../components/approval-mode.mdx) as a choice between agents: one per mode, picked in the route from what the person chose. The model can change too: pass the person's choice from [Model Control](../components/model-control.mdx) in the request body and set it in the agent's `prepareCall`.
+
+Settings apply per turn. A harness refuses to go on with a turn, after an approval, under settings other than the ones it started with ("Cannot change fx settings while continuing an unfinished turn"), so a person who switches to Full access while an approval waits would end the turn. `createTurnSettings` keeps each turn's settings for its own requests, and the change for the next message:
+
+```tsx
+import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+const settings = createTurnSettings({ model: "gpt-6.2-sol", mode: "ask" });
+
+const transport = new DefaultChatTransport({
+  api: "/api/chat",
+  prepareSendMessagesRequest: ({ id, messages, body }) => ({
+    body: { ...body, id, messages, settings: settings.forRequest(id, messages) },
+  }),
+});
+```
+
+While the turn runs or waits on the person, `settings.pending(chat)` says the change waits; show it beside the controls with a [Status](../components/status.mdx):
+
+```tsx
+const chosen = useSyncExternalStore(settings.subscribe, settings.get);
+
+<div>
+  <ApprovalMode modes={modes} value={chosen.mode} onValueChange={(mode) => settings.set({ ...chosen, mode })} />
+  {settings.pending(chat) ? <Status status="pending" label="Applies to your next message" /> : null}
+</div>;
+```
+
+Pin them on the server as well, so a request from another tab can't change a running turn: keep the settings a turn started with, and use them for every request whose last message is the assistant's.
+
+<Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation` and pass `group`, or put both in `bindChat`'s options. Outside the layers' `ai-chat` items, `harnessTools` is in `@kind-ui/agent-ui/adapters/ai-sdk/harness`, so a chat without a coding agent doesn't load it.</Caption>

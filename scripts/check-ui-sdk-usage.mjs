@@ -102,7 +102,29 @@ const COMPOSITION = new Set([
 ]);
 const AI_RUNTIME = new Set(["src/solid/ai-chat.tsx", "src/web/ai-chat.ts"]);
 // A composition file listens only to these component events, never to keys, focus, presses or scrolling.
-const COMPONENT_EVENTS = ["composersubmit", "stop", "retry", "approve", "deny", "alwaysallow"];
+const COMPONENT_EVENTS = [
+  "connectionretry",
+  "composersubmit",
+  "composersteer",
+  "stop",
+  "retry",
+  "resend",
+  "approve",
+  "deny",
+  "alwaysallow",
+  "send",
+  "edit",
+  "regenerate",
+  "branchchange",
+  "remove",
+  "questionsubmit",
+  "skip",
+  "threadselect",
+  "threadnew",
+  "threadrename",
+  "threaddelete",
+  "loadmore",
+];
 const COMPOSITION_LISTENER = new RegExp(
   `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,
 );

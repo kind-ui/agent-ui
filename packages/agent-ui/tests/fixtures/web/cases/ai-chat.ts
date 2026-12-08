@@ -4,6 +4,7 @@ import {
   createChat,
   type DataRenderers,
   defineToolRenderers,
+  harnessTools,
 } from "../../../../src/web/ai-chat.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
@@ -27,6 +28,16 @@ const tools = defineToolRenderers<FixtureMessage>()({
   lookup_user: {
     render: ({ input, output }) =>
       paragraph("data-user-card", output ? output.name : `Looking up ${input.email ?? ""}`),
+  },
+  pick_color: {
+    render: ({ output, answer }) => {
+      if (output) return paragraph("data-color", `Picked ${output.color}`);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Pick teal";
+      button.addEventListener("click", () => void answer({ color: "teal" }));
+      return button;
+    },
   },
 });
 
@@ -67,8 +78,8 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  const { view, ...init } = fixtureChat(variant);
-  bindChat(
+  const { view, send, harness: coding, ...init } = fixtureChat(variant);
+  bindChat<FixtureMessage>(
     createChat<FixtureMessage>({
       ...init,
       sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -77,7 +88,8 @@ function chat(root: HTMLElement, variant: string) {
       conversation: root.querySelector("kind-conversation") as KindConversationElement,
       composer: root.querySelector("kind-composer") as KindComposerElement,
       ...view,
-      tools,
+      ...send,
+      ...(coding ? harnessTools() : { tools }),
       data,
     },
   );

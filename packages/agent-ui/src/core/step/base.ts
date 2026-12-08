@@ -149,6 +149,9 @@ export const holdTransitions = (el: Element): (() => void) => {
 };
 
 export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() => void) => {
+  // A panel that mounts in the update that closes its step has no exit to play, as when its content arrives with
+  // the step's completion; left exiting, it would stay shown.
+  if (!options.isOpen() && options.isExiting()) options.exited();
   let opening: "mount" | "instant" | "animate" = options.isOpen() ? "mount" : "animate";
   return bindPanel(el, {
     size: (panel, height) => panel.style.setProperty("--kind-step-content-height", height),

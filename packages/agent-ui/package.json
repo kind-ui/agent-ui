@@ -57,6 +57,22 @@
       "types": "./dist/adapters/ai-sdk/index.d.ts",
       "default": "./dist/adapters/ai-sdk/index.js"
     },
+    "./adapters/ai-sdk/harness": {
+      "types": "./dist/adapters/ai-sdk/harness.d.ts",
+      "default": "./dist/adapters/ai-sdk/harness.js"
+    },
+    "./adapters/ai-sdk/branches": {
+      "types": "./dist/adapters/ai-sdk/branches.d.ts",
+      "default": "./dist/adapters/ai-sdk/branches.js"
+    },
+    "./adapters/ai-sdk/connection": {
+      "types": "./dist/adapters/ai-sdk/connection.d.ts",
+      "default": "./dist/adapters/ai-sdk/connection.js"
+    },
+    "./adapters/ai-sdk/threads": {
+      "types": "./dist/adapters/ai-sdk/threads.d.ts",
+      "default": "./dist/adapters/ai-sdk/threads.js"
+    },
     "./styles.css": "./dist/styles/agent-ui.css"
   },
   "scripts": {
@@ -88,12 +104,15 @@
     }
   },
   "devDependencies": {
+    "@ai-sdk/harness": "1.0.203",
+    "@ai-sdk/harness-claude-code": "1.0.207",
+    "@ai-sdk/workflow": "2.0.123",
     "@types/mdast": "4.0.4",
     "@ui-sdk/react": "0.1.0-beta.17",
     "@ui-sdk/solid": "0.1.0-beta.17",
     "@ui-sdk/svelte": "0.1.0-beta.17",
     "@ui-sdk/vue": "0.1.0-beta.17",
     "@ui-sdk/web": "0.1.0-beta.17",
-    "ai": "7.0.173"
+    "ai": "7.1.1"
   }
 }

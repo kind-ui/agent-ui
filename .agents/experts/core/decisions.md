@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 5f50cf65
+Last reviewed: f76e4d5b
 
 ## Settled
 
+- Always allow reads from any approved decision whose reason is "Always allowed <scope>", the person's own included (the view sends that reason), not only `isAutomatic` ones as spec R4 words it. A steered message's metadata stays on the piece with the message's id only, so per-message sums count it once (AI SDK native Task 1).
 - A renderer's `approve()` and `deny()` answer only an open request (`requested` or `submit-failed`), as Confirmation offers choices only then; `terminalProps` reads the exit code only from final output (Task 4).
 - Composer's `submit` stays a plain method while a turn runs and refuses there, though the bridge lists it: a getter would drop it from web's `element.api`, which hosts call. `steer`, `queue` and `stopAndSend` are the running turn's actions (Wave 7 layer 4).
 - Wave 7: `scripts/tests/words.test.mjs` scans `src/` only. Docs prose quotes the words on purpose, so it isn't scanned.
@@ -56,8 +57,14 @@ Last reviewed: 5f50cf65
 - **Thread Search's Escape closes its dialog** (`@ui-sdk/core/testing`, Wave 6 Task 12): as with "A picker's Escape closes its popover", Command's search is a `combobox` whose list is always shown, here inside a modal dialog, so Escape closes the dialog and focus returns to the trigger, where `checkPattern("combobox")` expects only the list to close and focus to stay. `wave-6/aria-patterns.spec.ts` accepts those two problems; the dialog check passes.
 - Message's `delivery`, `retryAttempt` and the stalled keys stay out of `controlled`: UI SDK warns when a controlled key becomes `undefined`, and delivery and retry end by being left out (layer 5).
 
+- Sidebar's api is `isExpanded`/`setExpanded`, not `isOpen`/`setOpen`, and its `open` state is true only for the modal drawer: UI SDK's agent bridge treats `setOpen` with `open: false` as a closed popup (it opens it to look for a button, then closes it, collapsing an expanded panel) and `open: true` as a popup over the page. So the bridge adds no generic `press` to a Sidebar; agents use `open`/`close`.
+
 ## Known and open (don't report again, check whether fixed)
 
+- Coding-agent presets (AI SDK native Task 3, not reproduced): a Subagent's nested steps take the outer chat's `actions`, so a nested approval or question would answer a call the chat doesn't hold (no harness streams one); an `askUserQuestions` call in an earlier message that never got output keeps Submit and Skip. A one-line row without detail keeps Tool's trigger, a disclosure with nothing to open (`aria-controls` names no element): Tool's, to change with a content-less form.
+- Branches (AI SDK native Task 6): a regenerate that fails before any answer leaves the earlier answers in the tree but off the path, so no switcher reaches them until Retry adds a new one; the view could restore the recorded path then, at the cost of putting the error on the old answer. `select` and `branches` find a message by its id, so a history that repeats an id switches its first copy (not reproduced). `keepingQueue` re-sends queued messages without their `queuedMessageOptions`, as Retry did before.
+- A steer the server says was delivered but that streams no part (`HarnessAgent`) stays in the view's `steers` for the chat's life, as the pieces map does; and `retry` while a turn still runs could re-send queued messages before `regenerate` trims (AI SDK native Task 2, not reproduced).
+- AI SDK 7.1 alignment (AI SDK native Task 1): the view's map of pieces before a steer, keyed by piece id, isn't pruned (one entry per steer for the chat's life). `check:package`'s floor check runs with `skipLibCheck`, so a 7.1-only type in our `.d.ts` would read `any` against 7.0.173 rather than fail.
 - `ai-chat` (SDK bindings Task 2): a stop pressed while `submitted` relies on `stop()`'s `finally` landing before the frameworks re-read.
 - Tool renderers (SDK bindings Task 4): an unknown part type maps to a `data` part named after its type, so a `data` renderer whose name matches one (say `custom`) gets the whole part as its data.
 - Send's menu marks the current mode with `data-current` and an `aria-hidden` check only, so a screen reader doesn't hear which mode Enter uses; Send's own name says it (Wave 7 layer 4).
@@ -125,6 +132,12 @@ Last reviewed: 5f50cf65
 - **File Tree reads `tones` and `letters` with the host's `change` unchecked** (`file-tree.ts`): a value like `"constructor"` writes a function's text into `data-kind-badge`. Predates Batch D for `letters`.
 - An agent's snapshot doesn't show a message's `delivery` or retry, or a step's `stalled`, since none is in `controlled` (layer 5).
 - A remounted Message counts `retryAfter` again from the full value, since the deadline is per instance (layer 5).
+- `createChatConnection` keeps every chat view whose `read(chat, changed)` subscribed it; there is no undo. One connection per chat keeps that to one chat's views (Web `bindThreads` takes no `connection`).
+- With `connection`, Retry on an `offline` turn always resumes; a host without a resume route (404) stays offline. `stopAndSend` with `queue` stops through `experimental_sendQueuedMessageNow`, inside the AI SDK, so it skips the stop route.
+- Sidebar maps `open`/`onOpenChange` onto its `expanded` state by handing `createChange` a context whose options read them as `expanded`/`onExpandedChange` (`Object.create`). That relies on `changeFrom` reading only `options`, `onOptions`, `store`, `label`, `id` and `onDestroy`, true for the pinned UI SDK; check it on every upgrade. Upstream ask: a "not a popup" signal for the agent bridge, so the panel could keep `open`.
+- `terminalProps` (adapter) repeats Terminal's `declines` rule, since the adapter can't import core; keep the two in step.
+- `readSteers` in the chat view grows by one entry per answer that read a steer without its own part, like the delivered-steers map; not pruned.
+- `createTurnSettings().pending(chat)` uses `waitsOnPerson`, which can't see a Stop: after one mid tool call it reads pending until the next send, which then does send the new settings.
 
 ## Resolved
 

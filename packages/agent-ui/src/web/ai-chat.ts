@@ -1,41 +1,95 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  type ChatGroup,
   type ChatLike,
+  type ChatSteer,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  composerSends,
   createChatView,
   type DataRenderers,
-  type DiffToolMap,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  diffFiles,
-  type TerminalToolMap,
+  messageText,
+  type QuestionDisplay,
+  rendererFor,
+  streams,
   type ToolRenderer,
   type ToolRenderers,
-  terminalProps,
+  type TurnSummary,
+  toolDisplay,
   toolRendererProps,
+  workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatThreads,
+  type ChatThreadsOptions,
+  createChatThreads as createThreads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
+import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
 import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
+import { defineInternalToolbar } from "./internal/toolbar.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
+import { definePlan } from "./plan.js";
+import { defineQuestion, type KindQuestionEvents } from "./question.js";
+import { defineQueue, type KindQueueElement } from "./queue.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
+import { defineStepGroup } from "./step-group.js";
+import { defineSubagent } from "./subagent.js";
 import { defineTerminal } from "./terminal.js";
+import { defineThreadList, type KindThreadListElement } from "./thread-list.js";
 import { defineTool, type KindToolEvents } from "./tool.js";
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
+  DynamicToolRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-export { diffTool, terminalTool } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export {
+  diffTool,
+  planTool,
+  questionTool,
+  rowTool,
+  subagentTool,
+  terminalTool,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export type {
+  ChatConnection,
+  ChatConnectionOptions,
+  ChatConnectionState,
+  ChatStopRequest,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type {
+  ChatStore,
+  ChatThreads,
+  ChatThreadsOptions,
+  ChatThreadsState,
+  StoredThread,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them into `bindChat`'s options,
+ * `{ ...harnessTools(), conversation }`.
+ */
+export const harnessTools = () => harnessRenderers<RenderedNode>();
 
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
@@ -47,7 +101,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 /** What a renderer returns: one element or text node, which `bindChat` places and removes. */
 export type RenderedNode = Element | Text;
 
-/** An AI SDK chat that tells its listeners when its messages, status or error change. */
+/** An AI SDK chat that tells its listeners when its messages, status, error or queue change. */
 export interface Chat<UI extends UIMessage = UIMessage> extends AbstractChat<UI> {
   /** Calls `listener` after every change. Returns the function that stops it. */
   subscribe(listener: () => void): () => void;
@@ -64,6 +118,7 @@ class SubscribableChat<UI extends UIMessage> extends AbstractChat<UI> implements
     let list = messages;
     let status: ChatStatus = "ready";
     let error: Error | undefined;
+    let queued: UI[] = [];
     // Each write keeps every other message's object, so the view maps only the one that changed.
     const state: ChatState<UI> = {
       get status() {
@@ -85,6 +140,13 @@ class SubscribableChat<UI extends UIMessage> extends AbstractChat<UI> implements
       },
       set messages(next) {
         list = next;
+        notify();
+      },
+      get experimental_queuedMessages() {
+        return queued;
+      },
+      set experimental_queuedMessages(next) {
+        queued = next;
         notify();
       },
       pushMessage(message) {
@@ -116,16 +178,70 @@ export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> 
 }
 
 export interface BindChatOptions<UI extends UIMessage = UIMessage>
-  extends Omit<ChatViewOptions<UI>, "tools"> {
+  extends Omit<ChatViewOptions<UI>, "tools" | "dynamic" | "branches"> {
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
   tools?: ToolRenderers<UI, RenderedNode>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<RenderedNode>;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, RenderedNode>;
   /** A `kind-conversation` holding a `kind-conversation-content`, where each message gets a row. */
   conversation: KindConversationElement;
-  /** A `kind-composer` that sends to the chat and stops it. */
+  /**
+   * A `kind-composer` that sends to the chat and stops it. With `queue`, its `kind-queue` shows the queue, and with
+   * `queue` or `steer` its `kind-composer-send-menu` sends while a turn runs; each is added when it has none.
+   */
   composer?: KindComposerElement;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send to the composer. */
+  steer?: ChatSteer;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
+   * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   */
+  branches?: boolean | ChatBranches<UI>;
 }
+
+const template = (html: string) => {
+  const made = document.createElement("template");
+  made.innerHTML = html;
+  return [...made.content.children];
+};
+
+// The tools go in while the row is `revisable`, before its delivery and outcome; the switcher once it has versions,
+// which never go away, so a long chat without them draws none.
+const drawVersions = (entry: Row, message: ChatViewMessage) => {
+  const user = message.role === "user";
+  if (message.revisable && !entry.tools) {
+    entry.tools = template(user ? USER_TOOLS : ANSWER_TOOLS);
+    entry.message.querySelector(":scope > kind-message-delivery")?.before(...entry.tools);
+  } else if (!message.revisable && entry.tools) {
+    for (const tool of entry.tools) tool.remove();
+    entry.tools = undefined;
+  }
+  const toolbar = entry.tools?.find((tool) => tool.localName === "kind-message-toolbar");
+  if (message.branch && toolbar && !toolbar.querySelector("kind-message-branch"))
+    toolbar.prepend(...template(BRANCH));
+  entry.message.canEdit = user && message.revisable === true;
+  entry.message.canRegenerate = !user && message.revisable === true;
+};
+
+const BRANCH = `<kind-message-branch hidden><kind-message-branch-previous><button></button></kind-message-branch-previous><kind-message-branch-label></kind-message-branch-label><kind-message-branch-next><button></button></kind-message-branch-next></kind-message-branch>`;
+const action = (slot: string, label: string) =>
+  `<kind-internal-toolbar><ui-toolbar aria-label="Message actions"><kind-message-${slot}><ui-toolbar-button><button aria-label="${label}"></button></ui-toolbar-button></kind-message-${slot}></ui-toolbar></kind-internal-toolbar>`;
+// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
+const USER_TOOLS = `<kind-message-editor><textarea hidden></textarea></kind-message-editor><kind-message-toolbar>${BRANCH}${action("edit", "Edit")}</kind-message-toolbar>`;
+const ANSWER_TOOLS = `<kind-message-toolbar>${BRANCH}${action("regenerate", "Regenerate")}</kind-message-toolbar>`;
 
 /** What `bindChat` returns. */
 export interface ChatBinding {
@@ -135,9 +251,8 @@ export interface ChatBinding {
   destroy(): void;
 }
 
-type Row = {
-  row: HTMLElementTagNameMap["kind-conversation-row"];
-  message: HTMLElementTagNameMap["kind-message"];
+// Where a list of parts is drawn: a message's content, or a subagent's.
+type Parts = {
   content: HTMLElement;
   parts: Map<string, ChildNode>;
   outputs: Map<string, ChildNode>;
@@ -145,6 +260,17 @@ type Row = {
   made: Map<string, string>;
   files?: AttachmentItem[];
   sources?: Source[];
+  // A subagent's own parts, by its call.
+  nested?: Map<string, Parts>;
+};
+
+type Row = Parts & {
+  /** The message the row shows now: one of its versions. */
+  id: string;
+  /** Edit or Regenerate and the switcher, while the message is `revisable`. */
+  tools?: Element[];
+  row: HTMLElementTagNameMap["kind-conversation-row"];
+  message: HTMLElementTagNameMap["kind-message"];
   index?: number;
   drawn?: ChatViewMessage;
 };
@@ -155,10 +281,24 @@ type Renderer = ToolRenderer<UIMessage, string, RenderedNode>;
 const TOOL_HEADER = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger>`;
 
 // A Tool whose input is a Diff, or whose output is the renderer's, with Tool's header, error and approval kept.
-const customTool = ({ diff, output }: Renderer) =>
+const customTool = (diff: boolean, output: boolean) =>
   `${TOOL_HEADER}<kind-tool-content>${diff ? "<kind-diff></kind-diff>" : "<kind-tool-input></kind-tool-input>"}${
     output || !diff ? "<kind-tool-output></kind-tool-output>" : ""
   }<kind-tool-error></kind-tool-error></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+
+// What was last written to each element, so a chunk elsewhere doesn't hand an element new objects to render again.
+const written = new WeakMap<Element, Map<string, string>>();
+
+const write = (element: Element, props: Record<string, unknown>) => {
+  const last = written.get(element) ?? new Map<string, string>();
+  written.set(element, last);
+  for (const [key, value] of Object.entries(props)) {
+    const json = JSON.stringify(value) ?? "";
+    if (last.get(key) === json) continue;
+    last.set(key, json);
+    (element as unknown as Record<string, unknown>)[key] = value;
+  }
+};
 
 // The streaming message is mapped afresh on every chunk, so its files and sources are compared by content.
 const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (keyof T)[]) =>
@@ -171,28 +311,52 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  */
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
-  { conversation, composer, data, ...options }: BindChatOptions<UI>,
+  { conversation, composer, data, queue, steer, group: group_, branches, ...options }: BindChatOptions<UI>,
 ): ChatBinding {
+  defineQueue();
+  definePlan();
+  defineQuestion();
+  defineSubagent();
   defineDiff();
   defineTerminal();
   defineMessage();
   defineMarkdown();
   defineReasoning();
   defineTool();
+  defineStepGroup();
   defineSources();
   defineAttachments();
   defineComposer();
-  const view = createChatView(options as ChatViewOptions<UI>);
-  const tools = options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined;
+  if (branches) defineInternalToolbar();
+  const view = createChatView({ ...options, branches: branchesOf(chat, branches) } as ChatViewOptions<UI>);
+  const renderers = {
+    tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
+    dynamic: options.dynamic,
+  };
   const dataRenderers = data as DataRenderers<UIMessage, RenderedNode> | undefined;
   const own = <T>(record: Record<string, T> | undefined, name: string) =>
     record && Object.hasOwn(record, name) ? record[name] : undefined;
-  const actions = view.actions(chat);
+  const actions = view.actions(chat, { queue, steer });
   const content = conversation.querySelector("kind-conversation-content") as HTMLElement;
   const rows = new Map<string, Row>();
   const approvals = new WeakMap<Element, ToolStep>();
+  const questions = new WeakMap<Element, QuestionDisplay>();
   const controller = new AbortController();
   const { signal } = controller;
+  // With a `connection`, the conversation's `kind-connection-status`, added when it has none, offering Retry once
+  // it's offline. A host's own is given back as it was.
+  let link: KindConnectionStatusElement | null = null;
+  let hostLink: Pick<KindConnectionStatusElement, "state" | "resuming" | "canRetry"> | undefined;
+  const { connection } = options;
+  if (connection) {
+    defineConnectionStatus();
+    link = conversation.querySelector(":scope > kind-connection-status");
+    if (link) hostLink = { state: link.state, resuming: link.resuming, canRetry: link.canRetry };
+    else link = conversation.appendChild(document.createElement("kind-connection-status"));
+    link.addEventListener("connectionretry", (event) => event.detail.waitUntil(connection.reconnect(chat)), {
+      signal,
+    });
+  }
 
   const decide =
     (tool: Element, choice: "approve" | "deny" | "alwaysAllow") => (event: KindToolEvents["approve"]) => {
@@ -200,8 +364,14 @@ export function bindChat<UI extends UIMessage>(
       if (approval) event.detail.waitUntil(actions[choice](approval, event.detail.value));
     };
 
+  const answer =
+    (question: Element, choice: "onSubmit" | "onSkip") => (event: KindQuestionEvents["questionsubmit"]) => {
+      const run = questions.get(question)?.[choice];
+      if (run) event.detail.waitUntil(run(event.detail.value));
+    };
+
   const element = <Tag extends keyof HTMLElementTagNameMap>(
-    entry: Row,
+    entry: Parts,
     id: string,
     tag: Tag,
     create: () => HTMLElementTagNameMap[Tag] = () => document.createElement(tag),
@@ -240,7 +410,7 @@ export function bindChat<UI extends UIMessage>(
 
   // The node a renderer makes for `key` from `source`, made again only when `source` changes.
   const rendered = (
-    entry: Row,
+    entry: Parts,
     key: string,
     source: unknown,
     make: () => RenderedNode | undefined,
@@ -259,36 +429,105 @@ export function bindChat<UI extends UIMessage>(
     return node;
   };
 
-  const drawTool = (entry: Row, step: ToolStep, order: ChildNode[]) => {
-    const renderer = own(tools, step.call.name);
+  const drawTool = (entry: Parts, step: ToolStep, order: ChildNode[]) => {
+    const renderer: Renderer | undefined = rendererFor(renderers, step.call);
     const id = step.call.toolCallId;
-    if (renderer?.render) {
+    const shown = toolDisplay(renderer, step, actions);
+    if (shown.kind === "render") {
       const node = rendered(entry, `${id}:render`, step, () =>
-        renderer.render?.(toolRendererProps(step, actions)),
+        renderer?.render?.(toolRendererProps(step, actions)),
       );
       if (node) order.push(node);
       return;
     }
-    if (renderer?.terminal) {
+    if (shown.kind === "terminal") {
       const terminal = element(entry, `${id}:terminal`, "kind-terminal", () => asking("kind-terminal"));
       writeApproval(terminal, step, renderer);
-      Object.assign(terminal, terminalProps(renderer.terminal as TerminalToolMap, step, step.error));
+      Object.assign(terminal, shown.terminal);
       terminal.approval = step.call.approval;
       order.push(terminal);
       return;
     }
-    const custom = renderer?.output || renderer?.diff ? renderer : undefined;
-    const tool = element(entry, `${id}:${custom ? "custom" : "tool"}`, "kind-tool", () => {
-      const tool = asking("kind-tool");
-      if (custom) tool.innerHTML = customTool(custom);
-      return tool;
-    });
+    if (shown.kind === "plan") {
+      const plan = element(entry, `${id}:plan`, "kind-plan");
+      write(plan, shown.plan);
+      order.push(plan);
+      return;
+    }
+    if (shown.kind === "subagent") {
+      const subagent = element(entry, `${id}:subagent`, "kind-subagent", () => {
+        const subagent = document.createElement("kind-subagent");
+        subagent.append(document.createElement("kind-subagent-content"));
+        return subagent;
+      });
+      write(subagent, shown.subagent);
+      entry.nested ??= new Map();
+      let nested = entry.nested.get(id);
+      if (!nested) {
+        const content = subagent.querySelector("kind-subagent-content") as HTMLElement;
+        nested = { content, parts: new Map(), outputs: new Map(), made: new Map() };
+        entry.nested.set(id, nested);
+      }
+      drawParts(nested, shown.parts);
+      order.push(subagent);
+      return;
+    }
+    if (shown.kind === "question") {
+      const question = element(entry, `${id}:question`, "kind-question", () => {
+        const question = document.createElement("kind-question");
+        question.addEventListener("questionsubmit", answer(question, "onSubmit"), { signal });
+        question.addEventListener("skip", answer(question, "onSkip"), { signal });
+        return question;
+      });
+      questions.set(question, shown.question);
+      write(question, {
+        questions: shown.question.questions,
+        submitted: shown.question.submitted,
+        canSubmit: shown.question.onSubmit !== undefined,
+        canSkip: shown.question.onSkip !== undefined,
+      });
+      order.push(question);
+      return;
+    }
+    if (shown.kind === "row") {
+      const { detail } = shown;
+      const tool = element(entry, `${id}:row`, "kind-tool", () => {
+        const tool = document.createElement("kind-tool");
+        tool.innerHTML = TOOL_HEADER;
+        return tool;
+      });
+      tool.call = step.call;
+      tool.error = step.error;
+      // The detail arrives with the output; the row keeps its element, and the focus on its trigger.
+      let content = tool.querySelector("kind-tool-content");
+      if (detail && !content) {
+        content = document.createElement("kind-tool-content");
+        content.append(document.createElement("kind-markdown"));
+        tool.append(content);
+      } else if (!detail) content?.remove();
+      const markdown = content?.querySelector("kind-markdown");
+      if (markdown && detail && markdown.source !== detail) markdown.source = detail;
+      order.push(tool);
+      return;
+    }
+
+    const custom = shown.files || shown.output ? shown : undefined;
+    const tool = element(
+      entry,
+      `${id}:${custom ? `custom:${Boolean(custom.files)}` : "tool"}`,
+      "kind-tool",
+      () => {
+        const tool = asking("kind-tool");
+        if (custom) tool.innerHTML = customTool(Boolean(custom.files), custom.output);
+        return tool;
+      },
+    );
     writeApproval(tool, step, renderer);
     tool.call = step.call;
     tool.error = step.error;
-    if (custom?.diff) {
+    if (custom?.files) {
       const diff = tool.querySelector("kind-diff");
-      if (diff) diff.files = diffFiles(custom.diff as DiffToolMap, step);
+      if (diff) diff.files = custom.files;
     }
     const output = custom?.output && tool.querySelector("kind-tool-output");
     if (output && step.call.output !== undefined) {
@@ -297,7 +536,7 @@ export function bindChat<UI extends UIMessage>(
         id,
         step,
         () => {
-          const made = custom.output?.(toolRendererProps(step, actions));
+          const made = renderer?.output?.(toolRendererProps(step, actions));
           // A Tool fills an output part without elements with its own, so text goes in a span.
           if (!made || made instanceof Element) return made;
           const span = document.createElement("span");
@@ -311,8 +550,7 @@ export function bindChat<UI extends UIMessage>(
     order.push(tool);
   };
 
-  const drawParts = (entry: Row, message: ChatViewMessage<UI>) => {
-    const parts = message.parts as ChatViewPart[];
+  const drawParts = (entry: Parts, parts: ChatViewPart[], summary?: TurnSummary, live = false) => {
     const order: ChildNode[] = [];
     const files: AttachmentItem[] = [];
     const sources: Source[] = [];
@@ -331,24 +569,44 @@ export function bindChat<UI extends UIMessage>(
         attachments.items = entry.files = files;
       order.push(attachments);
     }
+    const { work } = summary ? workParts(parts, live) : { work: [] };
+    const working = new Set(work);
+    const folded: ChildNode[] = [];
+    if (summary && work.length > 0) {
+      const group = element(entry, "work", "kind-step-group", () => {
+        const group = document.createElement("kind-step-group");
+        group.append(document.createElement("kind-step-group-content"));
+        group.firstElementChild?.append(document.createElement("kind-step-group-children"));
+        return group;
+      });
+      write(group, {
+        status: summary.status,
+        items: summary.items,
+        kinds: summary.kinds,
+        durationSeconds: summary.durationSeconds,
+        ...(typeof group_ === "object" ? group_ : {}),
+      });
+      order.push(group);
+    }
     for (const part of parts) {
+      const order_ = working.has(part) ? folded : order;
       if (part.type === "text") {
         const markdown = element(entry, part.id, "kind-markdown");
         if (markdown.source !== part.text) markdown.source = part.text;
         markdown.streaming = part.state === "streaming";
-        order.push(markdown);
+        order_.push(markdown);
       } else if (part.type === "reasoning") {
         const reasoning = element(entry, part.id, "kind-reasoning");
         reasoning.status = part.state === "streaming" ? "running" : "complete";
         if (reasoning.text !== part.text) reasoning.text = part.text;
-        order.push(reasoning);
+        order_.push(reasoning);
       } else if (part.type === "step" && part.step.kind === "tool") {
-        drawTool(entry, part.step, order);
+        drawTool(entry, part.step, order_);
       } else if (part.type === "data") {
         const render = own(dataRenderers, part.name);
         const node =
           render && rendered(entry, part.id, part.data, () => render({ id: part.id, data: part.data }));
-        if (node) order.push(node);
+        if (node) order_.push(node);
       }
     }
     if (sources.length > 0) {
@@ -358,47 +616,61 @@ export function bindChat<UI extends UIMessage>(
       order.push(list);
     }
     for (const [id, child] of entry.parts) {
-      if (!order.includes(child)) {
+      if (!order.includes(child) && !folded.includes(child)) {
         child.remove();
         entry.parts.delete(id);
+        if (id.endsWith(":subagent")) entry.nested?.delete(id.slice(0, -":subagent".length));
       }
     }
-    order.forEach((child, index) => {
-      if (entry.content.childNodes[index] !== child)
-        entry.content.insertBefore(child, entry.content.childNodes[index] ?? null);
-    });
+    const place = (into: ParentNode, nodes: ChildNode[]) =>
+      nodes.forEach((child, index) => {
+        if (into.childNodes[index] !== child) into.insertBefore(child, into.childNodes[index] ?? null);
+      });
+    place(entry.content, order);
+    const children = (entry.parts.get("work") as Element | undefined)?.querySelector(
+      "kind-step-group-children",
+    );
+    if (children && folded.length > 0) place(children, folded);
   };
 
   let count: number | undefined;
   let wasRunning: boolean | undefined;
+  let wasWaiting = false;
   let destroyed = false;
   const update = () => {
     if (destroyed) return;
-    const { messages, running } = view.read(chat);
+    const { messages, running, queued, connection: stream } = view.read(chat);
+    if (link && stream) {
+      if (link.state !== stream.state) link.state = stream.state;
+      if (link.resuming !== stream.resuming) link.resuming = stream.resuming;
+      // Retry only once the transport has given up: while it reconnects, another try would race it.
+      const offline = stream.state === "offline";
+      if (link.canRetry !== offline) link.canRetry = offline;
+    }
+    if (dock && dock.items !== queued) dock.items = queued;
+    // A row is keyed by its message's versions, so switching keeps it, and its focus.
+    const keyOf = (message: ChatViewMessage) => message.branch?.key ?? message.id;
     // Dropped rows leave first, so placing the rest never moves (and blurs) one.
-    const ids = new Set(messages.map((message) => message.id));
-    for (const [id, { row }] of rows) {
-      if (!ids.has(id)) {
+    const keys = new Set(messages.map(keyOf));
+    for (const [key, { row }] of rows) {
+      if (!keys.has(key)) {
         row.remove();
-        rows.delete(id);
+        rows.delete(key);
       }
     }
     messages.forEach((message, index) => {
-      let entry = rows.get(message.id);
+      const key = keyOf(message);
+      let entry = rows.get(key);
       if (!entry) {
         const row = document.createElement("kind-conversation-row");
         const element = document.createElement("kind-message");
         const body = document.createElement("kind-message-content");
-        row.value = message.id;
+        row.value = key;
         element.messageRole = message.role;
         element.ariaLabel = message.role === "user" ? "Your message" : "Assistant message";
         element.canRetry = true;
-        element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(message.id)), {
-          signal,
-        });
-        element.append(body, document.createElement("kind-message-outcome"));
-        row.append(element);
-        entry = {
+        const made: Row = {
+          id: message.id,
           row,
           message: element,
           content: body,
@@ -406,8 +678,42 @@ export function bindChat<UI extends UIMessage>(
           outputs: new Map(),
           made: new Map(),
         };
-        rows.set(message.id, entry);
+        // Each reads the row's message as it is now, since a row shows each of its message's versions.
+        element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(made.id)), {
+          signal,
+        });
+        element.addEventListener("resend", (event) => event.detail.waitUntil(actions.resend(made.id)), {
+          signal,
+        });
+        if (branches) {
+          element.addEventListener(
+            "branchchange",
+            (event) => actions.switchBranch(made.id, event.detail.value),
+            {
+              signal,
+            },
+          );
+          element.addEventListener(
+            "edit",
+            (event) => void actions.edit(made.id, event.detail.value).catch(() => {}),
+            {
+              signal,
+            },
+          );
+          element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), {
+            signal,
+          });
+        }
+        element.append(
+          body,
+          document.createElement("kind-message-delivery"),
+          document.createElement("kind-message-outcome"),
+        );
+        row.append(element);
+        entry = made;
+        rows.set(key, entry);
       }
+      entry.id = message.id;
       // Read nothing back from the elements, so a chunk re-reads only the last row's parts.
       if (entry.index !== index) entry.row.index = entry.index = index;
       if (content.children[index] !== entry.row)
@@ -420,13 +726,61 @@ export function bindChat<UI extends UIMessage>(
       entry.drawn = message;
       entry.message.status = message.status;
       entry.message.error = message.error?.message;
-      drawParts(entry, message);
+      entry.message.delivery = message.delivery;
+      entry.message.canResend = message.delivery === "not-sent";
+      if (branches) drawVersions(entry, message);
+      if (branches)
+        write(entry.message, {
+          text: messageText(message),
+          branchIndex: message.branch?.index ?? 0,
+          branchCount: message.branch?.count ?? 1,
+          branchDisabled: message.branch?.disabled ?? false,
+        });
+      drawParts(
+        entry,
+        message.parts as ChatViewPart[],
+        group_ ? message.summary : undefined,
+        streams(message),
+      );
     });
     if (count !== messages.length) conversation.messageCount = count = messages.length;
-    if (composer && wasRunning !== running) composer.running = wasRunning = running;
+    // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+    const waiting = view.waiting(chat);
+    if (composer && (wasRunning !== running || wasWaiting !== waiting)) {
+      composer.running = running || waiting;
+      if (waiting !== wasWaiting) {
+        composer.canStop = !waiting;
+        if (sends) {
+          composer.canSteer = !waiting || !!queue;
+          composer.steerModes = waiting ? ["queue"] : sends.steerModes;
+        }
+      }
+      wasRunning = running;
+      wasWaiting = waiting;
+    }
   };
 
-  const canStop = composer?.canStop;
+  // What the binding changes on the host's elements, given back by `destroy()`.
+  const given = composer && {
+    canStop: composer.canStop,
+    canSteer: composer.canSteer,
+    steerModes: composer.steerModes,
+  };
+  let hostQueue: Pick<KindQueueElement, "label" | "items" | "canSend" | "canEdit" | "canRemove"> | undefined;
+  const sends = composerSends(actions, { queue, steer: steer !== undefined });
+  let dock: KindQueueElement | null = null;
+  const added: Element[] = [];
+  // Beside the composer's own parts, in its file input's dropzone.
+  const place = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, first: boolean) => {
+    const found = composer?.querySelector(tag);
+    if (found) return found;
+    const made = document.createElement(tag);
+    const parent = composer?.querySelector("ui-file-input-dropzone") ?? composer;
+    if (first) parent?.prepend(made);
+    else parent?.append(made);
+    added.push(made);
+    return made;
+  };
   if (composer) {
     composer.canStop = true;
     composer.addEventListener(
@@ -435,19 +789,54 @@ export function bindChat<UI extends UIMessage>(
       { signal },
     );
     composer.addEventListener("stop", () => void actions.stop(), { signal });
+    if (sends) {
+      place("kind-composer-send-menu", false);
+      composer.canSteer = true;
+      composer.steerModes = sends.steerModes;
+      composer.addEventListener(
+        "composersteer",
+        (event) => event.detail.waitUntil(sends.onSteer(event.detail.value, event.detail)),
+        { signal },
+      );
+    }
+    if (queue) {
+      dock = place("kind-queue", true);
+      if (!added.includes(dock)) {
+        const { label, items, canSend, canEdit, canRemove } = dock;
+        hostQueue = { label, items, canSend, canEdit, canRemove };
+      }
+      dock.label ||= "Queued messages";
+      dock.canSend = dock.canEdit = dock.canRemove = true;
+      dock.addEventListener(
+        "send",
+        (event) => event.detail.waitUntil(actions.sendQueuedNow(event.detail.value)),
+        {
+          signal,
+        },
+      );
+      dock.addEventListener(
+        "edit",
+        (event) => event.detail.waitUntil(actions.editQueued(event.detail.value)),
+        {
+          signal,
+        },
+      );
+      dock.addEventListener("remove", (event) => void actions.removeQueued(event.detail.value), { signal });
+    }
   }
 
   // Many writes land per chunk (the message, then the status); draw once after them.
-  let queued = false;
+  let scheduled = false;
   const schedule = () => {
-    if (queued) return;
-    queued = true;
+    if (scheduled) return;
+    scheduled = true;
     queueMicrotask(() => {
-      queued = false;
+      scheduled = false;
       update();
     });
   };
   const unsubscribe = chat.subscribe?.(schedule);
+  const unwatch = view.subscribe(schedule);
   update();
 
   return {
@@ -455,14 +844,130 @@ export function bindChat<UI extends UIMessage>(
     destroy() {
       destroyed = true;
       unsubscribe?.();
+      unwatch();
+      for (const element of added) element.remove();
+      if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
+      else link?.remove();
+      if (dock && hostQueue) Object.assign(dock, hostQueue);
       controller.abort();
       for (const { row } of rows.values()) row.remove();
       rows.clear();
       conversation.messageCount = 0;
       if (composer) {
         composer.running = false;
-        composer.canStop = Boolean(canStop);
+        Object.assign(composer, given);
       }
+    },
+  };
+}
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
+ * makes a thread's `createChat({ id, messages, transport })`. Draw them with `bindThreads`.
+ */
+export function createChatThreads<UI extends UIMessage>(
+  options: ChatThreadsOptions<UI, Chat<UI>>,
+): ChatThreads<Chat<UI>> {
+  return createThreads<UI, Chat<UI>>(options, (chat, changed) => chat.subscribe(changed));
+}
+
+export interface BindThreadsOptions<UI extends UIMessage = UIMessage>
+  // A connection follows one chat's transport, so threads take none.
+  extends Omit<BindChatOptions<UI>, "branches" | "connection"> {
+  /** Keeps every version edit and regenerate replace, one set for each thread's chat. */
+  branches?: boolean;
+  /** A `kind-thread-list`, whose rows are the threads, with New chat, and Rename and Delete when your store has them. */
+  list: KindThreadListElement;
+}
+
+/**
+ * Draws `createChatThreads`' threads into a `kind-thread-list`, and the open thread's chat into the conversation and
+ * composer, as `bindChat` does, binding the next chat when the person switches.
+ */
+export function bindThreads<UI extends UIMessage>(
+  threads: ChatThreads<Chat<UI>>,
+  { list, ...options }: BindThreadsOptions<UI>,
+): { destroy(): void } {
+  defineThreadList();
+  const { conversation, composer } = options;
+  // What the binding changes on the host's elements, given back by `destroy()`.
+  const given = {
+    list: {
+      threads: list.threads,
+      value: list.value,
+      status: list.status,
+      canSelect: list.canSelect,
+      canNew: list.canNew,
+      canRename: list.canRename,
+      canDelete: list.canDelete,
+      canLoadMore: list.canLoadMore,
+    },
+    conversation: { status: conversation.status, error: conversation.error, canRetry: conversation.canRetry },
+    composer: composer && { disabled: composer.disabled },
+  };
+  const controller = new AbortController();
+  const { signal } = controller;
+  list.addEventListener("threadselect", (event) => void threads.open(event.detail.value), { signal });
+  list.addEventListener("threadnew", () => threads.create(), { signal });
+  list.addEventListener(
+    "threadrename",
+    (event) =>
+      event.detail.waitUntil(threads.rename?.(event.detail.value, event.detail.title) ?? Promise.resolve()),
+    { signal },
+  );
+  list.addEventListener(
+    "threaddelete",
+    (event) => event.detail.waitUntil(threads.remove?.(event.detail.value) ?? Promise.resolve()),
+    { signal },
+  );
+  list.addEventListener(
+    "loadmore",
+    (event) => {
+      if (event.detail.reason === "retry-press") void threads.refresh();
+    },
+    { signal },
+  );
+  conversation.addEventListener(
+    "retry",
+    (event) => {
+      if (event.target === conversation) event.detail.waitUntil(threads.open(threads.get().value));
+    },
+    { signal },
+  );
+  let bound: { chat: Chat<UI>; binding: ChatBinding } | undefined;
+  const draw = () => {
+    const state = threads.get();
+    Object.assign(list, {
+      threads: state.threads,
+      value: state.value,
+      status: state.status,
+      canSelect: true,
+      canNew: true,
+      canRename: threads.rename !== undefined,
+      canDelete: threads.remove !== undefined,
+      canLoadMore: true,
+    });
+    // While a thread loads, or after it failed to, the chat shown is the one before, so nothing is sent to it.
+    Object.assign(conversation, {
+      status: state.loading ? "loading" : state.error ? "error" : "ready",
+      error: state.error?.message,
+      canRetry: state.error !== undefined,
+    });
+    if (composer) composer.disabled = state.loading || state.error !== undefined;
+    if (bound?.chat === state.chat) return;
+    bound?.binding.destroy();
+    bound = { chat: state.chat, binding: bindChat(state.chat, options) };
+  };
+  const off = threads.subscribe(draw);
+  draw();
+  return {
+    destroy() {
+      off();
+      controller.abort();
+      bound?.binding.destroy();
+      Object.assign(list, given.list);
+      Object.assign(conversation, given.conversation);
+      if (composer && given.composer) Object.assign(composer, given.composer);
     },
   };
 }

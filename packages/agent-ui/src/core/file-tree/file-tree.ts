@@ -83,9 +83,9 @@ export type FileTreeRow = {
   change: FileTreeChange | undefined;
   /** A file's change as its badge's letter, like `M` for modified; empty for a folder or an unchanged file. */
   letter: string;
-  /** A file's added lines, shown as `+N`. */
+  /** A file's added lines, shown as `+N`; `undefined` for none, so 0 shows nothing. */
   additions: number | undefined;
-  /** A file's removed lines, shown as `−N`. */
+  /** A file's removed lines, shown as `−N`; `undefined` for none, so 0 shows nothing. */
   deletions: number | undefined;
 };
 
@@ -207,8 +207,9 @@ const fileRow = (entry: FileTreeEntry, name: string): FileTreeRow => ({
   folder: false,
   change: entry.change,
   letter: entry.change ? letters[entry.change] : "",
-  additions: entry.additions,
-  deletions: entry.deletions,
+  // A zero side says nothing, as Diff's counts leave it out: a new file reads "+8", not "+8 −0".
+  additions: entry.additions || undefined,
+  deletions: entry.deletions || undefined,
 });
 
 // A file's row keeps its object while the host keeps its entry, so only a changed file's parts have new state.

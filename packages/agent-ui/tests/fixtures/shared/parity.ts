@@ -57,7 +57,11 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   "ai-chat": [
     { c: "ai-chat", case: "chat" },
     { c: "ai-chat", case: "file" },
+    { c: "ai-chat", case: "steered" },
     { c: "ai-chat", case: "tools" },
+    { c: "ai-chat", case: "queue" },
+    { c: "ai-chat", case: "branches-history-10" },
+    { c: "ai-chat", case: "resume" },
   ],
   action: [
     { c: "action", case: "all", interaction: press('[data-slot="kind-action-trigger"]') },

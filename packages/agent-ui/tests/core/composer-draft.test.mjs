@@ -96,3 +96,32 @@ test("appendText adds trimmed text after one space, reports dictation and its so
   assert.equal(composer.api.appendText("   "), false);
   assert.equal(composerPrimitive({ disabled: true }).api.appendText("x"), false);
 });
+
+test("steerModes offers only the ways to send the host has, and Stop and send only with steer", async () => {
+  const sent = [];
+  const running = (steerModes) =>
+    composerPrimitive({
+      defaultValue: d("hi"),
+      running: true,
+      onStop: () => {},
+      onSteer: (_draft, { mode }) => void sent.push(mode),
+      steerModes,
+    });
+  const queueOnly = running(["queue"]);
+  assert.equal(queueOnly.get().steerMode, "queue");
+  assert.equal(queueOnly.get().stopAndSend, false);
+  assert.equal(queueOnly.api.steer, undefined);
+  assert.equal(queueOnly.api.stopAndSend, undefined);
+  assert.deepEqual(
+    queueOnly.api.partState.sendMenu(queueOnly.get()).items.map(({ value }) => value),
+    ["queue"],
+  );
+  queueOnly.api.sendDraft();
+  await Promise.resolve();
+  assert.deepEqual(sent, ["queue"]);
+
+  const steerOnly = running(["steer"]);
+  assert.equal(steerOnly.api.queue, undefined);
+  assert.equal(steerOnly.get().stopAndSend, true);
+  assert.deepEqual(running([]).get().steerModes, ["steer", "queue"]);
+});

@@ -40,7 +40,11 @@ const button = (id: string, name: string | RegExp) => (page: Page) =>
     .first();
 const press = (id: string, name: string | RegExp) => (page: Page) => button(id, name)(page).click();
 const opened = (target: Target) => (page: Page) =>
-  expect.poll(async () => (await entry(page, target.component, target.label))?.open);
+  expect.poll(async () => {
+    const found = await entry(page, target.component, target.label);
+    // A Sidebar beside the page says `expanded`: `open` would make the bridge read it as a popup over the page.
+    return target === sidebar ? found?.expanded : found?.open;
+  });
 
 // A row's menu, driven with the keyboard, where a pointer would leave a row under it highlighted.
 const rowMenu = (title: string, item: string) => async (page: Page) => {
@@ -229,7 +233,7 @@ test("one snapshot lists each Wave 6 component once by name with its actions, an
     'kind-conversation-search "Search in conversation": close press search',
     'kind-message "Failed answer": copy retry',
     'kind-share-dialog "Share": open press',
-    'kind-sidebar "History": close press',
+    'kind-sidebar "History": close',
     'kind-thread-list "Chats": delete newThread pin rename select share',
     'kind-thread-search "Search chats": newThread open press search select',
   ]);
@@ -317,7 +321,10 @@ test("change callbacks hear source agent, and a cancelled change leaves the stat
     [sidebar, true],
     [share, false],
   ] as const)
-    expect((await entry(page, target.component, target.label))?.open, target.label).toBe(open);
+    expect(
+      (await entry(page, target.component, target.label))?.[target === sidebar ? "expanded" : "open"],
+      target.label,
+    ).toBe(open);
   await expect(findField(page)).toHaveValue("");
   await expect(byId("find")(page).getByRole("search")).toBeVisible();
 });
@@ -415,7 +422,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Show Chats" }).click();
     await expect
       .poll(async () => (await entry(page, "kind-sidebar", "Chats"))?.actions.sort())
-      .toEqual(["close", "press"]);
+      .toEqual(["close"]);
     // A narrow React Sidebar still lists its Resizable (react decisions.md, "A narrow React Sidebar").
     expect((await snapshot(page)).map((item) => item.component)).not.toContain("drawer");
   });

@@ -1,16 +1,24 @@
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatGroup,
   type ChatLike,
+  type ChatSendOptions,
+  type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   createChatView,
   type DataRenderers,
+  type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
+  liveActions,
   type ToolRenderers,
   type ToolTitles,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -26,6 +34,12 @@ export type SnippetNode = ReturnType<Snippet>;
  * and `render` are snippets, like `{#snippet weather({ output })}…{/snippet}`.
  */
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, SnippetNode>();
+
+/**
+ * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
+ * `{...harnessTools()}`.
+ */
+export const harnessTools = () => harnessRenderers<SnippetNode>();
 
 export const isRunning = (status: ChatLike["status"]) => status === "submitted" || status === "streaming";
 
@@ -46,17 +60,12 @@ export function viewOf<UI extends UIMessage>(
   return view;
 }
 
-/** The chat's handlers, stable for the component's life; they read `current()` when called. */
-export function chatActions<UI extends UIMessage>(current: () => ChatLike<UI>): ChatActions {
-  const run = () => viewOf(current()).actions(current());
-  return {
-    submit: (draft) => run().submit(draft),
-    stop: () => run().stop(),
-    retry: (messageId) => run().retry(messageId),
-    approve: (approval, decision) => run().approve(approval, decision),
-    deny: (approval, decision) => run().deny(approval, decision),
-    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
-  };
+/** The chat's handlers, stable for the component's life; they read `current()` and `send()` when called. */
+export function chatActions<UI extends UIMessage>(
+  current: () => ChatLike<UI>,
+  send?: () => ChatSendOptions,
+): ChatActions {
+  return liveActions(() => viewOf(current()).actions(current(), send?.()));
 }
 
 type ConversationProps = ComponentProps<typeof Conversation>;
@@ -78,12 +87,30 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   chat: ChatLike<UI>;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode>;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
+  dynamic?: DynamicToolRenderers<SnippetNode>;
   /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
   data?: DataRenderers<UI, SnippetNode>;
   /** Titles by tool name, as in 0.9. A tool's `heading` wins. */
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
   approvals?: ApprovalRules;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   */
+  branches?: boolean | ChatBranches<UI>;
+  /**
+   * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
+   * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
+   */
+  connection?: ChatConnection<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -96,19 +123,36 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode> | undefined;
+  /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
+  dynamic?: DynamicToolRenderers<SnippetNode> | undefined;
   /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
   data?: DataRenderers<UI, SnippetNode> | undefined;
+  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  group?: ChatGroup | undefined;
 }
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
-  [K in keyof ComposerProps as K extends "onSubmit" | "onStop" | "running" | "children"
+  [K in keyof ComposerProps as K extends
+    | "onSubmit"
+    | "onStop"
+    | "running"
+    | "onSteer"
+    | "steerModes"
+    | "children"
     ? never
     : K]: ComposerProps[K];
 } & {
   /** `new Chat()` from `@ai-sdk/svelte`. */
   chat: ChatLike<UI>;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send. */
+  steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
-  /** Replaces the default attachments, prompt, Attach, Send and Stop. */
+  /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   children?: Snippet;
 };

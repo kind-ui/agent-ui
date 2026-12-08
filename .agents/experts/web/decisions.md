@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 5f50cf65
+Last reviewed: f76e4d5b
 
 ## Settled
 
@@ -30,6 +30,9 @@ Last reviewed: 5f50cf65
 
 ## Known and open (don't report again, check whether fixed)
 
+- `bindThreads` draws every thread into one `kind-conversation`, so a thread switched back to starts at its end rather than where it was read, and focus inside the conversation drops as the rows are drawn again (AI SDK native Task 5).
+- `bindChat` (AI SDK native Task 3, not reproduced): a Diff call whose files go from `[]` while streaming to none once whole swaps its `kind-tool` (key `custom:true` to `tool`), losing its open state and focus.
+- `bindChat`'s path that finds a host-written `kind-queue` or `kind-composer-send-menu` has no fixture, and a host that also listens to `composersteer` would get both handlers (AI SDK native Task 2).
 - `bindChat` renderers (Task 4): a node is made again when the call's JSON changes, so a change only a `Map`, `Set` or `undefined` field carries isn't seen; an `output` renderer that later returns nothing leaves Tool's output part empty until the call changes; `outputs` and `made` keep entries for tool parts that left a row until the row goes.
 - `ai-chat`: `bindChat` draws every row, so a `virtualize`d `kind-conversation` doesn't fit it; host markup in `kind-conversation-content` ends up after the rows. Neither has a test, nor does the `update()`-only (Angular) path.
 - A Steer button a framework fills after the composer drew is already owned, so `draw` writes the label over the host's text (Wave 7 layer 4).
