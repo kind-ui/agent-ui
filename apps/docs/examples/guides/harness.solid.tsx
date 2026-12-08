@@ -10,6 +10,7 @@ export default function Chat() {
       <ChatConversation
         chat={chat}
         {...coding}
+        group
         aria-label="Chat"
         emptyTitle="Ask the agent"
         class="min-h-0 flex-1"

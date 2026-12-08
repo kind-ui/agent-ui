@@ -7,6 +7,6 @@
 </script>
 
 <div class="flex h-[32rem] flex-col gap-3">
-  <ChatConversation {chat} {...coding} aria-label="Chat" emptyTitle="Ask the agent" class="min-h-0 flex-1" />
+  <ChatConversation {chat} {...coding} group aria-label="Chat" emptyTitle="Ask the agent" class="min-h-0 flex-1" />
   <ChatComposer {chat} aria-label="Message" placeholder="Fix the sign in bug" />
 </div>

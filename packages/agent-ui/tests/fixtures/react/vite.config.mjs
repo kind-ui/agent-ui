@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       "@kind-ui/agent-ui/core": here("../../../src/core/index.ts"),
+      "@kind-ui/agent-ui/adapters/ai-sdk/harness": here("../../../src/adapters/ai-sdk/harness.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk": here("../../../src/adapters/ai-sdk/index.ts"),
     },
   },

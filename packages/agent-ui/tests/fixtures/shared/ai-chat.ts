@@ -51,6 +51,65 @@ export function seed(variant: string): FixtureMessage[] {
       text(`h${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string),
     );
   }
+  // Every 25th answer did a piece of work first, folded into its summary line. Tools are costly to mount, so a page
+  // of them all would take most of a test's time to load.
+  const grouped = /^grouped-history-(\d+)$/.exec(variant)?.[1];
+  if (grouped) {
+    return Array.from({ length: Number(grouped) }, (_, index): FixtureMessage => {
+      if (index % 50 !== 1)
+        return text(`h${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string);
+      return {
+        id: `h${index}`,
+        role: "assistant",
+        metadata: { createdAt: 0, finishedAt: 4_000 },
+        parts: [
+          { type: "step-start" },
+          {
+            type: "tool-get_weather",
+            toolCallId: `w${index}`,
+            state: "output-available",
+            input: { city: "Lisbon" },
+            output: { city: "Lisbon", temperature: 21, sky: "Sunny" },
+          },
+          { type: "step-start" },
+          { type: "text", text: lines[1] as string, state: "done" },
+        ],
+      } as FixtureMessage;
+    });
+  }
+  if (variant === "grouped") {
+    const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
+      ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
+    return [
+      text("u0", "user", "Run the tests and fix sign in."),
+      {
+        id: "a0",
+        role: "assistant",
+        // Written by `messageMetadata` on `start` and `finish`: four minutes of work.
+        metadata: { createdAt: 1_765_000_000_000, finishedAt: 1_765_000_240_000 },
+        parts: [
+          { type: "step-start" },
+          { type: "text", text: "Running the tests first.", state: "done" },
+          done("run_command", "c1", { command: "npm test" }, { stdout: "1 failing", code: 1 }),
+          { type: "step-start" },
+          done(
+            "apply_patch",
+            "c2",
+            { path: "src/sign-in.ts", patch: SIGN_IN_PATCH },
+            { applied: "src/sign-in.ts" },
+          ),
+          { type: "step-start" },
+          done("run_command", "c3", { command: "npm test" }, { stdout: "All passing", code: 0 }),
+          { type: "step-start" },
+          {
+            type: "text",
+            text: "Fixed sign in: the redirect lost its `next` path. The tests pass.",
+            state: "done",
+          },
+        ],
+      },
+    ];
+  }
   if (variant === "tools") {
     const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
       ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
@@ -131,8 +190,19 @@ export const fixtureTools = <Node>() =>
       command: (input) => input.command,
       output: (output) => output.stdout,
       exitCode: (output) => output.code,
+      summary: {
+        live: "Running",
+        done: "Ran",
+        one: "command",
+        many: "commands",
+        target: (input) => input.command,
+      },
     }),
-    apply_patch: diffTool({ path: (input) => input.path, patch: (input) => input.patch }),
+    apply_patch: diffTool({
+      path: (input) => input.path,
+      patch: (input) => input.patch,
+      summary: { live: "Editing", done: "Edited", one: "file", many: "files", target: (input) => input.path },
+    }),
     get_weather: { heading: ({ input }) => `Weather in ${input.city ?? ""}` },
     log_event: { hidden: true },
   }) satisfies ToolRenderers<FixtureMessage, Node>;
@@ -163,10 +233,11 @@ export function fixtureChat(variant: string) {
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
   const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
   expose({ kindAiChat: handle });
-  const view = { approvals };
+  // `grouped*` variants fold each turn's work into its summary line; one tool is enough to fold.
+  const view = { approvals, ...(variant.startsWith("grouped") && { group: { minItems: 1 } }) };
   const queued = variant === "queue" || variant === "queue-only";
   const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
-  const recorded = HARNESS_STREAMS[variant];
+  const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
   return {
     transport: recorded ? replay(recorded) : agent.transport,
     harness: recorded !== undefined,
@@ -188,5 +259,9 @@ export const AI_CHAT_VARIANTS = [
   "queue-only",
   "history-10",
   "history-500",
+  "grouped",
+  "grouped-history-10",
+  "grouped-history-500",
+  "grouped-harness-claude-code",
   ...Object.keys(HARNESS_STREAMS),
 ];

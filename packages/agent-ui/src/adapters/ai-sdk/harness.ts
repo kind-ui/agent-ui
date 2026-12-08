@@ -270,21 +270,46 @@ const filesHeading = (
 };
 
 type Preset = ToolRenderer<UIMessage, string, never>;
+type Words = NonNullable<Preset["summary"]>;
+
+// How each kind of built-in reads in a turn's summary line. Tools that share words share one object, which Step
+// Group counts together: "Read 6 files, edited 2 files and ran `npm test`".
+const words = (live: string, done: string, one: string, many: string, target?: Words["target"]): Words =>
+  target ? { live, done, one, many, target } : { live, done, one, many };
+const commands = words("Running", "Ran", "command", "commands", (input) => first(input, "command", "cmd"));
+const edits = words("Editing", "Edited", "file", "files", pathOf);
+const writes = words("Writing", "Wrote", "file", "files", pathOf);
+const reads = words("Reading", "Read", "file", "files", pathOf);
+const lists = words("Listing", "Listed", "folder", "folders", (input) =>
+  first(input, "path", "target_directory"),
+);
+const searches = words("Searching for", "Searched for", "pattern", "patterns", (input) =>
+  first(input, "pattern", "query"),
+);
+const webSearches = words("Searching the web for", "Searched the web for", "query", "queries", (input) =>
+  first(input, "query", "searchTerm"),
+);
+const fetches = words("Fetching", "Fetched", "page", "pages", (input) => first(input, "url"));
+const agents = words("Running", "Ran", "agent", "agents");
+const changes = words("Changing", "Changed", "file", "files", (input) => text(record(input).path));
 
 const bash: Preset = terminalTool({
   command: (input) => first(input, "command", "cmd"),
   output: commandOutput,
   exitCode,
+  summary: commands,
 });
 
 const edit: Preset = diffTool({
   files: editFiles,
   heading: ({ input, status }) => filesHeading(editFiles(input), input, ["Editing", "Edited"], status),
+  summary: edits,
 });
 
 const write: Preset = diffTool({
   files: writeFiles,
   heading: ({ input, status }) => filesHeading(writeFiles(input), input, ["Writing", "Wrote"], status),
+  summary: writes,
 });
 
 const applyPatch: Preset = diffTool({
@@ -296,6 +321,7 @@ const applyPatch: Preset = diffTool({
     const patch = patchText(input);
     return filesHeading(patch ? codexPatchFiles(patch) : undefined, input, ["Editing", "Edited"], status);
   },
+  summary: edits,
 });
 
 // An earlier version of the list reads as where the plan stood then.
@@ -312,6 +338,7 @@ const subagent: Preset = subagentTool({
   label: (input) => first(input, "description", "prompt", "name"),
   agentName: (input) => first(input, "subagent_type", "subagentType", "agent", "agent_type", "name"),
   result: subagentResult,
+  summary: agents,
 });
 
 const ask: Preset = questionTool({
@@ -321,34 +348,34 @@ const ask: Preset = questionTool({
   answers: fromHarnessAnswers,
 });
 
-const titled = (heading: NonNullable<Preset["heading"]>): Preset => ({ heading });
+const titled = (summary: Words, heading: NonNullable<Preset["heading"]>): Preset => ({ heading, summary });
 
-const read = titled(({ input, status }) => {
+const read = titled(reads, ({ input, status }) => {
   const path = pathOf(input);
   return path ? `${verb(status, "Reading", "Read")} ${code(path)}` : "";
 });
 
-const list = titled(({ input, status }) => {
+const list = titled(lists, ({ input, status }) => {
   const path = first(input, "path", "target_directory");
   return `${verb(status, "Listing", "Listed")} ${path ? code(path) : "files"}`;
 });
 
-const search = titled(({ input, status }) => {
+const search = titled(searches, ({ input, status }) => {
   const pattern = first(input, "pattern", "query");
   return pattern ? `${verb(status, "Searching for", "Searched for")} ${code(pattern)}` : "";
 });
 
-const glob = titled(({ input, status }) => {
+const glob = titled(searches, ({ input, status }) => {
   const pattern = first(input, "pattern");
   return pattern ? `${verb(status, "Finding", "Found")} ${code(pattern)}` : "";
 });
 
-const webSearch = titled(({ input, status }) => {
+const webSearch = titled(webSearches, ({ input, status }) => {
   const query = first(input, "query", "searchTerm");
   return query ? `${verb(status, "Searching the web for", "Searched the web for")} ${code(query)}` : "";
 });
 
-const fetchUrl = titled(({ input, status }) => {
+const fetchUrl = titled(fetches, ({ input, status }) => {
   const url = first(input, "url");
   return url ? `${verb(status, "Fetching", "Fetched")} ${code(url)}` : "";
 });
@@ -361,6 +388,7 @@ const fileChange: Preset = rowTool({
     const done = changeVerbs[event as keyof typeof changeVerbs] ?? "Changed";
     return typeof path === "string" ? `${done} ${code(path)}` : "";
   },
+  summary: changes,
 });
 
 const tokens = new Intl.NumberFormat("en");

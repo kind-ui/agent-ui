@@ -1,6 +1,7 @@
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
   type ChatSteer,
@@ -11,11 +12,11 @@ import {
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  harnessTools as harnessRenderers,
   liveActions,
   type ToolRenderers,
   type ToolTitles,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -92,6 +93,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
   approvals?: ApprovalRules;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -108,6 +114,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   dynamic?: DynamicToolRenderers<SnippetNode> | undefined;
   /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
   data?: DataRenderers<UI, SnippetNode> | undefined;
+  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  group?: ChatGroup | undefined;
 }
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = {

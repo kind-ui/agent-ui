@@ -3,10 +3,10 @@ import ChatConversation from "./ChatConversation.svelte";
 import ChatMessageParts from "./ChatMessageParts.svelte";
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,
-  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
@@ -19,6 +19,7 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export { type ChatViewResult, useChatView } from "./chat-view.svelte.js";
 export type { ChatComposerProps, ChatConversationProps, ChatMessagePartsProps } from "./view.js";
 export { chatActions, defineToolRenderers, harnessTools, type SnippetNode, viewOf } from "./view.js";

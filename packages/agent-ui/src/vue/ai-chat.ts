@@ -2,6 +2,7 @@ import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
   type ChatSteer,
@@ -14,15 +15,18 @@ import {
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
-  harnessTools as harnessRenderers,
   liveActions,
   rendererFor,
+  streams,
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSummary,
   toolDisplay,
   toolRendererProps,
+  workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import {
   type ComputedRef,
@@ -67,6 +71,7 @@ import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
 import {
@@ -85,10 +90,10 @@ import {
 type UIMessage = ChatLike["messages"][number];
 
 export type {
+  ChatGroup,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,
-  HarnessRenderers,
   ToolRenderer,
   ToolRendererProps,
   ToolRenderers,
@@ -101,6 +106,7 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: bind them onto `ChatConversation`,
@@ -267,6 +273,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   toolTitles?: ToolTitles;
   /** Always allow rules and request expiry, from `createApprovalRules`. A tool offers Always allow with `always`. */
   approvals?: ApprovalRules;
+  /**
+   * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   */
+  group?: ChatGroup;
   /** Shown while there are no messages. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -283,6 +294,7 @@ const ChatRow = defineComponent({
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
+    group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
@@ -308,6 +320,7 @@ const ChatRow = defineComponent({
                 tools: props.tools,
                 dynamic: props.dynamic,
                 data: props.data,
+                group: props.group,
               }),
             ),
             h(MessageDelivery),
@@ -380,6 +393,7 @@ export const ChatConversation = defineComponent(
             tools: props.tools as Renderers["tools"],
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
+            group: props.group,
           }),
         ),
         empty
@@ -407,7 +421,17 @@ export const ChatConversation = defineComponent(
   {
     name: "ChatConversation",
     inheritAttrs: false,
-    props: ["chat", "tools", "dynamic", "data", "toolTitles", "approvals", "emptyTitle", "emptyDescription"],
+    props: [
+      "chat",
+      "tools",
+      "dynamic",
+      "data",
+      "toolTitles",
+      "approvals",
+      "group",
+      "emptyTitle",
+      "emptyDescription",
+    ],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
 );
@@ -423,6 +447,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, VNodeChild> | undefined;
+  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  group?: ChatGroup | undefined;
 }
 
 type ToolStep = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
@@ -518,16 +544,33 @@ const ChatPart = defineComponent({
  */
 export const ChatMessageParts = defineComponent(
   <UI extends UIMessage>(props: ChatMessagePartsProps<UI>) =>
-    () =>
-      chatParts(props.message.parts as ChatViewPart[], props.actions, {
-        tools: props.tools as Renderers["tools"],
-        dynamic: props.dynamic,
-        data: props.data as Renderers["data"],
-      }),
-  { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data"] },
+    () => {
+      // Props listed by name aren't cast, so a bare `group` attribute arrives as "".
+      const group = (props.group as unknown) === "" ? true : props.group;
+      return chatParts(
+        props.message.parts as ChatViewPart[],
+        props.actions,
+        {
+          tools: props.tools as Renderers["tools"],
+          dynamic: props.dynamic,
+          data: props.data as Renderers["data"],
+        },
+        group ? props.message.summary : undefined,
+        group,
+        streams(props.message),
+      );
+    },
+  { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data", "group"] },
 );
 
-function chatParts(parts: ChatViewPart[], actions: ChatActions, renderers: Renderers): VNodeChild {
+function chatParts(
+  parts: ChatViewPart[],
+  actions: ChatActions,
+  renderers: Renderers,
+  summary?: TurnSummary,
+  group?: ChatGroup,
+  live?: boolean,
+): VNodeChild {
   const files: AttachmentItem[] = [];
   const sources: Source[] = [];
   for (const part of parts) {
@@ -535,9 +578,26 @@ function chatParts(parts: ChatViewPart[], actions: ChatActions, renderers: Rende
       files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
     if (part.type === "source") sources.push(part.source);
   }
+  const { work, after } = summary ? workParts(parts, live) : { work: [], after: parts };
+  const shown = (each: ChatViewPart[]) =>
+    each.map((part) => h(ChatPart, { key: part.id, part, actions, ...renderers }));
   return h(Fragment, [
     files.length > 0 ? h(Attachments, { "aria-label": "Files", items: files }) : null,
-    ...parts.map((part) => h(ChatPart, { key: part.id, part, actions, ...renderers })),
+    summary && work.length > 0
+      ? h(
+          StepGroup,
+          {
+            key: "work",
+            status: summary.status,
+            items: summary.items,
+            kinds: summary.kinds,
+            durationSeconds: summary.durationSeconds,
+            ...(typeof group === "object" ? group : {}),
+          },
+          () => shown(work),
+        )
+      : null,
+    ...shown(after),
     sources.length > 0 ? h(Sources, { sources }) : null,
   ]);
 }

@@ -70,6 +70,7 @@
     dynamic={coding ? harness.dynamic : undefined}
     {data}
     approvals={view.approvals}
+    group={view.group}
     aria-label="Chat"
     emptyTitle="Ask anything"
     class="min-h-0 flex-1"
