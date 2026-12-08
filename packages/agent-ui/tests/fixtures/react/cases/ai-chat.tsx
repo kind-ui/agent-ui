@@ -6,6 +6,7 @@ import {
   ChatConversation,
   type DataRenderers,
   defineToolRenderers,
+  harnessTools,
 } from "../../../../src/react/ai-chat.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
@@ -35,12 +36,14 @@ const tools = defineToolRenderers<FixtureMessage>()({
   },
 });
 
+const harness = harnessTools();
+
 const data: DataRenderers<FixtureMessage, ReactNode> = {
   forecast: ({ data }) => <p data-forecast="">{`${data.city}, ${data.temperature} °C`}</p>,
 };
 
 function Chat({ variant }: { variant: string }) {
-  const [{ handle, view, send, ...init }] = useState(() => fixtureChat(variant));
+  const [{ handle, view, send, harness: coding, ...init }] = useState(() => fixtureChat(variant));
   // StrictMode makes a second agent it throws away, which exposed itself last.
   useEffect(() => expose({ kindAiChat: handle }), [handle]);
   const chat = useChat<FixtureMessage>({
@@ -49,9 +52,10 @@ function Chat({ variant }: { variant: string }) {
   });
   return (
     <div className="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
-      <ChatConversation
+      <ChatConversation<FixtureMessage>
         chat={chat}
-        tools={tools}
+        tools={coding ? harness.tools : tools}
+        dynamic={coding ? harness.dynamic : undefined}
         data={data}
         approvals={view.approvals}
         aria-label="Chat"

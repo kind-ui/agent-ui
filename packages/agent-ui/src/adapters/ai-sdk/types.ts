@@ -32,6 +32,8 @@ export type ToolCallOf<UI extends UIMessage, Name extends ToolName<UI> = ToolNam
 /** What a tool's `heading` reads to word a call. */
 export interface ToolHeadingProps<UI extends UIMessage, Name extends ToolName<UI>> {
   input: InputOf<UI, Name>;
+  /** The call's output, once it has one. */
+  output?: OutputOf<UI, Name> | undefined;
   status: StepStatus;
 }
 
@@ -77,5 +79,9 @@ export type ChatViewPart<UI extends UIMessage = UIMessage> =
             call: ToolCallOf<UI>;
             /** Where Always allow reaches, like "in this chat", for a tool that offers it: Tool's `alwaysScope`. */
             alwaysScope?: string;
+            /** The parts of a `UIMessage` output, like a subagent's progress, mapped as the chat's are. */
+            parts?: ChatViewPart<UI>[];
+            /** The message calls the same tool again later, like a todo list rewritten as the agent works. */
+            replaced?: boolean;
           });
     };

@@ -13,13 +13,16 @@ import {
   ChatConversation,
   type DataRenderers,
   defineToolRenderers,
+  harnessTools,
+  type ToolRenderers,
 } from "../../../../src/vue/ai-chat.js";
 import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { handle: _, view, send, ...init } = fixtureChat(props.variant);
+const { handle: _, view, send, harness: coding, ...init } = fixtureChat(props.variant);
+const harness = harnessTools();
 const shared = fixtureTools<VNodeChild>();
 const tools = defineToolRenderers<FixtureMessage>()({
   ...shared,
@@ -41,6 +44,7 @@ const tools = defineToolRenderers<FixtureMessage>()({
 const data: DataRenderers<FixtureMessage, VNodeChild> = {
   forecast: ({ data }) => h("p", { "data-forecast": "" }, `${data.city}, ${data.temperature} °C`),
 };
+const shownTools: ToolRenderers<FixtureMessage, VNodeChild> = coding ? harness.tools : tools;
 const chat = useChat<FixtureMessage>({
   ...init,
   sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -51,7 +55,8 @@ const chat = useChat<FixtureMessage>({
   <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
     <ChatConversation
       :chat="chat"
-      :tools="tools"
+      :tools="shownTools"
+      :dynamic="coding ? harness.dynamic : undefined"
       :data="data"
       :approvals="view.approvals"
       aria-label="Chat"

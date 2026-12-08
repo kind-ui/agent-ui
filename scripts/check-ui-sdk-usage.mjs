@@ -114,6 +114,8 @@ const COMPONENT_EVENTS = [
   "send",
   "edit",
   "remove",
+  "questionsubmit",
+  "skip",
 ];
 const COMPOSITION_LISTENER = new RegExp(
   `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,

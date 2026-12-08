@@ -1,0 +1,172 @@
+[
+  {
+    "type": "start",
+    "messageId": "cx1"
+  },
+  {
+    "type": "start-step"
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cx-bash",
+    "toolName": "bash",
+    "providerExecuted": true,
+    "providerMetadata": {
+      "codex": {
+        "nativeToolName": "shell"
+      }
+    }
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cx-bash",
+    "toolName": "bash",
+    "input": {
+      "command": "npm test"
+    },
+    "providerExecuted": true,
+    "providerMetadata": {
+      "codex": {
+        "nativeToolName": "shell"
+      }
+    }
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cx-bash",
+    "output": {
+      "exitCode": 1,
+      "output": "1 failing\n  signIn throws without a user\n",
+      "status": "failed"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cx-patch",
+    "toolName": "apply_patch",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cx-patch",
+    "toolName": "apply_patch",
+    "input": "*** Begin Patch\n*** Update File: src/sign-in.ts\n@@ export function signIn(user) {\n+  if (!user) throw new Error(\"No user\");\n   return session.create(user);\n*** Add File: src/errors.ts\n+export class SignInError extends Error {}\n*** End Patch",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cx-patch",
+    "output": "Patch applied.",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cx-change-1",
+    "toolName": "fileChange",
+    "providerExecuted": true,
+    "dynamic": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cx-change-1",
+    "toolName": "fileChange",
+    "input": {
+      "event": "modify",
+      "path": "src/sign-in.ts"
+    },
+    "providerExecuted": true,
+    "dynamic": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cx-change-1",
+    "output": {
+      "event": "modify",
+      "path": "src/sign-in.ts"
+    },
+    "providerExecuted": true,
+    "dynamic": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cx-change-2",
+    "toolName": "fileChange",
+    "providerExecuted": true,
+    "dynamic": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cx-change-2",
+    "toolName": "fileChange",
+    "input": {
+      "event": "create",
+      "path": "src/errors.ts"
+    },
+    "providerExecuted": true,
+    "dynamic": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cx-change-2",
+    "output": {
+      "event": "create",
+      "path": "src/errors.ts"
+    },
+    "providerExecuted": true,
+    "dynamic": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "cx-search",
+    "toolName": "webSearch",
+    "providerExecuted": true,
+    "providerMetadata": {
+      "codex": {
+        "nativeToolName": "web_search"
+      }
+    }
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "cx-search",
+    "toolName": "webSearch",
+    "input": {
+      "query": "Error subclass instanceof"
+    },
+    "providerExecuted": true,
+    "providerMetadata": {
+      "codex": {
+        "nativeToolName": "web_search"
+      }
+    }
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "cx-search",
+    "output": {
+      "type": "search",
+      "query": "Error subclass instanceof"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "text-start",
+    "id": "t1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Fixed the failing test."
+  },
+  {
+    "type": "text-end",
+    "id": "t1"
+  },
+  {
+    "type": "finish-step"
+  },
+  {
+    "type": "finish"
+  }
+]

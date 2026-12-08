@@ -278,11 +278,12 @@ export function defineQuestion(): void {
         draw();
         const unsubscribe = instance.subscribe(draw);
         // Parts and questions written or removed after the element connects redraw it.
+        // The summary's rows are the element's own: judged by the record's target, since a removed row is detached.
         const arrivals = new MutationObserver((records) => {
-          const changed = records.some((record) =>
-            [...record.addedNodes, ...record.removedNodes].some(
-              (node) => node instanceof Element && !node.closest("kind-question-summary dl"),
-            ),
+          const changed = records.some(
+            (record) =>
+              !(record.target instanceof Element && record.target.closest("kind-question-summary dl")) &&
+              [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof Element),
           );
           if (changed) draw();
         });
