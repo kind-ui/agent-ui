@@ -5,6 +5,8 @@ description: Turn an AI SDK chat into the messages, parts and handlers the compo
 
 Use the AI SDK adapter to connect a chat from the AI SDK to the components. Pass the chat your framework's AI SDK package returns to `createChatView`, and it gives you the messages to render and the handlers for sending, stopping, retrying and approving. It imports only types from `ai`, which stays an optional peer dependency: any `ai` from 7.0.173 up to 8.
 
+Keep `ai` and your framework's `@ai-sdk/*` package on one version. Each `@ai-sdk/*` package depends on an exact `ai`, so a different `ai` in your app installs a second copy, with a second `UIMessage` type that your messages and tools no longer match. `npm ls ai` should list one version.
+
 ## Create a Chat View
 
 `createChatView` takes how to show your tools and returns a view with two methods. `read(chat)` maps the chat as it is now, and `actions(chat)` wires the handlers to it:
@@ -31,7 +33,7 @@ A tool's `heading` words its calls, a string or a function of the call's `status
 
 ## Pass Your Framework's Chat
 
-The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `error`, and its `sendMessage`, `regenerate`, `stop` and `addToolApprovalResponse` (`ChatLike`):
+The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `error`, and its `sendMessage`, `regenerate`, `stop`, `addToolApprovalResponse` and `addToolOutput` (`ChatLike`). `addToolOutput` is optional, and only `answer` needs it:
 
 <Tabs groupId="framework" persist items={["React", "Web Components", "Vue", "Svelte", "Solid"]}>
   <Tab value="React">
@@ -67,7 +69,7 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
     import { useChat } from "@ai-sdk/vue";
     import { computed } from "vue";
 
-    const { id, messages, status, error, sendMessage, regenerate, stop, addToolApprovalResponse } =
+    const { id, messages, status, error, sendMessage, regenerate, stop, addToolApprovalResponse, addToolOutput } =
       useChat<ChatMessage>();
     const chat = computed(() => ({
       id: id.value,
@@ -78,6 +80,7 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
       regenerate,
       stop,
       addToolApprovalResponse,
+      addToolOutput,
     }));
     const state = computed(() => view.read(chat.value));
     ```
@@ -89,6 +92,24 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
 
       const chat = new Chat<ChatMessage>({});
       const state = $derived(view.read(chat));
+    </script>
+    ```
+
+    `Chat` hands its transport the messages as `$state` proxies. Over HTTP they're serialized, but an in-process transport like `DirectChatTransport` clones an approved call's input, and a proxy can't be cloned, so the tool fails with a `DataCloneError`. Hand it a snapshot:
+
+    ```svelte
+    <script lang="ts">
+      import { Chat } from "@ai-sdk/svelte";
+      import { DirectChatTransport } from "ai";
+
+      const direct = new DirectChatTransport({ agent });
+      const chat = new Chat<ChatMessage>({
+        transport: {
+          sendMessages: (options) =>
+            direct.sendMessages({ ...options, messages: $state.snapshot(options.messages) as ChatMessage[] }),
+          reconnectToStream: (options) => direct.reconnectToStream(options),
+        },
+      });
     </script>
     ```
   </Tab>
@@ -131,7 +152,8 @@ The view reads every state from the AI SDK's own fields:
 | An approval the AI SDK decided (`isAutomatic`) | The approval `auto`: "Approved automatically" or "Denied automatically" |
 | An approval's `requestReason` | The approval's `requestReason`, which Confirmation shows above its choices |
 | A request past `approvals.expiresAt` | The approval `expired`, and with `onExpire: "deny"` one denial with the reason "Expired" |
-| An approval a person always allowed | The decision with `always` and `scope`: "Always allowed `list_branches` in this chat" |
+| An approval whose reason is "Always allowed …" | The decision with `always` and `scope`, read from the part: "Always allowed `list_branches` in this chat" |
+| A `steering-message` part | The answer split where the model read the steer: the text before it under the message's id, the steer as the person's message (`<id>:steer:<steer id>`), then the rest (`<id>:after:<steer id>`). Retry on the rest continues the turn, so the steer isn't lost |
 | A part type the components don't have | A `data` part named after its type |
 
 `running` is true while the chat is `submitted` or `streaming`, so a [Composer](../components/composer.mdx) shows Stop.
@@ -143,7 +165,10 @@ The view reads every state from the AI SDK's own fields:
 - **`submit(draft)`** sends a Composer draft and its attachments. It settles when the turn ends, so the composer stays pending until then.
 - **`stop()`** stops the turn, and its message reads "Stopped" until the next send.
 - **`retry(messageId)`** tries a failed message again. A turn that failed after an approval or a tool's output continues with `sendMessage()`, so the approval stays on screen and nobody is asked again; any other failed message is regenerated.
-- **`approve(approval)`**, **`deny(approval, { reason })`** and **`alwaysAllow(approval)`** send the decision with `addToolApprovalResponse`. With `approvals`, `alwaysAllow` also records a rule for the tool, and a tool step whose view sets `always` carries `alwaysScope`, where Always allow reaches ("in this chat"), for Tool's `alwaysScope`.
+- **`approve(approval)`**, **`deny(approval, { reason })`** and **`alwaysAllow(approval)`** send the decision with `addToolApprovalResponse`. With `approvals`, `alwaysAllow` also records a rule for the tool and sends the reason "Always allowed in this chat", so the decision reads the same after a reload. A tool step whose view sets `always` carries `alwaysScope`, where Always allow reaches ("in this chat"), for Tool's `alwaysScope`. `always` does nothing on a provider-executed call, like a coding agent's built-in `bash`: the route's `toolApproval` never sees those calls.
+- **`answer(toolCallId, output)`** gives a client tool, one without `execute`, its output with `addToolOutput`. With `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls` the turn then goes on. **`answerError(toolCallId, errorText)`** fails it instead, like a person declining it. A tool renderer gets both, as `answer(output)` and `answerError(errorText)`.
+
+Request deadlines run in the page: the view denies an expired request only while the chat is on screen. A request that expires with no page open waits until one reads it, and then, with `sendAutomaticallyWhen`, the denial sends the follow-up turn. To end a run on time with nobody watching, expire it on the server.
 
 ## Map Messages Yourself
 

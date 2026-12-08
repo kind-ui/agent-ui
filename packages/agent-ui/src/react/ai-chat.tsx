@@ -139,6 +139,11 @@ function chatActions<UI extends UIMessage>(
     regenerate: (options) => latest.current.regenerate(options),
     stop: () => latest.current.stop(),
     addToolApprovalResponse: (response) => latest.current.addToolApprovalResponse(response),
+    get addToolOutput() {
+      const chat = latest.current;
+      const add = chat.addToolOutput;
+      return add && ((output: Parameters<typeof add>[0]) => add.call(chat, output));
+    },
   };
   const run = () => viewOf(latest.current).actions(live);
   return {
@@ -149,6 +154,8 @@ function chatActions<UI extends UIMessage>(
     approve: (approval, decision) => run().approve(approval, decision),
     deny: (approval, decision) => run().deny(approval, decision),
     alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
+    answer: (toolCallId, output) => run().answer(toolCallId, output),
+    answerError: (toolCallId, errorText) => run().answerError(toolCallId, errorText),
   };
 }
 

@@ -37,6 +37,7 @@ export type ScriptName =
   | "weather"
   | "render"
   | "hidden"
+  | "client"
   | "endless"
   | "fail";
 
@@ -135,6 +136,7 @@ const scripts: Record<
   weather: call("get_weather", { city: "Lisbon" }),
   render: call("lookup_user", { email: "ada@example.com" }),
   hidden: call("log_event", { name: "asked" }),
+  client: call("pick_color", { prompt: "Which color?" }),
   sources: [
     { type: "source", sourceType: "url", id: "s1", url: "https://example.com/docs", title: "Docs" },
     ...textChunks("See the docs. "),
@@ -210,6 +212,14 @@ export const tools = {
     description: "Logs an event.",
     inputSchema: object<{ name: string }>({ name: { type: "string" } }),
     execute: async () => ({ logged: true }),
+  }),
+  pick_color: tool({
+    description: "Asks the person to pick a color.",
+    inputSchema: object<{ prompt: string }>({ prompt: { type: "string" } }),
+    outputSchema: jsonSchema<{ color: string }>({
+      type: "object",
+      properties: { color: { type: "string" } },
+    }),
   }),
   fetch_url: tool({
     description: "Fetches a URL.",

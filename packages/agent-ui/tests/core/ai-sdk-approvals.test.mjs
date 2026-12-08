@@ -29,6 +29,7 @@ function setup({ rules = {}, tools = { search_docs: { always: true } }, sent } =
     return respond(response);
   };
   return {
+    agent,
     approvals,
     view,
     chat,
@@ -113,7 +114,7 @@ test("approval: past its deadline, onExpire deny sends exactly one Expired denia
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     const deadline = new Date(START + 60_000).toISOString();
-    const { actions, chat, now, responses, advance } = setup({ rules: { expiresAt: () => deadline } });
+    const { actions, chat, now, responses, advance, agent } = setup({ rules: { expiresAt: () => deadline } });
     await actions.submit({ text: "approval" });
     const asked = tool(now()).call.approval;
     assert.equal(asked.expiresAt, deadline);
@@ -128,6 +129,9 @@ test("approval: past its deadline, onExpire deny sends exactly one Expired denia
     assert.equal(call.approval.state, "expired");
     assert.equal(call.outcome, "cancelled");
     assert.deepEqual(call.approval.decision, { approved: false, reason: "Expired" });
+    // The denial continues the turn the agent was waiting on.
+    assert.equal(agent.model.doStreamCalls.length, 2);
+    assert.equal(now().messages.at(-1).parts.at(-1).text, "Merged branches are cleaned up. ");
   } finally {
     mock.timers.reset();
   }
@@ -154,17 +158,27 @@ test("approval: Always allow records a rule, approves, and the next call is appr
   await actions.alwaysAllow(first, { always: true, scope: "in this chat" });
   await waitFor(settled(chat, now));
   assert.deepEqual(approvals.rules(), [{ tool: "search_docs", scope: "chat", chatId: "chat-1" }]);
-  assert.deepEqual(tool(now()).call.approval.decision, {
+  const always = {
     approved: true,
+    reason: "Always allowed in this chat",
     always: true,
     scope: "in this chat",
-  });
+  };
+  assert.deepEqual(tool(now()).call.approval.decision, always);
 
   await actions.submit({ text: "always" });
   await waitFor(settled(chat, now));
   const second = tool(now()).call.approval;
   assert.equal(second.state, "auto");
-  assert.deepEqual(second.decision, { approved: true, reason: "Always allowed in this chat" });
+  assert.deepEqual(second.decision, always);
+
+  // After a reload with new storage, the words come from the parts alone.
+  const reloaded = createChatView({ approvals: createApprovalRules() }).read(chat);
+  const decisions = reloaded.messages
+    .flatMap((message) => message.parts)
+    .filter((part) => part.type === "step")
+    .map((part) => part.step.call.approval.decision);
+  assert.deepEqual(decisions, [always, always]);
 });
 
 test("approval: a rule's expiresAt drops it, and revoke removes it", () => {
@@ -172,15 +186,12 @@ test("approval: a rule's expiresAt drops it, and revoke removes it", () => {
   const approvals = createApprovalRules({ now: () => clock, ruleLifetime: 60_000 });
   const rule = approvals.allow("search_docs", "chat-1", "a1");
   assert.equal(rule.expiresAt, new Date(START + 60_000).toISOString());
-  assert.equal(approvals.allowedIn("a1"), "chat");
   clock += 60_000;
   assert.deepEqual(approvals.rules(), []);
-  assert.equal(approvals.allowedIn("a1"), undefined);
 
   approvals.allow("search_docs", "chat-1", "a2");
   approvals.revoke("search_docs");
   assert.deepEqual(approvals.rules(), []);
-  assert.equal(approvals.allowedIn("a2"), undefined);
 });
 
 test("approval: rules round-trip through storage", () => {
@@ -192,7 +203,9 @@ test("approval: rules round-trip through storage", () => {
   createApprovalRules({ storage, scope: "session" }).allow("search_docs", "chat-1", "a1");
   const again = createApprovalRules({ storage, scope: "session" });
   assert.deepEqual(again.rules(), [{ tool: "search_docs", scope: "session" }]);
-  assert.equal(again.allowedIn("a1"), "session");
+  assert.deepEqual(JSON.parse(items.get("kind-approval-rules")), {
+    rules: [{ tool: "search_docs", scope: "session" }],
+  });
   assert.equal(again.scopeText(), "in this session");
 });
 

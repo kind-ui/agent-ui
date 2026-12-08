@@ -28,6 +28,16 @@ const tools = defineToolRenderers<FixtureMessage>()({
     render: ({ input, output }) =>
       paragraph("data-user-card", output ? output.name : `Looking up ${input.email ?? ""}`),
   },
+  pick_color: {
+    render: ({ output, answer }) => {
+      if (output) return paragraph("data-color", `Picked ${output.color}`);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Pick teal";
+      button.addEventListener("click", () => void answer({ color: "teal" }));
+      return button;
+    },
+  },
 });
 
 const data: DataRenderers<FixtureMessage, Element | Text> = {

@@ -74,5 +74,9 @@ for (const viewPart of viewMessages.flatMap((message) => message.parts)) {
   }
 }
 void view.actions(chat).retry("m1");
+// Every AI SDK chat has `addToolOutput`, so `answer` reaches it.
+const addToolOutput: NonNullable<ChatLike<ChatMessage>["addToolOutput"]> = sdkChat.addToolOutput;
+void view.actions(chat).answer("call-1", { content: "" });
+void addToolOutput;
 
 export { mapped, messageStatus, neutral, part, plain, typedPart };

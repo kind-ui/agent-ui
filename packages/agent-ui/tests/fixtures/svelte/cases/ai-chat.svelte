@@ -38,6 +38,7 @@
     ...shared,
     get_weather: { ...shared.get_weather, output: weather },
     lookup_user: { render: user },
+    pick_color: { render: color },
   });
   const data = { forecast };
 </script>
@@ -49,6 +50,10 @@
 {#snippet forecast({ data }: DataRendererProps<{ city: string; temperature: number }>)}<p data-forecast=""
   >{`${data.city}, ${data.temperature} °C`}</p
 >{/snippet}
+
+{#snippet color({ output, answer }: ToolRendererProps<FixtureMessage, "pick_color">)}{#if output}<p data-color=""
+    >Picked {output.color}</p
+  >{:else}<button type="button" onclick={() => void answer({ color: "teal" })}>Pick teal</button>{/if}{/snippet}
 
 {#snippet user({ input, output }: ToolRendererProps<FixtureMessage, "lookup_user">)}<p data-user-card=""
   >{output ? output.name : `Looking up ${input.email ?? ""}`}</p
