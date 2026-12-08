@@ -215,9 +215,12 @@ export type SidebarApi = {
   /** Closes the panel, offered while it's open. */
   readonly close: (() => void) | undefined;
   /** Whether the panel is open. */
-  isOpen: () => boolean;
-  /** Opens or closes the panel, as an `api` call. Returns `false` for a refused change. */
-  setOpen: (open: boolean) => boolean;
+  isExpanded: () => boolean;
+  /**
+   * Opens or closes the panel, as an `api` call. Returns `false` for a refused change. Not `setOpen`: UI SDK's agent
+   * bridge opens a component with `setOpen` and an `open` state that's false as a popup, then closes it again.
+   */
+  setExpanded: (open: boolean) => boolean;
   /** Opens a closed panel and closes an open one. Called by the trigger and the shortcut. */
   toggle: (reason: "trigger-press" | "shortcut", event?: Event) => void;
   /** Reports a layout change a person made on the handle. Called by the Resizable's `onLayoutCommit`. */
@@ -521,8 +524,8 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       get close() {
         return store.get().expanded ? () => void setOpen(false, { reason: "imperative" }) : undefined;
       },
-      isOpen: () => store.get().expanded,
-      setOpen: (open) => setOpen(open, { reason: "imperative" }),
+      isExpanded: () => store.get().expanded,
+      setExpanded: (open) => setOpen(open, { reason: "imperative" }),
       toggle: (reason, event) => void setOpen(!store.get().expanded, event ? { reason, event } : { reason }),
       layoutCommit: (reason, event) => {
         if (store.get().overlay || reason === "imperative" || reason === "resize") return;

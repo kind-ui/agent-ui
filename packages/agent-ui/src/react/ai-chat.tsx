@@ -28,7 +28,6 @@ import {
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
-  waitsOnPerson,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
@@ -692,7 +691,7 @@ export function ChatComposer<UI extends UIMessage>({ chat, queue, steer, ...prop
   return (
     <ChatComposerForm
       running={isRunning(chat.status)}
-      waiting={waitsOnPerson(chat)}
+      waiting={viewOf(chat).waiting(chat)}
       queued={viewOf(chat).queued(chat)}
       queue={queue}
       steering={steer !== undefined}
@@ -713,7 +712,6 @@ const ChatComposerForm = memo(function ChatComposerForm({
   actions,
   placeholder,
   children,
-  disabled,
   ...props
 }: Omit<ChatComposerProps, "chat" | "steer"> & {
   running: boolean;
@@ -722,7 +720,8 @@ const ChatComposerForm = memo(function ChatComposerForm({
   steering: boolean;
   actions: ChatActions;
 }) {
-  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer; the prompt
+  // keeps its focus and draft.
   return (
     <Composer
       running={running || waiting}
@@ -730,7 +729,6 @@ const ChatComposerForm = memo(function ChatComposerForm({
       onStop={waiting ? undefined : actions.stop}
       {...composerSends(actions, { queue, steer: steering, waiting })}
       {...props}
-      disabled={disabled || (waiting && !queue)}
     >
       {children ?? (
         <>

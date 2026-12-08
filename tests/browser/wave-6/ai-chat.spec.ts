@@ -130,6 +130,8 @@ test("an approval shows the policy's reason, and an automatic denial says so", a
   const tool = assistant(page).locator('[data-slot="kind-tool"]');
   await expect(tool).toContainText("Deletes a branch on the remote");
   await expect(tool.getByRole("button", { name: /^Always allow/ })).toHaveCount(0);
+  // A new message waits for the open request's answer.
+  await tool.getByRole("button", { name: "Deny" }).click();
 
   await send(page, "denial");
   const refused = assistant(page).last().locator('[data-slot="kind-tool"]');

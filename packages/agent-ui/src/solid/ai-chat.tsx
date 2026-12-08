@@ -26,7 +26,6 @@ import {
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
-  waitsOnPerson,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
@@ -872,7 +871,7 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
     () => ({ queue: props.queue, steer: props.steer }),
   );
   // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
-  const waiting = createMemo(() => waitsOnPerson(props.chat));
+  const waiting = createMemo(() => viewOf(props.chat).waiting(props.chat));
   const sends = createMemo(() =>
     composerSends(view.actions, { queue: props.queue, steer: props.steer !== undefined, waiting: waiting() }),
   );
@@ -883,8 +882,7 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
       onStop={waiting() ? undefined : view.actions.stop}
       onSteer={sends()?.onSteer}
       steerModes={sends()?.steerModes}
-      {...omit(props, "chat", "queue", "steer", "placeholder", "children", "disabled")}
-      disabled={props.disabled || (waiting() && !props.queue)}
+      {...omit(props, "chat", "queue", "steer", "placeholder", "children")}
     >
       {props.children ?? (
         <>

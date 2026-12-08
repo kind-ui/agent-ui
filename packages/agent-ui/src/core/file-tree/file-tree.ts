@@ -83,9 +83,9 @@ export type FileTreeRow = {
   change: FileTreeChange | undefined;
   /** A file's change as its badge's letter, like `M` for modified; empty for a folder or an unchanged file. */
   letter: string;
-  /** A file's added lines, shown as `+N`. */
+  /** A file's added lines, shown as `+N`; `undefined` for none, so 0 shows nothing. */
   additions: number | undefined;
-  /** A file's removed lines, shown as `−N`. */
+  /** A file's removed lines, shown as `−N`; `undefined` for none, so 0 shows nothing. */
   deletions: number | undefined;
 };
 

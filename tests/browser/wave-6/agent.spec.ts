@@ -233,7 +233,7 @@ test("one snapshot lists each Wave 6 component once by name with its actions, an
     'kind-conversation-search "Search in conversation": close press search',
     'kind-message "Failed answer": copy retry',
     'kind-share-dialog "Share": open press',
-    'kind-sidebar "History": close press',
+    'kind-sidebar "History": close',
     'kind-thread-list "Chats": delete newThread pin rename select share',
     'kind-thread-search "Search chats": newThread open press search select',
   ]);
@@ -422,7 +422,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Show Chats" }).click();
     await expect
       .poll(async () => (await entry(page, "kind-sidebar", "Chats"))?.actions.sort())
-      .toEqual(["close", "press"]);
+      .toEqual(["close"]);
     // A narrow React Sidebar still lists its Resizable (react decisions.md, "A narrow React Sidebar").
     expect((await snapshot(page)).map((item) => item.component)).not.toContain("drawer");
   });

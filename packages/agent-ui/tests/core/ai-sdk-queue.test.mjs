@@ -417,6 +417,73 @@ test("steer: a turn paused on an approval hasn't ended, so a steer waits for its
   assert.equal(read().messages.at(-1).delivery, "steering");
 });
 
+test("steer: one the run takes once it's paused on an approval keeps waiting for its next step", async () => {
+  let resolve;
+  const { chat, actions, read, push, requests } = setup({
+    steer: () => new Promise((done) => (resolve = () => done({ type: "accepted" }))),
+  });
+  await actions.submit({ text: "Run the tests" });
+  await waitFor(() => requests.length === 1);
+  push({ type: "start", messageId: "m1" }, { type: "start-step" });
+  const sent = actions.steer({ text: "Only the cart tests." });
+  push(
+    { type: "tool-input-available", toolCallId: "c1", toolName: "run_tests", input: {} },
+    { type: "tool-approval-request", approvalId: "a1", toolCallId: "c1" },
+    { type: "finish-step" },
+    { type: "finish" },
+  );
+  requests[0].controller.close();
+  await waitFor(() => chat.status === "ready");
+  resolve();
+  await sent;
+  assert.equal(read().messages.at(-1).delivery, "steering");
+});
+
+test("steer: a model step that started before the run had the steer didn't read it", async () => {
+  let resolve;
+  const { chat, actions, read, push, requests } = setup({
+    steer: () => new Promise((done) => (resolve = () => done({ type: "accepted" }))),
+  });
+  await actions.submit({ text: "Fix" });
+  await waitFor(() => requests.length === 1);
+  push({ type: "start", messageId: "m1" }, { type: "start-step" }, { type: "text-start", id: "t1" });
+  push(
+    { type: "text-delta", id: "t1", delta: "A." },
+    { type: "text-end", id: "t1" },
+    { type: "finish-step" },
+  );
+  await waitFor(() => textOf(chat.messages.at(-1)) === "A.");
+  const sent = actions.steer({ text: "Short." });
+  push(
+    { type: "start-step" },
+    { type: "text-start", id: "t2" },
+    { type: "text-delta", id: "t2", delta: "Final." },
+  );
+  await waitFor(() => textOf(chat.messages.at(-1)).endsWith("Final."));
+  resolve();
+  await sent;
+  push({ type: "text-end", id: "t2" }, { type: "finish-step" }, { type: "finish" });
+  requests[0].controller.close();
+  await waitFor(() => chat.status === "ready");
+  const row = read().messages.at(-1);
+  assert.deepEqual([textOf(row), row.delivery], ["Short.", "not-sent"]);
+});
+
+test("a stopped tool call doesn't leave the turn waiting on the person", async () => {
+  const { chat, view, actions, push, requests } = setup();
+  await actions.submit({ text: "Run the tests" });
+  await waitFor(() => requests.length === 1);
+  push(
+    { type: "start", messageId: "m1" },
+    { type: "start-step" },
+    { type: "tool-input-available", toolCallId: "c1", toolName: "run_tests", input: {} },
+  );
+  await waitFor(() => chat.messages.at(-1)?.parts.some((part) => part.state === "input-available"));
+  await actions.stop();
+  assert.equal(chat.status, "ready");
+  assert.equal(view.waiting(chat), false);
+});
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 async function waitFor(check) {

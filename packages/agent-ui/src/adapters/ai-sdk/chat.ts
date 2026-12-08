@@ -228,6 +228,11 @@ export interface ChatView<UI extends UIMessage = UIMessage> {
   /** The chat's queued messages as Queue's items, without mapping its messages, for a composer. */
   queued(chat: ChatLike<UI>): QueueItem[];
   /**
+   * Whether the chat's turn waits on the person, as `waitsOnPerson` says, unless the person stopped it: a stopped
+   * call's part still reads as waiting for its output. Without mapping its messages, for a composer.
+   */
+  waiting(chat: ChatLike<UI>): boolean;
+  /**
    * The handlers for `chat`, which send with `send`'s queue and steer. They read the chat when called, so they can
    * be made once per chat.
    */
@@ -322,7 +327,8 @@ type ToolPart = Extract<UIPart, { toolCallId: string }>;
  * harness can't take a new prompt until the turn is answered.
  */
 export function waitsOnPerson(chat: Pick<ChatLike, "messages" | "status">): boolean {
-  if (isRunning(chat.status)) return false;
+  // A failed turn waits on nothing: Retry, or the next message, goes on from it.
+  if (isRunning(chat.status) || chat.status === "error") return false;
   const last = chat.messages.at(-1);
   return (
     last?.role === "assistant" &&
@@ -848,8 +854,9 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     }
     return false;
   };
+  const waits = (chat: ChatLike<UI>) => waitsOnPerson(chat) && chat.messages.at(-1)?.id !== aborted;
   // The answer a steer went into: the message it was sent during, else the first answer after its turn.
-  const answerOf = (chat: ChatLike<UI>, steer: PendingSteer) => {
+  const answerOf = (chat: ChatLike<UI>, steer: Pick<PendingSteer, "anchor" | "turn">) => {
     if (steer.anchor) return chat.messages.find((message) => message.id === steer.anchor);
     const at = chat.messages.findIndex((message) => message.id === steer.turn);
     return chat.messages.slice(at + 1).find((message) => message.role === "assistant");
@@ -871,8 +878,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           ...(readSteers.get(answer.id) ?? []),
           { id: steer.id, text: steer.text, step: steer.steps },
         ]);
-      } else if ((!running && !waitsOnPerson(chat)) || lastUser(chat) !== steer.turn)
-        steer.delivery = "not-sent";
+      } else if ((!running && !waits(chat)) || lastUser(chat) !== steer.turn) steer.delivery = "not-sent";
     }
   };
   const withSteers = (mapped: ChatViewMessage<UI>[]) => {
@@ -972,6 +978,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       };
     },
     queued,
+    waiting: waits,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -1104,13 +1111,14 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           const id = `steer-${Date.now().toString(36)}-${++steerCount}`;
           const anchor = lastAssistant(chat);
           const turn = lastUser(chat);
-          const answer = chat.messages.find((message) => message.id === anchor);
-          const steps = answer ? stepStarts(answer) : 0;
           const outcome = (await steer(draft.text, { id })) as { type?: unknown } | undefined;
           // A part that arrived first, or a run that ended reading it, leaves nothing to show.
           if (arrived(chat, id, anchor)) return;
+          // The run has it from now: a model step that started before this didn't read it.
+          const answer = answerOf(chat, { anchor, turn });
+          const steps = answer ? stepStarts(answer) : 0;
           const delivery =
-            outcome?.type === "not-delivered" || !isRunning(chat.status)
+            outcome?.type === "not-delivered" || (!isRunning(chat.status) && !waits(chat))
               ? "not-sent"
               : outcome?.type === "delivered"
                 ? undefined

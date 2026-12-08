@@ -133,11 +133,11 @@ export function defineSidebar(): void {
       defaults: { defaultOpen: true },
       state: {
         open: {
-          get: (api) => api.isOpen(),
-          set: (api, open) => api.setOpen(!!open),
+          get: (api) => api.isExpanded(),
+          set: (api, open) => api.setExpanded(!!open),
         },
       },
-      api: ["isOpen", "setOpen"],
+      api: ["isExpanded", "setExpanded"],
       render: (el, instance) => {
         const api = instance.api as SidebarApi;
         const redraw = () => draw(el, api, instance.get() as SidebarState);
@@ -177,7 +177,7 @@ export interface KindSidebarElement
     AttributeProperties<typeof sidebarPrimitive, "api" | "open" | "storage"> {
   open: boolean;
   storage?: SidebarOptions["storage"];
-  api: Pick<SidebarApi, "isOpen" | "setOpen">;
+  api: Pick<SidebarApi, "isExpanded" | "setExpanded">;
 }
 
 declare global {

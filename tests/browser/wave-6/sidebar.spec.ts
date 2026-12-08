@@ -166,19 +166,25 @@ test.describe("beside the page", () => {
   test("an open panel beside the page isn't a popup to agents", async ({ page }) => {
     await load(page);
     await expect.poll(() => agentEntry(page, "Chats")).toMatchObject({ open: false, expanded: true });
+    // The bridge opens a popup to look for a button in it, then closes it again: that collapsed the panel.
+    await page.evaluate(() =>
+      (window as unknown as { agent: { act(input: unknown): Promise<unknown> } }).agent.act({
+        steps: [{ ref: "Chats", action: "press", args: ["Nothing here"] }],
+      }),
+    );
+    await expect(trigger(page)).toHaveAccessibleName("Hide Chats");
   });
 
   test("an agent closes an open sidebar", async ({ page }) => {
     await load(page);
-    // The bridge adds its generic `press` for the trigger.
-    await expectAgentActions(page, "Chats", ["close", "press"]);
+    await expectAgentActions(page, "Chats", ["close"]);
     await page.evaluate(() =>
       (window as unknown as { agent: { act(input: unknown): Promise<unknown> } }).agent.act({
         steps: [{ ref: "Chats", action: "close" }],
       }),
     );
     await expect(trigger(page)).toHaveAccessibleName("Show Chats");
-    await expectAgentActions(page, "Chats", ["open", "press"]);
+    await expectAgentActions(page, "Chats", ["open"]);
     expect(
       await page.evaluate(() => (window as unknown as Fixture).kindHost.changes.map(({ source }) => source)),
     ).toEqual(["agent"]);

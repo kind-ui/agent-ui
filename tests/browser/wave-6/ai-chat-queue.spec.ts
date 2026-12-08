@@ -161,9 +161,27 @@ test("without a queue, the composer waits for the approval's answer", async ({ p
   await type(page, "approval");
   const tool = assistant(page).locator('[data-slot="kind-tool"]');
   await expect(tool).toHaveAttribute("data-status", "awaiting-input");
-  const composer = page.locator('[data-slot="kind-composer"]');
-  await expect(composer).toHaveAttribute("data-disabled", "");
+  // The prompt keeps its focus and draft; Enter doesn't send until the approval is answered.
+  await prompt(page).fill("next");
+  await prompt(page).press("Enter");
+  await expect(prompt(page)).toBeFocused();
+  await expect(prompt(page)).toHaveText("next");
+  await expect(yours(page)).toHaveCount(1);
   await tool.getByRole("button", { name: "Approve" }).click();
   await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
-  await expect(composer).not.toHaveAttribute("data-disabled", "");
+  await prompt(page).press("Enter");
+  await expect(yours(page)).toHaveCount(2);
+});
+
+test("with steer too, an approval's wait offers only Queue, on Enter", async ({ page }) => {
+  await open(page, "queue");
+  await type(page, "approval");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveAttribute(
+    "data-status",
+    "awaiting-input",
+  );
+  await prompt(page).fill("next");
+  await expect(send(page)).toHaveText("Queue");
+  await expect(send(page)).toHaveAttribute("aria-keyshortcuts", "Enter");
+  await expect(page.getByRole("button", { name: "More ways to send" })).toHaveCount(0);
 });
