@@ -1,7 +1,7 @@
 // biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
-import type { Approval, Message, Part, ToolCall } from "../../types/index.js";
+import type { Approval, Message, Part, QueueItem, ToolCall } from "../../types/index.js";
 import { toApprovalResponse } from "./approval.js";
 import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
 import { type ApprovalRules, alwaysReason, alwaysScopeOf } from "./rules.js";
@@ -33,6 +33,31 @@ export interface ChatLike<UI extends UIMessage = UIMessage> {
     output?: unknown;
     errorText?: string;
   }): void | PromiseLike<void>;
+  /** The messages waiting to be sent, with `experimental_queue: true`. In AI SDK 7.1 and later. */
+  readonly experimental_queuedMessages?: readonly UI[];
+  /** Removes a queued message so it isn't sent. */
+  experimental_removeQueuedMessage?(id: string): void;
+  /** Stops the turn and sends the queued message next. */
+  experimental_sendQueuedMessageNow?(id: string): Promise<void>;
+}
+
+/**
+ * Sends `text` into the running turn through your server, which hands it to the run with `id`: the steering object's
+ * `steer(text, { id })`, or `HarnessAgent`'s `experimental_steer`. Resolve once the server has it; reject to keep the
+ * text in the composer. Resolve with the AI SDK's `SteeringOutcome`, or just `{ type }`, when the server knows
+ * whether the run took it.
+ */
+export type ChatSteer = (text: string, options: { id: string }) => Promise<unknown>;
+
+/** What the composer sends with: the chat's queue, and a way to steer. */
+export interface ChatSendOptions {
+  /**
+   * The chat was made with `experimental_queue: true`. While a turn runs, sending queues, and `submit` settles once
+   * the AI SDK has the message rather than when the turn ends.
+   */
+  queue?: boolean | undefined;
+  /** Steers the running turn; without it there's no Steer or Stop and send. */
+  steer?: ChatSteer | undefined;
 }
 
 /** How the chat view shows one tool. Each layer's renderers add keys of their own. */
@@ -70,6 +95,8 @@ export interface ChatViewState<UI extends UIMessage = UIMessage> {
   status: ChatStatus;
   /** The chat is sending or streaming a turn, so Composer shows Stop. */
   running: boolean;
+  /** The messages waiting in the AI SDK's queue, as Queue's items. Each keeps its object while its message does. */
+  queued: QueueItem[];
 }
 
 /** What the composer sends: `ComposerDraft` fits. Attachments with an `error` aren't sent. */
@@ -85,7 +112,10 @@ export interface ChatDecision {
 
 /** The handlers the components take, wired to one chat. */
 export interface ChatActions {
-  /** Sends the draft. Settles when the turn ends, so the composer stays pending until then. */
+  /**
+   * Sends the draft. Settles when the turn ends, so the composer stays pending until then; with `queue`, it settles
+   * as soon as the AI SDK has the message, which it queues while a turn runs.
+   */
   submit(draft: ChatDraft): Promise<void>;
   /** Stops the turn. Its message reads `aborted` ("Stopped") until the next send. */
   stop(): Promise<void>;
@@ -111,20 +141,103 @@ export interface ChatActions {
   answer(toolCallId: string, output: unknown): Promise<void>;
   /** Fails a client tool with `errorText`, like a person declining it, through `addToolOutput`. Rejects as `answer`. */
   answerError(toolCallId: string, errorText: string): Promise<void>;
+  /** Removes a queued message so it isn't sent, through `experimental_removeQueuedMessage`. */
+  removeQueued(id: string): Promise<void>;
+  /** Stops the turn and sends the queued message next, through `experimental_sendQueuedMessageNow`. Settles at once. */
+  sendQueuedNow(id: string): Promise<void>;
+  /**
+   * Removes a queued message so the person can edit it and send it again, which puts it last: the AI SDK's queue
+   * has no reorder. Queue then gives its text back to the composer. Rejects, keeping it, for a message with files.
+   */
+  editQueued(id: string): Promise<void>;
+  /**
+   * Sends the draft into the running turn through `steer`. It shows in the conversation, "Steering", from when
+   * `steer` resolves until the run's `steering-message` part arrives, and "Not sent", with Retry, if the turn ends
+   * first or the server says it wasn't delivered. Rejects, keeping the draft, when `steer` does or isn't passed.
+   */
+  steer(draft: ChatDraft): Promise<void>;
+  /** Stops the turn and sends the draft as the next one. With `queue`, it goes before the queued messages. */
+  stopAndSend(draft: ChatDraft): Promise<void>;
+  /** Sends a steer that wasn't sent again as a message of its own. */
+  resend(messageId: string): Promise<void>;
 }
 
 /** What `createChatView` returns. */
 export interface ChatView<UI extends UIMessage = UIMessage> {
   /** Maps the chat as it is now. Call it on every change: it maps only the last message again. */
   read(chat: ChatLike<UI>): ChatViewState<UI>;
-  /** The handlers for `chat`. They read it when called, so they can be made once per chat. */
-  actions(chat: ChatLike<UI>): ChatActions;
+  /** The chat's queued messages as Queue's items, without mapping its messages, for a composer. */
+  queued(chat: ChatLike<UI>): QueueItem[];
+  /**
+   * The handlers for `chat`, which send with `send`'s queue and steer. They read the chat when called, so they can
+   * be made once per chat.
+   */
+  actions(chat: ChatLike<UI>, send?: ChatSendOptions): ChatActions;
   /**
    * Takes new options and keeps what the view remembers, like a stopped message. Options equal entry by entry to
    * the current ones map nothing again, and a function is read when it's called, so an inline `tools` object is
    * fine.
    */
   setOptions(options: ChatViewOptions<UI>): void;
+  /**
+   * Calls `listener` when what `read` returns changes without the chat changing, as when a steer is sent or wasn't
+   * delivered. Returns a function that stops it.
+   */
+  subscribe(listener: () => void): () => void;
+}
+
+/**
+ * Handlers that call `run()`'s when called, so a binding can make them once for a component's life and reach its
+ * newest chat and options.
+ */
+export function liveActions(run: () => ChatActions): ChatActions {
+  const forward =
+    <Key extends keyof ChatActions>(key: Key) =>
+    (...args: Parameters<ChatActions[Key]>) =>
+      (run()[key] as (...args: Parameters<ChatActions[Key]>) => Promise<void>)(...args);
+  return {
+    submit: forward("submit"),
+    stop: forward("stop"),
+    retry: forward("retry"),
+    approve: forward("approve"),
+    deny: forward("deny"),
+    alwaysAllow: forward("alwaysAllow"),
+    answer: forward("answer"),
+    answerError: forward("answerError"),
+    removeQueued: forward("removeQueued"),
+    sendQueuedNow: forward("sendQueuedNow"),
+    editQueued: forward("editQueued"),
+    steer: forward("steer"),
+    stopAndSend: forward("stopAndSend"),
+    resend: forward("resend"),
+  };
+}
+/** What a Composer takes to send while a turn runs: Composer's `onSteer` and `steerModes`. */
+export interface ComposerSends {
+  onSteer(draft: ChatDraft, details: { mode: string }): Promise<void>;
+  steerModes: readonly ("steer" | "queue")[];
+}
+
+const SEND_MODES = { both: ["steer", "queue"], steer: ["steer"], queue: ["queue"] } as const;
+
+/**
+ * Composer's options for sending while a turn runs, from what the host has: `queue` queues through the AI SDK and
+ * `steer` steers, which Composer offers with Stop and send. `undefined` with neither, so Composer offers only Stop.
+ */
+export function composerSends(
+  actions: ChatActions,
+  { queue, steer }: { queue?: boolean | undefined; steer?: boolean | undefined },
+): ComposerSends | undefined {
+  if (!queue && !steer) return undefined;
+  return {
+    onSteer: (draft, { mode }) =>
+      mode === "steer"
+        ? actions.steer(draft)
+        : mode === "queue"
+          ? actions.submit(draft)
+          : actions.stopAndSend(draft),
+    steerModes: SEND_MODES[queue ? (steer ? "both" : "queue") : "steer"],
+  };
 }
 
 const isRunning = (status: ChatStatus) => status === "submitted" || status === "streaming";
@@ -168,6 +281,11 @@ const hasToolResult = (part: UIPart) =>
     part.state === "output-error");
 
 const STEERING = "steering-message";
+
+const isSteer = (part: unknown, id: string) => {
+  const { type, id: partId } = part as { type: string; id?: string };
+  return type === STEERING && partId === id;
+};
 
 /**
  * Splits an assistant message at each `steering-message` part (D3), so a steer reads as the person's turn where the
@@ -260,6 +378,48 @@ function filesOf(draft: ChatDraft): FileList | undefined {
   for (const file of files) transfer.items.add(file);
   return transfer.files;
 }
+
+const dataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+// Files read up front, as the AI SDK's `convertFileListToFileUIParts` does, so `sendMessage` takes the message
+// without awaiting and it's in `messages` or the queue by the time `sendMessage` returns.
+async function readDraft(draft: ChatDraft): Promise<{ text: string; files: FileUIPart[] }> {
+  const files = draft.attachments?.filter((attachment) => !attachment.error).map(({ file }) => file) ?? [];
+  const parts = await Promise.all(
+    files.map(
+      async (file): Promise<FileUIPart> => ({
+        type: "file",
+        mediaType: file.type,
+        filename: file.name,
+        url: await dataUrl(file),
+      }),
+    ),
+  );
+  return { text: draft.text, files: parts };
+}
+
+// Once the message is in the chat, a failed turn shows as the chat's error.
+const quietly = (sent: Promise<void>) => {
+  sent.catch(() => {});
+  return sent;
+};
+
+const hasFiles = (message: UIMessage) => message.parts.some((part) => part.type === "file");
+
+function queueItem(message: UIMessage): QueueItem {
+  const parts = message.parts as UIPart[];
+  const text = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+  const files = parts.flatMap((part) => (part.type === "file" ? [part.filename ?? "File"] : []));
+  return { id: message.id, title: text || files.join(", "), status: "pending" };
+}
+
+let steerCount = 0;
 
 /**
  * The chat view: maps an AI SDK chat to the components' messages and wires their handlers to it. One per chat on
@@ -407,9 +567,16 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     if (!mapped.parts.some(waiting)) pieces.set(message.id, { mapped, key });
     return mapped;
   };
+  // The row a steer showed in before an assistant message held it, so the row keeps its key once the part arrives.
+  const steerRows = new Map<string, string>();
+  const renamed = (message: UIMessage) => (each: UIMessage) => {
+    const prefix = `${message.id}:steer:`;
+    const id = each.id.startsWith(prefix) ? steerRows.get(each.id.slice(prefix.length)) : undefined;
+    return id ? ({ ...each, id } as UIMessage) : each;
+  };
   // A piece with nothing to show is left out, unless it's the last and still has something to say.
   const split = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1], stopped = false) => {
-    const split = splitSteering(message);
+    const split = splitSteering(message).map(renamed(message));
     const tail = split.pop() as UIMessage;
     if (split.length === 0) {
       const mapped = view(tail, last);
@@ -450,6 +617,78 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return last?.role === "assistant" ? last.id : undefined;
   };
 
+  // Steers the run hasn't read yet, by id, shown after the message they went into. `delivery` is `undefined` once
+  // the server said the run took one that streams no part of its own. `turn` is the last user message then.
+  type PendingSteer = {
+    id: string;
+    text: string;
+    anchor: string | undefined;
+    turn: string | undefined;
+    delivery: "steering" | "not-sent" | undefined;
+    row?: ChatViewMessage<UI>;
+  };
+  const steers = new Map<string, PendingSteer>();
+  let sending: ChatSendOptions = {};
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
+  const lastUser = (chat: ChatLike<UI>) => chat.messages.findLast((message) => message.role === "user")?.id;
+  // A row keeps the id the steer gets once its part arrives, so the row stays where it is.
+  const steerRow = (steer: PendingSteer) => {
+    if (steer.row && steer.row.delivery === steer.delivery) return steer.row;
+    const id = steer.anchor ? `${steer.anchor}:steer:${steer.id}` : `steer:${steer.id}`;
+    if (!steer.anchor) steerRows.set(steer.id, id);
+    const row = fromUIMessage(
+      { id, role: "user", parts: [{ type: "text", text: steer.text }] } as UIMessage,
+      undefined,
+    ) as ChatViewMessage<UI>;
+    if (steer.delivery) row.delivery = steer.delivery;
+    steer.row = row;
+    return row;
+  };
+  const arrived = (chat: ChatLike<UI>, id: string, anchor: string | undefined) => {
+    for (let index = chat.messages.length - 1; index >= 0; index--) {
+      const message = chat.messages[index] as UIMessage;
+      if (message.parts.some((each) => isSteer(each, id))) return true;
+      if (message.id === anchor) return false;
+    }
+    return false;
+  };
+  // A steer the run didn't read before its turn ended, or the queue started the next, wasn't sent.
+  const withSteers = (chat: ChatLike<UI>, mapped: ChatViewMessage<UI>[], running: boolean) => {
+    if (steers.size === 0) return mapped;
+    for (const steer of [...steers.values()]) {
+      if (arrived(chat, steer.id, steer.anchor)) steers.delete(steer.id);
+      else if (steer.delivery === "steering" && (!running || lastUser(chat) !== steer.turn))
+        steer.delivery = "not-sent";
+    }
+    const rows = [...mapped];
+    for (const steer of steers.values()) {
+      const { anchor } = steer;
+      const at = anchor
+        ? rows.findLastIndex((row) => row.id === anchor || row.id.startsWith(`${anchor}:`))
+        : -1;
+      rows.splice(at === -1 ? rows.length : at + 1, 0, steerRow(steer));
+    }
+    return rows;
+  };
+
+  const queueItems = new WeakMap<object, QueueItem>();
+  let queue: { list: readonly UIMessage[]; items: QueueItem[] } = { list: [], items: [] };
+  const queued = (chat: ChatLike<UI>) => {
+    const list = chat.experimental_queuedMessages ?? [];
+    if (list === queue.list) return queue.items;
+    const items = list.map((message) => {
+      const item = queueItems.get(message) ?? queueItem(message);
+      queueItems.set(message, item);
+      return item;
+    });
+    const same = items.length === queue.items.length && items.every((item, at) => item === queue.items[at]);
+    queue = { list, items: same ? queue.items : items };
+    return queue.items;
+  };
+
   return {
     setOptions(options) {
       if (
@@ -471,9 +710,25 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         return split(message, { status, error }, !running && message.id === aborted);
       });
       watch(chat);
-      return { messages: mapped, status, running };
+      return {
+        messages: withSteers(chat, mapped, running),
+        status,
+        running,
+        // Read only when asked, so a binding that reads the messages doesn't follow the queue too.
+        get queued() {
+          return queued(chat);
+        },
+      };
     },
-    actions(chat) {
+    queued,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    actions(chat, given) {
+      // The composer's options, which the conversation's Retry on a steer sends with too.
+      if (given) sending = given;
+      const send = given ?? sending;
       const decide = (approval: Approval, approved: boolean, decision?: ChatDecision) => {
         clearTimeout(timers.get(approval.approvalId));
         timers.delete(approval.approvalId);
@@ -507,11 +762,21 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         await chat.addToolOutput({ tool: toolName(part), toolCallId, ...result });
       };
 
-      return {
+      const queuedMessage = (id: string) => {
+        const message = chat.experimental_queuedMessages?.find((each) => each.id === id);
+        if (!message) throw new Error(`The chat has no queued message ${id}`);
+        return message;
+      };
+
+      const actions: ChatActions = {
         submit(draft) {
           aborted = undefined;
-          const files = filesOf(draft);
-          return chat.sendMessage(files ? { text: draft.text, files } : { text: draft.text });
+          if (!send.queue) {
+            const files = filesOf(draft);
+            return chat.sendMessage(files ? { text: draft.text, files } : { text: draft.text });
+          }
+          // Settles once the AI SDK has it: from idle, `sendMessage` settles only as the turn it starts ends.
+          return readDraft(draft).then((message) => void quietly(chat.sendMessage(message)));
         },
         async stop() {
           if (!isRunning(chat.status)) return chat.stop();
@@ -532,7 +797,17 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           const continues =
             message?.role === "assistant" &&
             message.parts.some((part) => hasToolResult(part) || (part as { type: string }).type === STEERING);
-          return continues ? chat.sendMessage() : chat.regenerate({ messageId });
+          // Regenerating empties the AI SDK's queue, and continuing leaves it paused; sending its messages again
+          // keeps them, to go after this turn.
+          const kept = [...(chat.experimental_queuedMessages ?? [])];
+          const run = continues ? chat.sendMessage() : chat.regenerate({ messageId });
+          // Every AI SDK chat's `sendMessage` takes a message as well.
+          const sendMessage = chat.sendMessage as unknown as (message: UIMessage) => Promise<void>;
+          for (const each of kept) {
+            chat.experimental_removeQueuedMessage?.(each.id);
+            quietly(sendMessage(each));
+          }
+          return run;
         },
         approve: (approval, decision) => decide(approval, true, decision),
         deny: (approval, decision) => decide(approval, false, decision),
@@ -546,7 +821,61 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         },
         answer: (toolCallId, output) => addOutput(toolCallId, { output }),
         answerError: (toolCallId, errorText) => addOutput(toolCallId, { state: "output-error", errorText }),
+        async removeQueued(id) {
+          chat.experimental_removeQueuedMessage?.(id);
+        },
+        async sendQueuedNow(id) {
+          queuedMessage(id);
+          const sent = chat.experimental_sendQueuedMessageNow?.(id);
+          if (sent) quietly(sent);
+        },
+        async editQueued(id) {
+          if (hasFiles(queuedMessage(id))) throw new Error("A queued message with files can't be edited");
+          chat.experimental_removeQueuedMessage?.(id);
+        },
+        async steer(draft) {
+          const { steer } = send;
+          if (!steer) throw new Error("No steer was passed");
+          if (filesOf(draft)) throw new Error("A steer sends text only");
+          const id = `steer-${Date.now().toString(36)}-${++steerCount}`;
+          const anchor = lastAssistant(chat);
+          const turn = lastUser(chat);
+          const outcome = (await steer(draft.text, { id })) as { type?: unknown } | undefined;
+          // A part that arrived first, or a run that ended reading it, leaves nothing to show.
+          if (arrived(chat, id, anchor)) return;
+          const delivery =
+            outcome?.type === "not-delivered" || !isRunning(chat.status)
+              ? "not-sent"
+              : outcome?.type === "delivered"
+                ? undefined
+                : "steering";
+          steers.set(id, { id, text: draft.text, anchor, turn, delivery });
+          changed();
+        },
+        async stopAndSend(draft) {
+          aborted = undefined;
+          const queuedNow = chat.experimental_sendQueuedMessageNow;
+          if (send.queue && queuedNow && isRunning(chat.status)) {
+            const before = new Set(chat.experimental_queuedMessages?.map((message) => message.id));
+            // Settles once it's queued, since a turn runs.
+            await chat.sendMessage(await readDraft(draft));
+            const added = chat.experimental_queuedMessages?.find((message) => !before.has(message.id));
+            if (added) void queuedNow.call(chat, added.id);
+            return;
+          }
+          const message = await readDraft(draft);
+          await actions.stop();
+          quietly(chat.sendMessage(message));
+        },
+        resend(messageId) {
+          const steer = [...steers.values()].find((each) => each.row?.id === messageId);
+          if (!steer) return Promise.reject(new Error(`No steer ${messageId} to send again`));
+          steers.delete(steer.id);
+          changed();
+          return actions.submit({ text: steer.text });
+        },
       };
+      return actions;
     },
   };
 }

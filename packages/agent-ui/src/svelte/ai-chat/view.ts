@@ -2,12 +2,15 @@ import {
   type ApprovalRules,
   type ChatActions,
   type ChatLike,
+  type ChatSendOptions,
+  type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   createChatView,
   type DataRenderers,
   defineToolRenderers as defineRenderers,
+  liveActions,
   type ToolRenderers,
   type ToolTitles,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
@@ -46,19 +49,12 @@ export function viewOf<UI extends UIMessage>(
   return view;
 }
 
-/** The chat's handlers, stable for the component's life; they read `current()` when called. */
-export function chatActions<UI extends UIMessage>(current: () => ChatLike<UI>): ChatActions {
-  const run = () => viewOf(current()).actions(current());
-  return {
-    submit: (draft) => run().submit(draft),
-    stop: () => run().stop(),
-    retry: (messageId) => run().retry(messageId),
-    approve: (approval, decision) => run().approve(approval, decision),
-    deny: (approval, decision) => run().deny(approval, decision),
-    alwaysAllow: (approval, decision) => run().alwaysAllow(approval, decision),
-    answer: (toolCallId, output) => run().answer(toolCallId, output),
-    answerError: (toolCallId, errorText) => run().answerError(toolCallId, errorText),
-  };
+/** The chat's handlers, stable for the component's life; they read `current()` and `send()` when called. */
+export function chatActions<UI extends UIMessage>(
+  current: () => ChatLike<UI>,
+  send?: () => ChatSendOptions,
+): ChatActions {
+  return liveActions(() => viewOf(current()).actions(current(), send?.()));
 }
 
 type ConversationProps = ComponentProps<typeof Conversation>;
@@ -103,14 +99,27 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
 }
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
-  [K in keyof ComposerProps as K extends "onSubmit" | "onStop" | "running" | "children"
+  [K in keyof ComposerProps as K extends
+    | "onSubmit"
+    | "onStop"
+    | "running"
+    | "onSteer"
+    | "steerModes"
+    | "children"
     ? never
     : K]: ComposerProps[K];
 } & {
   /** `new Chat()` from `@ai-sdk/svelte`. */
   chat: ChatLike<UI>;
+  /**
+   * The chat was made with `experimental_queue: true`: sending while a turn runs queues the message, which shows in
+   * a Queue docked in the composer with Send now, Edit and Remove.
+   */
+  queue?: boolean;
+  /** Steers the running turn through your server: adds Steer, and Stop and send. */
+  steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
-  /** Replaces the default attachments, prompt, Attach, Send and Stop. */
+  /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   children?: Snippet;
 };

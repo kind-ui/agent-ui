@@ -19,7 +19,7 @@ import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { handle: _, view, ...init } = fixtureChat(props.variant);
+const { handle: _, view, send, ...init } = fixtureChat(props.variant);
 const shared = fixtureTools<VNodeChild>();
 const tools = defineToolRenderers<FixtureMessage>()({
   ...shared,
@@ -58,6 +58,6 @@ const chat = useChat<FixtureMessage>({
       empty-title="Ask anything"
       class="min-h-0 flex-1"
     />
-    <ChatComposer :chat="chat" aria-label="Message" placeholder="Ask anything" />
+    <ChatComposer :chat="chat" v-bind="send" aria-label="Message" placeholder="Ask anything" />
   </div>
 </template>

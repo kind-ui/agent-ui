@@ -1,33 +1,63 @@
 <!--
-  A Composer that sends to the chat and stops it. Without `children` it has attachments, a prompt, Attach, Send and
-  Stop; `children` replace them, as Composer's do. Other props go to the Composer: name it with `aria-label`.
+  A Composer that sends to the chat and stops it. Without `children` it has the queue, attachments, a prompt, Attach,
+  Send and Stop; `children` replace them, as Composer's do. Other props go to the Composer: name it with `aria-label`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
+  import { composerSends } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import {
     Composer,
     ComposerAttach,
     ComposerAttachments,
     ComposerInput,
+    ComposerSendMenu,
     ComposerStop,
     ComposerSubmit,
   } from "../composer/index.js";
-  import { type ChatComposerProps, chatActions, isRunning, type UIMessage } from "./view.js";
+  import { Queue } from "../queue/index.js";
+  import { type ChatComposerProps, chatActions, isRunning, type UIMessage, viewOf } from "./view.js";
 
-  let { chat, placeholder, children, value = $bindable(), ...props }: ChatComposerProps<UI> = $props();
+  let {
+    chat,
+    queue,
+    steer,
+    placeholder,
+    children,
+    value = $bindable(),
+    ...props
+  }: ChatComposerProps<UI> = $props();
 
-  const actions = chatActions(() => chat);
+  const actions = chatActions(
+    () => chat,
+    () => ({ queue, steer }),
+  );
   // Read from the chat itself, so a streamed chunk doesn't map the messages or update the Composer.
   const running = $derived(isRunning(chat.status));
+  const queued = $derived(viewOf(chat).queued(chat));
+  const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined }));
 </script>
 
-<Composer {...props} bind:value {running} onSubmit={actions.submit} onStop={actions.stop}>
+<Composer
+  {...props}
+  {...sends}
+  bind:value
+  {running}
+  onSubmit={actions.submit}
+  onStop={actions.stop}
+>
   {#if children}
     {@render children()}
   {:else}
-    <ComposerAttachments
+    {#if queue}<Queue
+        label="Queued messages"
+        items={queued}
+        onSend={actions.sendQueuedNow}
+        onEdit={actions.editQueued}
+        onRemove={actions.removeQueued}
+      />{/if}<ComposerAttachments
     /><ComposerInput aria-label="Prompt" {placeholder}
     /><ComposerAttach
     /><ComposerSubmit
-    /><ComposerStop />
+    /><ComposerStop
+    /><ComposerSendMenu />
   {/if}
 </Composer>

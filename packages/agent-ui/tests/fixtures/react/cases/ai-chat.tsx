@@ -40,7 +40,7 @@ const data: DataRenderers<FixtureMessage, ReactNode> = {
 };
 
 function Chat({ variant }: { variant: string }) {
-  const [{ handle, view, ...init }] = useState(() => fixtureChat(variant));
+  const [{ handle, view, send, ...init }] = useState(() => fixtureChat(variant));
   // StrictMode makes a second agent it throws away, which exposed itself last.
   useEffect(() => expose({ kindAiChat: handle }), [handle]);
   const chat = useChat<FixtureMessage>({
@@ -58,7 +58,7 @@ function Chat({ variant }: { variant: string }) {
         emptyTitle="Ask anything"
         className="min-h-0 flex-1"
       />
-      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
+      <ChatComposer chat={chat} {...send} aria-label="Message" placeholder="Ask anything" />
     </div>
   );
 }
