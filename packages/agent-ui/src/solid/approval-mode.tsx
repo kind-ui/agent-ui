@@ -133,7 +133,6 @@ export function ApprovalModeContent(props: ApprovalModeContentProps) {
             <KindMenuItem
               value={APPROVAL_MODE_LEARN_MORE}
               data-approval-mode-learn-more=""
-              data-menu-inset=""
               // UI SDK reads `render` once, so the element follows `learnMoreHref` inside it.
               render={(itemProps: JSX.HTMLAttributes<HTMLDivElement>) => (
                 <Show when={state.learnMoreHref} fallback={<div {...itemProps} />}>

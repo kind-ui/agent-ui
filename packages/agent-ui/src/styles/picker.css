@@ -175,13 +175,16 @@
         scale: none;
       }
     }
-    /* A row without an icon keeps its place, so labels line up. */
+    /* A row without an icon keeps its place, so labels line up. A footer row after the divider, like "More models",
+       starts at the rows' leading edge instead, in line with their icons. */
     & :where([data-has-icons]) [data-slot="command-item"]:where(:not([data-has-icon]))::before {
       content: "";
       flex-shrink: 0;
       width: 16px;
     }
-    & :where([data-has-icons]) [data-slot="command-item"]:where(:has([data-row="back"]))::before {
+    &
+      :where([data-has-icons])
+      [data-slot="command-item"]:where(:has([data-row="back"], [data-row="action"]))::before {
       display: none;
     }
   }

@@ -82,12 +82,7 @@ function Choices({ row }: { row: ChoiceRow }) {
       </KindMenuRadioGroup>
       {row.actions.length && !row.inline ? <KindMenuSeparator /> : null}
       {row.actions.map((action) => (
-        <KindMenuItem
-          key={action.value}
-          value={action.value}
-          label={action.label}
-          data-menu-inset={row.inline ? "" : undefined}
-        >
+        <KindMenuItem key={action.value} value={action.value} label={action.label}>
           <KindMenuItemContent icon={action.icon} label={action.label} />
         </KindMenuItem>
       ))}

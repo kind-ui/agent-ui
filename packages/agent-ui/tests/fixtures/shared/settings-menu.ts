@@ -17,6 +17,22 @@ export const settings: SettingsEntry<string>[] = [
 
 export const initialValues: SettingsValues = { memory: true, style: "balanced" };
 
+/** A choice whose value is longer than the menu leaves room for. */
+export const longSettings: SettingsEntry<string>[] = [
+  ...settings,
+  {
+    type: "choice",
+    id: "context",
+    label: "Context window",
+    options: [
+      { value: "200k", label: "200K tokens" },
+      { value: "1m", label: "1M tokens, extended context" },
+    ],
+  },
+];
+
+export const longValues: SettingsValues = { ...initialValues, context: "1m" };
+
 export function settingsMenuHost() {
   const changes: { id: string; value: boolean | string; reason: string; source?: string }[] = [];
   return {

@@ -47,7 +47,7 @@
     {/each}
   </KindMenuRadioGroup
   >{#if row.actions.length && !row.inline}<KindMenuSeparator />{/if}{#each row.actions as action (action.value)}
-    <KindMenuItem value={action.value} label={action.label} data-menu-inset={row.inline ? "" : undefined}>
+    <KindMenuItem value={action.value} label={action.label}>
       <KindMenuItemContent icon={action.icon as Icon} label={action.label} />
     </KindMenuItem>
   {/each}{#if row.note}<KindMenuSeparator

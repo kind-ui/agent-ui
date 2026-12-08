@@ -7,10 +7,13 @@
   }
 
   /* A choice's value sits at the row's end, before its chevron. Every option's label shares one grid cell and only
-     the chosen one shows, so the row keeps its width when the value changes. */
+     the chosen one shows, so the row keeps its width when the value changes. A long value is cut short before the
+     label is; the row's name still reads it whole. */
   [data-settings-menu-value] {
     display: grid;
-    flex-shrink: 0;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 8rem;
     align-self: center;
     margin-inline-start: auto;
     padding-inline-start: 1rem;
@@ -18,7 +21,10 @@
 
     & > * {
       grid-area: 1 / 1;
+      overflow: hidden;
       text-align: end;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     & > :not([data-current]) {
       visibility: hidden;

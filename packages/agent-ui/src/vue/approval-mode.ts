@@ -151,7 +151,6 @@ export const ApprovalModeContent = defineComponent({
                         {
                           value: APPROVAL_MODE_LEARN_MORE,
                           "data-approval-mode-learn-more": "",
-                          "data-menu-inset": "",
                         },
                         {
                           default: () => "Learn more",

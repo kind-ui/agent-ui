@@ -1,6 +1,8 @@
 /* Menus built on `menuBase` (Add Menu, Settings Menu, …): UI SDK Menu inside a root keyed on `data-menu-part`, whose
    items take the internal Menu's look. This adds what such menus share: a trigger icon, a submenu's chevron, a radio
-   item's check, a checkbox item drawn as a switch and the popup's motion. */
+   item's check, a checkbox item drawn as a switch and the popup's motion. Nothing is indented to the rows' text: a
+   group's label and a plain row like "More models" start at the rows' leading edge, in line with their check or
+   icon, so a label reads as its section's heading rather than another row. */
 @layer components {
   [data-menu-part="root"] {
     /* Lucide "chevron-right", see THIRD_PARTY_NOTICES.md. */
@@ -128,23 +130,11 @@
         transform-origin: right;
       }
     }
-    /* A group's label and a plain row start at the text column of the rows beside them: past the check and the
-       icon each takes, at the rows' 0.5rem gap. */
-    & [data-slot="menu-group"]:has(> * > [data-slot="menu-item-indicator"]) {
-      --kind-menu-check-inset: 1.5rem;
-    }
-    & [data-slot="menu-group"]:has(> * > [data-slot="menu-item-icon"]) {
-      --kind-menu-icon-inset: 1.5rem;
-    }
-    /* `text-indent`, since the internal Menu's padding is a utility. */
-    & [data-slot="menu-group-label"] {
-      text-indent: calc(var(--kind-menu-check-inset, 0px) + var(--kind-menu-icon-inset, 0px));
-    }
-    /* A plain row among checked ones, like "More models", starts past the check column. */
-    & [data-menu-inset]::before {
-      content: "";
-      flex-shrink: 0;
-      width: 1rem;
+    /* A row's label stays on one line, cut short with an ellipsis when the menu runs out of room. */
+    & [data-menu-text] > :first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     & [data-settings-menu-section] {
       display: contents;
