@@ -27,12 +27,21 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import {
+  type ChatRun,
+  type ChatThreadsOptions,
+  type ChatThreadsState,
+  createChatThreads,
+  type ChatThreads as Threads,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import {
   type ComputedRef,
   computed,
   defineComponent,
+  effectScope,
   Fragment,
+  getCurrentScope,
   h,
   type MaybeRefOrGetter,
   onScopeDispose,
@@ -42,6 +51,7 @@ import {
   shallowRef,
   toValue,
   type VNodeChild,
+  watch,
 } from "vue";
 import { Attachments } from "./attachments.js";
 import {
@@ -59,8 +69,11 @@ import {
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
+  ConversationError,
   ConversationJump,
+  ConversationLoading,
   ConversationRow,
+  ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
@@ -74,6 +87,7 @@ import { Sources } from "./sources.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Terminal } from "./terminal.js";
+import { ThreadList } from "./thread-list.js";
 import {
   Tool,
   ToolApproval,
@@ -107,6 +121,7 @@ export {
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: bind them onto `ChatConversation`,
@@ -402,6 +417,9 @@ export const ChatConversation = defineComponent(
               emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
             ])
           : null,
+        h(ConversationSkeleton),
+        h(ConversationLoading),
+        h(ConversationError),
       ];
     };
     const frame = () => [
@@ -692,4 +710,87 @@ export const ChatComposer = defineComponent(
     props: ["chat", "queue", "steer", "placeholder"],
     slots: Object as SlotsType<ChatComposerSlots>,
   },
+);
+
+const unwrap = <UI extends UIMessage>(chat: VueChat<UI>): ChatRun<UI> => ({
+  messages: toValue(chat.messages),
+  status: toValue(chat.status),
+  error: toValue(chat.error),
+});
+
+// Each chat's watcher lives as long as the chat, not the component that opened it.
+function watchChat<UI extends UIMessage>(chat: VueChat<UI>, changed: () => void) {
+  const scope = effectScope(true);
+  scope.run(() =>
+    watch(() => {
+      const { messages, status, error } = unwrap(chat);
+      return [status, error, messages.length, messages.at(-1)];
+    }, changed),
+  );
+  return () => scope.stop();
+}
+
+/** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
+export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &
+  Omit<Threads<Chat>, "get" | "subscribe" | "destroy">;
+
+/**
+ * Threads over your chat store, a chat per thread you open, so a run keeps going when the person switches. `chat`
+ * makes a thread's chat with `useChat({ id, messages, transport })`, run in a scope of its own so it outlives the
+ * component. Pass `chat` to `ChatConversation` and `ChatComposer`, and the result to `ChatThreads`. The options are read
+ * once.
+ */
+export function useChatThreads<UI extends UIMessage, Chat extends VueChat<UI>>(
+  options: ChatThreadsOptions<UI, Chat>,
+): ChatThreadsResult<Chat> {
+  const scope = effectScope(true);
+  const threads = createChatThreads<UI, Chat>(
+    { ...options, chat: (init) => scope.run(() => options.chat(init)) as Chat },
+    watchChat,
+    unwrap,
+  );
+  const state = shallowRef(threads.get());
+  const off = threads.subscribe(() => {
+    state.value = threads.get();
+  });
+  if (getCurrentScope()) onScopeDispose(off);
+  const { open, create, rename, remove, search, refresh } = threads;
+  const result = { open, create, rename, remove, search, refresh };
+  for (const key of Object.keys(state.value))
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      get: () => state.value[key as keyof ChatThreadsState<Chat>],
+    });
+  return result as ChatThreadsResult<Chat>;
+}
+
+/**
+ * A Thread List over `useChatThreads`: each row's run, New chat, and Rename and Delete when your store has them.
+ * Other attributes and slots go to the Thread List: name it with `label`. Its selection and actions are the threads'.
+ */
+export const ChatThreads = defineComponent(
+  (props: { threads: ChatThreadsResult<unknown> }, { attrs, slots }) => {
+    return () => {
+      const { threads } = props;
+      const { rename, remove } = threads;
+      return h(
+        ThreadList,
+        {
+          ...attrs,
+          threads: threads.threads,
+          value: threads.value,
+          status: threads.status,
+          onSelect: (id: string) => void threads.open(id),
+          onNew: () => threads.create(),
+          onRename: rename && ((id: string, { title }: { title: string }) => rename(id, title)),
+          onDelete: remove && ((id: string) => remove(id)),
+          onLoadMore: ({ reason }: { reason: string }) => {
+            if (reason === "retry-press") void threads.refresh();
+          },
+        },
+        slots,
+      );
+    };
+  },
+  { name: "ChatThreads", inheritAttrs: false, props: ["threads"] },
 );

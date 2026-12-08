@@ -11,6 +11,7 @@ test("package manifest follows spec §3", () => {
     ".",
     "./adapters/ai-sdk",
     "./adapters/ai-sdk/harness",
+    "./adapters/ai-sdk/threads",
     "./core",
     "./styles.css",
   ]);

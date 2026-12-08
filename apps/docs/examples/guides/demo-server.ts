@@ -224,16 +224,99 @@ const respondHarness = () =>
     stream: simulateReadableStream({ chunks: harnessRun, chunkDelayInMs: 40 }),
   });
 
+// The threads guide's store: each chat's title, when it last changed and its messages, as a database row would hold.
+const minutes = (count: number) => Date.now() - count * 60_000;
+const saved = (role: "user" | "assistant", id: string, words: string): UIMessage => ({
+  id,
+  role,
+  parts: [{ type: "text", text: words }],
+});
+const chats = new Map<string, { title: string; updatedAt: number; messages: UIMessage[] }>([
+  [
+    "release-notes",
+    {
+      title: "Write the release notes",
+      updatedAt: minutes(12),
+      messages: [
+        saved("user", "r0", "Write the release notes for 1.4."),
+        saved("assistant", "r1", "Here's a draft: threads keep running when you switch."),
+      ],
+    },
+  ],
+  [
+    "flaky-test",
+    {
+      title: "Why is the sign in test flaky?",
+      updatedAt: minutes(60 * 26),
+      messages: [
+        saved("user", "f0", "Why is the sign in test flaky?"),
+        saved("assistant", "f1", "It waits on a timer instead of the redirect."),
+      ],
+    },
+  ],
+]);
+
+// Lists, loads, renames and deletes chats, as your `/api/chats` routes would over your store.
+function respondChats(url: URL, init: RequestInit | undefined) {
+  const id = decodeURIComponent(url.pathname.slice("/api/chats/".length));
+  const reply = (body: unknown, status = 200) => Response.json(body, { status });
+  if (url.pathname === "/api/chats")
+    return reply(
+      [...chats]
+        .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+        .map(([key, { title, updatedAt }]) => ({
+          id: key,
+          title,
+          updatedAt: new Date(updatedAt).toISOString(),
+        })),
+    );
+  const stored = chats.get(id);
+  if (!stored) return reply(null, 404);
+  if (init?.method === "DELETE") chats.delete(id);
+  else if (init?.method === "PATCH")
+    stored.title = (JSON.parse(String(init.body)) as { title: string }).title;
+  else return reply(stored.messages);
+  return reply(null);
+}
+
+// The agent's route, saving the whole chat when its turn ends, as the AI SDK's persistence recipe does.
+async function respondThreads(request: Request) {
+  const { id, messages }: Body = await request.json();
+  const first = messages.find((message) => message.role === "user");
+  const title = first?.parts.map((part) => (part.type === "text" ? part.text : "")).join("") || "New chat";
+  return createAgentUIStreamResponse({
+    agent: new ToolLoopAgent({
+      ...agent,
+      toolApproval: toolApprovalWithRules(undefined, policy, { alwaysAllowable: [], chatId: id }),
+      stopWhen: stepCountIs(5),
+    }),
+    uiMessages: messages,
+    originalMessages: messages as never,
+    abortSignal: request.signal,
+    onFinish: ({ messages: all }) => {
+      chats.set(id, {
+        title: chats.get(id)?.title ?? title,
+        updatedAt: Date.now(),
+        messages: all as UIMessage[],
+      });
+    },
+  });
+}
+
 /**
  * Answers `POST /api/chat` with a guide's scripted route until the returned function is called; `queue` also answers
- * `POST /api/chat/steer`, and `harness` replays a recorded coding agent run.
+ * `POST /api/chat/steer`, `threads` the `/api/chats` routes, and `harness` replays a recorded coding agent run.
  */
-export function serveChat(route: keyof typeof routes | "queue" | "harness") {
+export function serveChat(route: keyof typeof routes | "queue" | "harness" | "threads") {
   const original = window.fetch;
   window.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     const request = () => new Request(url, init);
     if (route === "queue" && url.pathname === "/api/chat/steer") return steer(request());
+    if (route === "threads") {
+      if (url.pathname.startsWith("/api/chats")) return Promise.resolve(respondChats(url, init));
+      return url.pathname === "/api/chat" ? respondThreads(request()) : original(input, init);
+    }
     if (url.pathname !== "/api/chat") return original(input, init);
     if (route === "harness") return Promise.resolve(respondHarness());
     return route === "queue" ? respondQueue(request()) : respond(request(), route);

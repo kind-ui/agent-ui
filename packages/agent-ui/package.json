@@ -61,6 +61,10 @@
       "types": "./dist/adapters/ai-sdk/harness.d.ts",
       "default": "./dist/adapters/ai-sdk/harness.js"
     },
+    "./adapters/ai-sdk/threads": {
+      "types": "./dist/adapters/ai-sdk/threads.d.ts",
+      "default": "./dist/adapters/ai-sdk/threads.js"
+    },
     "./styles.css": "./dist/styles/agent-ui.css"
   },
   "scripts": {
