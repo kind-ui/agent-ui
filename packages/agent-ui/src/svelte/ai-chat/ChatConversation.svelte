@@ -3,6 +3,7 @@
   to the Conversation: name it with `aria-label`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
+  import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
     Conversation,
     ConversationContent,
@@ -27,6 +28,7 @@
     toolTitles,
     approvals,
     group,
+    branches,
     emptyTitle,
     emptyDescription,
     ...props
@@ -35,14 +37,14 @@
   // Earlier messages keep their objects, so a streamed chunk updates only the last row.
   const view = useChatView(
     () => chat,
-    () => ({ tools, dynamic, toolTitles, approvals }),
+    () => ({ tools, dynamic, toolTitles, approvals, branches: branchesOf(chat, branches) }),
   );
 </script>
 
 <Conversation messageCount={view.messages.length} {...props}>
   <ConversationViewport>
     <ConversationContent>
-      {#each view.messages as message, index (message.id)}
+      {#each view.messages as message, index (message.branch?.key ?? message.id)}
         <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} {group} />
       {/each}{#if emptyTitle !== undefined || emptyDescription !== undefined}
         <ConversationEmpty

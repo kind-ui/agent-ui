@@ -45,10 +45,11 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
 });
 
 /**
- * The messages a variant starts with: `history-<n>` seeds n, `file` a sent file and its answer, `steered` an answer
+ * The messages a variant starts with: `history-<n>` seeds n, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
  * the person steered while it ran.
  */
 export function seed(variant: string): FixtureMessage[] {
+  if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) {
     return Array.from({ length: Number(count) }, (_, index) =>
@@ -238,7 +239,12 @@ export function fixtureChat(variant: string) {
   const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
   expose({ kindAiChat: handle });
   // `grouped*` variants fold each turn's work into its summary line; one tool is enough to fold.
-  const view = { approvals, ...(variant.startsWith("grouped") && { group: { minItems: 1 } }) };
+  // `branches*` variants keep every version edit and regenerate replace.
+  const view = {
+    approvals,
+    ...(variant.startsWith("grouped") && { group: { minItems: 1 } }),
+    ...(variant.startsWith("branches") && { branches: true }),
+  };
   const queued = variant === "queue" || variant === "queue-only";
   const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
@@ -267,6 +273,9 @@ export const AI_CHAT_VARIANTS = [
   "grouped-history-10",
   "grouped-history-500",
   "grouped-harness-claude-code",
+  "branches",
+  "branches-history-10",
+  "branches-history-500",
   ...Object.keys(HARNESS_STREAMS),
 ];
 

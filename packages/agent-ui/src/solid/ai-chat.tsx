@@ -17,6 +17,7 @@ import {
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
   liveActions,
+  messageText,
   rendererFor,
   streams,
   type ToolRenderer,
@@ -27,6 +28,7 @@ import {
   toolRendererProps,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatThreadsOptions,
@@ -80,8 +82,22 @@ import {
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
+import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
 import { Markdown } from "./markdown.js";
-import { Message, MessageContent, MessageDelivery, MessageOutcome } from "./message.js";
+import {
+  Message,
+  MessageBranch,
+  MessageBranchLabel,
+  MessageBranchNext,
+  MessageBranchPrevious,
+  MessageContent,
+  MessageDelivery,
+  MessageEdit,
+  MessageEditor,
+  MessageOutcome,
+  MessageRegenerate,
+  MessageToolbar,
+} from "./message.js";
 import { Plan } from "./plan.js";
 import { Question } from "./question.js";
 import { Queue } from "./queue.js";
@@ -121,6 +137,8 @@ export {
   subagentTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+export type { ChatBranches, StoredBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+export { createChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
@@ -310,6 +328,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
    */
   group?: ChatGroup;
+  /**
+   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
+   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
+   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   */
+  branches?: boolean | ChatBranches<UI>;
   /** Shown while there are no messages. */
   emptyTitle?: JSX.Element;
   emptyDescription?: JSX.Element;
@@ -317,6 +341,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
+  // Read once per chat: a tree made inline in `branches` would be made again on every read of the prop.
+  const branches = createMemo(() => branchesOf(props.chat, props.branches));
   const view = useChatView(
     () => props.chat,
     () => ({
@@ -324,6 +350,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       dynamic: props.dynamic,
       toolTitles: props.toolTitles,
       approvals: props.approvals,
+      branches: branches(),
     }),
   );
   const count = createMemo(() => view.messages.length);
@@ -341,6 +368,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "toolTitles",
         "approvals",
         "group",
+        "branches",
         "emptyTitle",
         "emptyDescription",
       )}
@@ -348,7 +376,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       <ConversationViewport>
         <ConversationContent>
           {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. */}
-          <For each={view.messages} keyed={(message) => message.id}>
+          <For each={view.messages} keyed={(message) => message.branch?.key ?? message.id}>
             {(message, index) => (
               <ChatRow
                 message={message()}
@@ -389,10 +417,11 @@ function ChatRow(
     group?: ChatGroup | undefined;
   } & Renderers,
 ) {
+  const user = () => props.message.role === "user";
   return (
-    <ConversationRow value={props.message.id} index={props.index}>
+    <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
       <Message
-        aria-label={props.message.role === "user" ? "Your message" : "Assistant message"}
+        aria-label={user() ? "Your message" : "Assistant message"}
         messageRole={props.message.role}
         status={props.message.status}
         error={props.message.error?.message}
@@ -400,6 +429,23 @@ function ChatRow(
         delivery={props.message.delivery}
         onResend={
           props.message.delivery === "not-sent" ? () => props.actions.resend(props.message.id) : undefined
+        }
+        text={props.message.revisable ? messageText(props.message) : undefined}
+        branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
+        branchCount={props.message.revisable ? props.message.branch?.count : undefined}
+        branchDisabled={props.message.revisable ? props.message.branch?.disabled : undefined}
+        onBranchChange={
+          props.message.revisable ? (at) => void props.actions.switchBranch(props.message.id, at) : undefined
+        }
+        onEdit={
+          props.message.revisable && user()
+            ? (text) => void props.actions.edit(props.message.id, text).catch(() => {})
+            : undefined
+        }
+        onRegenerate={
+          props.message.revisable && !user()
+            ? () => void props.actions.regenerate(props.message.id).catch(() => {})
+            : undefined
         }
       >
         <MessageContent>
@@ -412,10 +458,45 @@ function ChatRow(
             group={props.group}
           />
         </MessageContent>
+        <Show when={props.message.revisable}>
+          <VersionTools user={user()} />
+        </Show>
         <MessageDelivery />
         <MessageOutcome />
       </Message>
     </ConversationRow>
+  );
+}
+
+// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
+function VersionTools(props: { user: boolean }) {
+  return (
+    <>
+      <Show when={props.user}>
+        <MessageEditor />
+      </Show>
+      <MessageToolbar>
+        <MessageBranch>
+          <MessageBranchPrevious />
+          <MessageBranchLabel />
+          <MessageBranchNext />
+        </MessageBranch>
+        <KindToolbar aria-label="Message actions">
+          <Show
+            when={props.user}
+            fallback={
+              <MessageRegenerate>
+                {(regenerate) => <KindToolbarButton aria-label="Regenerate" {...regenerate} />}
+              </MessageRegenerate>
+            }
+          >
+            <MessageEdit>
+              <KindToolbarButton aria-label="Edit" />
+            </MessageEdit>
+          </Show>
+        </KindToolbar>
+      </MessageToolbar>
+    </>
   );
 }
 
