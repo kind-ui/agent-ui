@@ -96,11 +96,7 @@ function Choices(props: { row: ChoiceRow }) {
       </Show>
       <For each={props.row.actions} keyed={(action) => action.value}>
         {(action) => (
-          <KindMenuItem
-            value={action().value}
-            label={action().label}
-            data-menu-inset={props.row.inline ? "" : undefined}
-          >
+          <KindMenuItem value={action().value} label={action().label}>
             <KindMenuItemContent icon={action().icon} label={action().label} />
           </KindMenuItem>
         )}

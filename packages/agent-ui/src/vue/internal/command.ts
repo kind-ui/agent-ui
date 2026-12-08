@@ -17,7 +17,7 @@ import { withKindClass } from "./kind-class.js";
 
 export const KindCommand = withKindClass(
   Command,
-  "flex min-w-0 flex-col text-[length:var(--kind-text-md)]/5 text-[var(--kind-color-fg)]",
+  "flex min-w-0 flex-col text-[length:var(--kind-text-sm)]/[var(--kind-text-sm-leading)] text-[var(--kind-color-fg)]",
   "KindCommand",
 );
 export const KindCommandInput = withKindClass(

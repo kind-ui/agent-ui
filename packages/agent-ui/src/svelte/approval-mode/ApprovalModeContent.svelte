@@ -46,7 +46,6 @@
         /><KindMenuItem
           value={APPROVAL_MODE_LEARN_MORE}
           data-approval-mode-learn-more=""
-          data-menu-inset=""
           render={state.learnMoreHref ? link : undefined}
         >
           Learn more

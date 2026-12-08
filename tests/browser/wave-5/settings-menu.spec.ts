@@ -91,6 +91,21 @@ test("a choice's submenu checks its value, and the row's value changes without t
   ]);
 });
 
+test("a long value is cut short on one line, and the row's name still reads it whole", async ({ page }) => {
+  await load(page, "long");
+  await trigger(page).click();
+  const row = page.getByRole("menuitem", { name: /^Context window/ });
+  await expect(row).toHaveAccessibleName("Context window 1M tokens, extended context");
+  await settled(page);
+  const height = async (name: RegExp) => (await page.getByRole("menuitem", { name }).boundingBox())?.height;
+  expect(await height(/^Context window/)).toBe(await height(/^Response style/));
+  expect(
+    await row
+      .locator("[data-settings-menu-value] > [data-current]")
+      .evaluate((value) => value.scrollWidth > value.clientWidth),
+  ).toBe(true);
+});
+
 test("a change the host cancels keeps the old value", async ({ page }) => {
   await load(page, "refusing");
   await trigger(page).click();

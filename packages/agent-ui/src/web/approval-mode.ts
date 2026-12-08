@@ -70,12 +70,11 @@ const drawLearnMore = (content: Element, group: Element, state: ApprovalModeCont
   }
   separator ??= element(document, "ui-menu-separator", { "data-approval-mode-learn-more": "" });
   if (!learnMore) {
-    // With `as-child` the link is the item, so the inset goes on it.
     const attributes = { value: APPROVAL_MODE_LEARN_MORE, "data-approval-mode-learn-more": "" };
     learnMore = link
       ? element(document, "ui-menu-item", { "as-child": "", ...attributes })
-      : element(document, "ui-menu-item", { ...attributes, "data-menu-inset": "" }, "Learn more");
-    if (link) learnMore.append(element(document, "a", { "data-menu-inset": "" }, "Learn more"));
+      : element(document, "ui-menu-item", attributes, "Learn more");
+    if (link) learnMore.append(element(document, "a", {}, "Learn more"));
   }
   place(content, separator, group.nextElementSibling);
   place(content, learnMore, separator.nextElementSibling);

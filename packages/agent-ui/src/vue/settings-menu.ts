@@ -86,7 +86,6 @@ function choices(row: ChoiceRow) {
           key: action.value,
           value: action.value,
           label: action.label,
-          "data-menu-inset": row.inline ? "" : undefined,
         },
         () => h(KindMenuItemContent, { icon: action.icon, label: action.label }),
       ),

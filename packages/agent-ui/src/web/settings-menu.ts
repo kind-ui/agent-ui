@@ -131,7 +131,6 @@ const drawChoices = (document: Document, content: Element, row: SettingsMenuChoi
     items.delete(action.value);
     item ??= element(document, "ui-menu-item", { value: action.value });
     item.setAttribute("label", action.label);
-    item.toggleAttribute("data-menu-inset", row.inline);
     drawMenuItemContent(item, action);
     after = next(content, item, after);
   }
