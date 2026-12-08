@@ -65,5 +65,10 @@
     "vue": "3.5.46",
     "vue-tsc": "3.3.14",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "@vercel/cli-auth": {
+      "zod": "^4.6.6"
+    }
   }
 }
