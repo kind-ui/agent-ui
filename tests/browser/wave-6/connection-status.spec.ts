@@ -72,6 +72,19 @@ test("the pill comes and goes over the conversation without moving a message", a
   expect(await boxes()).toEqual(before);
 });
 
+// A script or a test reading the hidden pill's text, as after a Stop, would otherwise find "Connecting".
+test("a hidden pill holds no words, before an outage and after it", async ({ page }) => {
+  const words = pill(page).locator('[data-connection-status-part="text"]');
+  await open(page, "online");
+  await expect(pill(page)).toBeHidden();
+  expect(await words.textContent()).toBe("");
+  await set(page, "reconnecting");
+  await expect(words).toHaveText("Reconnecting");
+  await set(page, "online");
+  await expect(pill(page)).toBeHidden();
+  expect(await words.textContent()).toBe("");
+});
+
 test("reconnecting counts down to the next try each second, without a live region or an announcement per tick", async ({
   page,
 }) => {

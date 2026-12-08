@@ -635,6 +635,7 @@ export function bindChat<UI extends UIMessage>(
 
   let count: number | undefined;
   let wasRunning: boolean | undefined;
+  let wasWaiting = false;
   let destroyed = false;
   const update = () => {
     if (destroyed) return;
@@ -743,7 +744,20 @@ export function bindChat<UI extends UIMessage>(
       );
     });
     if (count !== messages.length) conversation.messageCount = count = messages.length;
-    if (composer && wasRunning !== running) composer.running = wasRunning = running;
+    // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+    const waiting = view.waiting(chat);
+    if (composer && (wasRunning !== running || wasWaiting !== waiting)) {
+      composer.running = running || waiting;
+      if (waiting !== wasWaiting) {
+        composer.canStop = !waiting;
+        if (sends) {
+          composer.canSteer = !waiting || !!queue;
+          composer.steerModes = waiting ? ["queue"] : sends.steerModes;
+        }
+      }
+      wasRunning = running;
+      wasWaiting = waiting;
+    }
   };
 
   // What the binding changes on the host's elements, given back by `destroy()`.

@@ -247,3 +247,20 @@ test("a resume stopped before its first bytes doesn't stay resuming", async () =
   await until(() => !state().resuming, "settled");
   assert.deepEqual(state(), { state: "online", resuming: false });
 });
+
+test("a body the chat stops reading mid-read isn't a dropped stream", async () => {
+  let push;
+  const body = new ReadableStream({ start: (controller) => (push = controller) });
+  const connection = createChatConnection({ fetch: async () => new Response(body) });
+  const response = await connection.fetch("/api/chat", { method: "POST", body: "{}" });
+  const reader = response.body.getReader();
+  push.enqueue(new TextEncoder().encode("data: {}\n\n"));
+  await reader.read();
+  // The chat read an error chunk and cancels while the next read waits on the server.
+  const pending = reader.read();
+  await new Promise(setImmediate);
+  await reader.cancel(new Error("provider codex needs a model"));
+  await pending;
+  await new Promise(setImmediate);
+  assert.deepEqual(connection.read({ status: "error" }), { state: "online", resuming: false });
+});

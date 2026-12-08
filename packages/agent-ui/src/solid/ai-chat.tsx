@@ -870,14 +870,16 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
     undefined,
     () => ({ queue: props.queue, steer: props.steer }),
   );
+  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+  const waiting = createMemo(() => viewOf(props.chat).waiting(props.chat));
   const sends = createMemo(() =>
-    composerSends(view.actions, { queue: props.queue, steer: props.steer !== undefined }),
+    composerSends(view.actions, { queue: props.queue, steer: props.steer !== undefined, waiting: waiting() }),
   );
   return (
     <Composer
-      running={view.running}
+      running={view.running || waiting()}
       onSubmit={view.actions.submit}
-      onStop={view.actions.stop}
+      onStop={waiting() ? undefined : view.actions.stop}
       onSteer={sends()?.onSteer}
       steerModes={sends()?.steerModes}
       {...omit(props, "chat", "queue", "steer", "placeholder", "children")}

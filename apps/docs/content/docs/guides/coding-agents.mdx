@@ -20,34 +20,90 @@ This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](
 
 ## Stream the Agent
 
-Run the agent in a route that keeps a harness session per chat, as the AI SDK's [harness UI guide](https://ai-sdk.dev/docs/ai-sdk-harnesses/ui) shows, and stream its turn back to `useChat`:
+Make the agent once. fx's Codex provider has no default model (fx's default is an AI Gateway id), so name one:
+
+```ts title="app/api/chat/agent.ts"
+import { HarnessAgent } from "@ai-sdk/harness/agent";
+import { createFx } from "@ai-sdk/harness-fx";
+
+export const agent = new HarnessAgent({ harness: createFx(), model: "gpt-6.2-sol", permissionMode: "allow-reads" });
+```
+
+Run it in a route that keeps a harness session per chat, as the AI SDK's [harness UI guide](https://ai-sdk.dev/docs/ai-sdk-harnesses/ui) shows, and stream its turn back to `useChat`:
 
 ```ts title="app/api/chat/route.ts"
 import { getHarnessErrorMessage } from "@ai-sdk/harness/agent";
 import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, toUIMessageStream } from "ai";
 import { agent } from "./agent";
-import { detachAndPersist, resumeOrCreateSession } from "./session-store";
+import { park, resumeOrCreateSession, runs } from "./session-store";
 
 export async function POST(request: Request) {
   const { id, messages } = await request.json();
+  const stop = new AbortController();
+  runs.set(id, stop);
   return createUIMessageStreamResponse({
     stream: createUIMessageStream({
+      originalMessages: messages,
       execute: async ({ writer }) => {
         const { session } = await resumeOrCreateSession({ agent, chatId: id });
-        const result = await agent.stream({ session, messages: await convertToModelMessages(messages) });
+        const result = await agent.stream({
+          session,
+          messages: await convertToModelMessages(messages),
+          abortSignal: stop.signal,
+        });
         writer.merge(
           toUIMessageStream({
             stream: result.stream,
-            onError: getHarnessErrorMessage,
-            onEnd: () => detachAndPersist({ chatId: id, session }),
+            // With `onEnd`, the stream is replayed onto a message: without the chat's messages, a turn that goes on
+            // after an approval fails with "No tool invocation found for approval ID".
+            originalMessages: messages,
+            onError: report,
+            onEnd: () => park({ chatId: id, session, stopped: stop.signal.aborted }),
           }),
         );
       },
-      onError: getHarnessErrorMessage,
+      onError: report,
     }),
   });
 }
+
+// `getHarnessErrorMessage` hides an unknown error's words from the page, like "provider codex needs a model", so
+// keep them in your server's log.
+function report(error: unknown) {
+  console.error(error);
+  return getHarnessErrorMessage(error);
+}
 ```
+
+### Stop Without Losing the Session
+
+Stop calls your stop route (see [Durable Runs](./durable-runs.mdx#stop-the-run)), which aborts the turn. The harness keeps the session for the next turn only once it's parked, and a stopped turn ends its stream before the harness has wound it down: detaching then throws an `AbortError`, and the next turn starts a fresh session that remembers nothing. So wait for the turn to end before you park it:
+
+```ts title="app/api/chat/session-store.ts"
+import type { HarnessAgentSession } from "@ai-sdk/harness/agent";
+
+/** Each chat's running turn, which the stop route aborts. */
+export const runs = new Map<string, AbortController>();
+
+/** Parks the session so the next turn resumes it. A stopped turn waits until the harness has wound it down. */
+export async function park({ chatId, session, stopped }: { chatId: string; session: HarnessAgentSession; stopped: boolean }) {
+  runs.delete(chatId);
+  for (let tries = 0; stopped && session.hasUnfinishedTurn() && tries < 100; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  await detachAndPersist({ chatId, session });
+}
+```
+
+```ts title="app/api/chat/[id]/stop/route.ts"
+import { runs } from "../../session-store";
+
+export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  runs.get((await params).id)?.abort();
+  return new Response(null, { status: 204 });
+}
+```
+
+`detachAndPersist` and `resumeOrCreateSession` are the harness UI guide's.
 
 Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` would. With `harnessTools()`, the same parts show as components. Type the chat with the agent's tools, `UIMessage<unknown, never, InferUITools<typeof agent.tools>>`, and the presets fit it.
 
@@ -118,6 +174,34 @@ No preset offers Always allow. A harness's built-ins follow the agent's `permiss
 
 ## Choose the Agent's Permissions and Model
 
-`permissionMode` is set when you make a `HarnessAgent`, so offer [Approval Mode](../components/approval-mode.mdx) as a choice between agents: one per mode, picked in the route from what the person chose. The model can change each turn: pass the person's choice from [Model Control](../components/model-control.mdx) in the request body and set it in the agent's `prepareCall`.
+`permissionMode` is set when you make a `HarnessAgent`, so offer [Approval Mode](../components/approval-mode.mdx) as a choice between agents: one per mode, picked in the route from what the person chose. The model can change too: pass the person's choice from [Model Control](../components/model-control.mdx) in the request body and set it in the agent's `prepareCall`.
+
+Settings apply per turn. A harness refuses to go on with a turn, after an approval, under settings other than the ones it started with ("Cannot change fx settings while continuing an unfinished turn"), so a person who switches to Full access while an approval waits would end the turn. `createTurnSettings` keeps each turn's settings for its own requests, and the change for the next message:
+
+```tsx
+import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+const settings = createTurnSettings({ model: "gpt-6.2-sol", mode: "ask" });
+
+const transport = new DefaultChatTransport({
+  api: "/api/chat",
+  prepareSendMessagesRequest: ({ id, messages, body }) => ({
+    body: { ...body, id, messages, settings: settings.forRequest(id, messages) },
+  }),
+});
+```
+
+While the turn runs or waits on the person, `settings.pending(chat)` says the change waits; show it beside the controls with a [Status](../components/status.mdx):
+
+```tsx
+const chosen = useSyncExternalStore(settings.subscribe, settings.get);
+
+<div>
+  <ApprovalMode modes={modes} value={chosen.mode} onValueChange={(mode) => settings.set({ ...chosen, mode })} />
+  {settings.pending(chat) ? <Status status="pending" label="Applies to your next message" /> : null}
+</div>;
+```
+
+Pin them on the server as well, so a request from another tab can't change a running turn: keep the settings a turn started with, and use them for every request whose last message is the assistant's.
 
 <Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation` and pass `group`, or put both in `bindChat`'s options. Outside the layers' `ai-chat` items, `harnessTools` is in `@kind-ui/agent-ui/adapters/ai-sdk/harness`, so a chat without a coding agent doesn't load it.</Caption>

@@ -151,14 +151,15 @@ const isLost = (phase: ConnectionPhase) => phase === "reconnecting" || phase ===
 const isDown = (phase: ConnectionPhase) => phase !== "online" && phase !== "resuming";
 
 /**
- * The pill's words: "Reconnecting" while a retry is pending, the countdown while reconnecting with time left, else the
- * state's. The default countdown ends in a figure space, a digit wide, per digit it has lost, so "10 s" turning into
+ * The pill's words: none while it's hidden, so a hidden pill holds no stale "Connecting", "Reconnecting" while a retry
+ * is pending, the countdown while reconnecting with time left, else the state's. The default countdown ends in a figure space, a digit wide, per digit it has lost, so "10 s" turning into
  * "9 s" doesn't resize the pill.
  */
 export const connectionStatusText = (
   state: Pick<ConnectionStatusState, "shown" | "seconds" | "labels"> &
-    Partial<Pick<ConnectionStatusState, "spareDigits" | "pending">>,
+    Partial<Pick<ConnectionStatusState, "spareDigits" | "pending" | "present">>,
 ): string => {
+  if (state.present === false) return "";
   if (state.pending) return state.labels.reconnecting;
   if (state.shown !== "reconnecting" || state.seconds <= 0) return state.labels[state.shown];
   const text = state.labels.countdown(state.seconds);

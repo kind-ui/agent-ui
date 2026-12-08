@@ -32,17 +32,19 @@
   );
   // Read from the chat itself, so a streamed chunk doesn't map the messages or update the Composer.
   const running = $derived(isRunning(chat.status));
+  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+  const waiting = $derived(viewOf(chat).waiting(chat));
   const queued = $derived(viewOf(chat).queued(chat));
-  const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined }));
+  const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
 </script>
 
 <Composer
   {...props}
   {...sends}
   bind:value
-  {running}
+  running={running || waiting}
   onSubmit={actions.submit}
-  onStop={actions.stop}
+  onStop={waiting ? undefined : actions.stop}
 >
   {#if children}
     {@render children()}

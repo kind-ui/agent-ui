@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: f20ae31d
+Last reviewed: f76e4d5b
 
 ## Settled
 
@@ -56,6 +56,8 @@ Last reviewed: f20ae31d
 - **Thread Search's `agent.items` isn't `closed`** (Wave 6 Task 3): the bridge would check `search`'s free text against the threads; `select` refuses an unknown id itself, as Transcript's `seek` does.
 - **Thread Search's Escape closes its dialog** (`@ui-sdk/core/testing`, Wave 6 Task 12): as with "A picker's Escape closes its popover", Command's search is a `combobox` whose list is always shown, here inside a modal dialog, so Escape closes the dialog and focus returns to the trigger, where `checkPattern("combobox")` expects only the list to close and focus to stay. `wave-6/aria-patterns.spec.ts` accepts those two problems; the dialog check passes.
 - Message's `delivery`, `retryAttempt` and the stalled keys stay out of `controlled`: UI SDK warns when a controlled key becomes `undefined`, and delivery and retry end by being left out (layer 5).
+
+- Sidebar's api is `isExpanded`/`setExpanded`, not `isOpen`/`setOpen`, and its `open` state is true only for the modal drawer: UI SDK's agent bridge treats `setOpen` with `open: false` as a closed popup (it opens it to look for a button, then closes it, collapsing an expanded panel) and `open: true` as a popup over the page. So the bridge adds no generic `press` to a Sidebar; agents use `open`/`close`.
 
 ## Known and open (don't report again, check whether fixed)
 
@@ -132,6 +134,10 @@ Last reviewed: f20ae31d
 - A remounted Message counts `retryAfter` again from the full value, since the deadline is per instance (layer 5).
 - `createChatConnection` keeps every chat view whose `read(chat, changed)` subscribed it; there is no undo. One connection per chat keeps that to one chat's views (Web `bindThreads` takes no `connection`).
 - With `connection`, Retry on an `offline` turn always resumes; a host without a resume route (404) stays offline. `stopAndSend` with `queue` stops through `experimental_sendQueuedMessageNow`, inside the AI SDK, so it skips the stop route.
+- Sidebar maps `open`/`onOpenChange` onto its `expanded` state by handing `createChange` a context whose options read them as `expanded`/`onExpandedChange` (`Object.create`). That relies on `changeFrom` reading only `options`, `onOptions`, `store`, `label`, `id` and `onDestroy`, true for the pinned UI SDK; check it on every upgrade. Upstream ask: a "not a popup" signal for the agent bridge, so the panel could keep `open`.
+- `terminalProps` (adapter) repeats Terminal's `declines` rule, since the adapter can't import core; keep the two in step.
+- `readSteers` in the chat view grows by one entry per answer that read a steer without its own part, like the delivered-steers map; not pruned.
+- `createTurnSettings().pending(chat)` uses `waitsOnPerson`, which can't see a Stop: after one mid tool call it reads pending until the next send, which then does send the new settings.
 
 ## Resolved
 

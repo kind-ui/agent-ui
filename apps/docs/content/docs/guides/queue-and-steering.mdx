@@ -87,7 +87,7 @@ A steer the route took shows in the conversation as the person's turn, reading "
 
 ### With `HarnessAgent`
 
-A coding agent on `@ai-sdk/harness` steers its session with `experimental_steer`, which resolves once the runtime has the message. It streams no `steering-message` part, so answer with the outcome, and the steer shows as sent:
+A coding agent on `@ai-sdk/harness` steers its session with `experimental_steer`, which resolves once the runtime has the message, not once the model read it: the harness hands a steer to its next model request. It streams no `steering-message` part, so answer that the run has it, without saying it was delivered:
 
 ```ts title="app/api/chat/steer/route.ts"
 import { agent, sessions } from "../agent";
@@ -95,10 +95,14 @@ import { agent, sessions } from "../agent";
 export async function POST(request: Request) {
   const { chatId, text }: { chatId: string; text: string } = await request.json();
   const session = sessions.get(chatId);
-  if (!session) return new Response(null, { status: 409 });
+  if (!session) return Response.json({ type: "not-delivered" });
   await agent.experimental_steer({ session, text });
-  return Response.json({ type: "delivered" });
+  return Response.json({ type: "accepted" });
 }
 ```
+
+The steer reads "Steering…" until the run starts its next model step, then as the person's turn just before that step. A steer sent during the final answer has no next step to join: when the turn ends first it reads "Not sent", and **Retry** sends it as a message of its own. Answer `{ type: "delivered" }` only when you know the model read it, as the AI SDK's own steering reports.
+
+While a turn waits on an approval, its run is paused and reads no steer: with `queue`, Send reads **Queue** and the message goes once the turn is answered; without it, the composer waits until the person answers.
 
 Your `steer` returns that JSON: `return response.json()`. `WorkflowAgent` can't steer, so pass only `queue` for a chat on one.

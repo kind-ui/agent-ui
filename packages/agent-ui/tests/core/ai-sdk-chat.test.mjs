@@ -315,6 +315,26 @@ test("chat view: terminalTool reads the command, then its output and exit code",
   assert.match(ran.output, /1 failing/);
 });
 
+test("chat view: a denied command reads cancelled, though a harness fails its call", () => {
+  const map = terminalTool({ command: (input) => input.command }).terminal;
+  const denied = {
+    status: "error",
+    call: {
+      toolCallId: "c",
+      name: "bash",
+      dynamic: false,
+      input: { state: "ready", value: { command: "rm -rf src" } },
+      approval: { approvalId: "a", state: "responded", decision: { approved: false } },
+    },
+  };
+  assert.deepEqual(terminalProps(map, denied, { message: "The user denied this tool call" }), {
+    command: "rm -rf src",
+    output: "",
+    exitCode: undefined,
+    status: "cancelled",
+  });
+});
+
 test("chat view: a renderer's Approve and Deny answer only an open request", async () => {
   const sent = [];
   const actions = {

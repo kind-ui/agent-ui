@@ -876,10 +876,12 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     // Send comes back from Stop once the turn ends, and the menu closes once Send leaves.
     let { running: wasRunning } = store.get();
-    context.onOptions(() => {
-      const { running, canStop, steerMode, submitOn, keys } = store.get();
+    context.onOptions((options) => {
+      const { running, canStop, keys } = store.get();
       if (wasRunning && !running && canStop) returningFromStop = true;
       wasRunning = running;
+      // From the options: React's store takes them only after this runs, so a mode that just changed would be stale.
+      const { submitOn, steerMode } = presentation(options);
       if (keys) store.set({ keys: keysOf(submitOn, steerMode) });
     });
     context.onDestroy(

@@ -691,6 +691,7 @@ export function ChatComposer<UI extends UIMessage>({ chat, queue, steer, ...prop
   return (
     <ChatComposerForm
       running={isRunning(chat.status)}
+      waiting={viewOf(chat).waiting(chat)}
       queued={viewOf(chat).queued(chat)}
       queue={queue}
       steering={steer !== undefined}
@@ -700,10 +701,11 @@ export function ChatComposer<UI extends UIMessage>({ chat, queue, steer, ...prop
   );
 }
 
-// Kept from rendering again while the chat streams: only `running` and the queue change it, unless the host passes
-// `children` it makes on every render.
+// Kept from rendering again while the chat streams: only `running`, `waiting` and the queue change it, unless the
+// host passes `children` it makes on every render.
 const ChatComposerForm = memo(function ChatComposerForm({
   running,
+  waiting,
   queued,
   queue,
   steering,
@@ -713,16 +715,19 @@ const ChatComposerForm = memo(function ChatComposerForm({
   ...props
 }: Omit<ChatComposerProps, "chat" | "steer"> & {
   running: boolean;
+  waiting: boolean;
   queued: QueueItem[];
   steering: boolean;
   actions: ChatActions;
 }) {
+  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer; the prompt
+  // keeps its focus and draft.
   return (
     <Composer
-      running={running}
+      running={running || waiting}
       onSubmit={actions.submit}
-      onStop={actions.stop}
-      {...composerSends(actions, { queue, steer: steering })}
+      onStop={waiting ? undefined : actions.stop}
+      {...composerSends(actions, { queue, steer: steering, waiting })}
       {...props}
     >
       {children ?? (

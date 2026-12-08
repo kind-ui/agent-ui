@@ -805,7 +805,8 @@ type ChatComposerSlots = {
 /**
  * A Composer that sends to the chat and stops it. Without a default slot it has the queue, attachments, a prompt,
  * Attach, Send and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer:
- * name it with `aria-label`. It updates only when `running` or the queue changes, not on every chunk.
+ * name it with `aria-label`. It updates only when `running`, `waiting` or the queue changes, not on every chunk. While
+ * a turn waits on an approval or a tool's output, it queues, or without `queue` sends nothing until it's answered.
  */
 export const ChatComposer = defineComponent(
   <UI extends UIMessage>(
@@ -819,9 +820,11 @@ export const ChatComposer = defineComponent(
     // Read from the chat itself, so a chunk doesn't map the messages for the composer.
     const running = computed(() => isRunning(toValue(current().status)));
     const live = liveChat(current);
+    // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+    const waiting = computed(() => viewOf(current()).waiting(live));
     const queued = computed(() => viewOf(current()).queued(live));
     const sends = computed(() =>
-      composerSends(actions, { queue: queue(), steer: props.steer !== undefined }),
+      composerSends(actions, { queue: queue(), steer: props.steer !== undefined, waiting: waiting.value }),
     );
     const parts = () =>
       slots.default?.() ??
@@ -829,7 +832,13 @@ export const ChatComposer = defineComponent(
     return () =>
       h(
         Composer,
-        { ...attrs, running: running.value, onSubmit: actions.submit, onStop: actions.stop, ...sends.value },
+        {
+          ...attrs,
+          running: running.value || waiting.value,
+          onSubmit: actions.submit,
+          onStop: waiting.value ? undefined : actions.stop,
+          ...sends.value,
+        },
         withSlots(slots, ["default"], parts),
       );
   },

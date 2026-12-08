@@ -134,3 +134,54 @@ test("without queue, the composer has no Queue", async ({ page }) => {
   await expect(prompt(page)).toBeVisible();
   await expect(page.locator('[data-slot="kind-queue"]')).toHaveCount(0);
 });
+
+// The chat reads `ready` while an approval waits, but the turn isn't over: a new prompt would race the paused run.
+test("while an approval waits, Send queues, and the message goes once the turn is answered", async ({
+  page,
+}) => {
+  await open(page, "queue-only");
+  await type(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toHaveAttribute("data-status", "awaiting-input");
+  await prompt(page).fill("next");
+  await expect(send(page)).toHaveText("Queue");
+  await expect(page.getByRole("button", { name: /^Stop/ })).toHaveCount(0);
+  await prompt(page).press("Enter");
+  await expect(queued(page)).toHaveText([/next/]);
+  await expect(yours(page)).toHaveCount(1);
+
+  await tool.getByRole("button", { name: "Approve" }).click();
+  await expect(yours(page)).toHaveCount(2);
+  await expectSent(page, ["approval", "next"]);
+  await expect(queued(page)).toHaveCount(0);
+});
+
+test("without a queue, the composer waits for the approval's answer", async ({ page }) => {
+  await page.goto("/?c=ai-chat&case=chat");
+  await type(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toHaveAttribute("data-status", "awaiting-input");
+  // The prompt keeps its focus and draft; Enter doesn't send until the approval is answered.
+  await prompt(page).fill("next");
+  await prompt(page).press("Enter");
+  await expect(prompt(page)).toBeFocused();
+  await expect(prompt(page)).toHaveText("next");
+  await expect(yours(page)).toHaveCount(1);
+  await tool.getByRole("button", { name: "Approve" }).click();
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+  await prompt(page).press("Enter");
+  await expect(yours(page)).toHaveCount(2);
+});
+
+test("with steer too, an approval's wait offers only Queue, on Enter", async ({ page }) => {
+  await open(page, "queue");
+  await type(page, "approval");
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveAttribute(
+    "data-status",
+    "awaiting-input",
+  );
+  await prompt(page).fill("next");
+  await expect(send(page)).toHaveText("Queue");
+  await expect(send(page)).toHaveAttribute("aria-keyshortcuts", "Enter");
+  await expect(page.getByRole("button", { name: "More ways to send" })).toHaveCount(0);
+});

@@ -8,6 +8,7 @@ export type Entry = {
   label?: string;
   actions: string[];
   open?: boolean;
+  expanded?: boolean;
   confirm?: string;
 };
 type ActResult = { ok: boolean; error?: { message: string } };
