@@ -25,6 +25,16 @@ const settled = (page: Page) =>
       document.getAnimations().every((animation) => animation.playState !== "running"),
   );
 
+type Entry = { component: string; label?: string; open?: boolean; expanded?: boolean };
+const agentEntry = (page: Page, label: string) =>
+  page.evaluate(
+    (name) =>
+      (window as unknown as { agent: { snapshot(): Entry[] } }).agent
+        .snapshot()
+        .find((each) => each.component === "kind-sidebar" && each.label === name),
+    label,
+  );
+
 const load = async (page: Page, name = "all", label = "Chats") => {
   await page.goto(`/?c=sidebar&case=${name}`);
   await expect(trigger(page, label)).toBeVisible();
@@ -152,6 +162,12 @@ test.describe("beside the page", () => {
     await expect(prompt).toHaveText("Summarize the page");
   });
 
+  // UI SDK's agent bridge reads `open: true` as a popup the page sits behind ("is behind Chats, which is open").
+  test("an open panel beside the page isn't a popup to agents", async ({ page }) => {
+    await load(page);
+    await expect.poll(() => agentEntry(page, "Chats")).toMatchObject({ open: false, expanded: true });
+  });
+
   test("an agent closes an open sidebar", async ({ page }) => {
     await load(page);
     // The bridge adds its generic `press` for the trigger.
@@ -172,6 +188,13 @@ test.describe("beside the page", () => {
 
 test.describe("on a narrow screen", () => {
   test.use({ viewport: narrow, hasTouch: true });
+
+  test("only the drawer reads as open over the page to agents", async ({ page }) => {
+    await load(page);
+    await trigger(page).click();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
+    await expect.poll(() => agentEntry(page, "Chats")).toMatchObject({ open: true, expanded: true });
+  });
 
   for (const [name, label, edge] of [
     ["all", "Chats", "left"],

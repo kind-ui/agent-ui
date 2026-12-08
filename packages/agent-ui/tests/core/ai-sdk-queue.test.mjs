@@ -349,6 +349,74 @@ test("steer: a steer sent before the answer starts keeps its row once its part a
   assert.equal(after.delivery, undefined);
 });
 
+// A `HarnessAgent` streams no part for a steer: its route answers once the runtime has it, which reads it at its next
+// model request, or never when the answer was already the last one.
+const accepted = async () => ({ type: "accepted" });
+
+test("steer: one the run reads at its next model step shows where it read it, without a part of its own", async () => {
+  const { chat, actions, read, push, requests } = setup({ steer: accepted });
+  await actions.submit({ text: "Fix the test" });
+  await waitFor(() => requests.length === 1);
+  push({ type: "start", messageId: "m1" }, { type: "start-step" }, { type: "text-start", id: "t1" });
+  push({ type: "text-delta", id: "t1", delta: "Reading the test." }, { type: "text-end", id: "t1" });
+  push({ type: "finish-step" });
+  await waitFor(() => textOf(chat.messages.at(-1)) === "Reading the test.");
+  await actions.steer({ text: "Keep it short." });
+  assert.equal(read().messages.at(-1).delivery, "steering");
+
+  push(
+    { type: "start-step" },
+    { type: "text-start", id: "t2" },
+    { type: "text-delta", id: "t2", delta: "Done." },
+  );
+  await waitFor(() => textOf(chat.messages.at(-1)).endsWith("Done."));
+  const rows = () => read().messages.map((message) => [message.role, textOf(message), message.delivery]);
+  const expected = [
+    ["user", "Fix the test", undefined],
+    ["assistant", "Reading the test.", undefined],
+    ["user", "Keep it short.", undefined],
+    ["assistant", "Done.", undefined],
+  ];
+  assert.deepEqual(rows(), expected);
+  push({ type: "text-end", id: "t2" }, { type: "finish-step" }, { type: "finish" });
+  requests[0].controller.close();
+  await waitFor(() => chat.status === "ready");
+  assert.deepEqual(rows(), expected, 'a steer the run read isn\'t "Not sent" once the turn ends');
+});
+
+test('steer: one sent during the final answer, which no model step reads, ends "Not sent"', async () => {
+  const { chat, actions, read, push, requests } = setup({ steer: accepted });
+  await actions.submit({ text: "Explain every file" });
+  await waitFor(() => requests.length === 1);
+  push({ type: "start", messageId: "m1" }, { type: "start-step" }, { type: "text-start", id: "t1" });
+  push({ type: "text-delta", id: "t1", delta: "Every file:" });
+  await waitFor(() => textOf(chat.messages.at(-1)) === "Every file:");
+  await actions.steer({ text: "Keep it short." });
+  push({ type: "text-end", id: "t1" }, { type: "finish-step" }, { type: "finish" });
+  requests[0].controller.close();
+  await waitFor(() => chat.status === "ready");
+  const row = read().messages.at(-1);
+  assert.deepEqual([textOf(row), row.delivery], ["Keep it short.", "not-sent"]);
+});
+
+test("steer: a turn paused on an approval hasn't ended, so a steer waits for its next step", async () => {
+  const { chat, actions, read, push, requests } = setup({ steer: accepted });
+  await actions.submit({ text: "Run the tests" });
+  await waitFor(() => requests.length === 1);
+  push(
+    { type: "start", messageId: "m1" },
+    { type: "start-step" },
+    { type: "tool-input-available", toolCallId: "c1", toolName: "run_tests", input: {} },
+    { type: "tool-approval-request", approvalId: "a1", toolCallId: "c1" },
+  );
+  await waitFor(() => chat.messages.at(-1).parts.some((part) => part.state === "approval-requested"));
+  await actions.steer({ text: "Only the cart tests." });
+  push({ type: "finish-step" }, { type: "finish" });
+  requests[0].controller.close();
+  await waitFor(() => chat.status === "ready");
+  assert.equal(read().messages.at(-1).delivery, "steering");
+});
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 async function waitFor(check) {

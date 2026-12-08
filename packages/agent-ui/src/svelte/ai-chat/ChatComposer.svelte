@@ -3,7 +3,7 @@
   Send and Stop; `children` replace them, as Composer's do. Other props go to the Composer: name it with `aria-label`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
-  import { composerSends } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import { composerSends, waitsOnPerson } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import {
     Composer,
     ComposerAttach,
@@ -22,6 +22,7 @@
     steer,
     placeholder,
     children,
+    disabled,
     value = $bindable(),
     ...props
   }: ChatComposerProps<UI> = $props();
@@ -32,17 +33,20 @@
   );
   // Read from the chat itself, so a streamed chunk doesn't map the messages or update the Composer.
   const running = $derived(isRunning(chat.status));
+  // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+  const waiting = $derived(waitsOnPerson(chat));
   const queued = $derived(viewOf(chat).queued(chat));
-  const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined }));
+  const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
 </script>
 
 <Composer
   {...props}
   {...sends}
   bind:value
-  {running}
+  running={running || waiting}
+  disabled={disabled || (waiting && !queue)}
   onSubmit={actions.submit}
-  onStop={actions.stop}
+  onStop={waiting ? undefined : actions.stop}
 >
   {#if children}
     {@render children()}

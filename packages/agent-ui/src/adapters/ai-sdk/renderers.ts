@@ -284,11 +284,20 @@ export function terminalProps(
   const output = call.output?.value;
   // Preliminary output is still streaming, so its exit code isn't final.
   const exitCode = call.output?.state === "available" ? map.exitCode?.(output as never) : undefined;
+  const { approval } = call;
+  // A command the person denied, or that expired, never ran: a harness reports it as a failed call, but it reads
+  // "Denied", as Terminal shows a declined approval.
+  const declined =
+    approval?.state === "expired" ||
+    approval?.state === "cancelled" ||
+    approval?.decision?.approved === false;
   return {
     command: map.command((call.input.value ?? {}) as never) ?? "",
-    output: (output !== undefined ? map.output?.(output as never) : error?.message) ?? "",
+    output:
+      (output !== undefined ? map.output?.(output as never) : declined ? undefined : error?.message) ?? "",
     exitCode,
-    status: exitCode === undefined ? status : exitCode === 0 ? "complete" : "error",
+    status:
+      exitCode !== undefined ? (exitCode === 0 ? "complete" : "error") : declined ? "cancelled" : status,
   };
 }
 

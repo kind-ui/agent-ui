@@ -65,26 +65,33 @@ function watchBody(
   if (!body) return response;
   const reader = body.getReader();
   let first = true;
+  // The chat cancels the body itself once it has read a turn's error chunk, so a read that was waiting then ends
+  // with nothing to report: the turn's error is the message's, not the connection's.
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      let result: ReadableStreamReadResult<Uint8Array>;
       try {
-        const { done, value } = await reader.read();
-        if (done) {
-          on.end();
-          return controller.close();
-        }
-        if (first) {
-          first = false;
-          on.first();
-        }
-        controller.enqueue(value);
+        result = await reader.read();
       } catch (error) {
+        if (cancelled) return;
         if (aborted(error)) on.end();
         else on.broken(error);
-        controller.error(error);
+        return controller.error(error);
       }
+      if (cancelled) return;
+      if (result.done) {
+        on.end();
+        return controller.close();
+      }
+      if (first) {
+        first = false;
+        on.first();
+      }
+      controller.enqueue(result.value);
     },
     cancel: (reason) => {
+      cancelled = true;
       on.end();
       return reader.cancel(reason);
     },

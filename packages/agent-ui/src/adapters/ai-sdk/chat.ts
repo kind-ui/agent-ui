@@ -62,7 +62,7 @@ export interface ChatLike<UI extends UIMessage = UIMessage> {
  * Sends `text` into the running turn through your server, which hands it to the run with `id`: the steering object's
  * `steer(text, { id })`, or `HarnessAgent`'s `experimental_steer`. Resolve once the server has it; reject to keep the
  * text in the composer. Resolve with the AI SDK's `SteeringOutcome`, or just `{ type }`, when the server knows
- * whether the run took it.
+ * whether the run took it: `"delivered"` only once the model read it, not once a harness accepted it.
  */
 export type ChatSteer = (text: string, options: { id: string }) => Promise<unknown>;
 
@@ -198,8 +198,9 @@ export interface ChatActions {
   editQueued(id: string): Promise<void>;
   /**
    * Sends the draft into the running turn through `steer`. It shows in the conversation, "Steering", from when
-   * `steer` resolves until the run's `steering-message` part arrives, and "Not sent", with Retry, if the turn ends
-   * first or the server says it wasn't delivered. Rejects, keeping the draft, when `steer` does or isn't passed.
+   * `steer` resolves until the run's `steering-message` part arrives, or, for a run that streams none, like a
+   * `HarnessAgent`'s, its next model step starts; and "Not sent", with Retry, if the turn ends first or the server says
+   * it wasn't delivered. Rejects, keeping the draft, when `steer` does or isn't passed.
    */
   steer(draft: ChatDraft): Promise<void>;
   /** Stops the turn and sends the draft as the next one. With `queue`, it goes before the queued messages. */
@@ -284,11 +285,18 @@ const SEND_MODES = { both: ["steer", "queue"], steer: ["steer"], queue: ["queue"
 /**
  * Composer's options for sending while a turn runs, from what the host has: `queue` queues through the AI SDK and
  * `steer` steers, which Composer offers with Stop and send. `undefined` with neither, so Composer offers only Stop.
+ * While the turn `waiting` on the person, only `queue` is offered: a paused run reads no steer.
  */
 export function composerSends(
   actions: ChatActions,
-  { queue, steer }: { queue?: boolean | undefined; steer?: boolean | undefined },
+  {
+    queue,
+    steer,
+    waiting,
+  }: { queue?: boolean | undefined; steer?: boolean | undefined; waiting?: boolean | undefined },
 ): ComposerSends | undefined {
+  if (waiting)
+    return queue ? { onSteer: (draft) => actions.submit(draft), steerModes: SEND_MODES.queue } : undefined;
   if (!queue && !steer) return undefined;
   return {
     onSteer: (draft, { mode }) =>
@@ -307,6 +315,26 @@ const isRunning = (status: ChatStatus) => status === "submitted" || status === "
 const EXPIRED = "Expired";
 
 type ToolPart = Extract<UIPart, { toolCallId: string }>;
+
+/**
+ * Whether the chat's turn waits on the person: its last answer asks for an approval, or for a client tool's output.
+ * The chat reads `ready` then, but the turn isn't over: the AI SDK queues what's sent with `experimental_queue`, and a
+ * harness can't take a new prompt until the turn is answered.
+ */
+export function waitsOnPerson(chat: Pick<ChatLike, "messages" | "status">): boolean {
+  if (isRunning(chat.status)) return false;
+  const last = chat.messages.at(-1);
+  return (
+    last?.role === "assistant" &&
+    (last.parts as UIPart[]).some(
+      (part) =>
+        "toolCallId" in part &&
+        (part.state === "approval-requested" ||
+          (part.providerExecuted !== true &&
+            (part.state === "input-streaming" || part.state === "input-available"))),
+    )
+  );
+}
 
 const toolName = (part: ToolPart) =>
   part.type === "dynamic-tool" ? (part as { toolName: string }).toolName : part.type.slice("tool-".length);
@@ -714,7 +742,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   };
   // A piece with nothing to show is left out, unless it's the last and still has something to say.
   const split = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1], stopped = false) => {
-    const split = splitSteering(message).map(renamed(message));
+    const split = splitSteering(withRead(message)).map(renamed(message));
     const tail = split.pop() as UIMessage;
     if (split.length === 0) {
       const mapped = view(tail, last);
@@ -756,16 +784,43 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   };
 
   // Steers the run hasn't read yet, by id, shown after the message they went into. `delivery` is `undefined` once
-  // the server said the run took one that streams no part of its own. `turn` is the last user message then.
+  // the server said the run took one that streams no part of its own. `turn` is the last user message then, and
+  // `steps` how many model steps its answer had started.
   type PendingSteer = {
     id: string;
     text: string;
     anchor: string | undefined;
     turn: string | undefined;
+    steps: number;
     delivery: "steering" | "not-sent" | undefined;
     row?: ChatViewMessage<UI>;
   };
   const steers = new Map<string, PendingSteer>();
+  // Steers a run read without a part of its own, like a `HarnessAgent`'s, by the message that read them: each goes
+  // before the model step that started after it, as a `steering-message` part would.
+  const readSteers = new Map<string, { id: string; text: string; step: number }[]>();
+  const withRead = (message: UIMessage): UIMessage => {
+    const read = readSteers
+      .get(message.id)
+      ?.filter((steer) => !message.parts.some((part) => isSteer(part, steer.id)));
+    if (!read?.length) return message;
+    const parts: UIPart[] = [];
+    let step = 0;
+    for (const part of message.parts as UIPart[]) {
+      if (part.type === "step-start") {
+        for (const steer of read)
+          if (steer.step === step)
+            parts.push({
+              type: STEERING,
+              id: steer.id,
+              parts: [{ type: "text", text: steer.text }],
+            } as unknown as UIPart);
+        step++;
+      }
+      parts.push(part);
+    }
+    return { ...message, parts } as UIMessage;
+  };
   let sending: ChatSendOptions = {};
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -793,14 +848,35 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     }
     return false;
   };
-  // A steer the run didn't read before its turn ended, or the queue started the next, wasn't sent.
-  const withSteers = (chat: ChatLike<UI>, mapped: ChatViewMessage<UI>[], running: boolean) => {
-    if (steers.size === 0) return mapped;
+  // The answer a steer went into: the message it was sent during, else the first answer after its turn.
+  const answerOf = (chat: ChatLike<UI>, steer: PendingSteer) => {
+    if (steer.anchor) return chat.messages.find((message) => message.id === steer.anchor);
+    const at = chat.messages.findIndex((message) => message.id === steer.turn);
+    return chat.messages.slice(at + 1).find((message) => message.role === "assistant");
+  };
+  // A run that streams no part for a steer read it once its next model step starts: a harness hands a steer to its
+  // next model request. A steer the run didn't read before its turn ended, or the queue started the next, wasn't
+  // sent. A turn waiting on an approval or a tool's output hasn't ended: its next step can still read it.
+  const settleSteers = (chat: ChatLike<UI>, running: boolean) => {
     for (const steer of [...steers.values()]) {
-      if (arrived(chat, steer.id, steer.anchor)) steers.delete(steer.id);
-      else if (steer.delivery === "steering" && (!running || lastUser(chat) !== steer.turn))
+      if (arrived(chat, steer.id, steer.anchor)) {
+        steers.delete(steer.id);
+        continue;
+      }
+      if (steer.delivery !== "steering") continue;
+      const answer = answerOf(chat, steer);
+      if (answer && stepStarts(answer) > steer.steps) {
+        steers.delete(steer.id);
+        readSteers.set(answer.id, [
+          ...(readSteers.get(answer.id) ?? []),
+          { id: steer.id, text: steer.text, step: steer.steps },
+        ]);
+      } else if ((!running && !waitsOnPerson(chat)) || lastUser(chat) !== steer.turn)
         steer.delivery = "not-sent";
     }
+  };
+  const withSteers = (mapped: ChatViewMessage<UI>[]) => {
+    if (steers.size === 0) return mapped;
     const rows = [...mapped];
     for (const steer of steers.values()) {
       const { anchor } = steer;
@@ -874,6 +950,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       const running = isRunning(status);
       // A turn that started after the stop, from here or by the host, ends "Stopped".
       if (running && !stopping) aborted = undefined;
+      settleSteers(chat, running);
       const lastIndex = messages.length - 1;
       const mapped = messages.flatMap((message, index) => {
         if (index < lastIndex) return earlier(message);
@@ -885,7 +962,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       return {
         // Its changes reach `listeners` too, since they change what `read` returns but not the chat.
         connection: current.connection?.read(chat, changed),
-        messages: withSteers(chat, tree ? branched(rows, tree.branches, running) : rows, running),
+        messages: withSteers(tree ? branched(rows, tree.branches, running) : rows),
         status,
         running,
         // Read only when asked, so a binding that reads the messages doesn't follow the queue too.
@@ -1027,6 +1104,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           const id = `steer-${Date.now().toString(36)}-${++steerCount}`;
           const anchor = lastAssistant(chat);
           const turn = lastUser(chat);
+          const answer = chat.messages.find((message) => message.id === anchor);
+          const steps = answer ? stepStarts(answer) : 0;
           const outcome = (await steer(draft.text, { id })) as { type?: unknown } | undefined;
           // A part that arrived first, or a run that ended reading it, leaves nothing to show.
           if (arrived(chat, id, anchor)) return;
@@ -1036,7 +1115,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
               : outcome?.type === "delivered"
                 ? undefined
                 : "steering";
-          steers.set(id, { id, text: draft.text, anchor, turn, delivery });
+          steers.set(id, { id, text: draft.text, anchor, turn, steps, delivery });
           changed();
         },
         async stopAndSend(draft) {

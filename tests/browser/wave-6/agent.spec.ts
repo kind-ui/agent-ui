@@ -40,7 +40,11 @@ const button = (id: string, name: string | RegExp) => (page: Page) =>
     .first();
 const press = (id: string, name: string | RegExp) => (page: Page) => button(id, name)(page).click();
 const opened = (target: Target) => (page: Page) =>
-  expect.poll(async () => (await entry(page, target.component, target.label))?.open);
+  expect.poll(async () => {
+    const found = await entry(page, target.component, target.label);
+    // A Sidebar beside the page says `expanded`: `open` would make the bridge read it as a popup over the page.
+    return target === sidebar ? found?.expanded : found?.open;
+  });
 
 // A row's menu, driven with the keyboard, where a pointer would leave a row under it highlighted.
 const rowMenu = (title: string, item: string) => async (page: Page) => {
@@ -317,7 +321,10 @@ test("change callbacks hear source agent, and a cancelled change leaves the stat
     [sidebar, true],
     [share, false],
   ] as const)
-    expect((await entry(page, target.component, target.label))?.open, target.label).toBe(open);
+    expect(
+      (await entry(page, target.component, target.label))?.[target === sidebar ? "expanded" : "open"],
+      target.label,
+    ).toBe(open);
   await expect(findField(page)).toHaveValue("");
   await expect(byId("find")(page).getByRole("search")).toBeVisible();
 });

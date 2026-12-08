@@ -2,7 +2,8 @@ import type { FileTreeEntry } from "@kind-ui/agent-ui";
 
 export const entries: FileTreeEntry[] = [
   { path: "src/index.ts", change: "modified", additions: 12, deletions: 3 },
-  { path: "src/lib/format.ts", change: "added", additions: 40 },
+  // A harness reports a new file as "+40 −0".
+  { path: "src/lib/format.ts", change: "added", additions: 40, deletions: 0 },
   { path: "src/lib/parse.ts" },
   { path: "src/routes/old.tsx", change: "deleted", deletions: 18 },
   { path: "src/routes/home.tsx", change: "renamed" },

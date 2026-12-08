@@ -25,6 +25,7 @@ import {
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
+  waitsOnPerson,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
@@ -819,9 +820,11 @@ export const ChatComposer = defineComponent(
     // Read from the chat itself, so a chunk doesn't map the messages for the composer.
     const running = computed(() => isRunning(toValue(current().status)));
     const live = liveChat(current);
+    // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
+    const waiting = computed(() => waitsOnPerson(live));
     const queued = computed(() => viewOf(current()).queued(live));
     const sends = computed(() =>
-      composerSends(actions, { queue: queue(), steer: props.steer !== undefined }),
+      composerSends(actions, { queue: queue(), steer: props.steer !== undefined, waiting: waiting.value }),
     );
     const parts = () =>
       slots.default?.() ??
@@ -829,7 +832,14 @@ export const ChatComposer = defineComponent(
     return () =>
       h(
         Composer,
-        { ...attrs, running: running.value, onSubmit: actions.submit, onStop: actions.stop, ...sends.value },
+        {
+          ...attrs,
+          running: running.value || waiting.value,
+          onSubmit: actions.submit,
+          onStop: waiting.value ? undefined : actions.stop,
+          ...sends.value,
+          ...(waiting.value && !queue() && { disabled: true }),
+        },
         withSlots(slots, ["default"], parts),
       );
   },

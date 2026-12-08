@@ -23,7 +23,14 @@ export type {
   ToolView,
   ToolViews,
 } from "./chat.js";
-export { composerSends, createChatView, liveActions, messageText, summarizeTurn } from "./chat.js";
+export {
+  composerSends,
+  createChatView,
+  liveActions,
+  messageText,
+  summarizeTurn,
+  waitsOnPerson,
+} from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
@@ -66,6 +73,8 @@ export type {
   ToolApprovalWithRulesOptions,
 } from "./rules.js";
 export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
+export type { TurnSettings } from "./settings.js";
+export { createTurnSettings } from "./settings.js";
 export { fromChatStatus } from "./status.js";
 export type { ChatGroup, SummarizeOptions, ToolSummary, TurnSummary } from "./summary.js";
 export { streams, workParts } from "./summary.js";

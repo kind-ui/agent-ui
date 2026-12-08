@@ -111,6 +111,11 @@ export type SidebarOptions = {
 
 export type SidebarState = {
   /** Whether the panel, or on a narrow screen the drawer, is open. */
+  expanded: boolean;
+  /**
+   * Whether the drawer is open over the page, on a narrow screen. UI SDK's agent bridge reads a component whose
+   * state has `open: true` as a popup the rest of the page sits behind, so the panel beside the page says `expanded`.
+   */
   open: boolean;
   /** Whether the window is under `overlayBelow`, so the panel is a drawer. Read in the browser. */
   overlay: boolean;
@@ -278,6 +283,14 @@ const presentation = (options: SidebarOptions) => ({
 const overlayMatches = (query: string) =>
   query !== "" && typeof matchMedia === "function" && matchMedia(query).matches;
 
+// The options as `createChange` reads them for the `expanded` state. Through the prototype, since a web host's event
+// proxy fills in `onOpenChange` only when it's read.
+const asExpanded = (options: SidebarOptions): SidebarOptions =>
+  Object.create(options, {
+    expanded: { get: () => options.open },
+    onExpandedChange: { get: () => options.onOpenChange },
+  });
+
 const hasSaved = (key: string | undefined, storage: ResizableStorage | undefined) => {
   if (!key) return false;
   try {
@@ -312,7 +325,8 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
   },
   state: (options) => ({
     ...presentation(options),
-    open: options.open ?? options.defaultOpen ?? true,
+    expanded: options.open ?? options.defaultOpen ?? true,
+    open: false,
     overlay: false,
     bound: false,
     animating: false,
@@ -320,12 +334,25 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
   }),
   sync: (options) => ({
     ...presentation(options),
-    ...(options.open === undefined ? {} : { open: options.open }),
+    ...(options.open === undefined ? {} : { expanded: options.open }),
   }),
-  controlled: ["open", "overlay"],
+  controlled: ["expanded", "open", "overlay"],
   api: (context) => {
     const { store } = context;
-    const change = createChange(context);
+    // The `open` option and `onOpenChange` drive the `expanded` state.
+    const change = createChange(
+      Object.create(context, {
+        options: { value: () => asExpanded(context.options()) },
+        onOptions: {
+          value: (listener: Parameters<typeof context.onOptions>[0]) =>
+            context.onOptions((next, synced) => listener(asExpanded(next), synced)),
+        },
+      }) as typeof context,
+    );
+    store.subscribe(() => {
+      const { expanded, overlay, open } = store.get();
+      if (open !== (expanded && overlay)) store.set({ open: expanded && overlay });
+    });
     const controller = createResizableController();
     // Saved layouts are keyed by the panels' ids, so a `storageKey` gives them ids that stay across visits.
     const base = context.options().storageKey ?? context.id;
@@ -333,7 +360,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     const insetId = `${base}-inset`;
     let firstAttach = true;
     // Whether the panel beside the page was open before it became a drawer, so crossing back restores it.
-    let wideOpen = store.get().open;
+    let wideOpen = store.get().expanded;
     let frames: number[] = [];
     let destroyed = false;
     const later = (run: () => void) => {
@@ -368,7 +395,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       const current = ++slide;
       if (!store.get().animating) store.set({ animating: true });
       later(() => {
-        const { open, overlay } = store.get();
+        const { expanded: open, overlay } = store.get();
         const panel = context.element("heading");
         if (!overlay && attached() && open !== panelOpen()) {
           const from = panel?.offsetWidth ?? 0;
@@ -392,7 +419,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     // Brings the panel beside the page to `open`, which the host owns when it passes `open`.
     const sync = () => {
       const state = store.get();
-      if (state.overlay || !attached() || state.open === panelOpen()) return;
+      if (state.overlay || !attached() || state.expanded === panelOpen()) return;
       animate();
     };
     store.subscribe(sync);
@@ -403,26 +430,26 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       const first = firstAttach;
       firstAttach = false;
       const open = panelOpen();
-      if (open === store.get().open) return;
+      if (open === store.get().expanded) return;
       const { storageKey, storage } = context.options();
-      if (first && !controlled() && hasSaved(storageKey, storage)) store.set({ open });
-      else if (store.get().open) controller.expand(panelId);
+      if (first && !controlled() && hasSaved(storageKey, storage)) store.set({ expanded: open });
+      else if (store.get().expanded) controller.expand(panelId);
       else controller.collapse(panelId);
     };
 
     const setOpen = (open: boolean, details: { reason: SidebarOpenChangeReason; event?: Event }) => {
-      if (open === store.get().open) return false;
-      return change("open", open, details);
+      if (open === store.get().expanded) return false;
+      return change("expanded", open, details);
     };
 
     // A sidebar that binds under `overlayBelow` starts with its drawer closed, which only a controlling owner hears.
     const setOverlay = (overlay: boolean, binding = false) => {
       if (overlay === store.get().overlay) return;
-      if (overlay) wideOpen = store.get().open;
+      if (overlay) wideOpen = store.get().expanded;
       store.set({ overlay });
       const open = overlay ? false : wideOpen;
-      if (store.get().open === open) return;
-      if (binding && !controlled()) store.set({ open });
+      if (store.get().expanded === open) return;
+      if (binding && !controlled()) store.set({ expanded: open });
       else setOpen(open, { reason: "breakpoint" });
     };
     let query = DEFAULT_OVERLAY;
@@ -489,25 +516,25 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
 
     const api: SidebarApi = {
       get open() {
-        return store.get().open ? undefined : () => void setOpen(true, { reason: "imperative" });
+        return store.get().expanded ? undefined : () => void setOpen(true, { reason: "imperative" });
       },
       get close() {
-        return store.get().open ? () => void setOpen(false, { reason: "imperative" }) : undefined;
+        return store.get().expanded ? () => void setOpen(false, { reason: "imperative" }) : undefined;
       },
-      isOpen: () => store.get().open,
+      isOpen: () => store.get().expanded,
       setOpen: (open) => setOpen(open, { reason: "imperative" }),
-      toggle: (reason, event) => void setOpen(!store.get().open, event ? { reason, event } : { reason }),
+      toggle: (reason, event) => void setOpen(!store.get().expanded, event ? { reason, event } : { reason }),
       layoutCommit: (reason, event) => {
         if (store.get().overlay || reason === "imperative" || reason === "resize") return;
         const open = panelOpen();
-        if (open === store.get().open) return;
+        if (open === store.get().expanded) return;
         const ours = reason === "drag" ? "drag" : "handle";
         // A refused change is undone, and so is one a controlling owner didn't take by the next frame.
         if (!setOpen(open, event ? { reason: ours, event } : { reason: ours })) sync();
         else if (controlled()) later(sync);
       },
       drawerChange: (open, reason, event, cancel) => {
-        if (open === store.get().open) return;
+        if (open === store.get().expanded) return;
         const ours: SidebarOpenChangeReason = DRAWER_REASONS.has(reason)
           ? (reason as SidebarOpenChangeReason)
           : reason === "swipe"
@@ -516,7 +543,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         setOpen(open, event ? { reason: ours, event } : { reason: ours });
         // `open` drives the drawer, so a change the owner didn't take is cancelled. One it took isn't: a web
         // Drawer that `open` was written to while it reported keeps its old value when the report is cancelled.
-        if (store.get().open !== open) cancel();
+        if (store.get().expanded !== open) cancel();
       },
       bindRoot: (el) => {
         store.set({ bound: true });
@@ -556,7 +583,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       panelState: (state) =>
         panelState(
           state.overlay,
-          state.open,
+          state.expanded,
           state.side,
           state.label,
           state.defaultSize,
@@ -567,7 +594,10 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       insetState: (state) => insetState(state.overlay),
       handleState: (state) => handleState(state.label),
       triggerState: (state) =>
-        triggerState(state.open, state.bound && state.shortcut ? formatShortcut(state.shortcut) : undefined),
+        triggerState(
+          state.expanded,
+          state.bound && state.shortcut ? formatShortcut(state.shortcut) : undefined,
+        ),
     };
     return api;
   },
@@ -577,7 +607,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       attrs: (state) => ({
         "data-sidebar-part": "root",
         "data-side": state.side,
-        "data-open": state.open ? "" : undefined,
+        "data-open": state.expanded ? "" : undefined,
         "data-overlay": state.overlay ? "" : undefined,
         "data-bound": state.bound ? "" : undefined,
         "data-animating": state.animating ? "" : undefined,
@@ -594,7 +624,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         "aria-label": state.label,
         "data-sidebar-part": "panel",
         "data-side": state.side,
-        "data-open": state.open ? "" : undefined,
+        "data-open": state.expanded ? "" : undefined,
         "data-overlay": state.overlay ? "" : undefined,
         "data-rail": Number.parseFloat(String(state.collapsedSize)) > 0 ? "" : undefined,
         style: css({
@@ -620,13 +650,13 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       state: (state, { api }) => api.triggerState(state),
       attrs: (state, part) => ({
         type: "button",
-        "aria-label": `${state.open ? "Hide" : "Show"} ${state.label}`,
-        "aria-expanded": state.open ? "true" : "false",
+        "aria-label": `${state.expanded ? "Hide" : "Show"} ${state.label}`,
+        "aria-expanded": state.expanded ? "true" : "false",
         "aria-controls": `${part.id}-panel`,
         "aria-keyshortcuts": state.bound && state.shortcut ? ariaKeyshortcuts(state.shortcut) : undefined,
         "data-sidebar-part": "trigger",
         "data-side": state.side,
-        "data-open": state.open ? "" : undefined,
+        "data-open": state.expanded ? "" : undefined,
       }),
     }),
   }),

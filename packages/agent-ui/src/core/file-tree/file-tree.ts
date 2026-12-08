@@ -207,8 +207,9 @@ const fileRow = (entry: FileTreeEntry, name: string): FileTreeRow => ({
   folder: false,
   change: entry.change,
   letter: entry.change ? letters[entry.change] : "",
-  additions: entry.additions,
-  deletions: entry.deletions,
+  // A zero side says nothing, as Diff's counts leave it out: a new file reads "+8", not "+8 −0".
+  additions: entry.additions || undefined,
+  deletions: entry.deletions || undefined,
 });
 
 // A file's row keeps its object while the host keeps its entry, so only a changed file's parts have new state.
