@@ -1,9 +1,11 @@
+import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import {
   createApprovalRules,
   diffTool,
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { type ChatStopRequest, createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import {
   type ChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -14,6 +16,7 @@ import { expose } from "./expose.js";
 import claudeCode from "./harness-streams/claude-code.json?raw";
 import codex from "./harness-streams/codex.json?raw";
 import opencode from "./harness-streams/opencode.json?raw";
+import { answerChunks, finishChunks, scriptedServer } from "./stream-server.js";
 
 // Recorded `HarnessAgent` runs, in each harness's tool shapes, replayed when the person sends anything.
 const HARNESS_STREAMS: Record<string, string> = {
@@ -212,6 +215,43 @@ export const fixtureTools = <Node>() =>
     log_event: { hidden: true },
   }) satisfies ToolRenderers<FixtureMessage, Node>;
 
+/**
+ * A durable run for the `resume` variant: `WorkflowChatTransport` over a scripted server, through a chat connection
+ * whose stop endpoint records what it's sent. `kindResume` writes the newest response: `start` an answer, `drop` it
+ * without `finish`, `answer` a held reconnect, `finish` the answer, or `fail` the network.
+ */
+function durableRun() {
+  const server = scriptedServer({ holdResumes: true });
+  const stops: { chatId: string; text: string | undefined }[] = [];
+  const connection = createChatConnection<FixtureMessage>({
+    fetch: server.fetch,
+    stop: (request: ChatStopRequest<FixtureMessage>) => {
+      const part = request.message?.parts.find((each) => each.type === "text");
+      stops.push({ chatId: request.chatId, text: part?.type === "text" ? part.text : undefined });
+    },
+  });
+  const transport = new WorkflowChatTransport<FixtureMessage>({
+    api: "/api/chat",
+    fetch: connection.fetch,
+    maxConsecutiveErrors: 2,
+  });
+  const latest = () => server.streams.at(-1);
+  const resume = {
+    start: (text: string) => latest()?.push(...answerChunks("answer-1", text)),
+    drop: () => latest()?.end(),
+    answer: () => latest()?.answer(),
+    finish: (text: string) => {
+      latest()?.push({ type: "text-delta", id: "t1", delta: text }, ...finishChunks());
+      latest()?.end();
+    },
+    fail: () => latest()?.fail(),
+    requests: () => server.requests.map(({ method, url }) => `${method} ${url}`),
+    stops: () => stops,
+  };
+  expose({ kindResume: resume });
+  return { connection, transport, resume };
+}
+
 // A request in the `expiry` variant can be answered for a minute from when it's first seen.
 const deadlines = new Map<string, string>();
 
@@ -236,12 +276,20 @@ export function fixtureChat(variant: string) {
       : {},
   );
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
-  const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
+  const durable = variant === "resume" ? durableRun() : undefined;
+  // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
+  const handle = {
+    failNext: agent.failNext,
+    push: agent.push,
+    end: agent.end,
+    ...(durable && { resume: durable.resume }),
+  };
   expose({ kindAiChat: handle });
   // `grouped*` variants fold each turn's work into its summary line; one tool is enough to fold.
   // `branches*` variants keep every version edit and regenerate replace.
   const view = {
     approvals,
+    ...(durable && { connection: durable.connection }),
     ...(variant.startsWith("grouped") && { group: { minItems: 1 } }),
     ...(variant.startsWith("branches") && { branches: true }),
   };
@@ -249,7 +297,8 @@ export function fixtureChat(variant: string) {
   const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
   return {
-    transport: recorded ? replay(recorded) : agent.transport,
+    transport: durable?.transport ?? (recorded ? replay(recorded) : agent.transport),
+    ...(durable && { id: "chat-1" }),
     harness: recorded !== undefined,
     messages: seed(variant),
     ...(queued && { experimental_queue: true }),
@@ -276,6 +325,7 @@ export const AI_CHAT_VARIANTS = [
   "branches",
   "branches-history-10",
   "branches-history-500",
+  "resume",
   ...Object.keys(HARNESS_STREAMS),
 ];
 

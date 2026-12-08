@@ -4,6 +4,7 @@
 -->
 <script lang="ts" generics="UI extends UIMessage">
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+  import { ConnectionStatus } from "../connection-status/index.js";
   import {
     Conversation,
     ConversationContent,
@@ -29,6 +30,7 @@
     approvals,
     group,
     branches,
+    connection,
     emptyTitle,
     emptyDescription,
     ...props
@@ -37,7 +39,11 @@
   // Earlier messages keep their objects, so a streamed chunk updates only the last row.
   const view = useChatView(
     () => chat,
-    () => ({ tools, dynamic, toolTitles, approvals, branches: branchesOf(chat, branches) }),
+    () => ({ tools, dynamic, toolTitles, approvals, branches: branchesOf(chat, branches), connection }),
+  );
+  // Retry only once the transport has given up: while it reconnects, another try would race it.
+  const retry = $derived(
+    view.connection?.state === "offline" ? () => connection?.reconnect(chat) : undefined,
   );
 </script>
 
@@ -56,5 +62,9 @@
       {/if}<ConversationSkeleton /><ConversationLoading /><ConversationError />
     </ConversationContent>
   </ConversationViewport
-  ><ConversationJump />
+  ><ConversationJump />{#if view.connection}<ConnectionStatus
+      state={view.connection.state}
+      resuming={view.connection.resuming}
+      onRetry={retry}
+    />{/if}
 </Conversation>

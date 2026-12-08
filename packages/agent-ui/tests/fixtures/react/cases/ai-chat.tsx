@@ -45,7 +45,10 @@ const data: DataRenderers<FixtureMessage, ReactNode> = {
 function Chat({ variant }: { variant: string }) {
   const [{ handle, view, send, harness: coding, ...init }] = useState(() => fixtureChat(variant));
   // StrictMode makes a second agent it throws away, which exposed itself last.
-  useEffect(() => expose({ kindAiChat: handle }), [handle]);
+  useEffect(
+    () => expose({ kindAiChat: handle, ...(handle.resume && { kindResume: handle.resume }) }),
+    [handle],
+  );
   const chat = useChat<FixtureMessage>({
     ...init,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -60,6 +63,7 @@ function Chat({ variant }: { variant: string }) {
         approvals={view.approvals}
         group={view.group}
         branches={view.branches}
+        connection={view.connection}
         aria-label="Chat"
         emptyTitle="Ask anything"
         className="min-h-0 flex-1"

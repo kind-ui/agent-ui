@@ -103,6 +103,7 @@ const COMPOSITION = new Set([
 const AI_RUNTIME = new Set(["src/solid/ai-chat.tsx", "src/web/ai-chat.ts"]);
 // A composition file listens only to these component events, never to keys, focus, presses or scrolling.
 const COMPONENT_EVENTS = [
+  "connectionretry",
   "composersubmit",
   "composersteer",
   "stop",

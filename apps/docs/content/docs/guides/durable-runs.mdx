@@ -1,0 +1,122 @@
+---
+title: Resume Durable and Dropped Runs
+description: Show when a run's stream drops and comes back, resume it after a reload, and let Stop cancel the run on your server.
+---
+
+To show a durable or resumable run as its stream drops and comes back, make a connection with `createChatConnection` and pass it to the chat's transport and to `ChatConversation`. The AI SDK and the Workflow SDK reconnect the stream; the connection watches them do it, so Connection Status shows **Reconnecting** while they try, and **Offline** with **Retry** once they give up. Stop sends the answer so far to your stop route first, so it cancels the run instead of only disconnecting.
+
+import Chat from "../../../examples/guides/durable";
+import Preview from "../../../examples/guides/preview";
+
+<Example caption="Send a prompt: halfway through, the run's function times out, Connection Status shows Reconnecting, and the answer picks up where it stopped. Press Stop during an answer to cancel the run. The preview runs a scripted workflow in your browser.">
+  <Preview route="durable">
+    <Chat />
+  </Preview>
+
+  <ExampleCode example="guides/durable" />
+</Example>
+
+This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Connection Status](../components/connection-status.mdx).
+
+## Wire the Connection
+
+Make one connection per chat with `createChatConnection` from `@kind-ui/agent-ui/adapters/ai-sdk/connection` (each layer's `ai-chat` exports it too), before the chat's transport. Pass its `fetch` to the transport, then pass the connection to `ChatConversation` (Web Components: `bindChat`'s `connection`). Every request the transport makes goes through `connection.fetch`: a `GET` is the transport resuming the stream, anything else sends a message.
+
+| What happens | Connection Status | Retry on the message |
+| --- | --- | --- |
+| A stream ends without `finish`, or breaks, and the transport asks for it again | **Reconnecting**, without Retry, since the transport is already trying | Hidden while the turn runs |
+| The resumed stream answers | **Resuming** until its first chunk, then it leaves and announces "Reconnected" | Hidden |
+| The transport gives up, after `maxConsecutiveErrors` or a failed request | **Offline** with **Retry** | Resumes the stream instead of asking the model again |
+| A reload finds no active stream (204) | Nothing | Nothing |
+
+**Retry** calls the chat's `resumeStream()`, so the answer continues in the same message. Nothing is sent to the model again.
+
+## Stop the Run
+
+With a resumable stream, the chat's `stop()` only disconnects: the run keeps going on your server, ready to be resumed. Pass `stop` to `createChatConnection` to call your stop route when the person presses **Stop**. It gets the chat's id and the partial answer (`message`, the last message when it's the assistant's), before `chat.stop()`. A rejection reaches the Stop button once the chat has stopped.
+
+After a person's Stop, the connection refuses to resume until the next send or **Retry**, so the transport can't reconnect to a run that's being cancelled. A reload or a closed tab isn't a Stop: don't call your stop route from cleanup code.
+
+## Durable Runs with the Workflow SDK
+
+`WorkflowAgent` from `@ai-sdk/workflow` runs each turn as a workflow, and `WorkflowChatTransport` reconnects through `GET {api}/{runId}/stream` when a function times out mid-answer. Your routes start the run and return its id, read its stream from any chunk, and cancel it, as the [WorkflowAgent guide](https://ai-sdk.dev/docs/agents/workflow-agent#resumable-streaming-with-workflowchattransport) shows:
+
+```ts title="app/api/chat/route.ts"
+import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
+import { createUIMessageStreamResponse, type UIMessage } from "ai";
+import { start } from "workflow/api";
+import { chat } from "@/workflow/agent-chat";
+
+export async function POST(request: Request) {
+  const { id, messages }: { id: string; messages: UIMessage[] } = await request.json();
+  const run = await start(chat, [messages]);
+  await saveActiveRun(id, run.runId);
+  return createUIMessageStreamResponse({
+    stream: run.readable.pipeThrough(createModelCallToUIChunkTransform()),
+    headers: { "x-workflow-run-id": run.runId },
+  });
+}
+```
+
+```ts title="app/api/chat/[id]/stop/route.ts"
+import { getRun } from "workflow/api";
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { message } = await request.json();
+  const runId = await readActiveRun(id);
+  if (runId) {
+    if (message) await saveAssistantSnapshot(id, message);
+    await (await getRun(runId)).cancel();
+    await saveActiveRun(id, null);
+  }
+  return Response.json({ success: true });
+}
+```
+
+`saveActiveRun`, `readActiveRun` and `saveAssistantSnapshot` are yours, over your chat store. The stream route is the guide's `GET /api/chat/[runId]/stream`.
+
+To resume after a reload, keep the run's id with the chat and reconnect to it on load: `onChatSendMessage` reads the `x-workflow-run-id` header, `prepareReconnectToStreamRequest` points the reconnect at the run, and `resume: true` asks for it when the chat mounts.
+
+```tsx title="app/chat.tsx"
+const transport = new WorkflowChatTransport({
+  api: "/api/chat",
+  fetch: connection.fetch,
+  onChatSendMessage: (response, { chatId }) =>
+    localStorage.setItem(`run:${chatId}`, response.headers.get("x-workflow-run-id") ?? ""),
+  onChatEnd: ({ chatId }) => localStorage.removeItem(`run:${chatId}`),
+  prepareReconnectToStreamRequest: ({ id, api }) => {
+    const runId = localStorage.getItem(`run:${id}`);
+    return { api: runId ? `/api/chat/${encodeURIComponent(runId)}/stream` : api };
+  },
+});
+const chat = useChat({ id, messages, transport, resume: true });
+```
+
+A reload doesn't show **Reconnecting**: the first resume is a look for an active run. If there is one, the chat shows **Resuming** and the answer continues in its own message.
+
+## Resumable Streams Without Workflows
+
+A `streamText` route can be resumed too, with the AI SDK's [resumable streams recipe](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams): the `resumable-stream` package keeps each turn's stream, a `GET /api/chat/[id]/stream` route resumes it, and a stop route saves the partial answer and cancels the work. Pass the connection's `fetch` to `DefaultChatTransport`:
+
+```tsx title="app/chat.tsx"
+const [connection] = useState(() =>
+  createChatConnection({
+    stop: ({ chatId, message }) =>
+      fetch(`/api/chat/${encodeURIComponent(chatId)}/stop`, {
+        method: "POST",
+        body: JSON.stringify({ assistantMessage: message }),
+      }),
+  }),
+);
+const chat = useChat({
+  id,
+  messages,
+  resume: true,
+  transport: new DefaultChatTransport({ fetch: connection.fetch }),
+});
+```
+
+`DefaultChatTransport` doesn't reconnect on its own while the page is open: a stream that breaks ends the turn, and Connection Status shows **Offline**. **Retry**, on the pill or the message, resumes it. The AI SDK also resumes when the tab comes back after a network drop.
+
+<Caption>Runs in React, Vue, Svelte, Solid and Web Components. In Web Components, pass `connection` to `bindChat`.</Caption>
