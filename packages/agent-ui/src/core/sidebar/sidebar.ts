@@ -28,7 +28,7 @@ import type { MotionMode } from "../motion/index.js";
  * handle, or a double-click on it. `"drag"`: the handle dragged past the panel's midpoint, or the drawer swiped shut.
  * `"shortcut"`: the `shortcut`. `"outside-press"` and `"escape-key"`: the drawer dismissed. `"breakpoint"`: the
  * window crossed `overlayBelow`, which closes the drawer the panel turns into and gives the panel back its own
- * state. `"imperative"`: an `api` call, like an agent's `open`.
+ * state. `"imperative"`: an `api` call, like an agent's `expand`.
  */
 export type SidebarOpenChangeReason =
   | "trigger-press"
