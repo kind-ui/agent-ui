@@ -3,7 +3,15 @@
   to the Conversation: name it with `aria-label`.
 -->
 <script lang="ts" generics="UI extends UIMessage">
+  import {
+    type ChatViewMessage,
+    EMPTY_TITLE,
+    starterItems,
+    starterPrompt,
+  } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
+  import { fromHarness } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+  import type { Snippet } from "svelte";
   import { ConnectionStatus } from "../connection-status/index.js";
   import {
     Conversation,
@@ -17,6 +25,7 @@
     ConversationSkeleton,
     ConversationViewport,
   } from "../conversation/index.js";
+  import { Suggestion } from "../suggestion/index.js";
   import ChatRow from "./ChatRow.svelte";
   import { useChatView } from "./chat-view.svelte.js";
   import type { ChatConversationProps, UIMessage } from "./view.js";
@@ -31,33 +40,69 @@
     group,
     branches,
     connection,
-    emptyTitle,
+    copy = true,
+    onFeedback,
+    messageActions,
+    messageFooter,
+    header,
+    emptyTitle = EMPTY_TITLE,
     emptyDescription,
+    starters,
     ...props
   }: ChatConversationProps<UI> = $props();
 
   // Earlier messages keep their objects, so a streamed chunk updates only the last row.
   const view = useChatView(
     () => chat,
-    () => ({ tools, dynamic, toolTitles, approvals, branches: branchesOf(chat, branches), connection }),
+    () => ({
+      tools,
+      dynamic,
+      toolTitles,
+      approvals,
+      branches: branchesOf(chat, branches ?? !fromHarness(tools, dynamic)),
+      connection,
+    }),
   );
   // Retry only once the transport has given up: while it reconnects, another try would race it.
   const retry = $derived(
     view.connection?.state === "offline" ? () => connection?.reconnect(chat) : undefined,
   );
+  const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
+  const pick = (id: string) => {
+    const text = starters && starterPrompt(starters, id);
+    if (text) void view.actions.submit({ text }).catch(() => {});
+  };
 </script>
 
-<Conversation messageCount={view.messages.length} {...props}>
-  <ConversationViewport>
+<Conversation messageCount={view.messages.length} data-kind-chat="" {...props}
+  >{#if header}<div data-chat-header="">{@render header()}</div>{/if}<ConversationViewport>
     <ConversationContent>
       {#each view.messages as message, index (message.branch?.key ?? message.id)}
-        <ChatRow {message} {index} actions={view.actions} {tools} {dynamic} {data} {group} />
-      {/each}{#if emptyTitle !== undefined || emptyDescription !== undefined}
+        <ChatRow
+          {message}
+          {index}
+          actions={view.actions}
+          {tools}
+          {dynamic}
+          {data}
+          {group}
+          {copy}
+          {onFeedback}
+          messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
+          messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
+        />
+      {/each}{#if showTitle || emptyDescription !== undefined || starters?.length}
         <ConversationEmpty
-          >{#if emptyTitle !== undefined}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle
+          >{#if showTitle}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle
             >{/if}{#if emptyDescription !== undefined}<ConversationEmptyDescription
               >{emptyDescription}</ConversationEmptyDescription
-            >{/if}</ConversationEmpty
+            >{/if}{#if starters?.length}<Suggestion
+                data-chat-starters=""
+                label="Starters"
+                layout="wrap"
+                suggestions={starterItems(starters)}
+                onPick={pick}
+              />{/if}</ConversationEmpty
         >
       {/if}<ConversationSkeleton /><ConversationLoading /><ConversationError />
     </ConversationContent>

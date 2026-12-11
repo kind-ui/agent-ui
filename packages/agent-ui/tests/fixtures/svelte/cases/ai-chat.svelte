@@ -7,6 +7,7 @@
 <script lang="ts">
   import { Chat } from "@ai-sdk/svelte";
   import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+  import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { untrack } from "svelte";
   import {
     ChatComposer,
@@ -18,6 +19,7 @@
     type ToolRendererProps,
     type ToolRenderers,
   } from "../../../../src/svelte/ai-chat/index.js";
+  import { KindToolbarButton } from "../../../../src/svelte/internal/toolbar/index.js";
   import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
@@ -39,17 +41,39 @@
   const shared = fixtureTools<SnippetNode>();
   const tools = defineToolRenderers<FixtureMessage>()({
     ...shared,
-    get_weather: { ...shared.get_weather, output: weather },
+    get_weather: { ...shared.get_weather, output: weather, artifact: weatherCard },
     lookup_user: { render: user },
     pick_color: { render: color },
   });
   const data = { forecast };
   const shownTools: ToolRenderers<FixtureMessage, SnippetNode> = coding ? harness.tools : tools;
+  const extras = view.starters
+    ? {
+        starters: view.starters,
+        onFeedback: view.onFeedback,
+        messageActions: shareAction,
+        messageFooter: footer,
+        header: title,
+      }
+    : { emptyTitle: "Ask anything" };
 </script>
 
 {#snippet weather({ output }: ToolRendererProps<FixtureMessage, "get_weather">)}{#if output}<p data-weather=""
     >{`${output.sky}, ${output.temperature} °C`}</p
   >{/if}{/snippet}
+
+{#snippet weatherCard({ output }: ToolRendererProps<FixtureMessage, "get_weather">)}{#if output}<p data-weather-card=""
+    >{`Forecast card: ${output.city}`}</p
+  >{/if}{/snippet}
+
+<!-- The `defaults` variant's additions. -->
+{#snippet shareAction()}<KindToolbarButton aria-label="Share" />{/snippet}
+
+{#snippet footer(message: ChatViewMessage<FixtureMessage>)}{#if message.role === "assistant"}<p data-message-footer=""
+    >{`Footer of ${message.id}`}</p
+  >{/if}{/snippet}
+
+{#snippet title()}<h2 data-chat-title="">Sign in fix</h2>{/snippet}
 
 {#snippet forecast({ data }: DataRendererProps<{ city: string; temperature: number }>)}<p data-forecast=""
   >{`${data.city}, ${data.temperature} °C`}</p
@@ -63,7 +87,8 @@
   >{output ? output.name : `Looking up ${input.email ?? ""}`}</p
 >{/snippet}
 
-<div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
+<!-- `defaults` is wide, to show the reading width. -->
+<div class="m-4 flex h-[32rem] flex-col gap-3 {view.starters ? 'w-[min(64rem,calc(100vw-2rem))]' : 'w-[36rem]'}">
   <ChatConversation
     {chat}
     tools={shownTools}
@@ -74,7 +99,7 @@
     branches={view.branches}
     connection={view.connection}
     aria-label="Chat"
-    emptyTitle="Ask anything"
+    {...extras}
     class="min-h-0 flex-1"
   /><ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything" />
 </div>

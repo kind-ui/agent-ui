@@ -71,7 +71,13 @@ const same = (a: TurnSummary, b: TurnSummary) =>
 export function summarize(
   message: Message,
   steps: number,
-  { stopped, now, previous, latest }: Omit<SummarizeOptions, "status"> & { latest?: boolean } = {},
+  {
+    stopped,
+    now,
+    previous,
+    latest,
+    startedAt,
+  }: Omit<SummarizeOptions, "status"> & { latest?: boolean; startedAt?: number | undefined } = {},
   kinds?: Record<string, ToolSummary>,
 ): TurnSummary {
   const running = message.status === "submitted" || message.status === "streaming";
@@ -109,7 +115,10 @@ export function summarize(
   };
   const metadata = record(message.metadata);
   const end = time(metadata.finishedAt ?? (running ? now : undefined));
-  const seconds = Math.round((end - time(metadata.createdAt)) / 1000);
+  // A continuation after an approval writes its own `createdAt`; the turn started at the first.
+  const created = time(metadata.createdAt);
+  const start = startedAt !== undefined && !(created <= startedAt) ? startedAt : created;
+  const seconds = Math.round((end - start) / 1000);
   if (seconds >= 0) summary.durationSeconds = seconds;
   const usage = usageOf(metadata);
   if (usage) summary.usage = usage;
@@ -122,17 +131,46 @@ export function summarize(
 /** Folds a turn's work into one Step Group: `true`, or Step Group's `minItems` and `maxClauses`. */
 export type ChatGroup = boolean | { minItems?: number; maxClauses?: number };
 
+type GroupOptions = { minItems?: number; maxClauses?: number };
+const GROUPED: GroupOptions = { maxClauses: 3 };
+const grouped = new WeakMap<GroupOptions, GroupOptions>();
+
+/**
+ * Step Group's options for `group`, which is on unless `false`: its line names up to three kinds of work. One object
+ * per `group`, so rows given it don't render again.
+ */
+export function chatGroup(group: ChatGroup | undefined): GroupOptions | undefined {
+  if (group === false) return undefined;
+  if (typeof group !== "object") return GROUPED;
+  let options = grouped.get(group);
+  if (!options) {
+    options = { ...GROUPED, ...group };
+    grouped.set(group, options);
+  }
+  return options;
+}
+
+/** A message's `metadata.createdAt` in milliseconds, `NaN` without one. */
+export const createdAt = (message: { metadata?: unknown }) => time(record(message.metadata).createdAt);
+
 /**
  * The parts of a turn its summary folds: everything up to its last tool call, so the answer after it stays out.
  * While the turn `streams`, everything once a tool has run, so a part never moves out of the group and back in as
- * the next tool arrives; the answer moves out once, when the turn ends.
+ * the next tool arrives; the answer moves out once, when the turn ends. Thinking right after the last tool folds
+ * with it, but while it streams it stays out, in view, until it's done.
  */
-export function workParts<Part extends { type: string; step?: { kind: string } }>(
+export function workParts<Part extends { type: string; step?: { kind: string }; state?: string }>(
   parts: readonly Part[],
   streams = false,
 ): { work: Part[]; after: Part[] } {
   const last = parts.findLastIndex((part) => part.type === "step" && part.step?.kind === "tool");
-  const end = streams && last >= 0 ? parts.length : last + 1;
+  let end = last + 1;
+  // Thinking right after the last tool is work too, folded with it.
+  while (end > 0 && parts[end]?.type === "reasoning") end++;
+  if (streams && last >= 0) end = parts.length;
+  // The thinking that's streaming stays in view below the group, whoever closed it; it folds once it's done.
+  const tail = parts[end - 1];
+  if (streams && end > last + 1 && tail?.type === "reasoning" && tail.state === "streaming") end--;
   return { work: parts.slice(0, end), after: parts.slice(end) };
 }
 

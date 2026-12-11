@@ -39,6 +39,7 @@
 </script>
 
 <Composer
+  data-kind-chat=""
   {...props}
   {...sends}
   bind:value

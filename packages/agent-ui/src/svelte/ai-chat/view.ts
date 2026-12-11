@@ -4,6 +4,7 @@ import {
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
+  type ChatStarters,
   type ChatSteer,
   type ChatView,
   type ChatViewMessage,
@@ -19,6 +20,7 @@ import {
 import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import type { FeedbackRating } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -97,23 +99,43 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   approvals?: ApprovalRules;
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
-   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out, as does
+   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
    */
   group?: ChatGroup;
   /**
-   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
-   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   * Keeps every version edit and regenerate replace, with a "2 of 3" switcher, refused while the chat runs. On by
+   * default, unless `tools` or `dynamic` hold `harnessTools()`: a coding agent keeps its own history, which switching
+   * can't rewind. `false` turns it off; Edit and Regenerate then replace. To save versions, make
+   * `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * @default true
+   */
+  copy?: boolean;
+  /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
+  onFeedback?: (messageId: string, rating: FeedbackRating) => void;
+  /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */
+  messageActions?: Snippet<[ChatViewMessage<UI>]>;
+  /** Shown under a message, after its toolbar, like a citation list or a note. */
+  messageFooter?: Snippet<[ChatViewMessage<UI>]>;
+  /** Shown above the messages, outside the scrolling list, like the chat's title. */
+  header?: Snippet;
   /**
    * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
    * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
    */
   connection?: ChatConnection<UI>;
-  /** Shown while there are no messages. */
-  emptyTitle?: string;
+  /**
+   * Shown while there are no messages; `false` shows none.
+   * @default "How can I help?"
+   */
+  emptyTitle?: string | false;
   emptyDescription?: string;
+  /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
+  starters?: ChatStarters;
 };
 
 export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
@@ -127,7 +149,7 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   dynamic?: DynamicToolRenderers<SnippetNode> | undefined;
   /** How each `data-*` part shows, by name without `data-`, as snippets. Data parts without one render nothing. */
   data?: DataRenderers<UI, SnippetNode> | undefined;
-  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  /** Folds the turn's work into one Step Group, from the message's `summary`. On unless `false`. */
   group?: ChatGroup | undefined;
 }
 

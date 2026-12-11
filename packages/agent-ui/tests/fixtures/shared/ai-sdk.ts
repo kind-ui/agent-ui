@@ -41,6 +41,7 @@ export type ScriptName =
   | "hidden"
   | "client"
   | "endless"
+  | "thinking"
   | "fail";
 
 const usage = {
@@ -97,7 +98,7 @@ const object = <T>(properties: Record<keyof T, { type: string }>) =>
   jsonSchema<T>({ type: "object", properties });
 
 const scripts: Record<
-  Exclude<ScriptName, "fail" | "endless">,
+  Exclude<ScriptName, "fail" | "endless" | "thinking">,
   LanguageModelV4StreamPart[] | (() => LanguageModelV4StreamPart[])
 > = {
   text: [...textChunks("Here is a short answer in a few words. ")],
@@ -277,6 +278,8 @@ export interface MockAgent {
 export function createMockAgent({ body }: { body?: () => { approvalRules?: unknown } } = {}): MockAgent {
   let failure: string | undefined;
   let held: ReadableStreamDefaultController<LanguageModelV4StreamPart> | undefined;
+  // Whether the held stream thinks ("thinking", after its tool) rather than answers ("endless").
+  let thinking = false;
   const model = new MockLanguageModelV4({
     doStream: async ({ prompt, abortSignal }) => {
       const script = scriptOf(prompt as Prompt);
@@ -285,12 +288,29 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
         failure = undefined;
         throw new Error(message);
       }
-      if (script === "endless") {
-        const parts: LanguageModelV4StreamPart[] = [
-          { type: "stream-start", warnings: [] },
-          { type: "text-start", id: "t1" },
-          { type: "text-delta", id: "t1", delta: "Thinking about " },
-        ];
+      const afterTool = (prompt as Prompt).at(-1)?.role === "tool";
+      if (script === "thinking" && !afterTool) {
+        return {
+          stream: convertArrayToReadableStream([
+            { type: "stream-start", warnings: [] },
+            ...call("get_weather", { city: "Lisbon" })(),
+            finish("tool-calls"),
+          ]),
+        };
+      }
+      if (script === "endless" || script === "thinking") {
+        thinking = script === "thinking";
+        const parts: LanguageModelV4StreamPart[] = thinking
+          ? [
+              { type: "stream-start", warnings: [] },
+              { type: "reasoning-start", id: "r1" },
+              { type: "reasoning-delta", id: "r1", delta: "Comparing the forecast " },
+            ]
+          : [
+              { type: "stream-start", warnings: [] },
+              { type: "text-start", id: "t1" },
+              { type: "text-delta", id: "t1", delta: "Thinking about " },
+            ];
         const stream = new ReadableStream<LanguageModelV4StreamPart>({
           start(controller) {
             held = controller;
@@ -300,7 +320,6 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
         });
         return { stream };
       }
-      const afterTool = (prompt as Prompt).at(-1)?.role === "tool";
       if (afterTool && script === "tool-fail") throw new Error("Network error");
       const scripted = scripts[script];
       const parts = afterTool
@@ -350,10 +369,15 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
       failure = message;
     },
     push(delta) {
-      held?.enqueue({ type: "text-delta", id: "t1", delta });
+      held?.enqueue(
+        thinking ? { type: "reasoning-delta", id: "r1", delta } : { type: "text-delta", id: "t1", delta },
+      );
     },
     end() {
-      held?.enqueue({ type: "text-end", id: "t1" });
+      if (thinking) {
+        held?.enqueue({ type: "reasoning-end", id: "r1" });
+        for (const part of textChunks("Sunny in Lisbon. ")) held?.enqueue(part);
+      } else held?.enqueue({ type: "text-end", id: "t1" });
       held?.enqueue(finish("stop"));
       held?.close();
       held = undefined;

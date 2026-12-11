@@ -51,11 +51,12 @@ Pass `ChatMessage` to the chat (`useChat<ChatMessage>()`, `new Chat<ChatMessage>
 | `heading` | Tool's title in words: a string, or a function of the call's `input` and `status`, like "Read `sign-in.ts`". Code goes in backticks |
 | `output` | Your node in place of Tool's output, once there is one. Tool keeps its title, status, input and approval |
 | `render` | Your node in place of the whole Tool |
+| `artifact` | Your node under the answer, for what the call made, like a written document, so a folded turn doesn't hide it |
 | `risk`, `riskText` | `"danger"` makes Approve a danger button and leaves out Always allow; `riskText` says what could go wrong |
 | `always` | Offers Always allow ([Show Tool Calls and Approvals](./tool-approvals.mdx)) |
 | `hidden` | Leaves the call out, for internal tools |
 
-`output` and `render` get the call's typed `input` and `output`, its `status`, its `approval`, and `approve()` and `deny(reason?)` wired to the chat. The input is partial while it streams, so read its fields as possibly missing; the output is `undefined` until the tool has run.
+`output`, `render` and `artifact` get the call's typed `input` and `output`, its `status`, its `approval`, and `approve()` and `deny(reason?)` wired to the chat. The input is partial while it streams, so read its fields as possibly missing; the output is `undefined` until the tool has run.
 
 A tool without a renderer is a Tool titled by its AI SDK `title`, else its name in words, with its input and output as code. `heading` supersedes the 0.9 `toolTitles`, which still works.
 

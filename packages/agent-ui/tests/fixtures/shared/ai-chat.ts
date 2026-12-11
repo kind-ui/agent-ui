@@ -118,6 +118,36 @@ export function seed(variant: string): FixtureMessage[] {
       },
     ];
   }
+  // Every default on: a turn that read, edited and checked the weather across an approval's continuation, whose
+  // `createdAt` the route wrote again, then answered.
+  if (variant === "defaults") {
+    const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
+      ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
+    return [
+      text("u0", "user", "Fix sign in and check the weather."),
+      {
+        id: "a0",
+        role: "assistant",
+        metadata: { createdAt: 1_765_000_000_000, finishedAt: 1_765_000_020_000 },
+        parts: [
+          { type: "step-start" },
+          { type: "reasoning", text: "The redirect drops `next`.", state: "done" },
+          done("run_command", "c1", { command: "npm test" }, { stdout: "1 failing", code: 1 }),
+          { type: "step-start" },
+          done(
+            "apply_patch",
+            "c2",
+            { path: "src/sign-in.ts", patch: SIGN_IN_PATCH },
+            { applied: "src/sign-in.ts" },
+          ),
+          { type: "step-start" },
+          done("get_weather", "c3", { city: "Lisbon" }, { city: "Lisbon", temperature: 21, sky: "Sunny" }),
+          { type: "step-start" },
+          { type: "text", text: "Fixed sign in. It's sunny in Lisbon.", state: "done" },
+        ],
+      },
+    ];
+  }
   if (variant === "tools") {
     const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
       ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
@@ -211,7 +241,10 @@ export const fixtureTools = <Node>() =>
       patch: (input) => input.patch,
       summary: { live: "Editing", done: "Edited", one: "file", many: "files", target: (input) => input.path },
     }),
-    get_weather: { heading: ({ input }) => `Weather in ${input.city ?? ""}` },
+    get_weather: {
+      heading: ({ input }) => `Weather in ${input.city ?? ""}`,
+      summary: { live: "Checking", done: "Checked", one: "forecast", many: "forecasts" },
+    },
     log_event: { hidden: true },
   }) satisfies ToolRenderers<FixtureMessage, Node>;
 
@@ -278,20 +311,29 @@ export function fixtureChat(variant: string) {
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
   const durable = variant === "resume" ? durableRun() : undefined;
   // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
+  // What the `defaults` variant's thumbs reported, as `[messageId, rating]`.
+  const feedback: [string, string | null][] = [];
   const handle = {
+    feedback,
     failNext: agent.failNext,
     push: agent.push,
     end: agent.end,
     ...(durable && { resume: durable.resume }),
   };
   expose({ kindAiChat: handle });
-  // `grouped*` variants fold each turn's work into its summary line; one tool is enough to fold.
-  // `branches*` variants keep every version edit and regenerate replace.
+  // `defaults` and `starters` keep every default; the others turn grouping and branches off, as before they were on,
+  // unless `grouped*` (one tool is enough to fold) or `branches*`.
+  const defaults = variant === "defaults" || variant === "starters";
   const view = {
     approvals,
     ...(durable && { connection: durable.connection }),
-    ...(variant.startsWith("grouped") && { group: { minItems: 1 } }),
+    ...(!defaults && { group: variant.startsWith("grouped") ? { minItems: 1 } : (false as const) }),
+    ...(!defaults && !variant.startsWith("branches") && { branches: false }),
     ...(variant.startsWith("branches") && { branches: true }),
+    ...(defaults && {
+      starters: FIXTURE_STARTERS,
+      onFeedback: (messageId: string, rating: string | null) => void feedback.push([messageId, rating]),
+    }),
   };
   const queued = variant === "queue" || variant === "queue-only";
   const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
@@ -308,8 +350,21 @@ export function fixtureChat(variant: string) {
   };
 }
 
+/** The `starters` variant's prompts: a string, and one that sends other words than it shows. */
+export const FIXTURE_STARTERS = [
+  "Run the tests",
+  {
+    id: "explain",
+    label: "Explain this project",
+    description: "Read the files first",
+    prompt: "Explain it.",
+  },
+];
+
 export const AI_CHAT_VARIANTS = [
   "chat",
+  "defaults",
+  "starters",
   "file",
   "steered",
   "tools",

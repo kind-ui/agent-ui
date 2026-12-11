@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChatView, summarizeTurn, workParts } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import {
+  artifactsOf,
+  chatGroup,
+  createChatView,
+  summarizeTurn,
+  workParts,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
 
 const tool = (id, state, extra = {}) => ({
   type: "tool-read_file",
@@ -170,4 +176,69 @@ test("summary: workParts folds everything up to the last tool, and leaves the an
     ["1", "2", "3", "4", "5"],
   );
   assert.deepEqual(workParts([{ type: "text", id: "1" }], true).work, []);
+});
+
+test("summary: a turn's time counts from its first request, across an approval's continuation", () => {
+  // As a harness route writes it: each request's `start` writes `createdAt`, so the continuation overwrites it.
+  const view = createChatView();
+  const approval = tool("a", "approval-requested", { approval: { id: "ap1" } });
+  const paused = view.read(chatOf([turn([approval], { createdAt: 1_000, finishedAt: 3_000 })])).messages[0];
+  assert.equal(paused.summary.durationSeconds, 2);
+  const done = view.read(
+    chatOf([turn([tool("a", "output-available")], { createdAt: 4_000, finishedAt: 8_000 })]),
+  ).messages[0];
+  assert.equal(done.summary.durationSeconds, 7);
+});
+
+test("summary: grouping is on unless false, and names up to three kinds of work", () => {
+  assert.deepEqual(chatGroup(undefined), { maxClauses: 3 });
+  assert.deepEqual(chatGroup(true), { maxClauses: 3 });
+  assert.deepEqual(chatGroup({ minItems: 1 }), { maxClauses: 3, minItems: 1 });
+  assert.equal(chatGroup(false), undefined);
+});
+
+test("summary: thinking that streams after the last tool stays out of the fold until it's done", () => {
+  const parts = [
+    { type: "reasoning", id: "1", state: "done" },
+    { type: "step", id: "2", step: { kind: "tool" } },
+    { type: "reasoning", id: "3", state: "streaming" },
+  ];
+  const live = workParts(parts, true);
+  assert.deepEqual(
+    live.work.map((part) => part.id),
+    ["1", "2"],
+  );
+  assert.deepEqual(
+    live.after.map((part) => part.id),
+    ["3"],
+  );
+  const done = [...parts.slice(0, 2), { type: "reasoning", id: "3", state: "done" }];
+  assert.deepEqual(
+    workParts(done, true).work.map((part) => part.id),
+    ["1", "2", "3"],
+  );
+});
+
+test("summary: a tool's artifact is found among the parts, by its renderer", () => {
+  const view = createChatView();
+  const message = view.read(chatOf([turn([tool("a", "output-available")])])).messages[0];
+  const artifact = () => "doc";
+  const found = artifactsOf(message.parts, { tools: { read_file: { artifact } } });
+  assert.deepEqual(
+    found.map(({ step, renderer }) => [step.call.toolCallId, renderer.artifact]),
+    [["a", artifact]],
+  );
+  assert.deepEqual(artifactsOf(message.parts, { tools: {} }), []);
+});
+
+test("summary: once the turn ends, thinking right after the last tool folds with it", () => {
+  const parts = [
+    { type: "step", id: "1", step: { kind: "tool" } },
+    { type: "reasoning", id: "2", state: "done" },
+    { type: "text", id: "3" },
+  ];
+  assert.deepEqual(
+    workParts(parts).after.map((part) => part.id),
+    ["3"],
+  );
 });

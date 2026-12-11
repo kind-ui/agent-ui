@@ -124,6 +124,8 @@ const COMPONENT_EVENTS = [
   "threadrename",
   "threaddelete",
   "loadmore",
+  "pick",
+  "ratingchange",
 ];
 const COMPOSITION_LISTENER = new RegExp(
   `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,

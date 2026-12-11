@@ -16,7 +16,8 @@
   tools={tools as ChatMessagePartsProps["tools"]}
   {dynamic}
   data={data as ChatMessagePartsProps["data"]}
-  summary={group ? message.summary : undefined}
+  summary={group === false ? undefined : message.summary}
   {group}
   live={streams(message)}
+  artifacts
 />

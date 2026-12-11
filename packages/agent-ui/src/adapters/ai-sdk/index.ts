@@ -50,6 +50,7 @@ export type {
   ToolRenderers,
 } from "./renderers.js";
 export {
+  artifactsOf,
   defineToolRenderers,
   diffFiles,
   diffTool,
@@ -75,9 +76,11 @@ export type {
 export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
 export type { TurnSettings } from "./settings.js";
 export { createTurnSettings } from "./settings.js";
+export type { ChatStarter, ChatStarters } from "./starters.js";
+export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
 export { fromChatStatus } from "./status.js";
 export type { ChatGroup, SummarizeOptions, ToolSummary, TurnSummary } from "./summary.js";
-export { streams, workParts } from "./summary.js";
+export { chatGroup, streams, workParts } from "./summary.js";
 export type {
   ChatViewMessage,
   ChatViewPart,

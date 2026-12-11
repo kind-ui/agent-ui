@@ -1,0 +1,78 @@
+/* The AI SDK chat's composites (`ChatConversation`, `ChatComposer`), which mark their roots `data-kind-chat`. */
+@layer components {
+  /* Messages and the composer keep a reading width, centered: `--kind-chat-max-width: none` fills the container. */
+  [data-kind-chat] > [data-slot="kind-conversation-viewport"] > [data-slot="kind-conversation-content"] {
+    width: 100%;
+    max-width: calc(var(--kind-chat-max-width) + 2 * var(--kind-conversation-padding-inline));
+    margin-inline: auto;
+  }
+
+  [data-slot="kind-composer"][data-kind-chat] {
+    width: 100%;
+    max-width: var(--kind-chat-max-width);
+    margin-inline: auto;
+  }
+
+  [data-chat-header] {
+    flex: none;
+  }
+
+  /* The starters sit under the empty state's words, wrapping onto lines of their own. */
+  [data-slot="kind-conversation-empty"] > [data-chat-starters] {
+    align-self: stretch;
+  }
+
+  /* What a turn's tools made, under the answer: a paragraph apart from it. */
+  [data-chat-artifact] {
+    display: block;
+    margin-block-start: 0.75rem;
+  }
+
+  /* On a pointer that hovers, a message's actions take no room at rest: they float in the gap below it, shown on
+     hover and focus. The last answer's take a row of their own, as touch screens' always do. */
+  @media (hover: hover) {
+    [data-kind-chat] [data-slot="kind-message"]:not(:has(> [data-slot="kind-message-avatar"])) {
+      position: relative;
+
+      &:is([data-role="user"], :where([data-slot="kind-conversation-row"]:not([data-last])) *)
+        > [data-slot="kind-message-toolbar"] {
+        position: absolute;
+        top: calc(100% - 0.25rem);
+        inset-inline-start: 0;
+        z-index: 1;
+        min-height: 0;
+        margin-top: 0;
+      }
+
+      &[data-role="user"] > [data-slot="kind-message-toolbar"] {
+        inset-inline: auto 0;
+      }
+
+      /* A person's actions show only on hover and focus, even on the last message. */
+      /* A Web Components toolbar sits in a `display: contents` wrapper, which opacity doesn't reach through. */
+      &[data-role="user"]:not(:hover, :focus-within, :has([aria-expanded="true"]))
+        > [data-slot="kind-message-toolbar"]
+        > :not([data-slot="kind-message-branch"], kind-internal-toolbar),
+      &[data-role="user"]:not(:hover, :focus-within, :has([aria-expanded="true"]))
+        > [data-slot="kind-message-toolbar"]
+        > kind-internal-toolbar
+        > * {
+        opacity: 0;
+      }
+    }
+
+    /* Floating actions that are hidden don't take a press meant for the row under them; a branch switcher does. */
+    [data-kind-chat]
+      [data-slot="kind-message"]:is(
+        [data-role="user"],
+        :where([data-slot="kind-conversation-row"]:not([data-last])) *
+      ):not(:hover, :focus-within, :has([aria-expanded="true"]))
+      > [data-slot="kind-message-toolbar"] {
+      pointer-events: none;
+
+      & > [data-slot="kind-message-branch"] {
+        pointer-events: auto;
+      }
+    }
+  }
+}

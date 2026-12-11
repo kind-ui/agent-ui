@@ -283,7 +283,13 @@ test("chat branches: without branches, edit and regenerate replace and switching
   const actions = view.actions(chat);
   await actions.submit({ text: "text" });
   await actions.regenerate(chat.messages[1].id);
-  assert.equal(view.read(chat).messages[1].branch, undefined);
+  const rows = view.read(chat).messages;
+  assert.equal(rows[1].branch, undefined);
+  // Edit and Regenerate still reach the rows; they replace.
+  assert.deepEqual(
+    rows.map((row) => row.revisable),
+    [true, true],
+  );
   assert.equal(actions.switchBranch(chat.messages[1].id, 0), false);
   await assert.rejects(actions.edit(chat.messages[1].id, "x"), /no user message/);
 });

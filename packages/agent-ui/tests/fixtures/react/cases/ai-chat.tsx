@@ -1,4 +1,5 @@
 import { useChat } from "@ai-sdk/react";
+import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/react/ai-chat.js";
+import { KindToolbarButton } from "../../../../src/react/internal/toolbar.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { expose } from "../../shared/expose.js";
@@ -18,6 +20,7 @@ const tools = defineToolRenderers<FixtureMessage>()({
   get_weather: {
     ...shared.get_weather,
     output: ({ output }) => output && <p data-weather="">{`${output.sky}, ${output.temperature} °C`}</p>,
+    artifact: ({ output }) => output && <p data-weather-card="">{`Forecast card: ${output.city}`}</p>,
   },
   lookup_user: {
     render: ({ input, output }) => (
@@ -38,6 +41,11 @@ const tools = defineToolRenderers<FixtureMessage>()({
 
 const harness = harnessTools();
 
+// The `defaults` variant's additions, made once so rows keep them.
+const shareAction = () => <KindToolbarButton aria-label="Share" />;
+const footer = (message: ChatViewMessage) =>
+  message.role === "assistant" ? <p data-message-footer="">{`Footer of ${message.id}`}</p> : null;
+
 const data: DataRenderers<FixtureMessage, ReactNode> = {
   forecast: ({ data }) => <p data-forecast="">{`${data.city}, ${data.temperature} °C`}</p>,
 };
@@ -54,7 +62,10 @@ function Chat({ variant }: { variant: string }) {
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
   return (
-    <div className="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
+    // `defaults` is wide, to show the reading width.
+    <div
+      className={`m-4 flex h-[32rem] flex-col gap-3 ${view.starters ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[36rem]"}`}
+    >
       <ChatConversation<FixtureMessage>
         chat={chat}
         tools={coding ? harness.tools : tools}
@@ -65,7 +76,15 @@ function Chat({ variant }: { variant: string }) {
         branches={view.branches}
         connection={view.connection}
         aria-label="Chat"
-        emptyTitle="Ask anything"
+        {...(view.starters
+          ? {
+              starters: view.starters,
+              onFeedback: view.onFeedback,
+              messageActions: shareAction,
+              messageFooter: footer,
+              header: <h2 data-chat-title="">Sign in fix</h2>,
+            }
+          : { emptyTitle: "Ask anything" })}
         className="min-h-0 flex-1"
       />
       <ChatComposer chat={chat} {...send} aria-label="Message" placeholder="Ask anything" />
