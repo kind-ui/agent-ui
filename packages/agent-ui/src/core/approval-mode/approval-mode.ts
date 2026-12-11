@@ -27,8 +27,9 @@ export type ApprovalModeChangeReason = "item-press" | "imperative";
 export type ApprovalModeOptions = MenuBaseOptions & {
   /**
    * The modes, in order, each a radio item. Every `value` is unique. A `danger` mode lets the agent do more without
-   * asking: it's drawn with a warning mark, which reads "Risky".
-   * @default []
+   * asking: it's drawn with a warning mark, which reads "Risky". Without it the menu offers `APPROVAL_MODES`, Ask
+   * first chosen; pass your own, or `[]` for none.
+   * @default APPROVAL_MODES
    */
   modes?: ApprovalModeOption[];
   /**
@@ -138,6 +139,23 @@ export const APPROVAL_MODE_LEARN_MORE = "learn-more";
 
 const NO_MODES: ApprovalModeOption[] = [];
 
+/**
+ * The modes coding agents offer, which `modes` defaults to: `ask` asks before edits and commands, `edits` edits files
+ * without asking, and `full` runs commands too. Spread it to add or reword one; your route maps each `value` to what
+ * the agent may do.
+ */
+export const APPROVAL_MODES: readonly ApprovalModeOption[] = [
+  { value: "ask", label: "Ask first", description: "Asks before it edits files or runs commands" },
+  { value: "edits", label: "Allow edits", description: "Edits files without asking, asks before commands" },
+  {
+    value: "full",
+    label: "Full access",
+    description: "Edits files and runs commands without asking",
+    danger: true,
+  },
+];
+const PRESET = APPROVAL_MODES as ApprovalModeOption[];
+
 /** The rows the modes draw. */
 export const approvalModeRows = (modes: ApprovalModeOption[]): ApprovalModeRow[] =>
   modes.map((mode) => ({
@@ -180,7 +198,7 @@ const instances = new WeakMap<
 const base = menuBase<ApprovalModeOptions>({
   kind: "approval-mode",
   label: "Approvals",
-  toData: (options) => toData(options.modes ?? NO_MODES),
+  toData: (options) => toData(options.modes ?? PRESET),
   onAction: (value, { event, source }, context) => {
     if (value === APPROVAL_MODE_LEARN_MORE) instances.get(context)?.learnMore(event, source);
   },
@@ -195,7 +213,7 @@ const known = (modes: ApprovalModeOption[], value: string | undefined) =>
   value !== undefined && modes.some((mode) => mode.value === value) ? value : undefined;
 
 const own = (options: ApprovalModeOptions) => ({
-  modes: options.modes ?? NO_MODES,
+  modes: options.modes ?? PRESET,
   learnMoreHref: options.learnMoreHref || undefined,
   canLearnMore: typeof options.onLearnMore === "function",
   agentConfirm: options.agentConfirm ?? true,
@@ -221,12 +239,15 @@ export const approvalModePrimitive: ApprovalModePrimitive = definePrimitive<
   state: (options) => ({
     ...base.state(options),
     ...own(options),
-    value: known(options.modes ?? NO_MODES, options.value ?? options.defaultValue),
+    value: known(
+      options.modes ?? PRESET,
+      options.value ?? options.defaultValue ?? (options.modes ? undefined : PRESET[0]?.value),
+    ),
   }),
   sync: (options) => ({
     ...base.sync(options),
     ...own(options),
-    ...(options.value === undefined ? {} : { value: known(options.modes ?? NO_MODES, options.value) }),
+    ...(options.value === undefined ? {} : { value: known(options.modes ?? PRESET, options.value) }),
   }),
   controlled: [...base.controlled, "value"],
   api: (context) => {

@@ -10,6 +10,8 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/solid/ai-chat.js";
+import { ApprovalMode } from "../../../../src/solid/approval-mode.js";
+import { ContextBar } from "../../../../src/solid/context-bar.js";
 import { KindToolbarButton } from "../../../../src/solid/internal/toolbar.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
@@ -94,7 +96,15 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
               : { emptyTitle: "Ask anything" })}
             class="min-h-0 flex-1"
           />
-          <ChatComposer chat={instance} {...send} aria-label="Message" placeholder="Ask anything" />
+          <ChatComposer
+            chat={instance}
+            {...send}
+            aria-label="Message"
+            placeholder="Ask anything"
+            // `composer`: an empty Context Bar above the prompt, and an Approval Mode beside Attach.
+            above={variant === "composer" ? <ContextBar label="Attached context" chips={[]} /> : undefined}
+            controls={variant === "composer" ? <ApprovalMode /> : undefined}
+          />
         </div>
       );
     },

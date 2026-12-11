@@ -498,3 +498,38 @@ async function waitFor(check) {
   for (let turn = 0; turn < 1000 && !check(); turn++) await new Promise((resolve) => setImmediate(resolve));
   assert.ok(check(), "condition never held");
 }
+
+const said = (id, role, text, metadata) => ({ id, role, parts: [{ type: "text", text }], metadata });
+
+test("chat view: history is what the person sent, the same array until they send more", () => {
+  const view = createChatView();
+  const messages = [said("u1", "user", "First"), said("a1", "assistant", "Hi"), said("u2", "user", "  ")];
+  const chat = { messages, status: "ready" };
+  const history = view.history(chat);
+  assert.deepEqual(history, ["First"]);
+  chat.messages = [...messages, said("a2", "assistant", "More")];
+  assert.equal(view.history(chat), history);
+  chat.messages = [...chat.messages, said("u3", "user", "Second")];
+  assert.deepEqual(view.history(chat), ["First", "Second"]);
+});
+
+test("chat view: usage is the newest answer's metadata, kept while that answer is", () => {
+  const view = createChatView();
+  const chat = { messages: [said("u1", "user", "Hi"), said("a1", "assistant", "Hello")], status: "ready" };
+  assert.equal(view.usage(chat), undefined);
+  const metadata = {
+    totalUsage: { inputTokens: 900, outputTokens: 100 },
+    usage: { inputTokens: 600, outputTokens: 40 },
+  };
+  chat.messages = [said("u1", "user", "Hi"), said("a1", "assistant", "Hello", metadata)];
+  const usage = view.usage(chat);
+  assert.deepEqual(usage, { input: 600, output: 40 });
+  // A chat state copies the streaming message, metadata included, on every chunk.
+  chat.messages = [
+    said("u1", "user", "Hi"),
+    said("a1", "assistant", "Hello", { ...metadata }),
+    said("u2", "user", "Again"),
+    said("a2", "assistant", ""),
+  ];
+  assert.equal(view.usage(chat), usage);
+});

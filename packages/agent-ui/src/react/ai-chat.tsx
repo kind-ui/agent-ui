@@ -1,6 +1,6 @@
 "use client";
 
-import type { QueueItem, Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   artifactsOf,
@@ -46,6 +46,7 @@ import {
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComponentProps,
   memo,
@@ -70,6 +71,7 @@ import {
   ComposerSubmit,
 } from "./composer.js";
 import { ConnectionStatus } from "./connection-status.js";
+import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
@@ -762,7 +764,7 @@ function ChatTool({
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   ComposerProps,
-  "onSubmit" | "onStop" | "running" | "onSteer" | "steerModes"
+  "onSubmit" | "onStop" | "running" | "onSteer" | "steerModes" | "history" | "draftKey"
 > & {
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
@@ -775,30 +777,64 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
+  /** Shown above the prompt, beside the defaults, like a Context Bar. A Context Bar without chips takes no room. */
+  above?: ReactNode;
+  /** Shown after Attach, beside the defaults, like a Model Control or an Approval Mode. */
+  controls?: ReactNode;
+  /** What ArrowUp brings back, oldest first. Defaults to what the person sent in this chat; `false` turns it off. */
+  history?: readonly string[] | false;
+  /**
+   * Keeps an unsent draft per chat in `draftStorage`, which defaults to session storage. Defaults to the chat's `id`;
+   * `false` keeps none.
+   */
+  draftKey?: string | false;
+  /**
+   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
+   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   */
+  contextSize?: number;
 };
 
+// Every chat's draft, by its id, while the tab is open.
+const drafts = createSessionStorage("kind-chat-drafts");
+
 /**
- * A Composer that sends to the chat and stops it. Without `children` it has the queue, attachments, a prompt, Attach,
- * Send and Stop; `children` replace them, as Composer's do. Children made in the component that calls `useChat()`
- * render again on every chunk, so make them in a component of their own.
+ * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop.
+ * `above` and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person
+ * sent, and an unsent draft is kept per chat. Children made in the component that calls `useChat()` render again on
+ * every chunk, so make them in a component of their own.
  */
-export function ChatComposer<UI extends UIMessage>({ chat, queue, steer, ...props }: ChatComposerProps<UI>) {
+export function ChatComposer<UI extends UIMessage>({
+  chat,
+  queue,
+  steer,
+  history,
+  draftKey,
+  contextSize,
+  ...props
+}: ChatComposerProps<UI>) {
   const actions = useChatActions(chat, { queue, steer });
+  const view = viewOf(chat);
   return (
     <ChatComposerForm
       running={isRunning(chat.status)}
-      waiting={viewOf(chat).waiting(chat)}
-      queued={viewOf(chat).queued(chat)}
+      waiting={view.waiting(chat)}
+      queued={view.queued(chat)}
       queue={queue}
       steering={steer !== undefined}
       actions={actions}
+      history={history === false ? undefined : (history ?? view.history(chat))}
+      draftKey={draftKey === false ? undefined : (draftKey ?? chat.id)}
+      draftStorage={drafts}
+      usage={contextSize ? view.usage(chat) : undefined}
+      contextSize={contextSize}
       {...props}
     />
   );
 }
 
-// Kept from rendering again while the chat streams: only `running`, `waiting` and the queue change it, unless the
-// host passes `children` it makes on every render.
+// Kept from rendering again while the chat streams: only `running`, `waiting`, the queue, the history and the usage
+// change it, unless the host passes elements it makes on every render.
 const ChatComposerForm = memo(function ChatComposerForm({
   running,
   waiting,
@@ -807,14 +843,21 @@ const ChatComposerForm = memo(function ChatComposerForm({
   steering,
   actions,
   placeholder,
+  above,
+  controls,
+  usage,
+  contextSize,
   children,
   ...props
-}: Omit<ChatComposerProps, "chat" | "steer"> & {
+}: Omit<ChatComposerProps, "chat" | "steer" | "history" | "draftKey"> & {
   running: boolean;
   waiting: boolean;
   queued: QueueItem[];
   steering: boolean;
   actions: ChatActions;
+  history: readonly string[] | undefined;
+  draftKey: string | undefined;
+  usage: TokenUsage | undefined;
 }) {
   // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer; the prompt
   // keeps its focus and draft.
@@ -838,9 +881,20 @@ const ChatComposerForm = memo(function ChatComposerForm({
               onRemove={actions.removeQueued}
             />
           ) : null}
+          {above}
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder={placeholder} />
-          <ComposerAttach />
+          <div data-chat-composer-controls="">
+            <ComposerAttach />
+            {controls}
+            {usage && contextSize ? (
+              <ContextMeter
+                used={(usage.input ?? 0) + (usage.output ?? 0)}
+                total={contextSize}
+                usage={usage}
+              />
+            ) : null}
+          </div>
           <ComposerSubmit />
           <ComposerStop />
           <ComposerSendMenu />

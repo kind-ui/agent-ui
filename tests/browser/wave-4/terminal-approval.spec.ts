@@ -58,7 +58,7 @@ test("a waiting command asks in full, says it waits in words, and can't fold", a
   await expect(terminal(page, "waiting").locator("button:visible")).toHaveText([
     /Run npm test/,
     "Deny",
-    "Always allow npm test",
+    "Always allow npm test in this project",
     "Run",
   ]);
   await expect(choice(page, "waiting", "detail")).toHaveText(

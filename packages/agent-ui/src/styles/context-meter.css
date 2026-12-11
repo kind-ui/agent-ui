@@ -439,6 +439,7 @@
   }
 
   :where(
+    [data-slot="kind-context-meter"],
     [data-slot="kind-context-meter-content"],
     [data-slot="kind-context-meter-rows"],
     [data-slot="kind-context-meter-compact"],

@@ -175,7 +175,7 @@ test("Always allow sends always and its scope, and isn't offered for a danger re
     alwaysScope: "in this project",
   };
   const confirmation = confirmationPrimitive(options);
-  assert.equal(confirmation.get().alwaysLabel, "Always allow `search_docs`");
+  assert.equal(confirmation.get().alwaysLabel, "Always allow `search_docs` in this project");
   assert.equal(confirmation.get().alwaysName, "Always allow search_docs in this project");
   confirmation.api.alwaysAllow();
   assert.deepEqual(calls, [{ approvalId: "a", generation: 1, always: true, scope: "in this project" }]);

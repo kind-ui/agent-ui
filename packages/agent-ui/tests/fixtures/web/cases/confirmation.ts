@@ -37,7 +37,7 @@ const confirmation = (
 const confirmations = (motion?: ConfirmationOptions["motion"]) => (root: HTMLElement) => {
   defineConfirmation();
   const page = document.createElement("div");
-  page.className = "flex w-full max-w-[28rem] flex-col gap-4 p-6";
+  page.className = "flex w-full max-w-[32rem] flex-col gap-4 p-6";
   const above = Object.assign(document.createElement("p"), { id: "above", textContent: "Above" });
   const below = Object.assign(document.createElement("p"), { id: "below", textContent: "Below" });
   const main = confirmation("confirm", "Run search_docs?", request("requested"));

@@ -73,12 +73,20 @@ export async function POST(request: Request) {
 
 It's a standard `Request` handler, so any server that takes one can serve it at that path.
 
+To fill the composer's Context Meter, send each request's tokens in the answer's metadata, as the example's route does:
+
+```ts
+return result.toUIMessageStreamResponse({
+  messageMetadata: ({ part }) => (part.type === "finish-step" ? { usage: part.usage } : undefined),
+});
+```
+
 ## Render the Chat
 
 Pass the same chat to both components, as the example does: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components.
 
 - **`ChatConversation`** renders each message as a `ConversationRow` holding a `Message`. Its text streams through Markdown, its reasoning shows as Reasoning, each tool call as a Tool, its files as Attachments and its sources as one Sources under the answer. The other props go to the Conversation, so name it with `aria-label`.
-- **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**. `placeholder` goes to the prompt. Pass your own Composer parts as children to replace those, for example to add a [Model Control](../components/model-control.mdx).
+- **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**. `placeholder` goes to the prompt. `controls` adds to them after Attach, like a [Model Control](../components/model-control.mdx) or an [Approval Mode](../components/approval-mode.mdx), and `above` over the prompt, like a [Context Bar](../components/context-bar.mdx), which takes no room without chips. In Vue they're the `controls` and `above` slots, in Svelte snippets, and in Web Components you write them into a `div` with `data-chat-composer-controls` around the attach button. Your own Composer parts as children replace the defaults.
 - **`ChatMessageParts`** renders one message's parts, for laying out messages yourself. In every layer but Web Components, `useChatView(chat)` gives you the mapped messages and the `actions` it takes.
 
 The components share one view of each chat, so a message the composer stopped shows as stopped in the conversation.
@@ -95,6 +103,9 @@ Each default has a prop that turns it off or changes it.
 | Each turn's work folded into one [Step Group](../components/step-group.mdx) line, like "Read 2 files, edited `auth.ts` and ran `npm test`, 20 sec", while thinking that's streaming stays in view | `group={false}`, or `group={{ minItems, maxClauses }}` |
 | A reading width of `--kind-chat-max-width` (48rem), centered | `--kind-chat-max-width: none` |
 | "How can I help?" while there are no messages | `emptyTitle`, `emptyDescription`, and `starters` for prompts a press sends |
+| In the composer, Up Arrow in an empty prompt brings back what the person sent | `history={false}`, or your own `history` |
+| An unsent draft kept per chat, in session storage, with **Draft restored** when it comes back | `draftKey={false}`, or your own `draftKey` and `draftStorage` |
+| A [Context Meter](../components/context-meter.mdx) after Attach, once an answer's `metadata` has its `usage` | Shown once you pass `contextSize`, the model's window in tokens |
 
 `header` shows above the messages, `messageFooter` under each one, and a tool renderer's `artifact`, like a written document, under the answer, outside the folded work. In Vue they're the `header`, `message-actions` and `message-footer` slots, and in Svelte snippets of the same names.
 

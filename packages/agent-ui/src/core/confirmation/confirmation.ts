@@ -73,8 +73,8 @@ export type ConfirmationOptions = {
   /** What Always allow covers, like "search_docs", shown as code after its label and in the outcome. */
   alwaysTarget?: string;
   /**
-   * Where Always allow reaches, like "in this project" or "in this session", added to its name and to the outcome
-   * ("Always allowed `search_docs` in this project"). Use the same words in `alwaysDetail`.
+   * Where Always allow reaches, like "in this project" or "in this session", added to its label ("Always allow
+   * `search_docs` in this project") and to the outcome. Use the same words in `alwaysDetail`.
    */
   alwaysScope?: string;
   /**
@@ -133,9 +133,9 @@ export type ConfirmationState = {
   canDeny: boolean;
   /** Whether Always allow shows: `onAlwaysAllow` is set and `risk` isn't `"danger"`. */
   canAlwaysAllow: boolean;
-  /** Always allow's label and target, code in backticks: "Always allow `search_docs`". */
+  /** Always allow's label, target and scope, code in backticks: "Always allow `search_docs` in this chat". */
   alwaysLabel: string;
-  /** Always allow's name: its label and `alwaysScope`. */
+  /** Always allow's name: its label as plain text. */
   alwaysName: string;
   /** The `alwaysDetail` option. */
   alwaysDetail: string | undefined;
@@ -239,7 +239,11 @@ export type ConfirmationPrimitive = ReturnType<
 // Reads `options` rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
 const presentation = (options: ConfirmationOptions) => {
   const { approval, alwaysTarget, alwaysScope } = options;
-  const alwaysLabel = [options.alwaysLabel ?? WORDS.alwaysAllow, alwaysTarget && `\`${alwaysTarget}\``]
+  const alwaysLabel = [
+    options.alwaysLabel ?? WORDS.alwaysAllow,
+    alwaysTarget && `\`${alwaysTarget}\``,
+    alwaysScope,
+  ]
     .filter(Boolean)
     .join(" ");
   return {
@@ -257,7 +261,7 @@ const presentation = (options: ConfirmationOptions) => {
     canDeny: options.onDeny !== undefined,
     canAlwaysAllow: options.onAlwaysAllow !== undefined && options.risk !== "danger",
     alwaysLabel,
-    alwaysName: [plainText(alwaysLabel), alwaysScope].filter(Boolean).join(" "),
+    alwaysName: plainText(alwaysLabel),
     alwaysDetail: options.alwaysDetail,
     risk: options.risk === "danger" ? ("danger" as const) : undefined,
     riskText: options.riskText ?? approval?.requestReason,

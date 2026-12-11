@@ -32,9 +32,11 @@ ApprovalMode
 
 ### Modes
 
-Pass `modes`, in order. Each has a `value`, which must be unique, a `label` and an optional `description`, a second line under the label. A mode with `danger: true` lets the agent do more without asking: its row says "Risky" in the danger color, and when it's chosen the button shows a warning mark.
+Without `modes`, the menu offers the modes coding agents ship, exported as `APPROVAL_MODES` from `@kind-ui/agent-ui/core`: **Ask first** (`ask`, chosen at first), **Allow edits** (`edits`) and **Full access** (`full`, risky). Your route maps the chosen `value` to which tool calls need approval.
 
-The button is named by the `label` and the mode, like "Approvals, Ask every time", with ", risky" after a risky mode. The `label` is "Approvals" by default and also heads the menu.
+To change them, pass `modes`, in order, or `[]` for none. Each has a `value`, which must be unique, a `label` and an optional `description`, a second line under the label. A mode with `danger: true` lets the agent do more without asking: its row says "Risky" in the danger color, and when it's chosen the button shows a warning mark.
+
+The button is named by the `label` and the mode, like "Approvals, Ask first", with ", risky" after a risky mode. The `label` is "Approvals" by default and also heads the menu.
 
 ### Value
 
@@ -79,7 +81,7 @@ The menu opens as a popover below the button. With `presentation="auto"`, the de
 
 ### Agent
 
-An agent connected with `createAgent` finds the approval mode by its name, like "Approvals, Ask every time", and reads `open` and `value`. It lists every mode by `value` and label. `setValue` takes a mode's `value` and refuses an unknown one; it's offered only while the menu is enabled and holds a mode, and it changes the mode whether the menu is open or closed. `open` is offered while the menu is closed and enabled, and `close` while it's open.
+An agent connected with `createAgent` finds the approval mode by its name, like "Approvals, Ask first", and reads `open` and `value`. It lists every mode by `value` and label. `setValue` takes a mode's `value` and refuses an unknown one; it's offered only while the menu is enabled and holds a mode, and it changes the mode whether the menu is open or closed. `open` is offered while the menu is closed and enabled, and `close` while it's open.
 
 Changing the mode widens or narrows what the agent may do without asking, so with `agentConfirm`, on by default, the root renders `data-agent-confirm` and every action needs a person to confirm it. Set `agentConfirm={false}` only when your app confirms these changes another way.
 

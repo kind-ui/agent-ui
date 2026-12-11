@@ -19,6 +19,8 @@
     type ToolRendererProps,
     type ToolRenderers,
   } from "../../../../src/svelte/ai-chat/index.js";
+  import { ApprovalMode } from "../../../../src/svelte/approval-mode/index.js";
+  import { ContextBar } from "../../../../src/svelte/context-bar/index.js";
   import { KindToolbarButton } from "../../../../src/svelte/internal/toolbar/index.js";
   import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
@@ -101,5 +103,8 @@
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"
-  /><ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything" />
+  />{#if variant === "composer"}<ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything">
+      {#snippet above()}<ContextBar label="Attached context" chips={[]} />{/snippet}
+      {#snippet controls()}<ApprovalMode />{/snippet}
+    </ChatComposer>{:else}<ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything" />{/if}
 </div>
