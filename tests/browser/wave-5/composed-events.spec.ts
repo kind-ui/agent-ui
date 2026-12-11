@@ -35,7 +35,7 @@ test("an event from a kind-* element, a cancelled one, or one after unbinding is
 }) => {
   await page.evaluate(async () => {
     const fire = (target: Element, value: string) =>
-      target.dispatchEvent(new CustomEvent("action", { detail: { value }, cancelable: true }));
+      target.dispatchEvent(new CustomEvent("action", { detail: { value, source: "programmatic" }, cancelable: true }));
     const root = document.querySelector("kind-test-menu") as Element;
     const menu = root.querySelector("ui-menu") as Element;
     fire(menu, "first");
@@ -60,7 +60,7 @@ test("an event of a component nested in the root's content reaches only that com
     await new Promise((resolve) => requestAnimationFrame(resolve));
     inner
       .querySelector("ui-menu")
-      ?.dispatchEvent(new CustomEvent("action", { detail: { value: "inner" }, cancelable: true }));
+      ?.dispatchEvent(new CustomEvent("action", { detail: { value: "inner", source: "programmatic" }, cancelable: true }));
   });
   await expect(lines(page)).toHaveText("action inner programmatic\n");
 });

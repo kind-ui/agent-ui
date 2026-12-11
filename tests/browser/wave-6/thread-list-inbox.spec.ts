@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
-import { ROOT_ID_GAP, rootIdGap } from "../svelte-root-id.js";
 
 type Deferred = { id: string; source: string; resolve(): void; reject(): void };
 type Fixture = {
@@ -145,8 +144,7 @@ test("the archived view lists archived threads; Unarchive takes the time's place
   expect(await archives(page)).toEqual([{ id: "r7", source: "mouse" }]);
 });
 
-test("agents archive, page Done and refuse unknown ids", async ({ page }, testInfo) => {
-  test.skip(rootIdGap(testInfo), ROOT_ID_GAP);
+test("agents archive, page Done and refuse unknown ids", async ({ page }) => {
   await load(page);
   await expectAgentActions(page, "Chats", [
     "select",

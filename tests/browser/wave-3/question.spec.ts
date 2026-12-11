@@ -2,7 +2,6 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { isWebElements } from "../layer.js";
-import { ROOT_ID_GAP, rootIdGap } from "../svelte-root-id.js";
 
 type Call = {
   action: string;
@@ -73,7 +72,10 @@ test("a form named by its label, with a group named by each prompt", async ({ pa
   await open(page);
   await expect(form(page)).toHaveAttribute("data-agent-confirm", /.+/);
   await expect(form(page).getByRole("group", { name: "Where should it deploy? Required" })).toBeVisible();
-  await expect(form(page).getByRole("group", { name: "Which checks should run first?" })).toBeVisible();
+  // The checkbox group inside takes the fieldset's name too, as the radio group does.
+  await expect(
+    form(page).getByRole("group", { name: "Which checks should run first?" }).first(),
+  ).toBeVisible();
   await expect(
     form(page).getByRole("textbox", { name: "Anything the reviewers should know?" }),
   ).toBeVisible();
@@ -203,8 +205,7 @@ test("a change the owner refuses goes back, and Submit sends what the owner hold
 });
 
 // UI SDK marks a whole component, so while `agentConfirm` is on every action of it needs a person.
-test("an agent answers and submits once a person allows it", async ({ page }, testInfo) => {
-  test.skip(rootIdGap(testInfo), ROOT_ID_GAP);
+test("an agent answers and submits once a person allows it", async ({ page }) => {
   await open(page);
   await expectAgentActions(page, "Deploy questions", ["select", "setText", "skip"]);
   expect(await act(page, "select", ["env", "prod"])).toContain("The person said no");

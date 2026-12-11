@@ -870,8 +870,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       },
       action: (detail, event) => {
         if ((event.target as Element).localName !== "ui-menu") return;
-        const { value, event: cause } = detail as { value: string; event?: Event };
-        onSendAction(value, cause ? { event: cause } : {});
+        const { value, ...details } = detail as { value: string } & MenuActionDetails;
+        onSendAction(value, details);
       },
     };
     // Send comes back from Stop once the turn ends, and the menu closes once Send leaves.

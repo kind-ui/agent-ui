@@ -211,9 +211,9 @@ export type SidebarTriggerState = {
 
 export type SidebarApi = {
   /** Opens the panel, offered while it's closed. */
-  readonly open: (() => void) | undefined;
+  readonly expand: (() => void) | undefined;
   /** Closes the panel, offered while it's open. */
-  readonly close: (() => void) | undefined;
+  readonly collapse: (() => void) | undefined;
   /** Whether the panel is open. */
   isExpanded: () => boolean;
   /**
@@ -518,10 +518,10 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     );
 
     const api: SidebarApi = {
-      get open() {
+      get expand() {
         return store.get().expanded ? undefined : () => void setOpen(true, { reason: "imperative" });
       },
-      get close() {
+      get collapse() {
         return store.get().expanded ? () => void setOpen(false, { reason: "imperative" }) : undefined;
       },
       isExpanded: () => store.get().expanded,
@@ -663,5 +663,5 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       }),
     }),
   }),
-  agent: { actions: ["open", "close"] },
+  agent: { actions: ["expand", "collapse"] },
 });
