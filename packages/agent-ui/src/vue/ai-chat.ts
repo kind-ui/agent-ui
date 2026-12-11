@@ -1,4 +1,4 @@
-import type { QueueItem, Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   artifactsOf,
@@ -44,6 +44,7 @@ import {
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComputedRef,
   computed,
@@ -75,6 +76,7 @@ import {
   ComposerSubmit,
 } from "./composer.js";
 import { ConnectionStatus } from "./connection-status.js";
+import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
@@ -862,7 +864,22 @@ export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
   steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
+  /** What ArrowUp brings back, oldest first. Defaults to what the person sent in this chat; `false` turns it off. */
+  history?: readonly string[] | false;
+  /**
+   * Keeps an unsent draft per chat in `draftStorage`, which defaults to session storage. Defaults to the chat's `id`;
+   * `false` keeps none.
+   */
+  draftKey?: string | false;
+  /**
+   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
+   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   */
+  contextSize?: number;
 }
+
+// Every chat's draft, by its id, while the tab is open.
+const drafts = createSessionStorage("kind-chat-drafts");
 
 // The docked Queue, which reads the queue itself, so a change updates it and not the composer.
 const ChatQueue = defineComponent({
@@ -887,11 +904,24 @@ const defaultComposer = (
   placeholder: string | undefined,
   queued: (() => QueueItem[]) | undefined,
   actions: ChatActions,
+  slots: Readonly<ChatComposerSlots>,
+  meter: { usage: TokenUsage; total: number } | undefined,
 ) => [
   queued ? h(ChatQueue, { items: queued, actions }) : null,
+  slots.above?.(),
   h(ComposerAttachments),
   h(ComposerInput, { "aria-label": "Prompt", placeholder }),
-  h(ComposerAttach),
+  h("div", { "data-chat-composer-controls": "" }, [
+    h(ComposerAttach),
+    slots.controls?.(),
+    meter
+      ? h(ContextMeter, {
+          used: (meter.usage.input ?? 0) + (meter.usage.output ?? 0),
+          total: meter.total,
+          usage: meter.usage,
+        })
+      : null,
+  ]),
   h(ComposerSubmit),
   h(ComposerStop),
   h(ComposerSendMenu),
@@ -900,12 +930,18 @@ const defaultComposer = (
 type ChatComposerSlots = {
   /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   default?: () => VNodeChild;
+  /** Shown above the prompt, beside the defaults, like a Context Bar. A Context Bar without chips takes no room. */
+  above?: () => VNodeChild;
+  /** Shown after Attach, beside the defaults, like a Model Control or an Approval Mode. */
+  controls?: () => VNodeChild;
   render?: Slot;
 };
 
 /**
  * A Composer that sends to the chat and stops it. Without a default slot it has the queue, attachments, a prompt,
- * Attach, Send and Stop; the slot replaces them, as Composer's does. Other attributes and slots go to the Composer:
+ * Attach, Send and Stop; the `above` and `controls` slots add to them and the default slot replaces them, as
+ * Composer's does. ArrowUp brings back what the person sent, and an unsent draft is kept per chat. Other attributes
+ * and slots go to the Composer:
  * name it with `aria-label`. It updates only when `running`, `waiting` or the queue changes, not on every chunk. While
  * a turn waits on an approval or a tool's output, it queues, or without `queue` sends nothing until it's answered.
  */
@@ -927,27 +963,40 @@ export const ChatComposer = defineComponent(
     const sends = computed(() =>
       composerSends(actions, { queue: queue(), steer: props.steer !== undefined, waiting: waiting.value }),
     );
+    const history = computed(() =>
+      props.history === false ? undefined : (props.history ?? viewOf(current()).history(live)),
+    );
+    const usage = computed(() => (props.contextSize ? viewOf(current()).usage(live) : undefined));
     const parts = () =>
       slots.default?.() ??
-      defaultComposer(props.placeholder, queue() ? () => queued.value : undefined, actions);
+      defaultComposer(
+        props.placeholder,
+        queue() ? () => queued.value : undefined,
+        actions,
+        slots,
+        usage.value && props.contextSize ? { usage: usage.value, total: props.contextSize } : undefined,
+      );
     return () =>
       h(
         Composer,
         {
           "data-kind-chat": "",
+          draftStorage: drafts,
           ...attrs,
+          history: history.value,
+          draftKey: props.draftKey === false ? undefined : (props.draftKey ?? toValue(current().id)),
           running: running.value || waiting.value,
           onSubmit: actions.submit,
           onStop: waiting.value ? undefined : actions.stop,
           ...sends.value,
         },
-        withSlots(slots, ["default"], parts),
+        withSlots(slots, ["default", "above", "controls"], parts),
       );
   },
   {
     name: "ChatComposer",
     inheritAttrs: false,
-    props: ["chat", "queue", "steer", "placeholder"],
+    props: ["chat", "queue", "steer", "placeholder", "history", "draftKey", "contextSize"],
     slots: Object as SlotsType<ChatComposerSlots>,
   },
 );

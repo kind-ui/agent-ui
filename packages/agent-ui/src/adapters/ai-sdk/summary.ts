@@ -51,8 +51,9 @@ const time = (value: unknown) =>
 
 const URGENCY: readonly StepStatus[] = ["awaiting-input", "error", "running", "pending", "cancelled"];
 
-function usageOf(metadata: Loose): TokenUsage | undefined {
-  const usage = record(metadata.totalUsage ?? metadata.usage);
+/** The AI SDK's `LanguageModelUsage` in Context Meter's shape, or `undefined` without a count. */
+export function usageOf(value: unknown): TokenUsage | undefined {
+  const usage = record(value);
   const entries = {
     input: count(usage.inputTokens),
     output: count(usage.outputTokens),
@@ -120,7 +121,7 @@ export function summarize(
   const start = startedAt !== undefined && !(created <= startedAt) ? startedAt : created;
   const seconds = Math.round((end - start) / 1000);
   if (seconds >= 0) summary.durationSeconds = seconds;
-  const usage = usageOf(metadata);
+  const usage = usageOf(metadata.totalUsage ?? metadata.usage);
   if (usage) summary.usage = usage;
   if (kinds) summary.kinds = kinds;
   if (previous && same(previous, summary)) return previous;

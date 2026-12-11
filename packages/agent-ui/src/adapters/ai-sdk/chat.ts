@@ -1,7 +1,7 @@
 // biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
-import type { Approval, Message, Part, QueueItem, ToolCall } from "../../types/index.js";
+import type { Approval, Message, Part, QueueItem, TokenUsage, ToolCall } from "../../types/index.js";
 import { toApprovalResponse } from "./approval.js";
 import type { Branch, ChatBranches } from "./branches.js";
 import type { ChatConnection, ChatConnectionState } from "./connection.js";
@@ -16,6 +16,7 @@ import {
   summarize,
   type ToolSummary,
   type TurnSummary,
+  usageOf,
 } from "./summary.js";
 import type { ChatViewMessage, ToolHeadingProps, ToolName } from "./types.js";
 
@@ -233,6 +234,16 @@ export interface ChatView<UI extends UIMessage = UIMessage> {
    * call's part still reads as waiting for its output. Without mapping its messages, for a composer.
    */
   waiting(chat: ChatLike<UI>): boolean;
+  /**
+   * What the person sent, oldest first, for Composer's `history`. Kept while the person's messages are, so a chunk
+   * returns the same array.
+   */
+  history(chat: ChatLike<UI>): readonly string[];
+  /**
+   * The newest answer's usage from its `metadata`, for Context Meter, or `undefined` while no answer has one. Kept
+   * while that answer is.
+   */
+  usage(chat: ChatLike<UI>): TokenUsage | undefined;
   /**
    * The handlers for `chat`, which send with `send`'s queue and steer. They read the chat when called, so they can
    * be made once per chat.
@@ -953,6 +964,37 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return queue.items;
   };
 
+  const prompts = new WeakMap<UIMessage, string>();
+  let sent: readonly string[] = [];
+  const history = (chat: ChatLike<UI>) => {
+    const texts: string[] = [];
+    for (const message of chat.messages) {
+      if (message.role !== "user") continue;
+      let text = prompts.get(message);
+      if (text === undefined) {
+        text = message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+        prompts.set(message, text);
+      }
+      if (text.trim()) texts.push(text);
+    }
+    if (texts.length !== sent.length || texts.some((text, at) => text !== sent[at])) sent = texts;
+    return sent;
+  };
+
+  // Chat states copy the streaming message on every chunk, so equal counts keep the last object.
+  let counted: TokenUsage | undefined;
+  const usage = (chat: ChatLike<UI>) => {
+    let found: TokenUsage | undefined;
+    for (let at = chat.messages.length - 1; at >= 0 && !found; at--) {
+      const { role, metadata } = chat.messages[at] as UIMessage;
+      if (role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
+      const { usage, totalUsage } = metadata as { usage?: unknown; totalUsage?: unknown };
+      found = usageOf(usage ?? totalUsage);
+    }
+    if (JSON.stringify(found) !== JSON.stringify(counted)) counted = found;
+    return counted;
+  };
+
   return {
     setOptions(options) {
       if (
@@ -992,6 +1034,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     },
     queued,
     waiting: waits,
+    history,
+    usage,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -36,10 +36,12 @@ import {
   createChatThreads as createThreads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
+import { defineContextMeter, type KindContextMeterElement } from "./context-meter.js";
 import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
 import { defineFeedback } from "./feedback.js";
@@ -210,6 +212,22 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   /** Steers the running turn through your server: adds Steer, and Stop and send to the composer. */
   steer?: ChatSteer;
   /**
+   * What the composer's ArrowUp brings back, oldest first. Defaults to what the person sent in this chat; `false`
+   * leaves the composer's own.
+   */
+  history?: readonly string[] | false;
+  /**
+   * Keeps the composer's unsent draft per chat in its `draftStorage`, which defaults to session storage. Defaults to
+   * the chat's `id`; `false` leaves the composer's own.
+   */
+  draftKey?: string | false;
+  /**
+   * The model's context window, in tokens. With it, a `kind-context-meter`, added when the composer has none, last in
+   * its `[data-chat-composer-controls]` or else after its attach button, shows how full the window is once an answer's `metadata` has its `usage` or `totalUsage`, as
+   * the AI SDK's `messageMetadata` sends it. It's hidden until then.
+   */
+  contextSize?: number;
+  /**
    * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
    * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out,
    * as does thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
@@ -247,6 +265,9 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   starters?: ChatStarters;
 }
+
+// Every chat's draft, by its id, while the tab is open.
+const drafts = createSessionStorage("kind-chat-drafts");
 
 const template = (html: string) => {
   const made = document.createElement("template");
@@ -343,6 +364,9 @@ export function bindChat<UI extends UIMessage>(
     data,
     queue,
     steer,
+    history,
+    draftKey,
+    contextSize,
     group: group_,
     branches,
     copy = true,
@@ -368,6 +392,7 @@ export function bindChat<UI extends UIMessage>(
   defineSources();
   defineAttachments();
   defineComposer();
+  if (contextSize) defineContextMeter();
   defineInternalToolbar();
   if (onFeedback) defineFeedback();
   const view = createChatView({
@@ -911,6 +936,17 @@ export function bindChat<UI extends UIMessage>(
       wasRunning = running;
       wasWaiting = waiting;
     }
+    const sent = view.history(chat);
+    if (composer && history === undefined && composer.history !== sent) composer.history = sent;
+    if (meter) {
+      const usage = view.usage(chat);
+      if (meter.hidden !== !usage) meter.hidden = !usage;
+      if (usage && usage !== meter.usage) {
+        meter.total = contextSize ?? 0;
+        meter.used = (usage.input ?? 0) + (usage.output ?? 0);
+        meter.usage = usage;
+      }
+    }
   };
 
   // What the binding changes on the host's elements, given back by `destroy()`.
@@ -918,6 +954,9 @@ export function bindChat<UI extends UIMessage>(
     canStop: composer.canStop,
     canSteer: composer.canSteer,
     steerModes: composer.steerModes,
+    history: composer.history,
+    draftKey: composer.draftKey,
+    draftStorage: composer.draftStorage,
   };
   let hostQueue: Pick<KindQueueElement, "label" | "items" | "canSend" | "canEdit" | "canRemove"> | undefined;
   const sends = composerSends(actions, { queue, steer: steer !== undefined });
@@ -935,7 +974,29 @@ export function bindChat<UI extends UIMessage>(
     added.push(made);
     return made;
   };
+  let meter: KindContextMeterElement | undefined;
+  let hostMeter: Partial<KindContextMeterElement> | undefined;
   if (composer) {
+    if (history) composer.history = history;
+    if (draftKey !== false) {
+      composer.draftStorage ??= drafts;
+      composer.draftKey = draftKey ?? chat.id;
+    }
+    if (contextSize) {
+      meter = composer.querySelector("kind-context-meter") ?? undefined;
+      if (meter) {
+        const { hidden, total, used, usage } = meter;
+        hostMeter = { hidden, total, used, usage };
+      } else {
+        meter = document.createElement("kind-context-meter");
+        meter.hidden = true;
+        // Last among the controls beside Attach, as the other layers place it, else right after Attach.
+        const controls = composer.querySelector("[data-chat-composer-controls]");
+        if (controls) controls.append(meter);
+        else composer.querySelector("ui-file-input-trigger")?.after(meter);
+        added.push(meter);
+      }
+    }
     composer.canStop = true;
     composer.addEventListener(
       "composersubmit",
@@ -1010,6 +1071,7 @@ export function bindChat<UI extends UIMessage>(
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
       else link?.remove();
       if (dock && hostQueue) Object.assign(dock, hostQueue);
+      if (meter && hostMeter) Object.assign(meter, hostMeter);
       controller.abort();
       for (const { row } of rows.values()) row.remove();
       rows.clear();

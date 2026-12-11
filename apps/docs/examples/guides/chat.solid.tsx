@@ -8,7 +8,7 @@ export default function Chat() {
   return (
     <div class="flex h-96 flex-col gap-3">
       <ChatConversation chat={chat} aria-label="Chat" starters={STARTERS} class="min-h-0 flex-1" />
-      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
+      <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" contextSize={128_000} />
     </div>
   );
 }
