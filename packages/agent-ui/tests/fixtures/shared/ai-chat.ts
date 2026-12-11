@@ -85,6 +85,16 @@ export function seed(variant: string): FixtureMessage[] {
       } as FixtureMessage;
     });
   }
+  if (variant === "composer") {
+    return [
+      text("c0", "user", "Run the tests"),
+      // Written by `messageMetadata` on `finish-step`: the last request's tokens.
+      {
+        ...text("c1", "assistant", "All 12 tests pass."),
+        metadata: { usage: { inputTokens: 57_200, outputTokens: 400 } },
+      },
+    ];
+  }
   if (variant === "grouped") {
     const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
       ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
@@ -336,11 +346,19 @@ export function fixtureChat(variant: string) {
     }),
   };
   const queued = variant === "queue" || variant === "queue-only";
-  const send = queued ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) } : {};
+  // `composer`: the history and usage seeded, and a context window to fill.
+  const composer = variant === "composer";
+  const send = queued
+    ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) }
+    : composer
+      ? { contextSize: 128_000 }
+      : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
   return {
     transport: durable?.transport ?? (recorded ? replay(recorded) : agent.transport),
     ...(durable && { id: "chat-1" }),
+    // A fixed id keeps its draft across a reload.
+    ...(composer && { id: "composer-chat" }),
     harness: recorded !== undefined,
     messages: seed(variant),
     ...(queued && { experimental_queue: true }),
@@ -363,6 +381,7 @@ export const FIXTURE_STARTERS = [
 
 export const AI_CHAT_VARIANTS = [
   "chat",
+  "composer",
   "defaults",
   "starters",
   "file",

@@ -16,6 +16,8 @@ import {
   harnessTools,
   type ToolRenderers,
 } from "../../../../src/vue/ai-chat.js";
+import { ApprovalMode } from "../../../../src/vue/approval-mode.js";
+import { ContextBar } from "../../../../src/vue/context-bar.js";
 import { KindToolbarButton } from "../../../../src/vue/internal/toolbar.js";
 import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
@@ -91,6 +93,9 @@ const chat = useChat<FixtureMessage>({
       empty-title="Ask anything"
       class="min-h-0 flex-1"
     />
-    <ChatComposer :chat="chat" v-bind="send" aria-label="Message" placeholder="Ask anything" />
+    <ChatComposer :chat="chat" v-bind="send" aria-label="Message" placeholder="Ask anything">
+      <template v-if="variant === 'composer'" #above><ContextBar label="Attached context" :chips="[]" /></template>
+      <template v-if="variant === 'composer'" #controls><ApprovalMode /></template>
+    </ChatComposer>
   </div>
 </template>

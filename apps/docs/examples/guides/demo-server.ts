@@ -49,15 +49,20 @@ function model(reply: (prompt: Prompt) => StreamPart[], chunkDelayInMs = 40) {
   return new MockLanguageModelV4({
     doStream: async ({ prompt }) => {
       const parts = reply(prompt);
+      const input = Math.ceil(JSON.stringify(prompt).length / 4);
+      const output = Math.ceil(
+        parts.reduce((length, part) => length + (part.type === "text-delta" ? part.delta.length : 0), 0) / 4,
+      );
       const finish: StreamPart = {
         type: "finish",
         finishReason: {
           unified: parts.some((part) => part.type === "tool-call") ? "tool-calls" : "stop",
           raw: undefined,
         },
+        // About four characters a token, as a real model would count them.
         usage: {
-          inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: 0, text: 0, reasoning: 0 },
+          inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: output, text: output, reasoning: 0 },
         },
       };
       return { stream: simulateReadableStream({ chunks: [...parts, finish], chunkDelayInMs }) };
@@ -161,7 +166,12 @@ const policy = {
 type Body = { id: string; messages: UIMessage[]; approvalRules?: unknown };
 
 const routes = {
-  chat: () => new DirectChatTransport({ agent: new ToolLoopAgent(chat) }),
+  // Each request's tokens go in the answer's metadata, which the composer's Context Meter reads.
+  chat: () =>
+    new DirectChatTransport({
+      agent: new ToolLoopAgent(chat),
+      messageMetadata: ({ part }) => (part.type === "finish-step" ? { usage: part.usage } : undefined),
+    }),
   tools: () =>
     new DirectChatTransport({
       agent: new ToolLoopAgent({

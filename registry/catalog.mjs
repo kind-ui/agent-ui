@@ -502,6 +502,7 @@ export const components = {
       "connection-status",
       "feedback",
       "suggestion",
+      "context-meter",
     ],
     guide: "guides/ai-sdk-chat",
     packages: { react: [], vue: [], svelte: [], solid: [`ai@${aiRange}`], web: [`ai@${aiRange}`] },

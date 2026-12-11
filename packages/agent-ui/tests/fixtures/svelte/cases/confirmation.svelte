@@ -28,7 +28,7 @@
   });
 </script>
 
-<div class="flex w-full max-w-[28rem] flex-col gap-4 p-6">
+<div class="flex w-full max-w-[32rem] flex-col gap-4 p-6">
   <p id="above">Above</p
   ><Confirmation
     id="confirm"

@@ -1,7 +1,15 @@
 <!--
-  A Composer that sends to the chat and stops it. Without `children` it has the queue, attachments, a prompt, Attach,
-  Send and Stop; `children` replace them, as Composer's do. Other props go to the Composer: name it with `aria-label`.
+  A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop. `above`
+  and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person sent,
+  and an unsent draft is kept per chat. Other props go to the Composer: name it with `aria-label`.
 -->
+<script module lang="ts">
+  import { createSessionStorage } from "@ui-sdk/core";
+
+  // Every chat's draft, by its id, while the tab is open.
+  const drafts = createSessionStorage("kind-chat-drafts");
+</script>
+
 <script lang="ts" generics="UI extends UIMessage">
   import { composerSends } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import {
@@ -13,6 +21,7 @@
     ComposerStop,
     ComposerSubmit,
   } from "../composer/index.js";
+  import { ContextMeter } from "../context-meter/index.js";
   import { Queue } from "../queue/index.js";
   import { type ChatComposerProps, chatActions, isRunning, type UIMessage, viewOf } from "./view.js";
 
@@ -21,6 +30,11 @@
     queue,
     steer,
     placeholder,
+    above,
+    controls,
+    history,
+    draftKey,
+    contextSize,
     children,
     value = $bindable(),
     ...props
@@ -36,11 +50,16 @@
   const waiting = $derived(viewOf(chat).waiting(chat));
   const queued = $derived(viewOf(chat).queued(chat));
   const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
+  const sent = $derived(history === false ? undefined : (history ?? viewOf(chat).history(chat)));
+  const usage = $derived(contextSize ? viewOf(chat).usage(chat) : undefined);
 </script>
 
 <Composer
   data-kind-chat=""
+  draftStorage={drafts}
   {...props}
+  history={sent}
+  draftKey={draftKey === false ? undefined : (draftKey ?? chat.id)}
   {...sends}
   bind:value
   running={running || waiting}
@@ -56,10 +75,15 @@
         onSend={actions.sendQueuedNow}
         onEdit={actions.editQueued}
         onRemove={actions.removeQueued}
-      />{/if}<ComposerAttachments
+      />{/if}{@render above?.()}<ComposerAttachments
     /><ComposerInput aria-label="Prompt" {placeholder}
-    /><ComposerAttach
-    /><ComposerSubmit
+    /><div data-chat-composer-controls=""
+      ><ComposerAttach />{@render controls?.()}{#if usage && contextSize}<ContextMeter
+          used={(usage.input ?? 0) + (usage.output ?? 0)}
+          total={contextSize}
+          {usage}
+        />{/if}</div
+    ><ComposerSubmit
     /><ComposerStop
     /><ComposerSendMenu />
   {/if}

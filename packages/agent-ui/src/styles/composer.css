@@ -101,10 +101,14 @@
     }
   }
 
-  /* A Context Bar inside the composer sits above the editor. */
+  /* A Context Bar inside the composer sits above the editor, and takes no room without chips. */
   :where([data-slot="file-input-dropzone"]) > [data-context-bar-part="root"] {
     grid-area: context;
     margin-bottom: 0.5rem;
+
+    &:not(:has([data-context-bar-part="chip"])) {
+      display: none;
+    }
   }
 
   /* Dictation takes the free middle beside Send: just its mic while idle, then as much of the middle as it needs, so

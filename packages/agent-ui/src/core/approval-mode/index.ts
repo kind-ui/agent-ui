@@ -1,6 +1,7 @@
 export {
   APPROVAL_MODE_GROUP,
   APPROVAL_MODE_LEARN_MORE,
+  APPROVAL_MODES,
   type ApprovalModeApi,
   type ApprovalModeChangeReason,
   type ApprovalModeContentState,

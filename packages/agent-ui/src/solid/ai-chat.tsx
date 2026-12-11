@@ -45,6 +45,7 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
+import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import {
   type Accessor,
@@ -76,6 +77,7 @@ import {
   ComposerSubmit,
 } from "./composer.js";
 import { ConnectionStatus } from "./connection-status.js";
+import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
@@ -952,7 +954,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
 
 export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   ComposerProps,
-  "onSubmit" | "onStop" | "running" | "onSteer" | "steerModes"
+  "onSubmit" | "onStop" | "running" | "onSteer" | "steerModes" | "history" | "draftKey"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
@@ -965,11 +967,31 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
+  /** Shown above the prompt, beside the defaults, like a Context Bar. A Context Bar without chips takes no room. */
+  above?: JSX.Element;
+  /** Shown after Attach, beside the defaults, like a Model Control or an Approval Mode. */
+  controls?: JSX.Element;
+  /** What ArrowUp brings back, oldest first. Defaults to what the person sent in this chat; `false` turns it off. */
+  history?: readonly string[] | false;
+  /**
+   * Keeps an unsent draft per chat in `draftStorage`, which defaults to session storage. Defaults to the chat's `id`;
+   * `false` keeps none.
+   */
+  draftKey?: string | false;
+  /**
+   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
+   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   */
+  contextSize?: number;
 };
 
+// Every chat's draft, by its id, while the tab is open.
+const drafts = createSessionStorage("kind-chat-drafts");
+
 /**
- * A Composer that sends to the chat and stops it. Without `children` it has the queue, attachments, a prompt, Attach,
- * Send and Stop; `children` replace them, as Composer's do.
+ * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop.
+ * `above` and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person
+ * sent, and an unsent draft is kept per chat.
  */
 export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>) {
   const view = chatView(
@@ -982,6 +1004,10 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
   const sends = createMemo(() =>
     composerSends(view.actions, { queue: props.queue, steer: props.steer !== undefined, waiting: waiting() }),
   );
+  const history = createMemo(() =>
+    props.history === false ? undefined : (props.history ?? viewOf(props.chat).history(props.chat)),
+  );
+  const usage = createMemo(() => (props.contextSize ? viewOf(props.chat).usage(props.chat) : undefined));
   return (
     <Composer
       running={view.running || waiting()}
@@ -989,8 +1015,23 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
       onStop={waiting() ? undefined : view.actions.stop}
       onSteer={sends()?.onSteer}
       steerModes={sends()?.steerModes}
+      history={history()}
+      draftKey={props.draftKey === false ? undefined : (props.draftKey ?? props.chat.id)}
+      draftStorage={drafts}
       data-kind-chat=""
-      {...omit(props, "chat", "queue", "steer", "placeholder", "children")}
+      {...omit(
+        props,
+        "chat",
+        "queue",
+        "steer",
+        "placeholder",
+        "above",
+        "controls",
+        "history",
+        "draftKey",
+        "contextSize",
+        "children",
+      )}
     >
       {props.children ?? (
         <>
@@ -1003,9 +1044,22 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
               onRemove={view.actions.removeQueued}
             />
           </Show>
+          {props.above}
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder={props.placeholder} />
-          <ComposerAttach />
+          <div data-chat-composer-controls="">
+            <ComposerAttach />
+            {props.controls}
+            <Show when={usage()}>
+              {(shown) => (
+                <ContextMeter
+                  used={(shown().input ?? 0) + (shown().output ?? 0)}
+                  total={props.contextSize ?? 0}
+                  usage={shown()}
+                />
+              )}
+            </Show>
+          </div>
           <ComposerSubmit />
           <ComposerStop />
           <ComposerSendMenu />

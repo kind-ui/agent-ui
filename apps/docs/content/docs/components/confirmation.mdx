@@ -59,7 +59,7 @@ An `auto` request shows its outcome, like "Approved automatically", and no choic
 
 ### Always Allow
 
-Pass `onAlwaysAllow` to offer **Always allow** between Deny and Approve, for a person who doesn't want to be asked again. `alwaysTarget` says what it covers and shows in the button, `alwaysScope` says where, and `alwaysDetail` is a line under the choices. The decision carries `always: true` and the scope; record them in the approval's `decision`, and the outcome reads "Always allowed `search_docs` in this project". You keep the allow list, and the way to take it back.
+Pass `onAlwaysAllow` to offer **Always allow** between Deny and Approve, for a person who doesn't want to be asked again. `alwaysTarget` says what it covers and `alwaysScope` where, both shown in the button, like "Always allow `search_docs` in this project", and `alwaysDetail` is a line under the choices. The decision carries `always: true` and the scope; record them in the approval's `decision`, and the outcome reads "Always allowed `search_docs` in this project". You keep the allow list, and the way to take it back.
 
 <Example caption="Press Always allow. The outcome keeps what it covers and where.">
   <ConfirmationAlwaysExample />

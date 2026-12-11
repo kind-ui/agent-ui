@@ -28,7 +28,9 @@ root.innerHTML = `
                 <ui-token-input-editor aria-label="Prompt" placeholder="Ask anything"></ui-token-input-editor>
               </ui-token-input>
             </kind-composer-input>
-            <ui-file-input-trigger><button type="button" aria-label="Attach files"></button></ui-file-input-trigger>
+            <div data-chat-composer-controls>
+              <ui-file-input-trigger><button type="button" aria-label="Attach files"></button></ui-file-input-trigger>
+            </div>
             <kind-composer-submit><button></button></kind-composer-submit>
             <kind-composer-stop><button></button></kind-composer-stop>
           </ui-file-input-dropzone>
@@ -41,4 +43,5 @@ bindChat(createChat(), {
   conversation: root.querySelector("kind-conversation") as KindConversationElement,
   composer: root.querySelector("kind-composer") as KindComposerElement,
   starters: ["Explain how streaming works", "Write a haiku about tests"],
+  contextSize: 128_000,
 });

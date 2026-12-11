@@ -161,6 +161,8 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
     | "onSteer"
     | "steerModes"
     | "children"
+    | "history"
+    | "draftKey"
     ? never
     : K]: ComposerProps[K];
 } & {
@@ -175,6 +177,22 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
   steer?: ChatSteer;
   /** The default prompt's placeholder. */
   placeholder?: string;
+  /** Shown above the prompt, beside the defaults, like a Context Bar. A Context Bar without chips takes no room. */
+  above?: Snippet;
+  /** Shown after Attach, beside the defaults, like a Model Control or an Approval Mode. */
+  controls?: Snippet;
+  /** What ArrowUp brings back, oldest first. Defaults to what the person sent in this chat; `false` turns it off. */
+  history?: readonly string[] | false;
+  /**
+   * Keeps an unsent draft per chat in `draftStorage`, which defaults to session storage. Defaults to the chat's `id`;
+   * `false` keeps none.
+   */
+  draftKey?: string | false;
+  /**
+   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
+   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   */
+  contextSize?: number;
   /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   children?: Snippet;
 };

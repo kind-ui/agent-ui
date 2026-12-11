@@ -38,3 +38,21 @@ test("a value that isn't one of the modes chooses none, and disabled offers no s
   assert.equal(instance.api.setValue, undefined);
   assert.deepEqual(instance.api.getModes(), []);
 });
+
+test("without modes the menu offers APPROVAL_MODES with Ask first chosen, and [] offers none", () => {
+  const preset = approvalModePrimitive({});
+  assert.deepEqual(
+    preset.api.getModes().map((mode) => [mode.value, mode.danger === true]),
+    [
+      ["ask", false],
+      ["edits", false],
+      ["full", true],
+    ],
+  );
+  assert.equal(preset.api.getValue(), "ask");
+  assert.equal(preset.api.setValue("full"), true);
+  assert.equal(preset.api.triggerState(preset.get())["aria-label"], "Approvals, Full access, risky");
+  const none = approvalModePrimitive({ modes: [] });
+  assert.equal(none.api.getValue(), undefined);
+  assert.equal(none.api.setValue, undefined);
+});
