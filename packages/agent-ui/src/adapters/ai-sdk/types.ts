@@ -74,8 +74,8 @@ export interface ChatViewMessage<UI extends UIMessage = UIMessage> extends Omit<
    */
   branch?: { index: number; count: number; disabled: boolean; key: string };
   /**
-   * With `branches`, Edit (a person's message) or Regenerate (an answer) reach it: not a steer, nor an earlier piece
-   * of a steered answer.
+   * Edit (a person's message) or Regenerate (an answer) reach it: not a steer, nor an earlier piece of a steered
+   * answer.
    */
   revisable?: boolean;
 }

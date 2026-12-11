@@ -94,6 +94,11 @@ export interface ToolRenderer<
   output?: (props: ToolRendererProps<UI, Name>) => Node;
   /** Replaces the whole Tool with your own. It offers Approve and Deny through its props, not Always allow. */
   render?: (props: ToolRendererProps<UI, Name>) => Node;
+  /**
+   * What the call made, like a written document, shown at the end of the message rather than inside the tool, so a
+   * folded turn doesn't hide it. Return nothing to show none.
+   */
+  artifact?: (props: ToolRendererProps<UI, Name>) => Node;
   /** `"danger"` makes Approve a danger button and leaves out Always allow. */
   risk?: "danger";
   /** What could go wrong, shown above the approval's choices. Wins over the policy's reason. */
@@ -338,6 +343,22 @@ export function rendererFor<Node>(
     }
   }
   return undefined;
+}
+
+/**
+ * The tool steps among `parts` whose renderer has an `artifact`, in order, with their renderer: each layer shows
+ * `renderer.artifact(toolRendererProps(step, actions))` at the end of the message.
+ */
+export function artifactsOf<Node>(
+  parts: readonly { type: string; step?: unknown }[],
+  renderers: ToolRendererSets<Node>,
+): { step: ToolStep; renderer: ToolRenderer<UIMessage, string, Node> }[] {
+  return parts.flatMap((part) => {
+    const step = part.type === "step" ? (part.step as ToolStep & { kind?: string }) : undefined;
+    if (!step || step.kind !== "tool") return [];
+    const renderer = rendererFor(renderers, step.call);
+    return renderer?.artifact ? [{ step, renderer }] : [];
+  });
 }
 
 /** The props of a Question a call shows as. */

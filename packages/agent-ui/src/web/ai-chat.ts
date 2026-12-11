@@ -1,19 +1,25 @@
 import type { Source } from "@kind-ui/agent-ui";
 import {
+  artifactsOf,
   type ChatGroup,
   type ChatLike,
+  type ChatStarters,
   type ChatSteer,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  chatGroup,
   composerSends,
   createChatView,
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
+  EMPTY_TITLE,
   messageText,
   type QuestionDisplay,
   rendererFor,
+  starterItems,
+  starterPrompt,
   streams,
   type ToolRenderer,
   type ToolRenderers,
@@ -23,19 +29,20 @@ import {
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
-import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import { fromHarness, harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatThreads,
   type ChatThreadsOptions,
   createChatThreads as createThreads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem } from "@kind-ui/agent-ui/core";
+import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
 import type { KindConversationElement } from "./conversation.js";
 import { defineDiff } from "./diff.js";
+import { defineFeedback } from "./feedback.js";
 import { defineInternalToolbar } from "./internal/toolbar.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
@@ -46,12 +53,15 @@ import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
 import { defineStepGroup } from "./step-group.js";
 import { defineSubagent } from "./subagent.js";
+import { defineSuggestion } from "./suggestion.js";
 import { defineTerminal } from "./terminal.js";
 import { defineThreadList, type KindThreadListElement } from "./thread-list.js";
 import { defineTool, type KindToolEvents } from "./tool.js";
 
 export type {
   ChatGroup,
+  ChatStarter,
+  ChatStarters,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,
@@ -201,15 +211,41 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   steer?: ChatSteer;
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
-   * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out,
+   * as does thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
    */
   group?: ChatGroup;
   /**
-   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
-   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   * Keeps every version edit and regenerate replace, with a "2 of 3" switcher, refused while the chat runs. On by
+   * default, unless `tools` or `dynamic` hold `harnessTools()`: a coding agent keeps its own history, which switching
+   * can't rewind. `false` turns it off; Edit and Regenerate then replace. To save versions, make
+   * `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * @default true
+   */
+  copy?: boolean;
+  /** Called when a person rates an answer: adds a `kind-feedback` to each answer's actions. */
+  onFeedback?: (messageId: string, rating: FeedbackRating) => void;
+  /**
+   * More actions for a settled message's toolbar, after the defaults: a `ui-toolbar-button` holding a `button`. Called
+   * again only when the message changes.
+   */
+  messageActions?: (message: ChatViewMessage<UI>) => Node | undefined;
+  /** Shown under a settled message, after its toolbar, like a citation list or a note. */
+  messageFooter?: (message: ChatViewMessage<UI>) => Node | undefined;
+  /**
+   * The title of the `kind-conversation-empty` added when the conversation has none; `false` or `""` shows none.
+   * @default "How can I help?"
+   */
+  emptyTitle?: string | false;
+  /**
+   * Prompts offered while there are no messages, in a `kind-suggestion` added to the empty state: a press sends one.
+   * Strings, or `{ label, description, prompt }`.
+   */
+  starters?: ChatStarters;
 }
 
 const template = (html: string) => {
@@ -218,30 +254,13 @@ const template = (html: string) => {
   return [...made.content.children];
 };
 
-// The tools go in while the row is `revisable`, before its delivery and outcome; the switcher once it has versions,
-// which never go away, so a long chat without them draws none.
-const drawVersions = (entry: Row, message: ChatViewMessage) => {
-  const user = message.role === "user";
-  if (message.revisable && !entry.tools) {
-    entry.tools = template(user ? USER_TOOLS : ANSWER_TOOLS);
-    entry.message.querySelector(":scope > kind-message-delivery")?.before(...entry.tools);
-  } else if (!message.revisable && entry.tools) {
-    for (const tool of entry.tools) tool.remove();
-    entry.tools = undefined;
-  }
-  const toolbar = entry.tools?.find((tool) => tool.localName === "kind-message-toolbar");
-  if (message.branch && toolbar && !toolbar.querySelector("kind-message-branch"))
-    toolbar.prepend(...template(BRANCH));
-  entry.message.canEdit = user && message.revisable === true;
-  entry.message.canRegenerate = !user && message.revisable === true;
-};
-
 const BRANCH = `<kind-message-branch hidden><kind-message-branch-previous><button></button></kind-message-branch-previous><kind-message-branch-label></kind-message-branch-label><kind-message-branch-next><button></button></kind-message-branch-next></kind-message-branch>`;
+const EDITOR = `<kind-message-editor><textarea hidden></textarea></kind-message-editor>`;
 const action = (slot: string, label: string) =>
-  `<kind-internal-toolbar><ui-toolbar aria-label="Message actions"><kind-message-${slot}><ui-toolbar-button><button aria-label="${label}"></button></ui-toolbar-button></kind-message-${slot}></ui-toolbar></kind-internal-toolbar>`;
-// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
-const USER_TOOLS = `<kind-message-editor><textarea hidden></textarea></kind-message-editor><kind-message-toolbar>${BRANCH}${action("edit", "Edit")}</kind-message-toolbar>`;
-const ANSWER_TOOLS = `<kind-message-toolbar>${BRANCH}${action("regenerate", "Regenerate")}</kind-message-toolbar>`;
+  `<kind-message-${slot}><ui-toolbar-button><button aria-label="${label}"></button></ui-toolbar-button></kind-message-${slot}>`;
+const COPY = action("copy", "Copy");
+const EDIT = action("edit", "Edit");
+const REGENERATE = action("regenerate", "Regenerate");
 
 /** What `bindChat` returns. */
 export interface ChatBinding {
@@ -267,8 +286,15 @@ type Parts = {
 type Row = Parts & {
   /** The message the row shows now: one of its versions. */
   id: string;
-  /** Edit or Regenerate and the switcher, while the message is `revisable`. */
-  tools?: Element[];
+  /** The person's message's editor, while it's `revisable`. */
+  editor?: Element;
+  /** The settled message's actions, drawn for `actionsFor`. */
+  toolbar?: Element;
+  actionsFor?: string;
+  /** The host's `messageActions` and `messageFooter`. */
+  added?: ChildNode;
+  footer?: ChildNode;
+  delivery: Element;
   row: HTMLElementTagNameMap["kind-conversation-row"];
   message: HTMLElementTagNameMap["kind-message"];
   index?: number;
@@ -311,7 +337,22 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  */
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
-  { conversation, composer, data, queue, steer, group: group_, branches, ...options }: BindChatOptions<UI>,
+  {
+    conversation,
+    composer,
+    data,
+    queue,
+    steer,
+    group: group_,
+    branches,
+    copy = true,
+    onFeedback,
+    messageActions,
+    messageFooter,
+    emptyTitle = EMPTY_TITLE,
+    starters,
+    ...options
+  }: BindChatOptions<UI>,
 ): ChatBinding {
   defineQueue();
   definePlan();
@@ -327,8 +368,12 @@ export function bindChat<UI extends UIMessage>(
   defineSources();
   defineAttachments();
   defineComposer();
-  if (branches) defineInternalToolbar();
-  const view = createChatView({ ...options, branches: branchesOf(chat, branches) } as ChatViewOptions<UI>);
+  defineInternalToolbar();
+  if (onFeedback) defineFeedback();
+  const view = createChatView({
+    ...options,
+    branches: branchesOf(chat, branches ?? !fromHarness(options.tools, options.dynamic)),
+  } as ChatViewOptions<UI>);
   const renderers = {
     tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
     dynamic: options.dynamic,
@@ -550,7 +595,15 @@ export function bindChat<UI extends UIMessage>(
     order.push(tool);
   };
 
-  const drawParts = (entry: Parts, parts: ChatViewPart[], summary?: TurnSummary, live = false) => {
+  const drawParts = (
+    entry: Parts,
+    parts: ChatViewPart[],
+    {
+      summary,
+      live = false,
+      artifacts = false,
+    }: { summary?: TurnSummary; live?: boolean; artifacts?: boolean } = {},
+  ) => {
     const order: ChildNode[] = [];
     const files: AttachmentItem[] = [];
     const sources: Source[] = [];
@@ -584,7 +637,7 @@ export function bindChat<UI extends UIMessage>(
         items: summary.items,
         kinds: summary.kinds,
         durationSeconds: summary.durationSeconds,
-        ...(typeof group_ === "object" ? group_ : {}),
+        ...chatGroup(group_),
       });
       order.push(group);
     }
@@ -609,6 +662,18 @@ export function bindChat<UI extends UIMessage>(
         if (node) order_.push(node);
       }
     }
+    if (artifacts) {
+      for (const { step, renderer } of artifactsOf(parts, renderers)) {
+        const node = rendered(entry, `${step.call.toolCallId}:artifact`, step, () => {
+          const box = document.createElement("div");
+          box.setAttribute("data-chat-artifact", "");
+          const made = renderer.artifact?.(toolRendererProps(step, actions));
+          if (made) box.append(made);
+          return box;
+        });
+        if (node) order.push(node);
+      }
+    }
     if (sources.length > 0) {
       const list = element(entry, "sources", "kind-sources");
       if (!same(entry.sources, sources, ["id", "title", "url", "mediaType"]))
@@ -631,6 +696,102 @@ export function bindChat<UI extends UIMessage>(
       "kind-step-group-children",
     );
     if (children && folded.length > 0) place(children, folded);
+  };
+
+  // The editor while a person's message is `revisable`; the actions and the host's footer once the message settles,
+  // so a streamed chunk draws none of them. The switcher joins once the message has versions, which never go away.
+  const drawTools = (entry: Row, message: ChatViewMessage) => {
+    const user = message.role === "user";
+    const revisable = message.revisable === true;
+    const settled = !streams(message);
+    if (user && revisable && !entry.editor) {
+      entry.editor = template(EDITOR)[0] as Element;
+      entry.content.after(entry.editor);
+    } else if (!(user && revisable) && entry.editor) {
+      entry.editor.remove();
+      entry.editor = undefined;
+    }
+    entry.message.canEdit = user && revisable;
+    entry.message.canRegenerate = !user && revisable;
+
+    const added = (settled ? messageActions?.(message as ChatViewMessage<UI>) : undefined) as
+      | ChildNode
+      | undefined;
+    const feedback = settled && !user && onFeedback !== undefined;
+    const shape = `${revisable}:${feedback}`;
+    if (!settled || !(revisable || copy || feedback || added)) {
+      entry.toolbar?.remove();
+      entry.toolbar = entry.actionsFor = entry.added = undefined;
+    } else if (entry.actionsFor !== shape) {
+      const toolbar = document.createElement("kind-message-toolbar");
+      toolbar.innerHTML = `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">${copy ? COPY : ""}${
+        revisable ? (user ? EDIT : REGENERATE) : ""
+      }</ui-toolbar></kind-internal-toolbar>`;
+      if (feedback) {
+        const rating = document.createElement("kind-feedback");
+        rating.label = "Rate this answer";
+        rating.addEventListener("ratingchange", (event) => onFeedback?.(entry.id, event.detail.value), {
+          signal,
+        });
+        toolbar.append(rating);
+      }
+      entry.toolbar?.replaceWith(toolbar);
+      entry.toolbar = toolbar;
+      entry.actionsFor = shape;
+      entry.added = undefined;
+    }
+    const { toolbar } = entry;
+    if (toolbar && revisable && message.branch && !toolbar.querySelector(":scope > kind-message-branch"))
+      toolbar.prepend(...template(BRANCH));
+    if (entry.added !== added) {
+      entry.added?.remove();
+      entry.added = added;
+      if (added) toolbar?.querySelector("ui-toolbar")?.append(added);
+    }
+
+    const footer = (settled ? messageFooter?.(message as ChatViewMessage<UI>) : undefined) as
+      | ChildNode
+      | undefined;
+    if (entry.footer !== footer) {
+      entry.footer?.remove();
+      entry.footer = footer;
+    }
+    if (footer && footer.nextSibling !== entry.delivery) entry.delivery.before(footer);
+    if (toolbar && toolbar.nextSibling !== (footer ?? entry.delivery))
+      (footer ?? entry.delivery).before(toolbar);
+  };
+
+  // A `kind-conversation-empty` when the host wrote none, and the starters in it.
+  const drawEmpty = () => {
+    let empty = content.querySelector(":scope > kind-conversation-empty");
+    if (!empty && ((emptyTitle !== false && emptyTitle !== "") || starters?.length)) {
+      empty = document.createElement("kind-conversation-empty");
+      if (emptyTitle) {
+        const title = document.createElement("kind-conversation-empty-title");
+        title.textContent = emptyTitle;
+        empty.append(title);
+      }
+      content.append(empty);
+      added.push(empty);
+    }
+    if (!empty || !starters?.length || empty.querySelector(":scope > kind-suggestion")) return;
+    defineSuggestion();
+    const suggestion = document.createElement("kind-suggestion");
+    suggestion.setAttribute("data-chat-starters", "");
+    suggestion.label = "Starters";
+    suggestion.layout = "wrap";
+    suggestion.suggestions = starterItems(starters);
+    suggestion.canPick = true;
+    suggestion.addEventListener(
+      "pick",
+      (event) => {
+        const text = starterPrompt(starters, event.detail.value);
+        if (text) void actions.submit({ text }).catch(() => {});
+      },
+      { signal },
+    );
+    empty.append(suggestion);
+    added.push(suggestion);
   };
 
   let count: number | undefined;
@@ -669,6 +830,7 @@ export function bindChat<UI extends UIMessage>(
         element.messageRole = message.role;
         element.ariaLabel = message.role === "user" ? "Your message" : "Assistant message";
         element.canRetry = true;
+        const delivery = document.createElement("kind-message-delivery");
         const made: Row = {
           id: message.id,
           row,
@@ -677,6 +839,7 @@ export function bindChat<UI extends UIMessage>(
           parts: new Map(),
           outputs: new Map(),
           made: new Map(),
+          delivery,
         };
         // Each reads the row's message as it is now, since a row shows each of its message's versions.
         element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(made.id)), {
@@ -685,30 +848,22 @@ export function bindChat<UI extends UIMessage>(
         element.addEventListener("resend", (event) => event.detail.waitUntil(actions.resend(made.id)), {
           signal,
         });
-        if (branches) {
-          element.addEventListener(
-            "branchchange",
-            (event) => actions.switchBranch(made.id, event.detail.value),
-            {
-              signal,
-            },
-          );
-          element.addEventListener(
-            "edit",
-            (event) => void actions.edit(made.id, event.detail.value).catch(() => {}),
-            {
-              signal,
-            },
-          );
-          element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), {
+        element.addEventListener(
+          "branchchange",
+          (event) => actions.switchBranch(made.id, event.detail.value),
+          {
             signal,
-          });
-        }
-        element.append(
-          body,
-          document.createElement("kind-message-delivery"),
-          document.createElement("kind-message-outcome"),
+          },
         );
+        element.addEventListener(
+          "edit",
+          (event) => void actions.edit(made.id, event.detail.value).catch(() => {}),
+          { signal },
+        );
+        element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), {
+          signal,
+        });
+        element.append(body, delivery, document.createElement("kind-message-outcome"));
         row.append(element);
         entry = made;
         rows.set(key, entry);
@@ -728,20 +883,18 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
-      if (branches) drawVersions(entry, message);
-      if (branches)
-        write(entry.message, {
-          text: messageText(message),
-          branchIndex: message.branch?.index ?? 0,
-          branchCount: message.branch?.count ?? 1,
-          branchDisabled: message.branch?.disabled ?? false,
-        });
-      drawParts(
-        entry,
-        message.parts as ChatViewPart[],
-        group_ ? message.summary : undefined,
-        streams(message),
-      );
+      write(entry.message, {
+        text: messageText(message),
+        branchIndex: message.branch?.index ?? 0,
+        branchCount: message.branch?.count ?? 1,
+        branchDisabled: message.branch?.disabled ?? false,
+      });
+      drawTools(entry, message);
+      drawParts(entry, message.parts as ChatViewPart[], {
+        summary: group_ === false ? undefined : message.summary,
+        live: streams(message),
+        artifacts: true,
+      });
     });
     if (count !== messages.length) conversation.messageCount = count = messages.length;
     // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
@@ -769,6 +922,7 @@ export function bindChat<UI extends UIMessage>(
   let hostQueue: Pick<KindQueueElement, "label" | "items" | "canSend" | "canEdit" | "canRemove"> | undefined;
   const sends = composerSends(actions, { queue, steer: steer !== undefined });
   let dock: KindQueueElement | null = null;
+  // What the binding added to the host's elements, removed by `destroy()`.
   const added: Element[] = [];
   // Beside the composer's own parts, in its file input's dropzone.
   const place = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, first: boolean) => {
@@ -835,6 +989,12 @@ export function bindChat<UI extends UIMessage>(
       update();
     });
   };
+  // The composer's root part is its form.
+  const chatRoots = [conversation, composer, composer?.querySelector(":scope > form")].filter(
+    (root): root is Element => root != null,
+  );
+  for (const root of chatRoots) root.setAttribute("data-kind-chat", "");
+  drawEmpty();
   const unsubscribe = chat.subscribe?.(schedule);
   const unwatch = view.subscribe(schedule);
   update();
@@ -846,6 +1006,7 @@ export function bindChat<UI extends UIMessage>(
       unsubscribe?.();
       unwatch();
       for (const element of added) element.remove();
+      for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
       else link?.remove();
       if (dock && hostQueue) Object.assign(dock, hostQueue);

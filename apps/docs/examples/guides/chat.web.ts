@@ -40,4 +40,5 @@ root.innerHTML = `
 bindChat(createChat(), {
   conversation: root.querySelector("kind-conversation") as KindConversationElement,
   composer: root.querySelector("kind-composer") as KindComposerElement,
+  starters: ["Explain how streaming works", "Write a haiku about tests"],
 });

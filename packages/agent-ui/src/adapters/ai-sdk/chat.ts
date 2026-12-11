@@ -9,6 +9,7 @@ import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
 import { type ApprovalRules, alwaysReason, alwaysScopeOf } from "./rules.js";
 import { fromChatStatus } from "./status.js";
 import {
+  createdAt,
   type SummarizeOptions,
   stepStarts,
   streams,
@@ -116,8 +117,8 @@ export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
   approvals?: ApprovalRules;
   /**
    * Keeps every version edit and regenerate replace, from `createChatBranches`, so `switchBranch` can show it again.
-   * Each message with other versions gets a `branch`, and the rows Edit and Regenerate reach are `revisable`. Without
-   * it, edit and regenerate replace, and no versions are kept.
+   * Each message with other versions gets a `branch`. Without it, edit and regenerate replace, and no versions are
+   * kept.
    */
   branches?: ChatBranches<UI> | undefined;
   /**
@@ -544,6 +545,7 @@ function queueItem(message: UIMessage): QueueItem {
 }
 
 let steerCount = 0;
+const NO_BRANCHES: Readonly<Record<string, Branch>> = {};
 
 /**
  * The chat view: maps an AI SDK chat to the components' messages and wires their handlers to it. One per chat on
@@ -588,12 +590,23 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   // `step-start` parts are dropped by mapping, so each mapped message's count is kept beside it.
   const stepCounts = new WeakMap<object, number>();
   const summaries = new Map<string, TurnSummary>();
+  // When each turn started: a continuation after an approval writes a later `createdAt` over the first.
+  const starts = new Map<string, number>();
   const summarized = (messages: ChatViewMessage<UI>[]) => {
     for (const message of messages) {
       if (message.role !== "assistant" || message.summary) continue;
       const previous = summaries.get(message.id);
       const latest = message === messages.at(-1);
-      message.summary = summarize(message, stepCounts.get(message) ?? 0, { previous, latest }, kinds);
+      const created = createdAt(message);
+      const known = starts.get(message.id);
+      if (created <= (known ?? Number.POSITIVE_INFINITY)) starts.set(message.id, created);
+      const startedAt = starts.get(message.id);
+      message.summary = summarize(
+        message,
+        stepCounts.get(message) ?? 0,
+        { previous, latest, startedAt },
+        kinds,
+      );
       summaries.set(message.id, message.summary);
     }
     return messages;
@@ -894,8 +907,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return rows;
   };
 
-  // With `branches`, the rows Edit and Regenerate reach are `revisable`: a person's message that isn't a steer, and
-  // the last piece of each answer. Each carries its message's `branch`, one object while its place and the chat's
+  // The rows Edit and Regenerate reach are `revisable`: a person's message that isn't a steer, and the last piece of
+  // each answer. With `branches`, each carries its message's `branch`, one object while its place and the chat's
   // running don't change.
   const revised = new WeakMap<ChatViewMessage<UI>, ChatViewMessage<UI>>();
   const branched = (
@@ -968,7 +981,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       return {
         // Its changes reach `listeners` too, since they change what `read` returns but not the chat.
         connection: current.connection?.read(chat, changed),
-        messages: withSteers(tree ? branched(rows, tree.branches, running) : rows),
+        messages: withSteers(branched(rows, tree?.branches ?? NO_BRANCHES, running)),
         status,
         running,
         // Read only when asked, so a binding that reads the messages doesn't follow the queue too.

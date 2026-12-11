@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { type ChatActions, type ChatViewMessage, messageText } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import { type ChatActions, type ChatViewMessage, messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import type { FeedbackRating } from "@kind-ui/agent-ui/core";
+  import type { Snippet } from "svelte";
   import { ConversationRow } from "../conversation/index.js";
+  import { Feedback } from "../feedback/index.js";
   import { KindToolbar, KindToolbarButton } from "../internal/toolbar/index.js";
   import {
     Message,
@@ -9,6 +12,7 @@
     MessageBranchNext,
     MessageBranchPrevious,
     MessageContent,
+    MessageCopy,
     MessageDelivery,
     MessageEdit,
     MessageEditor,
@@ -27,19 +31,33 @@
     dynamic,
     data,
     group,
-  }: { message: ChatViewMessage; index: number; actions: ChatActions } & Pick<
-    ChatMessagePartsProps,
-    "tools" | "dynamic" | "data" | "group"
-  > = $props();
+    copy,
+    onFeedback,
+    messageActions,
+    messageFooter,
+  }: {
+    message: ChatViewMessage;
+    index: number;
+    actions: ChatActions;
+    copy: boolean;
+    onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
+    messageActions: Snippet<[ChatViewMessage]> | undefined;
+    messageFooter: Snippet<[ChatViewMessage]> | undefined;
+  } & Pick<ChatMessagePartsProps, "tools" | "dynamic" | "data" | "group"> = $props();
 
   const retry = () => actions.retry(message.id);
   const resend = () => actions.resend(message.id);
   const switchBranch = (at: number) => void actions.switchBranch(message.id, at);
   const edit = (text: string) => void actions.edit(message.id, text).catch(() => {});
   const regenerate = () => void actions.regenerate(message.id).catch(() => {});
+  const rate = (rating: FeedbackRating) => onFeedback?.(message.id, rating);
   const user = $derived(message.role === "user");
   const revisable = $derived(message.revisable === true);
-  const text = $derived(revisable ? messageText(message) : undefined);
+  const feedback = $derived(!user && onFeedback !== undefined);
+  // Actions show once the message settles, so a streamed chunk renders none of them.
+  const hasTools = $derived(
+    !streams(message) && (revisable || copy || feedback || messageActions !== undefined),
+  );
 </script>
 
 <ConversationRow value={message.branch?.key ?? message.id} {index}>
@@ -51,7 +69,7 @@
     onRetry={retry}
     delivery={message.delivery}
     onResend={message.delivery === "not-sent" ? resend : undefined}
-    {text}
+    text={messageText(message)}
     branchIndex={message.branch?.index}
     branchCount={message.branch?.count}
     branchDisabled={message.branch?.disabled}
@@ -59,17 +77,19 @@
     onEdit={revisable && user ? edit : undefined}
     onRegenerate={revisable && !user ? regenerate : undefined}
     ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent
-    >{#if revisable}{#if user}<MessageEditor />{/if}<MessageToolbar
-        ><MessageBranch><MessageBranchPrevious /><MessageBranchLabel /><MessageBranchNext /></MessageBranch
-        ><KindToolbar aria-label="Message actions"
-          >{#if user}<MessageEdit><KindToolbarButton aria-label="Edit" /></MessageEdit
-            >{:else}<MessageRegenerate
-              >{#snippet children(props: Record<string, unknown>)}<KindToolbarButton
-                  {...props}
-                  aria-label="Regenerate"
-                />{/snippet}</MessageRegenerate
-            >{/if}</KindToolbar
-        ></MessageToolbar
-      >{/if}<MessageDelivery /><MessageOutcome /></Message
+    >{#if revisable && user}<MessageEditor />{/if}{#if hasTools}<MessageToolbar
+        >{#if revisable}<MessageBranch
+            ><MessageBranchPrevious /><MessageBranchLabel /><MessageBranchNext /></MessageBranch
+          >{/if}<KindToolbar aria-label="Message actions"
+          >{#if copy}<MessageCopy><KindToolbarButton aria-label="Copy" /></MessageCopy
+            >{/if}{#if revisable}{#if user}<MessageEdit><KindToolbarButton aria-label="Edit" /></MessageEdit
+              >{:else}<MessageRegenerate
+                >{#snippet children(props: Record<string, unknown>)}<KindToolbarButton
+                    {...props}
+                    aria-label="Regenerate"
+                  />{/snippet}</MessageRegenerate
+              >{/if}{/if}{#if messageActions}{@render messageActions(message)}{/if}</KindToolbar
+        >{#if feedback}<Feedback label="Rate this answer" onRatingChange={rate} />{/if}</MessageToolbar
+      >{/if}{#if messageFooter}{@render messageFooter(message)}{/if}<MessageDelivery /><MessageOutcome /></Message
   >
 </ConversationRow>

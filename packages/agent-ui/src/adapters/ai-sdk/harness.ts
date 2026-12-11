@@ -459,3 +459,32 @@ export function harnessTools<Node = unknown>(): HarnessRenderers<Node> {
     dynamic: { fileChange, compaction } as unknown as DynamicToolRenderers<Node>,
   };
 }
+
+const PRESETS: ReadonlySet<unknown> = new Set<unknown>([
+  bash,
+  edit,
+  write,
+  applyPatch,
+  todos,
+  subagent,
+  ask,
+  read,
+  list,
+  search,
+  glob,
+  webSearch,
+  fetchUrl,
+  fileChange,
+  compaction,
+]);
+
+/**
+ * Whether any of these renderer sets holds a `harnessTools()` preset, so the chat runs a coding agent. Such an agent
+ * keeps its own history, which switching branches can't rewind, so `ChatConversation` keeps no branches for it unless
+ * asked.
+ */
+export function fromHarness(...sets: (object | undefined)[]): boolean {
+  return sets.some(
+    (set) => set !== undefined && Object.values(set).some((renderer) => PRESETS.has(renderer)),
+  );
+}

@@ -1,3 +1,4 @@
+import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import {
   bindChat,
@@ -24,6 +25,8 @@ const tools = defineToolRenderers<FixtureMessage>()({
   get_weather: {
     ...shared.get_weather,
     output: ({ output }) => paragraph("data-weather", `${output?.sky}, ${output?.temperature} °C`),
+    artifact: ({ output }) =>
+      output ? paragraph("data-weather-card", `Forecast card: ${output.city}`) : document.createTextNode(""),
   },
   lookup_user: {
     render: ({ input, output }) =>
@@ -41,6 +44,15 @@ const tools = defineToolRenderers<FixtureMessage>()({
   },
 });
 
+// The `defaults` variant's additions.
+const shareAction = () => {
+  const button = document.createElement("ui-toolbar-button");
+  button.innerHTML = `<button aria-label="Share"></button>`;
+  return button;
+};
+const footer = (message: ChatViewMessage) =>
+  message.role === "assistant" ? paragraph("data-message-footer", `Footer of ${message.id}`) : undefined;
+
 const data: DataRenderers<FixtureMessage, Element | Text> = {
   forecast: ({ data }) => paragraph("data-forecast", `${data.city}, ${data.temperature} °C`),
 };
@@ -48,15 +60,14 @@ const data: DataRenderers<FixtureMessage, Element | Text> = {
 function chat(root: HTMLElement, variant: string) {
   defineConversation();
   defineComposer();
+  const { view, send, harness: coding, ...init } = fixtureChat(variant);
+  // `defaults` is wide, to show the reading width.
   root.innerHTML = `
-    <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
+    <div class="m-4 flex h-[32rem] ${view.starters ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[36rem]"} flex-col gap-3">
+      ${view.starters ? `<h2 data-chat-title>Sign in fix</h2>` : ""}
       <kind-conversation aria-label="Chat" class="min-h-0 flex-1">
         <kind-conversation-viewport>
-          <kind-conversation-content>
-            <kind-conversation-empty>
-              <kind-conversation-empty-title>Ask anything</kind-conversation-empty-title>
-            </kind-conversation-empty>
-          </kind-conversation-content>
+          <kind-conversation-content></kind-conversation-content>
         </kind-conversation-viewport>
         <kind-conversation-jump><button hidden></button></kind-conversation-jump>
       </kind-conversation>
@@ -78,7 +89,6 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  const { view, send, harness: coding, ...init } = fixtureChat(variant);
   bindChat<FixtureMessage>(
     createChat<FixtureMessage>({
       ...init,
@@ -88,6 +98,9 @@ function chat(root: HTMLElement, variant: string) {
       conversation: root.querySelector("kind-conversation") as KindConversationElement,
       composer: root.querySelector("kind-composer") as KindComposerElement,
       ...view,
+      ...(view.starters
+        ? { messageActions: shareAction, messageFooter: footer }
+        : { emptyTitle: "Ask anything" }),
       ...send,
       ...(coding ? harnessTools() : { tools }),
       data,

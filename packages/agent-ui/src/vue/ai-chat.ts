@@ -1,23 +1,29 @@
 import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
+  artifactsOf,
   type ChatActions,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
+  type ChatStarters,
   type ChatSteer,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  chatGroup,
   composerSends,
   createChatView,
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
+  EMPTY_TITLE,
   liveActions,
   messageText,
   rendererFor,
+  starterItems,
+  starterPrompt,
   streams,
   type ToolRenderer,
   type ToolRenderers,
@@ -29,7 +35,7 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection, ChatConnectionState } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
-import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import { fromHarness, harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   type ChatRun,
   type ChatThreadsOptions,
@@ -37,7 +43,7 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem } from "@kind-ui/agent-ui/core";
+import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
 import {
   type ComputedRef,
   computed,
@@ -83,6 +89,7 @@ import {
   ConversationViewport,
 } from "./conversation.js";
 import { Diff } from "./diff.js";
+import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
 import { Markdown } from "./markdown.js";
 import {
@@ -92,6 +99,7 @@ import {
   MessageBranchNext,
   MessageBranchPrevious,
   MessageContent,
+  MessageCopy,
   MessageDelivery,
   MessageEdit,
   MessageEditor,
@@ -106,6 +114,7 @@ import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
+import { Suggestion } from "./suggestion.js";
 import { Terminal } from "./terminal.js";
 import { ThreadList } from "./thread-list.js";
 import {
@@ -125,6 +134,8 @@ type UIMessage = ChatLike["messages"][number];
 
 export type {
   ChatGroup,
+  ChatStarter,
+  ChatStarters,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,
@@ -343,24 +354,40 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   approvals?: ApprovalRules;
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
-   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out.
+   * and how long it took. It folds a second after the turn finishes; the answer after the work stays out, as does
+   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
    */
   group?: ChatGroup;
   /**
-   * Keeps every version edit and regenerate replace: user messages get Edit, answers Regenerate, and a message with
-   * other versions a "2 of 3" switcher, refused while the chat runs. `true` keeps them for the chat's life. To save
-   * them, make `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
+   * Keeps every version edit and regenerate replace, with a "2 of 3" switcher, refused while the chat runs. On by
+   * default, unless `tools` or `dynamic` hold `harnessTools()`: a coding agent keeps its own history, which switching
+   * can't rewind. `false` turns it off; Edit and Regenerate then replace. To save versions, make
+   * `createChatBranches(saved)` once for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * @default true
+   */
+  copy?: boolean;
+  /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
+  onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
    * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
    * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
    */
   connection?: ChatConnection<UI>;
-  /** Shown while there are no messages. */
-  emptyTitle?: string;
+  /**
+   * Shown while there are no messages; `false` or `""` shows none.
+   * @default "How can I help?"
+   */
+  emptyTitle?: string | false;
   emptyDescription?: string;
+  /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
+  starters?: ChatStarters;
 }
+
+type MessageSlot = (scope: { message: ChatViewMessage }) => VNodeChild;
 
 // Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
 // theirs.
@@ -374,6 +401,13 @@ const ChatRow = defineComponent({
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
     group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
+    copy: { type: Boolean, required: true },
+    onFeedback: {
+      type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
+      default: undefined,
+    },
+    messageActions: { type: Function as PropType<MessageSlot>, default: undefined },
+    messageFooter: { type: Function as PropType<MessageSlot>, default: undefined },
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
@@ -385,13 +419,34 @@ const ChatRow = defineComponent({
       const { message } = props;
       const user = message.role === "user";
       return {
-        text: messageText(message),
         branchIndex: message.branch?.index,
         branchCount: message.branch?.count,
         branchDisabled: message.branch?.disabled,
         onBranchChange: switchBranch,
         ...(user ? { onEdit: edit } : { onRegenerate: regenerate }),
       };
+    };
+    const rate = (rating: FeedbackRating) => props.onFeedback?.(props.message.id, rating);
+    // Actions show once the message settles, so a streamed chunk renders none of them.
+    const toolbar = () => {
+      const { message } = props;
+      const user = message.role === "user";
+      const added = props.messageActions?.({ message });
+      const feedback = !user && props.onFeedback;
+      if (streams(message) || !(message.revisable || props.copy || feedback || added != null)) return null;
+      return h(MessageToolbar, null, () => [
+        message.revisable ? branch() : null,
+        h(KindToolbar, { "aria-label": "Message actions" }, () => [
+          props.copy ? action(MessageCopy, "Copy") : null,
+          message.revisable
+            ? user
+              ? action(MessageEdit, "Edit")
+              : action(MessageRegenerate, "Regenerate")
+            : null,
+          added,
+        ]),
+        feedback ? h(Feedback, { label: "Rate this answer", onRatingChange: rate }) : null,
+      ]);
     };
     return () =>
       h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
@@ -405,6 +460,7 @@ const ChatRow = defineComponent({
             onRetry: retry,
             delivery: props.message.delivery,
             onResend: props.message.delivery === "not-sent" ? resend : undefined,
+            text: messageText(props.message),
             ...(props.message.revisable && versions()),
           },
           () => [
@@ -418,7 +474,9 @@ const ChatRow = defineComponent({
                 group: props.group,
               }),
             ),
-            ...(props.message.revisable ? versionTools(props.message.role === "user") : []),
+            props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
+            toolbar(),
+            props.messageFooter?.({ message: props.message }),
             h(MessageDelivery),
             h(MessageOutcome),
           ],
@@ -435,27 +493,12 @@ const branch = () =>
     null,
     stable(() => [h(MessageBranchPrevious), h(MessageBranchLabel), h(MessageBranchNext)]),
   );
-const action = (part: typeof MessageEdit | typeof MessageRegenerate, label: string) =>
+const action = (part: typeof MessageCopy | typeof MessageEdit | typeof MessageRegenerate, label: string) =>
   h(
-    KindToolbar,
-    { "aria-label": "Message actions" },
-    stable(() =>
-      h(
-        part,
-        null,
-        stable(() => h(KindToolbarButton, { "aria-label": label })),
-      ),
-    ),
-  );
-// Edit and the editor for the person's messages, Regenerate for answers, each beside the switcher.
-const versionTools = (user: boolean) => [
-  ...(user ? [h(MessageEditor)] : []),
-  h(
-    MessageToolbar,
+    part,
     null,
-    stable(() => [branch(), user ? action(MessageEdit, "Edit") : action(MessageRegenerate, "Regenerate")]),
-  ),
-];
+    stable(() => h(KindToolbarButton, { "aria-label": label })),
+  );
 
 // Without slots of the caller's, which may change, a part's slots are marked stable, so it doesn't update when the
 // component renders again.
@@ -475,12 +518,27 @@ type ChatConversationSlots = {
   "empty-title"?: () => VNodeChild;
   /** Replaces the empty state's description, and wins over `emptyDescription`. */
   "empty-description"?: () => VNodeChild;
+  /** Shown above the messages, outside the scrolling list, like the chat's title. */
+  header?: () => VNodeChild;
+  /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */
+  "message-actions"?: MessageSlot;
+  /** Shown under a message, after its toolbar, like a citation list or a note. */
+  "message-footer"?: MessageSlot;
   render?: Slot;
 };
 
+const OWN_SLOTS = [
+  "default",
+  "empty-title",
+  "empty-description",
+  "header",
+  "message-actions",
+  "message-footer",
+];
+
 /**
  * The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. Attributes and
- * slots but the empty state's go to the Conversation: name it with `aria-label`. Every message renders.
+ * slots but its own go to the Conversation: name it with `aria-label`. Every message renders.
  */
 export const ChatConversation = defineComponent(
   <UI extends UIMessage>(
@@ -496,7 +554,7 @@ export const ChatConversation = defineComponent(
         dynamic: props.dynamic,
         toolTitles: props.toolTitles,
         approvals: props.approvals,
-        branches: branchesOf(props.chat, given()),
+        branches: branchesOf(props.chat, given() ?? !fromHarness(props.tools, props.dynamic)),
         connection: props.connection,
       }),
     );
@@ -515,15 +573,32 @@ export const ChatConversation = defineComponent(
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
-      text: string | undefined,
-    ) => (slot ? h(part, null, { default: slot }) : text !== undefined ? h(part, null, () => text) : null);
+      text: string | false | undefined,
+    ) =>
+      slot
+        ? h(part, null, { default: slot })
+        : text !== undefined && text !== false && text !== ""
+          ? h(part, null, () => text)
+          : null;
+    // Listed by name, so a bare `copy` attribute is `""`.
+    const copy = () => props.copy !== false;
+    const pick = (id: string) => {
+      const text = props.starters && starterPrompt(props.starters, id);
+      if (text) void actions.submit({ text }).catch(() => {});
+    };
     // Only the content reads the messages, so a chunk updates it and the last row, not the frame. Without the
     // caller's slots its slots are stable, so a new message count doesn't update the parts inside it.
     const content = () => {
       const title = slots["empty-title"];
       const description = slots["empty-description"];
+      const emptyTitle = props.emptyTitle === undefined ? EMPTY_TITLE : props.emptyTitle;
+      const starters = props.starters?.length ? props.starters : undefined;
       const empty =
-        title || description || props.emptyTitle !== undefined || props.emptyDescription !== undefined;
+        title ||
+        description ||
+        (emptyTitle !== false && emptyTitle !== "") ||
+        props.emptyDescription !== undefined ||
+        starters;
       return [
         ...messages.value.map((message, index) =>
           h(ChatRow, {
@@ -535,12 +610,25 @@ export const ChatConversation = defineComponent(
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
             group: props.group,
+            copy: copy(),
+            onFeedback: props.onFeedback,
+            messageActions: slots["message-actions"],
+            messageFooter: slots["message-footer"],
           }),
         ),
         empty
           ? h(ConversationEmpty, null, () => [
-              emptyPart(ConversationEmptyTitle, title, props.emptyTitle),
+              emptyPart(ConversationEmptyTitle, title, emptyTitle),
               emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
+              starters
+                ? h(Suggestion, {
+                    "data-chat-starters": "",
+                    label: "Starters",
+                    layout: "wrap",
+                    suggestions: starterItems(starters),
+                    onPick: pick,
+                  })
+                : null,
             ])
           : null,
         h(ConversationSkeleton),
@@ -549,6 +637,7 @@ export const ChatConversation = defineComponent(
       ];
     };
     const frame = () => [
+      slots.header ? h("div", { "data-chat-header": "" }, { default: slots.header }) : null,
       h(ConversationViewport, null, {
         $stable: noSlots(slots),
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
@@ -559,8 +648,8 @@ export const ChatConversation = defineComponent(
     return () =>
       h(
         Conversation,
-        { ...attrs, messageCount: count.value },
-        withSlots(slots, ["default", "empty-title", "empty-description"], frame),
+        { "data-kind-chat": "", ...attrs, messageCount: count.value },
+        withSlots(slots, OWN_SLOTS, frame),
       );
   },
   {
@@ -575,9 +664,12 @@ export const ChatConversation = defineComponent(
       "approvals",
       "group",
       "branches",
+      "copy",
+      "onFeedback",
       "connection",
       "emptyTitle",
       "emptyDescription",
+      "starters",
     ],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
@@ -594,7 +686,7 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   /** How each `data-*` part shows, by name without `data-`. Data parts without one render nothing. */
   data?: DataRenderers<UI, VNodeChild> | undefined;
-  /** Folds the turn's work into one Step Group, from the message's `summary`. */
+  /** Folds the turn's work into one Step Group, from the message's `summary`. On unless `false`. */
   group?: ChatGroup | undefined;
 }
 
@@ -702,9 +794,10 @@ export const ChatMessageParts = defineComponent(
           dynamic: props.dynamic,
           data: props.data as Renderers["data"],
         },
-        group ? props.message.summary : undefined,
+        group === false ? undefined : props.message.summary,
         group,
         streams(props.message),
+        true,
       );
     },
   { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data", "group"] },
@@ -717,6 +810,7 @@ function chatParts(
   summary?: TurnSummary,
   group?: ChatGroup,
   live?: boolean,
+  artifacts?: boolean,
 ): VNodeChild {
   const files: AttachmentItem[] = [];
   const sources: Source[] = [];
@@ -739,12 +833,19 @@ function chatParts(
             items: summary.items,
             kinds: summary.kinds,
             durationSeconds: summary.durationSeconds,
-            ...(typeof group === "object" ? group : {}),
+            ...chatGroup(group),
           },
           () => shown(work),
         )
       : null,
     ...shown(after),
+    ...(artifacts
+      ? artifactsOf(parts, renderers).map(({ step, renderer }) =>
+          h("div", { key: `${step.call.toolCallId}-artifact`, "data-chat-artifact": "" }, [
+            renderer.artifact?.(toolRendererProps(step, actions)),
+          ]),
+        )
+      : []),
     sources.length > 0 ? h(Sources, { sources }) : null,
   ]);
 }
@@ -833,6 +934,7 @@ export const ChatComposer = defineComponent(
       h(
         Composer,
         {
+          "data-kind-chat": "",
           ...attrs,
           running: running.value || waiting.value,
           onSubmit: actions.submit,

@@ -16,6 +16,7 @@ import {
   harnessTools,
   type ToolRenderers,
 } from "../../../../src/vue/ai-chat.js";
+import { KindToolbarButton } from "../../../../src/vue/internal/toolbar.js";
 import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
@@ -29,6 +30,7 @@ const tools = defineToolRenderers<FixtureMessage>()({
   get_weather: {
     ...shared.get_weather,
     output: ({ output }) => output && h("p", { "data-weather": "" }, `${output.sky}, ${output.temperature} °C`),
+    artifact: ({ output }) => output && h("p", { "data-weather-card": "" }, `Forecast card: ${output.city}`),
   },
   lookup_user: {
     render: ({ input, output }) =>
@@ -52,8 +54,31 @@ const chat = useChat<FixtureMessage>({
 </script>
 
 <template>
-  <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
+  <!-- `defaults` is wide, to show the reading width. -->
+  <div
+    class="m-4 flex h-[32rem] flex-col gap-3"
+    :class="view.starters ? 'w-[min(64rem,calc(100vw-2rem))]' : 'w-[36rem]'"
+  >
     <ChatConversation
+      v-if="view.starters"
+      :chat="chat"
+      :tools="shownTools"
+      :data="data"
+      :approvals="view.approvals"
+      :connection="view.connection"
+      :starters="view.starters"
+      aria-label="Chat"
+      class="min-h-0 flex-1"
+      @feedback="view.onFeedback"
+    >
+      <template #header><h2 data-chat-title>Sign in fix</h2></template>
+      <template #message-actions><KindToolbarButton aria-label="Share" /></template>
+      <template #message-footer="{ message }">
+        <p v-if="message.role === 'assistant'" data-message-footer>{{ `Footer of ${message.id}` }}</p>
+      </template>
+    </ChatConversation>
+    <ChatConversation
+      v-else
       :chat="chat"
       :tools="shownTools"
       :dynamic="coding ? harness.dynamic : undefined"

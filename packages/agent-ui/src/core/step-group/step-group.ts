@@ -233,7 +233,9 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
         ...root,
         attrs: (state, part) => ({
           ...root.attrs?.(state, part),
+          // Flat, the title isn't shown, so the group names itself: people and agents still read what it did.
           "aria-labelledby": state.flat ? undefined : `${part.id}-title`,
+          "aria-label": state.flat ? state.name : undefined,
           "data-flat": state.flat ? "" : undefined,
         }),
         bind: (el, part) => {

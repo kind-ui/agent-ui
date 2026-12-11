@@ -89,6 +89,8 @@ test("too few steps show flat, with no row of their own", async ({ page }) => {
     page.locator('#flat [data-slot="kind-step-group-trigger"], #flat > [data-step-part="trigger"]'),
   ).toBeHidden();
   await expect(page.locator("#flat").getByRole("button", { name: "Running npm test" })).toBeVisible();
+  // Its title isn't shown, so the group names itself, for people and agents alike.
+  await expect(page.locator("#flat")).toHaveAttribute("aria-label", /^Running npm test/);
 });
 
 test("a waiting step opens the group, even one a person closed; folded, it says Waiting for approval", async ({

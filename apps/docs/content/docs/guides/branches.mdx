@@ -3,7 +3,7 @@ title: Keep Every Version of a Message
 description: Let people edit a message or regenerate an answer without losing the version before, and step back through every version.
 ---
 
-To keep the versions that editing and regenerating replace, pass `branches` to `ChatConversation`. Each message the person sent gets **Edit**, each answer gets **Regenerate**, and a message with more than one version gets a switcher, like "2 of 3", that shows each version with the answers that followed it.
+To let people step back through what editing and regenerating replace, there's nothing to add: `ChatConversation` keeps those versions. Each message the person sent gets **Edit**, each answer gets **Regenerate**, and a message with more than one version gets a switcher, like "2 of 3", that shows each version with the answers that followed it.
 
 import Chat from "../../../examples/guides/branches";
 import Preview from "../../../examples/guides/preview";
@@ -28,11 +28,13 @@ The AI SDK chat stays in charge of every message. Agent UI only remembers what i
 | **Regenerate** | `regenerate({ messageId })` | The answer before, and the messages after it |
 | Switcher | `setMessages(messages)`, or `messages = …` on a `Chat` | Every version |
 
+A chat whose `tools` or `dynamic` hold `harnessTools()` keeps no versions unless you pass `branches`: a coding agent keeps its own history, which switching can't rewind, so Edit and Regenerate replace. `branches={false}` turns versions off for any chat.
+
 Switching is refused while a turn runs, and the switcher is disabled until it ends, so a streaming answer never moves to another version. Editing or regenerating during a turn stops it first. Messages queued with `experimental_queue` are sent again after the new answer, though the AI SDK clears its queue when history changes.
 
 ## Save the Versions
 
-`branches` keeps the versions in the page's memory for the chat's life. To keep them across reloads, make them with `createChatBranches`, start the chat from them, and save their `snapshot()` beside your messages when a turn ends:
+By default the versions stay in the page's memory for the chat's life. To keep them across reloads, make them with `createChatBranches`, start the chat from them, and save their `snapshot()` beside your messages when a turn ends:
 
 ```tsx title="app/chat.tsx"
 import { useChat } from "@ai-sdk/react";

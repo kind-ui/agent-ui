@@ -80,9 +80,12 @@ test("regenerating keeps the answer before, and switching waits for the run to e
   await expect(next).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("without branches, messages have no edit, regenerate or switcher", async ({ page }) => {
+test("without branches, Edit and Regenerate replace, with no switcher", async ({ page }) => {
   await page.goto("/?c=ai-chat&case=chat");
   await send(page, "text");
   await expect(answer(page)).toHaveAttribute("data-status", "complete");
-  await expect(page.locator("[data-slot=kind-message-toolbar]")).toHaveCount(0);
+  await answer(page).getByRole("button", { name: "Regenerate" }).click();
+  await expect(answer(page)).toHaveAttribute("data-status", "complete");
+  await expect(answer(page)).toHaveCount(1);
+  await expect(page.locator("[data-slot=kind-message-branch-label]")).toHaveCount(0);
 });

@@ -5,6 +5,8 @@ import ChatThreads from "./ChatThreads.svelte";
 
 export type {
   ChatGroup,
+  ChatStarter,
+  ChatStarters,
   DataRendererProps,
   DataRenderers,
   DynamicToolRenderers,

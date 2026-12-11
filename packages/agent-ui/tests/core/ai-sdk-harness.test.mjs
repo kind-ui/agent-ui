@@ -7,7 +7,7 @@ import {
   rendererFor,
   toolDisplay,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { harnessTools } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import { fromHarness, harnessTools } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import { FixtureChat } from "../fixtures/shared/ai-sdk.ts";
 
 const recordedStream = (name) =>
@@ -427,4 +427,13 @@ test("harness: a subagent's preliminary UIMessage output shows as its own parts"
   );
   assert.equal(shown.parts[2].step.call.title, "Read `a.ts`", "nested steps take the chat's titles");
   run.close();
+});
+
+test("harness: renderer sets holding a preset are known, so branches stay off by default", () => {
+  const { tools, dynamic } = harnessTools();
+  assert.equal(fromHarness(tools), true);
+  assert.equal(fromHarness({ ...tools, run_tests: {} }), true);
+  assert.equal(fromHarness(undefined, dynamic), true);
+  assert.equal(fromHarness({ run_tests: {} }, undefined), false);
+  assert.equal(fromHarness(), false);
 });

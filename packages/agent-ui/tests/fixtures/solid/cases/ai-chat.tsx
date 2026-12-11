@@ -1,3 +1,4 @@
+import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { JSX } from "@solidjs/web";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { createStore } from "solid-js";
@@ -9,6 +10,7 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/solid/ai-chat.js";
+import { KindToolbarButton } from "../../../../src/solid/internal/toolbar.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
@@ -18,6 +20,7 @@ const tools = defineToolRenderers<FixtureMessage>()({
   get_weather: {
     ...shared.get_weather,
     output: ({ output }) => output && <p data-weather="">{`${output.sky}, ${output.temperature} °C`}</p>,
+    artifact: ({ output }) => output && <p data-weather-card="">{`Forecast card: ${output.city}`}</p>,
   },
   lookup_user: {
     render: ({ input, output }) => (
@@ -55,13 +58,21 @@ function chat(variant: string) {
 
 const harness = harnessTools();
 
+// The `defaults` variant's additions.
+const shareAction = () => <KindToolbarButton aria-label="Share" />;
+const footer = (message: ChatViewMessage) =>
+  message.role === "assistant" ? <p data-message-footer="">{`Footer of ${message.id}`}</p> : null;
+
 export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = Object.fromEntries(
   AI_CHAT_VARIANTS.map((variant) => [
     variant,
     () => {
       const { instance, view, send, coding } = chat(variant);
       return (
-        <div class="m-4 flex h-[32rem] w-[36rem] flex-col gap-3">
+        // `defaults` is wide, to show the reading width.
+        <div
+          class={`m-4 flex h-[32rem] flex-col gap-3 ${view.starters ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[36rem]"}`}
+        >
           <ChatConversation<FixtureMessage>
             chat={instance}
             tools={coding ? harness.tools : tools}
@@ -72,7 +83,15 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             branches={view.branches}
             connection={view.connection}
             aria-label="Chat"
-            emptyTitle="Ask anything"
+            {...(view.starters
+              ? {
+                  starters: view.starters,
+                  onFeedback: view.onFeedback,
+                  messageActions: shareAction,
+                  messageFooter: footer,
+                  header: <h2 data-chat-title="">Sign in fix</h2>,
+                }
+              : { emptyTitle: "Ask anything" })}
             class="min-h-0 flex-1"
           />
           <ChatComposer chat={instance} {...send} aria-label="Message" placeholder="Ask anything" />
