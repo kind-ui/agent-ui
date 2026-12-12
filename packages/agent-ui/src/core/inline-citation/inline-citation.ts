@@ -100,8 +100,6 @@ export type InlineCitationApi = Omit<Popup, "open" | "close"> & {
   carouselState: (state: InlineCitationState) => InlineCitationCarouselState;
   /** Which source the card shows, like "1 of 3". Called by the index slot. */
   pageText: (state: InlineCitationState) => string;
-  /** Reads the Carousel's page after a press or key inside it. Called by the carousel slot. */
-  syncPage: () => void;
 };
 
 type ItemProps = { value: string };
@@ -211,11 +209,13 @@ export const inlineCitationPrimitive: InlineCitationPrimitive = definePrimitive<
     );
     const { store } = context;
     const carousel = createCarouselController();
-    // The controller returns `undefined` until a Carousel attaches it.
+    // The controller returns `undefined` until a Carousel attaches it. A closed card's Carousel shows no slides, so
+    // it reads page 1 then; the card keeps the page it showed.
     const syncPage = () => {
       const page = carousel.getPage();
-      if (typeof page === "number" && page !== store.get().page) store.set({ page });
+      if (store.get().open && typeof page === "number" && page !== store.get().page) store.set({ page });
     };
+    context.onDestroy(carousel.subscribe(syncPage));
     // The Carousel clamps its page when sources go, so "N of M" follows.
     context.onOptions((options) => {
       const count = Math.max(options.sources?.length ?? 0, 1);
@@ -229,11 +229,6 @@ export const inlineCitationPrimitive: InlineCitationPrimitive = definePrimitive<
       },
       ids,
     }));
-    const paging = (move: () => boolean) => () => {
-      const moved = move() === true;
-      syncPage();
-      return moved;
-    };
     return {
       ...popup,
       get open() {
@@ -244,15 +239,14 @@ export const inlineCitationPrimitive: InlineCitationPrimitive = definePrimitive<
       },
       get next() {
         const { open, page, sources } = store.get();
-        return open && page < sources.length ? paging(() => carousel.next()) : undefined;
+        return open && page < sources.length ? () => carousel.next() === true : undefined;
       },
       get previous() {
         const { open, page } = store.get();
-        return open && page > 1 ? paging(() => carousel.previous()) : undefined;
+        return open && page > 1 ? () => carousel.previous() === true : undefined;
       },
       carouselState: (state) => carouselState(ids(state.sources)),
       pageText: (state) => `${state.page} of ${state.sources.length}`,
-      syncPage,
     };
   },
   slots: (slot) => {
@@ -289,12 +283,6 @@ export const inlineCitationPrimitive: InlineCitationPrimitive = definePrimitive<
       carousel: slot<BaseSlotProps, InlineCitationCarouselState>({
         present: (state) => state.sources.length > 1,
         state: (state, { api }) => api.carouselState(state),
-        // UI SDK's Carousel changes its page on Previous, Next and the arrow keys before they bubble here. It cancels
-        // the keydown, which a part's handler skips, so the page is read on keyup.
-        on: {
-          click: (_event, { api }) => api.syncPage(),
-          keyup: (_event, { api }) => api.syncPage(),
-        },
       }),
       item: slot<ItemProps & BaseSlotProps>({ props: { value: "string" }, selects: own }),
       // An `a` without `href` when the URL isn't safe, which is text, not a link.

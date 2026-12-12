@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
-import { ROOT_ID_GAP, rootIdGap } from "../svelte-root-id.js";
 
 type Fixture = {
   kindHost: {
@@ -174,9 +173,8 @@ test("an agent pressing the dialog's Restore needs a person", async ({ page }) =
 
 test("an agent's restore needs a person, then opens the dialog and restores nothing (D7)", async ({
   page,
-}, testInfo) => {
+}) => {
   // The agent names a checkpoint by its root, which `@ui-sdk/svelte` keys once the host gives it an id.
-  test.skip(rootIdGap(testInfo), ROOT_ID_GAP);
   await open(page);
   // The bridge adds its generic `press` to any component holding a button.
   await expectAgentActions(page, "Checkpoint", ["restore", "press"]);
@@ -234,9 +232,8 @@ test("Compare calls the host and keeps the dialog open", async ({ page }) => {
 
 test("an open dialog offers the agent setScope and compare, and refuses an unknown scope", async ({
   page,
-}, testInfo) => {
+}) => {
   // The agent names a checkpoint by its root, which `@ui-sdk/svelte` keys once the host gives it an id.
-  test.skip(rootIdGap(testInfo), ROOT_ID_GAP);
   await open(page, "scoped");
   await trigger(page).click();
   await expectAgentActions(page, "Checkpoint", ["setScope", "compare", "press"]);

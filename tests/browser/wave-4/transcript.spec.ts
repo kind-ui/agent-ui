@@ -231,7 +231,8 @@ test("agents search and seek", async ({ page }) => {
 
   expect((await act(page, "seek", ["s3"])).ok).toBe(true);
   expect((await host(page)).seeks.at(-1)).toEqual([13.5, "imperative:agent"]);
-  expect((await act(page, "seek", ["nope"])).steps[0]?.result).toBe(false);
+  // An unknown id changes nothing, which fails the step.
+  expect(JSON.stringify(await act(page, "seek", ["nope"]))).toContain("changed nothing");
   // The search field is the transcript's, so the snapshot holds only "Transcript".
   const labels = await page.evaluate(() =>
     (window as unknown as { agent: { snapshot(): { label?: string }[] } }).agent

@@ -24,11 +24,13 @@ export const budgets: Partial<Budgets> = {
   // and drops one, and the stick to bottom runs its pass on each mutation and each resize.
   terminalLine: { writes: 22, renders: 0, notified: 4, layoutReads: 29 },
   transcriptWord: { writes: 2, renders: 0, notified: 3, layoutReads: 4 },
-  transcriptSegment: { writes: 24, renders: 0, notified: 20, layoutReads: 8 },
+  // 10 layout reads since UI SDK 0.1.0-beta.25 (8 before), as on React.
+  transcriptSegment: { writes: 24, renders: 0, notified: 20, layoutReads: 10 },
   transcriptSearch: { writes: 110, renders: 0, notified: 140, layoutReads: 2 },
 
   // Keyed rows: selecting touches only the two rows whose state changed, at 10 threads as at 1,000.
-  threadSelect: { writes: 6, renders: 0, notified: 5, layoutReads: 0 },
+  // 2 layout reads since UI SDK 0.1.0-beta.25 (0 before), as on React.
+  threadSelect: { writes: 6, renders: 0, notified: 5, layoutReads: 2 },
   threadPin: { writes: 105, renders: 0, notified: 28, layoutReads: 2 },
   threadAppend: { writes: 105, renders: 0, notified: 46, layoutReads: 2 },
   // Each `@ui-sdk/svelte` part leaves block anchors (empty text and comment nodes) beside its element, which Svelte

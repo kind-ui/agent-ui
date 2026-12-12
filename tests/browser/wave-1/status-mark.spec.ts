@@ -213,7 +213,8 @@ for (const { url, slots, show } of pages) {
     await page.goto(url);
     await show?.(page);
     await expect(page.locator(`[data-slot="${slots.at(-1)}"]:visible`).first()).toBeVisible();
-    // Measured once two frames agree, so a popup that scales in has settled.
+    // Measured once two frames agree with no transition running, so a popup that scales in has settled: UI SDK starts
+    // the transitions of parts that enter together after a frame, which two frames alone can miss.
     const marks = await page.evaluate(async () => {
       const measure = () =>
         [...document.querySelectorAll("[data-status-mark]")].flatMap((mark) => {
@@ -223,7 +224,11 @@ for (const { url, slots, show } of pages) {
         });
       const frame = () => new Promise(requestAnimationFrame);
       let [last, next] = ["", JSON.stringify(measure())];
-      while (last !== next) {
+      const moving = () =>
+        document
+          .getAnimations()
+          .some((animation) => animation instanceof CSSTransition && animation.playState === "running");
+      while (last !== next || moving()) {
         await frame();
         await frame();
         [last, next] = [next, JSON.stringify(measure())];

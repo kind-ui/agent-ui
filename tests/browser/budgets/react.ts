@@ -17,7 +17,8 @@ export const budgets = {
   // A streamed line adds its row and renders its file's parts, whatever the file's length.
   diffStream: { writes: 1, renders: 21, notified: 21, layoutReads: 18 },
   transcriptWord: { writes: 3, renders: 3, notified: 3, layoutReads: 4 },
-  transcriptSegment: { writes: 32, renders: 32, notified: 35, layoutReads: 9 },
+  // 10 layout reads since UI SDK 0.1.0-beta.25 (9 on React and 8 on Web before).
+  transcriptSegment: { writes: 32, renders: 32, notified: 35, layoutReads: 10 },
   transcriptSearch: { writes: 72, renders: 201, notified: 140, layoutReads: 2 },
   // The fixture's chips are all 120px wide, whatever the fonts, so the same two show at 10 and 200.
   // Widths come from a ResizeObserver's entries, so fitting the chips reads no layout.

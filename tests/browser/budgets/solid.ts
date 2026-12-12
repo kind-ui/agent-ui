@@ -23,12 +23,14 @@ export const budgets: Partial<Budgets> = {
   // The virtualizer adds a row and drops one, and the stick to bottom runs its pass on each mutation and each resize.
   terminalLine: { writes: 4, renders: 0, notified: 0, layoutReads: 29 },
   transcriptWord: { writes: 4, renders: 0, notified: 2, layoutReads: 4 },
-  transcriptSegment: { writes: 9, renders: 0, notified: 4, layoutReads: 8 },
+  // 10 layout reads since UI SDK 0.1.0-beta.25 (8 before), as on React.
+  transcriptSegment: { writes: 9, renders: 0, notified: 4, layoutReads: 10 },
   transcriptSearch: { writes: 66, renders: 0, notified: 0, layoutReads: 2 },
 
   // Thread List: pinning moves every row in view (29 writes at 10 threads, 48 at 1,000, where the column is full);
   // appending writes only the new rows in view (24 at 10, 1 at 1,000). No row renders again, nor is any part notified.
-  threadSelect: { writes: 4, renders: 0, notified: 0, layoutReads: 0 },
+  // 2 layout reads since UI SDK 0.1.0-beta.25 (0 before), as on React.
+  threadSelect: { writes: 4, renders: 0, notified: 0, layoutReads: 2 },
   threadPin: { writes: 48, renders: 0, notified: 0, layoutReads: 2 },
   threadAppend: { writes: 24, renders: 0, notified: 0, layoutReads: 2 },
 

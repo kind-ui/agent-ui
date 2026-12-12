@@ -275,9 +275,9 @@ test("one snapshot lists every Wave 1 component, named where it has a role", asy
   expect(named("kind-loader")).toEqual(["Loading…"]);
   expect(named("kind-thinking-indicator")).toEqual(["Thinking…"]);
   expect(named("kind-typing-indicator")).toEqual(["Typing"]);
-  // Markdown and Streaming Text are content with no role, which ARIA doesn't let a name sit on.
-  expect(named("kind-markdown")).toHaveLength(1);
-  expect(named("kind-streaming-text")).toHaveLength(1);
+  // Markdown and Streaming Text are content with no name, state or actions, which the snapshot leaves out.
+  expect(named("kind-markdown")).toHaveLength(0);
+  expect(named("kind-streaming-text")).toHaveLength(0);
 });
 
 for (const { component, label, action, scope, args, before, pointer } of conformance) {

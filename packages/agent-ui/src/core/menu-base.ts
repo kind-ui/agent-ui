@@ -16,7 +16,6 @@ import {
   type MenuValueChangeDetails,
 } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { actionSource } from "./action-source.js";
 import { type ComposedHandler, hearComposed } from "./composed-events.js";
 import { memo } from "./memo.js";
 import type { MotionMode } from "./motion/index.js";
@@ -252,9 +251,8 @@ export const menuBase = <Options extends MenuBaseOptions>(config: MenuBaseConfig
         }
         if (!change("open", open, event ? { reason, event, source } : { reason, source })) details.cancel();
       };
-      const onAction = (value: string, { event }: MenuActionDetails) => {
+      const onAction = (value: string, { event, source }: MenuActionDetails) => {
         keep = false;
-        const source = actionSource(event, "item-press");
         return config.onAction?.(value, { event, source, keepOpen: () => (keep = true) }, context);
       };
       const onCheckedChange = (checked: boolean, details: MenuCheckedChangeDetails) =>
@@ -291,26 +289,17 @@ export const menuBase = <Options extends MenuBaseOptions>(config: MenuBaseConfig
         source: detail.source,
         cancel: () => event.preventDefault(),
       });
-      // A UI SDK bug: writing `open` onto a `ui-menu` during its own `openchange` makes a pointer open highlight the
-      // first item and leave focus on the trigger. So `partState.menu` keeps the open it had until the event ends;
-      // remove this once UI SDK handles the write.
-      let applying: boolean | undefined;
       const composedEvents: Record<string, ComposedHandler> = {
         openchange: (detail, event) => {
           if ((event.target as Element).localName !== "ui-menu") return;
           const { value, ...rest } = detail as Detail;
           const details = { ...rest, cancel: () => event.preventDefault() };
-          applying = !value;
-          try {
-            onOpenChange(value as boolean, details as ChangeDetails<MenuOpenChangeReason>);
-          } finally {
-            applying = undefined;
-          }
+          onOpenChange(value as boolean, details as ChangeDetails<MenuOpenChangeReason>);
         },
         action: (detail, event) => {
           if ((event.target as Element).localName !== "ui-menu") return;
-          const { value, event: cause, waitUntil } = detail as Detail;
-          const result = onAction(value as string, cause ? { event: cause } : {});
+          const { value, waitUntil, ...details } = detail as Detail;
+          const result = onAction(value as string, details as MenuActionDetails);
           if (result && typeof (result as PromiseLike<unknown>).then === "function") waitUntil?.(result);
         },
         checkedchange: (detail, event) => {
@@ -355,7 +344,7 @@ export const menuBase = <Options extends MenuBaseOptions>(config: MenuBaseConfig
         },
         getItems: () => (store.get().disabled ? [] : store.get().items),
         partState: {
-          menu: (state) => menu(state.presentation, applying ?? state.open),
+          menu: (state) => menu(state.presentation, state.open),
           trigger: (state) => trigger(state.label, state.disabled),
         },
         composedEvents,

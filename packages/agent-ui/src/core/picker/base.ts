@@ -619,6 +619,8 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
 
       // Rows are rebuilt when the items or the choice change, so a row's state is kept while its marks stay the same.
       const items = new WeakMap<PickerRow, { marks: string; state: PickerItemState }>();
+      // A row's last state by key, for its part while it leaves, like when the search clears as the list closes.
+      const shown = new Map<string, PickerItemState>();
       const itemState = (row: PickerRow, query: string, value: string | null): PickerItemState => {
         const description =
           row.description && query && !matchRanges(row.label, query, match).length
@@ -649,8 +651,8 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
       const composedEvents: Record<string, ComposedHandler> = {
         action: (detail, event) => {
           if ((event.target as Element).localName !== "ui-command") return;
-          const { value, event: cause } = detail as { value: string; event?: Event };
-          onAction(value, cause ? { event: cause } : {});
+          const { value, ...details } = detail as { value: string } & CommandActionDetails;
+          onAction(value, details);
         },
         querychange: (detail, event) => {
           if ((event.target as Element).localName !== "ui-command") return;
@@ -729,7 +731,10 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
           ),
         itemState: (state, key) => {
           const row = rows(pagesOf(state)).get(key);
-          return row && itemState(row, state.query, state.value);
+          if (!row) return shown.get(key);
+          const next = itemState(row, state.query, state.value);
+          shown.set(key, next);
+          return next;
         },
         composedEvents,
       };

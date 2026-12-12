@@ -41,5 +41,5 @@ A chat usually needs 1 to 4. Do 5 and 6 whenever the app lets an agent act on th
 
 1. Typecheck the app (`npx tsc --noEmit -p <app config>`, `vue-tsc` or `svelte-check`).
 2. Open it in a browser: send a message, stop one, approve and deny a tool call with the keyboard, and check light and dark.
-3. If the app uses `createAgent`, read `agent.snapshot()` and check each component a person acts on is listed once, by a name a person would use. Content with no role (Markdown) and UI SDK parts inside a component (a scroll area, the composer's text and file inputs) are listed too, some unnamed; that's expected.
+3. If the app uses `createAgent`, read `agent.snapshot()` and check each component a person acts on is listed once, by a name a person would use. UI SDK parts inside a component (the composer's text and file inputs) are listed too, some unnamed; that's expected. Content with no name, state or actions, like Markdown, isn't listed.
 4. Report what you ran, what you couldn't check, and anything these references got wrong.

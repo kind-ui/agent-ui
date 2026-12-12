@@ -29,13 +29,15 @@ export const budgets: Partial<Budgets> = {
   // Playback writes the word's mark straight to the element, so no segment or word renders.
   transcriptWord: { writes: 2, renders: 4, notified: 2, layoutReads: 4 },
   // Following the next segment renders the list and mounts the segments it scrolls into view.
-  transcriptSegment: { writes: 7, renders: 24, notified: 4, layoutReads: 8 },
+  // 10 layout reads since UI SDK 0.1.0-beta.25 (8 before), as on React.
+  transcriptSegment: { writes: 7, renders: 24, notified: 4, layoutReads: 10 },
   // A search renders the segments in view whose marks changed, at 100 segments as at 5,000.
   transcriptSearch: { writes: 44, renders: 48, notified: 0, layoutReads: 2 },
 
   // Rows are their own components with stable slots, so selecting, pinning and loading more render only the rows they
   // change and those that come into view, at 10 threads as at 1,000.
-  threadSelect: { writes: 4, renders: 12, notified: 0, layoutReads: 0 },
+  // 2 layout reads since UI SDK 0.1.0-beta.25 (0 before), as on React.
+  threadSelect: { writes: 4, renders: 12, notified: 0, layoutReads: 2 },
   threadPin: { writes: 46, renders: 52, notified: 0, layoutReads: 2 },
   threadAppend: { writes: 24, renders: 50, notified: 0, layoutReads: 2 },
   // A search renders the rows whose marks changed; at 5,000 messages the mark track is already full. Scrolling to the

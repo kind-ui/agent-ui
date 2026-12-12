@@ -146,10 +146,10 @@ const conformance: Conformance[] = [
       await page.getByRole("option", { name: /^New chat/ }).click();
     },
   },
-  { target: sidebar, action: "close", pointer: press("sidebar", "Hide History") },
+  { target: sidebar, action: "collapse", pointer: press("sidebar", "Hide History") },
   {
     target: sidebar,
-    action: "open",
+    action: "expand",
     before: async (page) => {
       await press("sidebar", "Hide History")(page);
       await opened(sidebar)(page).toBe(false);
@@ -233,7 +233,7 @@ test("one snapshot lists each Wave 6 component once by name with its actions, an
     'kind-conversation-search "Search in conversation": close press search',
     'kind-message "Failed answer": copy retry',
     'kind-share-dialog "Share": open press',
-    'kind-sidebar "History": close',
+    'kind-sidebar "History": collapse',
     'kind-thread-list "Chats": delete newThread pin rename select share',
     'kind-thread-search "Search chats": newThread open press search select',
   ]);
@@ -305,7 +305,7 @@ test("change callbacks hear source agent, and a cancelled change leaves the stat
   await setHost(page, { refuse: true });
   await act(page, threads.component, threads.label, "select", ["t3"]);
   await act(page, search.component, search.label, "open");
-  await act(page, sidebar.component, sidebar.label, "close");
+  await act(page, sidebar.component, sidebar.label, "collapse");
   await act(page, share.component, share.label, "open");
   await act(page, find.component, find.label, "search", ["rollout"]);
   await act(page, find.component, find.label, "close");
@@ -422,7 +422,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Show Chats" }).click();
     await expect
       .poll(async () => (await entry(page, "kind-sidebar", "Chats"))?.actions.sort())
-      .toEqual(["close"]);
+      .toEqual(["collapse"]);
     // A narrow React Sidebar still lists its Resizable (react decisions.md, "A narrow React Sidebar").
     expect((await snapshot(page)).map((item) => item.component)).not.toContain("drawer");
   });
