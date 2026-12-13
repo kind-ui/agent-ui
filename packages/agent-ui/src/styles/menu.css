@@ -136,9 +136,6 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    & [data-settings-menu-section] {
-      display: contents;
-    }
     & [data-slot="menu-item-icon"] > :is(img, svg) {
       width: 16px;
       height: 16px;

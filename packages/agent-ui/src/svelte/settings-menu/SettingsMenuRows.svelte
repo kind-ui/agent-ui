@@ -1,7 +1,6 @@
 <!--
-  The rows: a switch for each toggle, and for each choice a submenu showing its value, or while `inline` a section of
-  the menu, holding its options under their group labels and any actions after them. A separator follows an inline
-  section. Model Control draws its rows with it too.
+  The rows: a switch for each toggle, and for each choice a submenu showing its value, holding its options under their
+  group labels and any actions after them. Model Control draws its rows with it too.
 -->
 <script lang="ts">
   import type { SettingsMenuRow } from "@kind-ui/agent-ui/core";
@@ -22,7 +21,7 @@
   } from "../internal/menu/index.js";
 
   type ChoiceRow = Extract<SettingsMenuRow, { type: "choice" }>;
-  type Icon = string | import("svelte").Snippet | undefined;
+  type Icon = import("svelte").ComponentProps<typeof KindMenuItemContent>["icon"];
 
   let { rows }: { rows: SettingsMenuRow[] } = $props();
 
@@ -31,7 +30,7 @@
   const keep = () => {};
 </script>
 
-<!-- A choice's options in one radio group, under their group labels, then its actions. -->
+<!-- A choice's options in one radio group, under their group labels, then its `more` submenu and its actions. -->
 {#snippet choices(row: ChoiceRow)}
   <KindMenuRadioGroup name={row.id} bind:value={() => row.value ?? null, keep}>
     {#each row.groups as group, index (index)}
@@ -46,7 +45,19 @@
       {/if}
     {/each}
   </KindMenuRadioGroup
-  >{#if row.actions.length && !row.inline}<KindMenuSeparator />{/if}{#each row.actions as action (action.value)}
+  >{#if row.more}
+    <KindMenuSub>
+      <KindMenuSubTrigger>
+        <KindMenuItemContent label={row.more.label} /><span data-menu-chevron=""></span>
+      </KindMenuSubTrigger
+      ><KindMenuSubContent
+        ><!-- Its own menu, so its radio group takes the setting's name too. --><KindMenuRadioGroup
+          name={row.id}
+          bind:value={() => row.value ?? null, keep}>{@render radios(row.more.options)}</KindMenuRadioGroup
+        ></KindMenuSubContent
+      >
+    </KindMenuSub>
+  {/if}{#if row.actions.length}<KindMenuSeparator />{/if}{#each row.actions as action (action.value)}
     <KindMenuItem value={action.value} label={action.label}>
       <KindMenuItemContent icon={action.icon as Icon} label={action.label} />
     </KindMenuItem>
@@ -71,14 +82,12 @@
   {/each}
 {/snippet}
 
-{#each rows as row, index (row.id)}
+{#each rows as row (row.id)}
   {#if row.type === "toggle"}
     <KindMenuCheckboxItem value={row.id} label={row.label} bind:checked={() => row.checked, keep}>
       <KindMenuItemContent icon={row.icon as Icon} label={row.label} description={row.description}
       /><MenuItemIndicator keepMounted data-menu-switch="" aria-hidden="true"><span data-menu-switch-thumb=""></span></MenuItemIndicator>
     </KindMenuCheckboxItem>
-  {:else if row.inline}
-    {@render choices(row)}{#if index < rows.length - 1}<KindMenuSeparator />{/if}
   {:else}
     <KindMenuSub>
       <KindMenuSubTrigger>

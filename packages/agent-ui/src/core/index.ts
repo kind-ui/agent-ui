@@ -335,10 +335,12 @@ export {
   messageRetryText,
 } from "./message/index.js";
 export {
+  MODEL_CONTROL_CONTEXT_WINDOW,
   MODEL_CONTROL_EFFORT,
   MODEL_CONTROL_MODEL,
   type ModelControlApi,
   type ModelControlChangeReason,
+  type ModelControlContextWindowChangeReason,
   type ModelControlEffortChangeReason,
   type ModelControlOptions,
   type ModelControlPrimitive,
@@ -346,6 +348,8 @@ export {
   type ModelControlTriggerState,
   modelControlPrimitive,
   modelEffort,
+  type PathIcon,
+  providerIcon,
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,
@@ -481,6 +485,7 @@ export {
   type SettingsMenuChangeReason,
   type SettingsMenuChoiceRow,
   type SettingsMenuContentState,
+  type SettingsMenuMore,
   type SettingsMenuOptionGroup,
   type SettingsMenuOptions,
   type SettingsMenuPrimitive,

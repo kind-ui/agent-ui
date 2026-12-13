@@ -13,6 +13,7 @@ export type {
   Answers,
   ApprovalModeOption,
   ContextChip,
+  ContextWindowOption,
   DiffDecision,
   DiffFile,
   EffortLevel,

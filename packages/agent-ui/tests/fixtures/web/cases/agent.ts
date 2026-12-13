@@ -88,6 +88,7 @@ import { lighthouse, size } from "../../shared/generated-image.js";
 import { answer } from "../../shared/markdown.js";
 import { author, outcomeError, outcomeText, regenerateOptions } from "../../shared/message.js";
 import {
+  contextWindows as controlContextWindows,
   levels as controlLevels,
   models as controlModels,
   settings as controlSettings,
@@ -633,11 +634,13 @@ function wireComposing(wave: Element) {
     settings: controlSettings,
     defaultModel: "opus",
     defaultEffort: "medium",
-    defaultValues: { fast: false, context: "1m" },
+    contextWindows: controlContextWindows,
+    defaultContextWindow: "1m",
+    defaultValues: { fast: false },
     actions: modelActions,
     canRun: true,
   });
-  for (const name of ["modelchange", "effortchange", "valueschange"] as const)
+  for (const name of ["modelchange", "effortchange", "contextwindowchange", "valueschange"] as const)
     control.addEventListener(name, (event) => recordChange("model-control", event));
   control.addEventListener("modelaction", decide("model-control-action"));
   const bar = place("context-bar", "kind-context-bar", { chips: contextChips(4), canRemove: true });

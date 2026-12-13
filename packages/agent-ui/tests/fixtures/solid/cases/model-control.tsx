@@ -1,7 +1,14 @@
 import { onSettled } from "solid-js";
 import { ModelControl } from "../../../../src/solid/model-control.js";
 import { expose } from "../../shared/expose.js";
-import { controlHost, levels, modelActions, models, settings } from "../../shared/model-control.js";
+import {
+  contextWindows,
+  controlHost,
+  levels,
+  modelActions,
+  moreModels,
+  settings,
+} from "../../shared/model-control.js";
 import { costModels } from "../../shared/model-selector.js";
 
 const { host, record } = controlHost();
@@ -12,12 +19,14 @@ function Page(props: { refusing?: boolean }) {
     <div class="p-6">
       <ModelControl
         id="control"
-        models={models}
+        models={moreModels}
         levels={levels}
+        contextWindows={contextWindows}
         settings={settings}
         defaultModel="opus"
         defaultEffort="medium"
-        defaultValues={{ fast: false, context: "1m" }}
+        defaultContextWindow="1m"
+        defaultValues={{ fast: false }}
         onModelChange={(value, details) => {
           record("model")(value, details);
           if (props.refusing) details.cancel();
@@ -26,6 +35,7 @@ function Page(props: { refusing?: boolean }) {
           record("effort")(value, details);
           if (props.refusing) details.cancel();
         }}
+        onContextWindowChange={record("context-window")}
         onValuesChange={(values, details) => record(details.id)(values[details.id], details)}
         actions={modelActions}
         onAction={record("action")}

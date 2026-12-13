@@ -8,7 +8,14 @@
   import type { ChangeDetails } from "@ui-sdk/core";
   import { ModelControl } from "../../../../src/svelte/model-control/index.js";
   import { expose } from "../../shared/expose.js";
-  import { controlHost, levels, modelActions, models, settings } from "../../shared/model-control.js";
+  import {
+    contextWindows,
+    controlHost,
+    levels,
+    modelActions,
+    moreModels,
+    settings,
+  } from "../../shared/model-control.js";
   import { costModels } from "../../shared/model-selector.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
@@ -25,12 +32,14 @@
   <div class="p-6">
     <ModelControl
       id="control"
-      {models}
+      models={moreModels}
       {levels}
+      {contextWindows}
       {settings}
       defaultModel="opus"
       defaultEffort="medium"
-      defaultValues={{ fast: false, context: "1m" }}
+      defaultContextWindow="1m"
+      defaultValues={{ fast: false }}
       onModelChange={(value: string, details: ChangeDetails<string>) => {
         record("model")(value, details);
         if (variant === "refusing") details.cancel();
@@ -39,6 +48,7 @@
         record("effort")(value, details);
         if (variant === "refusing") details.cancel();
       }}
+      onContextWindowChange={record("context-window")}
       onValuesChange={(values: SettingsValues, details: SettingsMenuChangeDetails) =>
         record(details.id)(values[details.id], details)}
       actions={modelActions}

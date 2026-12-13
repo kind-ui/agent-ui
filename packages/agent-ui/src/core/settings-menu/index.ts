@@ -10,6 +10,7 @@ export {
   type SettingsMenuChangeReason,
   type SettingsMenuChoiceRow,
   type SettingsMenuContentState,
+  type SettingsMenuMore,
   type SettingsMenuOptionGroup,
   type SettingsMenuRow,
   type SettingsMenuToggleRow,

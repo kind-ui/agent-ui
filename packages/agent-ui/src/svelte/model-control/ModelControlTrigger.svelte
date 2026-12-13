@@ -4,6 +4,7 @@
   import { MenuTrigger } from "@ui-sdk/svelte/menu";
   import type { ComponentProps, Snippet } from "svelte";
   import { KindMenuItemIcon } from "../internal/menu/index.js";
+  import KindIcon from "../internal/menu/KindIcon.svelte";
   import { parts } from "./parts.js";
 
   type TriggerProps = ComponentProps<typeof MenuTrigger>;
@@ -27,10 +28,10 @@
       {...props}
     >
       {#if content}{@render content(trigger)}{:else}
-        {@const icon = trigger.model.icon as string | Snippet | undefined}
+        {@const icon = trigger.model.icon as ComponentProps<typeof KindIcon>["icon"] | undefined}
         {@const effort = trigger.effort}
         {#if icon !== undefined}
-          <KindMenuItemIcon>{#if typeof icon === "string"}<img src={icon} alt="" />{:else}{@render icon()}{/if}</KindMenuItemIcon>
+          <KindMenuItemIcon><KindIcon {icon} /></KindMenuItemIcon>
         {/if}<span data-model-control-model="">{trigger.model.label}</span
         >{#if effort}
           <!-- Spaces around the "·", so the accessible name reads "GPT-5 · High"; the trigger's gap spaces it on screen. -->

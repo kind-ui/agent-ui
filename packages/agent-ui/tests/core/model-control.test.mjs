@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modelControlPrimitive, modelEffort } from "@kind-ui/agent-ui/core";
+import { modelControlPrimitive, modelEffort, providerIcon } from "@kind-ui/agent-ui/core";
 
 const levels = [
   { value: "low", label: "Low" },
@@ -21,7 +21,7 @@ test("modelEffort keeps a supported level, else falls back to the highest suppor
   assert.equal(modelEffort([], undefined, "low"), null);
 });
 
-test("Model and Effort sit inline before the host's choices and toggles; unsupported levels are disabled and refused", () => {
+test("the host's toggles come first, then Model and Effort, then its choices; unsupported levels are disabled and refused", () => {
   const changes = [];
   const instance = modelControlPrimitive({
     models,
@@ -35,11 +35,7 @@ test("Model and Effort sit inline before the host's choices and toggles; unsuppo
     onEffortChange: (value, details) => changes.push([value, details.reason]),
   });
   const ids = () => instance.api.contentState(instance.get()).rows.map((row) => row.id);
-  assert.deepEqual(ids(), ["model", "effort", "context", "fast"]);
-  assert.deepEqual(
-    instance.api.contentState(instance.get()).rows.map((row) => row.type === "choice" && row.inline),
-    [true, true, false, false],
-  );
+  assert.deepEqual(ids(), ["fast", "model", "effort", "context"]);
   assert.equal(instance.api.name(instance.get()), "Model, Big, High effort");
   instance.api.setModel("small");
   assert.deepEqual(changes, [["medium", "model-change"]]);
@@ -102,7 +98,7 @@ test("setValues keeps Model and Effort out of the host's values, and host settin
   });
   assert.deepEqual(
     instance.api.contentState(instance.get()).rows.map((row) => row.id),
-    ["model", "effort", "fast"],
+    ["fast", "model", "effort"],
   );
   assert.equal(instance.api.setValues({ model: "small", fast: true }), true);
   assert.deepEqual(changes, [{ fast: true }]);
@@ -122,5 +118,82 @@ test("choosing the level a controlled effort falls back to reports it", () => {
   assert.equal(instance.api.getEffort(), "medium");
   assert.equal(instance.api.setEffort("medium"), true);
   assert.deepEqual(changes, ["medium"]);
+  instance.destroy();
+});
+
+test("models sit in one list with their providers' marks, those marked more in a submenu of their own", () => {
+  const anthropic = providerIcon({ id: "claude-opus-5", name: "Claude Opus 5" });
+  const options = {
+    models: [
+      { id: "claude-opus-5", name: "Claude Opus 5", group: "Anthropic" },
+      { id: "gpt-6", name: "GPT-6", group: "OpenAI", icon: "/gpt.svg" },
+      { id: "local", name: "Local", group: "Ollama" },
+      { id: "o4-mini", name: "o4 mini", group: "OpenAI", more: true },
+    ],
+    defaultModel: "o4-mini",
+  };
+  const instance = modelControlPrimitive(options);
+  const model = () => instance.api.contentState(instance.get()).rows[0];
+  assert.deepEqual(
+    model().groups.map((group) => [group.label, group.options.map((option) => option.icon)]),
+    [[undefined, [anthropic, "/gpt.svg", undefined]]],
+  );
+  assert.deepEqual(
+    model().more.options.map((option) => [option.value, option.icon]),
+    [["o4-mini", providerIcon({ id: "o4-mini", name: "" })]],
+  );
+  assert.equal(model().value, "o4-mini");
+  assert.equal(instance.api.triggerState(instance.get()).model.icon, model().more.options[0].icon);
+  instance.setOptions({ ...options, icons: false });
+  assert.equal(model().groups[0].options[0].icon, undefined);
+  instance.destroy();
+});
+
+test("providerIcon reads the provider from a model's id, name or group", () => {
+  const icon = (id, name = "", group) => providerIcon({ id, name, group });
+  assert.equal(icon("anthropic/claude-sonnet-5"), icon("claude"));
+  assert.equal(icon("gpt-6.2-sol"), icon("o3"));
+  assert.equal(icon("codex-mini"), icon("openai/gpt-oss"));
+  assert.equal(icon("grok-5"), icon("xai/anything"));
+  assert.equal(icon("codestral-latest"), icon("mistral-large"));
+  assert.ok(icon("x", "Opus", "Anthropic"));
+  for (const id of ["gemini-3-pro", "deepseek-r2", "llama-4", "opus", "astral", "boxai"])
+    assert.equal(icon(id), undefined, id);
+  assert.notEqual(icon("claude"), icon("gpt-6"));
+});
+
+test("a context window falls back to the largest the model supports at or below it, and agents choose one", () => {
+  const changes = [];
+  const options = {
+    models: [
+      { id: "big", name: "Big", contextWindows: ["200k", "1m"] },
+      { id: "small", name: "Small", contextWindows: ["200k"] },
+    ],
+    contextWindows: [
+      { value: "200k", label: "200K" },
+      { value: "1m", label: "1M" },
+    ],
+    defaultModel: "big",
+    defaultContextWindow: "1m",
+    onContextWindowChange: (value, details) => changes.push([value, details.reason]),
+  };
+  const instance = modelControlPrimitive(options);
+  const row = () =>
+    instance.api.contentState(instance.get()).rows.find((each) => each.id === "context-window");
+  assert.equal(row().label, "Context window");
+  assert.equal(row().value, "1m");
+  instance.api.setModel("small");
+  assert.deepEqual(changes, [["200k", "model-change"]]);
+  assert.deepEqual(
+    row().options.map((option) => option.disabled ?? false),
+    [false, true],
+  );
+  assert.equal(instance.api.setContextWindow("1m"), false);
+  instance.api.setModel("big");
+  assert.equal(instance.api.setContextWindow("1m"), true);
+  assert.deepEqual(changes.at(-1), ["1m", "imperative"]);
+  instance.setOptions({ ...options, contextWindows: undefined });
+  assert.equal(row(), undefined);
+  assert.equal(instance.api.setContextWindow, undefined);
   instance.destroy();
 });

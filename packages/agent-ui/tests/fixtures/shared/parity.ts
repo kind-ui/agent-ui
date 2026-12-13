@@ -22,6 +22,8 @@ export type ParityPage = {
 
 const press = (selector: string): readonly ParityStep[] => [{ press: selector }];
 const openMenu = press('[aria-haspopup="menu"]');
+// The menu, then its first submenu: Model Control's models.
+const openSubmenu = [...openMenu, ...press('[role="menuitem"][aria-haspopup="menu"]')];
 
 const checkpoint = { c: "checkpoint", case: "all", interaction: press('[aria-haspopup="dialog"]') };
 const confirmation = {
@@ -215,8 +217,8 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "message", case: "custom-rows" },
   ],
   "model-control": [
-    { c: "model-control", case: "all", interaction: openMenu },
-    { c: "model-control", case: "cost", interaction: openMenu },
+    { c: "model-control", case: "all", interaction: openSubmenu },
+    { c: "model-control", case: "cost", interaction: openSubmenu },
   ],
   "model-selector": [
     modelSelector,

@@ -8,7 +8,7 @@ export type ModelControlModel = Omit<NonNullable<ModelControlOptions["models"]>[
   icon?: Icon;
 };
 
-/** An item after the models, like "More models". */
+/** An item after the models, like "Manage models". */
 export type ModelControlAction = Omit<NonNullable<ModelControlOptions["actions"]>[number], "icon"> & {
   icon?: Icon;
 };

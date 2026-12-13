@@ -1,6 +1,7 @@
 import {
   type ModelControlApi,
   type ModelControlChangeReason,
+  type ModelControlContextWindowChangeReason,
   type ModelControlEffortChangeReason,
   type ModelControlOptions,
   type ModelControlState,
@@ -13,7 +14,7 @@ import type { OptionsOf } from "@ui-sdk/core";
 import type { MenuOpenChangeReason } from "@ui-sdk/core/menu";
 import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
-import { defineInternalMenu, menuElement as element } from "./internal/menu.js";
+import { defineInternalMenu, menuElement as element, menuIcon } from "./internal/menu.js";
 import { drawSettingsRows } from "./settings-menu.js";
 
 const DEFAULT_PARTS = `<kind-internal-menu><ui-menu><kind-model-control-trigger><ui-menu-trigger><button type="button" data-agent-hidden></button></ui-menu-trigger></kind-model-control-trigger><kind-model-control-content><ui-menu-content side-offset="6" align="start"></ui-menu-content></kind-model-control-content></ui-menu></kind-internal-menu>`;
@@ -23,13 +24,6 @@ const DEFAULT_PARTS = `<kind-internal-menu><ui-menu><kind-model-control-trigger>
 const owned = new WeakSet<Element>();
 const drawn = new WeakMap<Element, unknown>();
 
-const icon = (document: Document, value: unknown) => {
-  const holder = element(document, "ui-menu-item-icon");
-  if (typeof value === "string") holder.append(element(document, "img", { alt: "", src: value }));
-  else if (value instanceof Element) holder.append(value.cloneNode(true));
-  return holder;
-};
-
 /** The model's icon and name, then every effort label in one cell (only the chosen one shown, so the width holds). */
 const drawTrigger = (button: Element, { model, effort }: ModelControlTriggerState) => {
   const document = button.ownerDocument;
@@ -37,7 +31,7 @@ const drawTrigger = (button: Element, { model, effort }: ModelControlTriggerStat
   if (!shape || shape[0] !== model.icon || shape[1] !== effort?.options) {
     drawn.set(button, [model.icon, effort?.options]);
     const parts: (Node | string)[] = [];
-    if (model.icon !== undefined) parts.push(icon(document, model.icon));
+    if (model.icon !== undefined) parts.push(menuIcon(document, model.icon));
     parts.push(element(document, "span", { "data-model-control-model": "" }));
     if (effort) {
       const value = element(document, "span", { "data-model-control-effort": "" });
@@ -59,9 +53,10 @@ const drawTrigger = (button: Element, { model, effort }: ModelControlTriggerStat
 type ModelControlRootElement = HTMLElement & { canRun?: boolean };
 
 /**
- * `<kind-model-control>` fills in its trigger and menu when it has no children. Set `models`, `levels`, `actions` and
- * `settings` as properties; choosing a model fires `modelchange`, an effort `effortchange`, another setting
- * `valueschange`, and with `can-run`, an action fires `modelaction` with its `id`.
+ * `<kind-model-control>` fills in its trigger and menu when it has no children. Set `models`, `levels`,
+ * `contextWindows`, `actions` and `settings` as properties; choosing a model fires `modelchange`, an effort
+ * `effortchange`, a context window `contextwindowchange`, another setting `valueschange`, and with `can-run`, an
+ * action fires `modelaction` with its `id`.
  */
 export function defineModelControl(): void {
   if (customElements.get("kind-model-control")) return;
@@ -70,6 +65,8 @@ export function defineModelControl(): void {
     root: {
       tag: "kind-model-control",
       kinds: { canRun: "boolean" },
+      // A `false` property otherwise reads as a missing attribute.
+      defaults: { icons: true },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) =>
         ((el as ModelControlRootElement).canRun ? {} : { onAction: undefined }) as Partial<
@@ -79,6 +76,10 @@ export function defineModelControl(): void {
         open: { get: (api) => api.isOpen(), set: (api, open) => api.setOpen(!!open) },
         model: { get: (api) => api.getModel(), set: (api, model) => api.setModel?.(String(model)) },
         effort: { get: (api) => api.getEffort(), set: (api, effort) => api.setEffort?.(String(effort)) },
+        contextWindow: {
+          get: (api) => api.getContextWindow(),
+          set: (api, value) => api.setContextWindow?.(String(value)),
+        },
         values: {
           get: (api) => api.getValues(),
           set: (api, values) => api.setValues((values ?? {}) as Record<string, boolean | string>),
@@ -87,9 +88,10 @@ export function defineModelControl(): void {
       events: {
         onModelChange: "modelchange",
         onEffortChange: "effortchange",
+        onContextWindowChange: "contextwindowchange",
         onAction: "modelaction",
       },
-      api: ["isOpen", "setOpen", "getModel", "getEffort", "getValues", "setValues"],
+      api: ["isOpen", "setOpen", "getModel", "getEffort", "getContextWindow", "getValues", "setValues"],
       render: (el, instance) => {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
         const api = instance.api as ModelControlApi;
@@ -131,6 +133,7 @@ export function defineModelControl(): void {
 export type KindModelControlEvents = {
   modelchange: UiChangeEvent<string, ModelControlChangeReason>;
   effortchange: UiChangeEvent<string, ModelControlEffortChangeReason>;
+  contextwindowchange: UiChangeEvent<string, ModelControlContextWindowChangeReason>;
   valueschange: UiChangeEvent<Record<string, boolean | string>, SettingsMenuChangeReason> & {
     detail: { id: string };
   };
@@ -144,16 +147,28 @@ export interface KindModelControlElement
   extends UiElement<KindModelControlEvents>,
     AttributeProperties<
       typeof modelControlPrimitive,
-      "api" | "models" | "levels" | "actions" | "settings" | "model" | "effort" | "values" | "open"
+      | "api"
+      | "models"
+      | "levels"
+      | "contextWindows"
+      | "actions"
+      | "settings"
+      | "model"
+      | "effort"
+      | "contextWindow"
+      | "values"
+      | "open"
     > {
   /**
    * A model's `icon` is an image URL, or an element (such as an `svg`) copied into its row and the trigger. A copy
-   * keeps the element's ids, so pass a logo that uses `defs` (gradients, masks) as an image URL.
+   * keeps the element's ids, so pass a logo that uses `defs` (gradients, masks) as an image URL. Without one, it shows
+   * its provider's mark unless `icons` is `false`.
    */
   models?: (Omit<NonNullable<ModelControlOptions["models"]>[number], "icon"> & { icon?: Icon })[];
   levels?: ModelControlOptions["levels"];
+  contextWindows?: ModelControlOptions["contextWindows"];
   actions?: (Omit<NonNullable<ModelControlOptions["actions"]>[number], "icon"> & { icon?: Icon })[];
-  /** More rows after Model and Effort: choices, then toggles. */
+  /** More rows: toggles before Model, choices after Context window. */
   settings?: (NonNullable<ModelControlOptions["settings"]>[number] & { icon?: Icon })[];
   /** The chosen model's `id`. Setting it chooses one and fires no event, as a native `value` does. */
   get model(): string | null;
@@ -161,13 +176,19 @@ export interface KindModelControlElement
   /** The effort level the chosen model uses. Setting it chooses one and fires no event, as a native `value` does. */
   get effort(): string | null;
   set effort(level: string);
+  /** The context window the chosen model uses. Setting it chooses one and fires no event, as a native `value` does. */
+  get contextWindow(): string | null;
+  set contextWindow(value: string);
   /** The other settings' values by `id`. Setting it changes each that differs and fires no event. */
   values: Record<string, boolean | string>;
   defaultValues?: Record<string, boolean | string>;
   open: boolean;
   /** Whether a person can run the `actions`, which fires `modelaction`. */
   canRun: boolean;
-  api: Pick<ModelControlApi, "isOpen" | "setOpen" | "getModel" | "getEffort" | "getValues" | "setValues">;
+  api: Pick<
+    ModelControlApi,
+    "isOpen" | "setOpen" | "getModel" | "getEffort" | "getContextWindow" | "getValues" | "setValues"
+  >;
 }
 
 declare global {

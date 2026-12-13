@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 296900,
+  "./core": 299000,
   "./adapters/ai-sdk": 11250,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -29,7 +29,7 @@
     "settingsMenuPrimitive": 9100,
     "approvalModePrimitive": 9100,
     "messagePrimitive": 51500,
-    "modelControlPrimitive": 12200,
+    "modelControlPrimitive": 14100,
     "contextBarPrimitive": 91900,
     "dictationButtonPrimitive": 10200,
     "threadListPrimitive": 29300,

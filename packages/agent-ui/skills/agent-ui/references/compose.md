@@ -181,6 +181,7 @@ Below 28rem the Model Control and Approval Mode buttons show only their icon. Di
 - `ContextMeter` beside the composer: `used` and `total` for the window, `breakdown` (slices that don't overlap) for what fills it, `compactAt` and `onCompact` for **Compact**, and `limits` (`UsageLimit[]`, each with `resetsAt` and `windowStartedAt` for its pace). From 80% the ring shows the fullest limit. `layout="inline"` puts the same details on a settings page.
 - After compacting, mark the point in the transcript with a Status: `<Status status="complete" label="Compacted the conversation · 64k → 12k tokens" />`.
 - Near a limit, a `warning` Notice that leads with what's left (`label="12 requests left"`), `resetsAt` and `onDismiss`; key it by level so a dismissed warning comes back at the next one. At the limit, an `error` Notice naming the limit, with "New runs pause until then." and the ways out in `actions` (Continue at reset, Switch to another model, Use credits, the main one last); an error has no Dismiss unless `dismissible`.
+- Model Control shows each model's provider mark (Anthropic, OpenAI, xAI, Mistral) when it has no `icon`; `icons={false}` turns that off. Mark rarely used models `more` to put them in a More models submenu, and pass `contextWindows` (with each model's supported `contextWindows`) for a Context window row.
 - Put each model's relative `cost` (`"1×"`, `"3×"`, `"Free"`) on its `ModelOption`; Model Selector and Model Control show it in the row with a `costNote` under the list.
 
 ## The sidebar shell

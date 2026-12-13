@@ -6,7 +6,14 @@ export const variants = ["cost", "all", "refusing"] as const;
 import { onMounted } from "vue";
 import { ModelControl } from "../../../../src/vue/model-control.js";
 import { expose } from "../../shared/expose.js";
-import { controlHost, levels, modelActions, models, settings } from "../../shared/model-control.js";
+import {
+  contextWindows,
+  controlHost,
+  levels,
+  modelActions,
+  moreModels,
+  settings,
+} from "../../shared/model-control.js";
 import { costModels } from "../../shared/model-selector.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
@@ -24,6 +31,7 @@ function onEffort(value: string, details: { reason: string; source?: string; can
 }
 
 const onAction = record("action");
+const onContextWindow = record("context-window");
 
 function onValues(values: Record<string, unknown>, details: { id: string; reason: string; source?: string }) {
   record(details.id)(values[details.id], details);
@@ -39,16 +47,19 @@ onMounted(() => expose({ kindHost: host }));
   <div v-else class="p-6">
     <ModelControl
       id="control"
-      :models="models"
+      :models="moreModels"
       :levels="levels"
+      :context-windows="contextWindows"
       :settings="settings"
       default-model="opus"
       default-effort="medium"
-      :default-values="{ fast: false, context: '1m' }"
+      default-context-window="1m"
+      :default-values="{ fast: false }"
       :actions="modelActions"
       @action="onAction"
       @model-change="onModel"
       @effort-change="onEffort"
+      @context-window-change="onContextWindow"
       @values-change="onValues"
     />
   </div>

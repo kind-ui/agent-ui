@@ -58,8 +58,26 @@ export const KindMenuSeparator = withKindClass(
   "mx-2.5 my-1 h-px bg-[var(--kind-color-border)]",
 );
 
+const isPath = (icon: unknown): icon is { path: string } =>
+  typeof (icon as { path?: unknown } | null)?.path === "string";
+
+/**
+ * An icon: an image URL, a `{ path }` such as a provider's mark, an element such as an inline `svg`, or a function
+ * returning one.
+ */
+export function kindIcon(icon: unknown): JSX.Element {
+  if (typeof icon === "string") return <img src={icon} alt="" />;
+  if (isPath(icon))
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true">
+        <path d={icon.path} />
+      </svg>
+    );
+  return iconElement(icon);
+}
+
 export type KindMenuItemContentProps = {
-  /** An image URL, an element such as an inline `svg`, or a function returning one. */
+  /** An image URL, a `{ path }`, an element such as an inline `svg`, or a function returning one. */
   icon?: unknown;
   label: string;
   description?: string | undefined;
@@ -78,9 +96,7 @@ export function KindMenuItemContent(props: KindMenuItemContentProps) {
   return (
     <>
       <Show when={icon() !== undefined}>
-        <KindMenuItemIcon>
-          {typeof icon() === "string" ? <img src={icon() as string} alt="" /> : iconElement(icon())}
-        </KindMenuItemIcon>
+        <KindMenuItemIcon>{kindIcon(icon())}</KindMenuItemIcon>
       </Show>
       <span data-menu-text="">
         <span>{props.label}</span>

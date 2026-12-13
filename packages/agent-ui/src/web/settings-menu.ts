@@ -8,6 +8,9 @@ import {
   type SettingsMenuState,
   settingsMenuPrimitive,
 } from "@kind-ui/agent-ui/core";
+
+type SettingsOption = SettingsMenuChoiceRow["options"][number];
+
 import type { MenuOpenChangeReason } from "@ui-sdk/core/menu";
 import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
@@ -65,13 +68,63 @@ const drawLabels = (document: Document, value: Element, options: SettingsMenuCho
   for (const el of labels.values()) el.remove();
 };
 
+const next = (parent: Element, child: Element, after: Element | null) => {
+  place(parent, child, after ? after.nextElementSibling : parent.firstElementChild);
+  return child;
+};
+
+/** A radio item for `option`, `item` when there is one, with its check first, as React's radio item draws it. */
+const drawRadio = (document: Document, item: Element | undefined, option: SettingsOption) => {
+  const radio = item ?? element(document, "ui-menu-radio-item", { value: option.value });
+  let indicator = radio.querySelector(":scope > ui-menu-item-indicator");
+  if (!indicator) {
+    indicator = element(document, "ui-menu-item-indicator", { "keep-mounted": "" });
+    indicator.append(element(document, "span", { "data-menu-check": "", "aria-hidden": "true" }));
+  }
+  radio.setAttribute("label", option.label);
+  radio.toggleAttribute("disabled", option.disabled ?? false);
+  drawMenuItemContent(radio, option, [indicator]);
+  if (radio.firstElementChild !== indicator) radio.prepend(indicator);
+  return radio;
+};
+
+/** The submenu of a choice's `more` options, in a radio group of its own with the choice's name. */
+const drawMore = (document: Document, sub: Element | null, row: SettingsMenuChoiceRow) => {
+  const more = row.more as NonNullable<SettingsMenuChoiceRow["more"]>;
+  if (!sub) {
+    sub = element(document, "ui-menu-sub", { "data-menu-more": "" });
+    const content = element(document, "ui-menu-sub-content");
+    content.append(element(document, "ui-menu-radio-group", { name: row.id }));
+    sub.append(element(document, "ui-menu-sub-trigger"), content);
+  }
+  const trigger = sub.querySelector(":scope > ui-menu-sub-trigger");
+  const radios = sub.querySelector<Selectable>(":scope > ui-menu-sub-content > ui-menu-radio-group");
+  if (!trigger || !radios) return sub;
+  const chevron =
+    trigger.querySelector(":scope > [data-menu-chevron]") ??
+    element(document, "span", { "data-menu-chevron": "" });
+  drawMenuItemContent(trigger, { label: more.label }, [chevron]);
+  const items = new Map([...radios.children].map((item) => [item.getAttribute("value") ?? "", item]));
+  let last: Element | null = null;
+  for (const option of more.options) {
+    const item = items.get(option.value);
+    items.delete(option.value);
+    last = next(radios, drawRadio(document, item, option), last);
+  }
+  for (const el of items.values()) el.remove();
+  if (radios.value !== (row.value ?? null)) radios.value = row.value ?? null;
+  return sub;
+};
+
 /**
- * A choice's radio group, holding a labelled group per option `group`, then the actions, behind a separator unless
- * the row is `inline`. Radio items and actions are reused by `value`, so a focused one keeps focus.
+ * A choice's radio group, holding a labelled group per option `group`, then its `more` submenu, then the actions
+ * behind a separator. Radio items and actions are reused by `value`, so a focused one keeps focus.
  */
 const drawChoices = (document: Document, content: Element, row: SettingsMenuChoiceRow) => {
   const items = new Map<string, Element>();
-  for (const item of content.querySelectorAll("ui-menu-radio-item, :scope > ui-menu-item"))
+  for (const item of content.querySelectorAll(
+    ":scope > ui-menu-radio-group ui-menu-radio-item, :scope > ui-menu-item",
+  ))
     items.set(item.getAttribute("value") ?? "", item);
   let radios = content.querySelector<Selectable>(":scope > ui-menu-radio-group");
   if (!radios) {
@@ -82,10 +135,6 @@ const drawChoices = (document: Document, content: Element, row: SettingsMenuChoi
   for (const group of radios.querySelectorAll(":scope > ui-menu-group"))
     groups.set(group.getAttribute("data-group") ?? "", group);
   let previous: Element | null = null;
-  const next = (parent: Element, child: Element, after: Element | null) => {
-    place(parent, child, after ? after.nextElementSibling : parent.firstElementChild);
-    return child;
-  };
   for (const { label, options } of row.groups) {
     let parent: Element = radios;
     if (label !== undefined) {
@@ -100,29 +149,19 @@ const drawChoices = (document: Document, content: Element, row: SettingsMenuChoi
     }
     let last: Element | null = parent === radios ? previous : parent.firstElementChild;
     for (const option of options) {
-      let item = items.get(option.value);
+      const item = items.get(option.value);
       items.delete(option.value);
-      item ??= element(document, "ui-menu-radio-item", { value: option.value });
-      let indicator = item.querySelector(":scope > ui-menu-item-indicator");
-      if (!indicator) {
-        indicator = element(document, "ui-menu-item-indicator", { "keep-mounted": "" });
-        indicator.append(element(document, "span", { "data-menu-check": "", "aria-hidden": "true" }));
-      }
-      item.setAttribute("label", option.label);
-      item.toggleAttribute("disabled", option.disabled ?? false);
-      drawMenuItemContent(item, option, [indicator]);
-      // The check comes first, as React's radio item draws it.
-      if (item.firstElementChild !== indicator) item.prepend(indicator);
-      last = next(parent, item, last);
+      last = next(parent, drawRadio(document, item, option), last);
     }
     if (parent === radios) previous = last;
   }
   if (radios.value !== (row.value ?? null)) radios.value = row.value ?? null;
   let after: Element | null = radios;
-  let separator = content.querySelector(
-    ":scope > ui-menu-separator:not([data-section-end], [data-menu-note-separator])",
-  );
-  if (row.actions.length && !row.inline) {
+  const more = content.querySelector(":scope > ui-menu-sub[data-menu-more]");
+  if (row.more) after = next(content, drawMore(document, more, row), after);
+  else more?.remove();
+  let separator = content.querySelector(":scope > ui-menu-separator:not([data-menu-note-separator])");
+  if (row.actions.length) {
     separator ??= element(document, "ui-menu-separator");
     after = next(content, separator, after);
   } else separator?.remove();
@@ -180,27 +219,6 @@ const drawChoice = (
   return sub;
 };
 
-/** An inline choice: its options in the menu itself, and a separator after them unless it's the last row. */
-const drawSection = (
-  document: Document,
-  el: Element | undefined,
-  row: SettingsMenuChoiceRow,
-  last: boolean,
-) => {
-  const section = el ?? element(document, "div", { "data-row": row.id, "data-settings-menu-section": "" });
-  if (drawnRows.get(section) !== row) {
-    drawnRows.set(section, row);
-    drawChoices(document, section, row);
-  }
-  let end = section.querySelector(":scope > ui-menu-separator[data-section-end]");
-  if (last) end?.remove();
-  else if (!end || end !== section.lastElementChild) {
-    end ??= element(document, "ui-menu-separator", { "data-section-end": "" });
-    section.append(end);
-  }
-  return section;
-};
-
 /**
  * Draws the rows into `parent`, reusing each row's element by its `id` and moving only what is out of place, so a
  * person's focus and highlight survive a change of `settings` or `values` while the menu is open. Model Control draws
@@ -212,20 +230,15 @@ export const drawSettingsRows = (parent: Element, rows: SettingsMenuRow[]) => {
   for (const row of parent.querySelectorAll(":scope > [data-row]"))
     existing.set(row.getAttribute("data-row") ?? "", row);
   let previous: Element | null = null;
-  for (const [index, row] of rows.entries()) {
+  for (const row of rows) {
     let el = existing.get(row.id);
     existing.delete(row.id);
-    const tag = row.type === "toggle" ? "ui-menu-checkbox-item" : row.inline ? "div" : "ui-menu-sub";
+    const tag = row.type === "toggle" ? "ui-menu-checkbox-item" : "ui-menu-sub";
     if (el && el.localName !== tag) {
       el.remove();
       el = undefined;
     }
-    el =
-      row.type === "toggle"
-        ? drawToggle(document, el, row)
-        : row.inline
-          ? drawSection(document, el, row, index === rows.length - 1)
-          : drawChoice(document, el, row);
+    el = row.type === "toggle" ? drawToggle(document, el, row) : drawChoice(document, el, row);
     place(parent, el, previous ? previous.nextElementSibling : parent.firstElementChild);
     previous = el;
   }

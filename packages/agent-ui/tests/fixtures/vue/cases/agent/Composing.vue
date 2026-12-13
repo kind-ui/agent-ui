@@ -29,6 +29,7 @@ import { contextChips } from "../../../shared/context-bar.js";
 import { expose } from "../../../shared/expose.js";
 import { regenerateOptions } from "../../../shared/message.js";
 import {
+  contextWindows as controlContextWindows,
   levels as controlLevels,
   models as controlModels,
   settings as controlSettings,
@@ -98,9 +99,12 @@ onMounted(() => expose({ kindDictation: dictation.host }));
         :settings="controlSettings"
         default-model="opus"
         default-effort="medium"
-        :default-values="{ fast: false, context: '1m' }"
+        :context-windows="controlContextWindows"
+        default-context-window="1m"
+        :default-values="{ fast: false }"
         :onModelChange="change('model-control')"
         :onEffortChange="change('model-control')"
+        :onContextWindowChange="change('model-control')"
         :onValuesChange="change('model-control')"
         :actions="modelActions"
         :onAction="host.decide('model-control-action')"

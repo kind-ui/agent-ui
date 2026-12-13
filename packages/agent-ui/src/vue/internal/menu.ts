@@ -63,8 +63,23 @@ export const KindMenuSeparator = withKindClass(
   "KindMenuSeparator",
 );
 
+const isPath = (icon: unknown): icon is { path: string } =>
+  typeof (icon as { path?: unknown } | null)?.path === "string";
+
+/** An icon: an image URL, a `{ path }` such as a provider's mark, or a node such as an inline `svg`. */
+export const kindIcon = (icon: unknown): VNode =>
+  typeof icon === "string"
+    ? h("img", { src: icon, alt: "" })
+    : isPath(icon)
+      ? h(
+          "svg",
+          { viewBox: "0 0 24 24", fill: "currentColor", "fill-rule": "evenodd", "aria-hidden": "true" },
+          [h("path", { d: icon.path })],
+        )
+      : (icon as VNode);
+
 export type KindMenuItemContentProps = {
-  /** An image URL, or a node such as an inline `svg`. */
+  /** An image URL, a `{ path }` such as a provider's mark, or a node such as an inline `svg`. */
   icon?: unknown;
   label: string;
   description?: string | undefined;
@@ -79,12 +94,7 @@ export type KindMenuItemContentProps = {
  * `menuBase` draw them.
  */
 export const KindMenuItemContent: FunctionalComponent<KindMenuItemContentProps> = (props) => [
-  props.icon !== undefined
-    ? h(KindMenuItemIcon, null, {
-        default: () =>
-          typeof props.icon === "string" ? h("img", { src: props.icon, alt: "" }) : (props.icon as VNode),
-      })
-    : null,
+  props.icon !== undefined ? h(KindMenuItemIcon, null, { default: () => kindIcon(props.icon) }) : null,
   h("span", { "data-menu-text": "" }, [
     h("span", props.label),
     props.description ? h("span", { "data-menu-description": "" }, props.description) : null,
