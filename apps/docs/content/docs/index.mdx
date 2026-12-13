@@ -157,6 +157,10 @@ The colors are `--kind-color-*` tokens. Each is a `light-dark()` pair, so dark m
 }
 ```
 
+### Density
+
+Prose reads at 15px, the prompt at 14px (16px on a touch screen, so iOS doesn't zoom into it) and menu rows are 28px tall, as in coding-agent apps. For the 16px prose and prompt and 32px rows of a chat app, set `data-kind-density="comfortable"` on `<html>`, so menus and popups follow too. The sizes are `--kind-prose-size`, `--kind-prompt-size` and `--kind-menu-row-height`, which you can set like any token.
+
 ### Focus rings
 
 A control shows a 2px ring, `--kind-focus-ring`, only when the keyboard focused it. A click or a tap shows none, and a text field never shows one: the composer's editor, the search fields and the reason boxes show their caret. A global focus rule in your own stylesheet, such as `:focus-visible { outline: … }`, still rings the buttons, but not these text fields. If your rule leaves out text fields, leave out editable elements too, since the composer's editor isn't an `input`:

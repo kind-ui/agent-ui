@@ -262,9 +262,9 @@
     max-height: 40vh;
     overflow-y: auto;
     padding: 0.25rem 0.5rem;
-    font-size: var(--kind-text-body);
-    line-height: var(--kind-text-body-leading);
-    letter-spacing: var(--kind-text-body-tracking);
+    font-size: var(--kind-prompt-size);
+    line-height: var(--kind-prompt-leading);
+    letter-spacing: var(--kind-prompt-tracking);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 
@@ -272,6 +272,12 @@
       content: attr(aria-placeholder);
       color: var(--kind-color-muted);
       pointer-events: none;
+    }
+
+    /* iOS zooms into a field under 16px. */
+    @media (pointer: coarse) {
+      font-size: max(var(--kind-prompt-size), var(--kind-text-body));
+      line-height: max(var(--kind-prompt-leading), var(--kind-text-body-leading));
     }
   }
 

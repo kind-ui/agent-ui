@@ -51,9 +51,9 @@
     padding: var(--kind-bubble-padding);
     border-radius: var(--kind-bubble-radius);
     background-color: var(--kind-color-bubble);
-    font-size: var(--kind-text-body);
-    line-height: var(--kind-text-body-leading);
-    letter-spacing: var(--kind-text-body-tracking);
+    font-size: var(--kind-prose-size);
+    line-height: var(--kind-prose-leading);
+    letter-spacing: var(--kind-prose-tracking);
   }
 
   /* Edits in the bubble's place, with its alignment, fill, padding and type, growing with the text up to the bubble's
@@ -63,20 +63,26 @@
     width: min(80%, 36rem);
     min-width: min(100%, 12rem);
     max-width: min(80%, 36rem);
-    min-height: calc(var(--kind-text-body-leading) + 1.25rem);
+    min-height: calc(var(--kind-prose-leading) + 1.25rem);
     padding: var(--kind-bubble-padding);
     border: 0;
     border-radius: var(--kind-bubble-radius);
     background-color: var(--kind-color-bubble);
     color: inherit;
     font: inherit;
-    font-size: var(--kind-text-body);
-    line-height: var(--kind-text-body-leading);
-    letter-spacing: var(--kind-text-body-tracking);
+    font-size: var(--kind-prose-size);
+    line-height: var(--kind-prose-leading);
+    letter-spacing: var(--kind-prose-tracking);
     resize: none;
 
     &:focus {
       outline: none;
+    }
+
+    /* iOS zooms into a field under 16px. */
+    @media (pointer: coarse) {
+      font-size: max(var(--kind-prose-size), var(--kind-text-body));
+      line-height: max(var(--kind-prose-leading), var(--kind-text-body-leading));
     }
 
     @supports (field-sizing: content) {
@@ -100,6 +106,11 @@
     margin-top: 0.25rem;
     margin-inline-start: -0.375rem;
     color: var(--kind-color-muted);
+  }
+
+  /* Only an empty toolbar inside: a host's `messageActions` that render nothing, with Copy off. */
+  [data-slot="kind-message-toolbar"]:not(:has(> :not([data-slot="toolbar"]:empty))) {
+    display: none;
   }
 
   [data-slot="kind-message-toolbar"][data-role="user"] {

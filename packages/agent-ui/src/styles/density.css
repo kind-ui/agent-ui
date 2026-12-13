@@ -1,0 +1,13 @@
+/* `data-kind-density="comfortable"` on any ancestor, `<html>` included so popups follow: 16px prose and prompt,
+   32px menu rows. Compact, the default, is the theme's (agent-ui.css). */
+@layer components {
+  [data-kind-density="comfortable"] {
+    --kind-prose-size: var(--kind-text-body);
+    --kind-prose-leading: var(--kind-text-body-leading);
+    --kind-prose-tracking: var(--kind-text-body-tracking);
+    --kind-prompt-size: var(--kind-text-body);
+    --kind-prompt-leading: var(--kind-text-body-leading);
+    --kind-prompt-tracking: var(--kind-text-body-tracking);
+    --kind-menu-row-height: var(--kind-control-height);
+  }
+}
