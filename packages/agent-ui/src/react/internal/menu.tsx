@@ -17,7 +17,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { withKindClass } from "./kind-class.js";
 
 const content =
@@ -65,8 +65,23 @@ export const KindMenuSeparator = withKindClass(
   "KindMenuSeparator",
 );
 
+const isPath = (icon: unknown): icon is { path: string } =>
+  typeof (icon as { path?: unknown } | null)?.path === "string";
+
+/** An icon: an image URL, a `{ path }` such as a provider's mark, or an element such as an inline `svg`. */
+export function kindIcon(icon: unknown): ReactNode {
+  if (typeof icon === "string") return <img src={icon} alt="" />;
+  if (isPath(icon))
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true">
+        <path d={icon.path} />
+      </svg>
+    );
+  return icon as ReactElement;
+}
+
 export type KindMenuItemContentProps = {
-  /** An image URL, or an element such as an inline `svg`. */
+  /** An image URL, a `{ path }` such as a provider's mark, or an element such as an inline `svg`. */
   icon?: unknown;
   label: string;
   description?: string | undefined;
@@ -83,11 +98,7 @@ export type KindMenuItemContentProps = {
 export function KindMenuItemContent({ icon, label, description, meta, metaLabel }: KindMenuItemContentProps) {
   return (
     <>
-      {icon !== undefined ? (
-        <KindMenuItemIcon>
-          {typeof icon === "string" ? <img src={icon} alt="" /> : (icon as ReactElement)}
-        </KindMenuItemIcon>
-      ) : null}
+      {icon !== undefined ? <KindMenuItemIcon>{kindIcon(icon)}</KindMenuItemIcon> : null}
       <span data-menu-text="">
         <span>{label}</span>
         {description ? <span data-menu-description="">{description}</span> : null}

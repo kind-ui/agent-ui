@@ -52,9 +52,9 @@ export type SettingsMenuProps = Omit<ComponentProps<typeof parts.Root>, "childre
 type ToggleRow = Extract<SettingsMenuRow, { type: "toggle" }>;
 type ChoiceRow = Extract<SettingsMenuRow, { type: "choice" }>;
 
-/** A choice's options in one radio group, under their group labels, then its actions. */
+/** A choice's options in one radio group, under their group labels, then its `more` submenu and its actions. */
 function Choices(props: { row: ChoiceRow }) {
-  const radios = (options: () => ChoiceRow["groups"][number]["options"]) => (
+  const radios = (options: () => ChoiceRow["options"]) => (
     <For each={options()} keyed={(option) => option.value}>
       {(option) => (
         <KindMenuRadioItem
@@ -78,7 +78,6 @@ function Choices(props: { row: ChoiceRow }) {
   return (
     <>
       <KindMenuRadioGroup name={props.row.id} value={props.row.value ?? null}>
-        {/* By position: an inline row's own label can match a host group's. */}
         <For each={props.row.groups} keyed={false}>
           {(group) => (
             // A labelled group sits inside the one radio group, which UI SDK keys by the setting's `id`.
@@ -91,7 +90,23 @@ function Choices(props: { row: ChoiceRow }) {
           )}
         </For>
       </KindMenuRadioGroup>
-      <Show when={props.row.actions.length && !props.row.inline}>
+      <Show when={props.row.more}>
+        {(more) => (
+          <KindMenuSub>
+            <KindMenuSubTrigger>
+              <KindMenuItemContent label={more().label} />
+              <span data-menu-chevron="" />
+            </KindMenuSubTrigger>
+            <KindMenuSubContent>
+              {/* Its own menu, so its radio group takes the setting's name too. */}
+              <KindMenuRadioGroup name={props.row.id} value={props.row.value ?? null}>
+                {radios(() => more().options)}
+              </KindMenuRadioGroup>
+            </KindMenuSubContent>
+          </KindMenuSub>
+        )}
+      </Show>
+      <Show when={props.row.actions.length}>
         <KindMenuSeparator />
       </Show>
       <For each={props.row.actions} keyed={(action) => action.value}>
@@ -129,9 +144,6 @@ function Row(props: { row: SettingsMenuRow }) {
           </MenuItemIndicator>
         </KindMenuCheckboxItem>
       </Match>
-      <Match when={choice().inline}>
-        <Choices row={choice()} />
-      </Match>
       <Match when>
         <KindMenuSub>
           <KindMenuSubTrigger>
@@ -159,23 +171,13 @@ function Row(props: { row: SettingsMenuRow }) {
 export type SettingsMenuRowsProps = { rows: SettingsMenuRow[] };
 
 /**
- * The rows: a switch for each toggle, and for each choice a submenu showing its value, or while `inline` a section of
- * the menu, holding its options under their group labels and any actions after them. A separator follows an inline
- * section. Model Control draws its rows with it too.
+ * The rows: a switch for each toggle, and for each choice a submenu showing its value, holding its options under their
+ * group labels and any actions after them. Model Control draws its rows with it too.
  */
 export function SettingsMenuRows(props: SettingsMenuRowsProps) {
   return (
     <For each={props.rows} keyed={(row) => row.id}>
-      {(row, index) => (
-        <>
-          <Row row={row()} />
-          <Show
-            when={row().type === "choice" && (row() as ChoiceRow).inline && index() < props.rows.length - 1}
-          >
-            <KindMenuSeparator />
-          </Show>
-        </>
-      )}
+      {(row) => <Row row={row()} />}
     </For>
   );
 }

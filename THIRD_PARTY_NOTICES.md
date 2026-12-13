@@ -107,10 +107,10 @@
 
 ## Lobe Icons
 
-- Source: https://github.com/lobehub/lobe-icons, npm `@lobehub/icons-static-svg@1.103.0`, the `anthropic`, `openai`, `microsoft-color` and `xai` icons.
-- Used in: `apps/docs/examples/model-selector/logos.tsx` (the Model Selector example and the Human Input showcase) and `packages/agent-ui/tests/fixtures/shared/model-logos.ts`. Not shipped in the package.
+- Source: https://github.com/lobehub/lobe-icons, npm `@lobehub/icons-static-svg@1.103.0`, the `anthropic`, `openai`, `microsoft-color`, `xai` and `mistral` icons.
+- Used in: `packages/agent-ui/src/core/model-control/icons.ts` (Model Control's default provider marks: `anthropic`, `openai`, `xai` and `mistral`, shipped in the package), `apps/docs/examples/model-selector/logos.tsx` (the Model Selector example and the Human Input showcase) and `packages/agent-ui/tests/fixtures/shared/model-logos.ts`.
 - Changes: path data unchanged; dropped `width`, `height`, `style` and `<title>`, and added `aria-hidden`.
-- The logos are trademarks of their owners, used here only to name their models.
+- The logos are trademarks of their owners, used here only to name their models. Google's marks are left out: its brand terms don't let third parties show its "G", and the package draws no Gemini mark.
 - Copyright (c) 2023 LobeHub. Licensed under the MIT License.
 
 ---

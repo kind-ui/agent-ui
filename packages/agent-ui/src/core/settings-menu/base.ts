@@ -63,7 +63,7 @@ export type SettingsMenuToggleRow = {
 /** A run of a choice's options under a `group` label, or under none. */
 export type SettingsMenuOptionGroup = { label: string | undefined; options: SettingsOption<unknown>[] };
 
-/** A plain item after a choice's options, which runs rather than chooses, like "More models". */
+/** A plain item after a choice's options, which runs rather than chooses, like "Manage models". */
 export type SettingsMenuAction = {
   /** The item's value in UI SDK Menu, apart from every option's. */
   value: string;
@@ -73,24 +73,29 @@ export type SettingsMenuAction = {
   icon: unknown;
 };
 
-/** A row of options, one of them chosen: a submenu, or a section of the menu itself while `inline`. */
+/** A choice's options in a submenu of its own, after the others, like "More models". */
+export type SettingsMenuMore = {
+  /** The submenu trigger's text, and the text typeahead matches. */
+  label: string;
+  /** Its options, in one radio group with the choice's own name. */
+  options: SettingsOption<unknown>[];
+};
+
+/** A row of options, one of them chosen, in a submenu showing the current one. */
 export type SettingsMenuChoiceRow = {
   type: "choice";
-  /**
-   * Whether the options sit in the menu itself, under their group labels (the row's `label` for options without a
-   * group), rather than in a submenu.
-   */
-  inline: boolean;
   /** The setting's `id`, which names its radio groups. */
   id: string;
   /** The submenu trigger's text before the value, and the text typeahead matches. */
   label: string;
   /** Passed through untouched, for the render layer to draw. */
   icon: unknown;
-  /** Every option, in order: the trigger stacks their labels so it keeps its width. */
+  /** Every option, `more`'s included, in order: the trigger stacks their labels so it keeps its width. */
   options: SettingsOption<unknown>[];
-  /** The options by `group`, in first-seen order: a labelled group for each. */
+  /** The options outside `more` by `group`, in first-seen order: a labelled group for each. */
   groups: SettingsMenuOptionGroup[];
+  /** Options in a submenu after the others. */
+  more: SettingsMenuMore | undefined;
   /** Items after the options, behind a separator. */
   actions: SettingsMenuAction[];
   /** A line after the options and actions, behind a separator, like what a model's cost means. */
@@ -197,45 +202,33 @@ export const settingsGroups = (options: SettingsOption<unknown>[]): SettingsMenu
     return [...groups.values()];
   });
 
-const labelled = new WeakMap<SettingsOption<unknown>[], Map<string, SettingsMenuOptionGroup[]>>();
-
-/** `settingsGroups`, with `label` on the options that have no group, kept while the host keeps its array. */
-const labelledGroups = (options: SettingsOption<unknown>[], label: string) => {
-  const byLabel = cached(labelled, options, () => new Map<string, SettingsMenuOptionGroup[]>());
-  let groups = byLabel.get(label);
-  if (!groups) {
-    groups = settingsGroups(options).map((group) =>
-      group.label === undefined ? { ...group, label } : group,
-    );
-    byLabel.set(label, groups);
-  }
-  return groups;
-};
-
 /** A choice row, for a component that adds one of its own. A `value` that isn't an enabled option shows none. */
 export const settingsChoiceRow = (
   setting: Pick<SettingsMenuChoiceRow, "id" | "label" | "options"> & {
     icon?: unknown;
     actions?: SettingsMenuAction[];
-    /** Whether the options sit in the menu itself. @default false */
-    inline?: boolean;
     note?: string | undefined;
+    more?: SettingsMenuMore | undefined;
   },
   value: unknown,
-): SettingsMenuChoiceRow => ({
-  type: "choice",
-  inline: setting.inline ?? false,
-  id: setting.id,
-  label: setting.label,
-  icon: setting.icon,
-  options: setting.options,
-  groups: setting.inline ? labelledGroups(setting.options, setting.label) : settingsGroups(setting.options),
-  actions: setting.actions ?? NO_ACTIONS,
-  note: setting.note || undefined,
-  value: setting.options.some((option) => option.value === value && !option.disabled)
-    ? (value as string)
-    : undefined,
-});
+): SettingsMenuChoiceRow => {
+  const more = setting.more?.options.length ? setting.more : undefined;
+  const options = more ? [...setting.options, ...more.options] : setting.options;
+  return {
+    type: "choice",
+    id: setting.id,
+    label: setting.label,
+    icon: setting.icon,
+    options,
+    groups: settingsGroups(setting.options),
+    more,
+    actions: setting.actions ?? NO_ACTIONS,
+    note: setting.note || undefined,
+    value: options.some((option) => option.value === value && !option.disabled)
+      ? (value as string)
+      : undefined,
+  };
+};
 
 /** The rows the settings and values draw. */
 export const settingsMenuRows = (

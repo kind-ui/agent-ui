@@ -9,7 +9,7 @@ import {
 import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { KindMenu, KindMenuContent, KindMenuItemIcon } from "./internal/menu.js";
+import { KindMenu, KindMenuContent, KindMenuItemIcon, kindIcon } from "./internal/menu.js";
 import { SettingsMenuRows, type SettingsMenuSetting } from "./settings-menu.js";
 
 const parts = createParts(modelControlPrimitive, { root: "div", trigger: "span", content: "div" });
@@ -26,17 +26,17 @@ export type ModelControlProps = Omit<
   "children" | "models" | "actions" | "settings"
 > & {
   models?: ModelControlModel[];
-  /** Items after the models, like "More models". */
+  /** Items after the models, like "Manage models". */
   actions?: (Omit<NonNullable<ModelControlOptions["actions"]>[number], "icon"> & { icon?: Icon })[];
-  /** More rows after Model and Effort: choices, then toggles. */
+  /** More rows: toggles before Model, choices after Context window. */
   settings?: SettingsMenuSetting[];
   children?: ReactNode;
 };
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: the models, grouped with
- * their icons, then the effort levels the model supports, then your own choices and toggles. Any `children` replace
- * the trigger and the content, inside UI SDK Menu.
+ * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+ * Effort and Context window, each a submenu showing its value, then your own choices. Any `children` replace the
+ * trigger and the content, inside UI SDK Menu.
  */
 export function ModelControl({ children = DEFAULT_PARTS, ...props }: ModelControlProps) {
   return <parts.Root {...props}>{(menu) => <KindMenu {...menu}>{children}</KindMenu>}</parts.Root>;
@@ -44,11 +44,7 @@ export function ModelControl({ children = DEFAULT_PARTS, ...props }: ModelContro
 
 const triggerContent = ({ model, effort }: ModelControlTriggerState) => (
   <>
-    {model.icon !== undefined ? (
-      <KindMenuItemIcon>
-        {typeof model.icon === "string" ? <img src={model.icon} alt="" /> : (model.icon as ReactElement)}
-      </KindMenuItemIcon>
-    ) : null}
+    {model.icon !== undefined ? <KindMenuItemIcon>{kindIcon(model.icon)}</KindMenuItemIcon> : null}
     <span data-model-control-model="">{model.label}</span>
     {effort ? (
       <>

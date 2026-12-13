@@ -9,12 +9,12 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { createMemo, For, omit, Show } from "solid-js";
-import { iconElement } from "./internal/kind-class.js";
 import {
   childrenOr,
   KindMenu,
   KindMenuContent,
   KindMenuItemIcon,
+  kindIcon,
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
@@ -34,17 +34,17 @@ export type ModelControlProps = Omit<
   "children" | "models" | "actions" | "settings"
 > & {
   models?: ModelControlModel[];
-  /** Items after the models, like "More models". */
+  /** Items after the models, like "Manage models". */
   actions?: (Omit<NonNullable<ModelControlOptions["actions"]>[number], "icon"> & { icon?: Icon })[];
-  /** More rows after Model and Effort: choices, then toggles. */
+  /** More rows: toggles before Model, choices after Context window. */
   settings?: SettingsMenuSetting[];
   children?: JSX.Element;
 };
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: the models, grouped with
- * their icons, then the effort levels the model supports, then your own choices and toggles. Any `children` replace
- * the trigger and the content, inside UI SDK Menu.
+ * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+ * Effort and Context window, each a submenu showing its value, then your own choices. Any `children` replace the
+ * trigger and the content, inside UI SDK Menu.
  */
 export function ModelControl(props: ModelControlProps) {
   return (
@@ -61,9 +61,7 @@ function TriggerContent(props: { state: ModelControlTriggerState }) {
   return (
     <>
       <Show when={icon() !== undefined}>
-        <KindMenuItemIcon>
-          {typeof icon() === "string" ? <img src={icon() as string} alt="" /> : iconElement(icon())}
-        </KindMenuItemIcon>
+        <KindMenuItemIcon>{kindIcon(icon())}</KindMenuItemIcon>
       </Show>
       <span data-model-control-model="">{props.state.model.label}</span>
       <Show when={props.state.effort}>

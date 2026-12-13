@@ -33,7 +33,7 @@ All 59 components, grouped by the job they do. The item is the React name: add `
 | `add-menu` | Add Menu | A plus button adds files, folders, tools or anything else to the prompt. |
 | `settings-menu` | Settings Menu | A few on and off toggles and choices sit behind one composer button. |
 | `approval-mode` | Approval Mode | A person chooses how much the agent may do without asking. |
-| `model-control` | Model Control | One composer button sets the model, its effort and other settings together. |
+| `model-control` | Model Control | One composer button sets the model, its effort, its context window and other settings together. |
 | `context-bar` | Context Bar | You show what's attached to the prompt as removable chips. |
 | `dictation` | Dictation | A person speaks the prompt through a speech source you provide. |
 

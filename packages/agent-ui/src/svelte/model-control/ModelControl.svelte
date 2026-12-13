@@ -1,7 +1,7 @@
 <!--
-  One button for the model and its effort, reading "GPT-5 · High", that opens one menu: the models, grouped with
-  their icons, then the effort levels the model supports, then your own choices and toggles. Any `children` replace
-  the trigger and the content, inside UI SDK Menu.
+  One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+  Effort and Context window, each a submenu showing its value, then your own choices. Any `children` replace the
+  trigger and the content, inside UI SDK Menu.
 -->
 <script lang="ts">
   import type { MenuPartState } from "@kind-ui/agent-ui/core";
@@ -18,9 +18,9 @@
     [K in keyof RootProps as K extends "children" | "models" | "actions" | "settings" ? never : K]: RootProps[K];
   } & {
     models?: ModelControlModel[];
-    /** Items after the models, like "More models". */
+    /** Items after the models, like "Manage models". */
     actions?: ModelControlAction[];
-    /** More rows after Model and Effort: choices, then toggles. */
+    /** More rows: toggles before Model, choices after Context window. */
     settings?: SettingsMenuSetting[];
     children?: Snippet;
   };
@@ -30,12 +30,13 @@
     values = $bindable(),
     model = $bindable(),
     effort = $bindable(),
+    contextWindow = $bindable(),
     children: content,
     ...props
   }: Props = $props();
 </script>
 
-<parts.Root bind:open bind:values bind:model bind:effort {...props}>
+<parts.Root bind:open bind:values bind:model bind:effort bind:contextWindow {...props}>
   <!-- Part state can't be spread, so each key Menu takes is read by name. -->
   {#snippet children(menu: MenuPartState)}
     <KindMenu

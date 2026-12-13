@@ -1,13 +1,13 @@
 ---
 title: Model Control
-description: Pick the model and how hard it thinks from one button, with your own settings in the same menu.
+description: Pick the model, how hard it thinks and its context window from one button, with your own settings in the same menu.
 ---
 
 import ModelControlExample from "../../../examples/model-control/basic";
 
-Use a model control in a [composer](./composer.mdx) when people choose both the model and its effort, and you'd rather show one button than a [Model Selector](./model-selector.mdx) beside [Reasoning Effort](./reasoning-effort.mdx). It's a [Settings Menu](./settings-menu.mdx) with two sections of its own: a button reading "Claude Opus 5.5 · Medium" that opens one menu listing the models, then the effort levels, then any choices and toggles you add. Changing either takes one press after opening.
+Use a model control in a [composer](./composer.mdx) when people choose both the model and its effort, and you'd rather show one button than a [Model Selector](./model-selector.mdx) beside [Reasoning Effort](./reasoning-effort.mdx). It's a [Settings Menu](./settings-menu.mdx) with rows of its own: a button reading "Claude Opus 5.5 · Medium" opens a short menu with your toggles first, then **Model**, **Effort** and **Context window**. Each row shows its value and opens a submenu.
 
-<Example caption="Press Claude Opus 5.5 · Medium and choose GPT-6.1 Terra; the menu stays open, Effort checks the level it uses and dims the ones Terra doesn't support. Choose More models to list another model.">
+<Example caption="Press Claude Opus 5.5 · Medium, open Model and choose GPT-6.1 Terra. Context window falls back to 200K, and Effort dims the levels Terra doesn't support. GPT-5.6 Sol sits behind More models.">
   <ModelControlExample />
 
   <ExampleCode example="model-control/basic" />
@@ -32,13 +32,15 @@ ModelControl
 
 ### Models
 
-Pass `models`, each with an `id` and a `name`. A model's `group` lists it under that label in the menu, its `icon` shows before its name there and on the button, and `disabled` dims it so it can't be chosen. In React, an icon is an image URL or an element, like an inline `<svg>`. Icons are hidden from assistive technology, so the name names the row.
+Pass `models`, each with an `id` and a `name`. The Model submenu lists them in one list, in your order. A model with `more` goes in a **More models** submenu at the end of the list instead; `moreLabel` renames it. `disabled` dims a model so it can't be chosen.
 
-Pass `model` and `onModelChange` to control the model, or `defaultModel` to start with one. Choosing a model keeps the menu open, as a choice in a Settings Menu does, so the effort levels below already show the level the new model uses. `onModelChange` gets the model's `id` with the reason `item-press`. Call `details.cancel()` to keep the old model.
+Each model shows an icon before its name, in the list and on the button. Without an `icon`, it shows its provider's mark, read from its `id`, `name` and `group`: Anthropic (`claude`), OpenAI (`gpt`, `o3`, `codex`), xAI (`grok`) and Mistral. Other providers show no icon. Pass `icons={false}` to show only the icons you pass. In React, an icon is an image URL or an element, like an inline `<svg>`. Icons are hidden from assistive technology, so the name names the row.
+
+Pass `model` and `onModelChange` to control the model, or `defaultModel` to start with one. Choosing a model keeps the submenu open, so you can see the choice. `onModelChange` gets the model's `id` with the reason `item-press`. Call `details.cancel()` to keep the old model.
 
 ### Effort
 
-Pass `levels`, in order from least to most effort, each a `value` and a `label`. Without levels there's no Effort section. Pass `effort` and `onEffortChange` to control the level, or `defaultEffort` to start with one; it's the middle level by default.
+Pass `levels`, in order from least to most effort, each a `value` and a `label`. Without levels there's no Effort row. Pass `effort` and `onEffortChange` to control the level, or `defaultEffort` to start with one; it's the middle level by default.
 
 A model's `efforts` names the level values it supports. Without it, a model supports every level, and with `[]` it supports none and the button shows no effort. Levels a model doesn't support show dimmed and can't be chosen. When the chosen model doesn't support the effort, it falls back to the highest level it supports at or below it: the button shows that level, and `onEffortChange` reports it with the reason `model-change`. An uncontrolled effort starts on the level the starting model uses.
 
@@ -51,7 +53,13 @@ const models = [
 
 The Model Control doesn't send anything. When your app sends a request, `modelEffort(levels, model, effort)` from `@kind-ui/agent-ui/core` returns the level that model uses, or `null` when it has none.
 
-The button keeps its width when the effort changes, since every level's label shares one place and only the chosen one shows. It's named by the `label`, the model and the effort, like "Model, Claude Opus 5.5, Medium effort", or "Model, Claude Opus 5.5" without an effort. `modelLabel` and `effortLabel` head the two sections, "Model" and "Effort" by default; models with a `group` are listed under their group's label instead. `effortLabel` also ends the button's name in lowercase.
+The button keeps its width when the effort changes, since every level's label shares one place and only the chosen one shows. It's named by the `label`, the model and the effort, like "Model, Claude Opus 5.5, Medium effort", or "Model, Claude Opus 5.5" without an effort. `modelLabel` and `effortLabel` name the two rows, "Model" and "Effort" by default. `effortLabel` also ends the button's name in lowercase.
+
+### Context window
+
+Pass `contextWindows`, from smallest to largest, each a `value` and a `label` like "200K" or "1M", to add a Context window row. Without them there's no row. Pass `contextWindow` and `onContextWindowChange` to control it, or `defaultContextWindow` to start with one; it's the first by default. `contextWindowLabel` names the row.
+
+A model's `contextWindows` names the values it supports, as `efforts` does for levels. When the chosen model doesn't support the context window, it falls back to the largest it supports at or below it, and `onContextWindowChange` reports it with the reason `model-change`.
 
 ### Cost
 
@@ -69,11 +77,13 @@ const models = [
 
 ### Actions
 
-Pass `actions` and `onAction` to add items after the models, like **More models**. They show only while `onAction` is set. Choosing one closes the menu, and `onAction` gets its `id` with the reason `item-press`; call `details.cancel()` to keep the menu open.
+Pass `actions` and `onAction` to add items after the models in the Model submenu, like **Manage models**. They show only while `onAction` is set. Choosing one closes the menu, and `onAction` gets its `id` with the reason `item-press`; call `details.cancel()` to keep the menu open.
 
 ### Settings
 
-Pass `settings` to add rows, as in a [Settings Menu](./settings-menu.mdx): they come after the models and effort levels, choices first, each in its own submenu, then toggles. Their values work the same way, through `values`, `defaultValues` and `onValuesChange`, whose `details.id` names the setting that changed. The ids `model` and `effort` are reserved, so a setting can't use them.
+Pass `settings` to add rows, as in a [Settings Menu](./settings-menu.mdx): toggles, like a **Fast mode** switch, come first, and choices after Context window, each in its own submenu. Their values work the same way, through `values`, `defaultValues` and `onValuesChange`, whose `details.id` names the setting that changed. The ids `model`, `effort` and `context-window` are reserved, so a setting can't use them.
+
+While a turn is running, a harness keeps the settings it started with. With [`createTurnSettings`](../guides/coding-agents.mdx), show "Applies to your next message" beside the control while `pending(chat)` is true.
 
 ### Opening
 
@@ -81,7 +91,7 @@ Pass `open` and `onOpenChange` to control whether the menu is open, or `defaultO
 
 ### Keyboard
 
-The button is one Tab stop. Enter, Space or Down Arrow opens the menu, and the arrow keys move between models, levels and your rows. Enter or Space chooses a model or level and keeps the menu open, and Space flips a toggle. Right Arrow opens one of your choices' submenus, and Left Arrow or Escape closes only that submenu. Dimmed models and levels can be focused, as the menu pattern asks, but not chosen. Escape closes the menu, with focus back on the button.
+The button is one Tab stop. Enter, Space or Down Arrow opens the menu, and the arrow keys move between its rows. Right Arrow, Enter or Space opens a row's submenu, with focus on its first item, and Left Arrow or Escape closes only that submenu. Enter or Space chooses a model, level or context window and keeps the submenu open, and Space flips a toggle. Typing a letter moves to the next item that starts with it. Dimmed models and levels can be focused, as the menu pattern asks, but not chosen. Escape closes the menu, with focus back on the button.
 
 ### Presentation and Motion
 
@@ -95,10 +105,10 @@ The menu opens as a popover below the button. With `presentation="auto"`, the de
 
 ### Agent
 
-An agent connected with `createAgent` finds the model control by its name, like "Model, Claude Opus 5.5, Medium effort", and reads `open`, `values`, `model` and `effort`. It lists every row by `id`, with the models, levels and action ids. `setModel` takes a model's `id`, and `setEffort` a level's `value`; it refuses an unknown level or one the model doesn't support, and it's offered only while the model has levels. `setValue` takes any choice row's `id`, `model` and `effort` included, and one of its values, and `toggle` takes a toggle's `id`. `run` takes an action's `id`, offered while there are actions and `onAction`. They change things whether the menu is open or closed. `open` is offered while the menu is closed and enabled, and `close` while it's open. None needs a person to confirm.
+An agent connected with `createAgent` finds the model control by its name, like "Model, Claude Opus 5.5, Medium effort", and reads `open`, `values`, `model`, `effort` and `contextWindow`. It lists every row by `id`, with the models, levels, context windows and action ids. `setModel` takes a model's `id`, those behind More models included, and `setEffort` a level's `value`; it refuses an unknown level or one the model doesn't support, and it's offered only while the model has levels. `setContextWindow` works the same way for context windows. `setValue` takes any choice row's `id`, `model`, `effort` and `context-window` included, and one of its values, and `toggle` takes a toggle's `id`. `run` takes an action's `id`, offered while there are actions and `onAction`. They change things whether the menu is open or closed. `open` is offered while the menu is closed and enabled, and `close` while it's open. None needs a person to confirm.
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/model-control/model-control.ts" name="ModelControlAgentActions" type='Pick<ModelControlApi, "open" | "close" | "toggle" | "setValue" | "setModel" | "setEffort" | "run">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/model-control/model-control.ts" name="ModelControlAgentActions" type='Pick<ModelControlApi, "open" | "close" | "toggle" | "setValue" | "setModel" | "setEffort" | "setContextWindow" | "run">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-model-control>`, set `models`, `levels`, `actions`, `settings`, `defaultModel`, `defaultValues` and `costName` as properties; `model`, `effort` and `values` are live properties. Set `default-effort`, `label`, `model-label`, `effort-label`, `cost-note` and `presentation` as attributes, and listen for `modelchange`, `effortchange`, `valueschange`, with the setting as `event.detail.id`, and `openchange`. Add the `can-run` attribute to listen for `modelaction`. A model's `icon` is an image URL or an Element. The element fills in its button and menu when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-model-control>`, set `models`, `levels`, `contextWindows`, `actions`, `settings`, `defaultModel`, `defaultValues` and `costName` as properties; `model`, `effort`, `contextWindow` and `values` are live properties. Set `default-effort`, `default-context-window`, `label`, `model-label`, `effort-label`, `context-window-label`, `more-label`, `icons`, `cost-note` and `presentation` as attributes, and listen for `modelchange`, `effortchange`, `contextwindowchange`, `valueschange`, with the setting as `event.detail.id`, and `openchange`. Add the `can-run` attribute to listen for `modelaction`. A model's `icon` is an image URL or an Element. The element fills in its button and menu when it has no children.
 </Caption>

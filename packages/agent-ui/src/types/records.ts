@@ -151,7 +151,10 @@ export interface ModelOption<Icon = string> {
   name: string;
   group?: string;
   description?: string;
-  /** Shown before the name, in the list and in the field. Decorative: the name stays the model's label. */
+  /**
+   * Shown before the name, in the list and in the field. Decorative: the name stays the model's label. Model Control
+   * shows its provider's mark when there's none.
+   */
   icon?: Icon;
   disabled?: boolean;
   /**
@@ -161,6 +164,13 @@ export interface ModelOption<Icon = string> {
   efforts?: string[];
   /** A short relative cost the host writes, like "1×", "3×", "Free" or "$0.40", shown at the end of the model's row. */
   cost?: string;
+  /**
+   * The `value`s of the context windows the model supports, for Model Control. Leave it out for every one; `[]` for a
+   * model without a choice of context window.
+   */
+  contextWindows?: string[];
+  /** Lists it in Model Control's "More models" submenu, after the others. */
+  more?: boolean;
 }
 
 export interface SuggestionItem {
@@ -335,6 +345,12 @@ export interface ApprovalModeOption {
 
 /** A level of an effort slider, in order from least to most effort. */
 export interface EffortLevel {
+  value: string;
+  label: string;
+}
+
+/** A context window a model can run with, like "200K" or "1M", in order from smallest to largest. */
+export interface ContextWindowOption {
   value: string;
   label: string;
 }

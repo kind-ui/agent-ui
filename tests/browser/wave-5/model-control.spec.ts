@@ -38,36 +38,57 @@ const load = async (page: Page, name = "all") => {
   await expect(trigger(page)).toHaveAccessibleName(NAME);
 };
 
-test("the trigger reads the model and effort; one menu lists models, then levels, then the host's choice and toggle", async ({
+const row = (page: Page, name: RegExp) => page.getByRole("menuitem", { name });
+const openRow = async (page: Page, name: RegExp) => {
+  await row(page, name).focus();
+  await page.keyboard.press("Enter");
+};
+
+test("the trigger reads the model and effort; the menu holds the toggle, then Model, Effort and Context window", async ({
   page,
 }) => {
   await load(page);
   await expect(trigger(page).locator("[data-current]")).toHaveText("Medium");
   await expect(page.getByRole("group", { name: NAME })).toBeVisible();
   await trigger(page).click();
-  await expect(page.getByRole("menuitemcheckbox", { name: "Fast mode" })).toBeVisible();
-  await expect(page.getByRole("menuitem")).toHaveText([/More models/, /Context window.*1M/]);
-  const items = page.getByRole("menu").first().getByRole("menuitemradio");
-  await expect(items.first()).toHaveAccessibleName(/Claude Opus 5\.5/);
-  await expect(items.last()).toHaveAccessibleName(/^Max/);
+  const menu = page.getByRole("menu").first();
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Fast mode" })).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    /^Model.*Claude Opus 5\.5/,
+    /^Effort.*Medium/,
+    /^Context window.*1M/,
+  ]);
+  // Each row stays on one line, its value at the end.
+  for (const name of [/^Model/, /^Effort/, /^Context window/]) {
+    const box = await row(page, name).boundingBox();
+    expect(box?.height).toBeLessThan(40);
+  }
 });
 
-test("models sit under their group labels with icons; choosing one falls back to an effort it supports", async ({
+test("the Model submenu lists every model with its icon, more behind More models; a choice falls back to an effort it supports", async ({
   page,
 }) => {
   await load(page);
+  await expect(trigger(page).locator("[data-slot=menu-item-icon] svg")).toHaveCount(1);
   await trigger(page).click();
-  await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();
-  await expect(page.getByText("Effort", { exact: true })).toBeVisible();
+  await openRow(page, /^Model/);
   await expect(option(page, /Claude Opus 5\.5/)).toHaveAttribute("aria-checked", "true");
+  await expect(option(page, /Claude Opus 5\.5/)).toBeFocused();
+  await expect(page.getByText("Anthropic", { exact: true })).toHaveCount(0);
+  await expect(option(page, /Claude Opus 5\.5/).locator("svg path")).toHaveCount(1);
   await expect(option(page, /GPT-6\.1 Terra/).locator("img")).toHaveCount(1);
+  await expect(option(page, /GPT-5\.6 Sol/)).toBeHidden();
   await option(page, /GPT-6\.1 Terra/).click();
   await expect(trigger(page)).toHaveAccessibleName("Model, GPT-6.1 Terra, Medium effort");
-  // Radio items keep the menu open, so the new effort shows below the model.
-  await expect(option(page, /GPT-6\.1 Terra/)).toHaveAttribute("aria-checked", "true");
-  await expect(option(page, /^Medium/)).toHaveAttribute("aria-checked", "true");
+  await expect(trigger(page).locator("img")).toHaveCount(1);
+  await openRow(page, /^More models/);
+  await option(page, /GPT-5\.6 Sol/).click();
+  await expect(trigger(page)).toHaveAccessibleName("Model, GPT-5.6 Sol, Medium effort");
+  await expect(option(page, /GPT-5\.6 Sol/)).toHaveAttribute("aria-checked", "true");
+  await expect(option(page, /GPT-6\.1 Terra/)).toHaveAttribute("aria-checked", "false");
   expect((await changes(page)).map(({ component, value, reason }) => [component, value, reason])).toEqual([
     ["model", "terra", "item-press"],
+    ["model", "sol", "item-press"],
   ]);
 });
 
@@ -77,6 +98,7 @@ test("levels the model doesn't support are dimmed and can't be chosen", async ({
   await expect(trigger(page)).toHaveAccessibleName("Model, GPT-6.1 Terra, Medium effort");
   await trigger(page).focus();
   await page.keyboard.press("Enter");
+  await openRow(page, /^Effort/);
   await expect(option(page, /^High/)).toHaveAttribute("aria-disabled", "true");
   // Playwright waits for an aria-disabled item to be enabled; a person can still press it.
   await option(page, /^High/).click({ force: true });
@@ -91,51 +113,78 @@ test("levels the model doesn't support are dimmed and can't be chosen", async ({
   });
 });
 
-test("a model without effort levels dims every level and has no effort in its name", async ({ page }) => {
+test("a model without effort levels dims them all; one with fewer context windows falls back to one it has", async ({
+  page,
+}) => {
   await load(page);
   await act(page, NAME, "setModel", ["haiku"]);
   await expect(trigger(page)).toHaveAccessibleName("Model, Claude Haiku 5.5");
+  expect((await changes(page)).at(-1)).toMatchObject({
+    component: "context-window",
+    value: "200k",
+    reason: "model-change",
+  });
   await trigger(page).click();
+  await expect(row(page, /^Context window/)).toHaveAccessibleName(/200K/);
+  await openRow(page, /^Effort/);
   for (const level of [/^Low/, /^Max/])
     await expect(option(page, level)).toHaveAttribute("aria-disabled", "true");
 });
 
-test("More models runs the action and closes the menu", async ({ page }) => {
+test("choosing a context window reports it", async ({ page }) => {
   await load(page);
   await trigger(page).click();
-  await page.getByRole("menuitem", { name: "More models" }).click();
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await openRow(page, /^Context window/);
+  await option(page, /^200K/).click();
+  await expect(row(page, /^Context window/)).toHaveAccessibleName(/200K/);
   expect((await changes(page)).at(-1)).toMatchObject({
-    component: "action",
-    value: "more",
+    component: "context-window",
+    value: "200k",
     reason: "item-press",
   });
 });
 
-test("agents choose a model and an effort, refusing one the model doesn't support", async ({ page }) => {
+test("agents choose a model, an effort and a context window, refusing one the model doesn't support", async ({
+  page,
+}) => {
   await load(page);
-  await expectAgentActions(page, NAME, ["open", "toggle", "setValue", "setModel", "setEffort", "run"]);
+  await expectAgentActions(page, NAME, [
+    "open",
+    "toggle",
+    "setValue",
+    "setModel",
+    "setEffort",
+    "setContextWindow",
+    "run",
+  ]);
   await act(page, NAME, "setEffort", ["max"]);
   await expect(trigger(page)).toHaveAccessibleName("Model, Claude Opus 5.5, Max effort");
   await act(page, "Model, Claude Opus 5.5, Max effort", "setModel", ["terra"]);
   await expect(trigger(page)).toHaveAccessibleName("Model, GPT-6.1 Terra, Medium effort");
   await act(page, "Model, GPT-6.1 Terra, Medium effort", "setEffort", ["high"]);
   await expect(trigger(page)).toHaveAccessibleName("Model, GPT-6.1 Terra, Medium effort");
+  await act(page, "Model, GPT-6.1 Terra, Medium effort", "setContextWindow", ["200k"]);
   expect(
     (await changes(page)).map(({ component, value, reason, source }) => [component, value, reason, source]),
   ).toEqual([
     ["effort", "max", "imperative", "agent"],
     ["model", "terra", "imperative", "agent"],
     ["effort", "medium", "model-change", "agent"],
+    ["context-window", "200k", "imperative", "agent"],
   ]);
 });
 
 test("a refused model or effort keeps the old one", async ({ page }) => {
   await load(page, "refusing");
   await trigger(page).click();
+  await openRow(page, /^Effort/);
   await option(page, /^High/).click();
   await expect(option(page, /^Medium/)).toHaveAttribute("aria-checked", "true");
   await expect(trigger(page)).toHaveAccessibleName(NAME);
+  await page.keyboard.press("Escape");
+  // Off the menu, so the pointer resting where High was doesn't open another row's submenu.
+  await page.mouse.move(0, 0);
+  await openRow(page, /^Model/);
   await option(page, /GPT-6\.1 Terra/).click();
   await expect(option(page, /Claude Opus 5\.5/)).toHaveAttribute("aria-checked", "true");
   await expect(trigger(page)).toHaveAccessibleName(NAME);
@@ -148,6 +197,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     // The fixture page has no background of its own, which axe reads as white.
     await page.addStyleTag({ content: "html { background: var(--kind-color-surface); }" });
     await trigger(page).click();
+    await openRow(page, /^Model/);
     await expect(option(page, /Claude Opus 5\.5/)).toBeVisible();
     await settled(page);
     const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
@@ -158,39 +208,26 @@ for (const colorScheme of ["light", "dark"] as const) {
 test.describe("in a short window", () => {
   test.use({ viewport: { width: 800, height: 280 } });
 
-  test("the menu stays inside the window and scrolls, and the arrow keys reach its last row", async ({
+  test("the Model submenu stays inside the window, and the arrow keys reach its last row", async ({
     page,
   }) => {
     await load(page);
     await trigger(page).focus();
     await page.keyboard.press("Enter");
-    const content = page.locator('#control [data-slot="menu-content"]').first();
+    await openRow(page, /^Model/);
     await expect(option(page, /Claude Opus 5\.5/)).toBeFocused();
     await settled(page);
+    const content = page.getByRole("menu").nth(1);
     const box = await content.evaluate((el) => {
       const { top, bottom } = el.getBoundingClientRect();
-      return { top, bottom, scrolls: el.scrollHeight > el.clientHeight };
+      return { top, bottom };
     });
     expect(box.top).toBeGreaterThanOrEqual(0);
     expect(box.bottom).toBeLessThanOrEqual(280);
-    expect(box.scrolls).toBe(true);
-
-    const rows = content.locator('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]');
-    const last = rows.last();
-    const count = await rows.count();
-    for (let i = 0; i < count && !(await last.evaluate((el) => el === document.activeElement)); i++) {
-      await page.keyboard.press("ArrowDown");
-    }
+    const last = content.getByRole("menuitem").last();
+    await page.keyboard.press("ArrowUp");
     await expect(last).toBeFocused();
-    const end = await last.evaluate((el) => {
-      const menu = el.closest('[data-slot="menu-content"]') as HTMLElement;
-      return {
-        scrollTop: menu.scrollTop,
-        inside: el.getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom + 1,
-      };
-    });
-    expect(end.scrollTop).toBeGreaterThan(0);
-    expect(end.inside).toBe(true);
+    expect(await last.evaluate((el) => el.getBoundingClientRect().bottom <= 280)).toBe(true);
   });
 });
 
@@ -198,7 +235,8 @@ test("a model's cost sits at the end of its row, read in words, with the unit ex
   page,
 }) => {
   await page.goto("/?c=model-control&case=cost");
-  await page.locator('[aria-haspopup="menu"]').click();
+  await page.locator('[aria-haspopup="menu"]').first().click();
+  await openRow(page, /^Model/);
   const opus = page.getByRole("menuitemradio", { name: /^Claude Opus 5\.5/ });
   await expect(opus).toHaveAccessibleName(/^Claude Opus 5\.5 ?, 3 times the cost$/);
   await expect(opus.locator("[data-menu-meta]")).toHaveText("3×");

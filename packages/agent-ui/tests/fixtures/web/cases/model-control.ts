@@ -1,5 +1,12 @@
 import { defineModelControl } from "../../../../src/web/model-control.js";
-import { controlHost, levels, modelActions, models, settings } from "../../shared/model-control.js";
+import {
+  contextWindows,
+  controlHost,
+  levels,
+  modelActions,
+  moreModels,
+  settings,
+} from "../../shared/model-control.js";
 import { costModels } from "../../shared/model-selector.js";
 
 const { host, record } = controlHost();
@@ -11,12 +18,14 @@ const page =
     const wrapper = Object.assign(document.createElement("div"), { className: "p-6" });
     const control = document.createElement("kind-model-control");
     control.id = "control";
-    control.models = models;
+    control.models = moreModels;
     control.levels = levels;
+    control.contextWindows = contextWindows;
     control.settings = settings;
     control.defaultModel = "opus";
     control.defaultEffort = "medium";
-    control.defaultValues = { fast: false, context: "1m" };
+    control.defaultContextWindow = "1m";
+    control.defaultValues = { fast: false };
     control.actions = modelActions;
     control.canRun = true;
     control.addEventListener("modelchange", (event) => {
@@ -27,6 +36,9 @@ const page =
       record("effort")(event.detail.value, event.detail);
       if (refusing) event.preventDefault();
     });
+    control.addEventListener("contextwindowchange", (event) =>
+      record("context-window")(event.detail.value, event.detail),
+    );
     control.addEventListener("valueschange", (event) =>
       record(event.detail.id)(event.detail.value[event.detail.id], event.detail),
     );

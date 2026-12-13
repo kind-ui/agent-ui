@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { KindMenuItemIcon } from "./index.js";
+  import KindIcon from "./KindIcon.svelte";
 
   let {
     icon,
@@ -13,8 +14,8 @@
     meta,
     metaLabel,
   }: {
-    /** An image URL, or a snippet such as an inline `svg`. */
-    icon?: string | Snippet | undefined;
+    /** An image URL, a `{ path }` such as a provider's mark, or a snippet such as an inline `svg`. */
+    icon?: string | { path: string } | Snippet | undefined;
     label: string;
     description?: string | undefined;
     /** Trailing text, like a model's cost. */
@@ -25,9 +26,7 @@
 </script>
 
 {#if icon !== undefined}
-  <KindMenuItemIcon>
-    {#if typeof icon === "string"}<img src={icon} alt="" />{:else}{@render icon()}{/if}
-  </KindMenuItemIcon>
+  <KindMenuItemIcon><KindIcon {icon} /></KindMenuItemIcon>
 {/if}<span data-menu-text=""
 ><span>{label}</span>{#if description}<span data-menu-description="">{description}</span>{/if}</span
 >{#if meta}<span data-menu-meta="" aria-hidden={metaLabel ? "true" : undefined}>{meta}</span

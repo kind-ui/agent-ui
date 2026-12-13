@@ -213,8 +213,8 @@ const conformance: Conformance[] = [
   },
   {
     target: control,
-    action: "setValue",
-    args: ["context", "200k"],
+    action: "setContextWindow",
+    args: ["200k"],
     ignore: menuContent,
     pointer: async (page) => {
       await openMenu("model-control", control.label)(page);
@@ -231,7 +231,9 @@ const conformance: Conformance[] = [
     ignore: menuContent,
     pointer: async (page) => {
       await openMenu("model-control", control.label)(page);
+      await menuRow("model-control", "menuitem", /^Model/)(page);
       await menuRow("model-control", "menuitemradio", /^GPT-6\.1 Terra/)(page);
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
     },
   },
@@ -242,7 +244,9 @@ const conformance: Conformance[] = [
     ignore: menuContent,
     pointer: async (page) => {
       await openMenu("model-control", control.label)(page);
+      await menuRow("model-control", "menuitem", /^Effort/)(page);
       await menuRow("model-control", "menuitemradio", /^High/)(page);
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
     },
   },
@@ -253,6 +257,7 @@ const conformance: Conformance[] = [
     ignore: menuContent,
     pointer: async (page) => {
       await openMenu("model-control", control.label)(page);
+      await menuRow("model-control", "menuitem", /^Model/)(page);
       await menuRow("model-control", "menuitem", /^More models/)(page);
     },
   },
@@ -356,7 +361,7 @@ test("one snapshot lists every Wave 1 to 4 component and each Wave 5 one once by
     'kind-context-bar "Context": open press remove',
     'kind-dictation "Dictate": start',
     'kind-message "Answer": copy regenerate',
-    'kind-model-control "Model, Claude Opus 5.5, Medium effort": open run setEffort setModel setValue toggle',
+    'kind-model-control "Model, Claude Opus 5.5, Medium effort": open run setContextWindow setEffort setModel setValue toggle',
     'kind-model-selector "Model, GPT-5": open run setValue',
     'kind-picker "Work in, kind-ui/agent-ui": open run setValue',
     'kind-settings-menu "Settings": open setValue toggle',
@@ -425,7 +430,7 @@ test("change callbacks hear source agent, and a cancelled change leaves the stat
   expect(await state(page, model, "value")).toBe("gpt-5");
   expect(await state(page, settings, "values")).toEqual({ memory: true, style: "balanced" });
   expect(await state(page, approval, "value")).toBe("ask");
-  expect(await state(page, control, "values")).toEqual({ fast: false, context: "1m" });
+  expect(await state(page, control, "values")).toEqual({ fast: false });
   expect(await state(page, control, "model")).toBe("opus");
   expect(await state(page, control, "effort")).toBe("medium");
   await expect(byId("context-bar")(page).locator('[data-context-bar-part="chip"]')).toHaveCount(4);

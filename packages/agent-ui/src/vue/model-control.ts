@@ -8,7 +8,14 @@ import {
 import { MenuTrigger } from "@ui-sdk/vue/menu";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h, type SlotsType, type VNode } from "vue";
-import { KindMenu, KindMenuContent, KindMenuItemIcon, menuProps, menuTriggerProps } from "./internal/menu.js";
+import {
+  KindMenu,
+  KindMenuContent,
+  KindMenuItemIcon,
+  kindIcon,
+  menuProps,
+  menuTriggerProps,
+} from "./internal/menu.js";
 import { SettingsMenuRows } from "./settings-menu.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
@@ -30,17 +37,13 @@ export type ModelControlModel = Omit<NonNullable<ModelControlOptions["models"]>[
   icon?: Icon;
 };
 
-/** An item after the models, like "More models", whose `icon` is an image URL or a node. */
+/** An item after the models, like "Manage models", whose `icon` is an image URL or a node. */
 export type ModelControlAction = Omit<NonNullable<ModelControlOptions["actions"]>[number], "icon"> & {
   icon?: Icon;
 };
 
 const triggerContent = ({ model, effort }: Pick<ModelControlTriggerState, "model" | "effort">) => [
-  model.icon !== undefined
-    ? h(KindMenuItemIcon, null, () =>
-        typeof model.icon === "string" ? h("img", { src: model.icon, alt: "" }) : (model.icon as VNode),
-      )
-    : null,
+  model.icon !== undefined ? h(KindMenuItemIcon, null, () => kindIcon(model.icon)) : null,
   h("span", { "data-model-control-model": "" }, model.label),
   ...(effort
     ? [
@@ -124,9 +127,9 @@ export const ModelControlContent = defineComponent({
 const defaultParts = () => [h(ModelControlTrigger), h(ModelControlContent)];
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: the models, grouped with
- * their icons, then the effort levels the model supports, then your own choices and toggles. A default slot replaces
- * the trigger and the content, inside UI SDK Menu.
+ * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+ * Effort and Context window, each a submenu showing its value, then your own choices. A default slot replaces the
+ * trigger and the content, inside UI SDK Menu.
  */
 export const ModelControl = defineComponent({
   name: "ModelControl",

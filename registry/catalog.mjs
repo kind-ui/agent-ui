@@ -285,10 +285,10 @@ export const components = {
   },
   "model-control": {
     group: "composer",
-    when: "one composer button sets the model, its effort and other settings together.",
+    when: "one composer button sets the model, its effort, its context window and other settings together.",
     title: "Model Control",
     description:
-      "A button showing the model and its effort, opening a settings menu with Model and Effort submenus.",
+      "A button showing the model and its effort, opening a settings menu with Model, Effort and Context window submenus.",
     uses: ["settings-menu", "internal-menu"],
   },
   "context-bar": {

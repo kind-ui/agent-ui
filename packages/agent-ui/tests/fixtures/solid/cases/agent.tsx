@@ -140,6 +140,7 @@ import { lighthouse, size } from "../../shared/generated-image.js";
 import { answer } from "../../shared/markdown.js";
 import { author, outcomeError, outcomeText, regenerateOptions } from "../../shared/message.js";
 import {
+  contextWindows as controlContextWindows,
   levels as controlLevels,
   models as controlModels,
   settings as controlSettings,
@@ -680,9 +681,12 @@ function Composing(props: { confirm: boolean }) {
           settings={controlSettings}
           defaultModel="opus"
           defaultEffort="medium"
-          defaultValues={{ fast: false, context: "1m" }}
+          contextWindows={controlContextWindows}
+          defaultContextWindow="1m"
+          defaultValues={{ fast: false }}
           onModelChange={(_value, details) => host.change("model-control", details)}
           onEffortChange={(_value, details) => host.change("model-control", details)}
+          onContextWindowChange={(_value, details) => host.change("model-control", details)}
           onValuesChange={(_values, details) => host.change("model-control", details)}
           actions={modelActions}
           onAction={host.decide("model-control-action")}

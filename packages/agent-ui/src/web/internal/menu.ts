@@ -25,7 +25,28 @@ export const placeMenuChild = (parent: Movable, child: Element, before: Element 
   else parent.insertBefore(child, before);
 };
 
-/** A data row's icon, label and description. An `icon` is an image URL, or an element that is copied. */
+/** A `ui-menu-item-icon` holding an icon: an image URL, a `{ path }` such as a provider's mark, or a copied element. */
+export const menuIcon = (document: Document, icon: unknown): HTMLElement => {
+  const holder = menuElement(document, "ui-menu-item-icon");
+  if (typeof icon === "string") holder.append(menuElement(document, "img", { alt: "", src: icon }));
+  else if (typeof (icon as { path?: unknown } | null)?.path === "string") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [name, value] of Object.entries({
+      viewBox: "0 0 24 24",
+      fill: "currentColor",
+      "fill-rule": "evenodd",
+      "aria-hidden": "true",
+    }))
+      svg.setAttribute(name, value);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", (icon as { path: string }).path);
+    svg.append(path);
+    holder.append(svg);
+  } else if (icon instanceof Element) holder.append(icon.cloneNode(true));
+  return holder;
+};
+
+/** A data row's icon, label and description. An `icon` is an image URL, a `{ path }`, or an element that is copied. */
 export type MenuItemContent = {
   label: string;
   description?: string | undefined;
@@ -65,9 +86,7 @@ export const drawMenuItemContent = (target: Element, row: MenuItemContent, extra
   text.append(menuElement(document, "span", {}, row.label));
   if (row.description)
     text.append(menuElement(document, "span", { "data-menu-description": "" }, row.description));
-  const icon = row.icon === undefined ? [] : [menuElement(document, "ui-menu-item-icon")];
-  if (typeof row.icon === "string") icon[0]?.append(menuElement(document, "img", { alt: "", src: row.icon }));
-  else if (row.icon instanceof Element) icon[0]?.append(row.icon.cloneNode(true));
+  const icon = row.icon === undefined ? [] : [menuIcon(document, row.icon)];
   const meta = row.meta
     ? [
         menuElement(

@@ -3,6 +3,7 @@ export type {
   Approval,
   ApprovalModeOption,
   ContextChip,
+  ContextWindowOption,
   DiffDecision,
   DiffFile,
   EffortLevel,
