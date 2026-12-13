@@ -31,7 +31,8 @@ Locally, `simple-git-hooks` runs `npm run check:fast` before every push (`SKIP_S
 
 ## Rules
 
-- No `schedule` triggers, and no bots: no Renovate, Dependabot or auto-merge.
+- No `schedule` triggers, and no bots but Dependabot: no Renovate or auto-merge.
+- Dependabot (`dependabot.yml`) runs weekly with grouped updates and never auto-merges; its pull requests go through normal CI and a review before merging.
 - No AI or LLM in Actions, and no polling of third-party APIs.
 - Browser tests run in Chromium only, in 2 shards at most, and never the full suite (see "Browser").
 - Every job sets `timeout-minutes`, at most 20 in `ci.yml`.

@@ -413,7 +413,7 @@ Composite scripts go through `scripts/run-checks.mjs`, and every stage is requir
 
 ## UI SDK updates
 
-The repo has no update bot and no scheduled workflows. Update `@ui-sdk/*` by hand in a normal pull request, keeping every `@ui-sdk/*` package on exact pins.
+Dependabot proposes `@ui-sdk/*` minor and patch updates weekly as their own grouped pull request (see `.github/CI.md`); there are no scheduled workflows. Review it like a hand-made upgrade, keeping every `@ui-sdk/*` package on exact pins.
 
 ## Layer import rules (spec §2)
 

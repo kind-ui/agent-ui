@@ -2,3 +2,7 @@ rules:
   # GitHub's `uses: $/...` syntax is newer than actionlint 1.7.12, which rejects it; revisit once actionlint takes it.
   self-repository:
     disable: true
+  # Dependabot waits 3 days on a new release, as vercel/ai does; zizmor's default asks for 7.
+  dependabot-cooldown:
+    config:
+      days: 3
