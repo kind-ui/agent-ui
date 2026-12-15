@@ -1,5 +1,5 @@
 <script lang="ts">
-export const variants = ["all", "live", "single", "stream", "budget"] as const;
+export const variants = ["all", "live", "single", "no-line-numbers", "stream", "budget"] as const;
 </script>
 
 <script setup lang="ts">
@@ -16,6 +16,7 @@ const noop = () => new Promise<void>(() => {});
 const live: Record<string, { initial: DiffFile[]; open?: string[] }> = {
   live: { initial: run, open: [files.signIn.path] },
   single: { initial: [files.packageJson] },
+  "no-line-numbers": { initial: [files.edited] },
   stream: { initial: [files.signIn, streamedSession(4)], open: [files.session.path] },
 };
 

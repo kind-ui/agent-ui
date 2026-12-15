@@ -1,7 +1,7 @@
 {
   ".": 265,
-  "./core": 299000,
-  "./adapters/ai-sdk": 11250,
+  "./core": 299100,
+  "./adapters/ai-sdk": 12250,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3750,
@@ -42,7 +42,7 @@
     "confirmationPrimitive": 45500,
     "toolPrimitive": 14100,
     "stepGroupPrimitive": 14000,
-    "diffPrimitive": 32400,
+    "diffPrimitive": 32500,
     "checkpointPrimitive": 43400
   }
 }

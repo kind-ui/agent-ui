@@ -1046,6 +1046,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       attrs: (state, { key }) => ({
         tabindex: "0",
         "aria-label": key,
+        "data-line-numbers": state.files[key]?.lineNumbers === false ? undefined : "",
         style: css({ "--kind-diff-digits": String(state.files[key]?.digits ?? 1) }),
       }),
       bind: (el, { api, key }) => api.bindViewport(el, key),
@@ -1170,7 +1171,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: (state, { key }) => (state.lines[key]?.oldLine === undefined ? "cell" : "rowheader"),
       roles: ["rowheader", "cell"],
       state: (state, { key }) => ({ text: String(state.lines[key]?.oldLine ?? "") }),
-      attrs: (state, { key }) => ({ "data-line": String(state.lines[key]?.oldLine ?? "") }),
+      attrs: (state, { key }) => ({ "data-line": state.lines[key]?.oldLine?.toString() }),
     }),
     "new-number": slot<FromLine, Text>({
       props: fromLine,
@@ -1178,7 +1179,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: (state, { key }) => (state.lines[key]?.newLine === undefined ? "cell" : "rowheader"),
       roles: ["rowheader", "cell"],
       state: (state, { key }) => ({ text: String(state.lines[key]?.newLine ?? "") }),
-      attrs: (state, { key }) => ({ "data-line": String(state.lines[key]?.newLine ?? "") }),
+      attrs: (state, { key }) => ({ "data-line": state.lines[key]?.newLine?.toString() }),
     }),
     // Drawn from its attribute, so a copy holds only code; the code cell says the change in words.
     sign: slot<FromLine, Text>({

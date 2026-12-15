@@ -203,3 +203,4 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 | `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
 | `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |
 | `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/tool-renderers.mdx)) |
+| `turnChanges(message, renderers)` | A turn's changed files for one [Diff](../components/diff.mdx): every call the renderers show as a Diff, one file per path, each call one change |

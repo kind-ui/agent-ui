@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["all", "live", "single", "stream", "budget"];
+  export const variants = ["all", "live", "single", "no-line-numbers", "stream", "budget"];
 </script>
 
 <script lang="ts">
@@ -14,6 +14,7 @@
 
   const live = (): { initial: DiffFile[]; open?: string[] } => {
     if (variant === "single") return { initial: [files.packageJson] };
+    if (variant === "no-line-numbers") return { initial: [files.edited] };
     if (variant === "stream") return { initial: [files.signIn, streamedSession(4)], open: [files.session.path] };
     return { initial: run, open: [files.signIn.path] };
   };

@@ -196,7 +196,7 @@ function subagentResult(output: unknown): string | undefined {
 
 /**
  * Codex's `apply_patch` text, `*** Begin Patch` … `*** End Patch`, as Diff's files. Its hunks carry no line numbers,
- * so each file's changes show against the lines around them, numbered from the first.
+ * so an updated file's changes show against the lines around them, without numbers.
  */
 export function codexPatchFiles(patch: string): DiffFile[] {
   const files: (DiffFile & { lines: string[] })[] = [];
@@ -231,7 +231,8 @@ export function codexPatchFiles(patch: string): DiffFile[] {
         .flatMap((line) => (line === "" || line[0] === " " || line[0] === keep ? [line.slice(1)] : []))
         .join("\n");
     if (entry.status === "deleted") return entry;
-    return { ...entry, before: entry.status === "added" ? "" : side("-"), after: side("+") };
+    if (entry.status === "added") return { ...entry, before: "", after: side("+") };
+    return { ...entry, before: side("-"), after: side("+"), lineNumbers: false };
   });
 }
 
@@ -246,7 +247,12 @@ function editFiles(input: unknown): DiffFile[] | undefined {
   const after = values.new_string ?? values.new_str;
   if (typeof before !== "string" && typeof after !== "string") return undefined;
   return [
-    { path, before: typeof before === "string" ? before : "", after: typeof after === "string" ? after : "" },
+    {
+      path,
+      before: typeof before === "string" ? before : "",
+      after: typeof after === "string" ? after : "",
+      lineNumbers: false,
+    },
   ];
 }
 
