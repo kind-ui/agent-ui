@@ -87,9 +87,10 @@ controller.restore(position);        // scrolls to it; follows again if atEnd
 **Decisions.**
 
 - **D1. UI SDK's virtualizer, not a new one.** `createVirtualizer` already measures rows of any height, keeps a row rendered (`keep`), jumps (`scrollToIndex`), loads more and runs in all five layers. TanStack Virtual (`@tanstack/virtual-core` 3.21) would be a second virtualizer, and spec §2 makes scroll behaviour UI SDK's. Rejected.
-- **D2. Rows are view messages.** Turn grouping (on by default) already folds a turn's work into one Step Group row, so a folded turn is short, and an open one is measured. A turn whose open group is very tall is a known gap (the kit's "rows, not messages"); the plan's Task 3 measures it, and splitting a turn into work and answer rows is an open question.
+- **D2. Rows are view messages.** Turn grouping (on by default) already folds a turn's work into one Step Group row, so a folded turn is short, and an open one is measured. A turn whose open group is very tall is a known gap (the kit's "rows, not messages"); splitting a turn into work and answer rows stays an open measurement: the plan's Task 3 records the tallest open turn's cost against `aiChatMount` and `aiChatScroll` and splits only if it fails them.
 - **D3. Conversation keeps what must stay rendered:** the row holding focus, the current search match and the streaming last row (`keep`).
-- **D4. Position is `{ key, offset, atEnd }` per chat, in memory.** It's saved when the chat changes and on unmount, and restored before paint. `atEnd` restores following. Otherwise `createStickToBottom({ initial: false })` keeps the reader where they were. Restoring `offset` within a tall answer writes `scrollTop`, which needs a new spec §2 exception row ("Conversation position restore") or a UI SDK `scrollToIndex(index, { offset })`. Open question 1.
+- **D4. Position is `{ key, offset, atEnd }` per chat, in memory.** It's saved when the chat changes and on unmount, and restored before paint. `atEnd` restores following. Otherwise `createStickToBottom({ initial: false })` keeps the reader where they were. Restoring `offset` within a tall answer writes `scrollTop`, under a new, narrow spec §2 exception row (D14). A UI SDK `scrollToIndex(index, { offset })` is a follow-up ask, not a blocker.
+- **D14. Spec §2 exception: "Conversation position restore".** The conversation's `api.restore` may set the viewport's `scrollTop` once, only to bring back a saved `{ key, offset }` within a row, and only when the conversation's `positionKey` changes (a thread switch) or it mounts with a saved position. Nothing else in the conversation writes the scroll position. The row lands in `scripts/ui-sdk-exceptions.json` for `core/conversation/conversation.ts`. Once UI SDK takes an offset in `scrollToIndex`, the row goes.
 - **D5. Find is Conversation Search, not the browser's.** `findable` is off, since it costs O(rows) per streamed chunk. Search text is each message's text from the view (`messageText`), which is empty while streaming, so the streaming row isn't searched until it settles.
 
 ### 2.2 Changeset review (kept)
@@ -117,7 +118,7 @@ turnChanges(message): DiffFile[]   // every diff step's files in the turn, merge
 **Decisions.**
 
 - **D6. One new primitive, `changeReviewPrimitive` (`kind-change-review`).** It composes File Tree (rows with `+N −M` counts and a status badge, which it already draws) and Diff (`files`, decisions, Keep all, Undo all). It owns only the selected file, the summary and the keys. It isn't a Diff option: the file list, selection and keys are a layout Diff shouldn't carry.
-- **D7. Keys.** In the file list, the arrows, typeahead and Enter come from the Tree. In the diff, `n` and `p` move to the next and previous change across files, `]` and `[` to the next and previous file, and K and U act on the focused change, as Diff's do today. Open question 3 is the exact keys.
+- **D7. Keys.** In the file list, the arrows, typeahead and Enter come from the Tree. In the diff, `]` and `[` move to the next and previous file, and K and U act on the focused change, as Diff's do today. `n` and `p` stay unbound; moving change to change is Tab and the Diff's own row keys.
 - **D8. A turn's files come from its diff steps.** `turnChanges` collects `diffFiles` of every step a `diffTool` renders, in order. A path edited more than once becomes one file whose changes are each call's hunks. `edit` snippets have no line numbers, so those hunks show without them (`DiffFile.lineNumbers: false`, new). A host with git passes `files` itself, which wins. `fileChange` rows (path only) are listed with no diff.
 - **D9. Not virtualized.** Diff's 2,000-row cap per file stays, and only the selected file's Diff is mounted. A worker pool for highlighting is out of scope until a budget fails.
 
@@ -140,7 +141,7 @@ A run dashboard is the Workflow SDK's own operator UI, which the earlier phase a
 **Developer outcome.**
 
 - Before: the host writes `messageMetadata` by hand (our two guides disagree), and computes cost, thread totals and context fill itself.
-- After: the route adds one line, `messageMetadata: usageMetadata({ prices })`. `ChatComposer`'s Context Meter shows the right fill, plus the thread's tokens and cost in its details. `useChatThreads` rows carry each thread's totals for hosts. `ChatConversation usage` adds "12.3k tokens · $0.04" to each answer's meta.
+- After: the route adds one line, `messageMetadata: usageMetadata({ prices })`. `ChatComposer`'s Context Meter shows the right fill, plus the thread's tokens and cost in its details. `useChatThreads` rows carry each thread's totals for hosts. `ChatConversation usage` adds "12.3k tokens · $0.04" to each answer's meta: off by default, on when `harnessTools()` is passed (D15). With Model Control in the composer, the window comes from its chosen model and context window (D12).
 
 "No host code" isn't possible: the UI stream carries no usage, so the route must send it. One helper call is the least.
 
@@ -165,8 +166,9 @@ view.usage(chat)   // { context: TokenUsage; thread: TokenUsage; cost?: number; 
 
 - **D10. Context fill is the last step's usage,** input plus output. That's what the next call sends. Thread and turn totals sum `runs`, which survive a continuation because the client deep-merges objects by key. A message without `runs` falls back to `totalUsage`, so 0.10 routes keep working.
 - **D11. Cost is the host's.** We ship no price table, since prices go stale. `usageMetadata` prices tokens from the host's `prices` (per-token, the gateway's shape), splitting cached reads and writes when their prices exist, or uses `cost` the host's own `price(part)` returns. Without either there's no cost, and the meter shows tokens only.
-- **D12. The context window stays the host's** (`contextSize`). Neither the AI SDK nor the gateway's model list gives it. Taking it from Model Control's chosen model belongs to the composer-controls work, not this wave.
+- **D12. The context window comes from Model Control when it's present.** Neither the AI SDK nor the gateway's model list gives it. When `ChatComposer` holds a Model Control, Context Meter's size is the chosen context window, else the chosen model's default window (`ModelOption.contextWindows`). Without Model Control, the host passes `contextSize` as today. An explicit `contextSize` wins.
 - **D13. No cost in Thread List rows.** No shipping app shows it there; the open-source app shows only usage-limit states. `useChatThreads` rows gain `usage` and `cost` for hosts that want them.
+- **D15. Per-answer usage is off by default.** No shipping chat shows per-answer tokens inline. `harnessTools()` turns it on, as it turns `branches` off, since coding agents run long, costly turns. `usage={false}` or `true` overrides it.
 
 ## 3. Reused and new
 
@@ -234,13 +236,15 @@ All gated budgets are counts in `tests/browser/wave-1/budgets.spec.ts`, as today
 | Cost in Thread List rows | D13. |
 | Git scopes (turn, changes, uncommitted) | Git is the host's. Change Review takes any `files`, so a host renders each scope by passing its files. |
 
-## 8. Open questions
+## 8. Decisions on the review questions
 
-1. **Restoring within a row.** Add a spec §2 exception row ("Conversation position restore", `scrollTop` in the conversation's api), or ask UI SDK for `scrollToIndex(index, { offset })` and restore to the row start until then?
-2. **Rows for very tall turns.** Keep one row per message, or split an assistant turn into a work row and an answer row, as the kit's "rows, not messages" does? Task 3 measures it first.
-3. **Change Review keys.** `n`/`p` and `]`/`[`, or Alt+Arrow? K is already Keep, so `j`/`k` can't be used.
-4. **`usage` on by default?** No shipping chat shows per-answer tokens inline, so it's off by default. Turn it on for coding agents (`harnessTools()`), as `branches` turns off?
-5. **Context window from Model Control.** Wire `ModelOption.contextWindows` into `ChatComposer` once the composer-controls work lands, or leave `contextSize` to the host?
+Decided by the coordinator on 2026-12-14, under the user's autonomy grant:
+
+1. **Restoring within a row:** a narrow spec §2 exception row (D14). Asking UI SDK for `scrollToIndex(index, { offset })` is a follow-up, not a blocker.
+2. **Rows for very tall turns:** an open measurement in Task 3, decided by measured cost (D2).
+3. **Change Review keys:** `]` and `[` for the next and previous file; `n` and `p` stay unbound (D7).
+4. **Per-answer usage:** off by default; `harnessTools()` turns it on (D15).
+5. **Context window:** from Model Control's chosen model and context window when Model Control is present (D12).
 
 ## 9. Quality bar
 

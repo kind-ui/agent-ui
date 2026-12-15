@@ -12,7 +12,7 @@
 
 **Tech Stack:** UI SDK `0.1.0-beta.25` (`createVirtualizer` `keep`, `createStickToBottom` `initial`), `ai@7.1.1` (dev pin; peer floor `>=7.0.173`), `@ai-sdk/gateway` types only (dev), and Playwright count budgets.
 
-**Spec:** `docs/superpowers/specs/2026-12-14-agent-ui-wave-8-long-runs-review.md` (§0 claims, §2 items and D1 to D13, §4 bundle, §5 perf, §8 open questions). Also read:
+**Spec:** `docs/superpowers/specs/2026-12-14-agent-ui-wave-8-long-runs-review.md` (§0 claims, §2 items and D1 to D15, §4 bundle, §5 perf, §8 decisions). Also read:
 
 - `AGENTS.md`: Verification policy, the streaming UX checklist, "Framework layers: shared interfaces", and the "Conversation", "Conversation Search", "Diff", "File Tree", "AI SDK chat view", "`ai-chat` in five layers" and "Run summaries" notes.
 
@@ -22,7 +22,7 @@
 - **One at a time.** One session per task; never two tasks in parallel.
 - **GitHub.** Push once per task and open one PR. Never watch, poll, re-run or dispatch CI, and never edit workflows. On a failed push or `gh` call, stop and report it.
 - **Stay out of parallel work.** Dependency catch-up (lockfiles) and composer agent controls (the `ChatComposer` footer) are other sessions' areas. Task 7 touches `ChatComposer` only to pass usage to its existing Context Meter, and starts after the composer-controls PR merges.
-- **UI SDK first.** Focus, keys, scrolling and virtualization come from UI SDK. A new hand-written behaviour needs a spec §2 exception row first (open question 1).
+- **UI SDK first.** Focus, keys, scrolling and virtualization come from UI SDK. A new hand-written behaviour needs a spec §2 exception row first; this wave adds one, D14.
 - **Tests.** Fixtures, recorded streams, the mock agent and fixed clocks only. No live model, no timing sleeps.
 - **Repo hygiene.** Never name an outside product as a reference in code, docs, tests or PRs. No sparkle icons. Focus rings for keyboard only.
 - **Docs.** One page per task with five framework tabs; every live example runs the code it shows.
@@ -114,19 +114,19 @@ Spec §2.1, D3 and D4.
   - `core/conversation/conversation.ts`: `keep`, `position`, `restore`, and `initial` on the stick.
   - `core/conversation-search/conversation-search.ts`: the current match's index reaches the conversation's `keep`.
   - Each layer's `conversation` render file, only if a part needs the new state.
-  - `scripts/ui-sdk-exceptions.json` and the spec §2 table, only if open question 1 is answered "exception".
+  - `scripts/ui-sdk-exceptions.json` and the spec §2 table: the "Conversation position restore" row (D14), for `core/conversation/conversation.ts`.
 - **Create:** a `?c=conversation&case=restore` fixture in each layer, with a `tests/browser/wave-1/conversation.spec.ts` section.
 
 Steps:
 
-- [ ] **Answer open question 1 with the user before coding.** Until it's answered, `restore` aligns the saved row to the start.
+- [ ] **Add the D14 exception row first**: the spec §2 table and `ui-sdk-exceptions.json`, worded as D14, so the guard accepts only `restore`'s single `scrollTop` write.
 - [ ] **Failing tests first** (unit for the position math, browser for the rest):
   - Tab into row 3, scroll 200 rows down: focus stays on row 3's element;
   - stream into the last row while scrolled up: it stays rendered and its height is measured;
   - `position()` mid-row, remount, `restore()`: the same row within 1px;
   - `atEnd` restores following;
   - a key whose row is gone restores to the end.
-- [ ] **Implement.** `keep` returns the focused, matched and streaming rows. `position` reads the first row in view from `virtual.items()` and the viewport's `scrollTop`. `restore` uses `scrollToIndex` with `align: "start"`, plus the offset if question 1 allows it, before paint, then refreshes `following`.
+- [ ] **Implement.** `keep` returns the focused, matched and streaming rows. `position` reads the first row in view from `virtual.items()` and the viewport's `scrollTop`. `restore` uses `scrollToIndex` with `align: "start"`, then sets `scrollTop` by the saved offset (D14), only on a `positionKey` change or a mount with a saved position, before paint, then refreshes `following`.
 - [ ] **Budgets.** Add `conversationRestore` at 50 and 1,000 rows to `budgets.spec.ts` and every layer's file.
 
 **Proof:** the restore spec in five layers, and parity on the restore page.
@@ -146,7 +146,7 @@ Spec §2.1, D1 and D2. Depends on Task 2.
 
 Steps:
 
-- [ ] **Measure first.** Record DOM nodes and renders at 50 and 1,000 messages with `virtualize={false}`. Record the tallest row in `grouped-history-1000` with a turn's group open, which informs open question 2.
+- [ ] **Measure first.** Record DOM nodes and renders at 50 and 1,000 messages with `virtualize={false}`. Record the tallest row in `grouped-history-1000` with a turn's group open, and its cost against `aiChatMount` and `aiChatScroll`. Split a turn into work and answer rows only if it fails them (D2), and say which in the PR.
 - [ ] **Failing tests first:**
   - at 1,000 messages, rows rendered ≤ rows in view + 2 × overscan + kept;
   - a chunk costs `aiChatChunk` at 10 and 1,000;
@@ -238,11 +238,10 @@ Spec §2.2, D6, D7 and D9. Depends on Task 5.
 
 Steps:
 
-- [ ] **Answer open question 3 with the user before coding.**
 - [ ] **Read first:** the `ui-sdk` skill, File Tree's and Diff's AGENTS notes, and "When not to add" in `docs/design-principles.md`.
 - [ ] **Failing tests first:**
   - Tree arrows and Enter select a file;
-  - `n`/`p` cross file boundaries and select the next file;
+  - `]` and `[` select the next and previous file, from the list or the diff; `n` and `p` do nothing;
   - K and U on a focused change call `onKeep`/`onUndo` with `{ path, change }`;
   - Keep all locks every undecided file until the host reports;
   - without `onKeep` and `onUndo`, no buttons and no keys;
@@ -270,7 +269,7 @@ Spec §2.4, D10, D12 and D13. Depends on Task 1 and on the composer-controls PR.
 **Files:**
 
 - **Modify:**
-  - each layer's `ai-chat`: `ChatComposer` passes `view.usage` to its existing Context Meter (`used` = context, `usage` = thread, `cost`); `ChatConversation` gains `usage` (default `false`, open question 4);
+  - each layer's `ai-chat`: `ChatComposer` passes `view.usage` to its existing Context Meter (`used` = context, `usage` = thread, `cost`); `ChatConversation` gains `usage` (off by default, on with `harnessTools()`, D15); with a Model Control in the composer, Context Meter's size is its chosen context window, else the model's default, and an explicit `contextSize` wins (D12);
   - `adapters/ai-sdk/threads.ts`: rows gain `usage` and `cost`.
 
 Steps:
@@ -319,4 +318,4 @@ Steps:
 
 - Every kept item in spec §2 has tasks: timeline 2 to 4, review 5, 6 and 8, usage 1 and 7. The cut item (§2.3) is one docs paragraph in Task 8.
 - Every perf budget in spec §5 names its task: `aiChatMount` and `aiChatScroll` in 3, `aiChatSwitch` and `aiChatFind` in 4, `conversationRestore` in 2, and the Change Review cases in 6.
-- Open questions 1 and 3 block Tasks 2 and 6, and are asked before coding. Questions 2, 4 and 5 have defaults that a later PR can change.
+- The review questions are decided (spec §8). Only the row split stays open, and Task 3 decides it by measurement.
