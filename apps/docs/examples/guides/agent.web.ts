@@ -1,6 +1,6 @@
 import { createApprovalRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { bindChat, createChat } from "@/components/ui/web/ai-chat";
+import { bindChat, createChat } from "@/components/ui/web/ai-sdk-chat";
 import { defineComposer, type KindComposerElement } from "@/components/ui/web/composer";
 import { defineConversation, type KindConversationElement } from "@/components/ui/web/conversation";
 

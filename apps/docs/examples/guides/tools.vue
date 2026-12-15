@@ -7,7 +7,7 @@ import {
   ChatConversation,
   defineToolRenderers,
   terminalTool,
-} from "@/components/ui/vue/ai-chat";
+} from "@/components/ui/vue/ai-sdk-chat";
 import { CodeBlock } from "@/components/ui/vue/code-block";
 import type { ChatMessage } from "./coding-tools";
 

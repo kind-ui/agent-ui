@@ -1,6 +1,6 @@
 import { createApprovalRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-chat";
+import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-sdk-chat";
 
 const tools = { list_branches: { always: true } };
 

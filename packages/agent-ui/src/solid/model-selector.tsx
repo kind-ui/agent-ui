@@ -27,7 +27,7 @@ const picker = pickerParts(parts);
 
 /**
  * A model, whose `icon` is an image URL or a function that draws an element such as an inline `svg` (a component like
- * `AnthropicLogo` itself), called for each place the icon shows, since an element can sit in only one.
+ * `ClaudeLogo` itself), called for each place the icon shows, since an element can sit in only one.
  */
 export type ModelSelectorModel = Omit<NonNullable<ModelSelectorOptions["models"]>[number], "icon"> & {
   icon?: string | JSX.Element | (() => JSX.Element);

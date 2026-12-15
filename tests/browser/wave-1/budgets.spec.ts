@@ -236,7 +236,7 @@ for (const variant of SIZES.flatMap((size) => [
 ])) {
   test(`a streamed chunk in an AI SDK chat of ${variant}`, async ({ page }) => {
     const limit = BUDGETS.aiChatChunk;
-    await page.goto(`/?c=ai-chat&case=${variant}`);
+    await page.goto(`/?c=ai-sdk-chat&case=${variant}`);
     const prompt = page.getByRole("textbox", { name: "Prompt" });
     await prompt.fill("endless");
     await prompt.press("Enter");

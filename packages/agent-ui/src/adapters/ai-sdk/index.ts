@@ -19,19 +19,11 @@ export type {
   ChatView,
   ChatViewOptions,
   ChatViewState,
-  ComposerSends,
   DynamicToolViews,
   ToolView,
   ToolViews,
 } from "./chat.js";
-export {
-  composerSends,
-  createChatView,
-  liveActions,
-  messageText,
-  summarizeTurn,
-  waitsOnPerson,
-} from "./chat.js";
+export { createChatView, summarizeTurn } from "./chat.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
@@ -40,30 +32,21 @@ export type {
   DiffToolMap,
   DynamicToolRenderers,
   PlanToolMap,
-  QuestionDisplay,
   QuestionToolMap,
   RowToolMap,
   SubagentToolMap,
   TerminalToolMap,
-  ToolDisplay,
   ToolRenderer,
-  ToolRendererSets,
   ToolRenderers,
 } from "./renderers.js";
 export {
-  artifactsOf,
   defineToolRenderers,
-  diffFiles,
   diffTool,
   planTool,
   questionTool,
-  rendererFor,
   rowTool,
   subagentTool,
-  terminalProps,
   terminalTool,
-  toolDisplay,
-  toolRendererProps,
 } from "./renderers.js";
 export type {
   ApprovalRule,
@@ -78,10 +61,8 @@ export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
 export type { TurnSettings } from "./settings.js";
 export { createTurnSettings } from "./settings.js";
 export type { ChatStarter, ChatStarters } from "./starters.js";
-export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
 export { fromChatStatus } from "./status.js";
 export type { ChatGroup, SummarizeOptions, ToolSummary, TurnSummary } from "./summary.js";
-export { chatGroup, streams, workParts } from "./summary.js";
 export type {
   ChatViewMessage,
   ChatViewPart,

@@ -45,7 +45,7 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
     ```
   </Tab>
   <Tab value="Web Components">
-    The AI SDK has no Web Components package, so the `ai-chat-web` item's `createChat` makes one on the AI SDK's `AbstractChat`. Read the view again from its `subscribe`:
+    The AI SDK has no Web Components package, so the `ai-sdk-chat-web` item's `createChat` makes one on the AI SDK's `AbstractChat`. Read the view again from its `subscribe`:
 
     ```ts
     const chat = createChat<ChatMessage>();
@@ -114,7 +114,7 @@ The view takes any chat with the AI SDK chat's `id`, `messages`, `status` and `e
     ```
   </Tab>
   <Tab value="Solid">
-    The AI SDK has no Solid package, so the `ai-chat-solid` item's `createChat` makes one on the AI SDK's `AbstractChat`, keeping its messages in a Solid store. Read the view in a memo:
+    The AI SDK has no Solid package, so the `ai-sdk-chat-solid` item's `createChat` makes one on the AI SDK's `AbstractChat`, keeping its messages in a Solid store. Read the view in a memo:
 
     ```tsx
     import { createMemo } from "solid-js";
@@ -172,7 +172,7 @@ Request deadlines run in the page: the view denies an expired request only while
 
 ## Map Messages Yourself
 
-`fromUIMessages` is the low-level path: it maps a list of messages once, giving the last one the chat's status and error. `toolTitles` words each tool's calls. In the chat view a tool's `heading` supersedes it; `toolTitles` stays for 0.9 code.
+`fromUIMessages` is the low-level path: it maps a list of messages once, giving the last one the chat's status and error. `toolTitles` words each tool's calls; the chat view takes a tool's `heading` instead.
 
 ```ts
 import { fromUIMessages, toApprovalResponse } from "@kind-ui/agent-ui/adapters/ai-sdk";
@@ -197,10 +197,10 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 | `createChatView(options?)` | The chat view: `read(chat)`, `actions(chat)` and `setOptions(options)` |
 | `fromUIMessages(messages, { status, error }?, { toolTitles }?)` | Maps `UIMessage[]` to `Message[]` |
 | `fromUIMessagePart(part, { messageId, index, toolTitles })` | Maps one part; `null` only for `step-start` |
-| `fromChatStatus(status)` | Maps `submitted`, `streaming`, `ready` and `error` to a message status |
+| `fromChatStatus(status)` | Deprecated: `fromUIMessages` applies the chat's status itself |
 | `toApprovalResponse(approval, decision)` | Builds the argument for `addToolApprovalResponse` |
 | `createApprovalRules(options?)` | A person's Always allow rules and request deadlines, for `approvals` and the request body ([Show Tool Calls and Approvals](../guides/tool-approvals.mdx)) |
 | `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
 | `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |
-| `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/tool-renderers.mdx)) |
+| `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-sdk-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/tool-renderers.mdx)) |
 | `turnChanges(message, renderers)` | A turn's changed files for one [Diff](../components/diff.mdx): every call the renderers show as a Diff, one file per path, each call one change |

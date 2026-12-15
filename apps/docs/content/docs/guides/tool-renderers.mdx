@@ -18,7 +18,7 @@ import Preview from "../../../examples/guides/preview";
 
 ## Type the Chat from Its Tools
 
-This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings Tool, Terminal and Diff. Keep your tools in one module that the route and the chat both read, and make the chat's message type from them with the AI SDK's `InferUITools`:
+This guide builds on the `ai-sdk-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings Tool, Terminal and Diff. Keep your tools in one module that the route and the chat both read, and make the chat's message type from them with the AI SDK's `InferUITools`:
 
 ```ts title="lib/tools.ts"
 import { type InferUITools, tool, type UIDataTypes, type UIMessage } from "ai";
@@ -58,7 +58,7 @@ Pass `ChatMessage` to the chat (`useChat<ChatMessage>()`, `new Chat<ChatMessage>
 
 `output`, `render` and `artifact` get the call's typed `input` and `output`, its `status`, its `approval`, and `approve()` and `deny(reason?)` wired to the chat. The input is partial while it streams, so read its fields as possibly missing; the output is `undefined` until the tool has run.
 
-A tool without a renderer is a Tool titled by its AI SDK `title`, else its name in words, with its input and output as code. `heading` supersedes the 0.9 `toolTitles`, which still works.
+A tool without a renderer is a Tool titled by its AI SDK `title`, else its name in words, with its input and output as code.
 
 Each framework renders its own nodes:
 

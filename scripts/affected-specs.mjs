@@ -151,9 +151,9 @@ export const SMOKE = [
   "wave-1/message",
   "wave-2/tool",
   "wave-3/confirmation",
-  "wave-6/ai-chat",
+  "wave-6/ai-sdk-chat",
 ].map((name) => `tests/browser/${name}.spec.ts`);
-export const SMOKE_PARITY = "vue: (ai-chat|composer|confirmation|conversation|message|tool) /";
+export const SMOKE_PARITY = "vue: (ai-sdk-chat|composer|confirmation|conversation|message|tool) /";
 export const MAX_TESTS = 300;
 const ONE_SHARD = 150;
 

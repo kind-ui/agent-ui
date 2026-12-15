@@ -73,6 +73,10 @@
       "types": "./dist/adapters/ai-sdk/threads.d.ts",
       "default": "./dist/adapters/ai-sdk/threads.js"
     },
+    "./adapters/ai-sdk/internal": {
+      "types": "./dist/adapters/ai-sdk/internal.d.ts",
+      "default": "./dist/adapters/ai-sdk/internal.js"
+    },
     "./styles.css": "./dist/styles/agent-ui.css"
   },
   "scripts": {

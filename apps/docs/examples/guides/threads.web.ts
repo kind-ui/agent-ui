@@ -1,5 +1,5 @@
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { bindThreads, type ChatStore, createChat, createChatThreads } from "@/components/ui/web/ai-chat";
+import { bindThreads, type ChatStore, createChat, createThreads } from "@/components/ui/web/ai-sdk-chat";
 import { defineComposer, type KindComposerElement } from "@/components/ui/web/composer";
 import { defineConversation, type KindConversationElement } from "@/components/ui/web/conversation";
 import { defineThreadList, type KindThreadListElement } from "@/components/ui/web/thread-list";
@@ -60,7 +60,7 @@ const store: ChatStore = {
 };
 
 bindThreads(
-  createChatThreads({
+  createThreads({
     store,
     chat: ({ id, messages }) =>
       createChat({

@@ -131,7 +131,7 @@ export type DynamicToolRenderers<Node = unknown> = Record<
 /**
  * Types a renderer for each of the chat's tools, by name: `defineToolRenderers<ChatMessage>()({ read_file: … })`.
  * Each renderer reads its tool's typed input and output, and a name the chat's tools don't have is a type error.
- * Each layer's `ai-chat` exports it with its own `Node`.
+ * Each layer's `ai-sdk-chat` exports it with its own `Node`.
  */
 export function defineToolRenderers<UI extends UIMessage, Node = unknown>() {
   return <const R extends ToolRenderers<UI, Node>>(

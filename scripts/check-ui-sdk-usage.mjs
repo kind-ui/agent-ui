@@ -94,13 +94,13 @@ const RENDER_EXEMPT = new Set(["src/vue/internal/kind-class.ts", "src/svelte/int
 // every forbidden pattern still applies (AI SDK bindings spec D2). They may import `ai` types; only the files that
 // build a chat on `AbstractChat` import `ai` at runtime. Svelte's is its folder.
 const COMPOSITION = new Set([
-  "src/react/ai-chat.tsx",
-  "src/vue/ai-chat.ts",
-  "src/svelte/ai-chat",
-  "src/solid/ai-chat.tsx",
-  "src/web/ai-chat.ts",
+  "src/react/ai-sdk-chat.tsx",
+  "src/vue/ai-sdk-chat.ts",
+  "src/svelte/ai-sdk-chat",
+  "src/solid/ai-sdk-chat.tsx",
+  "src/web/ai-sdk-chat.ts",
 ]);
-const AI_RUNTIME = new Set(["src/solid/ai-chat.tsx", "src/web/ai-chat.ts"]);
+const AI_RUNTIME = new Set(["src/solid/ai-sdk-chat.tsx", "src/web/ai-sdk-chat.ts"]);
 // A composition file listens only to these component events, never to keys, focus, presses or scrolling.
 const COMPONENT_EVENTS = [
   "connectionretry",
@@ -297,7 +297,7 @@ export function checkUiSdkUsage(root, exceptions) {
         if (pkg === "ai" && AI_RUNTIME.has(file)) continue;
         if (pkg === "ai" && composition) {
           errors.push(
-            `${file}: imports ai at runtime; only Solid's and Web's ai-chat may, others use \`import type\``,
+            `${file}: imports ai at runtime; only Solid's and Web's ai-sdk-chat may, others use \`import type\``,
           );
           continue;
         }

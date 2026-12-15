@@ -1,6 +1,6 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
-import { ChatComposer, ChatConversation } from "@/components/ui/ai-chat";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-sdk-chat";
 
 export default function Chat() {
   const chat = useChat({ experimental_queue: true });

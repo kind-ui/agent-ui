@@ -2,7 +2,7 @@
 import { useChat } from "@ai-sdk/react";
 import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport } from "ai";
-import { ChatComposer, ChatConversation } from "@/components/ui/ai-chat";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-sdk-chat";
 import { ApprovalMode } from "@/components/ui/approval-mode";
 import { ModelControl } from "@/components/ui/model-control";
 

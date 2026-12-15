@@ -2,7 +2,7 @@
 import { useChat } from "@ai-sdk/react";
 import { createApprovalRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { ChatComposer, ChatConversation } from "@/components/ui/ai-chat";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-sdk-chat";
 
 const approvals = createApprovalRules();
 const transport = new DefaultChatTransport({ body: () => ({ approvalRules: approvals.rules() }) });

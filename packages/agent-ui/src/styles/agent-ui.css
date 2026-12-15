@@ -46,7 +46,7 @@
 @import "./code-block.css";
 @import "./markdown-table.css";
 @import "./message.css";
-@import "./ai-chat.css";
+@import "./ai-sdk-chat.css";
 @import "./composer.css";
 @import "./file-kind.css";
 @import "./attachments.css";

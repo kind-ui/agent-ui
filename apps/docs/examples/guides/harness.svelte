@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Chat } from "@ai-sdk/svelte";
-  import { ChatComposer, ChatConversation, harnessTools } from "@/components/ui/svelte/ai-chat/index.js";
+  import { ChatComposer, ChatConversation, harnessTools } from "@/components/ui/svelte/ai-sdk-chat/index.js";
 
   const chat = new Chat({});
   const coding = harnessTools();

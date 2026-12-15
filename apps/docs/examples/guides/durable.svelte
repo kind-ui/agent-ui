@@ -5,7 +5,7 @@
     ChatComposer,
     ChatConversation,
     createChatConnection,
-  } from "@/components/ui/svelte/ai-chat/index.js";
+  } from "@/components/ui/svelte/ai-sdk-chat/index.js";
 
   // One connection per chat, made before its transport, which fetches through it.
   const connection = createChatConnection({

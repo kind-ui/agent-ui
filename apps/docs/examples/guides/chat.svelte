@@ -2,7 +2,7 @@
   import { Chat } from "@ai-sdk/svelte";
   import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { DefaultChatTransport } from "ai";
-  import { ChatComposer, ChatConversation } from "@/components/ui/svelte/ai-chat/index.js";
+  import { ChatComposer, ChatConversation } from "@/components/ui/svelte/ai-sdk-chat/index.js";
   import { ApprovalMode } from "@/components/ui/svelte/approval-mode/index.js";
   import { ModelControl } from "@/components/ui/svelte/model-control/index.js";
 

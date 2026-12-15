@@ -1,7 +1,12 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { ChatComposer, ChatConversation, defineToolRenderers, terminalTool } from "@/components/ui/ai-chat";
+import {
+  ChatComposer,
+  ChatConversation,
+  defineToolRenderers,
+  terminalTool,
+} from "@/components/ui/ai-sdk-chat";
 import { CodeBlock } from "@/components/ui/code-block";
 import type { ChatMessage } from "./coding-tools";
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useChat } from "@ai-sdk/vue";
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
-import { ChatComposer, ChatConversation, createChatConnection } from "@/components/ui/vue/ai-chat";
+import { ChatComposer, ChatConversation, createChatConnection } from "@/components/ui/vue/ai-sdk-chat";
 
 // One connection per chat, made before its transport, which fetches through it.
 const connection = createChatConnection({

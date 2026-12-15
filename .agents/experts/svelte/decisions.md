@@ -6,8 +6,8 @@ Last reviewed: f76e4d5b
 
 ## Settled
 
-- `ai-chat` `ChatPart.svelte` writes the approval props on each of its three tool branches rather than spreading a `$derived` object, so each branch reads plainly (Task 4).
-- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
+- `ai-sdk-chat` `ChatPart.svelte` writes the approval props on each of its three tool branches rather than spreading a `$derived` object, so each branch reads plainly (Task 4).
+- `ai-sdk-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - **React is the structural reference (framework layers plan D6):** parts, default children and classes match `src/react/`; renaming a part is a change to all five layers.
 - **`withKindClass` wraps the component function with a props `Proxy`:** the registry ships one `kind-class.ts` per layer, which can't hold a `.svelte` file, and a proxy passes bindings, snippets and attachments through as the caller wrote them. Svelte 5 components are functions (`Component<Props>`), as `@ui-sdk/svelte`'s own generic part types declare.
 - **`class` takes Svelte class values, not a state function:** `@ui-sdk/svelte` parts pass `class` through as an attribute. A state-dependent class keys on the part's `data-*` attributes, as every Kind class already does.
@@ -26,7 +26,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
-- `ai-chat`: `emptyTitle` and `emptyDescription` take strings only, not snippets.
+- `ai-sdk-chat`: `emptyTitle` and `emptyDescription` take strings only, not snippets.
 - Send's menu leaves while the Composer stays; `composer-steer.spec.ts` checks a `running` change after that and passes on beta.17, so `ComposerSendMenu` passes part state straight through (Wave 7 layer 4).
 - **`ComposerTriggerMenu` mounts its Trigger Menu with the editor again** (0.1.0-beta.25): UI SDK writes the editor's `aria-autocomplete` and `aria-haspopup` as soon as the editor is in the page since 0.1.0-beta.18, so the one-effect delay is gone.
 

@@ -16,11 +16,11 @@ import Preview from "../../../examples/guides/preview";
   <ExampleCode example="guides/durable" />
 </Example>
 
-This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Connection Status](../components/connection-status.mdx).
+This guide builds on the `ai-sdk-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Connection Status](../components/connection-status.mdx).
 
 ## Wire the Connection
 
-Make one connection per chat with `createChatConnection` from `@kind-ui/agent-ui/adapters/ai-sdk/connection` (each layer's `ai-chat` exports it too), before the chat's transport. Pass its `fetch` to the transport, then pass the connection to `ChatConversation` (Web Components: `bindChat`'s `connection`). Every request the transport makes goes through `connection.fetch`: a `GET` is the transport resuming the stream, anything else sends a message.
+Make one connection per chat with `createChatConnection` from `@kind-ui/agent-ui/adapters/ai-sdk/connection` (each layer's `ai-sdk-chat` exports it too), before the chat's transport. Pass its `fetch` to the transport, then pass the connection to `ChatConversation` (Web Components: `bindChat`'s `connection`). Every request the transport makes goes through `connection.fetch`: a `GET` is the transport resuming the stream, anything else sends a message.
 
 | What happens | Connection Status | Retry on the message |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 "@kind-ui/agent-ui": minor
 ---
 
-Keep many chats running over your own store. `useChatThreads({ store, chat })` (Web Components: `createChatThreads` and `bindThreads`) takes a `ChatStore`, `{ list, load, rename?, remove?, search? }` over your routes, and `chat`, which makes a thread's AI SDK chat as you make one now (`new Chat({ id, messages })`, Vue's `useChat({ id, messages })`, `createChat` in Solid and Web Components). Pass its result to `ChatThreads`, a Thread List, and its `chat` to the conversation and composer.
+Keep many chats running over your own store. `useChatThreads({ store, chat })` (Web Components: `createThreads` and `bindThreads`) takes a `ChatStore`, `{ list, load, rename?, remove?, search? }` over your routes, and `chat`, which makes a thread's AI SDK chat as you make one now (`new Chat({ id, messages })`, Vue's `useChat({ id, messages })`, `createChat` in Solid and Web Components). Pass its result to `ChatThreads`, a Thread List, and its `chat` to the conversation and composer.
 
 - Each thread the person opens keeps its chat, so switching never stops a turn: it keeps streaming, and an approval it asked for waits where it was.
 - Each open thread's row reads its run from its last message: Running, Waiting for approval (naming the tool), Needs input, Failed, or Done until the person opens it. A chunk in the open chat changes nothing in the list.

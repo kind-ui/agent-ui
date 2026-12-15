@@ -2,7 +2,7 @@
   import { Chat } from "@ai-sdk/svelte";
   import { createApprovalRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-  import { ChatComposer, ChatConversation } from "@/components/ui/svelte/ai-chat/index.js";
+  import { ChatComposer, ChatConversation } from "@/components/ui/svelte/ai-sdk-chat/index.js";
 
   const approvals = createApprovalRules();
   const chat = new Chat({
