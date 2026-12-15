@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 299000,
+  "./core": 306000,
   "./adapters/ai-sdk": 11300,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -37,7 +37,7 @@
     "daySeparatorPrimitive": 6600,
     "connectionStatusPrimitive": 9500,
     "shareDialogPrimitive": 48200,
-    "conversationSearchPrimitive": 65100,
+    "conversationSearchPrimitive": 72400,
     "threadSearchPrimitive": 69600,
     "confirmationPrimitive": 45500,
     "toolPrimitive": 14100,

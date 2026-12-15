@@ -640,12 +640,12 @@
   /* 44 px targets under a coarse pointer, drawn at their size. */
   @media (pointer: coarse) {
     :is(
-        [data-slot="kind-diff-file-undo"],
-        [data-slot="kind-diff-file-keep"],
-        [data-slot="kind-diff-change-undo"],
-        [data-slot="kind-diff-change-keep"],
-        [data-slot="kind-diff-collapsed"]
-      ) {
+      [data-slot="kind-diff-file-undo"],
+      [data-slot="kind-diff-file-keep"],
+      [data-slot="kind-diff-change-undo"],
+      [data-slot="kind-diff-change-keep"],
+      [data-slot="kind-diff-collapsed"]
+    ) {
       position: relative;
 
       &::after {

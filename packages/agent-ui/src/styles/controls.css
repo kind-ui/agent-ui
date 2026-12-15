@@ -127,10 +127,10 @@
     --kind-control-icon-color: var(--kind-color-muted);
 
     &:where(
-        :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
-        [aria-expanded="true"],
-        [data-popup-open]
-      ) {
+      :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+      [aria-expanded="true"],
+      [data-popup-open]
+    ) {
       --kind-control-icon-color: currentColor;
     }
   }
@@ -158,10 +158,10 @@
     box-shadow: inset 0 1px 0 light-dark(oklch(1 0 0 / 0.12), transparent);
 
     &:where(
-        :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
-        [aria-expanded="true"],
-        [data-popup-open]
-      ) {
+      :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+      [aria-expanded="true"],
+      [data-popup-open]
+    ) {
       background-color: var(--kind-color-primary-hover);
     }
     &:where(:active, [data-pressed]) {
@@ -191,13 +191,13 @@
     }
 
     &:where(
-        :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
-        :active,
-        [aria-pressed="true"],
-        [aria-expanded="true"],
-        [data-pressed],
-        [data-popup-open]
-      ) {
+      :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+      :active,
+      [aria-pressed="true"],
+      [aria-expanded="true"],
+      [data-pressed],
+      [data-popup-open]
+    ) {
       background-color: color-mix(in oklab, var(--kind-color-danger) 88%, black);
     }
   }
@@ -219,10 +219,10 @@
     color: var(--kind-color-muted);
 
     &:where(
-        :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
-        [aria-expanded="true"],
-        [data-popup-open]
-      ) {
+      :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+      [aria-expanded="true"],
+      [data-popup-open]
+    ) {
       color: var(--kind-color-fg);
     }
   }
@@ -235,10 +235,10 @@
     color: var(--kind-color-muted);
 
     &:where(
-        :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
-        [aria-expanded="true"],
-        [data-popup-open]
-      ) {
+      :hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+      [aria-expanded="true"],
+      [data-popup-open]
+    ) {
       color: var(--kind-color-fg);
     }
     &:where(:active) {
