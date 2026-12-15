@@ -503,8 +503,6 @@ export const components = {
       "feedback",
       "suggestion",
       "context-meter",
-      "model-control",
-      "approval-mode",
       "status",
     ],
     guide: "guides/ai-sdk-chat",

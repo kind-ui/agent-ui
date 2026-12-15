@@ -9,8 +9,10 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/react/ai-chat.js";
+import { ApprovalMode } from "../../../../src/react/approval-mode.js";
 import { ContextBar } from "../../../../src/react/context-bar.js";
 import { KindToolbarButton } from "../../../../src/react/internal/toolbar.js";
+import { ModelControl } from "../../../../src/react/model-control.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { expose } from "../../shared/expose.js";
@@ -52,7 +54,7 @@ const data: DataRenderers<FixtureMessage, ReactNode> = {
 };
 
 function Chat({ variant }: { variant: string }) {
-  const [{ handle, view, send, harness: coding, ...init }] = useState(() => fixtureChat(variant));
+  const [{ handle, view, send, controls, harness: coding, ...init }] = useState(() => fixtureChat(variant));
   // StrictMode makes a second agent it throws away, which exposed itself last.
   useEffect(
     () => expose({ kindAiChat: handle, ...(handle.resume && { kindResume: handle.resume }) }),
@@ -93,10 +95,22 @@ function Chat({ variant }: { variant: string }) {
         {...send}
         aria-label="Message"
         placeholder="Ask anything"
-        // `composer`: an empty Context Bar above the prompt, and a control of the host's beside the defaults.
+        // `composer`: an empty Context Bar above the prompt, and the host's Model Control and Approval Mode beside Attach.
         {...(variant === "composer" && {
           above: <ContextBar label="Attached context" chips={[]} />,
-          controls: <button type="button">Voice</button>,
+          controls: (
+            <>
+              <ModelControl
+                models={controls.models}
+                levels={controls.levels}
+                defaultModel={controls.initial.model}
+                defaultEffort={controls.initial.effort}
+                onModelChange={controls.change("model")}
+                onEffortChange={controls.change("effort")}
+              />
+              <ApprovalMode defaultValue={controls.initial.mode} onValueChange={controls.change("mode")} />
+            </>
+          ),
         })}
       />
     </div>

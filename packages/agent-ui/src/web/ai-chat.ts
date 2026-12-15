@@ -1,16 +1,14 @@
-import type { ApprovalModeOption, Source } from "@kind-ui/agent-ui";
+import type { Source } from "@kind-ui/agent-ui";
 import {
   artifactsOf,
   type ChatGroup,
   type ChatLike,
-  type ChatSettings,
   type ChatStarters,
   type ChatSteer,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
   chatGroup,
-  chatSettingsChanges,
   composerSends,
   createChatView,
   type DataRenderers,
@@ -41,7 +39,6 @@ import {
 import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
-import { defineApprovalMode, type KindApprovalModeElement } from "./approval-mode.js";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
@@ -52,7 +49,6 @@ import { defineFeedback } from "./feedback.js";
 import { defineInternalToolbar } from "./internal/toolbar.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
-import { defineModelControl, type KindModelControlElement } from "./model-control.js";
 import { definePlan } from "./plan.js";
 import { defineQuestion, type KindQuestionEvents } from "./question.js";
 import { defineQueue, type KindQueueElement } from "./queue.js";
@@ -234,20 +230,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   contextSize?: number;
   /**
-   * What the person chose for the agent, which the `kind-model-control` and `kind-approval-mode` added after the
-   * composer's attach button show and change. Send it from the transport's `prepareSendMessagesRequest` with
-   * `settings.forRequest(id, messages)`: a change made while a turn runs applies to the next message, and a
-   * `kind-status` says so.
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, a `kind-status` after the composer's controls says "Applies to
+   * your next message".
    */
-  settings?: TurnSettings<ChatSettings>;
-  /** With `settings`, a `kind-model-control` after the attach button offers these models. */
-  models?: KindModelControlElement["models"];
-  /** The Model Control's effort levels. */
-  levels?: KindModelControlElement["levels"];
-  /** The Model Control's context windows. */
-  contextWindows?: KindModelControlElement["contextWindows"];
-  /** With `settings`, a `kind-approval-mode` after the Model Control: `true` offers `APPROVAL_MODES`, or pass your own. */
-  approvalMode?: boolean | ApprovalModeOption[];
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
    * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out,
@@ -389,10 +376,6 @@ export function bindChat<UI extends UIMessage>(
     draftKey,
     contextSize,
     settings,
-    models,
-    levels,
-    contextWindows,
-    approvalMode,
     group: group_,
     branches,
     copy = true,
@@ -419,8 +402,6 @@ export function bindChat<UI extends UIMessage>(
   defineAttachments();
   defineComposer();
   if (contextSize) defineContextMeter();
-  if (settings && models?.length) defineModelControl();
-  if (settings && approvalMode) defineApprovalMode();
   if (settings) defineStatus();
   defineInternalToolbar();
   if (onFeedback) defineFeedback();
@@ -965,15 +946,7 @@ export function bindChat<UI extends UIMessage>(
       wasRunning = running;
       wasWaiting = waiting;
     }
-    if (settings) {
-      const { model, effort, contextWindow, mode } = settings.get();
-      const chosen = Object.entries({ model, effort, contextWindow }).filter(
-        ([, value]) => value !== undefined,
-      );
-      if (control) write(control, Object.fromEntries(chosen));
-      if (modes && mode !== undefined) write(modes, { value: mode });
-      if (note) note.hidden = !settings.pending(chat);
-    }
+    if (note) note.hidden = !settings?.pending(chat);
     const sent = view.history(chat);
     if (composer && history === undefined && composer.history !== sent) composer.history = sent;
     if (meter) {
@@ -1013,43 +986,8 @@ export function bindChat<UI extends UIMessage>(
     return made;
   };
   let meter: KindContextMeterElement | undefined;
-  let hostMeter: Partial<KindContextMeterElement> | undefined;
-  let control: KindModelControlElement | undefined;
-  let modes: KindApprovalModeElement | undefined;
   let note: KindStatusElement | undefined;
-  if (composer && settings) {
-    // After the attach button, in reference-app order: the model, then the approval mode.
-    const attach = composer.querySelector("ui-file-input-trigger");
-    const controls = composer.querySelector("[data-chat-composer-controls]");
-    const placeAfter = (made: Element, anchor: Element | null | undefined) => {
-      if (anchor) anchor.after(made);
-      else (controls ?? composer.querySelector("ui-file-input-dropzone") ?? composer).append(made);
-      added.push(made);
-    };
-    const changes = chatSettingsChanges(settings);
-    if (models?.length) {
-      control = document.createElement("kind-model-control");
-      Object.assign(control, { models, levels, contextWindows });
-      control.addEventListener("modelchange", (event) => changes.onModelChange(event.detail.value), {
-        signal,
-      });
-      control.addEventListener("effortchange", (event) => changes.onEffortChange(event.detail.value), {
-        signal,
-      });
-      control.addEventListener(
-        "contextwindowchange",
-        (event) => changes.onContextWindowChange(event.detail.value),
-        { signal },
-      );
-      placeAfter(control, attach);
-    }
-    if (approvalMode) {
-      modes = document.createElement("kind-approval-mode");
-      if (approvalMode !== true) modes.modes = approvalMode;
-      modes.addEventListener("modechange", (event) => changes.onModeChange(event.detail.value), { signal });
-      placeAfter(modes, control ?? attach);
-    }
-  }
+  let hostMeter: Partial<KindContextMeterElement> | undefined;
   if (composer) {
     if (history) composer.history = history;
     if (draftKey !== false) {

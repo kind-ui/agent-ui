@@ -13,8 +13,7 @@
     margin-inline: auto;
   }
 
-  /* Attach, the Model Control, the Approval Mode, the host's `controls` and the Context Meter, in the composer's attach
-     cell, wrapping onto more lines. */
+  /* Attach, the host's `controls` and the Context Meter, in the composer's attach cell, wrapping onto more lines. */
   [data-chat-composer-controls] {
     grid-area: attach;
     display: flex;

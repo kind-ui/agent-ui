@@ -195,10 +195,16 @@ const transport = new DefaultChatTransport({
 });
 ```
 
-Pass `settings` to `ChatComposer` with `models` and `approvalMode`, and it shows the Model Control and Approval Mode, and "Applies to your next message" while the turn runs or waits on the person ([Build an AI Chat](./ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals)):
+Pass the same `settings` to `ChatComposer`, with your controls in `controls`, and it shows "Applies to your next message" while the turn runs or waits on the person ([Build an AI Chat](./ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals)):
 
 ```tsx
-<ChatComposer chat={chat} settings={settings} models={models} approvalMode={modes} />
+const choose = (key: "model" | "mode") => (value: string) => settings.set({ ...settings.get(), [key]: value });
+
+<ChatComposer
+  chat={chat}
+  settings={settings}
+  controls={<ApprovalMode modes={modes} defaultValue="ask" onValueChange={choose("mode")} />}
+/>;
 ```
 
 Pin them on the server as well, so a request from another tab can't change a running turn: keep the settings a turn started with, and use them for every request whose last message is the assistant's.

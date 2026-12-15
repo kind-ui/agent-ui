@@ -1,10 +1,4 @@
-import type {
-  ApprovalModeOption,
-  ContextWindowOption,
-  EffortLevel,
-  QueueItem,
-  Source,
-} from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   artifactsOf,
@@ -12,7 +6,6 @@ import {
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
-  type ChatSettings,
   type ChatStarters,
   type ChatSteer,
   type ChatView,
@@ -21,7 +14,6 @@ import {
   type ChatViewPart,
   type ChatViewState,
   chatGroup,
-  chatSettingsChanges,
   composerSends,
   createChatView,
   type DataRenderers,
@@ -74,7 +66,6 @@ import {
   snapshot,
   untrack,
 } from "solid-js";
-import { ApprovalMode } from "./approval-mode.js";
 import { Attachments } from "./attachments.js";
 import {
   Composer,
@@ -120,7 +111,6 @@ import {
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
-import { ModelControl, type ModelControlModel } from "./model-control.js";
 import { Plan } from "./plan.js";
 import { Question } from "./question.js";
 import { Queue } from "./queue.js";
@@ -996,28 +986,19 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
    */
   contextSize?: number;
   /**
-   * What the person chose for the agent, which the Model Control and Approval Mode show and change. Send it from the
-   * transport's `prepareSendMessagesRequest` with `settings.forRequest(id, messages)`: a change made while a turn runs
-   * applies to the next message, and says so beside them.
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, "Applies to your next message" shows beside Send.
    */
-  settings?: TurnSettings<ChatSettings>;
-  /** With `settings`, a Model Control after Attach offers these models. */
-  models?: ModelControlModel[];
-  /** The Model Control's effort levels. */
-  levels?: EffortLevel[];
-  /** The Model Control's context windows. */
-  contextWindows?: ContextWindowOption[];
-  /** With `settings`, an Approval Mode after the Model Control: `true` offers `APPROVAL_MODES`, or pass your own. */
-  approvalMode?: boolean | ApprovalModeOption[];
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
 };
 
 // Every chat's draft, by its id, while the tab is open.
 const drafts = createSessionStorage("kind-chat-drafts");
 
 /**
- * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop, and
- * with `settings` a Model Control and an Approval Mode. `above` and `controls` add to those; `children` replace them,
- * as Composer's do. ArrowUp brings back what the person sent, and an unsent draft is kept per chat.
+ * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop.
+ * `above` and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person
+ * sent, and an unsent draft is kept per chat.
  */
 export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>) {
   const view = chatView(
@@ -1034,18 +1015,16 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
     props.history === false ? undefined : (props.history ?? viewOf(props.chat).history(props.chat)),
   );
   const usage = createMemo(() => (props.contextSize ? viewOf(props.chat).usage(props.chat) : undefined));
-  // The settings aren't reactive: follow them while the composer lives.
+  // The settings aren't reactive: a change of theirs reads `pending` again.
   const [settingsChanged, settingsChange] = createSignal(undefined, { equals: false });
   createEffect(
     () => props.settings,
     (settings) => settings?.subscribe(() => settingsChange(undefined)),
   );
-  const chosen = createMemo(() => {
+  const pending = createMemo(() => {
     settingsChanged();
-    return props.settings?.get();
+    return props.settings?.pending(props.chat) ?? false;
   });
-  const changes = createMemo(() => props.settings && chatSettingsChanges(props.settings));
-  const pending = createMemo(() => chosen() !== undefined && (props.settings?.pending(props.chat) ?? false));
   return (
     <Composer
       running={view.running || waiting()}
@@ -1069,10 +1048,6 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
         "draftKey",
         "contextSize",
         "settings",
-        "models",
-        "levels",
-        "contextWindows",
-        "approvalMode",
         "children",
       )}
     >
@@ -1092,30 +1067,6 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
           <ComposerInput aria-label="Prompt" placeholder={props.placeholder} />
           <div data-chat-composer-controls="">
             <ComposerAttach />
-            <Show when={props.models?.length ? changes() : undefined}>
-              {(change) => (
-                <ModelControl
-                  models={props.models}
-                  levels={props.levels}
-                  contextWindows={props.contextWindows}
-                  model={chosen()?.model}
-                  effort={chosen()?.effort}
-                  contextWindow={chosen()?.contextWindow}
-                  onModelChange={change().onModelChange}
-                  onEffortChange={change().onEffortChange}
-                  onContextWindowChange={change().onContextWindowChange}
-                />
-              )}
-            </Show>
-            <Show when={props.approvalMode ? changes() : undefined}>
-              {(change) => (
-                <ApprovalMode
-                  modes={Array.isArray(props.approvalMode) ? props.approvalMode : undefined}
-                  value={chosen()?.mode}
-                  onValueChange={change().onModeChange}
-                />
-              )}
-            </Show>
             {props.controls}
             <Show when={usage()}>
               {(shown) => (

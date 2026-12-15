@@ -3,6 +3,8 @@ import { useChat } from "@ai-sdk/vue";
 import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport } from "ai";
 import { ChatComposer, ChatConversation } from "@/components/ui/vue/ai-chat";
+import { ApprovalMode } from "@/components/ui/vue/approval-mode";
+import { ModelControl } from "@/components/ui/vue/model-control";
 
 const STARTERS = ["Explain how streaming works", "Write a haiku about tests"];
 const MODELS = [
@@ -16,8 +18,11 @@ const LEVELS = [
   { value: "high", label: "High" },
 ];
 
-// What the person picks in the composer, sent with each request. A change during a turn waits for the next message.
+// What the person picks in the composer's controls, sent with each request. A change made during a turn waits for the
+// next message, and the composer says so.
 const settings = createTurnSettings({ model: "claude-sonnet-5.5", effort: "medium", mode: "ask" });
+const choose = (key: "model" | "effort" | "mode") => (value: string) =>
+  settings.set({ ...settings.get(), [key]: value });
 const chat = useChat({
   transport: new DefaultChatTransport({
     prepareSendMessagesRequest: ({ id, messages, body }) => ({
@@ -36,9 +41,18 @@ const chat = useChat({
       placeholder="Ask anything"
       :context-size="128000"
       :settings="settings"
-      :models="MODELS"
-      :levels="LEVELS"
-      approval-mode
-    />
+    >
+      <template #controls>
+        <ModelControl
+          :models="MODELS"
+          :levels="LEVELS"
+          default-model="claude-sonnet-5.5"
+          default-effort="medium"
+          @model-change="choose('model')($event)"
+          @effort-change="choose('effort')($event)"
+        />
+        <ApprovalMode default-value="ask" @value-change="choose('mode')($event)" />
+      </template>
+    </ChatComposer>
   </div>
 </template>

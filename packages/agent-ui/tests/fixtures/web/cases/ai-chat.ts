@@ -7,9 +7,11 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/web/ai-chat.js";
+import { defineApprovalMode } from "../../../../src/web/approval-mode.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
 import { defineContextBar } from "../../../../src/web/context-bar.js";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
+import { defineModelControl } from "../../../../src/web/model-control.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
@@ -61,7 +63,7 @@ const data: DataRenderers<FixtureMessage, Element | Text> = {
 function chat(root: HTMLElement, variant: string) {
   defineConversation();
   defineComposer();
-  const { view, send, harness: coding, ...init } = fixtureChat(variant);
+  const { view, send, controls, harness: coding, ...init } = fixtureChat(variant);
   // `defaults` is wide, to show the reading width.
   root.innerHTML = `
     <div class="m-4 flex h-[32rem] ${view.starters ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[36rem]"} flex-col gap-3">
@@ -92,16 +94,28 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  // `composer`: an empty Context Bar above the prompt, and a control of the host's beside the defaults.
+  // `composer`: an empty Context Bar above the prompt, and the host's Model Control and Approval Mode beside Attach.
   if (variant === "composer") {
     defineContextBar();
     const bar = document.createElement("kind-context-bar");
     bar.label = "Attached context";
     bar.chips = [];
     root.querySelector("ui-file-input-dropzone")?.prepend(bar);
-    root
-      .querySelector("[data-chat-composer-controls]")
-      ?.append(Object.assign(document.createElement("button"), { type: "button", textContent: "Voice" }));
+    defineModelControl();
+    defineApprovalMode();
+    const control = document.createElement("kind-model-control");
+    Object.assign(control, {
+      models: controls.models,
+      levels: controls.levels,
+      defaultModel: controls.initial.model,
+      defaultEffort: controls.initial.effort,
+    });
+    control.addEventListener("modelchange", (event) => controls.change("model")(event.detail.value));
+    control.addEventListener("effortchange", (event) => controls.change("effort")(event.detail.value));
+    const mode = document.createElement("kind-approval-mode");
+    mode.value = controls.initial.mode;
+    mode.addEventListener("modechange", (event) => controls.change("mode")(event.detail.value));
+    root.querySelector("[data-chat-composer-controls]")?.append(control, mode);
   }
   bindChat<FixtureMessage>(
     createChat<FixtureMessage>({

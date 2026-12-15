@@ -62,27 +62,3 @@ export function createTurnSettings<Settings>(initial: Settings): TurnSettings<Se
     },
   };
 }
-
-/** What the chat composer's Model Control and Approval Mode choose: start `createTurnSettings` with what they show. */
-export interface ChatSettings {
-  /** The chosen model's `id`. */
-  model?: string;
-  /** The chosen model's effort level. */
-  effort?: string;
-  /** The chosen model's context window. */
-  contextWindow?: string;
-  /** The chosen approval mode's `value`. */
-  mode?: string;
-}
-
-/** Model Control's and Approval Mode's change handlers, each writing its choice into `settings` and keeping the rest. */
-export function chatSettingsChanges(settings: TurnSettings<ChatSettings>) {
-  const change = (key: keyof ChatSettings) => (value: string) =>
-    settings.set({ ...settings.get(), [key]: value });
-  return {
-    onModelChange: change("model"),
-    onEffortChange: change("effort"),
-    onContextWindowChange: change("contextWindow"),
-    onModeChange: change("mode"),
-  };
-}

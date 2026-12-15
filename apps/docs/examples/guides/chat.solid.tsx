@@ -1,6 +1,8 @@
 import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport } from "ai";
 import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-chat";
+import { ApprovalMode } from "@/components/ui/solid/approval-mode";
+import { ModelControl } from "@/components/ui/solid/model-control";
 
 const STARTERS = ["Explain how streaming works", "Write a haiku about tests"];
 const MODELS = [
@@ -14,8 +16,11 @@ const LEVELS = [
   { value: "high", label: "High" },
 ];
 
-// What the person picks in the composer, sent with each request. A change during a turn waits for the next message.
+// What the person picks in the composer's controls, sent with each request. A change made during a turn waits for the
+// next message, and the composer says so.
 const settings = createTurnSettings({ model: "claude-sonnet-5.5", effort: "medium", mode: "ask" });
+const choose = (key: "model" | "effort" | "mode") => (value: string) =>
+  settings.set({ ...settings.get(), [key]: value });
 
 export default function Chat() {
   const chat = createChat({
@@ -35,9 +40,19 @@ export default function Chat() {
         placeholder="Ask anything"
         contextSize={128_000}
         settings={settings}
-        models={MODELS}
-        levels={LEVELS}
-        approvalMode
+        controls={
+          <>
+            <ModelControl
+              models={MODELS}
+              levels={LEVELS}
+              defaultModel="claude-sonnet-5.5"
+              defaultEffort="medium"
+              onModelChange={choose("model")}
+              onEffortChange={choose("effort")}
+            />
+            <ApprovalMode defaultValue="ask" onValueChange={choose("mode")} />
+          </>
+        }
       />
     </div>
   );

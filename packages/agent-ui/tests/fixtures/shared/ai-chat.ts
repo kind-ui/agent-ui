@@ -1,6 +1,5 @@
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import {
-  type ChatSettings,
   createApprovalRules,
   createTurnSettings,
   diffTool,
@@ -18,7 +17,10 @@ import { expose } from "./expose.js";
 import claudeCode from "./harness-streams/claude-code.json?raw";
 import codex from "./harness-streams/codex.json?raw";
 import opencode from "./harness-streams/opencode.json?raw";
-import { contextWindows, levels, models } from "./model-control.js";
+import { levels, models } from "./model-control.js";
+
+type Settings = { model: string; effort: string; mode: string };
+
 import { answerChunks, finishChunks, scriptedServer } from "./stream-server.js";
 
 // Recorded `HarnessAgent` runs, in each harness's tool shapes, replayed when the person sends anything.
@@ -322,11 +324,17 @@ export function fixtureChat(variant: string) {
       : {},
   );
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
-  // `composer`: the person's model, effort and approval mode, which each request carries, as a transport's
-  // `prepareSendMessagesRequest` would send them.
+  // `composer`: the person's model, effort and approval mode, which the case's own controls change and each request
+  // carries, as a transport's `prepareSendMessagesRequest` would send them.
   const composer = variant === "composer";
-  const settings = createTurnSettings<ChatSettings>({ model: "opus", effort: "medium", mode: "ask" });
-  const sentSettings: ChatSettings[] = [];
+  const settings = createTurnSettings<Settings>({ model: "opus", effort: "medium", mode: "ask" });
+  const sentSettings: Settings[] = [];
+  const controls = {
+    models,
+    levels,
+    initial: settings.get(),
+    change: (key: keyof Settings) => (value: string) => settings.set({ ...settings.get(), [key]: value }),
+  };
   const durable = variant === "resume" ? durableRun() : undefined;
   // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
   // What the `defaults` variant's thumbs reported, as `[messageId, rating]`.
@@ -355,11 +363,11 @@ export function fixtureChat(variant: string) {
     }),
   };
   const queued = variant === "queue" || variant === "queue-only";
-  // `composer`: the history and usage seeded, a context window to fill, and the agent's controls.
+  // `composer`: the history and usage seeded, a context window to fill, and the settings its controls change.
   const send = queued
     ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) }
     : composer
-      ? { contextSize: 128_000, settings, models, levels, contextWindows, approvalMode: true }
+      ? { contextSize: 128_000, settings }
       : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
   return {
@@ -385,6 +393,7 @@ export function fixtureChat(variant: string) {
     handle,
     view,
     send,
+    controls,
   };
 }
 

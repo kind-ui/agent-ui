@@ -10,8 +10,10 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/solid/ai-chat.js";
+import { ApprovalMode } from "../../../../src/solid/approval-mode.js";
 import { ContextBar } from "../../../../src/solid/context-bar.js";
 import { KindToolbarButton } from "../../../../src/solid/internal/toolbar.js";
+import { ModelControl } from "../../../../src/solid/model-control.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
@@ -45,7 +47,7 @@ const data: DataRenderers<FixtureMessage, JSX.Element> = {
 };
 
 function chat(variant: string) {
-  const { handle: _handle, view, send, messages, harness: coding, ...init } = fixtureChat(variant);
+  const { handle: _handle, view, send, controls, messages, harness: coding, ...init } = fixtureChat(variant);
   // Seeded from a store, so the chat holds proxies, which its `snapshot` unwraps before cloning (a continue,
   // `sendMessage()`, snapshots the last one) and sends to the transport.
   const [seeded] = createStore({ messages });
@@ -54,7 +56,7 @@ function chat(variant: string) {
     messages: seeded.messages as FixtureMessage[],
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
-  return { instance, view, send, coding };
+  return { instance, view, send, controls, coding };
 }
 
 const harness = harnessTools();
@@ -68,7 +70,7 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
   AI_CHAT_VARIANTS.map((variant) => [
     variant,
     () => {
-      const { instance, view, send, coding } = chat(variant);
+      const { instance, view, send, controls, coding } = chat(variant);
       return (
         // `defaults` is wide, to show the reading width.
         <div
@@ -100,9 +102,26 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             {...send}
             aria-label="Message"
             placeholder="Ask anything"
-            // `composer`: an empty Context Bar above the prompt, and a control of the host's beside the defaults.
+            // `composer`: an empty Context Bar above the prompt, and the host's Model Control and Approval Mode beside Attach.
             above={variant === "composer" ? <ContextBar label="Attached context" chips={[]} /> : undefined}
-            controls={variant === "composer" ? <button type="button">Voice</button> : undefined}
+            controls={
+              variant === "composer" ? (
+                <>
+                  <ModelControl
+                    models={controls.models}
+                    levels={controls.levels}
+                    defaultModel={controls.initial.model}
+                    defaultEffort={controls.initial.effort}
+                    onModelChange={controls.change("model")}
+                    onEffortChange={controls.change("effort")}
+                  />
+                  <ApprovalMode
+                    defaultValue={controls.initial.mode}
+                    onValueChange={controls.change("mode")}
+                  />
+                </>
+              ) : undefined
+            }
           />
         </div>
       );

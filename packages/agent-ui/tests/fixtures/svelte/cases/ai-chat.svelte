@@ -19,14 +19,16 @@
     type ToolRendererProps,
     type ToolRenderers,
   } from "../../../../src/svelte/ai-chat/index.js";
+  import { ApprovalMode } from "../../../../src/svelte/approval-mode/index.js";
   import { ContextBar } from "../../../../src/svelte/context-bar/index.js";
+  import { ModelControl } from "../../../../src/svelte/model-control/index.js";
   import { KindToolbarButton } from "../../../../src/svelte/internal/toolbar/index.js";
   import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
-  const { handle: _, view, send, transport, harness: coding, ...init } = untrack(() => fixtureChat(variant));
+  const { handle: _, view, send, controls: hosted, transport, harness: coding, ...init } = untrack(() => fixtureChat(variant));
   const harness = harnessTools();
   const chat = new Chat<FixtureMessage>({
     ...init,
@@ -104,6 +106,13 @@
     class="min-h-0 flex-1"
   />{#if variant === "composer"}<ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything">
       {#snippet above()}<ContextBar label="Attached context" chips={[]} />{/snippet}
-      {#snippet controls()}<button type="button">Voice</button>{/snippet}
+      {#snippet controls()}<ModelControl
+          models={hosted.models}
+          levels={hosted.levels}
+          defaultModel={hosted.initial.model}
+          defaultEffort={hosted.initial.effort}
+          onModelChange={hosted.change("model")}
+          onEffortChange={hosted.change("effort")}
+        /><ApprovalMode defaultValue={hosted.initial.mode} onValueChange={hosted.change("mode")} />{/snippet}
     </ChatComposer>{:else}<ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything" />{/if}
 </div>

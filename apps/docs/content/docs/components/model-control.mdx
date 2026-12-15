@@ -83,7 +83,7 @@ Pass `actions` and `onAction` to add items after the models in the Model submenu
 
 Pass `settings` to add rows, as in a [Settings Menu](./settings-menu.mdx): toggles, like a **Fast mode** switch, come first, and choices after Context window, each in its own submenu. Their values work the same way, through `values`, `defaultValues` and `onValuesChange`, whose `details.id` names the setting that changed. The ids `model`, `effort` and `context-window` are reserved, so a setting can't use them.
 
-While a turn is running, a harness keeps the settings it started with. `ChatComposer` shows a Model Control from [`createTurnSettings`](../guides/ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals), and "Applies to your next message" beside it while a change waits.
+While a turn is running, a harness keeps the settings it started with. Put the Model Control in `ChatComposer`'s `controls` and keep its choice in [`createTurnSettings`](../guides/ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals): passed the same `settings`, the composer shows "Applies to your next message" while a change waits.
 
 ### Opening
 

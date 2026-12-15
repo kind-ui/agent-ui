@@ -1,7 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// `ChatComposer` given an empty Context Bar `above`, a Voice button in `controls`, `settings` with `models` and `approvalMode`, and a seeded turn whose
-// `metadata.usage` fills 45% of a 128,000-token `contextSize`. Each request records `settings.forRequest`.
+// `ChatComposer` given an empty Context Bar `above`, the host's Model Control and Approval Mode in `controls`, the
+// `settings` they change, and a seeded turn whose `metadata.usage` fills 45% of a 128,000-token `contextSize`. Each
+// request records `settings.forRequest`.
 
 type Fixture = { kindAiChat: { end(): void; sentSettings: Record<string, string>[] } };
 
@@ -18,7 +19,7 @@ test("added controls keep Attach and Send, and an empty Context Bar takes no roo
   await expect(form.getByRole("button", { name: "Send" })).toBeVisible();
   await expect(form.getByRole("button", { name: "Approvals, Ask first" })).toBeVisible();
   await expect(form.locator('[data-context-bar-part="root"]')).toBeHidden();
-  // Attach, the model, the approval mode, the host's control and the Context Meter, in that order.
+  // Attach, then the host's controls, then the Context Meter.
   const names = await form
     .locator("[data-chat-composer-controls]")
     .getByRole("button")
@@ -29,7 +30,6 @@ test("added controls keep Attach and Send, and an empty Context Bar takes no roo
     "Attach files",
     MODEL,
     "Approvals, Ask first",
-    "Voice",
     expect.stringMatching(/^57,600 of 128,000 tokens/),
   ]);
 });
