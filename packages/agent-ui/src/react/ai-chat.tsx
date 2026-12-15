@@ -52,6 +52,7 @@ import {
   type ComponentProps,
   memo,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -802,8 +803,6 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
   settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
 };
 
-const noChange = () => () => {};
-
 // Every chat's draft, by its id, while the tab is open.
 const drafts = createSessionStorage("kind-chat-drafts");
 
@@ -826,8 +825,12 @@ export function ChatComposer<UI extends UIMessage>({
   const actions = useChatActions(chat, { queue, steer });
   const view = viewOf(chat);
   // Read again when the person changes a setting, as well as on each render the chat causes.
+  const subscribe = useCallback(
+    (changed: () => void) => settings?.subscribe(changed) ?? (() => {}),
+    [settings],
+  );
   const pending = useSyncExternalStore(
-    settings?.subscribe ?? noChange,
+    subscribe,
     () => settings?.pending(chat) ?? false,
     () => false,
   );

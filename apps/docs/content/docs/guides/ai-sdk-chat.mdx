@@ -107,7 +107,7 @@ const transport = new DefaultChatTransport({
 });
 ```
 
-Pass the same `settings` to `ChatComposer`, and **Applies to your next message** shows beside Send until then. The example puts a Model Control and an Approval Mode in `controls`, each `onValueChange` writing its part with `settings.set`. The route reads `settings` beside `messages`, and passes `settings.model` to `streamText`. In Web Components, `bindChat` takes `settings` too.
+Pass the same `settings` to `ChatComposer`, and **Applies to your next message** shows beside Send until then. The example puts a Model Control and an Approval Mode in `controls`, writing their choices with `settings.set` from `onModelChange`, `onEffortChange` and `onValueChange`. The route reads `settings` beside `messages`, and passes `settings.model` to `streamText`. In Web Components, `bindChat` takes `settings` too.
 
 ## What It Shows by Default
 
