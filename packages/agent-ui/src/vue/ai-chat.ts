@@ -28,6 +28,7 @@ import {
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -114,6 +115,7 @@ import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Status } from "./status.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Suggestion } from "./suggestion.js";
@@ -876,6 +878,11 @@ export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, "Applies to your next message" shows beside Send.
+   */
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
 }
 
 // Every chat's draft, by its id, while the tab is open.
@@ -906,6 +913,7 @@ const defaultComposer = (
   actions: ChatActions,
   slots: Readonly<ChatComposerSlots>,
   meter: { usage: TokenUsage; total: number } | undefined,
+  pending: boolean,
 ) => [
   queued ? h(ChatQueue, { items: queued, actions }) : null,
   slots.above?.(),
@@ -922,6 +930,9 @@ const defaultComposer = (
         })
       : null,
   ]),
+  pending
+    ? h(Status, { status: "pending", label: "Applies to your next message", "data-chat-settings-note": "" })
+    : null,
   h(ComposerSubmit),
   h(ComposerStop),
   h(ComposerSendMenu),
@@ -967,6 +978,16 @@ export const ChatComposer = defineComponent(
       props.history === false ? undefined : (props.history ?? viewOf(current()).history(live)),
     );
     const usage = computed(() => (props.contextSize ? viewOf(current()).usage(live) : undefined));
+    // The settings aren't reactive: count their changes so `pending` reads them again.
+    const changes = shallowRef(0);
+    watch(
+      () => props.settings,
+      (settings, _, onCleanup) => {
+        if (settings) onCleanup(settings.subscribe(() => changes.value++));
+      },
+      { immediate: true },
+    );
+    const pending = computed(() => (changes.value, props.settings?.pending(live) ?? false));
     const parts = () =>
       slots.default?.() ??
       defaultComposer(
@@ -975,6 +996,7 @@ export const ChatComposer = defineComponent(
         actions,
         slots,
         usage.value && props.contextSize ? { usage: usage.value, total: props.contextSize } : undefined,
+        pending.value,
       );
     return () =>
       h(
@@ -996,7 +1018,7 @@ export const ChatComposer = defineComponent(
   {
     name: "ChatComposer",
     inheritAttrs: false,
-    props: ["chat", "queue", "steer", "placeholder", "history", "draftKey", "contextSize"],
+    props: ["chat", "queue", "steer", "placeholder", "history", "draftKey", "contextSize", "settings"],
     slots: Object as SlotsType<ChatComposerSlots>,
   },
 );

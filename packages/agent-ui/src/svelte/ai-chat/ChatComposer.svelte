@@ -22,7 +22,9 @@
     ComposerSubmit,
   } from "../composer/index.js";
   import { ContextMeter } from "../context-meter/index.js";
+  import { createSubscriber } from "svelte/reactivity";
   import { Queue } from "../queue/index.js";
+  import { Status } from "../status/index.js";
   import { type ChatComposerProps, chatActions, isRunning, type UIMessage, viewOf } from "./view.js";
 
   let {
@@ -35,6 +37,7 @@
     history,
     draftKey,
     contextSize,
+    settings,
     children,
     value = $bindable(),
     ...props
@@ -52,6 +55,12 @@
   const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
   const sent = $derived(history === false ? undefined : (history ?? viewOf(chat).history(chat)));
   const usage = $derived(contextSize ? viewOf(chat).usage(chat) : undefined);
+  // The settings aren't reactive: follow them while `pending` is read.
+  const following = $derived(settings && createSubscriber((update) => settings.subscribe(update)));
+  const pending = $derived.by(() => {
+    following?.();
+    return settings?.pending(chat) ?? false;
+  });
 </script>
 
 <Composer
@@ -83,7 +92,11 @@
           total={contextSize}
           {usage}
         />{/if}</div
-    ><ComposerSubmit
+    >{#if pending}<Status
+        status="pending"
+        label="Applies to your next message"
+        data-chat-settings-note=""
+      />{/if}<ComposerSubmit
     /><ComposerStop
     /><ComposerSendMenu />
   {/if}

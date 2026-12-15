@@ -195,15 +195,16 @@ const transport = new DefaultChatTransport({
 });
 ```
 
-While the turn runs or waits on the person, `settings.pending(chat)` says the change waits; show it beside the controls with a [Status](../components/status.mdx):
+Pass the same `settings` to `ChatComposer`, with your controls in `controls`, and it shows "Applies to your next message" while the turn runs or waits on the person ([Build an AI Chat](./ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals)):
 
 ```tsx
-const chosen = useSyncExternalStore(settings.subscribe, settings.get);
+const choose = (key: "model" | "mode") => (value: string) => settings.set({ ...settings.get(), [key]: value });
 
-<div>
-  <ApprovalMode modes={modes} value={chosen.mode} onValueChange={(mode) => settings.set({ ...chosen, mode })} />
-  {settings.pending(chat) ? <Status status="pending" label="Applies to your next message" /> : null}
-</div>;
+<ChatComposer
+  chat={chat}
+  settings={settings}
+  controls={<ApprovalMode modes={modes} defaultValue="ask" onValueChange={choose("mode")} />}
+/>;
 ```
 
 Pin them on the server as well, so a request from another tab can't change a running turn: keep the settings a turn started with, and use them for every request whose last message is the assistant's.

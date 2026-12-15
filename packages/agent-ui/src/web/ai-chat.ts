@@ -23,6 +23,7 @@ import {
   streams,
   type ToolRenderer,
   type ToolRenderers,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -53,6 +54,7 @@ import { defineQuestion, type KindQuestionEvents } from "./question.js";
 import { defineQueue, type KindQueueElement } from "./queue.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
+import { defineStatus, type KindStatusElement } from "./status.js";
 import { defineStepGroup } from "./step-group.js";
 import { defineSubagent } from "./subagent.js";
 import { defineSuggestion } from "./suggestion.js";
@@ -228,6 +230,12 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   contextSize?: number;
   /**
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, a `kind-status` after the composer's controls says "Applies to
+   * your next message".
+   */
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
+  /**
    * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
    * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out,
    * as does thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
@@ -367,6 +375,7 @@ export function bindChat<UI extends UIMessage>(
     history,
     draftKey,
     contextSize,
+    settings,
     group: group_,
     branches,
     copy = true,
@@ -393,6 +402,7 @@ export function bindChat<UI extends UIMessage>(
   defineAttachments();
   defineComposer();
   if (contextSize) defineContextMeter();
+  if (settings) defineStatus();
   defineInternalToolbar();
   if (onFeedback) defineFeedback();
   const view = createChatView({
@@ -936,6 +946,7 @@ export function bindChat<UI extends UIMessage>(
       wasRunning = running;
       wasWaiting = waiting;
     }
+    if (note) note.hidden = !settings?.pending(chat);
     const sent = view.history(chat);
     if (composer && history === undefined && composer.history !== sent) composer.history = sent;
     if (meter) {
@@ -975,6 +986,7 @@ export function bindChat<UI extends UIMessage>(
     return made;
   };
   let meter: KindContextMeterElement | undefined;
+  let note: KindStatusElement | undefined;
   let hostMeter: Partial<KindContextMeterElement> | undefined;
   if (composer) {
     if (history) composer.history = history;
@@ -1040,6 +1052,17 @@ export function bindChat<UI extends UIMessage>(
     }
   }
 
+  // In the actions row's free middle, as "Draft restored" is, so it moves nothing as it shows.
+  if (composer && settings) {
+    note = document.createElement("kind-status");
+    Object.assign(note, { status: "pending", label: "Applies to your next message", hidden: true });
+    note.setAttribute("data-chat-settings-note", "");
+    const controls = composer.querySelector("[data-chat-composer-controls]");
+    if (controls) controls.after(note);
+    else (composer.querySelector("ui-file-input-dropzone") ?? composer).append(note);
+    added.push(note);
+  }
+
   // Many writes land per chunk (the message, then the status); draw once after them.
   let scheduled = false;
   const schedule = () => {
@@ -1058,6 +1081,7 @@ export function bindChat<UI extends UIMessage>(
   drawEmpty();
   const unsubscribe = chat.subscribe?.(schedule);
   const unwatch = view.subscribe(schedule);
+  const unfollow = settings?.subscribe(schedule);
   update();
 
   return {
@@ -1066,6 +1090,7 @@ export function bindChat<UI extends UIMessage>(
       destroyed = true;
       unsubscribe?.();
       unwatch();
+      unfollow?.();
       for (const element of added) element.remove();
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);

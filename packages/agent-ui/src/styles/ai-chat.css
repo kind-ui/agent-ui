@@ -23,6 +23,47 @@
     min-width: 0;
   }
 
+  /* "Applies to your next message" takes the actions row's free middle, as "Draft restored" does: the controls wrap
+     before they squeeze it under Send, and its words take a second line within a control's height first. */
+  :where([data-slot="kind-composer"])
+    [data-slot="file-input-dropzone"]:has(> [data-chat-settings-note]:not([hidden])):not(
+      :has(> [data-slot="kind-composer-restored"]:not([hidden]))
+    ) {
+    grid-template-columns: auto minmax(min(8rem, 30%), 1fr) auto;
+  }
+
+  @container kind-composer (width < 28rem) {
+    :where([data-slot="kind-composer"])
+      [data-slot="file-input-dropzone"]:has(> [data-chat-settings-note]:not([hidden])):not(
+        :has(> [data-slot="kind-composer-restored"]:not([hidden]))
+      ) {
+      grid-template-columns: auto minmax(6.5rem, 1fr) auto;
+    }
+  }
+
+  /* "Draft restored" keeps the cell while it shows: the note waits until the draft is edited or discarded. */
+  [data-slot="file-input-dropzone"]:has(> [data-slot="kind-composer-restored"]:not([hidden]))
+    > [data-chat-settings-note] {
+    display: none;
+  }
+
+  [data-chat-settings-note] {
+    grid-area: restored;
+    align-self: end;
+    justify-self: start;
+    max-width: 100%;
+    height: var(--kind-composer-control-height);
+    color: var(--kind-color-muted);
+    white-space: normal;
+
+    & > [data-slot="kind-status-label"] {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+
   [data-chat-header] {
     flex: none;
   }

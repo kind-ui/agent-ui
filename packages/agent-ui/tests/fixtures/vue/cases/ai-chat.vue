@@ -18,13 +18,14 @@ import {
 } from "../../../../src/vue/ai-chat.js";
 import { ApprovalMode } from "../../../../src/vue/approval-mode.js";
 import { ContextBar } from "../../../../src/vue/context-bar.js";
+import { ModelControl } from "../../../../src/vue/model-control.js";
 import { KindToolbarButton } from "../../../../src/vue/internal/toolbar.js";
 import { fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { handle: _, view, send, harness: coding, ...init } = fixtureChat(props.variant);
+const { handle: _, view, send, controls, harness: coding, ...init } = fixtureChat(props.variant);
 const harness = harnessTools();
 const shared = fixtureTools<VNodeChild>();
 const tools = defineToolRenderers<FixtureMessage>()({
@@ -95,7 +96,17 @@ const chat = useChat<FixtureMessage>({
     />
     <ChatComposer :chat="chat" v-bind="send" aria-label="Message" placeholder="Ask anything">
       <template v-if="variant === 'composer'" #above><ContextBar label="Attached context" :chips="[]" /></template>
-      <template v-if="variant === 'composer'" #controls><ApprovalMode /></template>
+      <template v-if="variant === 'composer'" #controls>
+        <ModelControl
+          :models="controls.models"
+          :levels="controls.levels"
+          :default-model="controls.initial.model"
+          :default-effort="controls.initial.effort"
+          @model-change="controls.change('model')($event)"
+          @effort-change="controls.change('effort')($event)"
+        />
+        <ApprovalMode :default-value="controls.initial.mode" @value-change="controls.change('mode')($event)" />
+      </template>
     </ChatComposer>
   </div>
 </template>

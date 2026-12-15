@@ -1,6 +1,7 @@
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import {
   createApprovalRules,
+  createTurnSettings,
   diffTool,
   type ToolRenderers,
   terminalTool,
@@ -16,6 +17,10 @@ import { expose } from "./expose.js";
 import claudeCode from "./harness-streams/claude-code.json?raw";
 import codex from "./harness-streams/codex.json?raw";
 import opencode from "./harness-streams/opencode.json?raw";
+import { levels, models } from "./model-control.js";
+
+type Settings = { model: string; effort: string; mode: string };
+
 import { answerChunks, finishChunks, scriptedServer } from "./stream-server.js";
 
 // Recorded `HarnessAgent` runs, in each harness's tool shapes, replayed when the person sends anything.
@@ -319,6 +324,17 @@ export function fixtureChat(variant: string) {
       : {},
   );
   const agent = createMockAgent({ body: () => ({ approvalRules: approvals.rules() }) });
+  // `composer`: the person's model, effort and approval mode, which the case's own controls change and each request
+  // carries, as a transport's `prepareSendMessagesRequest` would send them.
+  const composer = variant === "composer";
+  const settings = createTurnSettings<Settings>({ model: "opus", effort: "medium", mode: "ask" });
+  const sentSettings: Settings[] = [];
+  const controls = {
+    models,
+    levels,
+    initial: settings.get(),
+    change: (key: keyof Settings) => (value: string) => settings.set({ ...settings.get(), [key]: value }),
+  };
   const durable = variant === "resume" ? durableRun() : undefined;
   // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
   // What the `defaults` variant's thumbs reported, as `[messageId, rating]`.
@@ -328,6 +344,7 @@ export function fixtureChat(variant: string) {
     failNext: agent.failNext,
     push: agent.push,
     end: agent.end,
+    sentSettings,
     ...(durable && { resume: durable.resume }),
   };
   expose({ kindAiChat: handle });
@@ -346,16 +363,27 @@ export function fixtureChat(variant: string) {
     }),
   };
   const queued = variant === "queue" || variant === "queue-only";
-  // `composer`: the history and usage seeded, and a context window to fill.
-  const composer = variant === "composer";
+  // `composer`: the history and usage seeded, a context window to fill, and the settings its controls change.
   const send = queued
     ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) }
     : composer
-      ? { contextSize: 128_000 }
+      ? { contextSize: 128_000, settings }
       : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
   return {
-    transport: durable?.transport ?? (recorded ? replay(recorded) : agent.transport),
+    transport:
+      durable?.transport ??
+      (recorded
+        ? replay(recorded)
+        : composer
+          ? {
+              ...agent.transport,
+              sendMessages: (options: Parameters<ChatTransport<FixtureMessage>["sendMessages"]>[0]) => {
+                sentSettings.push(settings.forRequest(options.chatId, options.messages));
+                return agent.transport.sendMessages(options);
+              },
+            }
+          : agent.transport),
     ...(durable && { id: "chat-1" }),
     // A fixed id keeps its draft across a reload.
     ...(composer && { id: "composer-chat" }),
@@ -365,6 +393,7 @@ export function fixtureChat(variant: string) {
     handle,
     view,
     send,
+    controls,
   };
 }
 

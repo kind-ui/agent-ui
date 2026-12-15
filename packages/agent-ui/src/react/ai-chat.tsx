@@ -31,6 +31,7 @@ import {
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -51,6 +52,7 @@ import {
   type ComponentProps,
   memo,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -109,6 +111,7 @@ import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Status } from "./status.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Suggestion } from "./suggestion.js";
@@ -793,6 +796,11 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, "Applies to your next message" shows beside Send.
+   */
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
 };
 
 // Every chat's draft, by its id, while the tab is open.
@@ -811,10 +819,21 @@ export function ChatComposer<UI extends UIMessage>({
   history,
   draftKey,
   contextSize,
+  settings,
   ...props
 }: ChatComposerProps<UI>) {
   const actions = useChatActions(chat, { queue, steer });
   const view = viewOf(chat);
+  // Read again when the person changes a setting, as well as on each render the chat causes.
+  const subscribe = useCallback(
+    (changed: () => void) => settings?.subscribe(changed) ?? (() => {}),
+    [settings],
+  );
+  const pending = useSyncExternalStore(
+    subscribe,
+    () => settings?.pending(chat) ?? false,
+    () => false,
+  );
   return (
     <ChatComposerForm
       running={isRunning(chat.status)}
@@ -828,6 +847,7 @@ export function ChatComposer<UI extends UIMessage>({
       draftStorage={drafts}
       usage={contextSize ? view.usage(chat) : undefined}
       contextSize={contextSize}
+      pending={pending}
       {...props}
     />
   );
@@ -847,9 +867,10 @@ const ChatComposerForm = memo(function ChatComposerForm({
   controls,
   usage,
   contextSize,
+  pending,
   children,
   ...props
-}: Omit<ChatComposerProps, "chat" | "steer" | "history" | "draftKey"> & {
+}: Omit<ChatComposerProps, "chat" | "steer" | "history" | "draftKey" | "settings"> & {
   running: boolean;
   waiting: boolean;
   queued: QueueItem[];
@@ -858,6 +879,7 @@ const ChatComposerForm = memo(function ChatComposerForm({
   history: readonly string[] | undefined;
   draftKey: string | undefined;
   usage: TokenUsage | undefined;
+  pending: boolean;
 }) {
   // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer; the prompt
   // keeps its focus and draft.
@@ -895,6 +917,9 @@ const ChatComposerForm = memo(function ChatComposerForm({
               />
             ) : null}
           </div>
+          {pending ? (
+            <Status status="pending" label="Applies to your next message" data-chat-settings-note="" />
+          ) : null}
           <ComposerSubmit />
           <ComposerStop />
           <ComposerSendMenu />

@@ -16,6 +16,7 @@ import {
   liveActions,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
@@ -193,6 +194,11 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, "Applies to your next message" shows beside Send.
+   */
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
   /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   children?: Snippet;
 };

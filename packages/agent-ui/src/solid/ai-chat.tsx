@@ -29,6 +29,7 @@ import {
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -115,6 +116,7 @@ import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Status } from "./status.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Suggestion } from "./suggestion.js";
@@ -983,6 +985,11 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * The settings your controls change, from `createTurnSettings`. While the chat's turn runs, or waits on the person,
+   * with settings other than the ones chosen since, "Applies to your next message" shows beside Send.
+   */
+  settings?: Pick<TurnSettings<unknown>, "pending" | "subscribe">;
 };
 
 // Every chat's draft, by its id, while the tab is open.
@@ -1008,6 +1015,16 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
     props.history === false ? undefined : (props.history ?? viewOf(props.chat).history(props.chat)),
   );
   const usage = createMemo(() => (props.contextSize ? viewOf(props.chat).usage(props.chat) : undefined));
+  // The settings aren't reactive: a change of theirs reads `pending` again.
+  const [settingsChanged, settingsChange] = createSignal(undefined, { equals: false });
+  createEffect(
+    () => props.settings,
+    (settings) => settings?.subscribe(() => settingsChange(undefined)),
+  );
+  const pending = createMemo(() => {
+    settingsChanged();
+    return props.settings?.pending(props.chat) ?? false;
+  });
   return (
     <Composer
       running={view.running || waiting()}
@@ -1030,6 +1047,7 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
         "history",
         "draftKey",
         "contextSize",
+        "settings",
         "children",
       )}
     >
@@ -1060,6 +1078,9 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
               )}
             </Show>
           </div>
+          <Show when={pending()}>
+            <Status status="pending" label="Applies to your next message" data-chat-settings-note="" />
+          </Show>
           <ComposerSubmit />
           <ComposerStop />
           <ComposerSendMenu />
