@@ -1,4 +1,4 @@
-export { type PathIcon, providerIcon } from "./icons.js";
+export { isSvgIcon, MODEL_MARKS, modelIcon, type SvgIcon, svgIconBody } from "./icons.js";
 export {
   MODEL_CONTROL_CONTEXT_WINDOW,
   MODEL_CONTROL_EFFORT,

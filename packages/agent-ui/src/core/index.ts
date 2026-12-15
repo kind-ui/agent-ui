@@ -335,9 +335,11 @@ export {
   messageRetryText,
 } from "./message/index.js";
 export {
+  isSvgIcon,
   MODEL_CONTROL_CONTEXT_WINDOW,
   MODEL_CONTROL_EFFORT,
   MODEL_CONTROL_MODEL,
+  MODEL_MARKS,
   type ModelControlApi,
   type ModelControlChangeReason,
   type ModelControlContextWindowChangeReason,
@@ -348,8 +350,9 @@ export {
   type ModelControlTriggerState,
   modelControlPrimitive,
   modelEffort,
-  type PathIcon,
-  providerIcon,
+  modelIcon,
+  type SvgIcon,
+  svgIconBody,
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,

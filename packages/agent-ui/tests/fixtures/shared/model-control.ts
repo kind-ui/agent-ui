@@ -3,7 +3,7 @@ import { logos } from "./model-logos.js";
 
 const logoUrl = (markup: string) => `data:image/svg+xml,${encodeURIComponent(markup)}`;
 
-// Claude's icons are the providers' marks Model Control infers; Terra's is the host's own.
+// Claude's icons are the model marks Model Control infers; Terra's is the host's own.
 export const models: ModelOption[] = [
   { id: "opus", name: "Claude Opus 5.5", group: "Anthropic" },
   { id: "haiku", name: "Claude Haiku 5.5", group: "Anthropic", efforts: [], contextWindows: ["200k"] },
@@ -16,10 +16,11 @@ export const models: ModelOption[] = [
   },
 ];
 
-/** `models`, and one behind "More models". */
+/** `models`, and two behind "More models". */
 export const moreModels: ModelOption[] = [
   ...models,
   { id: "sol", name: "GPT-5.6 Sol", group: "OpenAI", more: true },
+  { id: "gemini", name: "Gemini 4 Argon", group: "Google", more: true },
 ];
 
 export const contextWindows: ContextWindowOption[] = [

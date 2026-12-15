@@ -75,13 +75,23 @@ test("the Model submenu lists every model with its icon, more behind More models
   await expect(option(page, /Claude Opus 5\.5/)).toHaveAttribute("aria-checked", "true");
   await expect(option(page, /Claude Opus 5\.5/)).toBeFocused();
   await expect(page.getByText("Anthropic", { exact: true })).toHaveCount(0);
-  await expect(option(page, /Claude Opus 5\.5/).locator("svg path")).toHaveCount(1);
+  await expect(option(page, /Claude Opus 5\.5/).locator("svg path")).toHaveAttribute("fill", "#d97757");
   await expect(option(page, /GPT-6\.1 Terra/).locator("img")).toHaveCount(1);
   await expect(option(page, /GPT-5\.6 Sol/)).toBeHidden();
   await option(page, /GPT-6\.1 Terra/).click();
   await expect(trigger(page)).toHaveAccessibleName("Model, GPT-6.1 Terra, Medium effort");
   await expect(trigger(page).locator("img")).toHaveCount(1);
   await openRow(page, /^More models/);
+  // Each copy of a mark with gradients, filters and masks names its own, so none paints with another's.
+  const gemini = option(page, /Gemini 4 Argon/).locator("svg");
+  await expect(gemini.locator("mask")).toHaveCount(1);
+  const ids = await page
+    .locator("[data-slot=menu-item-icon] [id]")
+    .evaluateAll((els) => els.map((el) => el.id));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(await gemini.locator("g").first().getAttribute("mask")).toBe(
+    `url(#${await gemini.locator("mask").getAttribute("id")})`,
+  );
   await option(page, /GPT-5\.6 Sol/).click();
   await expect(trigger(page)).toHaveAccessibleName("Model, GPT-5.6 Sol, Medium effort");
   await expect(option(page, /GPT-5\.6 Sol/)).toHaveAttribute("aria-checked", "true");

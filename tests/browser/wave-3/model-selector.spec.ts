@@ -253,8 +253,8 @@ for (const [name, fixture, reducedMotion] of [
   });
 }
 
-const ANTHROPIC = /^M13\.827/;
-const OPENAI = /^M9\.205/;
+const CLAUDE = /^m50\.228/;
+const OPENAI = /^M239\.184/;
 const LOGO_NAMES = [
   "Claude Opus 5.5",
   "Claude Sonnet 5.5",
@@ -282,7 +282,7 @@ test("the trigger shows the chosen model's icon before the list first opens, and
 }, testInfo) => {
   await loadLogos(page);
   await expect(content(page)).toHaveCount(0);
-  await expect(triggerIcon(page).locator("svg path").first()).toHaveAttribute("d", ANTHROPIC);
+  await expect(triggerIcon(page).locator("svg path").first()).toHaveAttribute("d", CLAUDE);
   expect(await box(triggerIcon(page))).toMatchObject({ width: 16, height: 16 });
   await expect(triggerIcon(page, "second").locator("img")).toHaveAttribute("src", /^data:image\/svg\+xml,/);
   if (layerOf(testInfo) === "react") {

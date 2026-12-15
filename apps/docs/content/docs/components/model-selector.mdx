@@ -42,7 +42,7 @@ Pass `models`, each with an `id` and a `name`, and optionally a `group` (its pro
 ```tsx
 <ModelSelector
   models={[
-    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", group: "OpenAI", icon: "/logos/openai.svg" },
+    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", group: "OpenAI", icon: "/logos/gpt.svg" },
     { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", description: "Balanced" },
   ]}
   defaultValue="claude-sonnet-5.5"
@@ -60,12 +60,12 @@ Give a model an `icon` to show it before the name, in its row and, once it's cho
 
 ```tsx
 const models = [
-  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: <AnthropicLogo /> },
-  { id: "grok-4.7", name: "Grok 4.7", group: "xAI", icon: "/logos/xai.svg" },
+  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: <ClaudeLogo /> },
+  { id: "grok-4.7", name: "Grok 4.7", group: "xAI", icon: "/logos/grok.svg" },
 ];
 ```
 
-Icons render at 16px. A monochrome SVG drawn with `currentColor` takes the text color, so it reads in light and dark. Icons are decorative and hidden from assistive technology, so the model's name stays its label. The package ships no logos; you pass your own.
+Icons render at 16px. A monochrome SVG drawn with `currentColor` takes the text color, so it reads in light and dark. Icons are decorative and hidden from assistive technology, so the model's name stays its label. Show each model's own mark (Claude's, Gemini's), not its company's. Model Control's marks are `MODEL_MARKS` in `@kind-ui/agent-ui/core`, which the examples here draw.
 
 ### Cost
 

@@ -1,3 +1,4 @@
+import { isSvgIcon, type SvgIcon, svgIconBody } from "@kind-ui/agent-ui/core";
 import type { JSX } from "@solidjs/web";
 import {
   Menu,
@@ -16,7 +17,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@ui-sdk/solid/menu";
-import { createMemo, Show } from "solid-js";
+import { createMemo, createUniqueId, Show } from "solid-js";
 import { iconElement, withKindClass } from "./kind-class.js";
 
 const content =
@@ -58,26 +59,31 @@ export const KindMenuSeparator = withKindClass(
   "mx-2.5 my-1 h-px bg-[var(--kind-color-border)]",
 );
 
-const isPath = (icon: unknown): icon is { path: string } =>
-  typeof (icon as { path?: unknown } | null)?.path === "string";
+// Each copy prefixes its ids, so a copy in a closed menu never paints another's gradients.
+function KindSvgIcon(props: { icon: SvgIcon }) {
+  const prefix = createUniqueId().replace(/[^\w-]/g, "");
+  return (
+    <svg
+      viewBox={`0 0 ${props.icon.width} ${props.icon.height}`}
+      fill="currentColor"
+      aria-hidden="true"
+      innerHTML={svgIconBody(props.icon, prefix)}
+    />
+  );
+}
 
 /**
- * An icon: an image URL, a `{ path }` such as a provider's mark, an element such as an inline `svg`, or a function
+ * An icon: an image URL, an `SvgIcon` such as a model's mark, an element such as an inline `svg`, or a function
  * returning one.
  */
 export function kindIcon(icon: unknown): JSX.Element {
   if (typeof icon === "string") return <img src={icon} alt="" />;
-  if (isPath(icon))
-    return (
-      <svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true">
-        <path d={icon.path} />
-      </svg>
-    );
+  if (isSvgIcon(icon)) return <KindSvgIcon icon={icon} />;
   return iconElement(icon);
 }
 
 export type KindMenuItemContentProps = {
-  /** An image URL, a `{ path }`, an element such as an inline `svg`, or a function returning one. */
+  /** An image URL, an `SvgIcon`, an element such as an inline `svg`, or a function returning one. */
   icon?: unknown;
   label: string;
   description?: string | undefined;

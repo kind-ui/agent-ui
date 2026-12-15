@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ModelControl } from "@/components/ui/model-control";
 import type { SettingsMenuSetting } from "@/components/ui/settings-menu";
 
-// No icons: each model shows its provider's mark, read from its id.
+// No icons: each model shows its family's mark, read from its id.
 const models: ModelOption[] = [
   { id: "claude-opus-5.5", name: "Claude Opus 5.5" },
   { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5" },

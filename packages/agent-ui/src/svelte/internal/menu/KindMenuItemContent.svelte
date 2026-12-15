@@ -3,6 +3,7 @@
   `menuBase` draw them.
 -->
 <script lang="ts">
+  import type { SvgIcon } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { KindMenuItemIcon } from "./index.js";
   import KindIcon from "./KindIcon.svelte";
@@ -14,8 +15,8 @@
     meta,
     metaLabel,
   }: {
-    /** An image URL, a `{ path }` such as a provider's mark, or a snippet such as an inline `svg`. */
-    icon?: string | { path: string } | Snippet | undefined;
+    /** An image URL, an `SvgIcon` such as a model's mark, or a snippet such as an inline `svg`. */
+    icon?: string | SvgIcon | Snippet | undefined;
     label: string;
     description?: string | undefined;
     /** Trailing text, like a model's cost. */

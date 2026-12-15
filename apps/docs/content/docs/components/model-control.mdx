@@ -34,7 +34,7 @@ ModelControl
 
 Pass `models`, each with an `id` and a `name`. The Model submenu lists them in one list, in your order. A model with `more` goes in a **More models** submenu at the end of the list instead; `moreLabel` renames it. `disabled` dims a model so it can't be chosen.
 
-Each model shows an icon before its name, in the list and on the button. Without an `icon`, it shows its provider's mark, read from its `id`, `name` and `group`: Anthropic (`claude`), OpenAI (`gpt`, `o3`, `codex`), xAI (`grok`) and Mistral. Other providers show no icon. Pass `icons={false}` to show only the icons you pass. In React, an icon is an image URL or an element, like an inline `<svg>`. Icons are hidden from assistive technology, so the name names the row.
+Each model shows an icon before its name, in the list and on the button. Without an `icon`, it shows its model family's mark, read from its `id`, `name` and `group`: Claude (`claude`), GPT (`gpt`, `o3`, `codex`), Gemini (`gemini`), Grok (`grok`), MAI (`mai`) and Mistral. Other models show no icon. The marks are `MODEL_MARKS` in `@kind-ui/agent-ui/core`, from [svg-logos](https://github.com/gilbarbara/logos). Pass `icons={false}` to show only the icons you pass. In React, an icon is an image URL or an element, like an inline `<svg>`. Icons are hidden from assistive technology, so the name names the row.
 
 Pass `model` and `onModelChange` to control the model, or `defaultModel` to start with one. Choosing a model keeps the submenu open, so you can see the choice. `onModelChange` gets the model's `id` with the reason `item-press`. Call `details.cancel()` to keep the old model.
 

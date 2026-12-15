@@ -556,6 +556,13 @@ const setup = {
 Coding agents: read the AGENTS.md beside the components before changing them.`,
 };
 
+// Internal wrappers that import core: Menu draws its `SvgIcon`s (Model Control's marks) with core's helpers.
+const coreInternals = new Set(["menu"]);
+const internalDependencies = (name, layer) => [
+  ...(coreInternals.has(name) ? [`@kind-ui/agent-ui@${packageVersion}`] : []),
+  ...uiSdk(layer),
+];
+
 const internalInfo = (name, suffix) => ({
   title: `Internal ${name.replace(/(^|-)(\w)/g, (_, dash, letter) => (dash && " ") + letter.toUpperCase())}${suffix}`,
   description: "Internal primitive used by Agent UI components; add a component instead.",
@@ -588,7 +595,7 @@ for (const [layer, { suffix }] of Object.entries(layers)) {
           ? [source(layer, `internal/${name}`), "packages/agent-ui/src/react/internal/kind-class.ts"]
           : [source(layer, `internal/${name}`)],
       registryDependencies: [],
-      dependencies: uiSdk(layer),
+      dependencies: internalDependencies(name, layer),
     });
   }
 }
@@ -639,7 +646,7 @@ export function layerItems(layerManifests, list) {
         ...internalInfo(name, ` (${framework})`),
         files: [...files(`internal/${name}`), `${dir}internal/kind-class.ts`],
         registryDependencies: [],
-        dependencies: uiSdk(layer),
+        dependencies: internalDependencies(name, layer),
       });
     }
   }
