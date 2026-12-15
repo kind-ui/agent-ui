@@ -104,5 +104,6 @@
     class="min-h-0 flex-1"
   />{#if variant === "composer"}<ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything">
       {#snippet above()}<ContextBar label="Attached context" chips={[]} />{/snippet}
+      {#snippet controls()}<button type="button">Voice</button>{/snippet}
     </ChatComposer>{:else}<ChatComposer {chat} {...send} aria-label="Message" placeholder="Ask anything" />{/if}
 </div>

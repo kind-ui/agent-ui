@@ -966,9 +966,11 @@ export function bindChat<UI extends UIMessage>(
       wasWaiting = waiting;
     }
     if (settings) {
-      const { mode, ...chosen } = settings.get();
-      if (control)
-        write(control, Object.fromEntries(Object.entries(chosen).filter(([, value]) => value !== undefined)));
+      const { model, effort, contextWindow, mode } = settings.get();
+      const chosen = Object.entries({ model, effort, contextWindow }).filter(
+        ([, value]) => value !== undefined,
+      );
+      if (control) write(control, Object.fromEntries(chosen));
       if (modes && mode !== undefined) write(modes, { value: mode });
       if (note) note.hidden = !settings.pending(chat);
     }
@@ -1025,13 +1027,9 @@ export function bindChat<UI extends UIMessage>(
       added.push(made);
     };
     const changes = chatSettingsChanges(settings);
-    const chosen = settings.get();
     if (models?.length) {
       control = document.createElement("kind-model-control");
       Object.assign(control, { models, levels, contextWindows });
-      if (chosen.model !== undefined) control.defaultModel = chosen.model;
-      if (chosen.effort !== undefined) control.defaultEffort = chosen.effort;
-      if (chosen.contextWindow !== undefined) control.defaultContextWindow = chosen.contextWindow;
       control.addEventListener("modelchange", (event) => changes.onModelChange(event.detail.value), {
         signal,
       });
@@ -1048,7 +1046,6 @@ export function bindChat<UI extends UIMessage>(
     if (approvalMode) {
       modes = document.createElement("kind-approval-mode");
       if (approvalMode !== true) modes.modes = approvalMode;
-      if (chosen.mode !== undefined) modes.value = chosen.mode;
       modes.addEventListener("modechange", (event) => changes.onModeChange(event.detail.value), { signal });
       placeAfter(modes, control ?? attach);
     }

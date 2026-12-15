@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// `ChatComposer` given an empty Context Bar `above`, `settings` with `models` and `approvalMode`, and a seeded turn whose
+// `ChatComposer` given an empty Context Bar `above`, a Voice button in `controls`, `settings` with `models` and `approvalMode`, and a seeded turn whose
 // `metadata.usage` fills 45% of a 128,000-token `contextSize`. Each request records `settings.forRequest`.
 
 type Fixture = { kindAiChat: { end(): void; sentSettings: Record<string, string>[] } };
@@ -18,12 +18,13 @@ test("added controls keep Attach and Send, and an empty Context Bar takes no roo
   await expect(form.getByRole("button", { name: "Send" })).toBeVisible();
   await expect(form.getByRole("button", { name: "Approvals, Ask first" })).toBeVisible();
   await expect(form.locator('[data-context-bar-part="root"]')).toBeHidden();
-  // Attach, the model, the approval mode and the Context Meter share one row, in that order, centered on it.
+  // Attach, the model, the approval mode, the host's control and the Context Meter share one row, in that order.
   const boxes = await Promise.all(
     [
       form.getByRole("button", { name: "Attach files" }),
       form.getByRole("button", { name: MODEL }),
       form.getByRole("button", { name: "Approvals, Ask first" }),
+      form.getByRole("button", { name: "Voice" }),
       form.getByRole("button", { name: /^57,600 of 128,000 tokens/ }),
     ].map((control) => control.boundingBox()),
   );

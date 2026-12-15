@@ -1110,7 +1110,7 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
             <Show when={props.approvalMode ? changes() : undefined}>
               {(change) => (
                 <ApprovalMode
-                  modes={props.approvalMode === true ? undefined : props.approvalMode || undefined}
+                  modes={props.approvalMode === true ? undefined : props.approvalMode}
                   value={chosen()?.mode}
                   onValueChange={change().onModeChange}
                 />

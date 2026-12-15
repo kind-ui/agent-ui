@@ -92,13 +92,16 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  // `composer`: an empty Context Bar above the prompt.
+  // `composer`: an empty Context Bar above the prompt, and a control of the host's beside the defaults.
   if (variant === "composer") {
     defineContextBar();
     const bar = document.createElement("kind-context-bar");
     bar.label = "Attached context";
     bar.chips = [];
     root.querySelector("ui-file-input-dropzone")?.prepend(bar);
+    root
+      .querySelector("[data-chat-composer-controls]")
+      ?.append(Object.assign(document.createElement("button"), { type: "button", textContent: "Voice" }));
   }
   bindChat<FixtureMessage>(
     createChat<FixtureMessage>({

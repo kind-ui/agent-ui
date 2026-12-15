@@ -93,8 +93,11 @@ function Chat({ variant }: { variant: string }) {
         {...send}
         aria-label="Message"
         placeholder="Ask anything"
-        // `composer`: an empty Context Bar above the prompt.
-        {...(variant === "composer" && { above: <ContextBar label="Attached context" chips={[]} /> })}
+        // `composer`: an empty Context Bar above the prompt, and a control of the host's beside the defaults.
+        {...(variant === "composer" && {
+          above: <ContextBar label="Attached context" chips={[]} />,
+          controls: <button type="button">Voice</button>,
+        })}
       />
     </div>
   );

@@ -94,6 +94,7 @@ const chat = useChat<FixtureMessage>({
     />
     <ChatComposer :chat="chat" v-bind="send" aria-label="Message" placeholder="Ask anything">
       <template v-if="variant === 'composer'" #above><ContextBar label="Attached context" :chips="[]" /></template>
+      <template v-if="variant === 'composer'" #controls><button type="button">Voice</button></template>
     </ChatComposer>
   </div>
 </template>

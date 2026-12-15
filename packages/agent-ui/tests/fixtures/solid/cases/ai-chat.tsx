@@ -100,8 +100,9 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             {...send}
             aria-label="Message"
             placeholder="Ask anything"
-            // `composer`: an empty Context Bar above the prompt.
+            // `composer`: an empty Context Bar above the prompt, and a control of the host's beside the defaults.
             above={variant === "composer" ? <ContextBar label="Attached context" chips={[]} /> : undefined}
+            controls={variant === "composer" ? <button type="button">Voice</button> : undefined}
           />
         </div>
       );
