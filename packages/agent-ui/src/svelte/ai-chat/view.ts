@@ -1,9 +1,11 @@
+import type { ApprovalModeOption, ContextWindowOption, EffortLevel } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
+  type ChatSettings,
   type ChatStarters,
   type ChatSteer,
   type ChatView,
@@ -16,6 +18,7 @@ import {
   liveActions,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
@@ -24,6 +27,7 @@ import type { FeedbackRating } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
+import type { ModelControlModel } from "../model-control/index.js";
 
 export type UIMessage = ChatLike["messages"][number];
 
@@ -193,6 +197,20 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * What the person chose for the agent, which the Model Control and Approval Mode show and change. Send it from the
+   * transport's `prepareSendMessagesRequest` with `settings.forRequest(id, messages)`: a change made while a turn runs
+   * applies to the next message, and says so beside them.
+   */
+  settings?: TurnSettings<ChatSettings>;
+  /** With `settings`, a Model Control after Attach offers these models. */
+  models?: ModelControlModel[];
+  /** The Model Control's effort levels. */
+  levels?: EffortLevel[];
+  /** The Model Control's context windows. */
+  contextWindows?: ContextWindowOption[];
+  /** With `settings`, an Approval Mode after the Model Control: `true` offers `APPROVAL_MODES`, or pass your own. */
+  approvalMode?: boolean | ApprovalModeOption[];
   /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
   children?: Snippet;
 };

@@ -13,7 +13,8 @@
     margin-inline: auto;
   }
 
-  /* Attach, the host's `controls` and the Context Meter, in the composer's attach cell, wrapping onto more lines. */
+  /* Attach, the Model Control, the Approval Mode, the host's `controls` and the Context Meter, in the composer's attach
+     cell, wrapping onto more lines. */
   [data-chat-composer-controls] {
     grid-area: attach;
     display: flex;
@@ -21,6 +22,37 @@
     align-items: center;
     gap: 0.375rem;
     min-width: 0;
+  }
+
+  /* "Applies to your next message" takes the actions row's free middle, as "Draft restored" does: the controls wrap
+     before they squeeze it under Send, and its words take a second line within a control's height first. */
+  :where([data-slot="kind-composer"])
+    [data-slot="file-input-dropzone"]:has(> [data-chat-settings-note]:not([hidden])) {
+    grid-template-columns: auto minmax(min(8rem, 30%), 1fr) auto;
+  }
+
+  @container kind-composer (width < 28rem) {
+    :where([data-slot="kind-composer"])
+      [data-slot="file-input-dropzone"]:has(> [data-chat-settings-note]:not([hidden])) {
+      grid-template-columns: auto minmax(6.5rem, 1fr) auto;
+    }
+  }
+
+  [data-chat-settings-note] {
+    grid-area: restored;
+    align-self: end;
+    justify-self: start;
+    max-width: 100%;
+    height: var(--kind-composer-control-height);
+    color: var(--kind-color-muted);
+    white-space: normal;
+
+    & > [data-slot="kind-status-label"] {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
   }
 
   [data-chat-header] {

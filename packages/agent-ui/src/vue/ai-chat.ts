@@ -1,4 +1,11 @@
-import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
+import type {
+  ApprovalModeOption,
+  ContextWindowOption,
+  EffortLevel,
+  QueueItem,
+  Source,
+  TokenUsage,
+} from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   artifactsOf,
@@ -6,6 +13,7 @@ import {
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
+  type ChatSettings,
   type ChatStarters,
   type ChatSteer,
   type ChatView,
@@ -13,6 +21,7 @@ import {
   type ChatViewOptions,
   type ChatViewPart,
   chatGroup,
+  chatSettingsChanges,
   composerSends,
   createChatView,
   type DataRenderers,
@@ -28,6 +37,7 @@ import {
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -65,6 +75,7 @@ import {
   type VNodeChild,
   watch,
 } from "vue";
+import { ApprovalMode } from "./approval-mode.js";
 import { Attachments } from "./attachments.js";
 import {
   Composer,
@@ -109,11 +120,13 @@ import {
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
+import { ModelControl, type ModelControlModel } from "./model-control.js";
 import { Plan } from "./plan.js";
 import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Status } from "./status.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Suggestion } from "./suggestion.js";
@@ -876,6 +889,20 @@ export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * What the person chose for the agent, which the Model Control and Approval Mode show and change. Send it from the
+   * transport's `prepareSendMessagesRequest` with `settings.forRequest(id, messages)`: a change made while a turn runs
+   * applies to the next message, and says so beside them.
+   */
+  settings?: TurnSettings<ChatSettings>;
+  /** With `settings`, a Model Control after Attach offers these models. */
+  models?: ModelControlModel[];
+  /** The Model Control's effort levels. */
+  levels?: EffortLevel[];
+  /** The Model Control's context windows. */
+  contextWindows?: ContextWindowOption[];
+  /** With `settings`, an Approval Mode after the Model Control: `true` offers `APPROVAL_MODES`, or pass your own. */
+  approvalMode?: boolean | ApprovalModeOption[];
 }
 
 // Every chat's draft, by its id, while the tab is open.
@@ -906,6 +933,7 @@ const defaultComposer = (
   actions: ChatActions,
   slots: Readonly<ChatComposerSlots>,
   meter: { usage: TokenUsage; total: number } | undefined,
+  agent: AgentControls | undefined,
 ) => [
   queued ? h(ChatQueue, { items: queued, actions }) : null,
   slots.above?.(),
@@ -913,6 +941,26 @@ const defaultComposer = (
   h(ComposerInput, { "aria-label": "Prompt", placeholder }),
   h("div", { "data-chat-composer-controls": "" }, [
     h(ComposerAttach),
+    agent?.models?.length
+      ? h(ModelControl, {
+          models: agent.models,
+          levels: agent.levels,
+          contextWindows: agent.contextWindows,
+          model: agent.chosen.model,
+          effort: agent.chosen.effort,
+          contextWindow: agent.chosen.contextWindow,
+          onModelChange: agent.changes.onModelChange,
+          onEffortChange: agent.changes.onEffortChange,
+          onContextWindowChange: agent.changes.onContextWindowChange,
+        })
+      : null,
+    agent?.approvalMode
+      ? h(ApprovalMode, {
+          modes: agent.approvalMode === true ? undefined : agent.approvalMode,
+          value: agent.chosen.mode,
+          onValueChange: agent.changes.onModeChange,
+        })
+      : null,
     slots.controls?.(),
     meter
       ? h(ContextMeter, {
@@ -922,10 +970,19 @@ const defaultComposer = (
         })
       : null,
   ]),
+  agent?.pending
+    ? h(Status, { status: "pending", label: "Applies to your next message", "data-chat-settings-note": "" })
+    : null,
   h(ComposerSubmit),
   h(ComposerStop),
   h(ComposerSendMenu),
 ];
+
+type AgentControls = Pick<ChatComposerProps, "models" | "levels" | "contextWindows" | "approvalMode"> & {
+  chosen: ChatSettings;
+  changes: ReturnType<typeof chatSettingsChanges>;
+  pending: boolean;
+};
 
 type ChatComposerSlots = {
   /** Replaces the default queue, attachments, prompt, Attach, Send and Stop. */
@@ -967,6 +1024,32 @@ export const ChatComposer = defineComponent(
       props.history === false ? undefined : (props.history ?? viewOf(current()).history(live)),
     );
     const usage = computed(() => (props.contextSize ? viewOf(current()).usage(live) : undefined));
+    // The settings aren't reactive: follow them while the component lives.
+    const chosen = shallowRef<ChatSettings>();
+    watch(
+      () => props.settings,
+      (settings, _, onCleanup) => {
+        chosen.value = settings?.get();
+        if (settings) onCleanup(settings.subscribe(() => (chosen.value = settings.get())));
+      },
+      { immediate: true },
+    );
+    const changes = computed(() => props.settings && chatSettingsChanges(props.settings));
+    // A boolean of its own, so a chunk that keeps it doesn't update the composer. Reads `chosen` to follow a change.
+    const pending = computed(() => chosen.value !== undefined && (props.settings?.pending(live) ?? false));
+    const agent = computed((): AgentControls | undefined => {
+      if (!chosen.value || !changes.value) return undefined;
+      return {
+        models: props.models,
+        levels: props.levels,
+        contextWindows: props.contextWindows,
+        // A bare `approval-mode` attribute arrives as `""`.
+        approvalMode: (props.approvalMode as unknown) === "" || props.approvalMode,
+        chosen: chosen.value,
+        changes: changes.value,
+        pending: pending.value,
+      };
+    });
     const parts = () =>
       slots.default?.() ??
       defaultComposer(
@@ -975,6 +1058,7 @@ export const ChatComposer = defineComponent(
         actions,
         slots,
         usage.value && props.contextSize ? { usage: usage.value, total: props.contextSize } : undefined,
+        agent.value,
       );
     return () =>
       h(
@@ -996,7 +1080,20 @@ export const ChatComposer = defineComponent(
   {
     name: "ChatComposer",
     inheritAttrs: false,
-    props: ["chat", "queue", "steer", "placeholder", "history", "draftKey", "contextSize"],
+    props: [
+      "chat",
+      "queue",
+      "steer",
+      "placeholder",
+      "history",
+      "draftKey",
+      "contextSize",
+      "settings",
+      "models",
+      "levels",
+      "contextWindows",
+      "approvalMode",
+    ],
     slots: Object as SlotsType<ChatComposerSlots>,
   },
 );

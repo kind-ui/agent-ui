@@ -58,6 +58,7 @@ const internal = (variant: string, interaction?: readonly ParityStep[]): readonl
 export const parityPages: Record<string, readonly ParityPage[]> = {
   "ai-chat": [
     { c: "ai-chat", case: "chat" },
+    { c: "ai-chat", case: "composer" },
     { c: "ai-chat", case: "file" },
     { c: "ai-chat", case: "steered" },
     { c: "ai-chat", case: "tools" },

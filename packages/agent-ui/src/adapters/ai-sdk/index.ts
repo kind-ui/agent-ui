@@ -74,8 +74,8 @@ export type {
   ToolApprovalWithRulesOptions,
 } from "./rules.js";
 export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
-export type { TurnSettings } from "./settings.js";
-export { createTurnSettings } from "./settings.js";
+export type { ChatSettings, TurnSettings } from "./settings.js";
+export { chatSettingsChanges, createTurnSettings } from "./settings.js";
 export type { ChatStarter, ChatStarters } from "./starters.js";
 export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
 export { fromChatStatus } from "./status.js";

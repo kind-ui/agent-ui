@@ -9,7 +9,6 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/react/ai-chat.js";
-import { ApprovalMode } from "../../../../src/react/approval-mode.js";
 import { ContextBar } from "../../../../src/react/context-bar.js";
 import { KindToolbarButton } from "../../../../src/react/internal/toolbar.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-chat.js";
@@ -94,11 +93,8 @@ function Chat({ variant }: { variant: string }) {
         {...send}
         aria-label="Message"
         placeholder="Ask anything"
-        // `composer`: an empty Context Bar above the prompt, and an Approval Mode beside Attach.
-        {...(variant === "composer" && {
-          above: <ContextBar label="Attached context" chips={[]} />,
-          controls: <ApprovalMode />,
-        })}
+        // `composer`: an empty Context Bar above the prompt.
+        {...(variant === "composer" && { above: <ContextBar label="Attached context" chips={[]} /> })}
       />
     </div>
   );

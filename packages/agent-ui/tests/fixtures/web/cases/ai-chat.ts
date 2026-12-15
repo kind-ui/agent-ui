@@ -7,7 +7,6 @@ import {
   defineToolRenderers,
   harnessTools,
 } from "../../../../src/web/ai-chat.js";
-import { defineApprovalMode } from "../../../../src/web/approval-mode.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
 import { defineContextBar } from "../../../../src/web/context-bar.js";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
@@ -93,15 +92,13 @@ function chat(root: HTMLElement, variant: string) {
         </form>
       </kind-composer>
     </div>`;
-  // `composer`: an empty Context Bar above the prompt, and an Approval Mode beside Attach.
+  // `composer`: an empty Context Bar above the prompt.
   if (variant === "composer") {
     defineContextBar();
-    defineApprovalMode();
     const bar = document.createElement("kind-context-bar");
     bar.label = "Attached context";
     bar.chips = [];
     root.querySelector("ui-file-input-dropzone")?.prepend(bar);
-    root.querySelector("[data-chat-composer-controls]")?.append(document.createElement("kind-approval-mode"));
   }
   bindChat<FixtureMessage>(
     createChat<FixtureMessage>({

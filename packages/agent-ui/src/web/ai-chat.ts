@@ -1,14 +1,16 @@
-import type { Source } from "@kind-ui/agent-ui";
+import type { ApprovalModeOption, Source } from "@kind-ui/agent-ui";
 import {
   artifactsOf,
   type ChatGroup,
   type ChatLike,
+  type ChatSettings,
   type ChatStarters,
   type ChatSteer,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
   chatGroup,
+  chatSettingsChanges,
   composerSends,
   createChatView,
   type DataRenderers,
@@ -23,6 +25,7 @@ import {
   streams,
   type ToolRenderer,
   type ToolRenderers,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -38,6 +41,7 @@ import {
 import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
+import { defineApprovalMode, type KindApprovalModeElement } from "./approval-mode.js";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
@@ -48,11 +52,13 @@ import { defineFeedback } from "./feedback.js";
 import { defineInternalToolbar } from "./internal/toolbar.js";
 import { defineMarkdown } from "./markdown.js";
 import { defineMessage } from "./message.js";
+import { defineModelControl, type KindModelControlElement } from "./model-control.js";
 import { definePlan } from "./plan.js";
 import { defineQuestion, type KindQuestionEvents } from "./question.js";
 import { defineQueue, type KindQueueElement } from "./queue.js";
 import { defineReasoning } from "./reasoning.js";
 import { defineSources } from "./sources.js";
+import { defineStatus, type KindStatusElement } from "./status.js";
 import { defineStepGroup } from "./step-group.js";
 import { defineSubagent } from "./subagent.js";
 import { defineSuggestion } from "./suggestion.js";
@@ -228,6 +234,21 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   contextSize?: number;
   /**
+   * What the person chose for the agent, which the `kind-model-control` and `kind-approval-mode` added after the
+   * composer's attach button show and change. Send it from the transport's `prepareSendMessagesRequest` with
+   * `settings.forRequest(id, messages)`: a change made while a turn runs applies to the next message, and a
+   * `kind-status` says so.
+   */
+  settings?: TurnSettings<ChatSettings>;
+  /** With `settings`, a `kind-model-control` after the attach button offers these models. */
+  models?: KindModelControlElement["models"];
+  /** The Model Control's effort levels. */
+  levels?: KindModelControlElement["levels"];
+  /** The Model Control's context windows. */
+  contextWindows?: KindModelControlElement["contextWindows"];
+  /** With `settings`, a `kind-approval-mode` after the Model Control: `true` offers `APPROVAL_MODES`, or pass your own. */
+  approvalMode?: boolean | ApprovalModeOption[];
+  /**
    * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
    * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out,
    * as does thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
@@ -367,6 +388,11 @@ export function bindChat<UI extends UIMessage>(
     history,
     draftKey,
     contextSize,
+    settings,
+    models,
+    levels,
+    contextWindows,
+    approvalMode,
     group: group_,
     branches,
     copy = true,
@@ -393,6 +419,9 @@ export function bindChat<UI extends UIMessage>(
   defineAttachments();
   defineComposer();
   if (contextSize) defineContextMeter();
+  if (settings && models?.length) defineModelControl();
+  if (settings && approvalMode) defineApprovalMode();
+  if (settings) defineStatus();
   defineInternalToolbar();
   if (onFeedback) defineFeedback();
   const view = createChatView({
@@ -936,6 +965,13 @@ export function bindChat<UI extends UIMessage>(
       wasRunning = running;
       wasWaiting = waiting;
     }
+    if (settings) {
+      const { mode, ...chosen } = settings.get();
+      if (control)
+        write(control, Object.fromEntries(Object.entries(chosen).filter(([, value]) => value !== undefined)));
+      if (modes && mode !== undefined) write(modes, { value: mode });
+      if (note) note.hidden = !settings.pending(chat);
+    }
     const sent = view.history(chat);
     if (composer && history === undefined && composer.history !== sent) composer.history = sent;
     if (meter) {
@@ -976,6 +1012,47 @@ export function bindChat<UI extends UIMessage>(
   };
   let meter: KindContextMeterElement | undefined;
   let hostMeter: Partial<KindContextMeterElement> | undefined;
+  let control: KindModelControlElement | undefined;
+  let modes: KindApprovalModeElement | undefined;
+  let note: KindStatusElement | undefined;
+  if (composer && settings) {
+    // After the attach button, in reference-app order: the model, then the approval mode.
+    const attach = composer.querySelector("ui-file-input-trigger");
+    const controls = composer.querySelector("[data-chat-composer-controls]");
+    const placeAfter = (made: Element, anchor: Element | null | undefined) => {
+      if (anchor) anchor.after(made);
+      else (controls ?? composer.querySelector("ui-file-input-dropzone") ?? composer).append(made);
+      added.push(made);
+    };
+    const changes = chatSettingsChanges(settings);
+    const chosen = settings.get();
+    if (models?.length) {
+      control = document.createElement("kind-model-control");
+      Object.assign(control, { models, levels, contextWindows });
+      if (chosen.model !== undefined) control.defaultModel = chosen.model;
+      if (chosen.effort !== undefined) control.defaultEffort = chosen.effort;
+      if (chosen.contextWindow !== undefined) control.defaultContextWindow = chosen.contextWindow;
+      control.addEventListener("modelchange", (event) => changes.onModelChange(event.detail.value), {
+        signal,
+      });
+      control.addEventListener("effortchange", (event) => changes.onEffortChange(event.detail.value), {
+        signal,
+      });
+      control.addEventListener(
+        "contextwindowchange",
+        (event) => changes.onContextWindowChange(event.detail.value),
+        { signal },
+      );
+      placeAfter(control, attach);
+    }
+    if (approvalMode) {
+      modes = document.createElement("kind-approval-mode");
+      if (approvalMode !== true) modes.modes = approvalMode;
+      if (chosen.mode !== undefined) modes.value = chosen.mode;
+      modes.addEventListener("modechange", (event) => changes.onModeChange(event.detail.value), { signal });
+      placeAfter(modes, control ?? attach);
+    }
+  }
   if (composer) {
     if (history) composer.history = history;
     if (draftKey !== false) {
@@ -1040,6 +1117,17 @@ export function bindChat<UI extends UIMessage>(
     }
   }
 
+  // In the actions row's free middle, as "Draft restored" is, so it moves nothing as it shows.
+  if (composer && settings) {
+    note = document.createElement("kind-status");
+    Object.assign(note, { status: "pending", label: "Applies to your next message", hidden: true });
+    note.setAttribute("data-chat-settings-note", "");
+    const controls = composer.querySelector("[data-chat-composer-controls]");
+    if (controls) controls.after(note);
+    else (composer.querySelector("ui-file-input-dropzone") ?? composer).append(note);
+    added.push(note);
+  }
+
   // Many writes land per chunk (the message, then the status); draw once after them.
   let scheduled = false;
   const schedule = () => {
@@ -1058,6 +1146,7 @@ export function bindChat<UI extends UIMessage>(
   drawEmpty();
   const unsubscribe = chat.subscribe?.(schedule);
   const unwatch = view.subscribe(schedule);
+  const unfollow = settings?.subscribe(schedule);
   update();
 
   return {
@@ -1066,6 +1155,7 @@ export function bindChat<UI extends UIMessage>(
       destroyed = true;
       unsubscribe?.();
       unwatch();
+      unfollow?.();
       for (const element of added) element.remove();
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);

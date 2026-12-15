@@ -1,3 +1,5 @@
+import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { DefaultChatTransport } from "ai";
 import { bindChat, createChat } from "@/components/ui/web/ai-chat";
 import { defineComposer, type KindComposerElement } from "@/components/ui/web/composer";
 import { defineConversation, type KindConversationElement } from "@/components/ui/web/conversation";
@@ -39,9 +41,31 @@ root.innerHTML = `
     </kind-composer>
   </div>`;
 
-bindChat(createChat(), {
+// What the person picks in the composer, sent with each request. A change during a turn waits for the next message.
+const settings = createTurnSettings({ model: "claude-sonnet-5.5", effort: "medium", mode: "ask" });
+const chat = createChat({
+  transport: new DefaultChatTransport({
+    prepareSendMessagesRequest: ({ id, messages, body }) => ({
+      body: { ...body, id, messages, settings: settings.forRequest(id, messages) },
+    }),
+  }),
+});
+
+bindChat(chat, {
   conversation: root.querySelector("kind-conversation") as KindConversationElement,
   composer: root.querySelector("kind-composer") as KindComposerElement,
   starters: ["Explain how streaming works", "Write a haiku about tests"],
   contextSize: 128_000,
+  settings,
+  models: [
+    { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5.5", name: "Claude Opus 5.5" },
+    { id: "gpt-6.2-sol", name: "GPT-6.2 Sol" },
+  ],
+  levels: [
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+  ],
+  approvalMode: true,
 });

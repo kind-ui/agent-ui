@@ -1,6 +1,6 @@
 "use client";
 
-import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
+import type { ApprovalModeOption, QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   artifactsOf,
@@ -8,6 +8,7 @@ import {
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
+  type ChatSettings,
   type ChatStarters,
   type ChatSteer,
   type ChatView,
@@ -16,6 +17,7 @@ import {
   type ChatViewPart,
   type ChatViewState,
   chatGroup,
+  chatSettingsChanges,
   composerSends,
   createChatView,
   type DataRenderers,
@@ -31,6 +33,7 @@ import {
   type ToolRenderer,
   type ToolRenderers,
   type ToolTitles,
+  type TurnSettings,
   type TurnSummary,
   toolDisplay,
   toolRendererProps,
@@ -59,6 +62,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { ApprovalMode } from "./approval-mode.js";
 import { Attachments } from "./attachments.js";
 import {
   Composer,
@@ -104,11 +108,13 @@ import {
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
+import { ModelControl, type ModelControlProps } from "./model-control.js";
 import { Plan } from "./plan.js";
 import { Question } from "./question.js";
 import { Queue } from "./queue.js";
 import { Reasoning } from "./reasoning.js";
 import { Sources } from "./sources.js";
+import { Status } from "./status.js";
 import { StepGroup } from "./step-group.js";
 import { Subagent } from "./subagent.js";
 import { Suggestion } from "./suggestion.js";
@@ -793,16 +799,33 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
    * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
    */
   contextSize?: number;
+  /**
+   * What the person chose for the agent, which the Model Control and Approval Mode show and change. Send it from the
+   * transport's `prepareSendMessagesRequest` with `settings.forRequest(id, messages)`: a change made while a turn runs
+   * applies to the next message, and says so beside them.
+   */
+  settings?: TurnSettings<ChatSettings>;
+  /** With `settings`, a Model Control after Attach offers these models. */
+  models?: ModelControlProps["models"];
+  /** The Model Control's effort levels. */
+  levels?: ModelControlProps["levels"];
+  /** The Model Control's context windows. */
+  contextWindows?: ModelControlProps["contextWindows"];
+  /** With `settings`, an Approval Mode after the Model Control: `true` offers `APPROVAL_MODES`, or pass your own. */
+  approvalMode?: boolean | ApprovalModeOption[];
 };
+
+const noChange = () => () => {};
+const noSettings = () => undefined;
 
 // Every chat's draft, by its id, while the tab is open.
 const drafts = createSessionStorage("kind-chat-drafts");
 
 /**
- * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop.
- * `above` and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person
- * sent, and an unsent draft is kept per chat. Children made in the component that calls `useChat()` render again on
- * every chunk, so make them in a component of their own.
+ * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop, and
+ * with `settings` a Model Control and an Approval Mode. `above` and `controls` add to those; `children` replace them,
+ * as Composer's do. ArrowUp brings back what the person sent, and an unsent draft is kept per chat. Children made in
+ * the component that calls `useChat()` render again on every chunk, so make them in a component of their own.
  */
 export function ChatComposer<UI extends UIMessage>({
   chat,
@@ -811,10 +834,17 @@ export function ChatComposer<UI extends UIMessage>({
   history,
   draftKey,
   contextSize,
+  settings,
   ...props
 }: ChatComposerProps<UI>) {
   const actions = useChatActions(chat, { queue, steer });
   const view = viewOf(chat);
+  const chosen = useSyncExternalStore(
+    settings?.subscribe ?? noChange,
+    settings?.get ?? noSettings,
+    settings?.get ?? noSettings,
+  );
+  const changes = useMemo(() => settings && chatSettingsChanges(settings), [settings]);
   return (
     <ChatComposerForm
       running={isRunning(chat.status)}
@@ -828,6 +858,9 @@ export function ChatComposer<UI extends UIMessage>({
       draftStorage={drafts}
       usage={contextSize ? view.usage(chat) : undefined}
       contextSize={contextSize}
+      chosen={chosen}
+      changes={changes}
+      pending={settings?.pending(chat) ?? false}
       {...props}
     />
   );
@@ -847,9 +880,16 @@ const ChatComposerForm = memo(function ChatComposerForm({
   controls,
   usage,
   contextSize,
+  chosen,
+  changes,
+  pending,
+  models,
+  levels,
+  contextWindows,
+  approvalMode,
   children,
   ...props
-}: Omit<ChatComposerProps, "chat" | "steer" | "history" | "draftKey"> & {
+}: Omit<ChatComposerProps, "chat" | "steer" | "history" | "draftKey" | "settings"> & {
   running: boolean;
   waiting: boolean;
   queued: QueueItem[];
@@ -858,6 +898,9 @@ const ChatComposerForm = memo(function ChatComposerForm({
   history: readonly string[] | undefined;
   draftKey: string | undefined;
   usage: TokenUsage | undefined;
+  chosen: ChatSettings | undefined;
+  changes: ReturnType<typeof chatSettingsChanges> | undefined;
+  pending: boolean;
 }) {
   // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer; the prompt
   // keeps its focus and draft.
@@ -886,6 +929,26 @@ const ChatComposerForm = memo(function ChatComposerForm({
           <ComposerInput aria-label="Prompt" placeholder={placeholder} />
           <div data-chat-composer-controls="">
             <ComposerAttach />
+            {chosen && changes && models?.length ? (
+              <ModelControl
+                models={models}
+                levels={levels}
+                contextWindows={contextWindows}
+                model={chosen.model}
+                effort={chosen.effort}
+                contextWindow={chosen.contextWindow}
+                onModelChange={changes.onModelChange}
+                onEffortChange={changes.onEffortChange}
+                onContextWindowChange={changes.onContextWindowChange}
+              />
+            ) : null}
+            {chosen && changes && approvalMode ? (
+              <ApprovalMode
+                modes={approvalMode === true ? undefined : approvalMode}
+                value={chosen.mode}
+                onValueChange={changes.onModeChange}
+              />
+            ) : null}
             {controls}
             {usage && contextSize ? (
               <ContextMeter
@@ -895,6 +958,9 @@ const ChatComposerForm = memo(function ChatComposerForm({
               />
             ) : null}
           </div>
+          {pending ? (
+            <Status status="pending" label="Applies to your next message" data-chat-settings-note="" />
+          ) : null}
           <ComposerSubmit />
           <ComposerStop />
           <ComposerSendMenu />

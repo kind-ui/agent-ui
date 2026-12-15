@@ -1,6 +1,7 @@
 <!--
-  A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop. `above`
-  and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person sent,
+  A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop, and
+  with `settings` a Model Control and an Approval Mode. `above` and `controls` add to those; `children` replace them,
+  as Composer's do. ArrowUp brings back what the person sent,
   and an unsent draft is kept per chat. Other props go to the Composer: name it with `aria-label`.
 -->
 <script module lang="ts">
@@ -11,7 +12,14 @@
 </script>
 
 <script lang="ts" generics="UI extends UIMessage">
-  import { composerSends } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import {
+    type ChatSettings,
+    chatSettingsChanges,
+    composerSends,
+    type TurnSettings,
+  } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import { createSubscriber } from "svelte/reactivity";
+  import { ApprovalMode } from "../approval-mode/index.js";
   import {
     Composer,
     ComposerAttach,
@@ -22,7 +30,9 @@
     ComposerSubmit,
   } from "../composer/index.js";
   import { ContextMeter } from "../context-meter/index.js";
+  import { ModelControl } from "../model-control/index.js";
   import { Queue } from "../queue/index.js";
+  import { Status } from "../status/index.js";
   import { type ChatComposerProps, chatActions, isRunning, type UIMessage, viewOf } from "./view.js";
 
   let {
@@ -35,6 +45,11 @@
     history,
     draftKey,
     contextSize,
+    settings,
+    models,
+    levels,
+    contextWindows,
+    approvalMode,
     children,
     value = $bindable(),
     ...props
@@ -52,6 +67,15 @@
   const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
   const sent = $derived(history === false ? undefined : (history ?? viewOf(chat).history(chat)));
   const usage = $derived(contextSize ? viewOf(chat).usage(chat) : undefined);
+  // The settings aren't reactive: follow them while they're read.
+  const follow = (given: TurnSettings<ChatSettings>) => createSubscriber((update) => given.subscribe(update));
+  const following = $derived(settings && follow(settings));
+  const chosen = $derived.by(() => {
+    following?.();
+    return settings?.get();
+  });
+  const changes = $derived(settings && chatSettingsChanges(settings));
+  const pending = $derived(chosen !== undefined && (settings?.pending(chat) ?? false));
 </script>
 
 <Composer
@@ -78,12 +102,30 @@
       />{/if}{@render above?.()}<ComposerAttachments
     /><ComposerInput aria-label="Prompt" {placeholder}
     /><div data-chat-composer-controls=""
-      ><ComposerAttach />{@render controls?.()}{#if usage && contextSize}<ContextMeter
+      ><ComposerAttach />{#if chosen && changes && models?.length}<ModelControl
+          {models}
+          {levels}
+          {contextWindows}
+          model={chosen.model}
+          effort={chosen.effort}
+          contextWindow={chosen.contextWindow}
+          onModelChange={changes.onModelChange}
+          onEffortChange={changes.onEffortChange}
+          onContextWindowChange={changes.onContextWindowChange}
+        />{/if}{#if chosen && changes && approvalMode}<ApprovalMode
+          modes={approvalMode === true ? undefined : approvalMode}
+          value={chosen.mode}
+          onValueChange={changes.onModeChange}
+        />{/if}{@render controls?.()}{#if usage && contextSize}<ContextMeter
           used={(usage.input ?? 0) + (usage.output ?? 0)}
           total={contextSize}
           {usage}
         />{/if}</div
-    ><ComposerSubmit
+    >{#if pending}<Status
+        status="pending"
+        label="Applies to your next message"
+        data-chat-settings-note=""
+      />{/if}<ComposerSubmit
     /><ComposerStop
     /><ComposerSendMenu />
   {/if}

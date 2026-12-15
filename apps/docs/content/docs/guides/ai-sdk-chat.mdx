@@ -8,7 +8,7 @@ To build an AI chat, keep its state in the AI SDK's chat and pass that chat to `
 import Chat from "../../../examples/guides/chat";
 import Preview from "../../../examples/guides/preview";
 
-<Example caption="Type a prompt and press Enter, then press Stop to end the answer early. The preview answers from a scripted model in your browser.">
+<Example caption="Type a prompt and press Enter, then press Stop to end the answer early. Pick a model or an approval mode while it answers: the change waits for your next message. The preview answers from a scripted model in your browser.">
   <Preview route="chat">
     <Chat />
   </Preview>
@@ -86,10 +86,33 @@ return result.toUIMessageStreamResponse({
 Pass the same chat to both components, as the example does: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components.
 
 - **`ChatConversation`** renders each message as a `ConversationRow` holding a `Message`. Its text streams through Markdown, its reasoning shows as Reasoning, each tool call as a Tool, its files as Attachments and its sources as one Sources under the answer. The other props go to the Conversation, so name it with `aria-label`.
-- **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**. `placeholder` goes to the prompt. `controls` adds to them after Attach, like a [Model Control](../components/model-control.mdx) or an [Approval Mode](../components/approval-mode.mdx), and `above` over the prompt, like a [Context Bar](../components/context-bar.mdx), which takes no room without chips. In Vue they're the `controls` and `above` slots, in Svelte snippets, and in Web Components you write them into a `div` with `data-chat-composer-controls` around the attach button. Your own Composer parts as children replace the defaults.
+- **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**, and with `settings` a Model Control and an Approval Mode ([below](#let-the-person-pick-the-model-and-approvals)). `placeholder` goes to the prompt. `controls` adds your own after them, and `above` over the prompt, like a [Context Bar](../components/context-bar.mdx), which takes no room without chips. In Vue they're the `controls` and `above` slots, in Svelte snippets, and in Web Components you write them into a `div` with `data-chat-composer-controls` around the attach button. Your own Composer parts as children replace the defaults.
 - **`ChatMessageParts`** renders one message's parts, for laying out messages yourself. In every layer but Web Components, `useChatView(chat)` gives you the mapped messages and the `actions` it takes.
 
 The components share one view of each chat, so a message the composer stopped shows as stopped in the conversation.
+
+## Let the Person Pick the Model and Approvals
+
+Pass `settings` from `createTurnSettings`, started with what the controls show, and `ChatComposer` adds them after Attach, in the order coding agents put them:
+
+- `models` adds a [Model Control](../components/model-control.mdx), with an Effort row once you pass `levels` and a Context window row once you pass `contextWindows`.
+- `approvalMode` adds an [Approval Mode](../components/approval-mode.mdx): `true` offers **Ask first**, **Allow edits** and **Full access**, or pass your own modes.
+
+Send the choice with each request from the transport. A change made while a turn runs or waits on the person applies to the next message, and **Applies to your next message** shows beside the controls until then:
+
+```ts
+import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { DefaultChatTransport } from "ai";
+
+const settings = createTurnSettings({ model: "claude-sonnet-5.5", effort: "medium", mode: "ask" });
+const transport = new DefaultChatTransport({
+  prepareSendMessagesRequest: ({ id, messages, body }) => ({
+    body: { ...body, id, messages, settings: settings.forRequest(id, messages) },
+  }),
+});
+```
+
+The route reads `settings` beside `messages`, and passes `settings.model` to `streamText`. Without `models` or `approvalMode` the composer shows neither; in Web Components, `bindChat` adds a `kind-model-control` and a `kind-approval-mode` after the attach button.
 
 ## What It Shows by Default
 
