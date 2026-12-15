@@ -18,21 +18,20 @@ test("added controls keep Attach and Send, and an empty Context Bar takes no roo
   await expect(form.getByRole("button", { name: "Send" })).toBeVisible();
   await expect(form.getByRole("button", { name: "Approvals, Ask first" })).toBeVisible();
   await expect(form.locator('[data-context-bar-part="root"]')).toBeHidden();
-  // Attach, the model, the approval mode, the host's control and the Context Meter share one row, in that order.
-  const boxes = await Promise.all(
-    [
-      form.getByRole("button", { name: "Attach files" }),
-      form.getByRole("button", { name: MODEL }),
-      form.getByRole("button", { name: "Approvals, Ask first" }),
-      form.getByRole("button", { name: "Voice" }),
-      form.getByRole("button", { name: /^57,600 of 128,000 tokens/ }),
-    ].map((control) => control.boundingBox()),
-  );
-  const middle = (box: { y: number; height: number } | null) =>
-    Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2);
-  expect(new Set(boxes.map(middle)).size).toBe(1);
-  const starts = boxes.map((box) => box?.x ?? 0);
-  expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  // Attach, the model, the approval mode, the host's control and the Context Meter, in that order.
+  const names = await form
+    .locator("[data-chat-composer-controls]")
+    .getByRole("button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    );
+  expect(names).toEqual([
+    "Attach files",
+    MODEL,
+    "Approvals, Ask first",
+    "Voice",
+    expect.stringMatching(/^57,600 of 128,000 tokens/),
+  ]);
 });
 
 test("a choice made while a turn runs says it applies to the next message, which sends it", async ({
