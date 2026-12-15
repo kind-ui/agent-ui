@@ -344,9 +344,9 @@
   /* Full motion only: reduced motion fades over 120 ms with no move, "none" keeps nothing (spec §6). */
   @media (prefers-reduced-motion: no-preference) {
     [data-slot="kind-terminal-jump"]:where([data-motion="auto"]):where(
-        [data-starting-style],
-        [data-ending-style]
-      ) {
+      [data-starting-style],
+      [data-ending-style]
+    ) {
       translate: -50% 0.5rem;
     }
   }

@@ -125,11 +125,11 @@
     /* Outcomes of an act that never ran: stopped or cancelled (minus), denied (a slash), expired (a clock). Each
        keeps its own glyph, so a step that was refused doesn't look stopped (Wave 7 spec §2.1). */
     &:is(
-        [data-status="cancelled"],
-        [data-status="skipped"],
-        [data-status="denied"],
-        [data-status="expired"]
-      ) {
+      [data-status="cancelled"],
+      [data-status="skipped"],
+      [data-status="denied"],
+      [data-status="expired"]
+    ) {
       border-style: solid;
       border-color: var(--kind-color-muted);
       &::after {

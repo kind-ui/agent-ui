@@ -189,9 +189,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     :is(
-        [data-share-dialog-part="content"]:not([data-presentation="sheet"]),
-        [data-share-dialog-part="backdrop"]
-      ):where([data-motion="auto"]) {
+      [data-share-dialog-part="content"]:not([data-presentation="sheet"]),
+      [data-share-dialog-part="backdrop"]
+    ):where([data-motion="auto"]) {
       transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
 
       &:where([data-starting-style], [data-ending-style]) {
