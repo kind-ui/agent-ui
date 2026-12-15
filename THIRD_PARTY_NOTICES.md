@@ -105,13 +105,13 @@
 
 - Lucide (ISC, as above): `chevron-left` and `chevron-right` inline in `packages/agent-ui/src/solid/suggestion.tsx` and `check` inline in `packages/agent-ui/src/solid/question.tsx`, unchanged, as in the React layer.
 
-## Lobe Icons
+## svg-logos
 
-- Source: https://github.com/lobehub/lobe-icons, npm `@lobehub/icons-static-svg@1.103.0`, the `anthropic`, `openai`, `microsoft-color`, `xai` and `mistral` icons.
-- Used in: `packages/agent-ui/src/core/model-control/icons.ts` (Model Control's default provider marks: `anthropic`, `openai`, `xai` and `mistral`, shipped in the package), `apps/docs/examples/model-selector/logos.tsx` (the Model Selector example and the Human Input showcase) and `packages/agent-ui/tests/fixtures/shared/model-logos.ts`.
-- Changes: path data unchanged; dropped `width`, `height`, `style` and `<title>`, and added `aria-hidden`.
-- The logos are trademarks of their owners, used here only to name their models. Google's marks are left out: its brand terms don't let third parties show its "G", and the package draws no Gemini mark.
-- Copyright (c) 2023 LobeHub. Licensed under the MIT License.
+- Source: https://github.com/gilbarbara/logos, npm `@iconify-icons/logos@2.0.8` (its Iconify data), the `claude-icon`, `openai-icon`, `google-gemini-icon`, `grok-icon`, `microsoft-icon` and `mistral-ai-icon` icons.
+- Used in: `packages/agent-ui/src/core/model-control/icons.ts` (`MODEL_MARKS`, Model Control's default model marks, shipped in the package), which `apps/docs/examples/model-selector/logos.*`, the Vue examples and `packages/agent-ui/tests/fixtures/shared/model-logos.ts` draw.
+- Changes: none; each icon's `body`, `width` and `height` as Iconify publishes them. Each layer adds the `svg` element and prefixes the ids per copy.
+- The logos are trademarks of their owners, used here only to name their models.
+- Released under CC0 1.0 Universal (public domain dedication); no attribution is required.
 
 ---
 
@@ -399,32 +399,6 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2025 Vercel Labs
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
----
-
-## Lobe Icons license
-
-MIT License
-
-Copyright (c) 2023 LobeHub
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

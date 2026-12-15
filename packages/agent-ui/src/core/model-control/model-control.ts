@@ -33,7 +33,7 @@ import {
   settingsData,
   settingsMenuRows,
 } from "../settings-menu/base.js";
-import { providerIcon } from "./icons.js";
+import { modelIcon } from "./icons.js";
 
 /** `"item-press"`: a person chose in the menu. `"imperative"`: an `api` call, like an agent's `setModel`. */
 export type ModelControlChangeReason = SettingsMenuChangeReason;
@@ -153,8 +153,8 @@ export type ModelControlOptions = SettingsBaseOptions & {
    */
   moreLabel?: string;
   /**
-   * Whether a model without an `icon` shows its provider's mark, read from its `id`, `name` and `group`: Anthropic,
-   * OpenAI, xAI or Mistral.
+   * Whether a model without an `icon` shows its family's mark, read from its `id`, `name` and `group`: Claude, GPT,
+   * Gemini, Grok, MAI or Mistral.
    * @default true
    */
   icons?: boolean;
@@ -193,7 +193,7 @@ export type ModelControlState = SettingsBaseState & {
   contextWindowLabel: string;
   /** The `moreLabel`, else "More models". */
   moreLabel: string;
-  /** Whether a model without an `icon` shows its provider's mark. */
+  /** Whether a model without an `icon` shows its family's mark. */
   icons: boolean;
   /** The line after the models, or empty. */
   costNote: string;
@@ -311,7 +311,7 @@ const modelContextWindow = (
 ) => modelLevel(windows, model?.contextWindows, contextWindow, 0);
 
 const iconOf = (model: ModelOption<unknown>, icons: boolean) =>
-  model.icon ?? (icons ? providerIcon(model) : undefined);
+  model.icon ?? (icons ? modelIcon(model) : undefined);
 
 type ModelLists = { main: SettingsOption<unknown>[]; more: SettingsOption<unknown>[] };
 
@@ -534,7 +534,7 @@ const base = settingsBase<ModelControlOptions>({
 /**
  * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: the host's toggles, then
  * Model, Effort and Context window, each a submenu showing its value, then the host's own choices. The models sit in
- * one list with their providers' marks.
+ * one list with their families' marks.
  */
 export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
   ModelControlOptions,

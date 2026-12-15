@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modelControlPrimitive, modelEffort, providerIcon } from "@kind-ui/agent-ui/core";
+import claudeIcon from "@iconify-icons/logos/claude-icon";
+import geminiIcon from "@iconify-icons/logos/google-gemini-icon";
+import grokIcon from "@iconify-icons/logos/grok-icon";
+import microsoftIcon from "@iconify-icons/logos/microsoft-icon";
+import mistralIcon from "@iconify-icons/logos/mistral-ai-icon";
+import openaiIcon from "@iconify-icons/logos/openai-icon";
+import {
+  MODEL_MARKS,
+  modelControlPrimitive,
+  modelEffort,
+  modelIcon,
+  svgIconBody,
+} from "@kind-ui/agent-ui/core";
 
 const levels = [
   { value: "low", label: "Low" },
@@ -121,8 +133,8 @@ test("choosing the level a controlled effort falls back to reports it", () => {
   instance.destroy();
 });
 
-test("models sit in one list with their providers' marks, those marked more in a submenu of their own", () => {
-  const anthropic = providerIcon({ id: "claude-opus-5", name: "Claude Opus 5" });
+test("models sit in one list with their families' marks, those marked more in a submenu of their own", () => {
+  const claude = modelIcon({ id: "claude-opus-5", name: "Claude Opus 5" });
   const options = {
     models: [
       { id: "claude-opus-5", name: "Claude Opus 5", group: "Anthropic" },
@@ -136,11 +148,11 @@ test("models sit in one list with their providers' marks, those marked more in a
   const model = () => instance.api.contentState(instance.get()).rows[0];
   assert.deepEqual(
     model().groups.map((group) => [group.label, group.options.map((option) => option.icon)]),
-    [[undefined, [anthropic, "/gpt.svg", undefined]]],
+    [[undefined, [claude, "/gpt.svg", undefined]]],
   );
   assert.deepEqual(
     model().more.options.map((option) => [option.value, option.icon]),
-    [["o4-mini", providerIcon({ id: "o4-mini", name: "" })]],
+    [["o4-mini", modelIcon({ id: "o4-mini", name: "" })]],
   );
   assert.equal(model().value, "o4-mini");
   assert.equal(instance.api.triggerState(instance.get()).model.icon, model().more.options[0].icon);
@@ -149,17 +161,39 @@ test("models sit in one list with their providers' marks, those marked more in a
   instance.destroy();
 });
 
-test("providerIcon reads the provider from a model's id, name or group", () => {
-  const icon = (id, name = "", group) => providerIcon({ id, name, group });
+test("modelIcon reads the model's family from its id, name or group", () => {
+  const icon = (id, name = "", group) => modelIcon({ id, name, group });
   assert.equal(icon("anthropic/claude-sonnet-5"), icon("claude"));
   assert.equal(icon("gpt-6.2-sol"), icon("o3"));
   assert.equal(icon("codex-mini"), icon("openai/gpt-oss"));
+  assert.equal(icon("gemini-3-pro"), icon("google/gemini-flash"));
   assert.equal(icon("grok-5"), icon("xai/anything"));
+  assert.equal(icon("mai-code-2"), icon("x", "MAI Image 1"));
   assert.equal(icon("codestral-latest"), icon("mistral-large"));
   assert.ok(icon("x", "Opus", "Anthropic"));
-  for (const id of ["gemini-3-pro", "deepseek-r2", "llama-4", "opus", "astral", "boxai"])
+  for (const id of ["deepseek-r2", "llama-4", "opus", "astral", "boxai", "domain", "gemma-3"])
     assert.equal(icon(id), undefined, id);
-  assert.notEqual(icon("claude"), icon("gpt-6"));
+  assert.deepEqual(
+    ["claude", "gpt-6", "gemini", "grok", "mai-1", "mistral"].map((id) => icon(id)),
+    Object.values(MODEL_MARKS),
+  );
+});
+
+test("the model marks are svg-logos' own", () => {
+  const source = [claudeIcon, openaiIcon, geminiIcon, grokIcon, microsoftIcon, mistralIcon];
+  assert.deepEqual(
+    Object.values(MODEL_MARKS),
+    source.map(({ body, width, height }) => ({ width, height, body })),
+  );
+});
+
+test("svgIconBody prefixes every id an icon declares and each reference to one", () => {
+  const body = svgIconBody(MODEL_MARKS.gemini, "p-");
+  const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(ids.length > 0 && ids.every((id) => id.startsWith("p-")));
+  const references = [...body.matchAll(/url\(#([^)]+)\)/g)].map((match) => match[1]);
+  assert.ok(references.length > 0 && references.every((id) => ids.includes(id)));
+  assert.equal(svgIconBody(MODEL_MARKS.gpt, "p-"), MODEL_MARKS.gpt.body);
 });
 
 test("a context window falls back to the largest the model supports at or below it, and agents choose one", () => {

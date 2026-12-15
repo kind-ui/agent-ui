@@ -14,7 +14,7 @@ import { Question } from "@/components/ui/question";
 import { ReasoningEffort } from "@/components/ui/reasoning-effort";
 import { Suggestion } from "@/components/ui/suggestion";
 import { Tool } from "@/components/ui/tool";
-import { AnthropicLogo, GoogleMonogram, MicrosoftLogo, OpenAILogo, XAILogo } from "../model-selector/logos";
+import { ClaudeLogo, GeminiLogo, GPTLogo, GrokLogo, MAILogo } from "../model-selector/logos";
 
 const ASK = 5;
 const APPROVE = ASK + 1;
@@ -50,41 +50,41 @@ const models = [
     name: "Claude Opus 5.5",
     group: "Anthropic",
     description: "Most capable",
-    icon: <AnthropicLogo />,
+    icon: <ClaudeLogo />,
   },
-  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: <AnthropicLogo /> },
+  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: <ClaudeLogo /> },
   {
     id: "gpt-6.1-sol",
     name: "GPT-6.1 Sol",
     group: "OpenAI",
     description: "Deep reasoning",
-    icon: <OpenAILogo />,
+    icon: <GPTLogo />,
   },
-  { id: "gpt-6-astra", name: "GPT-6 Astra", group: "OpenAI", icon: <OpenAILogo /> },
-  { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", group: "OpenAI", icon: <OpenAILogo /> },
+  { id: "gpt-6-astra", name: "GPT-6 Astra", group: "OpenAI", icon: <GPTLogo /> },
+  { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", group: "OpenAI", icon: <GPTLogo /> },
   {
     id: "gpt-6.1-terra",
     name: "GPT-6.1 Terra",
     group: "OpenAI",
     description: "Fast and affordable",
-    icon: <OpenAILogo />,
+    icon: <GPTLogo />,
   },
   {
     id: "mai-code-2",
     name: "MAI Code 2",
     group: "Microsoft",
     description: "Built for code",
-    icon: <MicrosoftLogo />,
+    icon: <MAILogo />,
   },
   {
     id: "gemini-4-argon",
     name: "Gemini 4 Argon",
     group: "Google",
     description: "Long context",
-    icon: <GoogleMonogram />,
+    icon: <GeminiLogo />,
   },
-  { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", group: "Google", icon: <GoogleMonogram /> },
-  { id: "grok-4.7", name: "Grok 4.7", group: "xAI", icon: <XAILogo /> },
+  { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", group: "Google", icon: <GeminiLogo /> },
+  { id: "grok-4.7", name: "Grok 4.7", group: "xAI", icon: <GrokLogo /> },
 ];
 
 // Each tool's title while it runs and once it's done.

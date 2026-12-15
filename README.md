@@ -263,7 +263,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Add Menu](https://kindui.dev/docs/agent-ui/components/add-menu/) | A plus button that opens a menu of what can be added, with icons, descriptions, groups and submenus. |
 | [Settings Menu](https://kindui.dev/docs/agent-ui/components/settings-menu/) | A menu of settings: toggles drawn as switches, and choices in submenus showing their value. |
 | [Approval Mode](https://kindui.dev/docs/agent-ui/components/approval-mode/) | How much the agent may do without asking, chosen from a menu with the risky mode marked. |
-| [Model Control](https://kindui.dev/docs/agent-ui/components/model-control/) | The model, its effort and context window in one button, with a submenu each and providers' marks by default. |
+| [Model Control](https://kindui.dev/docs/agent-ui/components/model-control/) | The model, its effort and context window in one button, with a submenu each and model marks by default. |
 | [Context Bar](https://kindui.dev/docs/agent-ui/components/context-bar/) | Removable context chips, the ones that don't fit behind a +N button that lists them. |
 | [Dictation](https://kindui.dev/docs/agent-ui/components/dictation/) | A mic button that turns speech into text through a source the host chooses, with a live waveform. |
 

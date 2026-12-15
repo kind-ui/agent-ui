@@ -1,5 +1,6 @@
 "use client";
 
+import { isSvgIcon, type SvgIcon, svgIconBody } from "@kind-ui/agent-ui/core";
 import {
   Menu,
   MenuCheckboxItem,
@@ -17,7 +18,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 import { withKindClass } from "./kind-class.js";
 
 const content =
@@ -65,23 +66,29 @@ export const KindMenuSeparator = withKindClass(
   "KindMenuSeparator",
 );
 
-const isPath = (icon: unknown): icon is { path: string } =>
-  typeof (icon as { path?: unknown } | null)?.path === "string";
+// Each copy prefixes its ids, so a copy in a closed menu never paints another's gradients.
+function KindSvgIcon({ icon }: { icon: SvgIcon }) {
+  const prefix = useId().replace(/[^\w-]/g, "");
+  return (
+    <svg
+      viewBox={`0 0 ${icon.width} ${icon.height}`}
+      fill="currentColor"
+      aria-hidden="true"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: the markup is core's own constant marks.
+      dangerouslySetInnerHTML={{ __html: svgIconBody(icon, prefix) }}
+    />
+  );
+}
 
-/** An icon: an image URL, a `{ path }` such as a provider's mark, or an element such as an inline `svg`. */
+/** An icon: an image URL, an `SvgIcon` such as a model's mark, or an element such as an inline `svg`. */
 export function kindIcon(icon: unknown): ReactNode {
   if (typeof icon === "string") return <img src={icon} alt="" />;
-  if (isPath(icon))
-    return (
-      <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true">
-        <path d={icon.path} />
-      </svg>
-    );
+  if (isSvgIcon(icon)) return <KindSvgIcon icon={icon} />;
   return icon as ReactElement;
 }
 
 export type KindMenuItemContentProps = {
-  /** An image URL, a `{ path }` such as a provider's mark, or an element such as an inline `svg`. */
+  /** An image URL, an `SvgIcon` such as a model's mark, or an element such as an inline `svg`. */
   icon?: unknown;
   label: string;
   description?: string | undefined;

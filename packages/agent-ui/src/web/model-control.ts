@@ -162,7 +162,7 @@ export interface KindModelControlElement
   /**
    * A model's `icon` is an image URL, or an element (such as an `svg`) copied into its row and the trigger. A copy
    * keeps the element's ids, so pass a logo that uses `defs` (gradients, masks) as an image URL. Without one, it shows
-   * its provider's mark unless `icons` is `false`.
+   * its family's mark unless `icons` is `false`.
    */
   models?: (Omit<NonNullable<ModelControlOptions["models"]>[number], "icon"> & { icon?: Icon })[];
   levels?: ModelControlOptions["levels"];

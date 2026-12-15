@@ -10,7 +10,7 @@ import type { ComponentProps } from "svelte";
   import { Dictation } from "@/components/ui/svelte/dictation/index.js";
   import { ModelControl, type ModelControlModel } from "@/components/ui/svelte/model-control/index.js";
   import type { SettingsMenuSetting } from "@/components/ui/svelte/settings-menu/index.js";
-  import { AnthropicLogo, OpenAILogo } from "../model-selector/logos.svelte";
+  import { ClaudeLogo, GPTLogo } from "../model-selector/logos.svelte";
 
   let {
     onSubmit = () => new Promise<void>((resolve) => setTimeout(resolve, 1000)),
@@ -33,8 +33,8 @@ import type { ComponentProps } from "svelte";
   };
 
   const models: ModelControlModel[] = [
-    { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: AnthropicLogo },
-    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", group: "OpenAI", icon: OpenAILogo },
+    { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: ClaudeLogo },
+    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", group: "OpenAI", icon: GPTLogo },
   ];
 
   const levels: EffortLevel[] = [

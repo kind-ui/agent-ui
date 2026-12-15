@@ -1,3 +1,4 @@
+import { isSvgIcon, type SvgIcon, svgIconBody } from "@kind-ui/agent-ui/core";
 import {
   Menu,
   MenuCheckboxItem,
@@ -15,7 +16,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@ui-sdk/vue/menu";
-import { type FunctionalComponent, h, type VNode } from "vue";
+import { defineComponent, type FunctionalComponent, h, type PropType, useId, type VNode } from "vue";
 import { withKindClass } from "./kind-class.js";
 
 const content =
@@ -63,23 +64,31 @@ export const KindMenuSeparator = withKindClass(
   "KindMenuSeparator",
 );
 
-const isPath = (icon: unknown): icon is { path: string } =>
-  typeof (icon as { path?: unknown } | null)?.path === "string";
+// Each copy prefixes its ids, so a copy in a closed menu never paints another's gradients.
+const KindSvgIcon = defineComponent({
+  props: { icon: { type: Object as PropType<SvgIcon>, required: true } },
+  setup(props) {
+    const prefix = useId().replace(/[^\w-]/g, "");
+    return () =>
+      h("svg", {
+        viewBox: `0 0 ${props.icon.width} ${props.icon.height}`,
+        fill: "currentColor",
+        "aria-hidden": "true",
+        innerHTML: svgIconBody(props.icon, prefix),
+      });
+  },
+});
 
-/** An icon: an image URL, a `{ path }` such as a provider's mark, or a node such as an inline `svg`. */
+/** An icon: an image URL, an `SvgIcon` such as a model's mark, or a node such as an inline `svg`. */
 export const kindIcon = (icon: unknown): VNode =>
   typeof icon === "string"
     ? h("img", { src: icon, alt: "" })
-    : isPath(icon)
-      ? h(
-          "svg",
-          { viewBox: "0 0 24 24", fill: "currentColor", "fill-rule": "evenodd", "aria-hidden": "true" },
-          [h("path", { d: icon.path })],
-        )
+    : isSvgIcon(icon)
+      ? h(KindSvgIcon, { icon })
       : (icon as VNode);
 
 export type KindMenuItemContentProps = {
-  /** An image URL, a `{ path }` such as a provider's mark, or a node such as an inline `svg`. */
+  /** An image URL, an `SvgIcon` such as a model's mark, or a node such as an inline `svg`. */
   icon?: unknown;
   label: string;
   description?: string | undefined;

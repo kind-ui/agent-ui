@@ -158,7 +158,7 @@ export interface ModelOption<Icon = string> {
   description?: string;
   /**
    * Shown before the name, in the list and in the field. Decorative: the name stays the model's label. Model Control
-   * shows its provider's mark when there's none.
+   * shows its family's mark when there's none.
    */
   icon?: Icon;
   disabled?: boolean;

@@ -8,7 +8,7 @@ import { Composer, ComposerInput, ComposerSubmit } from "@/components/ui/solid/c
 import { ContextBar } from "@/components/ui/solid/context-bar";
 import { Dictation } from "@/components/ui/solid/dictation";
 import { ModelControl } from "@/components/ui/solid/model-control";
-import { AnthropicLogo, OpenAILogo } from "../model-selector/logos.solid";
+import { ClaudeLogo, GPTLogo } from "../model-selector/logos.solid";
 
 const addItems = [
   { id: "client", label: "Open file", description: "src/lib/client.ts" },
@@ -21,8 +21,8 @@ const additions: Record<string, { id: string; label: string; kind: string }> = {
 };
 
 const models: ModelOption<() => JSX.Element>[] = [
-  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: AnthropicLogo },
-  { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", group: "OpenAI", icon: OpenAILogo },
+  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", group: "Anthropic", icon: ClaudeLogo },
+  { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", group: "OpenAI", icon: GPTLogo },
 ];
 
 const levels: EffortLevel[] = [
