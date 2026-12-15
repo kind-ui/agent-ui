@@ -162,17 +162,17 @@
   @media (forced-colors: active) {
     [data-slot="kind-conversation-search-input"] [data-slot="input-group"]::before,
     :is(
-        [data-slot="kind-conversation-search-previous"],
-        [data-slot="kind-conversation-search-next"],
-        [data-slot="kind-conversation-search-close"]
-      )::after {
+      [data-slot="kind-conversation-search-previous"],
+      [data-slot="kind-conversation-search-next"],
+      [data-slot="kind-conversation-search-close"]
+    )::after {
       forced-color-adjust: none;
       background-color: CanvasText;
     }
     :is(
-        [data-slot="kind-conversation-search-previous"],
-        [data-slot="kind-conversation-search-next"]
-      )[aria-disabled="true"]::after {
+      [data-slot="kind-conversation-search-previous"],
+      [data-slot="kind-conversation-search-next"]
+    )[aria-disabled="true"]::after {
       background-color: GrayText;
     }
   }
