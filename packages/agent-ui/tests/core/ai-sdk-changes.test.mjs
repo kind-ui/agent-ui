@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diffTool, turnChanges } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { harnessTools } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
-import { diffRows } from "@kind-ui/agent-ui/core";
+import { diffPrimitive, diffRows } from "@kind-ui/agent-ui/core";
 
 const renderers = harnessTools();
 
@@ -169,5 +169,29 @@ test("a merged path keeps the status and old path its first patch's headers gave
       ["moved.ts", "renamed", "old.ts"],
       ["gone.ts", "deleted", undefined],
     ],
+  );
+});
+
+test("a merged file's highlighting lands on its own lines, though its changes number the same ones", async () => {
+  const [file] = turnChanges(
+    turn(edit("a.ts", "const a = 1;", "const a = 2;"), edit("a.ts", "return x;", "return y;")),
+    renderers,
+  );
+  const highlight = (code) =>
+    Promise.resolve(
+      code
+        .split("\n")
+        .flatMap((line, i) => [i ? { content: "\n" } : [], { content: line, color: "red" }].flat()),
+    );
+  const diff = diffPrimitive({ files: [file], highlight });
+  await new Promise((resolve) => setImmediate(resolve));
+  const { lines, tables } = diff.get();
+  const shown = tables["a.ts"]
+    .filter((row) => !row.change)
+    .map(({ key }) => lines[key].pieces.map((piece) => piece.text).join(""));
+  assert.deepEqual(shown, ["const a = 1;", "const a = 2;", "return x;", "return y;"]);
+  assert.ok(
+    lines[tables["a.ts"][1].key].pieces.every((piece) => piece.color === "red"),
+    "highlighted",
   );
 });

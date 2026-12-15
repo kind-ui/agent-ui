@@ -65,11 +65,10 @@ function withHeaders(file: DiffFile): DiffFile {
     : /^\+\+\+ \/dev\/null(\s|$)/m.test(head)
       ? "deleted"
       : renamed && "renamed";
-  return {
-    ...(status && { status }),
-    ...(renamed && { oldPath: renamed }),
-    ...file,
-  };
+  const found = { ...file };
+  if (!found.status && status) found.status = status;
+  if (!found.oldPath && renamed) found.oldPath = renamed;
+  return found;
 }
 
 /** A whole file's content, like a write's, or its deletion, which replaces what the turn did to the path before. */

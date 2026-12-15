@@ -102,10 +102,10 @@ export interface DiffSummaryView {
 export interface DiffViewInput {
   files: readonly DiffFile[];
   parsed: ReadonlyMap<string, DiffRows>;
-  /** The highlighter's tokens for each line of each side, by path and line number. */
+  /** The highlighter's tokens for each line of each side, by path and row key. */
   tokens: ReadonlyMap<
     string,
-    { old: Readonly<Record<number, Token[]>>; new: Readonly<Record<number, Token[]>> }
+    { old: Readonly<Record<string, Token[]>>; new: Readonly<Record<string, Token[]>> }
   >;
   expanded: ReadonlySet<string>;
   full: ReadonlySet<string>;
@@ -334,8 +334,7 @@ export function diffView(input: DiffViewInput): DiffView {
           addRows(row.lines ?? [], where, isUndone);
           continue;
         }
-        const rowTokens =
-          row.kind === "remove" ? side?.old[row.oldLine ?? 0] : side?.new[row.newLine ?? row.oldLine ?? 0];
+        const rowTokens = (row.kind === "remove" ? side?.old : side?.new)?.[row.key];
         push(
           `${path}#${row.key}`,
           lineView(row, rowTokens, isUndone && row.kind !== "collapsed", where, numbers),

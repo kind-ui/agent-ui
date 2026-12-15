@@ -372,7 +372,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     const change = createChange(context);
     const copy = createCopy(context);
     let parsed = new Map<string, DiffRows>();
-    const tokens = new Map<string, { old: Record<number, Token[]>; new: Record<number, Token[]> }>();
+    // By row key, not line number: hunks a turn merged can number the same lines.
+    const tokens = new Map<string, { old: Record<string, Token[]>; new: Record<string, Token[]> }>();
     const expanded = new Set<string>();
     const full = new Set<string>();
     let working: Record<string, DiffAction> = {};
@@ -534,14 +535,12 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     // for again. A result applies while the side still starts with the text it was for, so a streamed patch keeps it.
     const highlighted = new Map<string, { requested?: string; failed?: string; busy: boolean }>();
     const sideLines = (rows: DiffRows | undefined, side: "old" | "new") => {
-      const lines: { line: number; text: string }[] = [];
+      const lines: { key: string; text: string }[] = [];
       const walk = (list: readonly DiffRow[]) => {
         for (const row of list) {
           if (row.kind === "collapsed") walk(row.lines ?? []);
-          else if (side === "old" && row.kind !== "add" && row.oldLine !== undefined) {
-            lines.push({ line: row.oldLine, text: row.text });
-          } else if (side === "new" && row.kind !== "remove" && row.newLine !== undefined) {
-            lines.push({ line: row.newLine, text: row.text });
+          else if (side === "old" ? row.kind !== "add" : row.kind !== "remove") {
+            lines.push({ key: row.key, text: row.text });
           }
         }
       };
@@ -569,14 +568,14 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         if (!result) status.failed = code;
         else {
           const current = sideLines(parsed.get(path), side);
-          const byLine: Record<number, Token[]> = {};
+          const byRow: Record<string, Token[]> = {};
           tokenLines(result).forEach((line, i) => {
             const at = current[i];
-            if (at && at.text === lines[i]?.text) byLine[at.line] = line;
+            if (at && at.text === lines[i]?.text) byRow[at.key] = line;
           });
           status.requested = code;
           const entry = tokens.get(path) ?? { old: {}, new: {} };
-          tokens.set(path, { ...entry, [side]: byLine });
+          tokens.set(path, { ...entry, [side]: byRow });
           compute();
         }
         highlightSide(path, side);
