@@ -23,15 +23,7 @@ function watchChat<UI extends UIMessage>(chat: ChatLike<UI>, changed: () => void
 }
 
 type Wired =
-  | "threads"
-  | "value"
-  | "status"
-  | "onSelect"
-  | "onNew"
-  | "onRename"
-  | "onDelete"
-  | "onLoadMore"
-  | "hasMore";
+  "threads" | "value" | "status" | "onSelect" | "onNew" | "onRename" | "onDelete" | "onLoadMore" | "hasMore";
 type ListProps = ComponentProps<typeof ThreadList>;
 
 export type ChatThreadsProps = {

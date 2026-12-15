@@ -38,11 +38,7 @@ export type TestResultsFilterChangeReason = "item-press" | "imperative";
  * an `api` call, like an agent's `expand`.
  */
 export type TestResultsExpandedChangeReason =
-  | "item-press"
-  | "list-navigation"
-  | "find-in-page"
-  | "auto"
-  | "imperative";
+  "item-press" | "list-navigation" | "find-in-page" | "auto" | "imperative";
 
 export type TestResultsOptions = Omit<StepOptions, "status" | "label"> & {
   /**
