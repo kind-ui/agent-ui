@@ -90,7 +90,7 @@ import { defineConversationSearch } from "./components/ui/web/conversation-searc
 
 // SDK bindings: AI Chat
 
-import { bindChat, createChat } from "./components/ui/web/ai-chat.js";
+import { bindChat, createChat } from "./components/ui/web/ai-sdk-chat.js";
 import type { KindComposerElement } from "./components/ui/web/composer.js";
 import type { KindConversationElement } from "./components/ui/web/conversation.js";
 
@@ -310,7 +310,7 @@ const items = {
 
   // SDK bindings: AI Chat
 
-  "ai-chat": `<kind-conversation aria-label="Chat" class="h-40">
+  "ai-sdk-chat": `<kind-conversation aria-label="Chat" class="h-40">
       <kind-conversation-viewport><kind-conversation-content></kind-conversation-content></kind-conversation-viewport>
       <kind-conversation-jump><button hidden></button></kind-conversation-jump>
     </kind-conversation>
@@ -336,7 +336,7 @@ main.innerHTML = Object.entries(items)
   .join("");
 document.body.append(main);
 
-const chatSection = main.querySelector('[data-item="ai-chat"]') as HTMLElement;
+const chatSection = main.querySelector('[data-item="ai-sdk-chat"]') as HTMLElement;
 bindChat(
   createChat({ messages: [{ id: "m1", role: "assistant", parts: [{ type: "text", text: "Hello." }] }] }),
   {

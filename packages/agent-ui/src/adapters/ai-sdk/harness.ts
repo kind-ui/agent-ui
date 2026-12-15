@@ -417,6 +417,8 @@ export interface HarnessRenderers<Node = unknown> {
   tools: ToolRenderers<UIMessage, Node>;
   /** `fileChange` and `compaction`, which `HarnessAgent` sends as dynamic tools. */
   dynamic: DynamicToolRenderers<Node>;
+  /** Off: a coding agent keeps its own history, which switching branches can't rewind. */
+  branches: false;
 }
 
 /**
@@ -424,8 +426,9 @@ export interface HarnessRenderers<Node = unknown> {
  * Diffs, Plans, Subagents and Questions instead of raw tool calls: `bash` is a Terminal; `edit`, `write`, `create`
  * and Codex's `apply_patch` are Diffs; todo lists are Plans; subagent tools are Subagents; `askUserQuestions` is a
  * Question answered through `addToolOutput`; reads and searches are titled Tools; and `fileChange` and `compaction`
- * are one line each. Spread it onto a conversation, `{...harnessTools()}`, and add your own after it. No preset
- * offers Always allow: a harness's built-ins follow its `permissionMode`, not your `toolApproval`.
+ * are one line each. Spread it onto a conversation, `{...harnessTools()}`, and add your own after it; it turns
+ * branches off, since the agent keeps its own history. No preset offers Always allow: a harness's built-ins follow
+ * its `permissionMode`, not your `toolApproval`.
  */
 export function harnessTools<Node = unknown>(): HarnessRenderers<Node> {
   const tools: Record<string, Preset> = {
@@ -463,34 +466,6 @@ export function harnessTools<Node = unknown>(): HarnessRenderers<Node> {
   return {
     tools: tools as unknown as ToolRenderers<UIMessage, Node>,
     dynamic: { fileChange, compaction } as unknown as DynamicToolRenderers<Node>,
+    branches: false,
   };
-}
-
-const PRESETS: ReadonlySet<unknown> = new Set<unknown>([
-  bash,
-  edit,
-  write,
-  applyPatch,
-  todos,
-  subagent,
-  ask,
-  read,
-  list,
-  search,
-  glob,
-  webSearch,
-  fetchUrl,
-  fileChange,
-  compaction,
-]);
-
-/**
- * Whether any of these renderer sets holds a `harnessTools()` preset, so the chat runs a coding agent. Such an agent
- * keeps its own history, which switching branches can't rewind, so `ChatConversation` keeps no branches for it unless
- * asked.
- */
-export function fromHarness(...sets: (object | undefined)[]): boolean {
-  return sets.some(
-    (set) => set !== undefined && Object.values(set).some((renderer) => PRESETS.has(renderer)),
-  );
 }

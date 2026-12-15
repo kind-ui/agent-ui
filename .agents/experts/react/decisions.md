@@ -7,8 +7,8 @@ Last reviewed: f76e4d5b
 ## Settled
 
 - `useChatThreads` reads its options once, on the first render, and says so: the threads and their chats outlive a store or factory made later (AI SDK native Task 5).
-- `ai-chat` rows take `tools` and `data` as props, so `memo` sees a new renderer: hosts define them outside the component or in `useMemo` (the guide says so), rather than rows reading a ref during render (Task 4).
-- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
+- `ai-sdk-chat` rows take `tools` and `data` as props, so `memo` sees a new renderer: hosts define them outside the component or in `useMemo` (the guide says so), rather than rows reading a ref during render (Task 4).
+- `ai-sdk-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - Wave 7: `withCode` (React, Vue) and `WithCode` (Svelte, Solid, private) are each layer's own helpers, like other lowercase exports; parity compares PascalCase parts only.
 - **React is the structural reference for the Vue, Svelte and Solid layers (framework layers plan, 2026-11-20):** they export the same part names and render the same default children and classes, which `scripts/tests/parity.test.mjs` and `tests/browser/parity.spec.ts` compare against React. Renaming or restructuring a React part is a change to all five layers.
 - **Effort Slider was scrapped by the user (Wave 5 Task 8, 2026-11-17):** effort is a radio submenu in Model Control, a Settings Menu (`settingsBase`). Don't propose a slider or nested popover for effort.
@@ -24,7 +24,7 @@ Last reviewed: f76e4d5b
 
 - `ChatTool` (AI SDK native Task 3): a preset whose fallback flips once the input is whole (Terminal while streaming, a plain Tool after) remounts the call; harmless while those parts keep no state.
 - No browser spec reaches a "Not sent" steer and its Retry (`onResend`): the mock agent always reads a pending steer before its turn ends. `ai-sdk-queue.test.mjs` covers it in the view (AI SDK native Task 2).
-- `ai-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
+- `ai-sdk-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
 - `ComposerSendMenu`'s children replace Steer, the chevron and the rows together, with no content part that hands a custom row its words and keys (Wave 7 layer 4).
 - **No fixture covers a controlled Composer taking dictated text (Task 17):** a throwaway case passed in both React projects; the docs examples are uncontrolled now.
 - **Context Bar server markup shows every chip until the bar measures** (Wave 5 Task 10): widths exist only in the browser, so hydration swaps the chip clipped at the edge for "+N" (nothing below moves; the root has a fixed height), and the server markup exposes every chip to assistive technology until then.

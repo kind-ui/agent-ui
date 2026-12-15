@@ -2,7 +2,7 @@
 import { useChat } from "@ai-sdk/vue";
 import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport } from "ai";
-import { ChatComposer, ChatConversation } from "@/components/ui/vue/ai-chat";
+import { ChatComposer, ChatConversation } from "@/components/ui/vue/ai-sdk-chat";
 import { ApprovalMode } from "@/components/ui/vue/approval-mode";
 import { ModelControl } from "@/components/ui/vue/model-control";
 

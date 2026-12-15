@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useChat } from "@ai-sdk/vue";
-import { ChatComposer, ChatConversation, harnessTools } from "@/components/ui/vue/ai-chat";
+import { ChatComposer, ChatConversation, harnessTools } from "@/components/ui/vue/ai-sdk-chat";
 
 const chat = useChat();
 const coding = harnessTools();

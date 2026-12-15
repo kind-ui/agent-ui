@@ -1,6 +1,6 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
-import { ChatComposer, ChatConversation, harnessTools } from "@/components/ui/ai-chat";
+import { ChatComposer, ChatConversation, harnessTools } from "@/components/ui/ai-sdk-chat";
 
 const coding = harnessTools();
 

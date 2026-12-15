@@ -18,7 +18,7 @@
 CI never runs the full browser matrix. `node scripts/affected-specs.mjs --ci` (in the Changes job) picks one of:
 
 - **Affected:** the `tests/browser/wave-<n>/` specs the diff reaches, in the `wave-<n>-react` projects only (`KIND_LAYERS=react`). One shard up to 150 tests, two up to 300.
-- **Smoke:** for a change of unknown reach (the lockfile, root config, `.github/`, a diff it can't read, a manual run) or more than 300 affected tests: Composer, Conversation, Message, Tool, Confirmation and AI Chat in React, plus Vue's parity pages for the same components. One shard. When it replaces the affected specs, the log lists them so you can run them locally.
+- **Smoke:** for a change of unknown reach (the lockfile, root config, `.github/`, a diff it can't read, a manual run) or more than 300 affected tests: Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat in React, plus Vue's parity pages for the same components. One shard. When it replaces the affected specs, the log lists them so you can run them locally.
 - **None:** docs, tooling and other files no spec reaches.
 
 A shard takes about 10 minutes at most, setup included; `timeout-minutes: 20` is only a guard. Web, StrictMode, Vue, Svelte and Solid, `parity.spec.ts` and `hydration.spec.ts` in full, run locally: run `npm run check` (or `npm run test:browser`) before a release.

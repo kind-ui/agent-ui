@@ -1,4 +1,4 @@
-import { bindChat, createChat, harnessTools } from "@/components/ui/web/ai-chat";
+import { bindChat, createChat, harnessTools } from "@/components/ui/web/ai-sdk-chat";
 import { defineComposer, type KindComposerElement } from "@/components/ui/web/composer";
 import { defineConversation, type KindConversationElement } from "@/components/ui/web/conversation";
 

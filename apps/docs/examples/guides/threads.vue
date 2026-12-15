@@ -7,7 +7,7 @@ import {
   type ChatStore,
   ChatThreads,
   useChatThreads,
-} from "@/components/ui/vue/ai-chat";
+} from "@/components/ui/vue/ai-sdk-chat";
 
 const request = (path: string, init?: RequestInit) =>
   fetch(path, init).then((response) =>

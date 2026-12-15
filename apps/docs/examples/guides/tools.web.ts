@@ -1,5 +1,5 @@
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { bindChat, createChat, defineToolRenderers, terminalTool } from "@/components/ui/web/ai-chat";
+import { bindChat, createChat, defineToolRenderers, terminalTool } from "@/components/ui/web/ai-sdk-chat";
 import { defineCodeBlock } from "@/components/ui/web/code-block";
 import { defineComposer, type KindComposerElement } from "@/components/ui/web/composer";
 import { defineConversation, type KindConversationElement } from "@/components/ui/web/conversation";

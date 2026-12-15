@@ -7,7 +7,7 @@
     type ChatStore,
     ChatThreads,
     useChatThreads,
-  } from "@/components/ui/svelte/ai-chat/index.js";
+  } from "@/components/ui/svelte/ai-sdk-chat/index.js";
 
   const request = (path: string, init?: RequestInit) =>
     fetch(path, init).then((response) =>

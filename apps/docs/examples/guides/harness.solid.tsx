@@ -1,4 +1,4 @@
-import { ChatComposer, ChatConversation, createChat, harnessTools } from "@/components/ui/solid/ai-chat";
+import { ChatComposer, ChatConversation, createChat, harnessTools } from "@/components/ui/solid/ai-sdk-chat";
 
 const coding = harnessTools();
 

@@ -4,7 +4,7 @@ import {
   ChatConversation,
   createChat,
   createChatConnection,
-} from "@/components/ui/solid/ai-chat";
+} from "@/components/ui/solid/ai-sdk-chat";
 
 export default function Chat() {
   // One connection per chat, made before its transport, which fetches through it.

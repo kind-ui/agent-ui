@@ -7,7 +7,7 @@
     defineToolRenderers,
     type ToolRendererProps,
     terminalTool,
-  } from "@/components/ui/svelte/ai-chat/index.js";
+  } from "@/components/ui/svelte/ai-sdk-chat/index.js";
   import { CodeBlock } from "@/components/ui/svelte/code-block/index.js";
   import type { ChatMessage } from "./coding-tools";
 

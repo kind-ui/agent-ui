@@ -7,7 +7,7 @@ import type { Branch, ChatBranches } from "./branches.js";
 import type { ChatConnection, ChatConnectionState } from "./connection.js";
 import { fromUIMessagePart, type ToolTitles, type UIPart } from "./parts.js";
 import { type ApprovalRules, alwaysReason, alwaysScopeOf } from "./rules.js";
-import { fromChatStatus } from "./status.js";
+import { messageStatus } from "./status.js";
 import {
   createdAt,
   type SummarizeOptions,
@@ -81,7 +81,7 @@ export interface ChatSendOptions {
 
 /** How the chat view shows one tool. Each layer's renderers add keys of their own. */
 export interface ToolView<UI extends UIMessage = UIMessage, Name extends ToolName<UI> = ToolName<UI>> {
-  /** The call in words, like "Read `sign-in.ts`", code in backticks. It wins over `toolTitles` and the part's `title`. */
+  /** The call in words, like "Read `sign-in.ts`", code in backticks. It wins over the part's `title`. */
   heading?: string | ((call: ToolHeadingProps<UI, Name>) => string);
   /** Leaves the call out of the messages, for internal tools. */
   hidden?: boolean;
@@ -112,16 +112,14 @@ export interface ChatViewOptions<UI extends UIMessage = UIMessage> {
   tools?: ToolViews<UI>;
   /** How each dynamic tool shows, by name, as `tools` does for typed ones. */
   dynamic?: DynamicToolViews;
-  /** Titles by tool name, as `fromUIMessages` takes them. Superseded by a tool's `heading`, which wins. */
-  toolTitles?: ToolTitles;
   /** The person's Always allow rules and when requests expire, from `createApprovalRules`. */
   approvals?: ApprovalRules;
   /**
    * Keeps every version edit and regenerate replace, from `createChatBranches`, so `switchBranch` can show it again.
-   * Each message with other versions gets a `branch`. Without it, edit and regenerate replace, and no versions are
-   * kept.
+   * Each message with other versions gets a `branch`. Without it, or `false` as `harnessTools()` sets it, edit and
+   * regenerate replace, and no versions are kept.
    */
-  branches?: ChatBranches<UI> | undefined;
+  branches?: ChatBranches<UI> | false | undefined;
   /**
    * Follows a resumable or durable stream, from `createChatConnection`: `read` returns where it stands, Stop calls
    * your stop endpoint first, and a message whose stream dropped resumes on Retry rather than regenerating.
@@ -326,7 +324,7 @@ export function composerSends(
   };
 }
 
-const isRunning = (status: ChatStatus) => status === "submitted" || status === "streaming";
+export const isRunning = (status: ChatStatus) => status === "submitted" || status === "streaming";
 
 /** The reason the view denies an expired request with. */
 const EXPIRED = "Expired";
@@ -432,7 +430,7 @@ export function fromUIMessage(
   const mapped: Message = {
     id: message.id,
     role: message.role,
-    status: last?.status === undefined ? "complete" : fromChatStatus(last.status),
+    status: last?.status === undefined ? "complete" : messageStatus(last.status),
     parts,
   };
   if (last?.error) mapped.error = { message: last.error.message };
@@ -458,31 +456,24 @@ const viewOf = (options: ChatViewOptions<UIMessage>, name: string): ToolView | u
   (options.tools as ToolViews | undefined)?.[name] ?? options.dynamic?.[name];
 
 function headings(options: ChatViewOptions<UIMessage>, read: () => ChatViewOptions<UIMessage>) {
-  const names = new Set(Object.keys(options.toolTitles ?? {}));
-  for (const [name, view] of [
-    ...Object.entries(options.tools ?? {}),
-    ...Object.entries(options.dynamic ?? {}),
-  ])
-    if ((view as ToolView | undefined)?.heading !== undefined) names.add(name);
-  if (names.size === 0) return undefined;
+  const names = [...Object.entries(options.tools ?? {}), ...Object.entries(options.dynamic ?? {})].flatMap(
+    ([name, view]) => ((view as ToolView | undefined)?.heading !== undefined ? [name] : []),
+  );
+  if (names.length === 0) return undefined;
   const titles: ToolTitles = {};
   for (const name of names) {
     titles[name] = (call) => {
-      const options = read();
-      const { toolTitles } = options;
-      const heading = viewOf(options, name)?.heading;
+      const heading = viewOf(read(), name)?.heading;
       // Until its first chunk, a call's input is `undefined`; a heading reads it as empty.
       if (typeof heading === "function") return heading({ ...call, input: call.input ?? {} } as never);
-      if (heading !== undefined) return heading;
-      const entry = toolTitles?.[name];
-      return (typeof entry === "function" ? entry(call) : entry) ?? "";
+      return heading ?? "";
     };
   }
   return titles;
 }
 
-// `tools` holds an object per tool, which may hold a preset's map of functions; `toolTitles` a string or function
-// per tool. Functions are read when called, so any two are the same here.
+// `tools` holds an object per tool, which may hold a preset's map of functions. Functions are read when called, so
+// any two are the same here.
 const sameEntries = (a: object | undefined, b: object | undefined, depth: number): boolean => {
   if (a === b || (typeof a === "function" && typeof b === "function")) return true;
   if (!a || !b || depth === 0) return false;
@@ -1000,7 +991,6 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       if (
         !sameEntries(options.tools, current.tools, 3) ||
         !sameEntries(options.dynamic, current.dynamic, 3) ||
-        !sameEntries(options.toolTitles, current.toolTitles, 1) ||
         options.approvals !== current.approvals
       )
         setOptions(options);
@@ -1019,7 +1009,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       });
       watch(chat);
       const rows = summarized(mapped);
-      const tree = current.branches?.record(messages);
+      const tree = current.branches ? current.branches.record(messages) : undefined;
       return {
         // Its changes reach `listeners` too, since they change what `read` returns but not the chat.
         connection: current.connection?.read(chat, changed),
@@ -1091,7 +1081,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         return run;
       };
       // The versions shown now, kept before the chat replaces them.
-      const record = () => current.branches?.record(chat.messages);
+      const record = () => (current.branches ? current.branches.record(chat.messages) : undefined);
       // A turn that's still running stops first, so the new one doesn't race it.
       const settle = async () => {
         if (isRunning(chat.status)) await actions.stop();
@@ -1246,4 +1236,21 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         : actions;
     },
   };
+}
+
+// One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
+// stopped. A chat is known by its `sendMessage`, which every binding keeps for the chat's life.
+const views = new WeakMap<object, ChatView<never>>();
+
+/** The chat's one view, made on first use; new `options` reach it through `setOptions`. */
+export function chatViewFor<UI extends UIMessage>(
+  chat: Pick<ChatLike<UI>, "sendMessage">,
+  options?: ChatViewOptions<UI>,
+): ChatView<UI> {
+  let view = views.get(chat.sendMessage) as ChatView<UI> | undefined;
+  if (!view) {
+    view = createChatView(options);
+    views.set(chat.sendMessage, view as ChatView<never>);
+  } else if (options) view.setOptions(options);
+  return view;
 }

@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  artifactsOf,
-  chatGroup,
-  createChatView,
-  summarizeTurn,
-  workParts,
-} from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { createChatView, summarizeTurn } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { artifactsOf, chatGroup, workParts } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 
 const tool = (id, state, extra = {}) => ({
   type: "tool-read_file",

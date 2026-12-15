@@ -6,7 +6,7 @@ Last reviewed: f76e4d5b
 
 ## Settled
 
-- `ai-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
+- `ai-sdk-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - **The Vue, Svelte and Solid layers follow React's structure, not Web's (framework layers plan, 2026-11-20):** the Web layer's `draw` hooks, `can-*` attributes and renamed events are Web Components needs that the component frameworks don't share. `wave-1/light-dom.spec.ts` stays Web-only.
 - **`kind-connection-status` fires `connectionretry`, not `retry`** (Wave 6 Task 7): it sits inside a `kind-conversation`, which fires its own `retry` for its error state, and a capture listener on the conversation hears both (UI SDK events don't bubble, but capture still passes ancestors). A distinct name, as `uploadretry` is, keeps them apart without checking `event.target`.
 - **A Dictation in a shadow root nested inside the Composer doesn't reach it (Task 17):** `insertText` walks `parentElement`, as a button in a shadow root doesn't submit an outer form.
@@ -34,7 +34,7 @@ Last reviewed: f76e4d5b
 - `bindChat` (AI SDK native Task 3, not reproduced): a Diff call whose files go from `[]` while streaming to none once whole swaps its `kind-tool` (key `custom:true` to `tool`), losing its open state and focus.
 - `bindChat`'s path that finds a host-written `kind-queue` or `kind-composer-send-menu` has no fixture, and a host that also listens to `composersteer` would get both handlers (AI SDK native Task 2).
 - `bindChat` renderers (Task 4): a node is made again when the call's JSON changes, so a change only a `Map`, `Set` or `undefined` field carries isn't seen; an `output` renderer that later returns nothing leaves Tool's output part empty until the call changes; `outputs` and `made` keep entries for tool parts that left a row until the row goes.
-- `ai-chat`: `bindChat` draws every row, so a `virtualize`d `kind-conversation` doesn't fit it; host markup in `kind-conversation-content` ends up after the rows. Neither has a test, nor does the `update()`-only (Angular) path.
+- `ai-sdk-chat`: `bindChat` draws every row, so a `virtualize`d `kind-conversation` doesn't fit it; host markup in `kind-conversation-content` ends up after the rows. Neither has a test, nor does the `update()`-only (Angular) path.
 - A Steer button a framework fills after the composer drew is already owned, so `draw` writes the label over the host's text (Wave 7 layer 4).
 - `kind-composer` with steering has no `written`, `moved` or `shadow` fixture case, and a `kind-queue` moved into or out of a `kind-composer` in the same tick keeps its old dock until the composer's `running` changes (Wave 7 layer 4).
 - **Switching a filled `kind-suggestion`'s `layout` rebuilds its chips and drops focus** (Design Wave 1 A): the two layouts usually sit in separate elements; move the items with `moveBefore` if a host switches one in place. In a shadow root, Escape on Save or Enter on Cancel leaves focus on `<body>`, as UI SDK's `keepFocus` reads the document's active element (report upstream beside focus recovery).

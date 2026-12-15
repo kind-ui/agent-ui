@@ -16,7 +16,7 @@ import Preview from "../../../examples/guides/preview";
   <ExampleCode example="guides/branches" />
 </Example>
 
-This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Message](../components/message.mdx) and its branch controls.
+This guide builds on the `ai-sdk-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat), which brings [Message](../components/message.mdx) and its branch controls.
 
 ## How Versions Work
 
@@ -28,7 +28,7 @@ The AI SDK chat stays in charge of every message. Agent UI only remembers what i
 | **Regenerate** | `regenerate({ messageId })` | The answer before, and the messages after it |
 | Switcher | `setMessages(messages)`, or `messages = …` on a `Chat` | Every version |
 
-A chat whose `tools` or `dynamic` hold `harnessTools()` keeps no versions unless you pass `branches`: a coding agent keeps its own history, which switching can't rewind, so Edit and Regenerate replace. `branches={false}` turns versions off for any chat.
+Spreading `harnessTools()` sets `branches={false}`: a coding agent keeps its own history, which switching can't rewind, so Edit and Regenerate replace. `branches={false}` turns versions off for any chat.
 
 Switching is refused while a turn runs, and the switcher is disabled until it ends, so a streaming answer never moves to another version. Editing or regenerating during a turn stops it first. Messages queued with `experimental_queue` are sent again after the new answer, though the AI SDK clears its queue when history changes.
 
@@ -39,7 +39,7 @@ By default the versions stay in the page's memory for the chat's life. To keep t
 ```tsx title="app/chat.tsx"
 import { useChat } from "@ai-sdk/react";
 import { useState } from "react";
-import { ChatConversation, createChatBranches, type StoredBranches } from "@/components/ui/ai-chat";
+import { ChatConversation, createChatBranches, type StoredBranches } from "@/components/ui/ai-sdk-chat";
 
 export function SavedChat({ id, saved }: { id: string; saved?: StoredBranches }) {
   const [branches] = useState(() => createChatBranches(saved));

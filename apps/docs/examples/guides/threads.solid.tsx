@@ -6,7 +6,7 @@ import {
   ChatThreads,
   createChat,
   useChatThreads,
-} from "@/components/ui/solid/ai-chat";
+} from "@/components/ui/solid/ai-sdk-chat";
 
 const request = (path: string, init?: RequestInit) =>
   fetch(path, init).then((response) =>

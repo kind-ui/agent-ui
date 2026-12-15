@@ -476,10 +476,10 @@ export const components = {
 
   // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are
   // the npm packages a layer's file needs beyond the package and UI SDK.
-  "ai-chat": {
+  "ai-sdk-chat": {
     group: "chat",
     when: "you show an AI SDK chat: pass `useChat()` (or the framework's `Chat`) and it renders messages, reasoning, tools, sources and files, with Send, Stop and Retry wired, and each tool through a typed renderer, Terminal or Diff. Messages get Copy, Edit and Regenerate, each turn's work folds into one summary line, and an empty chat shows `starters`; each default has an opt-out. Spread `harnessTools()` for a coding agent run through `HarnessAgent`. For many chats over your store, `useChatThreads` keeps a chat per thread and `ChatThreads` lists them with each run's status. Edit and regenerate keep every version, with a \"2 of 3\" switcher, except in a coding agent's chat. Pass `connection` from `createChatConnection` to show Connection Status while a durable or resumable stream reconnects, and to send Stop to your stop route.",
-    title: "AI Chat",
+    title: "AI SDK Chat",
     description:
       "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry, approve, queue and steer, with typed tool renderers.",
     uses: [

@@ -1,6 +1,6 @@
 import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { DefaultChatTransport } from "ai";
-import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-chat";
+import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-sdk-chat";
 import { ApprovalMode } from "@/components/ui/solid/approval-mode";
 import { ModelControl } from "@/components/ui/solid/model-control";
 

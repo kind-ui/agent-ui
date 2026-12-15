@@ -3,21 +3,23 @@ import { test } from "node:test";
 import {
   createApprovalRules,
   createChatView,
-  diffFiles,
   diffTool,
-  terminalProps,
   terminalTool,
-  toolRendererProps,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { toolDisplay, toolRendererProps } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
   lastAssistantMessageIsCompleteWithToolCalls,
 } from "ai";
 import { createMockAgent, FixtureChat, SIGN_IN_PATCH } from "../fixtures/shared/ai-sdk.ts";
 
-function setup({ snapshot = "clone", tools, toolTitles, automatic = false, messages } = {}) {
+// What Terminal and Diff get for a step, as a layer draws them.
+const terminalProps = (renderer, step, error) => toolDisplay(renderer, { ...step, error }, {}).terminal;
+const diffFiles = (renderer, step) => toolDisplay(renderer, step, {}).files;
+
+function setup({ snapshot = "clone", tools, automatic = false, messages } = {}) {
   const agent = createMockAgent();
-  const view = createChatView({ tools, toolTitles });
+  const view = createChatView({ tools });
   const reads = [];
   const chat = new FixtureChat({
     transport: agent.transport,
@@ -85,13 +87,8 @@ test("chat view: a tool streams its input, then completes, titled by its part", 
   assert.equal(step.title, "Read a file");
 });
 
-test("chat view: toolTitles and a tool's heading word a call before its part's title", async () => {
-  const titled = setup({ toolTitles: { read_file: "Read `sign-in.ts`" } });
-  await titled.actions.submit({ text: "tool" });
-  assert.equal(steps(last(titled.now()))[0].call.title, "Read `sign-in.ts`");
-
+test("chat view: a tool's heading words a call before its part's title", async () => {
   const headed = setup({
-    toolTitles: { read_file: "Read `sign-in.ts`" },
     tools: {
       read_file: {
         heading: ({ input, status }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path}\``,
@@ -297,7 +294,7 @@ test("chat view: terminalTool reads the command, then its output and exit code",
     command: (input) => input.command,
     output: (output) => output.stdout,
     exitCode: (output) => output.code,
-  }).terminal;
+  });
   const { actions, chat, now } = setup({ automatic: true });
   await actions.submit({ text: "terminal" });
   const waiting = steps(last(now()))[0];
@@ -316,7 +313,7 @@ test("chat view: terminalTool reads the command, then its output and exit code",
 });
 
 test("chat view: a denied command reads cancelled, though a harness fails its call", () => {
-  const map = terminalTool({ command: (input) => input.command }).terminal;
+  const map = terminalTool({ command: (input) => input.command });
   const denied = {
     status: "error",
     call: {
@@ -360,7 +357,7 @@ test("chat view: a renderer's Approve and Deny answer only an open request", asy
 });
 
 test("chat view: terminalTool waits for the final output's exit code", () => {
-  const map = terminalTool({ command: () => "npm test", exitCode: (output) => output.code }).terminal;
+  const map = terminalTool({ command: () => "npm test", exitCode: (output) => output.code });
   const call = (state) => ({
     toolCallId: "c",
     name: "run_command",
@@ -373,7 +370,7 @@ test("chat view: terminalTool waits for the final output's exit code", () => {
 });
 
 test("chat view: diffTool makes one file, streaming while its input does", async () => {
-  const map = diffTool({ path: (input) => input.path, patch: (input) => input.patch }).diff;
+  const map = diffTool({ path: (input) => input.path, patch: (input) => input.patch });
   const { actions, now } = setup();
   await actions.submit({ text: "patch" });
   const step = steps(last(now()))[0];

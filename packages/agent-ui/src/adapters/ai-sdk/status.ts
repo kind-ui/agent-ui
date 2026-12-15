@@ -10,6 +10,9 @@ const statuses: Record<ChatStatus, MessageStatus> = {
   error: "error",
 };
 
+export const messageStatus = (status: ChatStatus): MessageStatus => statuses[status];
+
+/** @deprecated `fromUIMessages` applies the chat's status to the last message; pass it there instead. */
 export function fromChatStatus(status: ChatStatus): MessageStatus {
   return statuses[status];
 }

@@ -5,7 +5,7 @@ import {
   createChat,
   defineToolRenderers,
   terminalTool,
-} from "@/components/ui/solid/ai-chat";
+} from "@/components/ui/solid/ai-sdk-chat";
 import { CodeBlock } from "@/components/ui/solid/code-block";
 import type { ChatMessage } from "./coding-tools";
 

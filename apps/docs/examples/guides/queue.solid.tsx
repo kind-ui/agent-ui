@@ -1,4 +1,4 @@
-import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-chat";
+import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-sdk-chat";
 
 export default function Chat() {
   const chat = createChat({ experimental_queue: true });

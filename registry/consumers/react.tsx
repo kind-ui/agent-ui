@@ -2,7 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { Action } from "./components/ui/action.js";
 import { AddMenu } from "./components/ui/add-menu.js";
-import { ChatComposer, ChatConversation } from "./components/ui/ai-chat.js";
+import { ChatComposer, ChatConversation } from "./components/ui/ai-sdk-chat.js";
 import { ApprovalMode } from "./components/ui/approval-mode.js";
 import { Attachments } from "./components/ui/attachments.js";
 import { ChainOfThought } from "./components/ui/chain-of-thought.js";
@@ -437,7 +437,7 @@ const items = {
 
   // SDK bindings: AI Chat
 
-  "ai-chat": (
+  "ai-sdk-chat": (
     <>
       <ChatConversation chat={chat} aria-label="Chat" className="h-40" />
       <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />

@@ -16,7 +16,7 @@ import Preview from "../../../examples/guides/preview";
   <ExampleCode example="guides/harness" />
 </Example>
 
-This guide builds on the `ai-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat). `HarnessAgent` and its adapters are experimental in AI SDK 7.1.
+This guide builds on the `ai-sdk-chat` item from [Build an AI Chat with the AI SDK](./ai-sdk-chat.mdx#install-the-chat). `HarnessAgent` and its adapters are experimental in AI SDK 7.1.
 
 ## Stream the Agent
 
@@ -109,7 +109,7 @@ Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` wo
 
 ## What Each Tool Shows
 
-`harnessTools()` returns `tools`, keyed by the names the harnesses use (common ones like `bash` and `edit`, and native ones like `TodoWrite`), and `dynamic` for the events `HarnessAgent` sends as dynamic tools.
+`harnessTools()` returns `tools`, keyed by the names the harnesses use (common ones like `bash` and `edit`, and native ones like `TodoWrite`), `dynamic` for the events `HarnessAgent` sends as dynamic tools, and `branches: false`, since the agent keeps its own history.
 
 | Tools | Shows as |
 | --- | --- |
@@ -171,7 +171,7 @@ Spread your renderers after the presets to replace one or add your host's tools.
 const coding = harnessTools();
 const tools = { ...coding.tools, ...defineToolRenderers<HarnessMessage>()({ deploy: { heading: "Deploy" } }) };
 
-<ChatConversation chat={chat} tools={tools} dynamic={coding.dynamic} />;
+<ChatConversation chat={chat} {...coding} tools={tools} />;
 ```
 
 No preset offers Always allow. A harness's built-ins follow the agent's `permissionMode`, not your `toolApproval`, so a rule the person made would never hold.
@@ -209,4 +209,4 @@ const choose = (key: "model" | "mode") => (value: string) => settings.set({ ...s
 
 Pin them on the server as well, so a request from another tab can't change a running turn: keep the settings a turn started with, and use them for every request whose last message is the assistant's.
 
-<Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation`, or put it in `bindChat`'s options. Outside the layers' `ai-chat` items, `harnessTools` is in `@kind-ui/agent-ui/adapters/ai-sdk/harness`, so a chat without a coding agent doesn't load it.</Caption>
+<Caption>Runs in React, Vue, Svelte, Solid and Web Components: spread `harnessTools()` onto `ChatConversation`, or put it in `bindChat`'s options. Outside the layers' `ai-sdk-chat` items, `harnessTools` is in `@kind-ui/agent-ui/adapters/ai-sdk/harness`, so a chat without a coding agent doesn't load it.</Caption>

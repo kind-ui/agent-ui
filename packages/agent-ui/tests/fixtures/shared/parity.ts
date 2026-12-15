@@ -56,15 +56,15 @@ const internal = (variant: string, interaction?: readonly ParityStep[]): readonl
 ];
 
 export const parityPages: Record<string, readonly ParityPage[]> = {
-  "ai-chat": [
-    { c: "ai-chat", case: "chat" },
-    { c: "ai-chat", case: "composer" },
-    { c: "ai-chat", case: "file" },
-    { c: "ai-chat", case: "steered" },
-    { c: "ai-chat", case: "tools" },
-    { c: "ai-chat", case: "queue" },
-    { c: "ai-chat", case: "branches-history-10" },
-    { c: "ai-chat", case: "resume" },
+  "ai-sdk-chat": [
+    { c: "ai-sdk-chat", case: "chat" },
+    { c: "ai-sdk-chat", case: "composer" },
+    { c: "ai-sdk-chat", case: "file" },
+    { c: "ai-sdk-chat", case: "steered" },
+    { c: "ai-sdk-chat", case: "tools" },
+    { c: "ai-sdk-chat", case: "queue" },
+    { c: "ai-sdk-chat", case: "branches-history-10" },
+    { c: "ai-sdk-chat", case: "resume" },
   ],
   action: [
     { c: "action", case: "all", interaction: press('[data-slot="kind-action-trigger"]') },

@@ -7,7 +7,7 @@ import { manifests } from "../../registry/layers/index.mjs";
 const docs = new URL("../../apps/docs/", import.meta.url);
 const content = new URL("content/docs/", docs);
 const examples = new URL("examples/", docs);
-// A binding such as `ai-chat` has a guide, not a component page.
+// A binding such as `ai-sdk-chat` has a guide, not a component page.
 const components = catalog.items
   .filter((item) => item.layer === "react" && !item.hidden && !catalogComponents[item.name]?.guide)
   .map((item) => item.name);
