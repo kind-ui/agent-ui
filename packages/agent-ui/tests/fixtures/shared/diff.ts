@@ -121,6 +121,21 @@ export const files = {
      "build": "tsc -b"
 `,
   },
+  // Two edits of a few lines each, as `turnChanges` merges them: their numbers would count from each snippet's start.
+  edited: {
+    path: "src/lib/auth/sign-in.ts",
+    lineNumbers: false,
+    language: "ts",
+    patch: `@@ -1,3 +1,3 @@
+   const user = await db.users.find({ email });
+-  if (!user) throw new Error("Not found");
++  if (!user) return { ok: false, reason: "unknown-user" };
+   const ok = compare(password, user.hash);
+@@ -1,1 +1,2 @@
+   const session = await sessions.create(user.id);
++  audit.log("sign-in", { userId: user.id });
+`,
+  },
   binary: {
     path: "public/og-image.png",
     patch:

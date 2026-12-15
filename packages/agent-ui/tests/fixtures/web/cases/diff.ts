@@ -67,6 +67,7 @@ export const cases = {
   },
   live: (root: HTMLElement) => live(root, run, [files.signIn.path]),
   single: (root: HTMLElement) => live(root, [files.packageJson]),
+  "no-line-numbers": (root: HTMLElement) => live(root, [files.edited]),
   stream: (root: HTMLElement) => live(root, [files.signIn, streamedSession(4)], [files.session.path]),
   budget: (root: HTMLElement, params: URLSearchParams) => {
     defineDiff();

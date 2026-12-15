@@ -8,6 +8,7 @@ import type { ToolTitles } from "./parts.js";
 
 export type { ApprovalDecision, ApprovalResponse } from "./approval.js";
 export { toApprovalResponse } from "./approval.js";
+export { turnChanges } from "./changes.js";
 export type {
   ChatActions,
   ChatDecision,

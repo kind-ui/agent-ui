@@ -211,6 +211,32 @@ test("Show 17 lines opens a collapsed run below it, and find in page opens it to
   await expect(page.locator('[data-slot="kind-diff-new-number"][data-line="1"]').first()).toBeVisible();
 });
 
+test("a file without line numbers writes none, and its columns take no room", async ({ page }) => {
+  await page.goto("/?c=diff&case=no-line-numbers");
+  const viewport = page.locator('[data-slot="kind-diff-viewport"]');
+  await expect(viewport).not.toHaveAttribute("data-line-numbers");
+  await expect(page.getByRole("row", { name: /^Change 1 of 2 Undo/ })).toBeVisible();
+  await expect(page.locator('[data-slot="kind-diff-line"]')).toHaveCount(6);
+  await expect(page.locator("[data-line]")).toHaveCount(0);
+  await expect(page.getByRole("rowheader")).toHaveCount(0);
+  const widths = await page
+    .locator('[data-slot="kind-diff-line"]')
+    .first()
+    .locator(':scope > :is([data-slot="kind-diff-old-number"], [data-slot="kind-diff-new-number"])')
+    .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+  expect(widths).toEqual([0, 0]);
+  // A copied line holds its code, never a number.
+  const copied = await page
+    .locator('[data-slot="kind-diff-line"][data-kind="add"]')
+    .first()
+    .evaluate((line) => {
+      getSelection()?.selectAllChildren(line);
+      return getSelection()?.toString() ?? "";
+    });
+  expect(copied).toContain('if (!user) return { ok: false, reason: "unknown-user" };');
+  expect(copied).not.toMatch(/\d/);
+});
+
 test("a streamed patch follows its end and waits for the counts and decisions", async ({ page }) => {
   await page.goto("/?c=diff&case=stream");
   await expect(page.getByRole("heading")).toHaveText("Editing 2 files");
