@@ -61,6 +61,7 @@ export const cases = {
   all: () => <Frames />,
   live: () => <Live initial={run} open={[files.signIn.path]} />,
   single: () => <Live initial={[files.packageJson]} />,
+  "no-line-numbers": () => <Live initial={[files.edited]} />,
   stream: () => <Live initial={[files.signIn, streamedSession(4)]} open={[files.session.path]} />,
   budget: (params: URLSearchParams) => <Budget params={params} />,
 };

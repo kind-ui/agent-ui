@@ -73,7 +73,7 @@ Diff
 
 ### Files
 
-Pass `files`, one `DiffFile` each. Give each a unified `patch`, as `git diff` writes it, or `before` and `after`, which the diff compares itself. A patch's headers fill in the file's `status` and a rename's `oldPath`; you can pass them yourself too. A file row says Added, Deleted or Renamed (a modified file says nothing), and a rename shows "from" its old path. Counts read like `+4 −2`, leaving out a side that's zero. Long paths lose their start, so the file name stays.
+Pass `files`, one `DiffFile` each. Give each a unified `patch`, as `git diff` writes it, or `before` and `after`, which the diff compares itself. A patch's headers fill in the file's `status` and a rename's `oldPath`; you can pass them yourself too. A file row says Added, Deleted or Renamed (a modified file says nothing), and a rename shows "from" its old path. Counts read like `+4 −2`, leaving out a side that's zero. Long paths lose their start, so the file name stays. Set a file's `lineNumbers` to `false` when its numbers aren't the file's, like an edit of a few lines: the number columns go.
 
 Runs of more than 6 unchanged lines keep 3 on each side and fold into **Show N lines**, which opens them in place. Find in page opens them too. A file past 2,000 rows stops there with **Show full diff**. A binary file says "Binary file, not shown", and a rename without changes says "Renamed, no changes".
 

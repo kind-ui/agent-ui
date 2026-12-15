@@ -57,6 +57,11 @@ export interface DiffFile {
   patch?: string;
   before?: string;
   after?: string;
+  /**
+   * Whether the lines' numbers are real. `false` for changes cut from a snippet, like an agent's edit of a few lines,
+   * whose numbers would count from the snippet's start. Defaults to `true`.
+   */
+  lineNumbers?: boolean;
   /** Whether the patch is still arriving. No file can be kept or undone until every file's patch has arrived. */
   streaming?: boolean;
   /** What the person decided for the whole file. */

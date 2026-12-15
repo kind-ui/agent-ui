@@ -637,6 +637,22 @@
     }
   }
 
+  /*
+   * Without line numbers, their columns take no room; the cells stay, so the table keeps its columns. After the
+   * narrow container query, so it wins there by source order at one attribute's weight.
+   */
+  :where([data-slot="kind-diff-viewport"]:not([data-line-numbers])) {
+    [data-slot="kind-diff-table"] {
+      grid-template-columns: 0 0 1.5rem minmax(max-content, 1fr);
+    }
+    :is([data-slot="kind-diff-old-number"], [data-slot="kind-diff-new-number"]) {
+      padding: 0;
+    }
+    [data-slot="kind-diff-sign"] {
+      padding-inline-start: 0.5rem;
+    }
+  }
+
   /* 44 px targets under a coarse pointer, drawn at their size. */
   @media (pointer: coarse) {
     :is(
