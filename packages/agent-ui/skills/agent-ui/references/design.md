@@ -28,6 +28,7 @@ The styles declare every value as a `--kind-*` token under Tailwind's `@theme de
 | `--kind-radius` | The base radius; every other corner but the pill scales from it, so `0` squares them all |
 | `--kind-font-sans`, `--kind-font-mono` | Text and code |
 | `--kind-text-xs` … `--kind-text-2xl` | The type scale, each with `-leading` and `-tracking` |
+| `--kind-prose-size`, `--kind-prompt-size`, `--kind-menu-row-height` | Density: 15px prose, 14px prompt and 28px menu rows; `data-kind-density="comfortable"` makes them 16, 16 and 32 |
 | `--kind-ansi-*` | Terminal's 16 ANSI colors |
 | `--kind-status-mark-size` | The status mark (16px; even pixels only) |
 

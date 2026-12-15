@@ -3,10 +3,10 @@
   [data-slot="kind-markdown"] {
     display: block;
     min-width: 0;
-    font-size: var(--kind-markdown-font-size, var(--kind-text-body));
-    /* The body's 24px at 16px, as a ratio so a smaller size set through the variable keeps its rhythm. */
+    font-size: var(--kind-markdown-font-size, var(--kind-prose-size));
+    /* 24px at 16px, as a ratio so any size, the density's or one set through the variable, keeps its rhythm. */
     line-height: var(--kind-markdown-line-height, 1.5);
-    letter-spacing: var(--kind-markdown-tracking, var(--kind-text-body-tracking));
+    letter-spacing: var(--kind-markdown-tracking, var(--kind-prose-tracking));
     color: var(--kind-markdown-color, var(--kind-color-fg));
     overflow-wrap: break-word;
 

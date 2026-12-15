@@ -123,6 +123,8 @@ Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` wo
 
 Each harness names its fields its own way, so the presets read what they find. An input a preset can't read once it's whole shows as a plain Tool, so a field an agent renames degrades rather than breaks. A call waiting for approval shows as a Tool too, which asks for it.
 
+A harness shows only the presets for the tools it has: fx has no todo tool, so an fx turn shows no Plan.
+
 When a harness's tool name differs from the one a preset knows, the AI SDK's `nativeToolName` picks the preset. Codex's patches carry no line numbers, so their Diff counts lines from each change.
 
 ## Fold Each Turn's Work

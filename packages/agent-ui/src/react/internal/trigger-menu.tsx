@@ -24,7 +24,7 @@ export const KindTriggerMenuContent = withKindClass(
 export const KindTriggerMenuList = withKindClass(TriggerMenuList, "flex flex-col", "KindTriggerMenuList");
 export const KindTriggerMenuItem = withKindClass(
   TriggerMenuItem,
-  "flex cursor-default select-none items-center gap-2 rounded-[var(--kind-radius-md)] px-2.5 py-1.5 outline-hidden focus-visible:bg-[var(--kind-color-selected)] data-highlighted:bg-[var(--kind-color-selected)] data-disabled:opacity-[var(--kind-disabled-opacity)]",
+  "flex cursor-default select-none items-center gap-2 rounded-[var(--kind-radius-md)] min-h-[var(--kind-menu-row-height)] px-2.5 py-[calc((var(--kind-menu-row-height)_-_1.25rem)/2)] outline-hidden focus-visible:bg-[var(--kind-color-selected)] data-highlighted:bg-[var(--kind-color-selected)] data-disabled:opacity-[var(--kind-disabled-opacity)]",
   "KindTriggerMenuItem",
 );
 export const KindTriggerMenuEmpty = withKindClass(
