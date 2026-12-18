@@ -72,6 +72,7 @@ const fileInputProps = (fileInput: ComposerRootState["fileInput"]) => ({
   disabled: fileInput.disabled,
   onValueChange: fileInput.onValueChange,
   onReject: fileInput.onReject,
+  controller: fileInput.controller,
 });
 
 const tokenInputProps = (tokenInput: ComposerInputState["tokenInput"]) => ({

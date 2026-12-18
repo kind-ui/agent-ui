@@ -71,6 +71,8 @@ function Full(props: FullProps) {
           onSubmit={props.onSubmit}
           draftStorage={props.drafts.draftStorage}
           upload={upload}
+          focusOnPaste={props.params.has("focus")}
+          focusOnOpen={props.params.has("focus")}
           draftKey={props.params.has("draft") ? draftKey() : props.drafts.draftKey}
           {...(props.params.has("controlled")
             ? {
@@ -95,6 +97,9 @@ function Full(props: FullProps) {
           <ComposerSubmit />
           <ComposerStop />
         </Composer>
+        <Show when={props.params.has("focus")}>
+          <input aria-label="Elsewhere" />
+        </Show>
       </Show>
     </div>
   );

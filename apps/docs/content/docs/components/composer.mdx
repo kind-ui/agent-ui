@@ -114,6 +114,10 @@ const upload = async (file: File, { signal, onProgress }) => {
 };
 ```
 
+### Focus
+
+Pass `focusOnOpen` to focus the prompt as the composer mounts and whenever `draftKey` changes, as when someone opens another conversation. Pass `focusOnPaste` to take a paste made anywhere on the page into the prompt, with focus: its text goes at the end and its files attach. Neither takes focus or a paste from a text field, dialog or menu elsewhere, so renaming a conversation or searching keeps working.
+
 ### History
 
 Pass earlier prompts as `history`, oldest first. ArrowUp at the start of the prompt brings back the previous one, and ArrowDown moves forward again, back to what was being typed.

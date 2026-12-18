@@ -185,6 +185,7 @@ export function defineComposer(): void {
             disabled: fileInput.disabled,
             accept: fileInput.accept,
             maxSize: fileInput.maxSize,
+            controller: fileInput.controller,
           });
           assign(el.querySelector("ui-token-input"), {
             controller: tokenInput.controller,

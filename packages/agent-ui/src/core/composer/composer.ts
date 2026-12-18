@@ -9,7 +9,11 @@ import {
   type SlotDefinition,
   type ValueStorage,
 } from "@ui-sdk/core";
-import type { FileInputOptions, FileInputValueChangeReason } from "@ui-sdk/core/file-input";
+import {
+  createFileInputController,
+  type FileInputOptions,
+  type FileInputValueChangeReason,
+} from "@ui-sdk/core/file-input";
 import {
   createMenuController,
   type MenuActionDetails,
@@ -52,6 +56,7 @@ import {
   readSavedDraft,
   saveDraft,
 } from "./draft.js";
+import { focusedIn, isElsewhere, listenForPagePaste } from "./page-focus.js";
 import {
   type ComposerCommand,
   type ComposerMentionCategory,
@@ -173,6 +178,18 @@ export type ComposerOptions = {
    */
   draftStorage?: ValueStorage;
   /**
+   * Takes a paste anywhere on the page outside a text field, dialog or menu into the prompt: its text at the end,
+   * its files attached, and focus.
+   * @default false
+   */
+  focusOnPaste?: boolean;
+  /**
+   * Focuses the prompt as the composer mounts and when `draftKey` changes, as a conversation opens, unless focus is
+   * in a text field, dialog or menu elsewhere.
+   * @default false
+   */
+  focusOnOpen?: boolean;
+  /**
    * Stops editing, attaching, sending and every agent action.
    * @default false
    */
@@ -225,6 +242,7 @@ export type ComposerState = {
   /** The keys of each way to send, in the platform's symbols; `null` on the server and until the root binds. */
   keys: ComposerKeys | null;
   /** The options of the same name, with their defaults. */
+  focusOnPaste: boolean;
   disabled: boolean;
   submitOn: "enter" | "mod-enter";
   agentConfirm: boolean;
@@ -282,6 +300,11 @@ export type ComposerApi = {
   sendMenuEvents: Record<string, ComposedHandler>;
   /** Empties a restored draft and removes it from `draftStorage`. Offered only while "Draft restored" shows. */
   readonly discardDraft: ((event?: Event) => void) | undefined;
+  /**
+   * Takes the page's pastes with `focusOnPaste`, and focuses the prompt with `focusOnOpen`, while the root is in the
+   * page. Returns a cleanup.
+   */
+  bindPageFocus: (root: HTMLElement) => () => void;
   /** Restores the saved draft and keeps saving it while the root is in the page. Returns a cleanup. */
   bindDraft: () => () => void;
   /** Drives the Token Input; render layers pass it as its `controller`. */
@@ -347,7 +370,7 @@ export type ComposerRootState = {
   /** Props for the File Input around the form's content. */
   fileInput: Pick<
     FileInputOptions,
-    "accept" | "maxSize" | "multiple" | "disabled" | "onValueChange" | "onReject"
+    "accept" | "maxSize" | "multiple" | "disabled" | "onValueChange" | "onReject" | "controller"
   >;
 };
 
@@ -438,6 +461,7 @@ const presentation = (options: ComposerOptions) => {
     stopAndSend:
       options.stopAndSend ??
       (options.onStop !== undefined && options.onSteer !== undefined && steerModes.includes("steer")),
+    focusOnPaste: options.focusOnPaste ?? false,
     disabled: options.disabled ?? false,
     submitOn: options.submitOn ?? "enter",
     agentConfirm: options.agentConfirm ?? true,
@@ -508,6 +532,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     history: "value",
     draftKey: "string",
     draftStorage: "value",
+    focusOnPaste: "boolean",
+    focusOnOpen: "boolean",
     disabled: "boolean",
     agentConfirm: "boolean",
     motion: "string",
@@ -779,9 +805,11 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       return () => disconnect?.();
     };
 
+    const fileInput = createFileInputController();
     const root = memo(
       (disabled: boolean, accept: string | undefined, maxSize: number | undefined): ComposerRootState => ({
         fileInput: {
+          controller: fileInput,
           multiple: true,
           disabled,
           ...(accept === undefined ? {} : { accept }),
@@ -917,9 +945,46 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (keyChanged) {
         restoredDraft = undefined;
         if (store.get().restored) store.set({ restored: false });
+        focusOpened?.();
       }
       if (bound && (keyChanged || storageArrived)) restore();
     });
+    // Set while the root is in the page: focuses the prompt as a conversation opens, after its draft is restored.
+    let focusOpened: (() => void) | undefined;
+    const bindPageFocus = (el: HTMLElement) => {
+      let bound = true;
+      focusOpened = () =>
+        queueMicrotask(() => {
+          const { focusOnOpen } = context.options();
+          if (!bound || !focusOnOpen || store.get().disabled) return;
+          if (isElsewhere(focusedIn(el.ownerDocument), el)) return;
+          controller.focus({ at: "end" });
+        });
+      focusOpened();
+      const stopPaste = listenForPagePaste(el, (event) => {
+        const { focusOnPaste, disabled, value } = store.get();
+        if (!focusOnPaste || disabled) return;
+        event.preventDefault();
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        // Text goes at the end, escaped as the editor writes it; files go through File Input's checks.
+        if (text) {
+          const joined = value.text + toText([text]);
+          change(
+            "value",
+            { ...value, text: joined, tokens: tokensOf(fromText(joined)) },
+            { reason: "paste", event },
+          );
+        }
+        const files = event.clipboardData?.files;
+        if (files?.length) fileInput.addFiles(files, { reason: "paste", event });
+        controller.focus({ at: "end" });
+      });
+      return () => {
+        bound = false;
+        focusOpened = undefined;
+        stopPaste();
+      };
+    };
     const bindDraft = () => {
       bound = true;
       owner = context.options().draftKey;
@@ -1154,6 +1219,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           );
       },
       bindDraft,
+      bindPageFocus,
       tokenInput,
       intake,
       connectInput,
@@ -1256,6 +1322,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       bind: (el, { api, store }) => {
         const stopForwarding = forwardFileInputEvents(el, api.intake);
         const unbindDraft = api.bindDraft();
+        const unbindFocus = api.bindPageFocus(el);
         const text = bindTextTarget(
           el,
           api.appendText,
@@ -1274,6 +1341,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         return () => {
           stopForwarding();
           unbindDraft();
+          unbindFocus();
           unsubscribe();
           text.cleanup();
         };

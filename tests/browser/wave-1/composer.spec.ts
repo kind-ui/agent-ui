@@ -583,6 +583,52 @@ test("Send grows back in where Stop was, as Stop grew in", async ({ page }) => {
   expect(frames).toMatch(/scale\(0\.6\)/);
 });
 
+const pasteOn = (target: Locator, data: { text?: string; file?: string }) =>
+  target.evaluate((el, { text, file }) => {
+    const clipboard = new DataTransfer();
+    if (text) clipboard.setData("text/plain", text);
+    if (file) clipboard.items.add(new File(["x"], file, { type: "text/plain" }));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, composed: true });
+    // Firefox gives a constructed ClipboardEvent an empty copy of `clipboardData`.
+    Object.defineProperty(event, "clipboardData", { value: clipboard });
+    el.dispatchEvent(event);
+  }, data);
+
+test("with focusOnOpen the prompt takes focus as the composer opens and its draftKey changes", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&focus&draft");
+  await expect(editor).toBeFocused();
+  await page
+    .locator("h1, body")
+    .first()
+    .click({ position: { x: 2, y: 2 } });
+  await expect(editor).not.toBeFocused();
+  await page.evaluate(() => (window as unknown as { setDraftKey(key: string): void }).setDraftKey("chat-2"));
+  await expect(editor).toBeFocused();
+  const elsewhere = page.getByRole("textbox", { name: "Elsewhere" });
+  await elsewhere.focus();
+  await page.evaluate(() => (window as unknown as { setDraftKey(key: string): void }).setDraftKey("chat-3"));
+  await expect(elsewhere).toBeFocused();
+});
+
+test("with focusOnPaste a paste outside any field goes into the prompt, but not one into another field", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&focus");
+  await page.keyboard.type("see ");
+  await page.locator("body").click({ position: { x: 2, y: 2 } });
+  await pasteOn(page.locator("body"), { text: "[pasted] text" });
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveText("see [pasted] text");
+  await pasteOn(page.locator("body"), { file: "notes.txt" });
+  await expect(chip(page, "notes.txt")).toBeVisible();
+  const elsewhere = page.getByRole("textbox", { name: "Elsewhere" });
+  await pasteOn(elsewhere, { text: "kept out", file: "kept.txt" });
+  await expect(editor).toHaveText("see [pasted] text");
+  await expect(chip(page, "kept.txt")).toHaveCount(0);
+});
+
 test("has no axe violations with tokens and attachments", async ({ page }) => {
   const editor = await open(page);
   await editor.click();

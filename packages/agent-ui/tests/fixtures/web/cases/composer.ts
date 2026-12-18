@@ -48,7 +48,8 @@ const markup = (attributes: string) => `
 
 function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "mod-enter") {
   defineComposer();
-  root.innerHTML = markup(`accept="image/*,.txt,.md" max-size="3072" submit-on="${submitOn}"`);
+  const focus = params.has("focus") ? " focus-on-paste focus-on-open" : "";
+  root.innerHTML = markup(`accept="image/*,.txt,.md" max-size="3072" submit-on="${submitOn}"${focus}`);
   const composer = root.querySelector("kind-composer") as KindComposerElement;
   const { onSubmit, onStop } = recorder();
   Object.assign(composer, {
@@ -60,6 +61,7 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     ...uploadOptions(params),
   });
   if (params.has("motion")) composer.setAttribute("motion", params.get("motion") as string);
+  if (focus) composer.parentElement?.insertAdjacentHTML("beforeend", '<input aria-label="Elsewhere">');
   composer.addEventListener("stop", onStop);
   composer.addEventListener("composersubmit", ({ detail }) => detail.waitUntil(onSubmit(detail.value)));
   composer.addEventListener("valuechange", (event) => {

@@ -42,6 +42,7 @@
     ...(params.has("draft") ? { draftKey } : {}),
     ...(params.has("controlled") ? { value: draft } : {}),
     ...(params.has("stop") ? { onStop } : {}),
+    ...(params.has("focus") ? { focusOnPaste: true, focusOnOpen: true } : {}),
     ...(motion ? { motion } : {}),
   });
 
@@ -97,6 +98,7 @@
       /><ComposerSubmit
       /><ComposerStop />
     </Composer>
+    {#if params.has("focus")}<input aria-label="Elsewhere" />{/if}
   </div>
 {:else if variant === "attachments"}
   <div class="p-6">
