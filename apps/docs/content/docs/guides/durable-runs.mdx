@@ -95,6 +95,8 @@ const chat = useChat({ id, messages, transport, resume: true });
 
 A reload doesn't show **Reconnecting**: the first resume is a look for an active run. If there is one, the chat shows **Resuming** and the answer continues in its own message.
 
+A long run's steps reach the chat as they would without a workflow: tool calls, approvals and text. To show progress of your own, like "Indexed 40 of 120 files", have a step write a data part to the run's stream, such as `{ type: "data-progress", id: "index", data: { done: 40, total: 120 } }`, and render it through `ChatConversation`'s `data` renderers, by its name without `data-`. Keep its `id` the same, so each write replaces the last rather than adding a part.
+
 ## Resumable Streams Without Workflows
 
 A `streamText` route can be resumed too, with the AI SDK's [resumable streams recipe](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams): the `resumable-stream` package keeps each turn's stream, a `GET /api/chat/[id]/stream` route resumes it, and a stop route saves the partial answer and cancels the work. Pass the connection's `fetch` to `DefaultChatTransport`:

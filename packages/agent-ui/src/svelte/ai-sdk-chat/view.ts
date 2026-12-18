@@ -1,6 +1,7 @@
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatChanges,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -86,6 +87,13 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * for the chat, outside the markup, and save its `snapshot()`.
    */
   branches?: boolean | ChatBranches<UI>;
+  /**
+   * Under each answer that changed files, once it has finished: "3 files changed +12 −3" with Review, which opens a
+   * Change Review of them under it. Its files are `turnChanges`', from the calls `tools` and `dynamic` show as a Diff.
+   * On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or undo them, and `onReview`
+   * to open the review in your own panel.
+   */
+  changes?: boolean | ChatChanges<UI>;
   /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true

@@ -26,6 +26,7 @@
     "document",
     "generated-image",
     "diff",
+    "change-review",
     "file-tree",
     "terminal",
     "stack-trace",

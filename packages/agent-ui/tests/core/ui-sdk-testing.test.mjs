@@ -57,6 +57,19 @@ const cases = {
     options: { ...step, steps: [{ id: "a", title: "Read", status: "complete" }], defaultOpenSteps: ["a"] },
     keys: { item: ["a"] },
   },
+  changeReview: {
+    options: {
+      files: [
+        { path: "src/a.ts", patch: "@@ -1,2 +1,2 @@\n a\n-b\n+B\n" },
+        { path: "b.ts", before: "x\n", after: "y\n" },
+      ],
+      onKeep: noop,
+      onUndo: noop,
+    },
+    keys: { file: ["src/a.ts"] },
+    // jsdiff reads `Date.now` for its optional timeout, which the counts never set, as Diff's case says.
+    known: ["creating it reads the clock or randomness (`Date.now`)"],
+  },
   checkpoint: {
     options: {
       label: "Checkpoint",

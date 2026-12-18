@@ -45,4 +45,7 @@ export const budgets: Partial<Budgets> = {
   terminalChunk: { writes: 13, renders: 0, notified: 2, layoutReads: 28 },
   // Keyed rows over messages that keep their objects: a chunk writes the last text node and notifies its Markdown.
   aiChatChunk: { writes: 2, renders: 0, notified: 2 },
+  // Writes over React's are the block anchors `@ui-sdk/svelte` keeps beside each part, removed and added with the file.
+  changeReviewSelect: { writes: 22, renders: 0, notified: 45, layoutReads: 0 },
+  changeReviewKeepAll: { writes: 14, renders: 0, notified: 7 },
 };

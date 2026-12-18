@@ -78,6 +78,7 @@ function Chat({ variant }: { variant: string }) {
         group={view.group}
         branches={view.branches}
         connection={view.connection}
+        changes={view.changes}
         aria-label="Chat"
         {...(view.starters
           ? {

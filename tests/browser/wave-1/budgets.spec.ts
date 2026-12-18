@@ -298,6 +298,37 @@ for (const lines of [10, 1000]) {
   });
 }
 
+// Change Review mounts only the selected file's Diff, so moving to the next file and Keep all cost the same with 5
+// files as with 50: the old file's parts leave, the new one's render, and the list re-renders two rows.
+for (const files of [5, 50]) {
+  const openReview = async (page: Page) => {
+    await page.goto(`/?c=change-review&case=budget&files=${files}`);
+    await expect(page.locator('[data-slot$="diff-line"]').first()).toBeVisible();
+    await expect(page.locator("[data-mounting]")).toHaveCount(0);
+  };
+  const next = `document.querySelector('[data-change-review-part="root"]').dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true }))`;
+
+  test(`selecting the next of ${files} files in Change Review`, async ({ page }) => {
+    const limit = BUDGETS.changeReviewSelect;
+    await openReview(page);
+    const counts = await most(page, 4, next);
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
+  });
+
+  test(`Keep all over ${files} files in Change Review`, async ({ page }) => {
+    const limit = BUDGETS.changeReviewKeepAll;
+    await openReview(page);
+    const keepAll = `document.querySelector('[data-slot$="diff-keep-all"] button, button[data-slot$="diff-keep-all"]').click()`;
+    const counts = await most(page, 1, keepAll);
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
 // Playback that moves to the next word or segment, and a search, cost the same at 100 segments as at 5,000: playback
 // writes its marks without a render, following it mounts the one segment it scrolls into view, and a search renders
 // only the segments in view.

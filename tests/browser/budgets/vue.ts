@@ -43,4 +43,8 @@ export const budgets: Partial<Budgets> = {
   // A search renders the rows whose marks changed; at 5,000 messages the mark track is already full. Scrolling to the
   // current match releases the stick to bottom, which finds the row in view to keep still (10 reads).
   conversationSearchType: { writes: 51, renders: 24, notified: 0, layoutReads: 14 },
+  // Only the selected file's Diff is mounted, so the next file and Keep all cost the same at 5 files as at 50. Keep all
+  // writes 3 more nodes than React: Vue swaps a comment anchor for each part that leaves or enters (Undo, Keep, outcome).
+  changeReviewSelect: { writes: 14, renders: 62, notified: 0, layoutReads: 0 },
+  changeReviewKeepAll: { writes: 13, renders: 21, notified: 0 },
 };

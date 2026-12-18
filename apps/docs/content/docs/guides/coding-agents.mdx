@@ -163,6 +163,25 @@ A continuation after an approval starts a new request whose `start` writes `crea
 
 Each assistant message from `useChatView` then carries a `summary`: its status, its calls, how many model steps it took, how many wait on the person, its `durationSeconds` and its `usage` in [Context Meter](../components/context-meter.mdx)'s shape. `summarizeTurn(message, { status })` from `@kind-ui/agent-ui/adapters/ai-sdk` gives the same for any `UIMessage`, like a saved thread's last turn.
 
+## Review What a Turn Changed
+
+Under each answer that changed files, once the turn has finished, one line says what it changed: "3 files changed +12 −3" with **Review**. Review opens a [Change Review](../components/change-review.mdx) of the turn's files under it, a file list beside the selected file's lines; ] and [ move file to file, and Escape folds it and returns focus to Review. The files come from `turnChanges`: every `edit`, `write` and `apply_patch` the turn made, one file per path, a write replacing the edits before it. An edit's snippet has no real line numbers, so a file it touched shows none.
+
+It's on by default. Pass `changes` to decide what Keep and Undo do, or to review your own files, like a git diff of the turn:
+
+```tsx
+<ChatConversation
+  chat={chat}
+  {...coding}
+  changes={{
+    onKeep: (target, message) => keep(message.id, target),
+    onUndo: (target, message) => revert(message.id, target),
+  }}
+/>
+```
+
+`target` is `{ path, change }` for one change, `{ path }` for a file and `{}` for every file not yet decided. Once your promise resolves, the row shows the target Kept or Undone. Without `onKeep` and `onUndo` the review has no buttons. `files(message)` returns a turn's files in place of `turnChanges`' (return `undefined` to keep them), and `onReview(files, message)` opens the review in your own panel instead of under the turn. `changes={false}` turns the row off.
+
 ## Add Your Own
 
 Spread your renderers after the presets to replace one or add your host's tools. The presets are made with `terminalTool`, `diffTool`, `planTool`, `subagentTool`, `questionTool` and `rowTool`, which your own tools can use too:

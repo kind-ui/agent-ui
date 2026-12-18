@@ -123,7 +123,16 @@ export function defineFileTree(): void {
       events: { onValueChange: "pathchange", onExpandedChange: "expandchange", onSelect: "fileselect" },
       api: ["getValue", "setValue", "getExpanded", "setExpanded", "expand", "collapse"],
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => ((el as KindFileTreeElement).canSelect ? {} : { onSelect: undefined }),
+      // The handlers of a Change Review, which hears the File Tree inside it without events.
+      properties: ["valueHandler", "expandedHandler"],
+      options: (el) => {
+        const { canSelect, valueHandler, expandedHandler } = el as KindFileTreeElement;
+        return {
+          ...(!canSelect && { onSelect: undefined }),
+          ...(valueHandler && { onValueChange: valueHandler }),
+          ...(expandedHandler && { onExpandedChange: expandedHandler }),
+        };
+      },
       render: (el, instance) => {
         const api = instance.api as FileTreeApi;
         const state = instance.get() as FileTreeState;
@@ -188,6 +197,10 @@ export interface KindFileTreeElement
   defaultExpanded?: string[];
   /** Whether a press or Enter on a file fires `fileselect`, and agents may `select`. */
   canSelect: boolean;
+  /** Called in place of `pathchange`, by a component the File Tree sits in. */
+  valueHandler?: FileTreeOptions["onValueChange"];
+  /** Called in place of `expandchange`, by a component the File Tree sits in. */
+  expandedHandler?: FileTreeOptions["onExpandedChange"];
   api: Pick<FileTreeApi, "getValue" | "setValue" | "getExpanded" | "setExpanded" | "expand" | "collapse">;
 }
 

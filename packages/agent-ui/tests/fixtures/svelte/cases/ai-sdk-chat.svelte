@@ -101,6 +101,7 @@
     group={view.group}
     branches={view.branches}
     connection={view.connection}
+    changes={view.changes}
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"

@@ -4,6 +4,8 @@ import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatChanges,
+  type ChatChangeTarget,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -21,15 +23,18 @@ import {
   type ToolRenderers,
   type TurnSettings,
   type TurnSummary,
+  turnChanges,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection, ChatConnectionState } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   artifactsOf,
+  type ChatChangeDecisions,
   chatGroup,
   chatViewFor,
   composerSends,
+  decide,
   EMPTY_TITLE,
   isRunning,
   liveActions,
@@ -40,6 +45,7 @@ import {
   streams,
   toolDisplay,
   toolRendererProps,
+  withDecisions,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -48,7 +54,7 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import type { AttachmentItem, DiffTarget, FeedbackRating } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComponentProps,
@@ -64,6 +70,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Attachments } from "./attachments.js";
+import { ChangeReview } from "./change-review.js";
 import {
   Composer,
   ComposerAttach,
@@ -302,6 +309,13 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   branches?: boolean | ChatBranches<UI>;
   /**
+   * Under each answer that changed files, once it has finished: "3 files changed +12 −3" with Review, which opens a
+   * Change Review of them under it. Its files are `turnChanges`', from the calls `tools` and `dynamic` show as a Diff.
+   * On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or undo them, and `onReview`
+   * to open the review in your own panel.
+   */
+  changes?: boolean | ChatChanges<UI>;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -342,6 +356,7 @@ export function ChatConversation<UI extends UIMessage>({
   group,
   branches,
   connection,
+  changes = true,
   copy = true,
   onFeedback,
   messageActions,
@@ -362,12 +377,13 @@ export function ChatConversation<UI extends UIMessage>({
   const { messages, actions } = view;
   const extras = useMemo<RowExtras>(
     () => ({
+      changes: changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
       copy,
       onFeedback,
       messageActions: messageActions as RowExtras["messageActions"],
       messageFooter: messageFooter as RowExtras["messageFooter"],
     }),
-    [copy, onFeedback, messageActions, messageFooter],
+    [changes, copy, onFeedback, messageActions, messageFooter],
   );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   return (
@@ -425,6 +441,7 @@ function ChatStartersRow({ starters, actions }: { starters: ChatStarters; action
 
 /** What every row takes beside its message: the defaults it shows and the host's additions. */
 type RowExtras = {
+  changes: ChatChanges | undefined;
   copy: boolean;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => ReactNode) | undefined;
@@ -502,6 +519,15 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
             group={group}
           />
         </MessageContent>
+        {!user && extras.changes && !streams(message) ? (
+          // Keyed by the version, so another version of the answer doesn't take this one's decisions.
+          <ChatTurnChanges
+            key={message.id}
+            message={message}
+            renderers={{ tools, dynamic }}
+            changes={extras.changes}
+          />
+        ) : null}
         {user && message.revisable ? <MessageEditor /> : null}
         {hasTools ? (
           <MessageToolbar>
@@ -523,6 +549,51 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
     </ConversationRow>
   );
 });
+
+const NO_CHANGES: ChatChanges = {};
+
+/** The files a finished turn changed, folded under it: "3 files changed +12 −3" with Review. */
+function ChatTurnChanges({
+  message,
+  renderers,
+  changes,
+}: {
+  message: ChatViewMessage;
+  renderers: Pick<Renderers, "tools" | "dynamic">;
+  changes: ChatChanges;
+}) {
+  const [decided, setDecided] = useState<ChatChangeDecisions>({});
+  const { tools, dynamic } = renderers;
+  const turn = useMemo(
+    () => changes.files?.(message) ?? turnChanges(message, { tools, dynamic }),
+    [changes, message, tools, dynamic],
+  );
+  const files = useMemo(() => withDecisions(turn, decided), [turn, decided]);
+  if (files.length === 0) return null;
+  // The row keeps a decision once your call resolves, so Diff shows Kept or Undone without new files from you.
+  const run = (handler: ChatChanges["onKeep"], decision: "kept" | "undone") =>
+    handler &&
+    (async (target: DiffTarget) => {
+      await handler(target as ChatChangeTarget, message);
+      setDecided((current) => decide(current, turn, target, decision));
+    });
+  const { onReview } = changes;
+  return (
+    <ChangeReview
+      data-chat-changes=""
+      collapsible
+      files={files}
+      onKeep={run(changes.onKeep, "kept")}
+      onUndo={run(changes.onUndo, "undone")}
+      {...(onReview && {
+        expanded: false,
+        onExpandedChange: (expanded: boolean) => {
+          if (expanded) onReview(files, message);
+        },
+      })}
+    />
+  );
+}
 
 // One element each, so a chunk renders none of them.
 const BRANCH = (

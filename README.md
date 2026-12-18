@@ -247,6 +247,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Document](https://kindui.dev/docs/agent-ui/components/document/) | A document card with its title, kind and size, and an expandable preview. |
 | [Generated Image](https://kindui.dev/docs/agent-ui/components/generated-image/) | An image the agent is making, from progress to preview to the full image. |
 | [Diff](https://kindui.dev/docs/agent-ui/components/diff/) | The files an agent changed, with Keep and Undo by file, by change or all at once. |
+| [Change Review](https://kindui.dev/docs/agent-ui/components/change-review/) | A run's changed files beside the selected file's Diff, with Keep all, Undo all and keys to move file to file. |
 | [File Tree](https://kindui.dev/docs/agent-ui/components/file-tree/) | Changed files as a folder tree, with each change and its added and removed lines. |
 | [Terminal](https://kindui.dev/docs/agent-ui/components/terminal/) | A command and its output in ANSI colors, following the end as it streams. |
 | [Stack Trace](https://kindui.dev/docs/agent-ui/components/stack-trace/) | An error the agent hit, with its frames and the library frames folded away. |

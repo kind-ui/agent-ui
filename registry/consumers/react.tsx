@@ -6,6 +6,7 @@ import { ChatComposer, ChatConversation } from "./components/ui/ai-sdk-chat.js";
 import { ApprovalMode } from "./components/ui/approval-mode.js";
 import { Attachments } from "./components/ui/attachments.js";
 import { ChainOfThought } from "./components/ui/chain-of-thought.js";
+import { ChangeReview } from "./components/ui/change-review.js";
 import { Checkpoint } from "./components/ui/checkpoint.js";
 import { CodeBlock } from "./components/ui/code-block.js";
 import { Composer, ComposerInput, ComposerStop, ComposerSubmit } from "./components/ui/composer.js";
@@ -163,6 +164,9 @@ const items = {
       items={[{ id: "audit", status: "complete", title: "Audit the current schema" }]}
       defaultOpen
     />
+  ),
+  "change-review": (
+    <ChangeReview files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />
   ),
   diff: <Diff files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />,
   "step-group": (

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ChatActions, ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import type { ChatActions, ChatChanges, ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import type { FeedbackRating } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
@@ -22,6 +22,7 @@
     MessageToolbar,
   } from "../message/index.js";
   import ChatMessageParts from "./ChatMessageParts.svelte";
+  import ChatTurnChanges from "./ChatTurnChanges.svelte";
   import type { ChatMessagePartsProps } from "./view.js";
 
   let {
@@ -32,6 +33,7 @@
     dynamic,
     data,
     group,
+    changes,
     copy,
     onFeedback,
     messageActions,
@@ -40,6 +42,7 @@
     message: ChatViewMessage;
     index: number;
     actions: ChatActions;
+    changes: ChatChanges | undefined;
     copy: boolean;
     onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
     messageActions: Snippet<[ChatViewMessage]> | undefined;
@@ -78,7 +81,8 @@
     onEdit={revisable && user ? edit : undefined}
     onRegenerate={revisable && !user ? regenerate : undefined}
     ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent
-    >{#if revisable && user}<MessageEditor />{/if}{#if hasTools}<MessageToolbar
+    >{#if !user && changes && !streams(message)}{#key message.id}<ChatTurnChanges {message} {tools} {dynamic} {changes} />{/key}{/if}{#if revisable &&
+      user}<MessageEditor />{/if}{#if hasTools}<MessageToolbar
         >{#if revisable}<MessageBranch
             ><MessageBranchPrevious /><MessageBranchLabel /><MessageBranchNext /></MessageBranch
           >{/if}<KindToolbar aria-label="Message actions"
