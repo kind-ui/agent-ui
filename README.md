@@ -247,6 +247,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Document](https://kindui.dev/docs/agent-ui/components/document/) | A document card with its title, kind and size, and an expandable preview. |
 | [Generated Image](https://kindui.dev/docs/agent-ui/components/generated-image/) | An image the agent is making, from progress to preview to the full image. |
 | [Preview Frame](https://kindui.dev/docs/agent-ui/components/preview-frame/) | A page an agent built, or HTML it wrote, running in a sandboxed frame with phone and tablet widths. |
+| [Tool Frame](https://kindui.dev/docs/agent-ui/components/tool-frame/) | An MCP Apps view for a tool call, sandboxed, that asks a person before it calls a tool or sends a message. |
 | [Diff](https://kindui.dev/docs/agent-ui/components/diff/) | The files an agent changed, with Keep and Undo by file, by change or all at once. |
 | [File Tree](https://kindui.dev/docs/agent-ui/components/file-tree/) | Changed files as a folder tree, with each change and its added and removed lines. |
 | [Terminal](https://kindui.dev/docs/agent-ui/components/terminal/) | A command and its output in ANSI colors, following the end as it streams. |

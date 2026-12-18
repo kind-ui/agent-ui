@@ -666,6 +666,16 @@ export {
   toolStatus,
   toolValue,
 } from "./tool/index.js";
+export {
+  type ToolFrameApi,
+  type ToolFrameApprovalState,
+  type ToolFrameOptions,
+  type ToolFramePrimitive,
+  type ToolFrameResource,
+  type ToolFrameState,
+  type ToolFrameToolCall,
+  toolFramePrimitive,
+} from "./tool-frame/index.js";
 export { currentAt, searchSegments } from "./transcript/search.js";
 export {
   type TranscriptApi,

@@ -90,6 +90,12 @@ const cases = {
     options: { src: "https://preview.example.dev/" },
     keys: { viewport: ["desktop", "tablet", "mobile"] },
   },
+  toolFrame: {
+    options: {
+      label: "Weather",
+      resource: { uri: "ui://weather/forecast", mimeType: "text/html;profile=mcp-app", text: "<p>21°C</p>" },
+    },
+  },
   diff: {
     options: {
       files: [

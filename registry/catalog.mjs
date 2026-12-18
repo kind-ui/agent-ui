@@ -198,6 +198,14 @@ export const components = {
       "A live page or generated HTML in a sandboxed frame, with Reload, Open in new tab, Copy URL and widths.",
     uses: [],
   },
+  "tool-frame": {
+    group: "output",
+    when: "an MCP server ships an MCP Apps view (`ui://`) for a tool, and a person approves what the view asks for.",
+    title: "Tool Frame",
+    description:
+      "An MCP Apps view for a tool call in a sandboxed frame, which asks a person before it calls a tool or sends a message.",
+    uses: ["confirmation"],
+  },
   diff: {
     group: "output",
     when: "a person reviews what an agent changed and keeps or undoes it, by file or by change.",

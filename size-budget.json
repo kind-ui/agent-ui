@@ -45,6 +45,7 @@
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
     "checkpointPrimitive": 43400,
-    "previewFramePrimitive": 7600
+    "previewFramePrimitive": 7600,
+    "toolFramePrimitive": 9850
   }
 }

@@ -26,6 +26,7 @@
     "document",
     "generated-image",
     "preview-frame",
+    "tool-frame",
     "diff",
     "file-tree",
     "terminal",

@@ -286,6 +286,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     },
     { c: "preview-frame", case: "scheme" },
   ],
+  "tool-frame": [{ c: "tool-frame", case: "invalid" }],
   diff: [
     { c: "diff", case: "all", interaction: press('#ready [data-slot="kind-diff-undo-all"]') },
     { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },

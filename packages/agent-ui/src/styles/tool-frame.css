@@ -1,0 +1,87 @@
+/* Tool Frame, shared by every render layer through `data-tool-frame-part`. The view grows to the height it reports,
+   up to `--kind-tool-frame-max-height`, and scrolls inside past it. */
+@layer components {
+  [data-tool-frame-part="root"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    color: var(--kind-color-fg);
+  }
+
+  /* The view, the status and Reload share a cell, so a view that loads or fails leaves the Confirmation in place. */
+  :is([data-tool-frame-part="view"], [data-tool-frame-part="status"], [data-tool-frame-part="reload"]) {
+    grid-area: 1 / 1;
+  }
+
+  [data-tool-frame-part="view"] {
+    display: block;
+    height: var(--kind-tool-frame-min-height, 8rem);
+    max-height: var(--kind-tool-frame-max-height, 40rem);
+    overflow: clip;
+    border-radius: var(--kind-radius-lg);
+    box-shadow: 0 0 0 1px var(--kind-color-hairline);
+
+    &[hidden] {
+      display: none;
+    }
+    & > iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background-color: transparent;
+    }
+  }
+
+  [data-tool-frame-part="root"][data-border="none"] [data-tool-frame-part="view"] {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  [data-tool-frame-part="root"]:not([data-state="ready"]) [data-tool-frame-part="view"] {
+    visibility: hidden;
+  }
+
+  [data-tool-frame-part="status"] {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-height: var(--kind-tool-frame-min-height, 8rem);
+    margin: 0;
+    padding: 1rem;
+    border-radius: var(--kind-radius-lg);
+    box-shadow: 0 0 0 1px var(--kind-color-hairline);
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-sm);
+    line-height: var(--kind-text-sm-leading);
+    letter-spacing: var(--kind-text-sm-tracking);
+    text-align: center;
+
+    &:where([data-state="error"], [data-state="blocked"]) {
+      color: var(--kind-color-fg);
+    }
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  /* Leaves the status room above it. */
+  [data-tool-frame-part="root"]:has([data-tool-frame-part="reload"]:not([hidden]))
+    [data-tool-frame-part="status"] {
+    padding-bottom: 3.5rem;
+  }
+
+  [data-tool-frame-part="reload"] {
+    align-self: end;
+    justify-self: center;
+    margin-bottom: 1rem;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  [data-tool-frame-part="approval"][hidden] {
+    display: none;
+  }
+}

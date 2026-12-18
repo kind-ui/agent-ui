@@ -57,6 +57,7 @@ import { Terminal } from "./components/ui/terminal.js";
 import { TestResults } from "./components/ui/test-results.js";
 import { ThinkingIndicator } from "./components/ui/thinking-indicator.js";
 import { Tool } from "./components/ui/tool.js";
+import { ToolFrame } from "./components/ui/tool-frame.js";
 import { Transcript } from "./components/ui/transcript.js";
 import { TypingIndicator } from "./components/ui/typing-indicator.js";
 import { Uploader } from "./components/ui/uploader.js";
@@ -166,6 +167,12 @@ const items = {
     />
   ),
   "preview-frame": <PreviewFrame html="<p>Hello from the preview.</p>" />,
+  "tool-frame": (
+    <ToolFrame
+      label="Weather"
+      resource={{ uri: "ui://weather/forecast", mimeType: "text/html;profile=mcp-app", text: "<p>21°C</p>" }}
+    />
+  ),
   diff: <Diff files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />,
   "step-group": (
     <StepGroup

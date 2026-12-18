@@ -20,6 +20,7 @@
 @import "./document.css";
 @import "./generated-image.css";
 @import "./preview-frame.css";
+@import "./tool-frame.css";
 @import "./file-tree.css";
 @import "./terminal.css";
 @import "./stack-trace.css";
