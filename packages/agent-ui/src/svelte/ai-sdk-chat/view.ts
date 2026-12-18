@@ -2,6 +2,7 @@ import {
   type ApprovalRules,
   type ChatActions,
   type ChatChanges,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -133,6 +134,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   emptyDescription?: string;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 };
 
 export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {

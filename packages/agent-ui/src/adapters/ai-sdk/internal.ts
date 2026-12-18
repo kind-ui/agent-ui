@@ -20,5 +20,5 @@ export {
   toolDisplay,
   toolRendererProps,
 } from "./renderers.js";
-export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
+export { EMPTY_TITLE, followUpsOf, starterItems, starterPrompt } from "./starters.js";
 export { chatGroup, streams, workParts } from "./summary.js";

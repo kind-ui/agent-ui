@@ -4,6 +4,7 @@ import {
   type ChatActions,
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -35,6 +36,7 @@ import {
   decide,
   EMPTY_TITLE,
   editNote,
+  followUpsOf,
   isRunning,
   liveActions,
   messageText,
@@ -406,6 +408,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   emptyDescription?: string;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 }
 
 type MessageSlot = (scope: { message: ChatViewMessage }) => VNodeChild;
@@ -419,6 +426,7 @@ const ChatRow = defineComponent({
     index: { type: Number, required: true },
     /** The edit note for a message by id, read as an edit starts, so a new message doesn't update every row. */
     noteOf: { type: Function as PropType<(id: string) => string | undefined>, required: true },
+    followUps: { type: Array as PropType<ChatStarters>, default: undefined },
     actions: { type: Object as PropType<ChatActions>, required: true },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
@@ -485,7 +493,7 @@ const ChatRow = defineComponent({
       ]);
     };
     return () =>
-      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
+      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () => [
         h(
           Message,
           {
@@ -541,9 +549,24 @@ const ChatRow = defineComponent({
             ];
           },
         ),
-      );
+        props.followUps ? startersRow(props.followUps, props.actions, true) : null,
+      ]);
   },
 });
+
+/** Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer. */
+function startersRow(starters: ChatStarters, actions: ChatActions, followUps?: boolean) {
+  return h(Suggestion, {
+    ...(followUps ? { "data-chat-follow-ups": "" } : { "data-chat-starters": "" }),
+    label: followUps ? "Follow-ups" : "Starters",
+    layout: "wrap",
+    suggestions: starterItems(starters),
+    onPick: (id: string) => {
+      const text = starterPrompt(starters, id);
+      if (text) void actions.submit({ text }).catch(() => {});
+    },
+  });
+}
 
 const NO_CHANGES: ChatChanges = {};
 
@@ -657,7 +680,7 @@ export const ChatConversation = defineComponent(
     // A bare `branches` attribute is `""`, since the props are listed by name.
     const given = () => ((props.branches as unknown) === "" ? true : props.branches);
     const versions = () => branchesOf(props.chat, given() ?? true);
-    const { messages, actions, connection } = useChatView(
+    const { messages, running, actions, connection } = useChatView(
       () => props.chat,
       () => ({
         tools: props.tools,
@@ -700,10 +723,19 @@ export const ChatConversation = defineComponent(
           ? NO_CHANGES
           : (props.changes as ChatChanges);
     const noteOf = (id: string) => editNote(messages.value, id, versions() !== undefined);
-    const pick = (id: string) => {
-      const text = props.starters && starterPrompt(props.starters, id);
-      if (text) void actions.submit({ text }).catch(() => {});
-    };
+    const live = liveChat(() => props.chat);
+    // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+    const waiting = computed(() => chatViewFor(props.chat).waiting(live));
+    const offered = computed(() => {
+      const last = messages.value.at(-1);
+      return props.followUps &&
+        !running.value &&
+        !waiting.value &&
+        last?.role === "assistant" &&
+        last.status === "complete"
+        ? followUpsOf(last, props.followUps)
+        : undefined;
+    });
     // Only the content reads the messages, so a chunk updates it and the last row, not the frame. Without the
     // caller's slots its slots are stable, so a new message count doesn't update the parts inside it.
     const content = () => {
@@ -718,12 +750,13 @@ export const ChatConversation = defineComponent(
         props.emptyDescription !== undefined ||
         starters;
       return [
-        ...messages.value.map((message, index) =>
+        ...messages.value.map((message, index, all) =>
           h(ChatRow, {
             key: message.branch?.key ?? message.id,
             message: message as ChatViewMessage,
             index,
             noteOf,
+            followUps: index === all.length - 1 && offered.value?.length ? offered.value : undefined,
             actions,
             tools: props.tools as Renderers["tools"],
             dynamic: props.dynamic,
@@ -742,15 +775,7 @@ export const ChatConversation = defineComponent(
           ? h(ConversationEmpty, null, () => [
               emptyPart(ConversationEmptyTitle, title, emptyTitle),
               emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
-              starters
-                ? h(Suggestion, {
-                    "data-chat-starters": "",
-                    label: "Starters",
-                    layout: "wrap",
-                    suggestions: starterItems(starters),
-                    onPick: pick,
-                  })
-                : null,
+              starters ? startersRow(starters, actions) : null,
             ])
           : null,
         h(ConversationSkeleton),
@@ -793,6 +818,7 @@ export const ChatConversation = defineComponent(
       "emptyTitle",
       "emptyDescription",
       "starters",
+      "followUps",
     ],
     slots: Object as SlotsType<ChatConversationSlots>,
   },

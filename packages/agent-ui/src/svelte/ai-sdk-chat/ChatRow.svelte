@@ -1,5 +1,11 @@
 <script lang="ts">
-import type { ChatActions, ChatChanges, ChatViewMessage, ChatViewPart } from "@kind-ui/agent-ui/adapters/ai-sdk";
+  import type {
+    ChatActions,
+    ChatChanges,
+    ChatStarters,
+    ChatViewMessage,
+    ChatViewPart,
+  } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import { type FeedbackRating, type MessageActionsVisibility, searchText } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
@@ -24,6 +30,7 @@ import type { ChatActions, ChatChanges, ChatViewMessage, ChatViewPart } from "@k
     MessageToolbar,
   } from "../message/index.js";
   import ChatParts from "./ChatParts.svelte";
+  import ChatStartersRow from "./ChatStartersRow.svelte";
   import ChatTurnChanges from "./ChatTurnChanges.svelte";
   import { type ChatMessagePartsProps, fileItems } from "./view.js";
 
@@ -31,6 +38,7 @@ import type { ChatActions, ChatChanges, ChatViewMessage, ChatViewPart } from "@k
     message,
     index,
     editNote,
+    followUps,
     actions,
     tools,
     dynamic,
@@ -48,6 +56,7 @@ import type { ChatActions, ChatChanges, ChatViewMessage, ChatViewPart } from "@k
     index: number;
     /** Read as an edit starts, so a new message doesn't update every row. */
     editNote: (() => string | undefined) | undefined;
+    followUps: ChatStarters | undefined;
     actions: ChatActions;
     changes: ChatChanges | undefined;
     copy: boolean;
@@ -130,5 +139,5 @@ import type { ChatActions, ChatChanges, ChatViewMessage, ChatViewPart } from "@k
             >{#if messageActions}{@render messageActions(message)}{/if}</KindToolbar
         >{#if feedback}<Feedback label="Rate this answer" onRatingChange={rate} />{/if}</MessageToolbar
       >{/if}{#if messageFooter}{@render messageFooter(message)}{/if}<MessageDelivery /><MessageOutcome /></Message
-  >
+  >{#if followUps}<ChatStartersRow starters={followUps} {actions} followUps />{/if}
 </ConversationRow>

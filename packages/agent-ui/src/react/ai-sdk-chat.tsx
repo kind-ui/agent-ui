@@ -6,6 +6,7 @@ import {
   type ChatActions,
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -38,6 +39,7 @@ import {
   decide,
   EMPTY_TITLE,
   editNote,
+  followUpsOf,
   isRunning,
   liveActions,
   messageText,
@@ -362,6 +364,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   emptyDescription?: ReactNode;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 };
 
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
@@ -384,6 +391,7 @@ export function ChatConversation<UI extends UIMessage>({
   emptyTitle = EMPTY_TITLE,
   emptyDescription,
   starters,
+  followUps,
   ...props
 }: ChatConversationProps<UI>) {
   const versions = branchesOf(chat, branches ?? true);
@@ -405,6 +413,16 @@ export function ChatConversation<UI extends UIMessage>({
     }),
     [changes, copy, actionsVisibility, versions, onFeedback, messageActions, messageFooter],
   );
+  const last = messages.at(-1);
+  // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+  const waiting = chatViewFor(chat).waiting(chat);
+  const offered = useMemo(
+    () =>
+      followUps && !view.running && !waiting && last?.role === "assistant" && last.status === "complete"
+        ? followUpsOf(last, followUps)
+        : undefined,
+    [followUps, view.running, waiting, last],
+  );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   return (
     <Conversation messageCount={messages.length} data-kind-chat="" {...props}>
@@ -416,6 +434,7 @@ export function ChatConversation<UI extends UIMessage>({
               key={message.branch?.key ?? message.id}
               message={message}
               index={index}
+              followUps={message === last && offered?.length ? offered : undefined}
               actions={actions}
               tools={tools as Renderers["tools"]}
               dynamic={dynamic}
@@ -444,11 +463,20 @@ export function ChatConversation<UI extends UIMessage>({
   );
 }
 
-function ChatStartersRow({ starters, actions }: { starters: ChatStarters; actions: ChatActions }) {
+/** Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer. */
+function ChatStartersRow({
+  starters,
+  actions,
+  followUps,
+}: {
+  starters: ChatStarters;
+  actions: ChatActions;
+  followUps?: boolean;
+}) {
   return (
     <Suggestion
-      data-chat-starters=""
-      label="Starters"
+      {...(followUps ? { "data-chat-follow-ups": "" } : { "data-chat-starters": "" })}
+      label={followUps ? "Follow-ups" : "Starters"}
       layout="wrap"
       suggestions={starterItems(starters)}
       onPick={(id) => {
@@ -493,6 +521,7 @@ const ChatConnectionStatus = /* @__PURE__ */ memo(function ChatConnectionStatus(
 const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   message,
   index,
+  followUps,
   actions,
   tools,
   dynamic,
@@ -502,6 +531,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
 }: {
   message: ChatViewMessage;
   index: number;
+  followUps: ChatStarters | undefined;
   actions: ChatActions;
   group?: ChatGroup | undefined;
   extras: RowExtras;
@@ -582,6 +612,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
         <MessageDelivery />
         <MessageOutcome />
       </Message>
+      {followUps ? <ChatStartersRow starters={followUps} actions={actions} followUps /> : null}
     </ConversationRow>
   );
 });

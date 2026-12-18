@@ -251,3 +251,30 @@ test("a failed call whose renderer has `retry` offers Retry, which calls it", as
     ),
   ).toEqual(["c6"]);
 });
+
+test("follow-ups from a data part show under the last answer once it's done, and a press sends one", async ({
+  page,
+}) => {
+  await open(page, "follow-ups");
+  const followUps = page.getByRole("group", { name: "Follow-ups" });
+  await expect(followUps.getByRole("button")).toHaveText(["How do I fix it?", "Show a short answer"]);
+  await followUps.getByRole("button", { name: "Show a short answer" }).click();
+  await expect(page.getByRole("article", { name: "Your message" }).last()).toContainText("text");
+  await expect(followUps).toHaveCount(0);
+  await expect(assistant(page).last()).toContainText("Here is a short answer");
+  // The new answer has no follow-ups of its own.
+  await expect(assistant(page).last()).toHaveAttribute("data-status", "complete");
+  await expect(followUps).toHaveCount(0);
+});
+
+test("follow-ups wait while the answer waits on the person, as Send does", async ({ page }) => {
+  await open(page, "follow-ups-always");
+  await send(page, "approval");
+  const tool = assistant(page).locator('[data-slot="kind-tool"]');
+  await expect(tool).toHaveAttribute("data-status", "awaiting-input");
+  const followUps = page.getByRole("group", { name: "Follow-ups" });
+  await expect(followUps).toHaveCount(0);
+  await tool.getByRole("button", { name: "Approve" }).click();
+  await expect(assistant(page)).toContainText("Merged branches are cleaned up.");
+  await expect(followUps.getByRole("button")).toHaveText(["Tell me more"]);
+});

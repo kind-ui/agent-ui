@@ -13,10 +13,10 @@
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
     chatMarkdown,
+    chatViewFor,
     editNote,
     EMPTY_TITLE,
-    starterItems,
-    starterPrompt,
+    followUpsOf,
   } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import { downloadText } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
@@ -33,8 +33,8 @@
     ConversationSkeleton,
     ConversationViewport,
   } from "../conversation/index.js";
-  import { Suggestion } from "../suggestion/index.js";
   import ChatRow from "./ChatRow.svelte";
+  import ChatStartersRow from "./ChatStartersRow.svelte";
   import { useChatView } from "./chat-view.svelte.js";
   import type { ChatConversationProps, UIMessage } from "./view.js";
 
@@ -57,6 +57,7 @@
     emptyTitle = EMPTY_TITLE,
     emptyDescription,
     starters,
+    followUps,
     ...props
   }: ChatConversationProps<UI> = $props();
 
@@ -76,10 +77,17 @@
   // Reads the newest messages when called, so rows don't render again for it.
   const downloadChat = () => downloadText(chatMarkdown(view.messages), "chat.md", "text/markdown");
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
-  const pick = (id: string) => {
-    const text = starters && starterPrompt(starters, id);
-    if (text) void view.actions.submit({ text }).catch(() => {});
-  };
+  const last = $derived(view.messages.at(-1));
+  const offered = $derived(
+    followUps &&
+      !view.running &&
+      // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+      !chatViewFor(chat).waiting(chat) &&
+      last?.role === "assistant" &&
+      last.status === "complete"
+      ? followUpsOf(last, followUps)
+      : undefined,
+  );
 </script>
 
 <Conversation messageCount={view.messages.length} data-kind-chat="" {...props}
@@ -89,6 +97,7 @@
         <ChatRow
           {message}
           {index}
+          followUps={message === last && offered?.length ? offered : undefined}
           editNote={message.role === "user" && message.revisable
             ? () => editNote(view.messages, message.id, versions !== undefined)
             : undefined}
@@ -110,12 +119,9 @@
           >{#if showTitle}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle
             >{/if}{#if emptyDescription !== undefined}<ConversationEmptyDescription
               >{emptyDescription}</ConversationEmptyDescription
-            >{/if}{#if starters?.length}<Suggestion
-                data-chat-starters=""
-                label="Starters"
-                layout="wrap"
-                suggestions={starterItems(starters)}
-                onPick={pick}
+            >{/if}{#if starters?.length}<ChatStartersRow
+                {starters}
+                actions={view.actions}
               />{/if}</ConversationEmpty
         >
       {/if}<ConversationSkeleton /><ConversationLoading /><ConversationError />

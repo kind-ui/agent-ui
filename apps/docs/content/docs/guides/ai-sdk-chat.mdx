@@ -121,6 +121,7 @@ Each default has a prop that turns it off or changes it.
 | Each turn's work folded into one [Step Group](../components/step-group.mdx) line, like "Read 2 files, edited `auth.ts` and ran `npm test`, 20 sec", while thinking that's streaming stays in view | `group={false}`, or `group={{ minItems, maxClauses }}` |
 | A reading width of `--kind-chat-max-width` (48rem), centered | `--kind-chat-max-width: none` |
 | "How can I help?" while there are no messages | `emptyTitle`, `emptyDescription`, and `starters` for prompts a press sends |
+| Follow-up prompts under the last answer once it's done, as [Suggestion](../components/suggestion.mdx) chips a press sends | Shown once you pass `followUps`: a function of the answer, or the name of a `data-*` part your route writes, like `"follow-ups"` for `data-follow-ups` |
 | In the composer, Up Arrow in an empty prompt brings back what the person sent | `history={false}`, or your own `history` |
 | An unsent draft kept per chat, in session storage, with **Draft restored** when it comes back | `draftKey={false}`, or your own `draftKey` and `draftStorage` |
 | A [Context Meter](../components/context-meter.mdx) after Attach, once an answer's `metadata` has its `usage` | Shown once you pass `contextSize`, the model's window in tokens |

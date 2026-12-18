@@ -103,6 +103,7 @@
     connection={view.connection}
     changes={view.changes}
     actionsVisibility={view.actionsVisibility}
+    followUps={view.followUps}
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"

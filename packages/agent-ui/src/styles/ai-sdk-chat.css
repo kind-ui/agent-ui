@@ -81,6 +81,12 @@
     display: block;
   }
 
+  /* Under the answer, lined up with it rather than centered as starters are. */
+  [data-chat-follow-ups] {
+    justify-content: flex-start;
+    margin-block-start: 0.75rem;
+  }
+
   /* A person's files sit above their bubble, at its edge, so they stay in view while it's edited. */
   [data-slot="kind-message"] > [data-chat-files] {
     grid-column: -2;

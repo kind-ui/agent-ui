@@ -2,6 +2,7 @@ import type { DiffFile, Source } from "@kind-ui/agent-ui";
 import {
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatStarters,
@@ -30,6 +31,7 @@ import {
   decide as decideChange,
   EMPTY_TITLE,
   editNote,
+  followUpsOf,
   messageText,
   type QuestionDisplay,
   rendererFor,
@@ -307,6 +309,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * Strings, or `{ label, description, prompt }`.
    */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 }
 
 // Every chat's draft, by its id, while the tab is open.
@@ -371,6 +378,9 @@ type Row = Parts & {
   added?: ChildNode;
   footer?: ChildNode;
   delivery: Element;
+  /** The follow-ups under the last answer, once it's done. */
+  followUps?: HTMLElementTagNameMap["kind-suggestion"];
+  offered?: ChatStarters;
   row: HTMLElementTagNameMap["kind-conversation-row"];
   message: HTMLElementTagNameMap["kind-message"];
   index?: number;
@@ -446,6 +456,7 @@ export function bindChat<UI extends UIMessage>(
     messageFooter,
     emptyTitle = EMPTY_TITLE,
     starters,
+    followUps,
     ...options
   }: BindChatOptions<UI>,
 ): ChatBinding {
@@ -940,6 +951,42 @@ export function bindChat<UI extends UIMessage>(
     if (entry.content.nextSibling !== entry.changes) entry.content.after(entry.changes);
   };
 
+  // Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer.
+  const prompts = (follow: boolean, offered: () => ChatStarters | undefined) => {
+    defineSuggestion();
+    const suggestion = document.createElement("kind-suggestion");
+    suggestion.setAttribute(follow ? "data-chat-follow-ups" : "data-chat-starters", "");
+    suggestion.label = follow ? "Follow-ups" : "Starters";
+    suggestion.layout = "wrap";
+    suggestion.canPick = true;
+    suggestion.addEventListener(
+      "pick",
+      (event) => {
+        const from = offered();
+        const text = from && starterPrompt(from, event.detail.value);
+        if (text) void actions.submit({ text }).catch(() => {});
+      },
+      { signal },
+    );
+    return suggestion;
+  };
+
+  const drawFollowUps = (entry: Row, offered: ChatStarters | undefined) => {
+    if (!offered) {
+      entry.followUps?.remove();
+      entry.followUps = entry.offered = undefined;
+      return;
+    }
+    if (!entry.followUps) {
+      entry.followUps = prompts(true, () => entry.offered);
+      entry.row.append(entry.followUps);
+    }
+    if (entry.offered !== offered) {
+      entry.offered = offered;
+      entry.followUps.suggestions = starterItems(offered);
+    }
+  };
+
   // A `kind-conversation-empty` when the host wrote none, and the starters in it.
   const drawEmpty = () => {
     let empty = content.querySelector(":scope > kind-conversation-empty");
@@ -954,21 +1001,8 @@ export function bindChat<UI extends UIMessage>(
       added.push(empty);
     }
     if (!empty || !starters?.length || empty.querySelector(":scope > kind-suggestion")) return;
-    defineSuggestion();
-    const suggestion = document.createElement("kind-suggestion");
-    suggestion.setAttribute("data-chat-starters", "");
-    suggestion.label = "Starters";
-    suggestion.layout = "wrap";
+    const suggestion = prompts(false, () => starters);
     suggestion.suggestions = starterItems(starters);
-    suggestion.canPick = true;
-    suggestion.addEventListener(
-      "pick",
-      (event) => {
-        const text = starterPrompt(starters, event.detail.value);
-        if (text) void actions.submit({ text }).catch(() => {});
-      },
-      { signal },
-    );
     empty.append(suggestion);
     added.push(suggestion);
   };
@@ -1093,6 +1127,19 @@ export function bindChat<UI extends UIMessage>(
         artifacts: true,
       });
     });
+    const last = messages.at(-1);
+    const offered =
+      followUps &&
+      !running &&
+      // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+      !view.waiting(chat) &&
+      last?.role === "assistant" &&
+      last.status === "complete"
+        ? followUpsOf(last, followUps)
+        : undefined;
+    const lastRow = last && rows.get(keyOf(last));
+    for (const entry of rows.values())
+      drawFollowUps(entry, entry === lastRow && offered?.length ? offered : undefined);
     if (count !== messages.length) conversation.messageCount = count = messages.length;
     // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
     const waiting = view.waiting(chat);

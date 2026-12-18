@@ -232,6 +232,22 @@ export function seed(variant: string): FixtureMessage[] {
       },
     ];
   }
+  if (variant === "follow-ups") {
+    return [
+      text("q0", "user", "Why does sign in fail?"),
+      {
+        id: "q1",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "The session cookie expires too soon.", state: "done" },
+          {
+            type: "data-follow-ups",
+            data: ["How do I fix it?", { label: "Show a short answer", prompt: "text" }],
+          },
+        ],
+      },
+    ];
+  }
   if (variant === "file") {
     return [
       {
@@ -385,6 +401,8 @@ export function fixtureChat(variant: string) {
     ...(!defaults && !variant.startsWith("branches") && { branches: false }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(variant === "harness-changes-off" && { changes: false as const }),
+    ...(variant === "follow-ups" && { followUps: "follow-ups" }),
+    ...(variant === "follow-ups-always" && { followUps: () => ["Tell me more"] }),
     ...(variant.startsWith("actions-") && {
       actionsVisibility: variant.slice("actions-".length) as "always" | "hover",
     }),
@@ -470,6 +488,8 @@ export const AI_CHAT_VARIANTS = [
   "grouped-harness-claude-code",
   "branches",
   "branches-file",
+  "follow-ups",
+  "follow-ups-always",
   "branches-history-10",
   "branches-history-500",
   "resume",
