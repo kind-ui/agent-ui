@@ -10,6 +10,11 @@ import { FileTree } from "./file-tree.js";
 
 const parts = createParts(changeReviewPrimitive, {
   root: "div",
+  header: "div",
+  title: "div",
+  counts: "span",
+  trigger: "button",
+  body: "div",
   list: "div",
   diff: "div",
   file: "div",
@@ -34,6 +39,46 @@ const withDefault = <Part>(part: Part, name: string, fill: (state: never) => unk
  * moves to the new file's row.
  */
 export const ChangeReviewFile = parts.File;
+
+/** "3 files changed", unless you fill the default slot. */
+export const ChangeReviewTitle = withDefault(
+  parts.Title,
+  "ChangeReviewTitle",
+  (state: { text: string }) => state.text,
+);
+
+/** "+12 −3", read as "12 additions, 3 deletions", unless you fill the default slot. */
+export const ChangeReviewCounts = withDefault(
+  parts.Counts,
+  "ChangeReviewCounts",
+  (state: { added: string; removed: string; name: string }) => {
+    const { added, removed } = state;
+    return [
+      h("span", { "aria-hidden": "true" }, [
+        added ? h("span", { "data-diff-added": "" }, added) : null,
+        added && removed ? " " : null,
+        removed ? h("span", { "data-diff-removed": "" }, removed) : null,
+      ]),
+      h("span", { "data-diff-hidden": "" }, state.name),
+    ];
+  },
+);
+
+/** Review, which shows or folds the files, unless you fill the default slot. */
+export const ChangeReviewTrigger = withDefault(
+  parts.Trigger,
+  "ChangeReviewTrigger",
+  (state: { text: string }) => state.text,
+);
+
+/** A collapsible review's line: its title, counts and Review, unless you fill the default slot. */
+export const ChangeReviewHeader = withDefault(parts.Header, "ChangeReviewHeader", () => [
+  h(ChangeReviewTitle),
+  " ",
+  h(ChangeReviewCounts),
+  " ",
+  h(ChangeReviewTrigger),
+]);
 
 // The slot's state is a proxy that lists no keys, so the File Tree's and the Diff's props are read one by one.
 /** The changed files as a File Tree, unless you fill the default slot. Pressing a file, or Enter on it, selects it. */
@@ -86,12 +131,18 @@ export const ChangeReviewDiff = withDefault(
   },
 );
 
-const defaultParts = () => [h(ChangeReviewList), h(ChangeReviewDiff)];
+/** The list beside the Diff, unless you fill the default slot; a collapsible review shows it while expanded. */
+export const ChangeReviewBody = withDefault(parts.Body, "ChangeReviewBody", () => [
+  h(ChangeReviewList),
+  h(ChangeReviewDiff),
+]);
+
+const defaultParts = () => [h(ChangeReviewHeader), h(ChangeReviewBody)];
 
 /**
  * A run's changed files: a list with each file's lines added and removed and its change, beside the selected file's
- * Diff, with the run's counts, Keep all and Undo all above it. `]` and `[` select the next and previous file. A
- * default slot replaces the list and the Diff.
+ * Diff, with the run's counts, Keep all and Undo all above it. `]` and `[` select the next and previous file. With
+ * `collapsible`, it folds to a header line with Review. A default slot replaces the header and the body.
  */
 export const ChangeReview = defineComponent({
   name: "ChangeReview",

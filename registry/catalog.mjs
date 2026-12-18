@@ -498,6 +498,7 @@ export const components = {
       "tool",
       "terminal",
       "diff",
+      "change-review",
       "plan",
       "subagent",
       "question",

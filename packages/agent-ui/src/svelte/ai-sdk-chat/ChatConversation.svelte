@@ -2,6 +2,12 @@
   The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. Other props go
   to the Conversation: name it with `aria-label`.
 -->
+<script module lang="ts">
+  import type { ChatChanges } from "@kind-ui/agent-ui/adapters/ai-sdk";
+
+  const NO_CHANGES: ChatChanges = {};
+</script>
+
 <script lang="ts" generics="UI extends UIMessage">
   import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
@@ -34,6 +40,7 @@
     group,
     branches,
     connection,
+    changes = true,
     copy = true,
     onFeedback,
     messageActions,
@@ -60,6 +67,9 @@
   const retry = $derived(
     view.connection?.state === "offline" ? () => connection?.reconnect(chat) : undefined,
   );
+  const rowChanges = $derived(
+    changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
+  );
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
   const pick = (id: string) => {
     const text = starters && starterPrompt(starters, id);
@@ -79,6 +89,7 @@
           {dynamic}
           {data}
           {group}
+          changes={rowChanges}
           {copy}
           {onFeedback}
           messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}

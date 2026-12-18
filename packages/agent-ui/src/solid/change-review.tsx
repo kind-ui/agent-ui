@@ -1,5 +1,5 @@
 import { changeReviewPrimitive } from "@kind-ui/agent-ui/core";
-import type { ComponentProps } from "@solidjs/web";
+import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit, Show } from "solid-js";
 import { Diff, DiffFile, DiffList, DiffSummary } from "./diff.js";
@@ -7,6 +7,11 @@ import { FileTree } from "./file-tree.js";
 
 const parts = createParts(changeReviewPrimitive, {
   root: "div",
+  header: "div",
+  title: "div",
+  counts: "span",
+  trigger: "button",
+  body: "div",
   list: "div",
   diff: "div",
   file: "div",
@@ -16,11 +21,63 @@ export type ChangeReviewProps = ComponentProps<typeof parts.Root>;
 
 /**
  * A run's changed files: a list with each file's lines added and removed and its change, beside the selected file's
- * Diff, with the run's counts, Keep all and Undo all above it. `]` and `[` select the next and previous file. Any
- * `children` replace the list and the Diff.
+ * Diff, with the run's counts, Keep all and Undo all above it. `]` and `[` select the next and previous file. With
+ * `collapsible`, it folds to a header line with Review. Any `children` replace the header and the body.
  */
 export function ChangeReview(props: ChangeReviewProps) {
   return <parts.Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</parts.Root>;
+}
+
+export type ChangeReviewHeaderProps = ComponentProps<typeof parts.Header>;
+
+/** A collapsible review's line: its title, counts and Review, unless you pass children. */
+export function ChangeReviewHeader(props: ChangeReviewHeaderProps) {
+  return <parts.Header {...omit(props, "children")}>{props.children ?? <HeaderParts />}</parts.Header>;
+}
+
+export type ChangeReviewTitleProps = ComponentProps<typeof parts.Title>;
+
+/** "3 files changed", unless you pass children. */
+export function ChangeReviewTitle(props: ChangeReviewTitleProps) {
+  return <parts.Title {...omit(props, "children")}>{props.children ?? ((state) => state.text)}</parts.Title>;
+}
+
+const counts = (state: { added: string; removed: string; name: string }): JSX.Element => (
+  <>
+    <span aria-hidden="true">
+      <Show when={state.added}>
+        <span data-diff-added="">{state.added}</span>
+      </Show>
+      <Show when={state.added && state.removed}> </Show>
+      <Show when={state.removed}>
+        <span data-diff-removed="">{state.removed}</span>
+      </Show>
+    </span>
+    <span data-diff-hidden="">{state.name}</span>
+  </>
+);
+
+export type ChangeReviewCountsProps = ComponentProps<typeof parts.Counts>;
+
+/** "+12 −3", read as "12 additions, 3 deletions", unless you pass children. */
+export function ChangeReviewCounts(props: ChangeReviewCountsProps) {
+  return <parts.Counts {...omit(props, "children")}>{props.children ?? counts}</parts.Counts>;
+}
+
+export type ChangeReviewTriggerProps = ComponentProps<typeof parts.Trigger>;
+
+/** Review, which shows or folds the files, unless you pass children. */
+export function ChangeReviewTrigger(props: ChangeReviewTriggerProps) {
+  return (
+    <parts.Trigger {...omit(props, "children")}>{props.children ?? ((state) => state.text)}</parts.Trigger>
+  );
+}
+
+export type ChangeReviewBodyProps = ComponentProps<typeof parts.Body>;
+
+/** The list beside the Diff, unless you pass children; a collapsible review shows it while expanded. */
+export function ChangeReviewBody(props: ChangeReviewBodyProps) {
+  return <parts.Body {...omit(props, "children")}>{props.children ?? <BodyParts />}</parts.Body>;
 }
 
 export type ChangeReviewListProps = ComponentProps<typeof parts.List>;
@@ -92,11 +149,28 @@ export function ChangeReviewDiff(props: ChangeReviewDiffProps) {
  */
 export const ChangeReviewFile = parts.File;
 
-function DefaultParts() {
+function HeaderParts() {
+  return (
+    <>
+      <ChangeReviewTitle /> <ChangeReviewCounts /> <ChangeReviewTrigger />
+    </>
+  );
+}
+
+function BodyParts() {
   return (
     <>
       <ChangeReviewList />
       <ChangeReviewDiff />
+    </>
+  );
+}
+
+function DefaultParts() {
+  return (
+    <>
+      <ChangeReviewHeader />
+      <ChangeReviewBody />
     </>
   );
 }

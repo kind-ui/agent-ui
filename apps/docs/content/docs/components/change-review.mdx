@@ -21,17 +21,22 @@ Use a change review when an agent edited several files and the person goes throu
 
 ```text
 ChangeReview
-├── ChangeReviewList
-│   └── FileTree
-└── ChangeReviewDiff
-    └── Diff
-        ├── DiffSummary
-        └── ChangeReviewFile
-            └── DiffList
-                └── DiffFile
+├── ChangeReviewHeader
+│   ├── ChangeReviewTitle
+│   ├── ChangeReviewCounts
+│   └── ChangeReviewTrigger
+└── ChangeReviewBody
+    ├── ChangeReviewList
+    │   └── FileTree
+    └── ChangeReviewDiff
+        └── Diff
+            ├── DiffSummary
+            └── ChangeReviewFile
+                └── DiffList
+                    └── DiffFile
 ```
 
-`ChangeReview` renders all of these. The root is a region named "Review changes". `ChangeReviewList` holds a File Tree named "Changed files", with every folder open. `ChangeReviewDiff` holds a Diff of every file that renders only the selected one, in a `ChangeReviewFile`, so a run of 50 files mounts one file's lines. The Diff keeps its summary: "5 files changed", the run's counts, the review's progress, and Keep all and Undo all.
+`ChangeReview` renders all of these. The root is a region named "Review changes". `ChangeReviewHeader` shows only with `collapsible`. `ChangeReviewList` holds a File Tree named "Changed files", with every folder open. `ChangeReviewDiff` holds a Diff of every file that renders only the selected one, in a `ChangeReviewFile`, so a run of 50 files mounts one file's lines. The Diff keeps its summary: "5 files changed", the run's counts, the review's progress, and Keep all and Undo all.
 
 ## Usage
 
@@ -51,6 +56,10 @@ Pass `onKeep` and `onUndo` to offer Keep and Undo on each file and change, and K
 
 Press ] for the next file and [ for the previous one, from the list or the lines; after the last file comes the first. When focus is in the lines of the file that leaves, it moves to the new file's row. The list moves as a File Tree does: Up and Down between rows, Right and Left to open and close folders, and typing a name. In the lines, K keeps and U undoes the focused file or change, as on Diff. Moving change to change is Tab.
 
+### Folding
+
+Pass `collapsible` to fold the review to one line, "3 files changed +12 −3" with **Review**, as [ChatConversation](../guides/coding-agents.mdx#review-what-a-turn-changed) does under each turn that changed files. Review shows the files under the line; Escape inside them folds them again, and focus returns to Review. Folded, the list and the lines aren't mounted. Pass `defaultExpanded`, or `expanded` with `onExpandedChange`, to choose; `details.reason` is `"trigger-press"`, `"escape-key"` or `"imperative"`.
+
 ### Narrow Screens
 
 Below 40rem of its own width, the list sits above the lines, at most 12rem tall, and scrolls.
@@ -63,10 +72,10 @@ Below 40rem of its own width, the list sits above the lines, at most 12rem tall,
 
 ### Agent
 
-An agent connected with `createAgent` finds the review by its `label`, "Review changes" by default, and reads `selected`. `select(path)` selects a file by its path, and `next()` and `previous()` move as ] and [ do while there are several. The Diff inside is its own entry, "Changes", whose `keep` and `undo` act on any file, shown or not.
+An agent connected with `createAgent` finds the review by its `label`, "Review changes" by default, and reads `selected`. `select(path)` selects a file by its path, and `next()` and `previous()` move as ] and [ do while there are several. A collapsible review offers `expand` while folded and `collapse` while open. The Diff inside is its own entry, "Changes", whose `keep` and `undo` act on any file, shown or not.
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/change-review/change-review.ts" name="ChangeReviewAgentActions" type='Pick<ChangeReviewApi, "select" | "next" | "previous">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/change-review/change-review.ts" name="ChangeReviewAgentActions" type='Pick<ChangeReviewApi, "select" | "next" | "previous" | "expand" | "collapse">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-change-review>`, set `files` as a property; the other props are kebab-case attributes. `onSelectedChange` is the `selectedchange` event. Add `can-keep` and `can-undo` to offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-change-review>`, set `files` as a property; the other props are kebab-case attributes. `onSelectedChange` is the `selectedchange` event and `onExpandedChange` is `expandedchange`. Add `can-keep` and `can-undo` to offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value`.
 </Caption>

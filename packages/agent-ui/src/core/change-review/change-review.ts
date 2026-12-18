@@ -11,6 +11,7 @@ import type { Highlight } from "../code-block/code-block.js";
 import { definePrimitive } from "../define-primitive.js";
 import type { DiffActionDetails, DiffOpenReason, DiffTarget } from "../diff/diff.js";
 import { diffRows } from "../diff/rows.js";
+import { diffCountsName } from "../diff/view.js";
 import type { FileTreeExpandedChangeReason, FileTreeValueChangeReason } from "../file-tree/file-tree.js";
 import { cached, memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
@@ -21,6 +22,9 @@ import { parentFolders, pathItems, treeValues } from "../tree.js";
  * like an agent's.
  */
 export type ChangeReviewSelectedChangeReason = "item-press" | "shortcut" | "imperative";
+
+/** `"trigger-press"`: Review. `"escape-key"`: Escape inside the files. `"imperative"`: an `api` call, like an agent's. */
+export type ChangeReviewExpandedChangeReason = "trigger-press" | "escape-key" | "imperative";
 
 export type ChangeReviewOptions = {
   /** The changed files, from a turn (`turnChanges`), git or a pull request. Only the selected one's lines render. */
@@ -40,6 +44,21 @@ export type ChangeReviewOptions = {
   defaultSelected?: string | null;
   /** Called when a press in the list, `]`, `[` or `select` selects another file, with why. */
   onSelectedChange?: (path: string, details: ChangeDetails<ChangeReviewSelectedChangeReason>) => void;
+  /**
+   * Folds the review to one line, "3 files changed +12 −3" with Review, which shows the files below it. Escape inside
+   * them folds it again, and focus returns to Review. For a turn's changes under its answer.
+   * @default false
+   */
+  collapsible?: boolean;
+  /** Whether a collapsible review shows its files. Passing it controls it: change it in `onExpandedChange`. */
+  expanded?: boolean;
+  /**
+   * Whether a collapsible review shows its files at first, when `expanded` isn't passed.
+   * @default false
+   */
+  defaultExpanded?: boolean;
+  /** Called when Review, Escape or `expand` and `collapse` show or fold a collapsible review's files, with why. */
+  onExpandedChange?: (expanded: boolean, details: ChangeDetails<ChangeReviewExpandedChangeReason>) => void;
   /** Offers Keep on each file and change, and Keep all, as Diff's `onKeep` does. */
   onKeep?: (target: DiffTarget, details: DiffActionDetails) => unknown;
   /** Offers Undo, as Diff's `onUndo` does. Undo all asks first, in place. */
@@ -86,7 +105,15 @@ export type ChangeReviewState = {
   /** The file that shows: the selected one, else the list's first. */
   current: string | null;
   /** The list's open folders: every folder, unless a person closed it. */
-  expanded: string[];
+  folders: string[];
+  /** Whether the review folds to its header, with Review to show it. */
+  collapsible: boolean;
+  /** Whether a collapsible review shows its files. */
+  expanded: boolean;
+  /** "3 files changed", the header's title. */
+  title: string;
+  /** "+12 −3", the header's counts, and "12 additions, 3 deletions" for screen readers. */
+  counts: { added: string; removed: string; name: string };
   /** The files a person closed in the Diff. */
   closed: readonly string[];
   canKeep: boolean;
@@ -134,8 +161,20 @@ export type ChangeReviewApi = {
   readonly next: (() => boolean) | undefined;
   /** Selects the previous file in the list, before the first the last. Offered while there are several. */
   readonly previous: (() => boolean) | undefined;
+  /** Whether a collapsible review shows its files; always `true` for one that isn't collapsible. */
+  isExpanded: () => boolean;
+  /** Shows or folds a collapsible review's files. Returns `false` for one that isn't collapsible, or a refused change. */
+  setExpanded: (expanded: boolean) => boolean;
+  /** Shows a folded review's files. Offered while it's folded. */
+  readonly expand: (() => boolean) | undefined;
+  /** Folds a collapsible review's files. Offered while they show. */
+  readonly collapse: (() => boolean) | undefined;
   /** `]` selects the next file and `[` the previous one. Called by the root. */
   keydown: (event: KeyboardEvent) => void;
+  /** Review shows or folds the files. Called by the trigger. */
+  toggle: (event?: Event) => void;
+  /** Escape folds a collapsible review. Called by the body. */
+  escape: (event: KeyboardEvent) => void;
   listState: (state: ChangeReviewState) => ChangeReviewListState;
   diffState: (state: ChangeReviewState) => ChangeReviewDiffState;
   recovery: ReturnType<typeof createFocusRecovery>;
@@ -148,12 +187,28 @@ type Slot<
   Public extends object = Record<never, never>,
 > = SlotDefinition<ChangeReviewState, ChangeReviewApi, Props, Public>;
 
+type Text = { text: string };
+
 type ChangeReviewSlots = {
   root: Slot;
+  header: Slot;
+  title: Slot<BaseSlotProps, Text>;
+  counts: Slot<BaseSlotProps, ChangeReviewState["counts"]>;
+  trigger: Slot<BaseSlotProps, Text>;
+  body: Slot;
   list: Slot<BaseSlotProps, ChangeReviewListState>;
   diff: Slot<BaseSlotProps, ChangeReviewDiffState>;
   file: Slot<FileProps & BaseSlotProps>;
 };
+
+// The header and Review read no file.
+const outside = selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({
+  folders: [],
+  closed: [],
+  current: [],
+  selected: [],
+  files: [],
+});
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type ChangeReviewPrimitive = ReturnType<
@@ -191,10 +246,28 @@ const currentOf = (paths: readonly string[], selected: string | null) =>
 
 const foldersOf = (paths: readonly string[]) => [...new Set(paths.flatMap(parentFolders))];
 
+const countsCache = new WeakMap<FileTreeEntry[], { title: string; counts: ChangeReviewState["counts"] }>();
+const countsOf = (entries: FileTreeEntry[]) =>
+  cached(countsCache, entries, () => {
+    const added = entries.reduce((sum, entry) => sum + (entry.additions ?? 0), 0);
+    const removed = entries.reduce((sum, entry) => sum + (entry.deletions ?? 0), 0);
+    const count = entries.length;
+    return {
+      title: `${count.toLocaleString("en-US")} ${count === 1 ? "file" : "files"} changed`,
+      counts: {
+        added: added > 0 ? `+${added.toLocaleString("en-US")}` : "",
+        removed: removed > 0 ? `\u2212${removed.toLocaleString("en-US")}` : "",
+        name: diffCountsName(added, removed),
+      },
+    };
+  });
+
 const presentation = (options: ChangeReviewOptions) => {
   const files = options.files ?? noFiles;
   const entries = listOf(files);
   return {
+    ...countsOf(entries),
+    collapsible: options.collapsible ?? false,
     label: options.label ?? "Review changes",
     files,
     perChange: options.perChange ?? true,
@@ -223,6 +296,10 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
     selected: "value",
     defaultSelected: "value",
     onSelectedChange: "callback",
+    collapsible: "boolean",
+    expanded: "boolean",
+    defaultExpanded: "boolean",
+    onExpandedChange: "callback",
     onKeep: "action",
     onUndo: "action",
     perChange: "boolean",
@@ -239,19 +316,21 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       ...shown,
       selected,
       current: currentOf(shown.paths, selected),
-      expanded: foldersOf(shown.paths),
+      folders: foldersOf(shown.paths),
+      expanded: options.expanded ?? options.defaultExpanded ?? false,
       closed: [],
     };
   },
-  sync: (options) => {
-    const shown = presentation(options);
-    return options.selected === undefined ? shown : { ...shown, selected: options.selected };
-  },
-  controlled: ["selected"],
+  sync: (options) => ({
+    ...presentation(options),
+    ...(options.selected !== undefined && { selected: options.selected }),
+    ...(options.expanded !== undefined && { expanded: options.expanded }),
+  }),
+  controlled: ["selected", "expanded"],
   api: (context) => {
     const { store } = context;
     const change = createChange(context);
-    const seen = new Set(store.get().expanded);
+    const seen = new Set(store.get().folders);
 
     // The shown file follows the selection and the files. Folders open as they arrive, and the folders holding a
     // newly shown file open, so the list always shows its row. A folder whose files left is forgotten, so it opens
@@ -264,12 +343,11 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       const arrived = [...folders].filter((folder) => !seen.has(folder));
       for (const folder of arrived) seen.add(folder);
       const reveal = current !== state.current && current !== null ? parentFolders(current) : [];
-      const kept = state.expanded.filter((folder) => folders.has(folder));
+      const kept = state.folders.filter((folder) => folders.has(folder));
       const opened = [...new Set([...arrived, ...reveal])].filter((folder) => !kept.includes(folder));
-      const expanded =
-        opened.length > 0 || kept.length < state.expanded.length ? [...kept, ...opened] : undefined;
-      if (current === state.current && !expanded) return;
-      store.set({ current, ...(expanded && { expanded }) });
+      const open = opened.length > 0 || kept.length < state.folders.length ? [...kept, ...opened] : undefined;
+      if (current === state.current && !open) return;
+      store.set({ current, ...(open && { folders: open }) });
     });
 
     const select = (path: string, reason: ChangeReviewSelectedChangeReason, event?: Event) => {
@@ -284,13 +362,20 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       return select(path, event ? "shortcut" : "imperative", event);
     };
     const several = () => store.get().paths.length > 1;
+    const setExpanded = (expanded: boolean, reason: ChangeReviewExpandedChangeReason, event?: Event) => {
+      const state = store.get();
+      if (!state.collapsible) return false;
+      return (
+        expanded === state.expanded || change("expanded", expanded, event ? { reason, event } : { reason })
+      );
+    };
 
     // A folder's press only opens or closes it, and a refused file keeps the shown one: both cancel the File Tree's
     // change, which writes its selection back.
     const onValueChange: ChangeReviewListState["onValueChange"] = (value, details) => {
       if (value === null || !select(value, "item-press", details.event)) details.cancel();
     };
-    const onExpandedChange: ChangeReviewListState["onExpandedChange"] = (expanded) => store.set({ expanded });
+    const onExpandedChange: ChangeReviewListState["onExpandedChange"] = (folders) => store.set({ folders });
     const listState = memo(
       (entries: FileTreeEntry[], current: string | null, expanded: string[], motion: MotionMode) => ({
         entries,
@@ -353,13 +438,31 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       get previous() {
         return several() ? () => step(-1) : undefined;
       },
+      isExpanded: () => !store.get().collapsible || store.get().expanded,
+      setExpanded: (expanded) => setExpanded(expanded, "imperative"),
+      get expand() {
+        const { collapsible, expanded } = store.get();
+        return collapsible && !expanded ? () => setExpanded(true, "imperative") : undefined;
+      },
+      get collapse() {
+        const { collapsible, expanded } = store.get();
+        return collapsible && expanded ? () => setExpanded(false, "imperative") : undefined;
+      },
+      toggle: (event) => {
+        setExpanded(!store.get().expanded, "trigger-press", event);
+      },
+      escape: (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || !store.get().collapsible) return;
+        event.preventDefault();
+        setExpanded(false, "escape-key", event);
+      },
       keydown: (event) => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
         if ((event.key !== "]" && event.key !== "[") || !several()) return;
         event.preventDefault();
         step(event.key === "]" ? 1 : -1, event);
       },
-      listState: (state) => listState(state.entries, state.current, state.expanded, state.motion),
+      listState: (state) => listState(state.entries, state.current, state.folders, state.motion),
       diffState: (state) =>
         diffState(
           state.current,
@@ -374,10 +477,12 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
           state.agentConfirm,
           state.motion,
         ),
-      // `]` or `[` inside the Diff replaces the file holding focus, so focus moves to the new file's row.
+      // `]` or `[` inside the Diff replaces the file holding focus, so focus moves to the new file's row; folding the
+      // review moves it to Review.
       recovery: createFocusRecovery({
         fallback: () => {
-          const { current } = store.get();
+          const { current, collapsible, expanded } = store.get();
+          if (collapsible && !expanded) return context.element("trigger") ?? undefined;
           const file = current === null ? null : context.element("file", current);
           return file?.querySelector<HTMLElement>('[data-slot$="diff-file-trigger"]') ?? undefined;
         },
@@ -386,15 +491,60 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
   },
   slots: (slot) => ({
     root: slot({
-      selects: selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({ expanded: [], closed: [] }),
+      selects: selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({ folders: [], closed: [] }),
       role: "region",
       attrs: (state) => ({
         "aria-label": state.label,
         "aria-keyshortcuts": state.paths.length > 1 ? "] [" : undefined,
         "data-change-review-part": "root",
+        "data-collapsible": state.collapsible ? "" : undefined,
+        "data-expanded": state.collapsible && state.expanded ? "" : undefined,
         "data-motion": state.motion,
       }),
       on: { keydown: (event, { api }) => api.keydown(event as KeyboardEvent) },
+    }),
+    header: slot({
+      selects: outside,
+      present: (state) => state.collapsible,
+      attrs: () => ({ "data-change-review-part": "header" }),
+    }),
+    title: slot<BaseSlotProps, Text>({
+      selects: outside,
+      role: "heading",
+      state: (state) => ({ text: state.title }),
+      attrs: () => ({ "aria-level": "3", "data-change-review-part": "title" }),
+    }),
+    counts: slot<BaseSlotProps, ChangeReviewState["counts"]>({
+      selects: outside,
+      present: (state) => state.counts.name !== "",
+      state: (state) => state.counts,
+      attrs: () => ({ "data-change-review-part": "counts" }),
+    }),
+    trigger: slot<BaseSlotProps, Text>({
+      selects: outside,
+      role: "button",
+      focus: "native",
+      press: ({ api }, event) => api.toggle(event),
+      state: () => ({ text: "Review" }),
+      attrs: (state, { id }) => ({
+        type: "button",
+        "aria-expanded": state.expanded ? "true" : "false",
+        "aria-controls": state.expanded ? `${id}-body` : undefined,
+        "data-kind-button": "secondary",
+        "data-kind-size": "sm",
+        "data-change-review-part": "trigger",
+      }),
+    }),
+    body: slot({
+      selects: selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({
+        folders: [],
+        closed: [],
+        current: [],
+      }),
+      present: (state) => !state.collapsible || state.expanded,
+      attrs: (_, { id }) => ({ id: `${id}-body`, "data-change-review-part": "body" }),
+      on: { keydown: (event, { api }) => api.escape(event as KeyboardEvent) },
+      bind: (el, part) => part.api.recovery.bind(el, part),
     }),
     list: slot<BaseSlotProps, ChangeReviewListState>({
       selects: selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({ closed: [] }),
@@ -402,14 +552,14 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       attrs: () => ({ "data-change-review-part": "list" }),
     }),
     diff: slot<BaseSlotProps, ChangeReviewDiffState>({
-      selects: selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({ expanded: [] }),
+      selects: selects<ChangeReviewState, ChangeReviewApi, BaseSlotProps>({ folders: [] }),
       state: (state, { api }) => api.diffState(state),
       attrs: () => ({ "data-change-review-part": "diff" }),
     }),
     file: slot<FileProps & BaseSlotProps>({
       props: { value: "string" },
       selects: selects<ChangeReviewState, ChangeReviewApi, FileProps & BaseSlotProps>({
-        expanded: [],
+        folders: [],
         closed: [],
         entries: [],
         paths: [],
@@ -420,7 +570,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
   }),
   // Files are listed by path, so an agent can name one to `select`.
   agent: {
-    actions: ["select", "next", "previous"],
+    actions: ["select", "next", "previous", "expand", "collapse"],
     items: (api: ChangeReviewApi) => api.getPaths().map((path) => ({ value: path, label: path })),
     closed: true,
   },

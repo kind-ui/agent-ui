@@ -1,5 +1,6 @@
 // What the render layers share, since they may import the package only through its entries. Not public API: it
 // changes in any release.
+export { type ChatChangeDecisions, decide, withDecisions } from "./changes.js";
 export {
   type ComposerSends,
   chatViewFor,

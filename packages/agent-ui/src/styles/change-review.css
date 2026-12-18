@@ -1,20 +1,69 @@
 /* Change Review (Wave 8 spec §2.2): the run's files as a File Tree beside the selected file's Diff, in one frame. The
-   Diff keeps its summary and file row, drawn without a frame of its own. Below 40rem the list sits above the Diff. */
+   Diff keeps its summary and file row, drawn without a frame of its own. Below 40rem the list sits above the Diff. A
+   collapsible review folds to its header line. */
 @layer components {
   [data-change-review-part="root"] {
     --kind-change-review-list-width: clamp(15rem, 32%, 20rem);
     --kind-change-review-height: 36rem;
 
     container: kind-change-review / inline-size;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
+    display: block;
     min-width: 0;
     overflow: hidden;
     border-radius: var(--kind-radius-lg);
     background-color: var(--kind-color-surface);
     box-shadow: 0 0 0 1px var(--kind-color-hairline);
     color: var(--kind-color-fg);
+  }
+
+  /* The header: "3 files changed +12 −3", then Review at the end. */
+  [data-change-review-part="header"] {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--kind-list-row-height);
+    padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+    font-size: var(--kind-text-sm);
+    line-height: var(--kind-text-sm-leading);
+    letter-spacing: var(--kind-text-sm-tracking);
+  }
+  [data-change-review-part="title"] {
+    font-weight: 600;
+  }
+  [data-change-review-part="counts"] {
+    flex: 1 1 auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  [data-change-review-part="root"][data-expanded] [data-change-review-part="header"] {
+    border-block-end: 1px solid var(--kind-color-hairline);
+  }
+  /* The header says what the Diff's summary title and counts would, so the summary shows only its actions, progress
+     and errors, and nothing without them. */
+  :where([data-change-review-part="root"][data-collapsible])
+    :is([data-slot$="diff-summary-title"], [data-slot$="diff-summary-counts"]) {
+    display: none;
+  }
+  :where([data-change-review-part="root"][data-collapsible])
+    [data-slot$="diff-summary"]:not(
+      :has(
+        :is(
+          [data-slot$="diff-summary-actions"],
+          [data-slot$="diff-summary-progress"],
+          [data-slot$="diff-summary-outcome"],
+          [data-slot$="diff-summary-mark"],
+          [data-slot$="diff-summary-error"]
+        ):not([hidden])
+      )
+    ) {
+    display: none;
+  }
+
+  [data-change-review-part="body"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    min-width: 0;
   }
 
   [data-change-review-part="list"] {
@@ -48,7 +97,7 @@
     }
   }
 
-  :where([data-change-review-part="diff"]) > :where([data-slot="kind-diff"]) {
+  [data-change-review-part="diff"] > [data-slot="kind-diff"] {
     border-radius: 0;
     box-shadow: none;
     background-color: transparent;

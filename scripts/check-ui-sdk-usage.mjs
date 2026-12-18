@@ -126,6 +126,9 @@ const COMPONENT_EVENTS = [
   "loadmore",
   "pick",
   "ratingchange",
+  "keep",
+  "undo",
+  "expandedchange",
 ];
 const COMPOSITION_LISTENER = new RegExp(
   `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,
