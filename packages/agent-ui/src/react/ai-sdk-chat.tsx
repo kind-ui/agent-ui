@@ -144,6 +144,7 @@ import {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolRetry,
   ToolTitle,
   ToolTrigger,
 } from "./tool.js";
@@ -796,6 +797,8 @@ function ChatTool({
     risk: renderer?.risk,
     riskText: renderer?.riskText,
   };
+  const retry = renderer?.retry;
+  const onRetry = retry && (() => retry(toolRendererProps(step, actions)));
   const shown = toolDisplay(renderer, step, actions);
   switch (shown.kind) {
     case "render":
@@ -830,9 +833,9 @@ function ChatTool({
         </Tool>
       );
   }
-  if (!shown.files && !shown.output) return <Tool call={call} error={error} {...decide} />;
+  if (!shown.files && !shown.output) return <Tool call={call} error={error} onRetry={onRetry} {...decide} />;
   return (
-    <Tool call={call} error={error} {...decide}>
+    <Tool call={call} error={error} onRetry={onRetry} {...decide}>
       <ToolTrigger>
         <ToolIcon />
         <ToolTitle />
@@ -846,6 +849,7 @@ function ChatTool({
           <ToolOutput />
         )}
         <ToolError />
+        <ToolRetry />
       </ToolContent>
       <ToolApproval />
     </Tool>

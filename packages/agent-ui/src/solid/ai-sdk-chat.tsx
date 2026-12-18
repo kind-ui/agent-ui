@@ -149,6 +149,7 @@ import {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolRetry,
   ToolTitle,
   ToolTrigger,
 } from "./tool.js";
@@ -923,6 +924,10 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
   const given = createMemo(() => toolRendererProps(props.step, props.actions), {
     equals: (a, b) => JSON.stringify([a.status, a.call]) === JSON.stringify([b.status, b.call]),
   });
+  const onRetry = createMemo(() => {
+    const retry = renderer()?.retry;
+    return retry && (() => retry(toolRendererProps(props.step, props.actions)));
+  });
   const shown = createMemo(() => toolDisplay(renderer(), props.step, props.actions));
   const of = <Kind extends ReturnType<typeof shown>["kind"]>(kind: Kind) => {
     const current = shown();
@@ -959,7 +964,9 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
     </ToolTrigger>
   );
   return (
-    <Switch fallback={<Tool call={props.step.call} error={props.step.error} {...decide} />}>
+    <Switch
+      fallback={<Tool call={props.step.call} error={props.step.error} onRetry={onRetry()} {...decide} />}
+    >
       <Match when={of("render")}>{renderer()?.render?.(given())}</Match>
       <Match when={of("terminal")}>
         {(shown) => (
@@ -1022,7 +1029,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
       </Match>
       <Match when={toolBody()}>
         {(shown) => (
-          <Tool call={props.step.call} error={props.step.error} {...decide}>
+          <Tool call={props.step.call} error={props.step.error} onRetry={onRetry()} {...decide}>
             {trigger()}
             <ToolContent>
               <Show when={shown().files} fallback={<ToolInput />}>
@@ -1034,6 +1041,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
                 )}
               </Show>
               <ToolError />
+              <ToolRetry />
             </ToolContent>
             <ToolApproval />
           </Tool>

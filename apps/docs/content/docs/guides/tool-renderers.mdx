@@ -55,6 +55,7 @@ Pass `ChatMessage` to the chat (`useChat<ChatMessage>()`, `new Chat<ChatMessage>
 | `risk`, `riskText` | `"danger"` makes Approve a danger button and leaves out Always allow; `riskText` says what could go wrong |
 | `always` | Offers Always allow ([Show Tool Calls and Approvals](./tool-approvals.mdx)) |
 | `hidden` | Leaves the call out, for internal tools |
+| `retry` | Offers **Retry** on a failed call and calls it with the call's props. The AI SDK can't run one settled call again, so run the tool yourself and write its new output with the chat's `setMessages` |
 
 `output`, `render` and `artifact` get the call's typed `input` and `output`, its `status`, its `approval`, and `approve()` and `deny(reason?)` wired to the chat. The input is partial while it streams, so read its fields as possibly missing; the output is `undefined` until the tool has run.
 

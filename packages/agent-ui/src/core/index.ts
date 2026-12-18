@@ -664,6 +664,7 @@ export {
   type ToolHeadingInput,
   type ToolOptions,
   type ToolPrimitive,
+  type ToolRetryDetails,
   type ToolState,
   toolCode,
   toolPrimitive,

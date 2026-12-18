@@ -18,6 +18,7 @@ const parts = createParts(toolPrimitive, {
   output: "div",
   "output-copy": "button",
   error: "p",
+  retry: "button",
 });
 
 // A part whose default slot falls back to `fallback`, as React's default `children` do.
@@ -136,9 +137,12 @@ export const ToolError = withDefault<{ message: string }>(
   ({ state }) => state.message,
 );
 
+/** Runs the failed call again: shown while the call failed and `onRetry` is set. "Retry", unless you fill the slot. */
+export const ToolRetry = withDefault(parts.Retry, "ToolRetry", () => "Retry");
+
 const defaultParts = () => [
   h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
-  h(ToolContent, null, () => [h(ToolInput), h(ToolOutput), h(ToolError)]),
+  h(ToolContent, null, () => [h(ToolInput), h(ToolOutput), h(ToolError), h(ToolRetry)]),
   h(ToolApproval),
 ];
 

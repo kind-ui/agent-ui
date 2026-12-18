@@ -99,6 +99,12 @@ export interface ToolRenderer<
    * folded turn doesn't hide it. Return nothing to show none.
    */
   artifact?: (props: ToolRendererProps<UI, Name>) => Node;
+  /**
+   * Runs a failed call again: the Tool offers Retry beside its error while set. The AI SDK has no way to run one
+   * settled call again, so this is yours: run the tool, then write its new output into the message with the chat's
+   * `setMessages`. Retry stays unavailable while a returned promise is pending.
+   */
+  retry?: (props: ToolRendererProps<UI, Name>) => unknown;
   /** `"danger"` makes Approve a danger button and leaves out Always allow. */
   risk?: "danger";
   /** What could go wrong, shown above the approval's choices. Wins over the policy's reason. */

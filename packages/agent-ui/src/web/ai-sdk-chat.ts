@@ -380,7 +380,7 @@ const TOOL_HEADER = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon
 const customTool = (diff: boolean, output: boolean) =>
   `${TOOL_HEADER}<kind-tool-content>${diff ? "<kind-diff></kind-diff>" : "<kind-tool-input></kind-tool-input>"}${
     output || !diff ? "<kind-tool-output></kind-tool-output>" : ""
-  }<kind-tool-error></kind-tool-error></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+  }<kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 
 // What was last written to each element, so a chunk elsewhere doesn't hand an element new objects to render again.
 const written = new WeakMap<Element, Map<string, string>>();
@@ -467,6 +467,7 @@ export function bindChat<UI extends UIMessage>(
   const rows = new Map<string, Row>();
   const approvals = new WeakMap<Element, ToolStep>();
   const questions = new WeakMap<Element, QuestionDisplay>();
+  const retries = new WeakMap<Element, () => unknown>();
   const controller = new AbortController();
   const { signal } = controller;
   // With a `connection`, the conversation's `kind-connection-status`, added when it has none, offering Retry once
@@ -645,10 +646,22 @@ export function bindChat<UI extends UIMessage>(
       () => {
         const tool = asking("kind-tool");
         if (custom) tool.innerHTML = customTool(Boolean(custom.files), custom.output);
+        tool.addEventListener(
+          "retry",
+          (event) => {
+            const run = retries.get(tool);
+            if (run) event.detail.waitUntil(Promise.resolve(run()));
+          },
+          { signal },
+        );
         return tool;
       },
     );
     writeApproval(tool, step, renderer);
+    const retry = renderer?.retry;
+    if (retry) retries.set(tool, () => retry(toolRendererProps(step, actions)));
+    else retries.delete(tool);
+    tool.canRetry = retry !== undefined;
     tool.call = step.call;
     tool.error = step.error;
     if (custom?.files) {

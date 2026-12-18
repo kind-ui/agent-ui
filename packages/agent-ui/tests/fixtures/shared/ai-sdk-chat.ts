@@ -199,6 +199,13 @@ export function seed(variant: string): FixtureMessage[] {
             { email: "ada@example.com", name: "Ada Lovelace" },
           ),
           done("log_event", "c5", { name: "asked" }, { logged: true }),
+          {
+            type: "tool-search_docs",
+            toolCallId: "c6",
+            state: "output-error",
+            input: { query: "sign in" },
+            errorText: "Search timed out",
+          } as never,
           { type: "data-forecast", id: "d1", data: { city: "Lisbon", temperature: 19 } },
           { type: "text", text: "Fixed sign in.", state: "done" },
         ],
@@ -246,9 +253,12 @@ export function seed(variant: string): FixtureMessage[] {
   return [];
 }
 
+// The calls each layer's `tools` variant asked to run again, by id.
+const retried: string[] = [];
+
 export const fixtureTools = <Node>() =>
   ({
-    search_docs: { always: true },
+    search_docs: { always: true, retry: ({ call }) => void retried.push(call.toolCallId) },
     run_command: terminalTool({
       risk: "danger",
       riskText: "Runs on your machine",
@@ -356,6 +366,7 @@ export function fixtureChat(variant: string) {
     variant === "harness-changes-held" ? new Promise<void>((resolve) => (release = resolve)) : undefined;
   const handle = {
     feedback,
+    retried,
     release: () => release(),
     failNext: agent.failNext,
     push: agent.push,

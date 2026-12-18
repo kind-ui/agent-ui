@@ -236,6 +236,18 @@ test("seeded calls keep their renderers, and a data part renders through its own
   await expect(assistant(page).locator('[data-slot="kind-terminal-exit"]')).toHaveText("Exit 1");
   await expect(assistant(page).locator('[data-slot="kind-diff"]')).toHaveCount(1);
   await expect(assistant(page).locator("[data-user-card]")).toHaveText("Ada Lovelace");
-  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(2);
+  await expect(assistant(page).locator('[data-slot="kind-tool"]')).toHaveCount(3);
   await expect(assistant(page).locator("[data-forecast]")).toHaveText("Lisbon, 19 °C");
+});
+
+test("a failed call whose renderer has `retry` offers Retry, which calls it", async ({ page }) => {
+  await open(page, "tools");
+  const failed = assistant(page).locator('[data-slot="kind-tool"][data-status="error"]');
+  await failed.getByRole("button", { name: "Search docs" }).click();
+  await failed.getByRole("button", { name: "Retry" }).click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { kindAiChat: { retried: string[] } }).kindAiChat.retried,
+    ),
+  ).toEqual(["c6"]);
 });

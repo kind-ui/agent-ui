@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 313300,
+  "./core": 313500,
   "./adapters/ai-sdk": 10550,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -41,7 +41,7 @@
     "conversationSearchPrimitive": 72400,
     "threadSearchPrimitive": 69600,
     "confirmationPrimitive": 45500,
-    "toolPrimitive": 14100,
+    "toolPrimitive": 14900,
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32500,
     "changeReviewPrimitive": 17700,

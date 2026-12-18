@@ -4,10 +4,11 @@ import {
   stepDuration,
   type ToolApi,
   type ToolOptions,
+  type ToolRetryDetails,
   type ToolState,
   toolPrimitive,
 } from "@kind-ui/agent-ui/core";
-import { createParts, wrappedButton } from "@ui-sdk/web";
+import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineCodeBlock, type KindCodeBlockElement } from "./code-block.js";
 import {
@@ -21,7 +22,7 @@ import {
 } from "./confirmation.js";
 import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
-const DEFAULT_PARTS = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-content><kind-tool-input></kind-tool-input><kind-tool-output></kind-tool-output><kind-tool-error></kind-tool-error></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+const DEFAULT_PARTS = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-content><kind-tool-input></kind-tool-input><kind-tool-output></kind-tool-output><kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 const INPUT_PARTS = `<div data-tool-heading>Input<span data-tool-badge data-kind-badge>Partial</span><kind-tool-input-copy><button></button></kind-tool-input-copy></div><kind-code-block headerless language="json"></kind-code-block>`;
 const OUTPUT_PARTS = `<div data-tool-heading>Output<span data-tool-badge data-kind-badge>Preliminary</span><kind-tool-output-copy><button></button></kind-tool-output-copy></div><kind-code-block headerless language="json"></kind-code-block><kind-markdown></kind-markdown>`;
 
@@ -81,7 +82,8 @@ const write = <Target extends object, Key extends keyof Target>(
  * and error into those parts while they're empty, and its values into the code blocks and Markdown view. While `call`
  * has an approval, an empty `<kind-tool-approval>` gets a `kind-confirmation`, which offers Deny with the `can-deny`
  * attribute, Always allow with `can-always-allow` and Approve with `can-approve`, which fire `deny`, `alwaysallow` and
- * `approve` on the tool, as Confirmation's do.
+ * `approve` on the tool, as Confirmation's do. The `can-retry` attribute shows Retry once the call failed, which fires
+ * `retry`: call `event.detail.waitUntil(promise)` to keep it pending until the promise settles.
  */
 export function defineTool(): void {
   if (customElements.get("kind-tool")) return;
@@ -91,9 +93,12 @@ export function defineTool(): void {
   createParts(toolPrimitive, {
     root: {
       tag: "kind-tool",
-      kinds: APPROVAL_KINDS,
+      kinds: { ...APPROVAL_KINDS, canRetry: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => approvalOptions(el as KindToolElement),
+      options: (el) => {
+        const tool = el as KindToolElement;
+        return { ...approvalOptions(tool), ...(!tool.canRetry && { onRetry: undefined }) };
+      },
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -118,6 +123,7 @@ export function defineTool(): void {
             )?.querySelector<KindConfirmationElement>(":scope > kind-confirmation");
           if (approval) writeApproval(approval, api.approvalState(state));
           fill(el.querySelector("kind-tool-error"), state.errorMessage);
+          fill(el.querySelector("kind-tool-retry > button"), "Retry");
           const input = fillParts(el.querySelector("kind-tool-input"), INPUT_PARTS);
           const inputCode = input?.querySelector<KindCodeBlockElement>(":scope > kind-code-block");
           label(inputCode, state.inputLabel);
@@ -177,6 +183,7 @@ export function defineTool(): void {
     output: "kind-tool-output",
     "output-copy": { tag: "kind-tool-output-copy", target: wrappedButton, display: "contents" },
     error: "kind-tool-error",
+    retry: { tag: "kind-tool-retry", target: wrappedButton, display: "contents" },
   });
 }
 
@@ -185,6 +192,7 @@ export type KindToolEvents = {
   approve: KindConfirmationEvents["approve"];
   deny: KindConfirmationEvents["deny"];
   alwaysallow: KindConfirmationEvents["alwaysallow"];
+  retry: CustomEvent<ToolRetryDetails & Pick<UiActionDetail, "waitUntil">>;
 };
 
 export interface KindToolElement
@@ -192,6 +200,7 @@ export interface KindToolElement
     ApprovalAttributes,
     AttributeProperties<typeof toolPrimitive, "api" | "open" | "call" | "heading" | "error" | "highlight"> {
   open: boolean;
+  canRetry: boolean;
   call?: ToolOptions["call"];
   /** A string or a function of the call's status and input; a property. */
   heading?: ToolOptions["heading"];
@@ -214,5 +223,6 @@ declare global {
     "kind-tool-output": HTMLElement;
     "kind-tool-output-copy": HTMLElement;
     "kind-tool-error": HTMLElement;
+    "kind-tool-retry": HTMLElement;
   }
 }

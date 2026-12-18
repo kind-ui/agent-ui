@@ -148,6 +148,7 @@ import {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolRetry,
   ToolTitle,
   ToolTrigger,
 } from "./tool.js";
@@ -810,6 +811,8 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
     risk: renderer?.risk,
     riskText: renderer?.riskText,
   };
+  const retry = renderer?.retry;
+  const onRetry = retry && (() => retry(toolRendererProps(step, actions)));
   const shown = toolDisplay(renderer, step, actions);
   const trigger = () => h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]);
   switch (shown.kind) {
@@ -835,8 +838,8 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
   }
   const { output } = renderer ?? {};
   const { files } = shown;
-  if (!files && !output) return h(Tool, { call, error, ...decide });
-  return h(Tool, { call, error, ...decide }, () => [
+  if (!files && !output) return h(Tool, { call, error, onRetry, ...decide });
+  return h(Tool, { call, error, onRetry, ...decide }, () => [
     trigger(),
     h(ToolContent, null, () => [
       files ? h(Diff, { files }) : h(ToolInput),
@@ -846,6 +849,7 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
           ? null
           : h(ToolOutput),
       h(ToolError),
+      h(ToolRetry),
     ]),
     h(ToolApproval),
   ]);

@@ -12,7 +12,7 @@
   import { Tool } from "../../../../src/svelte/tool/index.js";
   import { expose } from "../../shared/expose.js";
 
-  type Row = Pick<ToolOptions, "status" | "error" | "motion" | "label" | "onApprove" | "onDeny"> & {
+  type Row = Pick<ToolOptions, "status" | "error" | "motion" | "label" | "onApprove" | "onDeny" | "onRetry"> & {
     call: ToolCall;
   };
 
@@ -25,6 +25,9 @@
     input: { state: "ready", value: { query: "steps" } },
     ...fields,
   });
+
+  // Each retry waits for the test to resolve it.
+  const retries: { reason: string; source: string; resolve(): void }[] = [];
 
   const initial = (): Record<string, Row> => ({
     search: { call: call("search_docs", { input: { state: "streaming", value: { query: "ste" } } }) },
@@ -39,6 +42,12 @@
     failed: {
       call: call("fetch_url", { outcome: "error" }),
       error: { message: "Request timed out after 30 s." },
+    },
+    retry: {
+      call: call("fetch_page", { outcome: "error" }),
+      error: { message: "Rate limited." },
+      onRetry: ({ reason, source }) =>
+        new Promise<void>((resolve) => void retries.push({ reason, source, resolve })),
     },
   });
 
@@ -68,6 +77,7 @@
   expose({
     kindHost: host,
     kindTool: {
+      retries,
       set: (id: string, next: Partial<Row>) => update(id, (row) => ({ ...row, ...next })),
       setCall: (id: string, next: Partial<ToolCall>) =>
         update(id, (row) => ({ ...row, call: { ...row.call, ...next } })),

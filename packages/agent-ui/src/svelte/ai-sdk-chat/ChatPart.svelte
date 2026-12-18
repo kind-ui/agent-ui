@@ -17,6 +17,7 @@
     ToolInput,
     ToolMeta,
     ToolOutput,
+    ToolRetry,
     ToolTitle,
     ToolTrigger,
   } from "../tool/index.js";
@@ -37,6 +38,8 @@
   const renderer = $derived(step && rendererFor({ tools, dynamic }, step.call));
   const shown = $derived(step && toolDisplay(renderer, step, actions));
   const given = $derived(step && toolRendererProps(step, actions));
+  const retry = $derived(renderer?.retry);
+  const onRetry = $derived(retry && given && (() => retry(given)));
   const dataRenderer = $derived(
     part.type === "data" && data && Object.hasOwn(data, part.name) ? data[part.name] : undefined,
   );
@@ -75,6 +78,7 @@
     >{:else if shown.kind === "tool" && (shown.files || shown.output)}<Tool
       call={step.call}
       error={step.error}
+      {onRetry}
       onApprove={approve}
       onDeny={deny}
       onAlwaysAllow={step.alwaysScope ? always : undefined}
@@ -85,11 +89,12 @@
       ><ToolTrigger><ToolIcon /><ToolTitle /><ToolMeta /></ToolTrigger><ToolContent
         >{#if shown.files}<Diff files={shown.files} />{:else}<ToolInput
           />{/if}{#if renderer?.output && step.call.output !== undefined}<ToolOutput>{@render renderer.output(given)}</ToolOutput>{:else if !shown.files}<ToolOutput
-          />{/if}<ToolError /></ToolContent
+          />{/if}<ToolError /><ToolRetry /></ToolContent
       ><ToolApproval /></Tool
     >{:else}<Tool
       call={step.call}
       error={step.error}
+      {onRetry}
       onApprove={approve}
       onDeny={deny}
       onAlwaysAllow={step.alwaysScope ? always : undefined}
