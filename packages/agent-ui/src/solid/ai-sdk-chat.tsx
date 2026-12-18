@@ -38,6 +38,7 @@ import {
   streams,
   toolDisplay,
   toolRendererProps,
+  usageText,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -166,7 +167,12 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
-export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
+export type {
+  ChatStore,
+  ChatThread,
+  ChatThreadsOptions,
+  StoredThread,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
@@ -359,6 +365,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   messageActions?: (message: ChatViewMessage<UI>) => JSX.Element;
   /** Shown under a message, after its toolbar, like a citation list or a note. */
   messageFooter?: (message: ChatViewMessage<UI>) => JSX.Element;
+  /**
+   * Each answer's tokens and cost under it once it settles, like "12.3K tokens · $0.04", from the `metadata` that
+   * `usageMetadata` writes. Off unless `harnessTools()` turns it on.
+   */
+  usage?: boolean;
   /** Shown above the messages, outside the scrolling list, like the chat's title. */
   header?: JSX.Element;
   /**
@@ -414,6 +425,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "onFeedback",
         "messageActions",
         "messageFooter",
+        "usage",
         "header",
         "emptyTitle",
         "emptyDescription",
@@ -440,6 +452,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
                 onFeedback={props.onFeedback}
                 messageActions={props.messageActions as RowExtras["messageActions"]}
                 messageFooter={props.messageFooter as RowExtras["messageFooter"]}
+                usage={props.usage ?? false}
               />
             )}
           </For>
@@ -493,6 +506,7 @@ type RowExtras = {
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => JSX.Element) | undefined;
   messageFooter: ((message: ChatViewMessage) => JSX.Element) | undefined;
+  usage: boolean;
 };
 
 function ChatRow(
@@ -511,6 +525,8 @@ function ChatRow(
   // toolbar, whose context they need, so its presence counts rather than what it returns.
   const hasTools = () =>
     !live() && (props.message.revisable || props.copy || feedback() || props.messageActions !== undefined);
+  const spent = () =>
+    props.usage && !user() && !live() ? usageText(props.message.summary ?? {}) : undefined;
   return (
     <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
       <Message
@@ -554,6 +570,7 @@ function ChatRow(
         <Show when={user() && props.message.revisable}>
           <MessageEditor />
         </Show>
+        <Show when={spent()}>{(text) => <p data-chat-usage="">{text()}</p>}</Show>
         <Show when={hasTools()}>
           <MessageToolbar>
             <Show when={props.message.revisable}>
@@ -962,8 +979,9 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
    */
   draftKey?: string | false;
   /**
-   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
-   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   * The model's context window, in tokens: pass the one your model control has chosen. With it, a Context Meter after
+   * Attach shows how full the window is once an answer's `metadata` has its usage, as `usageMetadata` writes it, and
+   * lists the chat's tokens and cost in its details.
    */
   contextSize?: number;
   /**
@@ -1052,9 +1070,11 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
             <Show when={usage()}>
               {(shown) => (
                 <ContextMeter
-                  used={(shown().input ?? 0) + (shown().output ?? 0)}
+                  used={(shown().context.input ?? 0) + (shown().context.output ?? 0)}
                   total={props.contextSize ?? 0}
-                  usage={shown()}
+                  usage={shown().thread}
+                  cost={shown().cost}
+                  currency={shown().currency}
                 />
               )}
             </Show>

@@ -100,6 +100,7 @@
     approvals={view.approvals}
     group={view.group}
     branches={view.branches}
+    usage={coding ? harness.usage : view.usage}
     connection={view.connection}
     aria-label="Chat"
     {...extras}

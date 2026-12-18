@@ -510,7 +510,7 @@ test("chat view: history is what the person sent, the same array until they send
   assert.deepEqual(view.history(chat), ["First", "Second"]);
 });
 
-test("chat view: usage is the newest answer's metadata, kept while that answer is", () => {
+test("chat view: usage is the newest answer's last step and every answer's total, kept while equal", () => {
   const view = createChatView();
   const chat = { messages: [said("u1", "user", "Hi"), said("a1", "assistant", "Hello")], status: "ready" };
   assert.equal(view.usage(chat), undefined);
@@ -520,7 +520,11 @@ test("chat view: usage is the newest answer's metadata, kept while that answer i
   };
   chat.messages = [said("u1", "user", "Hi"), said("a1", "assistant", "Hello", metadata)];
   const usage = view.usage(chat);
-  assert.deepEqual(usage, { input: 600, output: 40 });
+  assert.deepEqual(usage, {
+    context: { input: 600, output: 40 },
+    thread: { input: 900, output: 100 },
+    currency: "USD",
+  });
   // A chat state copies the streaming message, metadata included, on every chunk.
   chat.messages = [
     said("u1", "user", "Hi"),

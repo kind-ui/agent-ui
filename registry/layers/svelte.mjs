@@ -181,6 +181,7 @@ export default {
     "wave-6/ai-sdk-chat-resume.spec.ts",
     "wave-6/ai-sdk-chat-defaults.spec.ts",
     "wave-6/ai-sdk-chat-composer.spec.ts",
+    "wave-6/ai-sdk-chat-usage.spec.ts",
 
     "wave-1/agent.spec.ts",
     "wave-2/agent.spec.ts",
