@@ -417,6 +417,16 @@ export {
   planPrimitive,
 } from "./plan/index.js";
 export {
+  type FramePhase,
+  PREVIEW_VIEWPORTS,
+  type PreviewFrameApi,
+  type PreviewFrameOptions,
+  type PreviewFramePrimitive,
+  type PreviewFrameState,
+  type PreviewViewport,
+  previewFramePrimitive,
+} from "./preview-frame/index.js";
+export {
   answerText,
   applyAnswer,
   missingAnswers,
@@ -463,6 +473,7 @@ export {
   type ReasoningEffortValueChangeReason,
   reasoningEffortPrimitive,
 } from "./reasoning-effort/index.js";
+export type { SandboxCsp } from "./sandbox.js";
 export {
   type SelectionActionReason,
   type SelectionActionRun,

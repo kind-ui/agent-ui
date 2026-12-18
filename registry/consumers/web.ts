@@ -29,6 +29,7 @@ import { defineModelSelector } from "./components/ui/web/model-selector.js";
 import { defineNotice } from "./components/ui/web/notice.js";
 import { definePicker } from "./components/ui/web/picker.js";
 import { definePlan } from "./components/ui/web/plan.js";
+import { definePreviewFrame } from "./components/ui/web/preview-frame.js";
 import { defineQuestion } from "./components/ui/web/question.js";
 import { defineQueue } from "./components/ui/web/queue.js";
 import { defineReasoning } from "./components/ui/web/reasoning.js";
@@ -122,6 +123,7 @@ for (const define of [
   defineDocument,
   defineGeneratedImage,
   defineDiff,
+  definePreviewFrame,
   defineFileTree,
   defineTerminal,
   defineStackTrace,
@@ -201,6 +203,7 @@ const items = {
   task: `<kind-task label="Migrating the users table" default-open></kind-task>`,
   plan: `<kind-plan label="Migration plan" default-open></kind-plan>`,
   diff: `<kind-diff></kind-diff>`,
+  "preview-frame": `<kind-preview-frame html="<p>Hello from the preview.</p>"></kind-preview-frame>`,
   "step-group": `<kind-step-group label="Read 3 files" default-open>
       <kind-step-group-content><kind-step-group-children><p>Read three files.</p></kind-step-group-children></kind-step-group-content>
     </kind-step-group>`,

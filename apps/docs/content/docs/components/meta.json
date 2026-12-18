@@ -25,6 +25,7 @@
     "inline-citation",
     "document",
     "generated-image",
+    "preview-frame",
     "diff",
     "file-tree",
     "terminal",

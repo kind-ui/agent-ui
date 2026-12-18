@@ -278,6 +278,14 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "stalled", case: "all" },
   ],
   "streaming-text": [indicators],
+  "preview-frame": [
+    {
+      c: "preview-frame",
+      case: "html",
+      interaction: press('[data-slot="kind-preview-frame-viewport"][data-viewport="mobile"]'),
+    },
+    { c: "preview-frame", case: "scheme" },
+  ],
   diff: [
     { c: "diff", case: "all", interaction: press('#ready [data-slot="kind-diff-undo-all"]') },
     { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },

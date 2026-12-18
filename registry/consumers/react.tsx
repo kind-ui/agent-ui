@@ -37,6 +37,7 @@ import { ModelSelector } from "./components/ui/model-selector.js";
 import { Notice } from "./components/ui/notice.js";
 import { Picker } from "./components/ui/picker.js";
 import { Plan } from "./components/ui/plan.js";
+import { PreviewFrame } from "./components/ui/preview-frame.js";
 import { Question } from "./components/ui/question.js";
 import { Queue } from "./components/ui/queue.js";
 import { Reasoning } from "./components/ui/reasoning.js";
@@ -164,6 +165,7 @@ const items = {
       defaultOpen
     />
   ),
+  "preview-frame": <PreviewFrame html="<p>Hello from the preview.</p>" />,
   diff: <Diff files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />,
   "step-group": (
     <StepGroup

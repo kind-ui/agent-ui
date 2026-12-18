@@ -86,6 +86,10 @@ const cases = {
     options: { used: 57600, total: 128000, usage: { input: 50000, output: 7600 }, locale: "en" },
   },
   conversation: { options: { messageCount: 2, marks: [1] }, keys: { row: ["0", "1"], mark: ["1"] } },
+  previewFrame: {
+    options: { src: "https://preview.example.dev/" },
+    keys: { viewport: ["desktop", "tablet", "mobile"] },
+  },
   diff: {
     options: {
       files: [

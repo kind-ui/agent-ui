@@ -190,6 +190,14 @@ export const components = {
       "An image the agent is making, from progress and a blurred preview to the image, which opens full size.",
     uses: [],
   },
+  "preview-frame": {
+    group: "output",
+    when: "the agent builds a page or writes HTML and a person sees it running, at a phone's or a tablet's width too.",
+    title: "Preview Frame",
+    description:
+      "A live page or generated HTML in a sandboxed frame, with Reload, Open in new tab, Copy URL and widths.",
+    uses: [],
+  },
   diff: {
     group: "output",
     when: "a person reviews what an agent changed and keeps or undoes it, by file or by change.",
