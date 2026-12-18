@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 310600,
+  "./core": 313600,
   "./adapters/ai-sdk": 10950,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -11,7 +11,7 @@
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
-    "composerPrimitive": 51300,
+    "composerPrimitive": 54200,
     "contextMeterPrimitive": 58200,
     "sourcesPrimitive": 43800,
     "inlineCitationPrimitive": 55600,
