@@ -135,7 +135,7 @@ function renderToken(token: Token, host: HTMLElement): void {
  * </kind-composer>
  * ```
  *
- * Set `mentions`, `commands` and `history` as properties. `onSubmit` is a `composersubmit` event whose listeners
+ * Set `mentions`, `commands`, `history` and `upload` as properties. `onSubmit` is a `composersubmit` event whose listeners
  * call `event.detail.waitUntil(promise)`. The `can-stop` attribute shows Stop while pending or `running`; it fires
  * `stop`. With `running` and `can-steer`, an empty `kind-composer-send-menu` fills in Steer and its menu, which fire
  * `composersteer` with the draft as `detail.value` and `detail.mode`.
@@ -213,10 +213,11 @@ export function defineComposer(): void {
             chevron.ariaLabel = triggerProps["aria-label"];
           const content = el.querySelector("kind-composer-send-menu ui-menu-content");
           if (content) drawSendItems(content, items);
-          const { onRemove, ...attachments } = api.partState.attachments(state);
+          const { onRemove, onRetry, ...attachments } = api.partState.attachments(state);
           assign(el.querySelector("kind-composer-attachments kind-attachments"), {
             ...attachments,
             removeHandler: onRemove,
+            retryHandler: onRetry,
           });
         };
         draw();
@@ -261,7 +262,7 @@ export interface KindComposerElement
   extends UiElement<KindComposerEvents>,
     AttributeProperties<
       typeof composerPrimitive,
-      "api" | "commands" | "defaultValue" | "draftStorage" | "history" | "mentions" | "value"
+      "api" | "commands" | "defaultValue" | "draftStorage" | "history" | "mentions" | "upload" | "value"
     > {
   canStop: boolean;
   /** Whether Send shows beside Stop while `running`, firing `composersteer` with `detail.mode`. */
@@ -273,6 +274,7 @@ export interface KindComposerElement
   commands?: ComposerOptions["commands"];
   history?: ComposerOptions["history"];
   draftStorage?: ComposerOptions["draftStorage"];
+  upload?: ComposerOptions["upload"];
   api: Pick<
     ComposerApi,
     "getValue" | "setValue" | "appendText" | "insertToken" | "removeAttachment" | "submit"

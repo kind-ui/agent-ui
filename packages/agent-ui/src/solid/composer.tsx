@@ -170,7 +170,7 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
 
 /** The draft's attachments, hidden while there are none. */
 export function ComposerAttachments(
-  props: Omit<AttachmentsProps, "items" | "onRemove" | "focusFallback" | "motion">,
+  props: Omit<AttachmentsProps, "items" | "onRemove" | "onRetry" | "focusFallback" | "motion">,
 ) {
   return (
     <parts.Attachments>
@@ -180,6 +180,7 @@ export function ComposerAttachments(
           {...props}
           items={state.items}
           onRemove={state.onRemove}
+          onRetry={state.onRetry}
           focusFallback={state.focusFallback}
           motion={state.motion}
         />

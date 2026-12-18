@@ -104,6 +104,16 @@ const commands = [
 
 Files attach when someone presses `ComposerAttach`, drops them on the composer, or pastes them while it has focus. Pass `accept` and `maxSize` to limit them. A file they rule out still attaches, with its error on the chip, so the person sees why; it has an `error` in the draft, and a draft with only those files doesn't send. Each chip has a remove button, and Delete or Backspace removes the focused one.
 
+Pass `upload` to upload each file as it attaches. It gets the file, an `AbortSignal` that aborts when the file is removed, and `onProgress`, which takes how far it has come from 0 to 100 and shows on the chip. What it resolves with becomes the attachment's `uploaded`; if it rejects, the chip says "Upload failed" and offers Retry. Send waits until every file has uploaded.
+
+```ts
+const upload = async (file: File, { signal, onProgress }) => {
+  onProgress(0);
+  const response = await fetch("/api/files", { method: "PUT", body: file, signal });
+  return response.json();
+};
+```
+
 ### History
 
 Pass earlier prompts as `history`, oldest first. ArrowUp at the start of the prompt brings back the previous one, and ArrowDown moves forward again, back to what was being typed.
@@ -166,5 +176,5 @@ An agent connected with `createAgent` reads the composer's `value`, and whether 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/composer/composer.ts" name="ComposerAgentActions" type='Pick<ComposerApi, "setValue" | "insertToken" | "removeAttachment" | "submit" | "steer" | "queue" | "stopAndSend" | "stop" | "discardDraft">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-composer>`, each prop is a kebab-case attribute, so `submitOn` is `submit-on` and `draftKey` is `draft-key`, and `value`, `defaultValue`, `mentions`, `commands` and `history` are properties, as is `draftStorage`. Each callback is a lowercase event, so `onValueChange` fires `valuechange`, but `onSubmit` fires `composersubmit`, whose listeners call `event.detail.waitUntil(promise)`, and Stop shows with the `can-stop` attribute and fires `stop`. Send shows beside Stop with the `can-steer` attribute, and `onSteer` fires `composersteer`, with the mode in `detail.mode`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-composer>`, each prop is a kebab-case attribute, so `submitOn` is `submit-on` and `draftKey` is `draft-key`, and `value`, `defaultValue`, `mentions`, `commands` and `history` are properties, as are `draftStorage` and `upload`. Each callback is a lowercase event, so `onValueChange` fires `valuechange`, but `onSubmit` fires `composersubmit`, whose listeners call `event.detail.waitUntil(promise)`, and Stop shows with the `can-stop` attribute and fires `stop`. Send shows beside Stop with the `can-steer` attribute, and `onSteer` fires `composersteer`, with the mode in `detail.mode`.
 </Caption>

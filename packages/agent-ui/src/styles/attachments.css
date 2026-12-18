@@ -1,7 +1,8 @@
 /* Attachments (spec §7), shared by both render layers. */
 @layer components {
   [data-slot="kind-attachments"] {
-    /* Lucide "circle-alert" and "x", see THIRD_PARTY_NOTICES.md. */
+    /* Lucide "circle-alert", "x" and "refresh-cw", see THIRD_PARTY_NOTICES.md. */
+    --kind-attachments-retry-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3Cpath d='M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'/%3E%3Cpath d='M8 16H3v5'/%3E%3C/svg%3E");
     --kind-attachments-error-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/svg%3E");
     --kind-attachments-remove-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E");
 
@@ -37,7 +38,7 @@
     }
 
     & > :is([data-preview], [data-icon]) {
-      grid-row: span 2;
+      grid-area: 1 / 1 / span 2;
       width: 2.25rem;
       height: 2.25rem;
       border-radius: var(--kind-radius-md);
@@ -90,6 +91,62 @@
 
     &[data-error] > [data-detail] {
       color: var(--kind-color-fg);
+    }
+
+    /* How far it has uploaded, as a bar along the chip's foot; the file's mark waits, faded. */
+    &[data-uploading] {
+      &::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0.75rem;
+        bottom: 0.1875rem;
+        height: 2px;
+        border-radius: var(--kind-radius-full);
+        background:
+          linear-gradient(var(--kind-color-accent) 0 0) 0 / var(--kind-attachment-progress, 0%) 100% no-repeat,
+          var(--kind-color-hover);
+        transition: background-size var(--kind-duration-base) var(--kind-ease-out);
+      }
+
+      &:dir(rtl)::after {
+        background-position-x: 100%;
+      }
+
+      & > :is([data-preview], [data-icon]) {
+        opacity: 0.5;
+      }
+    }
+  }
+
+  /* A failed upload's mark turns into Retry, over the file's mark. */
+  [data-slot="kind-attachments-retry"] {
+    grid-area: 1 / 1 / span 2;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--kind-radius-md);
+    background-color: var(--kind-color-raised);
+    color: var(--kind-color-danger);
+    cursor: pointer;
+
+    &::before {
+      content: "";
+      width: 1.125rem;
+      height: 1.125rem;
+      background-color: currentColor;
+      mask: var(--kind-attachments-retry-icon) center / contain no-repeat;
+    }
+
+    &:hover {
+      background-image: linear-gradient(var(--kind-color-hover) 0 0);
+    }
+  }
+
+  @media (forced-colors: active) {
+    [data-slot="kind-attachments-retry"]::before {
+      forced-color-adjust: none;
+      background-color: ButtonText;
     }
   }
 
@@ -180,6 +237,17 @@
   [data-slot="kind-attachments"][data-motion="none"] [data-slot="kind-attachments-remove"] {
     scale: 1;
     transition: none;
+  }
+
+  [data-slot="kind-attachments"]:is([data-motion="reduced"], [data-motion="none"])
+    [data-slot="kind-attachments-item"]::after {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="kind-attachments"][data-motion="auto"] [data-slot="kind-attachments-item"]::after {
+      transition: none;
+    }
   }
 
   /* Web keeps parts that aren't present in the page, with `hidden`. */

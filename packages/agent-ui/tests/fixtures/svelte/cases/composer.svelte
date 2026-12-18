@@ -20,6 +20,7 @@
     attachmentsHost,
     commands,
     draftOptions,
+    uploadOptions,
     history,
     mentions,
     recorder,
@@ -35,7 +36,7 @@
   let draft: ComposerDraft = $state.raw({ text: "", tokens: [], attachments: [] });
   let draftKey = $derived(params.get("draftKey") ?? "chat-1");
   const { onSubmit, onStop } = $derived(isFull ? recorder() : { onSubmit: undefined, onStop: undefined });
-  const drafts = $derived(isFull ? draftOptions(params) : {});
+  const drafts = $derived(isFull ? { ...draftOptions(params), ...uploadOptions(params) } : {});
   const options: Partial<ComposerOptions> = $derived({
     ...drafts,
     ...(params.has("draft") ? { draftKey } : {}),

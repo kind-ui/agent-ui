@@ -113,6 +113,38 @@ export function attachmentsHost(update: (change: (items: AttachmentItem[]) => At
   });
 }
 
+type Upload = {
+  name: string;
+  progress(value: number): void;
+  resolve(): void;
+  reject(): void;
+  aborted: boolean;
+};
+
+/** With `?upload`, each attached file uploads until the test settles it through `window.kindUploads`. */
+export function uploadOptions(params: URLSearchParams): Pick<ComposerOptions, "upload"> {
+  if (!params.has("upload")) return {};
+  const uploads: Upload[] = [];
+  expose({ kindUploads: uploads });
+  return {
+    upload: (file, { signal, onProgress }) =>
+      new Promise((resolve, reject) => {
+        const upload: Upload = {
+          name: file.name,
+          progress: onProgress,
+          resolve: () => resolve({ url: `https://files.example/${file.name}` }),
+          reject: () => reject(new Error("failed")),
+          aborted: false,
+        };
+        signal.addEventListener("abort", () => {
+          upload.aborted = true;
+          reject(signal.reason);
+        });
+        uploads.push(upload);
+      }),
+  };
+}
+
 export function draftOptions(params: URLSearchParams): Pick<ComposerOptions, "draftKey" | "draftStorage"> {
   if (!params.has("draft")) return {};
   const local = createLocalStorage("kind-drafts");

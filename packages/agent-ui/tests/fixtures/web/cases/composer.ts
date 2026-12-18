@@ -9,6 +9,7 @@ import {
   history,
   mentions,
   recorder,
+  uploadOptions,
 } from "../../shared/composer.js";
 
 const unsettled = new Promise<void>(() => {});
@@ -56,6 +57,7 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     history,
     canStop: params.has("stop"),
     ...draftOptions(params),
+    ...uploadOptions(params),
   });
   if (params.has("motion")) composer.setAttribute("motion", params.get("motion") as string);
   composer.addEventListener("stop", onStop);

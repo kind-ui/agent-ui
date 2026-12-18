@@ -3,7 +3,10 @@ import type { ValueStorage } from "@ui-sdk/core";
 /** A mention or command inside the draft, inserted from the Trigger Menu or with `insertToken`. */
 export type ComposerToken = { id: string; kind: "mention" | "command"; value: string; label: string };
 
-/** A file attached to the draft. `error` marks one the host's `accept` or `maxSize` rules out. */
+/**
+ * A file attached to the draft. `error` marks one the host's `accept` or `maxSize` rules out, or whose `upload`
+ * failed; `uploaded` is what `upload` resolved with.
+ */
 export type ComposerAttachment = {
   id: string;
   file: File;
@@ -11,7 +14,8 @@ export type ComposerAttachment = {
   /** In bytes. */
   size: number;
   mediaType: string;
-  error?: "type" | "size";
+  error?: "type" | "size" | "upload";
+  uploaded?: unknown;
 };
 
 /**

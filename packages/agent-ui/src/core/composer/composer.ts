@@ -66,10 +66,12 @@ import {
  * `"remove-press"`: an attachment was removed. `"submit"`: a resolved submission cleared the draft.
  * `"restore"`: the draft saved under `draftKey` came back. `"discard-press"`: Discard emptied it.
  * `"dictation"`: a Dictation inside the composer added its text. `"queue-edit"`: a docked Queue's Edit, Alt+Up or a
- * Message's Withdraw gave back a message that wasn't sent. `"imperative"`: an `api` call without an event.
+ * Message's Withdraw gave back a message that wasn't sent. `"upload"`: an attachment's upload finished, failed or
+ * started again. `"imperative"`: an `api` call without an event.
  */
 export type ComposerValueChangeReason =
   | "input-change"
+  | "upload"
   | "history-key"
   | FileInputValueChangeReason
   | "submit"
@@ -150,6 +152,13 @@ export type ComposerOptions = {
   accept?: string;
   /** The largest file to accept, in bytes. Larger files attach with an error. */
   maxSize?: number;
+  /**
+   * Uploads each file as it attaches, so it's ready before the draft is sent. Report how far it has come, from 0 to
+   * 100, through `onProgress`, and stop when `signal` aborts: removing the file or unmounting aborts it. What it
+   * resolves with becomes the attachment's `uploaded`; a rejection marks it `error: "upload"`, and Retry starts it
+   * again. Nothing sends while a file uploads.
+   */
+  upload?: (file: File, context: { signal: AbortSignal; onProgress: (progress: number) => void }) => unknown;
   /** Earlier prompts, oldest first, that ArrowUp brings back. */
   history?: readonly string[];
   /**
@@ -203,6 +212,10 @@ export type ComposerState = {
   stopAndSend: boolean;
   /** Whether a pending submission carries attachments, so Stop reads "Cancel sending". */
   uploading: boolean;
+  /** How far each attachment still uploading has come, from 0 to 100, by its `id`. */
+  uploads: Readonly<Record<string, number>>;
+  /** Whether `upload` is set. */
+  canUpload: boolean;
   /** Whether a steer, queue or stop-and-send is in flight; sending is locked until it settles. */
   steerPending: boolean;
   /** Whether Send's menu is open. */
@@ -349,13 +362,13 @@ export type ComposerTriggerMenuState = {
 };
 
 /**
- * Props for the Attachments inside the attachments part. `onRemove` is left out while the composer is disabled, and
- * focus goes to the editor when the last chip leaves.
+ * Props for the Attachments inside the attachments part. `onRemove` and `onRetry` are left out while the composer is
+ * disabled, and focus goes to the editor when the last chip leaves.
  */
 export type ComposerAttachmentsState = Required<
   Pick<AttachmentsOptions, "items" | "motion" | "focusFallback">
 > &
-  Pick<AttachmentsOptions, "onRemove">;
+  Pick<AttachmentsOptions, "onRemove" | "onRetry">;
 
 type ComposerSlot<Public extends object = Record<never, never>> = SlotDefinition<
   ComposerState,
@@ -430,6 +443,7 @@ const presentation = (options: ComposerOptions) => {
     commands: options.commands,
     accept: options.accept,
     maxSize: options.maxSize,
+    canUpload: options.upload !== undefined,
     motion: options.motion ?? "auto",
   };
 };
@@ -463,6 +477,10 @@ const keysOf = (submitOn: ComposerState["submitOn"], mode: ComposerState["steerM
 const offers = (state: ComposerState, mode: ComposerSteerMode) =>
   mode === "stop-and-send" ? state.stopAndSend : state.steerModes.includes(mode);
 
+/** Whether the draft has something to send and no file still uploading. */
+const sendable = (state: ComposerState) =>
+  isSubmittable(state.value) && Object.keys(state.uploads).length === 0;
+
 /** Whether Send shows beside Stop: a turn runs, `onSteer` is set and there's something to send. */
 const showsSend = (state: ComposerState) => state.canSteer && isSubmittable(state.value);
 
@@ -484,6 +502,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     commands: "value",
     accept: "string",
     maxSize: "number",
+    upload: "value",
     history: "value",
     draftKey: "string",
     draftStorage: "value",
@@ -502,6 +521,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       attachmentsClosing: false,
       restored: false,
       uploading: false,
+      uploads: {},
       steerPending: false,
       sendMenuOpen: false,
       triggerCategory: null,
@@ -553,6 +573,87 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (changed && reason === "queue-edit") controller.focus({ at: "end" });
       return changed;
     };
+
+    // Uploads still running, by attachment id. One whose attachment leaves the draft is aborted.
+    const running = new Map<string, AbortController>();
+    const setProgress = (id: string, progress: number | undefined) => {
+      const { [id]: _, ...uploads } = store.get().uploads;
+      store.set({ uploads: progress === undefined ? uploads : { ...uploads, [id]: progress } });
+    };
+    const patchAttachment = (id: string, patch: (item: ComposerAttachment) => ComposerAttachment) => {
+      const { value } = store.get();
+      if (!value.attachments.some((item) => item.id === id)) return false;
+      return change(
+        "value",
+        { ...value, attachments: value.attachments.map((item) => (item.id === id ? patch(item) : item)) },
+        { reason: "upload" },
+      );
+    };
+    // Ids whose upload started and hasn't been retried, so an owner that ignores the result doesn't upload again.
+    const started = new Set<string>();
+    const startUpload = (item: ComposerAttachment) => {
+      const { upload } = context.options();
+      if (!upload) return;
+      const controller = new AbortController();
+      started.add(item.id);
+      running.set(item.id, controller);
+      setProgress(item.id, 0);
+      const current = () => running.get(item.id) === controller;
+      const finish = () => {
+        if (!current()) return false;
+        running.delete(item.id);
+        setProgress(item.id, undefined);
+        return true;
+      };
+      const onProgress = (progress: number) => {
+        if (current()) setProgress(item.id, Math.min(100, Math.max(0, progress)));
+      };
+      Promise.resolve()
+        .then(() => upload(item.file, { signal: controller.signal, onProgress }))
+        .then(
+          (uploaded) =>
+            finish() && patchAttachment(item.id, ({ error: _, ...rest }) => ({ ...rest, uploaded })),
+          () => {
+            if (!finish()) return;
+            patchAttachment(item.id, (rest) => ({ ...rest, error: "upload" }));
+            announce(`${item.name} didn't upload`, { priority: "polite" });
+          },
+        );
+    };
+    const retryUpload = (id: string) => {
+      const item = store.get().value.attachments.find((entry) => entry.id === id);
+      if (item?.error !== "upload") return;
+      started.delete(id);
+      patchAttachment(id, ({ error: _, ...rest }) => rest);
+    };
+    // Uploads follow the draft, controlled or not: each new file without an error or a result starts, and one that
+    // leaves is aborted. Starting one writes its progress, which mustn't start the next ahead of it.
+    let syncing = false;
+    const syncUploads = () => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        const { attachments } = store.get().value;
+        for (const [id, controller] of running) {
+          if (attachments.some((item) => item.id === id)) continue;
+          running.delete(id);
+          controller.abort();
+          setProgress(id, undefined);
+        }
+        for (const id of started) if (!attachments.some((item) => item.id === id)) started.delete(id);
+        for (const item of attachments) {
+          if (item.error === undefined && item.uploaded === undefined && !started.has(item.id))
+            startUpload(item);
+        }
+      } finally {
+        syncing = false;
+      }
+    };
+    context.onDestroy(store.subscribe(syncUploads));
+    context.onDestroy(() => {
+      for (const controller of running.values()) controller.abort();
+      running.clear();
+    });
 
     let nextAttachment = 0;
     const attach = (attachments: ComposerAttachment[], reason: FileInputValueChangeReason) => {
@@ -760,11 +861,21 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     const focusEditor = () => tokenInput.editor.element;
     const attachments = memo(
-      (items: ComposerAttachment[], motion: MotionMode, disabled: boolean): ComposerAttachmentsState => ({
-        items,
+      (
+        items: ComposerAttachment[],
+        uploads: ComposerState["uploads"],
+        motion: MotionMode,
+        disabled: boolean,
+        canUpload: boolean,
+      ): ComposerAttachmentsState => ({
+        items: items.map((item) => {
+          const progress = uploads[item.id];
+          return progress === undefined ? item : { ...item, progress };
+        }),
         motion,
         focusFallback: focusEditor,
         ...(!disabled && { onRemove: (id, details) => void removeAttachment(id, details.event) }),
+        ...(!disabled && canUpload && { onRetry: (id) => retryUpload(id) }),
       }),
     );
 
@@ -833,8 +944,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     const submit = () => {
       const { onSubmit } = context.options();
       const { value, pending, steerPending, running, disabled } = store.get();
-      // Enter never starts a new turn while one runs, and one lock covers every way to send.
-      if (disabled || pending || steerPending || running || !onSubmit || !isSubmittable(value)) return;
+      // Enter never starts a new turn while one runs, one lock covers every way to send, and files upload first.
+      if (disabled || pending || steerPending || running || !onSubmit || !sendable(store.get())) return;
       history.reset();
       const submission = onSubmit(value);
       if (!isThenable(submission)) return settle(value, "resolved");
@@ -858,8 +969,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     const steering = createPendingAction(context, { state: "steerPending" });
     const canSend = () => {
-      const { canSteer, disabled, pending, steerPending, value } = store.get();
-      return canSteer && !disabled && !pending && !steerPending && isSubmittable(value);
+      const { canSteer, disabled, pending, steerPending } = store.get();
+      return canSteer && !disabled && !pending && !steerPending && sendable(store.get());
     };
     const SENT: Record<ComposerSteerMode, string> = {
       steer: WORDS.steerSent,
@@ -1085,7 +1196,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         root: (state) => root(state.disabled, state.accept, state.maxSize),
         input: (state) => input(state.submitOn, state.disabled),
         triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
-        attachments: (state) => attachments(state.value.attachments, state.motion, state.disabled),
+        attachments: (state) =>
+          attachments(state.value.attachments, state.uploads, state.motion, state.disabled, state.canUpload),
         steer: (state) => steerState(state.steerMode),
         sendMenu: (state) =>
           sendMenuState(state.steerMode, state.steerModes, state.stopAndSend, state.keys, state.sendMenuOpen),
@@ -1193,9 +1305,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         type: "button",
         "aria-label": "Send",
         "aria-disabled":
-          state.pending || state.steerPending || state.disabled || !isSubmittable(state.value)
-            ? "true"
-            : undefined,
+          state.pending || state.steerPending || state.disabled || !sendable(state) ? "true" : undefined,
         "data-pending": state.pending ? "" : undefined,
         "data-motion": state.motion,
       }),
@@ -1219,7 +1329,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           type: "button",
           title: keys ? `${hint} · ${keys.label}` : hint,
           "aria-keyshortcuts": keys?.aria,
-          "aria-disabled": state.pending || state.steerPending || state.disabled ? "true" : undefined,
+          "aria-disabled":
+            state.pending || state.steerPending || state.disabled || !sendable(state) ? "true" : undefined,
           "aria-busy": state.steerPending ? "true" : undefined,
           "data-pending": state.steerPending ? "" : undefined,
           "data-steer-mode": state.steerMode,

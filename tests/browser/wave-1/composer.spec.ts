@@ -258,6 +258,108 @@ test("a pasted file over maxSize shows its error inline and can't be sent", asyn
   expect(await drafts(page)).toEqual([]);
 });
 
+type Uploads = {
+  kindUploads: {
+    name: string;
+    progress(value: number): void;
+    resolve(): void;
+    reject(): void;
+    aborted: boolean;
+  }[];
+};
+const uploads = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as Uploads).kindUploads.map(({ name, aborted }) => ({ name, aborted })),
+  );
+const settleUpload = (page: Page, index: number, how: "resolve" | "reject" | number) =>
+  page.evaluate(
+    ([index, how]) => {
+      const upload = (window as unknown as Uploads).kindUploads[index as number];
+      if (typeof how === "number") upload?.progress(how);
+      else upload?.[how as "resolve" | "reject"]();
+    },
+    [index, how],
+  );
+const chip = (page: Page, name: string) =>
+  page.locator('[data-slot="kind-attachments-item"]').filter({ hasText: name });
+
+test("with upload, a chip shows how far its file has come, Send waits for it, and the result joins the draft", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&upload");
+  await editor.click();
+  await page.keyboard.type("see this");
+  await attach(editor, [{ name: "notes.md", size: 600, type: "text/markdown" }], "paste");
+  await expect(chip(page, "notes.md")).toHaveAttribute("data-uploading", "");
+  await expect(chip(page, "notes.md").locator("[data-detail]")).toHaveText("Uploading 0%");
+  await expect(page.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  expect(await drafts(page)).toEqual([]);
+  await settleUpload(page, 0, 40);
+  await expect(chip(page, "notes.md").locator("[data-detail]")).toHaveText("Uploading 40%");
+  await settleUpload(page, 0, "resolve");
+  await expect(chip(page, "notes.md")).not.toHaveAttribute("data-uploading", "");
+  await expect(page.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            kindComposer: { submissions: { draft: { attachments: { uploaded?: unknown }[] } }[] };
+          }
+        ).kindComposer.submissions.map(({ draft }) => draft.attachments.map((item) => item.uploaded)),
+      ),
+    )
+    .toEqual([[{ url: "https://files.example/notes.md" }]]);
+});
+
+test("a failed upload says so and Enter or Retry starts it again; removing a chip aborts its upload", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&upload");
+  await attach(
+    editor,
+    [
+      { name: "notes.md", size: 600, type: "text/markdown" },
+      { name: "todo.txt", size: 100, type: "text/plain" },
+    ],
+    "drop",
+  );
+  await expect.poll(() => uploads(page)).toHaveLength(2);
+  await settleUpload(page, 0, "reject");
+  const failed = chip(page, "notes.md");
+  await expect(failed).toHaveAttribute("data-error", "upload");
+  await expect(failed.locator("[data-detail]")).toHaveText("Upload failed");
+  await expect(failed).toHaveAttribute("aria-keyshortcuts", "Delete Enter");
+  await failed.locator('[data-slot="kind-attachments-retry"]').click();
+  await expect(failed).toHaveAttribute("data-uploading", "");
+  await settleUpload(page, 2, "reject");
+  await expect(failed).toHaveAttribute("data-error", "upload");
+  await failed.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => uploads(page)).toHaveLength(4);
+  await chip(page, "todo.txt").focus();
+  await page.keyboard.press("Delete");
+  await expect
+    .poll(() => uploads(page))
+    .toEqual([
+      { name: "notes.md", aborted: false },
+      { name: "todo.txt", aborted: true },
+      { name: "notes.md", aborted: false },
+      { name: "notes.md", aborted: false },
+    ]);
+});
+
+test("a controlled draft uploads its files too, once each", async ({ page }) => {
+  const editor = await open(page, "case=full&upload&controlled");
+  await attach(editor, [{ name: "notes.md", size: 600, type: "text/markdown" }], "paste");
+  await expect(chip(page, "notes.md")).toHaveAttribute("data-uploading", "");
+  await settleUpload(page, 0, "resolve");
+  await expect(chip(page, "notes.md")).not.toHaveAttribute("data-uploading", "");
+  expect(await uploads(page)).toEqual([{ name: "notes.md", aborted: false }]);
+});
+
 test("Delete removes the focused attachment and focus moves to its neighbor", async ({ page }) => {
   await open(page);
   const files = [

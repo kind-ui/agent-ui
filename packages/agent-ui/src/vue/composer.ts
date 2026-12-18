@@ -193,6 +193,7 @@ export const ComposerAttachments = defineComponent({
               motion: state.motion,
               focusFallback: state.focusFallback,
               onRemove: state.onRemove,
+              onRetry: state.onRetry,
             },
             // `#render` is the part's; the chips' slot is the Attachments'.
             slots.default ? { default: slots.default } : undefined,

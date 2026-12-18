@@ -19,6 +19,7 @@ import {
   history,
   mentions,
   recorder,
+  uploadOptions,
 } from "../../shared/composer.js";
 import { expose } from "../../shared/expose.js";
 
@@ -33,6 +34,7 @@ function Full(props: FullProps) {
   const [mounted, setMounted] = createSignal(true);
   const [draft, setDraft] = createSignal<ComposerDraft>({ text: "", tokens: [], attachments: [] });
   const [draftKey, setDraftKey] = createSignal(() => props.params.get("draftKey") ?? "chat-1");
+  const { upload } = uploadOptions(props.params);
   let frame: HTMLDivElement | undefined;
   onSettled(() => {
     expose({
@@ -68,6 +70,7 @@ function Full(props: FullProps) {
           submitOn={props.submitOn ?? "enter"}
           onSubmit={props.onSubmit}
           draftStorage={props.drafts.draftStorage}
+          upload={upload}
           draftKey={props.params.has("draft") ? draftKey() : props.drafts.draftKey}
           {...(props.params.has("controlled")
             ? {

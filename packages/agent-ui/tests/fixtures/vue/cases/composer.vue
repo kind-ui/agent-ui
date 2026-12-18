@@ -22,6 +22,7 @@ import {
   attachmentsHost,
   commands,
   draftOptions,
+  uploadOptions,
   history,
   mentions,
   recorder,
@@ -32,7 +33,7 @@ const props = defineProps<{ variant: string; params: URLSearchParams }>();
 const unsettled = new Promise<void>(() => {});
 const full = props.variant === "full" || props.variant === "mod-enter";
 const { onSubmit, onStop } = full ? recorder() : { onSubmit: undefined, onStop: undefined };
-const drafts = full ? draftOptions(props.params) : {};
+const drafts = full ? { ...draftOptions(props.params), ...uploadOptions(props.params) } : {};
 
 const mounted = shallowRef(true);
 const draft = shallowRef<ComposerDraft>({ text: "", tokens: [], attachments: [] });
