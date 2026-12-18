@@ -278,6 +278,15 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "stalled", case: "all" },
   ],
   "streaming-text": [indicators],
+  "change-review": [
+    {
+      c: "change-review",
+      case: "all",
+      // The second file's row: selecting it replaces the shown file.
+      interaction: press('[role="treeitem"][aria-posinset="2"][aria-level="4"] > [data-slot="tree-label"]'),
+    },
+    { c: "change-review", case: "static" },
+  ],
   diff: [
     { c: "diff", case: "all", interaction: press('#ready [data-slot="kind-diff-undo-all"]') },
     { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },

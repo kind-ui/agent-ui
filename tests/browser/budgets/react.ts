@@ -27,6 +27,10 @@ export const budgets = {
   // A chunk renders the fixture's chat, the conversation's frame and the last row; the composer and earlier rows don't,
   // nor does an earlier turn's folded Step Group. The same at 10 and 500 messages.
   aiChatChunk: { writes: 6, renders: 24, notified: 0 },
+  // Change Review mounts only the selected file's Diff: the next file's parts render (a 4-line file here) and two list
+  // rows, the same at 5 and 50 files. Keep all renders the Diff's summary and the shown file's parts.
+  changeReviewSelect: { writes: 14, renders: 94, notified: 93, layoutReads: 0 },
+  changeReviewKeepAll: { writes: 10, renders: 57, notified: 11 },
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its budgets right below its own line.
 

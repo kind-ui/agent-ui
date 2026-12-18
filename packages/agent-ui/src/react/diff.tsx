@@ -71,8 +71,12 @@ export function Diff({ children, ...props }: DiffProps) {
   return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
 }
 
-/** The title, counts, progress and Keep all and Undo all, above several files. */
-export const DiffSummary = parts.Summary;
+export type DiffSummaryProps = ComponentProps<typeof parts.Summary>;
+
+/** The title, counts, progress and Keep all and Undo all, above several files, unless you pass children. */
+export function DiffSummary({ children = SUMMARY_PARTS, ...props }: DiffSummaryProps) {
+  return <parts.Summary {...props}>{children}</parts.Summary>;
+}
 /** The running mark while a patch streams. */
 export const DiffSummaryMark = parts.SummaryMark;
 /** Holds Undo all and Keep all, or Undo all's question. */
@@ -493,25 +497,29 @@ const FILE_PARTS = (
   </>
 );
 
+const SUMMARY_PARTS = (
+  <>
+    <div data-diff-heading="">
+      <DiffSummaryTitle />
+      <DiffSummaryCounts />
+      <DiffSummaryProgress />
+      <DiffSummaryOutcome />
+    </div>
+    <DiffSummaryMark />
+    <DiffSummaryActions>
+      <DiffUndoAllQuestion />
+      <DiffUndoAll />
+      <DiffKeepAll />
+      <DiffUndoAllCancel />
+      <DiffUndoAllConfirm />
+    </DiffSummaryActions>
+    <DiffSummaryError />
+  </>
+);
+
 const DEFAULT_PARTS = (
   <>
-    <DiffSummary>
-      <div data-diff-heading="">
-        <DiffSummaryTitle />
-        <DiffSummaryCounts />
-        <DiffSummaryProgress />
-        <DiffSummaryOutcome />
-      </div>
-      <DiffSummaryMark />
-      <DiffSummaryActions>
-        <DiffUndoAllQuestion />
-        <DiffUndoAll />
-        <DiffKeepAll />
-        <DiffUndoAllCancel />
-        <DiffUndoAllConfirm />
-      </DiffSummaryActions>
-      <DiffSummaryError />
-    </DiffSummary>
+    <DiffSummary />
     <DiffList />
   </>
 );

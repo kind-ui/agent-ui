@@ -8,6 +8,9 @@ export const budgets: Budgets = {
   aiChatChunk: { ...react.aiChatChunk, notified: 3 },
   // UI SDK's stick to bottom reads layout 22 times on web for a new message, against 18 on React.
   conversationFollow: { layoutReads: 22 },
+  // Web builds the next file's parts and each row's cells one by one.
+  changeReviewSelect: { ...react.changeReviewSelect, writes: 174 },
+  changeReviewKeepAll: { ...react.changeReviewKeepAll, writes: 13 },
   // Web builds a new row's cells one by one.
   diffStream: { ...react.diffStream, writes: 19 },
   terminalLine: { ...react.terminalLine, layoutReads: 29 },

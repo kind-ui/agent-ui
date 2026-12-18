@@ -148,6 +148,13 @@ import { Diff } from "@/components/ui/diff";
 - Each `DiffFile` takes a unified `patch` or `before` and `after`. Set `streaming` while a patch arrives and pass the whole patch on each update.
 - The target is `{ path, change }` for one change, `{ path }` for a file and `{}` for every undecided file. Return a promise; once it resolves, report the outcome in `files` (a file's `decision`, or `changes[index].decision`, `"kept"` or `"undone"`). A rejection says "Couldn't undo …" and keeps the buttons.
 - `perChange={false}` when you can only apply whole files. Undo all asks first, in place.
+- For a run of several files reviewed one at a time, use Change Review: the same `files`, `onKeep` and `onUndo`, with a File Tree of the files beside the selected file's Diff, and ] and [ to move file to file. Only the selected file's lines render. Pass `turnChanges(message, renderers)` for a turn's edits, or your git diff.
+
+```tsx
+import { ChangeReview } from "@/components/ui/change-review";
+
+<ChangeReview files={files} onKeep={(target) => decide(target, "kept")} onUndo={(target) => decide(target, "undone")} />;
+```
 
 ## Composer controls
 

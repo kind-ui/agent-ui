@@ -24,6 +24,7 @@ import DiffKeepAll from "./DiffKeepAll.svelte";
 import DiffLine from "./DiffLine.svelte";
 import DiffList from "./DiffList.svelte";
 import DiffShowAll from "./DiffShowAll.svelte";
+import DiffSummary from "./DiffSummary.svelte";
 import DiffSummaryCounts from "./DiffSummaryCounts.svelte";
 import DiffSummaryError from "./DiffSummaryError.svelte";
 import DiffSummaryOutcome from "./DiffSummaryOutcome.svelte";
@@ -36,8 +37,6 @@ import DiffUndoAllConfirm from "./DiffUndoAllConfirm.svelte";
 import DiffUndoAllQuestion from "./DiffUndoAllQuestion.svelte";
 import { parts } from "./parts.js";
 
-/** The title, counts, progress and Keep all and Undo all, above several files. */
-export const DiffSummary = parts.Summary;
 /** The running mark while a patch streams. */
 export const DiffSummaryMark = parts.SummaryMark;
 /** Holds Undo all and Keep all, or Undo all's question. */
@@ -87,6 +86,7 @@ export {
   DiffLine,
   DiffList,
   DiffShowAll,
+  DiffSummary,
   DiffSummaryCounts,
   DiffSummaryError,
   DiffSummaryOutcome,
@@ -100,6 +100,7 @@ export {
 };
 
 export type DiffProps = ComponentProps<typeof Diff>;
+export type DiffSummaryProps = ComponentProps<typeof DiffSummary>;
 export type DiffSummaryTitleProps = ComponentProps<typeof DiffSummaryTitle>;
 export type DiffSummaryCountsProps = ComponentProps<typeof DiffSummaryCounts>;
 export type DiffSummaryProgressProps = ComponentProps<typeof DiffSummaryProgress>;

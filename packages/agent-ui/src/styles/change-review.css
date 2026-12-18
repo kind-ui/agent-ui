@@ -1,0 +1,56 @@
+/* Change Review (Wave 8 spec §2.2): the run's files as a File Tree beside the selected file's Diff, in one frame. The
+   Diff keeps its summary and file row, drawn without a frame of its own. Below 40rem the list sits above the Diff. */
+@layer components {
+  [data-change-review-part="root"] {
+    --kind-change-review-list-width: clamp(15rem, 32%, 20rem);
+    --kind-change-review-height: 36rem;
+
+    container: kind-change-review / inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--kind-radius-lg);
+    background-color: var(--kind-color-surface);
+    box-shadow: 0 0 0 1px var(--kind-color-hairline);
+    color: var(--kind-color-fg);
+  }
+
+  [data-change-review-part="list"] {
+    display: block;
+    flex: 1 1 100%;
+    box-sizing: border-box;
+    max-height: 12rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0.375rem;
+    border-block-end: 1px solid var(--kind-color-hairline);
+  }
+
+  :is([data-change-review-part="diff"], [data-change-review-part="file"]) {
+    display: block;
+    min-width: 0;
+  }
+  [data-change-review-part="diff"] {
+    flex: 1 1 100%;
+  }
+
+  @container kind-change-review (width >= 40rem) {
+    [data-change-review-part="list"] {
+      flex: 0 0 var(--kind-change-review-list-width);
+      max-height: var(--kind-change-review-height);
+      border-block-end: 0;
+      border-inline-end: 1px solid var(--kind-color-hairline);
+    }
+    [data-change-review-part="diff"] {
+      flex: 1 1 0;
+    }
+  }
+
+  :where([data-change-review-part="diff"]) > :where([data-slot="kind-diff"]) {
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+  }
+}

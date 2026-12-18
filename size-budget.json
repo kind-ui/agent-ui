@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 310600,
+  "./core": 312100,
   "./adapters/ai-sdk": 10550,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -16,7 +16,7 @@
     "inlineCitationPrimitive": 55600,
     "documentPrimitive": 8400,
     "generatedImagePrimitive": 47200,
-    "fileTreePrimitive": 43600,
+    "fileTreePrimitive": 43700,
     "terminalPrimitive": 25200,
     "stackTracePrimitive": 18600,
     "testResultsPrimitive": 16700,
@@ -44,6 +44,7 @@
     "toolPrimitive": 14100,
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
+    "changeReviewPrimitive": 17000,
     "checkpointPrimitive": 43400
   }
 }

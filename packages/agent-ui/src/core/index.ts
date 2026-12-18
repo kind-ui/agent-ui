@@ -72,6 +72,16 @@ export {
   stepDuration,
 } from "./chain-of-thought/index.js";
 export {
+  type ChangeReviewApi,
+  type ChangeReviewDiffState,
+  type ChangeReviewListState,
+  type ChangeReviewOptions,
+  type ChangeReviewPrimitive,
+  type ChangeReviewSelectedChangeReason,
+  type ChangeReviewState,
+  changeReviewPrimitive,
+} from "./change-review/index.js";
+export {
   type CheckpointApi,
   type CheckpointChanges,
   type CheckpointDialogState,
