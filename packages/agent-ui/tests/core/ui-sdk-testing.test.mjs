@@ -66,7 +66,9 @@ const cases = {
       defaultOpen: true,
     },
   },
-  codeBlock: { options: { code: "let a = 1", language: "js", diagram: () => Promise.resolve("<svg></svg>") } },
+  codeBlock: {
+    options: { code: "let a = 1", language: "js", diagram: () => Promise.resolve("<svg></svg>") },
+  },
   composer: { options: { value: { text: "Hi", tokens: [], attachments: [] }, onSubmit: noop } },
   confirmation: {
     options: { approval: call.approval, label: "Run search?", onApprove: noop, onDeny: noop, reason: true },

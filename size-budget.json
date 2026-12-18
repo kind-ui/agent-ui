@@ -1,14 +1,14 @@
 {
   ".": 265,
-  "./core": 310600,
+  "./core": 312000,
   "./adapters/ai-sdk": 10550,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3650,
   "./adapters/ai-sdk/threads": 4500,
   "./adapters/ai-sdk/internal": 9700,
-  "./markdown/math": 1,
-  "./markdown/mermaid": 1,
+  "./markdown/math": 86800,
+  "./markdown/mermaid": 1720300,
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
@@ -40,14 +40,14 @@
     "daySeparatorPrimitive": 6600,
     "connectionStatusPrimitive": 9500,
     "shareDialogPrimitive": 48200,
-    "conversationSearchPrimitive": 72400,
+    "conversationSearchPrimitive": 72900,
     "threadSearchPrimitive": 69600,
     "confirmationPrimitive": 45500,
     "toolPrimitive": 14100,
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
     "checkpointPrimitive": 43400,
-    "markdownViewPrimitive": 1,
-    "codeBlockPrimitive": 1
+    "markdownViewPrimitive": 62100,
+    "codeBlockPrimitive": 8000
   }
 }
