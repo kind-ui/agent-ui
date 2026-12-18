@@ -10,6 +10,7 @@ import MessageDeliveryText from "./MessageDeliveryText.svelte";
 import MessageDuration from "./MessageDuration.svelte";
 import MessageEditActions from "./MessageEditActions.svelte";
 import MessageEditCancel from "./MessageEditCancel.svelte";
+import MessageEditNote from "./MessageEditNote.svelte";
 import MessageEditor from "./MessageEditor.svelte";
 import MessageEditSave from "./MessageEditSave.svelte";
 import MessageMore from "./MessageMore.svelte";
@@ -72,6 +73,7 @@ export {
   MessageDuration,
   MessageEditActions,
   MessageEditCancel,
+  MessageEditNote,
   MessageEditor,
   MessageEditSave,
   MessageMore,

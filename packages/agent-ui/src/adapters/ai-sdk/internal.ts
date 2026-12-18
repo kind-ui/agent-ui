@@ -6,6 +6,7 @@ export {
   chatMarkdown,
   chatViewFor,
   composerSends,
+  editNote,
   isRunning,
   liveActions,
   messageText,

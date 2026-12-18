@@ -34,6 +34,7 @@ Message
 ├── MessageContent
 ├── MessageEditor
 │   └── MessageEditActions
+│       ├── MessageEditNote
 │       ├── MessageEditCancel
 │       └── MessageEditSave
 ├── MessageDelivery
@@ -139,7 +140,7 @@ When `text` is the plain text of a message written in Markdown, pass the Markdow
 
 ### Regenerate and Edit
 
-Each action shows only when you handle it. Pass `onRegenerate` to show regenerate. Pass `onEdit` to show edit on a user message: pressing it swaps the bubble for the editor, filled with `text`, in the same place. **Save**, Enter or moving focus away saves, and **Cancel** or Escape cancels. Tab moves from the editor to **Cancel** and **Save**. `onEdit` gets the new text, and isn't called when the text didn't change.
+Each action shows only when you handle it. Pass `onRegenerate` to show regenerate. Pass `onEdit` to show edit on a user message: pressing it swaps the bubble for the editor, filled with `text`, in the same place. **Save**, Enter or moving focus away saves, and **Cancel** or Escape cancels. Tab moves from the editor to **Cancel** and **Save**. `onEdit` gets the new text, and isn't called when the text didn't change. Pass `editNote` to say what saving does to the messages after it, like "2 replies stay on the old branch": it shows beside **Cancel** and **Save**, and screen readers hear it as the editor's description.
 
 ### Regenerate With
 

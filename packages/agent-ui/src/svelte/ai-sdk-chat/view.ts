@@ -8,6 +8,7 @@ import {
   type ChatStarters,
   type ChatSteer,
   type ChatViewMessage,
+  type ChatViewPart,
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
@@ -18,7 +19,7 @@ import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import { chatViewFor, liveActions } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-import type { FeedbackRating, MessageActionsVisibility } from "@kind-ui/agent-ui/core";
+import type { AttachmentItem, FeedbackRating, MessageActionsVisibility } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -48,6 +49,11 @@ export function chatActions<UI extends UIMessage>(
 ): ChatActions {
   return liveActions(() => chatViewFor(current()).actions(current(), send?.()));
 }
+
+export const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
 
 type ConversationProps = ComponentProps<typeof Conversation>;
 

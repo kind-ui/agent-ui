@@ -29,6 +29,7 @@ import {
   composerSends,
   decide as decideChange,
   EMPTY_TITLE,
+  editNote,
   messageText,
   type QuestionDisplay,
   rendererFor,
@@ -350,8 +351,13 @@ type Parts = {
 type Row = Parts & {
   /** The message the row shows now: one of its versions. */
   id: string;
+  /** A person's files, above their bubble. */
+  attachments?: KindAttachmentsElement;
+  attached?: AttachmentItem[];
   /** The person's message's editor, while it's `revisable`. */
   editor?: Element;
+  /** Its edit note, read as an edit starts, so a new message doesn't write to every row. */
+  note: () => string | undefined;
   /** The settled message's actions, drawn for `actionsFor`. */
   toolbar?: Element;
   actionsFor?: string;
@@ -399,6 +405,19 @@ const write = (element: Element, props: Record<string, unknown>) => {
 // The streaming message is mapped afresh on every chunk, so its files and sources are compared by content.
 const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (keyof T)[]) =>
   a?.length === b.length && a.every((each, index) => keys.every((key) => each[key] === b[index]?.[key]));
+
+const FILE_KEYS = ["id", "name", "mediaType", "url"] as const;
+
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
+const filesElement = () => {
+  const attachments = document.createElement("kind-attachments");
+  attachments.ariaLabel = "Files";
+  return attachments;
+};
 
 /**
  * Draws an AI SDK chat into a `kind-conversation` and wires a `kind-composer` to it: each message is a row with a
@@ -451,10 +470,8 @@ export function bindChat<UI extends UIMessage>(
   if (changes_ !== false) defineChangeReview();
   const changes: ChatChanges | undefined =
     changes_ === false ? undefined : changes_ === true ? {} : (changes_ as ChatChanges);
-  const view = createChatView({
-    ...options,
-    branches: branchesOf(chat, branches ?? true),
-  } as ChatViewOptions<UI>);
+  const versions = branchesOf(chat, branches ?? true);
+  const view = createChatView({ ...options, branches: versions } as ChatViewOptions<UI>);
   const renderers = {
     tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
     dynamic: options.dynamic,
@@ -695,25 +712,16 @@ export function bindChat<UI extends UIMessage>(
     {
       summary,
       live = false,
+      files: withFiles = true,
       artifacts = false,
-    }: { summary?: TurnSummary; live?: boolean; artifacts?: boolean } = {},
+    }: { summary?: TurnSummary; live?: boolean; files?: boolean; artifacts?: boolean } = {},
   ) => {
     const order: ChildNode[] = [];
-    const files: AttachmentItem[] = [];
-    const sources: Source[] = [];
-    for (const part of parts) {
-      if (part.type === "file")
-        files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-      if (part.type === "source") sources.push(part.source);
-    }
+    const files = withFiles ? fileItems(parts) : [];
+    const sources = parts.flatMap((part) => (part.type === "source" ? [part.source] : []));
     if (files.length > 0) {
-      const attachments = element(entry, "files", "kind-attachments", () => {
-        const attachments = document.createElement("kind-attachments");
-        attachments.ariaLabel = "Files";
-        return attachments;
-      }) as KindAttachmentsElement;
-      if (!same(entry.files, files, ["id", "name", "mediaType", "url"]))
-        attachments.items = entry.files = files;
+      const attachments = element(entry, "files", "kind-attachments", filesElement) as KindAttachmentsElement;
+      if (!same(entry.files, files, FILE_KEYS)) attachments.items = entry.files = files;
       order.push(attachments);
     }
     const { work } = summary ? workParts(parts, live) : { work: [] };
@@ -854,6 +862,22 @@ export function bindChat<UI extends UIMessage>(
     if (footer && footer.nextSibling !== entry.delivery) entry.delivery.before(footer);
     if (toolbar && toolbar.nextSibling !== (footer ?? entry.delivery))
       (footer ?? entry.delivery).before(toolbar);
+  };
+
+  // A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit.
+  const drawFiles = (entry: Row, message: ChatViewMessage) => {
+    const files = message.role === "user" ? fileItems(message.parts as ChatViewPart[]) : [];
+    if (files.length === 0) {
+      entry.attachments?.remove();
+      entry.attachments = entry.attached = undefined;
+      return;
+    }
+    if (!entry.attachments) {
+      entry.attachments = filesElement();
+      entry.attachments.setAttribute("data-chat-files", "");
+      entry.content.before(entry.attachments);
+    }
+    if (!same(entry.attached, files, FILE_KEYS)) entry.attachments.items = entry.attached = files;
   };
 
   // The files a finished answer changed, folded under its content: "3 files changed +12 −3" with Review.
@@ -999,6 +1023,7 @@ export function bindChat<UI extends UIMessage>(
           outputs: new Map(),
           made: new Map(),
           delivery,
+          note: () => editNote(shown, made.id, versions !== undefined),
         };
         // Each reads the row's message as it is now, since a row shows each of its message's versions.
         element.addEventListener("retry", (event) => event.detail.waitUntil(actions.retry(made.id)), {
@@ -1040,6 +1065,9 @@ export function bindChat<UI extends UIMessage>(
           entry.row,
           content.children[index] ?? content.querySelector(":scope > kind-conversation-empty"),
         );
+      write(entry.message, {
+        editNote: message.role === "user" && message.revisable ? entry.note : undefined,
+      });
       // Earlier messages keep their objects, so a streamed chunk draws only the last row.
       if (entry.drawn === message) return;
       entry.drawn = message;
@@ -1057,9 +1085,11 @@ export function bindChat<UI extends UIMessage>(
       });
       drawTools(entry, message);
       drawChanges(entry, message);
+      drawFiles(entry, message);
       drawParts(entry, message.parts as ChatViewPart[], {
         summary: group_ === false ? undefined : message.summary,
         live: streams(message),
+        files: message.role !== "user",
         artifacts: true,
       });
     });

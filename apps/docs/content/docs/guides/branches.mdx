@@ -28,6 +28,8 @@ The AI SDK chat stays in charge of every message. Agent UI only remembers what i
 | **Regenerate** | `regenerate({ messageId })` | The answer before, and the messages after it |
 | Switcher | `setMessages(messages)`, or `messages = …` on a `Chat` | Every version |
 
+While a message is edited, its files stay above it and are sent again with the new text, and the editor says what happens to the replies after it: "2 replies stay on the old branch", or "2 replies will be removed" without versions.
+
 Spreading `harnessTools()` sets `branches={false}`: a coding agent keeps its own history, which switching can't rewind, so Edit and Regenerate replace. `branches={false}` turns versions off for any chat.
 
 Switching is refused while a turn runs, and the switcher is disabled until it ends, so a streaming answer never moves to another version. Editing or regenerating during a turn stops it first. Messages queued with `experimental_queue` are sent again after the new answer, though the AI SDK clears its queue when history changes.

@@ -13,6 +13,7 @@
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
     chatMarkdown,
+    editNote,
     EMPTY_TITLE,
     starterItems,
     starterPrompt,
@@ -60,15 +61,10 @@
   }: ChatConversationProps<UI> = $props();
 
   // Earlier messages keep their objects, so a streamed chunk updates only the last row.
+  const versions = $derived(branchesOf(chat, branches ?? true));
   const view = useChatView(
     () => chat,
-    () => ({
-      tools,
-      dynamic,
-      approvals,
-      branches: branchesOf(chat, branches ?? true),
-      connection,
-    }),
+    () => ({ tools, dynamic, approvals, branches: versions, connection }),
   );
   // Retry only once the transport has given up: while it reconnects, another try would race it.
   const retry = $derived(
@@ -93,6 +89,9 @@
         <ChatRow
           {message}
           {index}
+          editNote={message.role === "user" && message.revisable
+            ? () => editNote(view.messages, message.id, versions !== undefined)
+            : undefined}
           actions={view.actions}
           {tools}
           {dynamic}

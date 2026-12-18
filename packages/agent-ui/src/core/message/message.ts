@@ -171,6 +171,12 @@ export type MessageOptions = {
   presentation?: MenuPresentation;
   /** Called with the new text when someone saves an edit. Shows the edit action on user messages while set. */
   onEdit?: (text: string, details: ChangeDetails<InlineEditReason>) => void;
+  /**
+   * What saving an edit does to the messages after it, like "2 replies stay on the old branch": shown beside Cancel
+   * and Save, and read as the editor's description. A function is called as an edit starts, so a note that depends
+   * on what follows the message doesn't change the options each time something does.
+   */
+  editNote?: string | (() => string | undefined);
   /** Who wrote it. Fills the avatar part with their image or initials, and the author part with their name. */
   author?: MessageAuthor;
   /**
@@ -306,6 +312,8 @@ export type MessageState = MenuBaseState & {
   retryPending: boolean;
   /** `"message"` while the text is being edited, else `null`. */
   editing: string | null;
+  /** The `editNote`, or `""`. */
+  editNote: string;
   copied: boolean;
   /** The More menu's rows, from `markdown` and `onDownloadChat`. */
   moreItems: readonly MessageMoreItem[];
@@ -461,6 +469,7 @@ export type MessagePrimitive = ReturnType<
       resend: MessageSlot<{ label: string }>;
       "retrying-reason": MessageSlot<{ reason: string }>;
       "retrying-text": MessageSlot<{ text: string }>;
+      "edit-note": MessageSlot<{ text: string }>;
       "retry-now": MessageSlot<{ label: string }>;
       "cancel-retry": MessageSlot<{ label: string }>;
       "branch-label": MessageSlot<{ label: string }>;
@@ -647,6 +656,7 @@ const presentation = (options: MessageOptions) => {
     canRegenerate: options.onRegenerate !== undefined,
     regenerateOptions: options.regenerateOptions ?? NO_OPTIONS,
     canEdit: role === "user" && options.onEdit !== undefined,
+    ...(typeof options.editNote !== "function" && { editNote: options.editNote ?? "" }),
     moreItems: MORE_ITEMS[(options.markdown === undefined ? 0 : 1) + (options.onDownloadChat ? 2 : 0)] ?? [],
     // A web attribute can hold any string.
     actionsVisibility:
@@ -675,6 +685,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     regenerateOptions: "value",
     presentation: "string",
     onEdit: "callback",
+    editNote: "value",
     author: "value",
     continued: "boolean",
     createdAt: "string",
@@ -695,6 +706,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
   },
   state: (options: MessageOptions): MessageState => ({
     ...menu.state(options),
+    editNote: "",
     ...presentation(options),
     now: options.now || undefined,
     outcomePending: false,
@@ -909,8 +921,11 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       get edit() {
         const { canEdit, status } = store.get();
         if (!canEdit || !settled(status)) return undefined;
-        return (event?: Event) =>
+        return (event?: Event) => {
+          const { editNote } = context.options();
+          if (typeof editNote === "function") store.set({ editNote: editNote() ?? "" });
           void inlineEdit.start(EDITING, event ? { reason: "imperative", event } : undefined);
+        };
       },
       get setBranch() {
         const { branchCount, branchDisabled } = store.get();
@@ -1085,7 +1100,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     }),
     editor: slot({
       present: (state) => state.editing !== null,
-      attrs: () => ({ "aria-label": "Edit message" }),
+      attrs: (state) => ({ "aria-label": "Edit message", "aria-description": state.editNote || undefined }),
       on: {
         keydown: (event, { api }) => {
           const key = event as KeyboardEvent;
@@ -1110,6 +1125,10 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
           api.cancelEdit();
         },
       },
+    }),
+    "edit-note": slot<BaseSlotProps, { text: string }>({
+      present: (state) => state.editNote !== "",
+      state: (state) => ({ text: state.editNote }),
     }),
     "edit-cancel": slot({
       role: "button",

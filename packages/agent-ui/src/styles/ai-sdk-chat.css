@@ -81,6 +81,14 @@
     display: block;
   }
 
+  /* A person's files sit above their bubble, at its edge, so they stay in view while it's edited. */
+  [data-slot="kind-message"] > [data-chat-files] {
+    grid-column: -2;
+    justify-content: flex-end;
+    max-width: min(80%, 36rem);
+    margin-block-end: 0.5rem;
+  }
+
   /* On a pointer that hovers, a message's actions take no room at rest: they float in the gap below it, shown on
      hover and focus. The last answer's take a row of their own, as touch screens' always do. With
      `actionsVisibility`, "hover" floats the last answer's too, and "always" gives every message's a row. */

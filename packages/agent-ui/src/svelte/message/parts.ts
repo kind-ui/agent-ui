@@ -7,6 +7,7 @@ export const parts = createParts(messagePrimitive, {
   content: "div",
   editor: "textarea",
   "edit-actions": "div",
+  "edit-note": "span",
   "edit-cancel": "button",
   "edit-save": "button",
   toolbar: "div",

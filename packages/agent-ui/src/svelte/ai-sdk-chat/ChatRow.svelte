@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { ChatActions, ChatChanges, ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { ChatActions, ChatChanges, ChatViewMessage, ChatViewPart } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import { type FeedbackRating, type MessageActionsVisibility, searchText } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
+  import { Attachments } from "../attachments/index.js";
   import { ConversationRow } from "../conversation/index.js";
   import { Feedback } from "../feedback/index.js";
   import { KindToolbar, KindToolbarButton } from "../internal/toolbar/index.js";
@@ -22,13 +23,14 @@
     MessageRegenerate,
     MessageToolbar,
   } from "../message/index.js";
-  import ChatMessageParts from "./ChatMessageParts.svelte";
+  import ChatParts from "./ChatParts.svelte";
   import ChatTurnChanges from "./ChatTurnChanges.svelte";
-  import type { ChatMessagePartsProps } from "./view.js";
+  import { type ChatMessagePartsProps, fileItems } from "./view.js";
 
   let {
     message,
     index,
+    editNote,
     actions,
     tools,
     dynamic,
@@ -44,6 +46,8 @@
   }: {
     message: ChatViewMessage;
     index: number;
+    /** Read as an edit starts, so a new message doesn't update every row. */
+    editNote: (() => string | undefined) | undefined;
     actions: ChatActions;
     changes: ChatChanges | undefined;
     copy: boolean;
@@ -61,6 +65,7 @@
   const regenerate = () => void actions.regenerate(message.id).catch(() => {});
   const rate = (rating: FeedbackRating) => onFeedback?.(message.id, rating);
   const user = $derived(message.role === "user");
+  const files = $derived(user ? fileItems(message.parts as ChatViewPart[]) : []);
   const revisable = $derived(message.revisable === true);
   const feedback = $derived(!user && onFeedback !== undefined);
   const markdown = $derived(messageText(message));
@@ -81,13 +86,30 @@
     markdown={markdown || undefined}
     onDownloadChat={downloadChat}
     {actionsVisibility}
+    {editNote}
     branchIndex={message.branch?.index}
     branchCount={message.branch?.count}
     branchDisabled={message.branch?.disabled}
     onBranchChange={revisable ? switchBranch : undefined}
     onEdit={revisable && user ? edit : undefined}
     onRegenerate={revisable && !user ? regenerate : undefined}
-    ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent
+    ><!-- A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit. -->{#if files.length > 0}<Attachments
+        data-chat-files=""
+        aria-label="Files"
+        items={files}
+      />{/if}<MessageContent
+      ><ChatParts
+        parts={message.parts as ChatViewPart[]}
+        {actions}
+        {tools}
+        {dynamic}
+        {data}
+        summary={group === false ? undefined : message.summary}
+        {group}
+        live={streams(message)}
+        files={!user}
+        artifacts
+      /></MessageContent
     >{#if !user && changes && !streams(message)}{#key message.id}<ChatTurnChanges {message} {tools} {dynamic} {changes} />{/key}{/if}{#if revisable &&
       user}<MessageEditor />{/if}{#if hasTools}<MessageToolbar
         >{#if revisable}<MessageBranch

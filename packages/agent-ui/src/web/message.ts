@@ -34,7 +34,7 @@ import {
 type RegenerateOption = MessageRegenerateContentState["options"][number];
 
 const HEADER = `<kind-message-author></kind-message-author><kind-message-time><time></time></kind-message-time><kind-message-duration></kind-message-duration>`;
-const EDIT_ACTIONS = `<kind-message-edit-cancel><button>Cancel</button></kind-message-edit-cancel><kind-message-edit-save><button>Save</button></kind-message-edit-save>`;
+const EDIT_ACTIONS = `<kind-message-edit-note></kind-message-edit-note><kind-message-edit-cancel><button>Cancel</button></kind-message-edit-cancel><kind-message-edit-save><button>Save</button></kind-message-edit-save>`;
 const DELIVERY = `<kind-message-delivery-text></kind-message-delivery-text><kind-message-withdraw><button></button></kind-message-withdraw><kind-message-resend><button></button></kind-message-resend>`;
 const RETRYING = `<kind-message-retrying-icon></kind-message-retrying-icon><span><kind-message-retrying-reason></kind-message-retrying-reason> <kind-message-retrying-text></kind-message-retrying-text></span><kind-message-retry-now><button></button></kind-message-retry-now><kind-message-cancel-retry><button></button></kind-message-cancel-retry>`;
 const OUTCOME = `<kind-message-outcome-icon></kind-message-outcome-icon><kind-message-outcome-text></kind-message-outcome-text><kind-message-retry><button>Retry</button></kind-message-retry><kind-message-continue><button>Continue</button></kind-message-continue>`;
@@ -101,6 +101,7 @@ const drawDetails = (el: Element, api: MessageApi, state: MessageState) => {
     own("kind-message-editor")[0]?.after(el.ownerDocument.createElement("kind-message-edit-actions"));
   for (const part of own("kind-message-edit-actions"))
     if (claim(part) && !part.firstChild) part.innerHTML = EDIT_ACTIONS;
+  for (const part of own("kind-message-edit-note")) fill(part, state.editNote);
   for (const part of own("kind-message-avatar")) drawAvatar(part, api.avatarState(state));
   for (const part of own("kind-message-author")) fill(part, state.author?.name ?? "");
   const { label } = api.timeState(state);
@@ -174,7 +175,8 @@ const drawLevel = (parent: Element, options: RegenerateOption[], first?: Regener
  * `<kind-message-copy><ui-toolbar-button><button aria-label="Copy">`, inside a
  * `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">`, and the editor as
  * `<kind-message-editor><textarea hidden></textarea></kind-message-editor>`, which gets Cancel and Save after it in a
- * `kind-message-edit-actions` unless you write one: write yours `hidden`, holding
+ * `kind-message-edit-actions` unless you write one: write yours `hidden`, holding an empty
+ * `<kind-message-edit-note></kind-message-edit-note>` (it shows the `editNote`), then
  * `<kind-message-edit-cancel><button>Cancel</button></kind-message-edit-cancel>` and its Save twin.
  *
  * With `regenerateOptions` (a property), write Regenerate as a menu whose trigger is the toolbar button:
@@ -288,6 +290,7 @@ export function defineMessage(): void {
     content: "kind-message-content",
     editor: { tag: "kind-message-editor", target: wrappedChild("textarea"), display: "contents" },
     "edit-actions": "kind-message-edit-actions",
+    "edit-note": "kind-message-edit-note",
     "edit-cancel": { tag: "kind-message-edit-cancel", target: wrappedButton, display: "contents" },
     "edit-save": { tag: "kind-message-edit-save", target: wrappedButton, display: "contents" },
     toolbar: "kind-message-toolbar",
@@ -373,6 +376,7 @@ declare global {
     "kind-message-content": HTMLElement;
     "kind-message-editor": HTMLElement;
     "kind-message-edit-actions": HTMLElement;
+    "kind-message-edit-note": HTMLElement;
     "kind-message-edit-cancel": HTMLElement;
     "kind-message-edit-save": HTMLElement;
     "kind-message-toolbar": HTMLElement;

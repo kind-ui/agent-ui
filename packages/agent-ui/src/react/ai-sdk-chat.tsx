@@ -1,6 +1,6 @@
 "use client";
 
-import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
+import type { QueueItem, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
@@ -37,6 +37,7 @@ import {
   composerSends,
   decide,
   EMPTY_TITLE,
+  editNote,
   isRunning,
   liveActions,
   messageText,
@@ -385,13 +386,8 @@ export function ChatConversation<UI extends UIMessage>({
   starters,
   ...props
 }: ChatConversationProps<UI>) {
-  const view = useChatView(chat, {
-    tools,
-    dynamic,
-    approvals,
-    branches: branchesOf(chat, branches ?? true),
-    connection,
-  });
+  const versions = branchesOf(chat, branches ?? true);
+  const view = useChatView(chat, { tools, dynamic, approvals, branches: versions, connection });
   const { messages, actions } = view;
   const shown = useRef(messages);
   shown.current = messages;
@@ -400,12 +396,14 @@ export function ChatConversation<UI extends UIMessage>({
       changes: changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
       copy,
       actionsVisibility,
+      // Read as an edit starts, so a new message doesn't render every earlier row again.
+      editNote: (id: string) => editNote(shown.current, id, versions !== undefined),
       downloadChat: () => downloadText(chatMarkdown(shown.current), "chat.md", "text/markdown"),
       onFeedback,
       messageActions: messageActions as RowExtras["messageActions"],
       messageFooter: messageFooter as RowExtras["messageFooter"],
     }),
-    [changes, copy, actionsVisibility, onFeedback, messageActions, messageFooter],
+    [changes, copy, actionsVisibility, versions, onFeedback, messageActions, messageFooter],
   );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   return (
@@ -466,6 +464,7 @@ type RowExtras = {
   changes: ChatChanges | undefined;
   copy: boolean;
   actionsVisibility: MessageActionsVisibility | undefined;
+  editNote: (id: string) => string | undefined;
   downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => ReactNode) | undefined;
@@ -508,6 +507,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   extras: RowExtras;
 } & Renderers) {
   const user = message.role === "user";
+  const files = user ? fileItems(message.parts as ChatViewPart[]) : [];
   const markdown = messageText(message);
   const added = extras.messageActions?.(message);
   const feedback = !user && extras.onFeedback;
@@ -527,6 +527,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
         markdown={markdown || undefined}
         onDownloadChat={extras.downloadChat}
         actionsVisibility={extras.actionsVisibility}
+        editNote={user && message.revisable ? () => extras.editNote(message.id) : undefined}
         {...(message.revisable && {
           branchIndex: message.branch?.index,
           branchCount: message.branch?.count,
@@ -537,14 +538,20 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
             : { onRegenerate: () => void actions.regenerate(message.id).catch(() => {}) }),
         })}
       >
+        {/* A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit. */}
+        {user && files.length > 0 ? (
+          <Attachments data-chat-files="" aria-label="Files" items={files} />
+        ) : null}
         <MessageContent>
-          <ChatMessageParts
-            message={message}
+          <ChatParts
+            parts={message.parts as ChatViewPart[]}
             actions={actions}
-            tools={tools}
-            dynamic={dynamic}
-            data={data}
+            renderers={{ tools, dynamic, data }}
+            summary={group === false ? undefined : message.summary}
             group={group}
+            live={streams(message)}
+            files={!user}
+            artifacts
           />
         </MessageContent>
         {!user && extras.changes && !streams(message) ? (
@@ -694,6 +701,11 @@ export function ChatMessageParts<UI extends UIMessage>({
   );
 }
 
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
 function ChatParts({
   parts,
   actions,
@@ -701,6 +713,7 @@ function ChatParts({
   summary,
   group,
   live,
+  files: withFiles = true,
   artifacts,
 }: {
   parts: ChatViewPart[];
@@ -709,15 +722,11 @@ function ChatParts({
   summary?: TurnSummary | undefined;
   group?: ChatGroup | undefined;
   live?: boolean;
+  files?: boolean;
   artifacts?: boolean;
 }) {
-  const files: AttachmentItem[] = [];
-  const sources: Source[] = [];
-  for (const part of parts) {
-    if (part.type === "file")
-      files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-    if (part.type === "source") sources.push(part.source);
-  }
+  const files = withFiles ? fileItems(parts) : [];
+  const sources = parts.flatMap((part) => (part.type === "source" ? [part.source] : []));
   const { work, after } = summary ? workParts(parts, live) : { work: [], after: parts };
   const shown = (each: ChatViewPart[]) =>
     each.map((part) => <ChatPart key={part.id} part={part} actions={actions} renderers={renderers} />);

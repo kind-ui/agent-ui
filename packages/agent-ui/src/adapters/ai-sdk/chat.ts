@@ -539,6 +539,26 @@ export function messageText(message: Pick<Message, "parts" | "status">): string 
   return message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 }
 
+/**
+ * What saving an edit of the person's message with `id` does to the replies after it: kept on the old branch, or
+ * removed. Steers not yet in the chat's history, and the pieces a steer splits an answer into, aren't replies.
+ */
+export function editNote(
+  messages: readonly Pick<Message, "id" | "delivery">[],
+  id: string,
+  branches: boolean,
+): string | undefined {
+  const index = messages.findIndex((message) => message.id === id);
+  const replies = messages
+    .slice(index + 1)
+    .filter((message) => !message.delivery && !/:(?:steer|after):/.test(message.id)).length;
+  if (index === -1 || replies < 1) return undefined;
+  const count = replies === 1 ? "1 reply" : `${replies} replies`;
+  return branches
+    ? `${count} ${replies === 1 ? "stays" : "stay"} on the old branch`
+    : `${count} will be removed`;
+}
+
 /** The settled messages' text as one Markdown document, each under a "You" or "Assistant" heading. */
 export function chatMarkdown(messages: readonly Pick<Message, "role" | "parts" | "status">[]): string {
   const sections = messages.flatMap((message) => {

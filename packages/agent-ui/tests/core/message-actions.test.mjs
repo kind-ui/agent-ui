@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatMarkdown } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+import { chatMarkdown, editNote } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import { messagePrimitive } from "@kind-ui/agent-ui/core";
 
 const written = [];
@@ -51,4 +51,20 @@ test("the chat as Markdown holds each settled message's text under who wrote it"
     { role: "assistant", parts: text("Still writ"), status: "streaming" },
   ]);
   assert.equal(markdown, "## You\n\nWhy?\n\n## Assistant\n\nBecause.\n");
+});
+
+test("an edit's note counts the replies after the message, not unsent steers or a steered answer's pieces", () => {
+  const rows = (...ids) => ids.map((id) => ({ id }));
+  assert.equal(editNote(rows("u0"), "u0", true), undefined);
+  assert.equal(editNote(rows("u0", "a0"), "u0", true), "1 reply stays on the old branch");
+  assert.equal(
+    editNote(
+      [...rows("u0", "a0", "a0:steer:s1", "a0:after:s1"), { id: "steer:s2", delivery: "steering" }],
+      "u0",
+      true,
+    ),
+    "1 reply stays on the old branch",
+  );
+  assert.equal(editNote(rows("u0", "a0", "u1", "a1"), "u0", true), "3 replies stay on the old branch");
+  assert.equal(editNote(rows("u0", "a0", "u1"), "u0", false), "2 replies will be removed");
 });

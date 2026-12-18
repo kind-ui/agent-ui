@@ -89,3 +89,27 @@ test("without branches, Edit and Regenerate replace, with no switcher", async ({
   await expect(answer(page)).toHaveCount(1);
   await expect(page.locator("[data-slot=kind-message-branch-label]")).toHaveCount(0);
 });
+
+test("editing keeps the message's files in view, says where its replies go, and sends the files again", async ({
+  page,
+}) => {
+  await page.goto("/?c=ai-sdk-chat&case=branches-file");
+  const question = page.getByRole("article", { name: "Your message" });
+  await question.hover();
+  await question.getByRole("button", { name: "Edit" }).click();
+  const editor = question.getByRole("textbox", { name: "Edit message" });
+  await expect(editor).toHaveAccessibleDescription("1 reply stays on the old branch");
+  await expect(question).toContainText("1 reply stays on the old branch");
+  await expect(question.getByRole("list", { name: "Files" })).toContainText("notes.txt");
+  await editor.fill("text");
+  await editor.press("Enter");
+  await expect(answer(page)).toContainText("Here is a short answer");
+  await expect(question.getByRole("list", { name: "Files" })).toContainText("notes.txt");
+
+  await page.goto("/?c=ai-sdk-chat&case=file");
+  await question.hover();
+  await question.getByRole("button", { name: "Edit" }).click();
+  await expect(question.getByRole("textbox", { name: "Edit message" })).toHaveAccessibleDescription(
+    "1 reply will be removed",
+  );
+});

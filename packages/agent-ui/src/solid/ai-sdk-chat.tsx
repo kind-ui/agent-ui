@@ -35,6 +35,7 @@ import {
   composerSends,
   decide,
   EMPTY_TITLE,
+  editNote,
   isRunning,
   liveActions,
   messageText,
@@ -203,8 +204,15 @@ type Renderers = {
   data?: DataRenderers<UIMessage, JSX.Element> | undefined;
 };
 
-// A store's messages are proxies, which `structuredClone` refuses, so each is unwrapped first.
-const clone = <T,>(thing: T): T => structuredClone(snapshot(thing));
+// A store's messages are proxies, which `structuredClone` refuses, so each is unwrapped first. `snapshot` leaves a plain
+// object as it is, and an edit sends a new message holding the stored message's file parts, so it unwraps at any depth.
+const unwrap = (thing: unknown): unknown =>
+  Array.isArray(thing)
+    ? thing.map(unwrap)
+    : thing !== null && typeof thing === "object" && Object.getPrototypeOf(thing) === Object.prototype
+      ? Object.fromEntries(Object.entries(snapshot(thing)).map(([key, value]) => [key, unwrap(value)]))
+      : thing;
+const clone = <T,>(thing: T): T => structuredClone(unwrap(thing)) as T;
 
 class SolidChat<UI extends UIMessage> extends AbstractChat<UI> {
   constructor({ messages = [], ...init }: ChatInit<UI>) {
@@ -469,6 +477,11 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
               <ChatRow
                 message={message()}
                 index={index()}
+                editNote={
+                  message().role === "user" && message().revisable
+                    ? () => editNote(view.messages, message().id, branches() !== undefined)
+                    : undefined
+                }
                 actions={view.actions}
                 tools={props.tools as Renderers["tools"]}
                 dynamic={props.dynamic}
@@ -543,12 +556,17 @@ function ChatRow(
   props: {
     message: ChatViewMessage;
     index: number;
+    /** Read as an edit starts, so a new message doesn't update every row. */
+    editNote: (() => string | undefined) | undefined;
     actions: ChatActions;
     group?: ChatGroup | undefined;
   } & Renderers &
     RowExtras,
 ) {
   const user = () => props.message.role === "user";
+  const files = createMemo(() => (user() ? fileItems(props.message.parts as ChatViewPart[]) : []), {
+    equals: sameFiles,
+  });
   const live = createMemo(() => streams(props.message));
   const markdown = createMemo(() => messageText(props.message));
   // Copy writes an answer's plain text; More keeps the Markdown.
@@ -573,6 +591,7 @@ function ChatRow(
         markdown={markdown() || undefined}
         onDownloadChat={props.downloadChat}
         actionsVisibility={props.actionsVisibility}
+        editNote={props.editNote}
         branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
         branchCount={props.message.revisable ? props.message.branch?.count : undefined}
         branchDisabled={props.message.revisable ? props.message.branch?.disabled : undefined}
@@ -590,14 +609,22 @@ function ChatRow(
             : undefined
         }
       >
+        {/* A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit. */}
+        <Show when={files().length > 0}>
+          <Attachments data-chat-files="" aria-label="Files" items={files()} />
+        </Show>
         <MessageContent>
-          <ChatMessageParts
-            message={props.message}
+          <ChatParts
+            parts={props.message.parts as ChatViewPart[]}
             actions={props.actions}
             tools={props.tools}
             dynamic={props.dynamic}
             data={props.data}
+            summary={props.group === false ? undefined : props.message.summary}
             group={props.group}
+            live={live()}
+            files={!user()}
+            artifacts
           />
         </MessageContent>
         <Show when={!user() && !live() && props.changes}>
@@ -767,6 +794,11 @@ export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsPr
   );
 }
 
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
 function ChatParts(
   props: {
     parts: ChatViewPart[];
@@ -774,19 +806,12 @@ function ChatParts(
     summary?: TurnSummary | undefined;
     group?: ChatGroup | undefined;
     live?: boolean;
+    files?: boolean;
     artifacts?: boolean;
   } & Renderers,
 ) {
   const parts = createMemo(() => props.parts);
-  const files = createMemo(
-    () =>
-      parts().flatMap((part) =>
-        part.type === "file"
-          ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }]
-          : [],
-      ),
-    { equals: sameFiles },
-  );
+  const files = createMemo(() => (props.files === false ? [] : fileItems(parts())), { equals: sameFiles });
   const sources = createMemo(() => parts().flatMap((part) => (part.type === "source" ? [part.source] : [])), {
     equals: sameSources,
   });

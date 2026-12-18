@@ -1,7 +1,8 @@
-<!-- Cancel and Save, shown while the message is edited. Enter and Escape do the same. -->
+<!-- The `editNote`, then Cancel and Save, shown while the message is edited. Enter and Escape do the same. -->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import MessageEditCancel from "./MessageEditCancel.svelte";
+  import MessageEditNote from "./MessageEditNote.svelte";
   import MessageEditSave from "./MessageEditSave.svelte";
   import { parts } from "./parts.js";
 
@@ -9,7 +10,8 @@
 </script>
 
 {#snippet actions()}
-  <MessageEditCancel
+  <MessageEditNote
+  /><MessageEditCancel
   /><MessageEditSave />
 {/snippet}
 

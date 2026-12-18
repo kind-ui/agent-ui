@@ -6,7 +6,7 @@
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3650,
   "./adapters/ai-sdk/threads": 4500,
-  "./adapters/ai-sdk/internal": 10000,
+  "./adapters/ai-sdk/internal": 10200,
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
@@ -29,7 +29,7 @@
     "addMenuPrimitive": 8700,
     "settingsMenuPrimitive": 9100,
     "approvalModePrimitive": 9100,
-    "messagePrimitive": 52100,
+    "messagePrimitive": 52200,
     "modelControlPrimitive": 17900,
     "contextBarPrimitive": 91900,
     "dictationButtonPrimitive": 10200,

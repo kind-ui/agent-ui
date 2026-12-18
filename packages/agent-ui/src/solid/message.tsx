@@ -25,6 +25,7 @@ const message = createParts(messagePrimitive, {
   content: "div",
   editor: "textarea",
   "edit-actions": "div",
+  "edit-note": "span",
   "edit-cancel": "button",
   "edit-save": "button",
   toolbar: "div",
@@ -257,18 +258,24 @@ export function MessageEditor(props: MessageEditorProps) {
   );
 }
 
-/** Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
+/** The `editNote`, then Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
 export function MessageEditActions(props: ComponentProps<typeof message.EditActions>) {
   return (
     <message.EditActions {...omit(props, "children")}>
       {props.children ?? (
         <>
+          <MessageEditNote />
           <MessageEditCancel />
           <MessageEditSave />
         </>
       )}
     </message.EditActions>
   );
+}
+
+/** The `editNote`, before Cancel and Save, shown while it's set. */
+export function MessageEditNote(props: Omit<ComponentProps<typeof message.EditNote>, "children">) {
+  return <message.EditNote {...props}>{(state) => state.text}</message.EditNote>;
 }
 
 /** Ends the edit without saving, as Escape does. "Cancel", unless you pass children. */

@@ -469,6 +469,7 @@ export const AI_CHAT_VARIANTS = [
   "grouped-history-500",
   "grouped-harness-claude-code",
   "branches",
+  "branches-file",
   "branches-history-10",
   "branches-history-500",
   "resume",

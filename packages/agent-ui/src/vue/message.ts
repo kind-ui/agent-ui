@@ -55,6 +55,7 @@ const message = createParts(primitive, {
   content: "div",
   editor: "textarea",
   "edit-actions": "div",
+  "edit-note": "span",
   "edit-cancel": "button",
   "edit-save": "button",
   toolbar: "div",
@@ -312,6 +313,16 @@ export const MessageRetrying = defineComponent({
 
 export const MessageContent = message.Content;
 
+/** The `editNote`, before Cancel and Save, shown while it's set. */
+export const MessageEditNote = defineComponent({
+  name: "MessageEditNote",
+  inheritAttrs: false,
+  setup(_, { attrs }) {
+    return () =>
+      h(message.EditNote, attrs, { default: ({ state }: { state: { text: string } }) => state.text });
+  },
+});
+
 /** Ends the edit without saving, as Escape does. "Cancel", unless you pass children. */
 export const MessageEditCancel = defineComponent({
   name: "MessageEditCancel",
@@ -330,9 +341,9 @@ export const MessageEditSave = defineComponent({
   },
 });
 
-const editActions = () => [h(MessageEditCancel), h(MessageEditSave)];
+const editActions = () => [h(MessageEditNote), h(MessageEditCancel), h(MessageEditSave)];
 
-/** Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
+/** The `editNote`, then Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
 export const MessageEditActions = defineComponent({
   name: "MessageEditActions",
   inheritAttrs: false,
