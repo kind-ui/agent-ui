@@ -140,7 +140,7 @@ export function affectedSpecs(changed, { dependents, specs } = loadGraph(), laye
 }
 
 // CI runs Chromium against React's fixtures only (`KIND_LAYERS=react`, projects `wave-<n>-react`); the other layers,
-// StrictMode and the root-level specs run locally in `npm run check` before a release. A change whose reach is unknown,
+// StrictMode and the root-level specs run in a release PR's Full jobs (.github/CI.md). A change whose reach is unknown,
 // or that reaches more than `MAX_TESTS` tests, runs the smoke set instead, plus Vue's parity pages for the same
 // components, so the job always ends well inside its timeout.
 export const CI_LAYERS = "react";

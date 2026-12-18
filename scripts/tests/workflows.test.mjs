@@ -73,7 +73,7 @@ test("ci check job aggregates every job", () => {
   );
 });
 
-test("release validation runs every stage of npm run check but the browser tests, which run locally", () => {
+test("release validation runs every stage of npm run check but the browser tests, which the release PR's CI runs", () => {
   const { validate, verify } = release.jobs;
   const targets = [...runs(validate).matchAll(/run-checks\.mjs (\S+)/g)].map(([, target]) => target);
   const covered = new Set(targets.flatMap(expand));
@@ -131,4 +131,33 @@ test("every job has a timeout of at most 20 minutes in ci", () => {
 test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.match(runs(ci.jobs.fast), /npm run check:fast/);
   assert.ok(expand("check:fast").includes("lint:guard"));
+});
+
+test("ci runs the full browser suite only on a release PR, in every layer, within the timeout", () => {
+  const { changes, full, report, check } = ci.jobs;
+  assert.match(
+    changes.outputs.release,
+    /github\.event_name == 'pull_request' && steps\.changes\.outputs\.release == 'true'/,
+  );
+  assert.match(full.if, /needs\.changes\.outputs\.release == 'true'/);
+  assert.match(report.if, /needs\.changes\.outputs\.release == 'true'/);
+  assert.ok(full["timeout-minutes"] <= 20);
+  const shards = full.strategy.matrix.include;
+  const layers = new Set(shards.map(({ layer }) => layer));
+  assert.deepEqual([...layers].sort(), ["react", "react-strict", "solid", "svelte", "vue", "web"]);
+  for (const layer of layers) {
+    const own = shards.filter((shard) => shard.layer === layer);
+    assert.deepEqual(
+      own.map(({ shard }) => shard),
+      own.map((_, index) => index + 1),
+      layer,
+    );
+    assert.ok(
+      own.every(({ of }) => of === own.length),
+      layer,
+    );
+  }
+  assert.ok(check.needs.includes("full") && check.needs.includes("report"));
+  const plan = changes.steps.find((step) => step.id === "browser");
+  assert.match(plan.if, /steps\.changes\.outputs\.release != 'true'/);
 });

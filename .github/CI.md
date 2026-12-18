@@ -10,7 +10,8 @@
 | Fast (`audit`, `check:fast`) | anything but prose changed | ✓ | ✓ |
 | Packed (`check:packed`) | anything but prose changed | ✓ | ✓ |
 | Docs (`build:docs`, `check:docs`) | `apps/docs/`, Markdown, or the lockfile changed | ✓ | – |
-| Browser (Chromium, React only, 1 or 2 shards) | sources, fixtures, browser tests, or the lockfile changed | ✓ | – |
+| Browser (Chromium, React only, 1 or 2 shards) | sources, fixtures, browser tests, or the lockfile changed; not on a release PR | ✓ | – |
+| Full (Chromium, every layer, 18 shards) and Full report | release PRs only (see "Release PRs") | ✓ | – |
 | Check | always: the one required status, where a skipped job passes | ✓ | ✓ |
 
 ### Browser
@@ -21,7 +22,16 @@ CI never runs the full browser matrix. `node scripts/affected-specs.mjs --ci` (i
 - **Smoke:** for a change of unknown reach (the lockfile, root config, `.github/`, a diff it can't read, a manual run) or more than 300 affected tests: Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat in React, plus Vue's parity pages for the same components. One shard. When it replaces the affected specs, the log lists them so you can run them locally.
 - **None:** docs, tooling and other files no spec reaches.
 
-A shard takes about 10 minutes at most, setup included; `timeout-minutes: 20` is only a guard. Web, StrictMode, Vue, Svelte and Solid, `parity.spec.ts` and `hydration.spec.ts` in full, run locally: run `npm run check` (or `npm run test:browser`) before a release.
+A shard takes about 10 minutes at most, setup included; `timeout-minutes: 20` is only a guard. Web, StrictMode, Vue, Svelte and Solid, `parity.spec.ts` and `hydration.spec.ts` in full run only on a release PR.
+
+### Release PRs
+
+A release PR is a pull request whose diff changes the `version` in `packages/agent-ui/package.json`: `scripts/ci-changes.mjs` compares it at the base and at the merge commit and outputs `release=true`. Only a release changes that version (the Changesets version PR, or one made by hand), whatever its branch is called, and it's read from the diff, not from a label, so it adds no trigger and no run. On a release PR, CI runs every stage of `npm run check`: Fast (`check:fast`), Packed (`check:packed`), Docs (`build:docs`, `check:docs`) and, in place of Browser, the full browser suite:
+
+- **Full:** 18 jobs, each `npm run test:browser -- --project=<projects> --shard=<n>/<of> --reporter=blob,github` with `KIND_LAYERS` set to one layer: React (`wave-*-react`, 2 shards), React StrictMode (`wave-*-react-strict`, 2), Web (2), Vue (4), Svelte (4) and Solid (4; their `root-<layer>` projects included). Each shard holds 490 to 715 tests and takes about 10 to 13 minutes, setup included. Shards don't stop each other (`fail-fast: false`), and each uploads its blob report (kept 1 day) and, when it fails, its traces (7 days).
+- **Full report:** merges every shard's blob report with `npx playwright merge-reports` and uploads the HTML report as `playwright-report` (kept 7 days), failed shards included.
+
+Check fails when any Full shard fails; on other pull requests the Full jobs are skipped, which passes. A release PR runs 24 jobs per push (Changes, Fast, Packed, Docs, 18 Full shards, Full report and Check) and takes about 15 to 20 minutes. A Changesets version PR is a draft, so it runs CI once it's marked ready for review. To run one layer's shard locally, use the same command, for example `KIND_LAYERS=vue npm run test:browser -- --project="*" --shard=1/4`.
 
 Stacked layers target another layer's branch, not `main`, so they run no CI. Run `npm run check` before you push them.
 
@@ -34,11 +44,11 @@ Locally, `simple-git-hooks` runs `npm run check:fast` before every push (`SKIP_S
 - No `schedule` triggers, and no bots but Dependabot: no Renovate or auto-merge.
 - Dependabot (`dependabot.yml`) runs weekly with grouped updates and never auto-merges; its pull requests go through normal CI and a review before merging.
 - No AI or LLM in Actions, and no polling of third-party APIs.
-- Browser tests run in Chromium only, in 2 shards at most, and never the full suite (see "Browser").
+- Browser tests run in Chromium only, in 2 shards at most, and the full suite only on a release PR (see "Release PRs").
 - Every job sets `timeout-minutes`, at most 20 in `ci.yml`.
 - Actions are pinned by SHA, checkouts set `persist-credentials: false`, and workflows grant `contents: read` at the top and write only per job.
 - Add no workflows. Change these ones only in small pull requests, after `npm run lint:workflows` passes.
 
 ## Weekly check, for the maintainer
 
-Once a week, open **Settings → Billing → Usage**, filter by Actions, and check the minutes `kind-ui/agent-ui` used. Each push to a pull request runs at most 7 jobs (usually 6: smoke runs one browser shard), and the merge into `main` runs 4, so a pull request with one push costs about 10 jobs. If it costs much more, check the runs list for repeated or stuck runs.
+Once a week, open **Settings → Billing → Usage**, filter by Actions, and check the minutes `kind-ui/agent-ui` used. Each push to a pull request runs at most 7 jobs (24 on a release PR) (usually 6: smoke runs one browser shard), and the merge into `main` runs 4, so a pull request with one push costs about 10 jobs. If it costs much more, check the runs list for repeated or stuck runs.
