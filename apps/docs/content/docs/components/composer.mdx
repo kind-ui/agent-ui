@@ -42,7 +42,7 @@ The composer renders a form, and everything inside it takes dropped files. `Comp
 
 ### Sending
 
-Enter sends the draft to `onSubmit`, and Shift+Enter starts a new line. Pass `submitOn="mod-enter"` to send with Ctrl+Enter or Cmd+Enter instead, so Enter starts a new line. A draft with only whitespace doesn't send.
+Enter sends the draft to `onSubmit`, and Shift+Enter starts a new line. Pass `submitOn="mod-enter"` to send with Ctrl+Enter or Cmd+Enter instead, so Enter starts a new line. A draft with only whitespace doesn't send. The prompt eases its height as it gains or loses a line; under `prefers-reduced-motion`, or with `motion` set to `"reduced"` or `"none"`, it changes at once.
 
 The draft has `text`, `tokens` and `attachments`. In `text`, each mention or command reads `[@label](kind:value)`, and `tokens` lists them in order:
 
@@ -59,7 +59,7 @@ To own the draft, pass `value` and `onValueChange`. Cancel the change's `details
 
 ### Stop
 
-Pass `onStop` to show Stop in Send's place while a submission is pending, so someone can end the agent's reply. Settle the `onSubmit` promise once it stops, and Send comes back. When the button that had focus leaves, focus moves to the one that took its place.
+Pass `onStop` to show Stop in Send's place while a submission is pending, so someone can end the agent's reply. Settle the `onSubmit` promise once it stops, and Send grows back in, as Stop did. When the button that had focus leaves, focus moves to the one that took its place.
 
 ### While a Turn Runs
 

@@ -452,7 +452,7 @@
     animation: kind-spin 0.8s linear infinite;
   }
 
-  /* Stop grows in where Send was; Send's return fades in from `enterSubmit`. */
+  /* Stop grows in where Send was, and Send grows back in from `enterSubmit` the same way. */
   [data-slot="kind-composer-stop"] {
     @starting-style {
       opacity: 0;

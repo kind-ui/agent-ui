@@ -515,6 +515,74 @@ test("Stop takes Send's place only while pending, and only with onStop", async (
   await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
 });
 
+// Samples the input part's height now and for 30 frames, and whether the motion helper held a height on it.
+const watchHeight = (page: Page) =>
+  page.evaluate(() => {
+    const input = document.querySelector('[data-slot="kind-composer-input"]') as HTMLElement;
+    // The height before the change, then each frame's, read in its animation frame callback.
+    const seen = { heights: [input.getBoundingClientRect().height], animated: false };
+    (window as unknown as { heightWatch: typeof seen }).heightWatch = seen;
+    const sample = () => {
+      seen.heights.push(input.getBoundingClientRect().height);
+      if (input.style.height) seen.animated = true;
+      if (seen.heights.length < 31) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+const heightWatch = async (page: Page) => {
+  await page.waitForFunction(
+    () => (window as unknown as { heightWatch: { heights: number[] } }).heightWatch.heights.length >= 31,
+  );
+  return page.evaluate(
+    () => (window as unknown as { heightWatch: { heights: number[]; animated: boolean } }).heightWatch,
+  );
+};
+
+test("the prompt eases its height as it grows a line, and changes at once under reduced motion", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("one");
+  await watchHeight(page);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("two");
+  const grew = await heightWatch(page);
+  expect(grew.animated).toBe(true);
+  const [first, last] = [grew.heights[0] as number, grew.heights.at(-1) as number];
+  expect(last).toBeGreaterThan(first);
+  expect(grew.heights.some((height) => height > first + 1 && height < last - 1)).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await watchHeight(page);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("three");
+  expect((await heightWatch(page)).animated).toBe(false);
+});
+
+test("Send grows back in where Stop was, as Stop grew in", async ({ page }) => {
+  const editor = await open(page, "case=full&stop");
+  await editor.click();
+  await page.keyboard.type("go");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  const frames = await page.evaluate(async () => {
+    (window as unknown as Fixture).kindComposer.submissions.at(-1)?.reject();
+    for (let frame = 0; frame < 30; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const send = document.querySelector<HTMLElement>('[data-slot="kind-composer-submit"]');
+      // The motion helper runs one animation per property.
+      const scale = send
+        ?.getAnimations()
+        .map((animation) => (animation.effect as KeyframeEffect).getKeyframes()[0]?.transform)
+        .find(Boolean);
+      if (scale) return scale;
+    }
+    return "";
+  });
+  expect(frames).toMatch(/scale\(0\.6\)/);
+});
+
 test("has no axe violations with tokens and attachments", async ({ page }) => {
   const editor = await open(page);
   await editor.click();

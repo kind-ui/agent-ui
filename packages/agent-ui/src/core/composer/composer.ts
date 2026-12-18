@@ -37,7 +37,7 @@ import { type ComposedHandler, hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { type FileIntake, forwardFileInputEvents } from "../file-input-events.js";
 import { memo } from "../memo.js";
-import { cancel, enter, exit, type MotionMode } from "../motion/index.js";
+import { cancel, enter, exit, type MotionMode, resize } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { bindTextTarget, type TextInsertReason, takeBackText } from "../text-target.js";
 import { WORDS } from "../words.js";
@@ -300,6 +300,8 @@ export type ComposerApi = {
   discardRecovery: ReturnType<typeof createFocusRecovery>;
   /** Plays Send's entrance when it comes back from Stop, not when the composer mounts. */
   enterSubmit: (el: HTMLElement) => void;
+  /** Eases the input part's height as the prompt grows or shrinks a line. Returns a cleanup. */
+  bindHeight: (el: HTMLElement) => () => void;
   /** Expands the attachments part as its first chip arrives, and collapses it once the last is removed. */
   bindAttachments: (el: HTMLElement) => () => void;
   /** Each part's state for render functions, kept while what it's built from stays the same. */
@@ -1161,7 +1163,34 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       enterSubmit: (el) => {
         if (!returningFromStop) return;
         returningFromStop = false;
-        void enter(el, "fade", { motion: store.get().motion });
+        void enter(el, "pop", { motion: store.get().motion });
+      },
+      bindHeight: (el) => {
+        let observer: ResizeObserver | undefined;
+        let bound = true;
+        let editorHeight = 0;
+        const watch = () => {
+          const editor = tokenInput.editor.element;
+          if (!bound || observer || !editor) return;
+          observer = new ResizeObserver(([entry]) => {
+            const now = entry?.borderBoxSize[0]?.blockSize ?? 0;
+            const change = now - editorHeight;
+            const shown = editorHeight > 0 && now > 0;
+            editorHeight = now;
+            // The part was its height now less the editor's change; an editor that starts or stops rendering, as
+            // the composer is hidden or shown, changed no line.
+            if (change !== 0 && shown)
+              void resize(el, el.getBoundingClientRect().height - change, { motion: store.get().motion });
+          });
+          observer.observe(editor);
+        };
+        watch();
+        // The Token Input attaches its editor after this part binds on Web Components and in Vue.
+        queueMicrotask(watch);
+        return () => {
+          bound = false;
+          observer?.disconnect();
+        };
       },
       bindAttachments: (el) => {
         const motion = () => ({ motion: store.get().motion });
@@ -1260,16 +1289,18 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           if (!api.sendKeydown(press) && !press.defaultPrevented) api.history.keydown(press);
         },
       },
-      bind: (_el, { api }) => {
+      bind: (el, { api }) => {
         // Vue binds a part before the Token Input nested in it attaches the controller, so try again a microtask later.
         let bound = true;
         const disconnect = api.connectInput();
         queueMicrotask(() => {
           if (bound) api.connectInput();
         });
+        const unbindHeight = api.bindHeight(el);
         return () => {
           bound = false;
           disconnect();
+          unbindHeight();
         };
       },
     }),

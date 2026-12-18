@@ -1,5 +1,5 @@
 export type MotionMode = "auto" | "reduced" | "none";
-export type MotionPreset = "fade" | "fade-up" | "expand" | "dot-flow";
+export type MotionPreset = "fade" | "fade-up" | "pop" | "expand" | "dot-flow";
 export type ResolvedMotion = "full" | "reduced" | "none";
 
 /** Staggered fade that flows across loading dots, never synchronized blinking. */
@@ -16,6 +16,7 @@ export type Frame = { opacity: number; transform?: string };
 const HIDDEN: Record<MotionPreset, Frame> = {
   fade: { opacity: 0 },
   "fade-up": { opacity: 0, transform: "translateY(8px)" },
+  pop: { opacity: 0, transform: "scale(0.6)" },
   expand: { opacity: 0 },
   "dot-flow": { opacity: 0 },
 };
@@ -23,6 +24,7 @@ const HIDDEN: Record<MotionPreset, Frame> = {
 const SHOWN: Record<MotionPreset, Frame> = {
   fade: { opacity: 1 },
   "fade-up": { opacity: 1, transform: "none" },
+  pop: { opacity: 1, transform: "none" },
   expand: { opacity: 1 },
   "dot-flow": { opacity: 1 },
 };
