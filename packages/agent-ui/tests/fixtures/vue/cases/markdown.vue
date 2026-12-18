@@ -1,5 +1,13 @@
 <script lang="ts">
-export const variants = ["stream", "answer", "unsafe", "table", "highlight", "code-stream"] as const;
+export const variants = [
+  "stream",
+  "extensions",
+  "answer",
+  "unsafe",
+  "table",
+  "highlight",
+  "code-stream",
+] as const;
 </script>
 
 <script setup lang="ts">
@@ -10,7 +18,9 @@ import { expose } from "../../shared/expose.js";
 import {
   answer,
   deferredHighlight,
+  extensions,
   longAnswer,
+  mathAndDiagrams,
   recordedEngine,
   unsafe,
   wideTable,
@@ -22,17 +32,18 @@ const props = defineProps<{ variant: string; params: URLSearchParams }>();
 const frame = "m-4 w-[36rem] text-[var(--kind-color-fg)]";
 const flush = useFlush();
 
-const { engine, records } = recordedEngine();
+const added = props.variant === "extensions" ? extensions : undefined;
+const { engine, records } = recordedEngine(added);
 const source = shallowRef("");
 const streaming = shallowRef(true);
 const { highlight, requests } = deferredHighlight();
 const code = shallowRef(props.variant === "highlight" ? "const a = 1;" : "");
 
 onMounted(() => {
-  if (props.variant === "stream")
+  if (props.variant === "stream" || props.variant === "extensions")
     expose({
       kindMarkdown: {
-        source: longAnswer,
+        source: added ? mathAndDiagrams : longAnswer,
         records,
         append: (chunk: string) => flush(() => (source.value += chunk)),
         finish: () => flush(() => (streaming.value = false)),
@@ -46,7 +57,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <Markdown v-if="variant === 'stream'" :class="frame" :source="source" :streaming="streaming" :engine="engine" />
+  <Markdown
+    v-if="variant === 'stream' || variant === 'extensions'"
+    :class="frame"
+    :source="source"
+    :streaming="streaming"
+    :engine="engine"
+    :extensions="added"
+  />
   <Markdown v-else-if="variant === 'answer'" :class="frame" :source="answer" />
   <Markdown v-else-if="variant === 'unsafe'" :class="frame" :source="unsafe" />
   <Markdown v-else-if="variant === 'table'" class="m-4 w-80" :source="wideTable" />

@@ -33,7 +33,16 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    include: ["solid-js", "ai", "ai/test", "@ai-sdk/workflow/client", "@solidjs/web", ...coreEntries],
+    include: [
+      "katex",
+      "mermaid",
+      "solid-js",
+      "ai",
+      "ai/test",
+      "@ai-sdk/workflow/client",
+      "@solidjs/web",
+      ...coreEntries,
+    ],
     exclude: ["@ui-sdk/solid"],
   },
 });

@@ -1,3 +1,4 @@
+import type { MarkdownExtension } from "@kind-ui/agent-ui/core";
 import { createSignal, flush, onSettled } from "solid-js";
 import { CodeBlock } from "../../../../src/solid/code-block.js";
 import { Markdown } from "../../../../src/solid/markdown.js";
@@ -5,7 +6,9 @@ import { expose } from "../../shared/expose.js";
 import {
   answer,
   deferredHighlight,
+  extensions,
   longAnswer,
+  mathAndDiagrams,
   recordedEngine,
   unsafe,
   wideTable,
@@ -13,14 +16,14 @@ import {
 
 const frame = "m-4 w-[36rem] text-[var(--kind-color-fg)]";
 
-function Stream() {
-  const { engine, records } = recordedEngine();
+function Stream(props: { text?: string; added?: MarkdownExtension[] }) {
+  const { engine, records } = recordedEngine(props.added);
   const [source, setSource] = createSignal("");
   const [streaming, setStreaming] = createSignal(true);
   onSettled(() =>
     expose({
       kindMarkdown: {
-        source: longAnswer,
+        source: props.text ?? longAnswer,
         records,
         append: (chunk: string) => {
           setSource((current) => current + chunk);
@@ -33,7 +36,15 @@ function Stream() {
       },
     }),
   );
-  return <Markdown class={frame} source={source()} streaming={streaming()} engine={engine} />;
+  return (
+    <Markdown
+      class={frame}
+      source={source()}
+      streaming={streaming()}
+      engine={engine}
+      extensions={props.added}
+    />
+  );
 }
 
 function Highlighted() {
@@ -70,6 +81,7 @@ function Streaming() {
 
 export const cases = {
   stream: () => <Stream />,
+  extensions: () => <Stream text={mathAndDiagrams} added={extensions} />,
   answer: () => <Markdown class={frame} source={answer} />,
   unsafe: () => <Markdown class={frame} source={unsafe} />,
   table: () => <Markdown class="m-4 w-80" source={wideTable} />,

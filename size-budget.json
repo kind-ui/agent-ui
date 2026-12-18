@@ -7,6 +7,8 @@
   "./adapters/ai-sdk/harness": 3650,
   "./adapters/ai-sdk/threads": 4500,
   "./adapters/ai-sdk/internal": 9700,
+  "./markdown/math": 1,
+  "./markdown/mermaid": 1,
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
@@ -44,6 +46,8 @@
     "toolPrimitive": 14100,
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
-    "checkpointPrimitive": 43400
+    "checkpointPrimitive": 43400,
+    "markdownViewPrimitive": 1,
+    "codeBlockPrimitive": 1
   }
 }

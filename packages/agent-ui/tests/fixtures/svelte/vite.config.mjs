@@ -25,5 +25,5 @@ export default defineConfig({
       "@kind-ui/agent-ui/adapters/ai-sdk": here("../../../src/adapters/ai-sdk/index.ts"),
     },
   },
-  optimizeDeps: { include: ["@ui-sdk/core", "ai", "ai/test", "@ai-sdk/workflow/client"] },
+  optimizeDeps: { include: ["katex", "mermaid", "@ui-sdk/core", "ai", "ai/test", "@ai-sdk/workflow/client"] },
 });
