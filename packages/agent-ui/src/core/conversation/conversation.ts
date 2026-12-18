@@ -79,6 +79,11 @@ export type ConversationOptions = {
    */
   estimateRowHeight?: number;
   /**
+   * A row's height before it is measured, per message, with `virtualize`, like a short height for a person's message
+   * and a taller one for an answer. Fewer rows then move as they measure. Wins over `estimateRowHeight`.
+   */
+  estimateRow?: (index: number) => number;
+  /**
    * A stable key for the message at an index, so measured heights follow messages when the list changes, with `virtualize`.
    * @default String(index)
    */
@@ -243,6 +248,31 @@ const savedAway = (options: ConversationOptions) => {
   return position !== undefined && !position.atEnd;
 };
 
+const estimateOf = (options: ConversationOptions) =>
+  options.estimateRow ?? (() => options.estimateRowHeight ?? 120);
+
+/** How many rows a virtualized conversation renders before its viewport is measured, as on the server. */
+const SEEDED_ROWS = 8;
+
+/**
+ * The newest rows at their estimates, which server markup and the first client render share: a conversation opens at
+ * its end, and the virtualizer has no rows until its viewport connects.
+ */
+const seededRows = (options: ConversationOptions): Pick<ConversationState, "rows" | "size"> => {
+  const count = options.messageCount ?? 0;
+  if (!options.virtualize || count === 0) return { rows: [], size: 0 };
+  const estimate = estimateOf(options);
+  const keyOf = (index: number) => options.rowKey?.(index) ?? String(index);
+  const rows: VirtualItem[] = [];
+  let start = 0;
+  for (let index = 0; index < count; index++) {
+    const size = estimate(index);
+    if (index >= count - SEEDED_ROWS) rows.push({ index, key: keyOf(index), start, size });
+    start += size;
+  }
+  return { rows, size: start };
+};
+
 const isEmpty = (state: ConversationState) => state.status === "ready" && state.messageCount === 0;
 
 const prefersReduced = () =>
@@ -283,6 +313,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     messageCount: "number",
     virtualize: "boolean",
     estimateRowHeight: "number",
+    estimateRow: "value",
     rowKey: "value",
     onRowsChange: "callback",
     controller: "value",
@@ -302,8 +333,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     jumpExiting: false,
     pending: false,
     errorAlert: false,
-    rows: [],
-    size: 0,
+    ...seededRows(options),
     marks: options.marks ?? NO_MARKS,
     markSteps: NO_MARKS,
     trackHeight: 0,
@@ -357,7 +387,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
 
     const virtual = createVirtualizer({
       count: () => context.options().messageCount ?? 0,
-      estimate: () => context.options().estimateRowHeight ?? 120,
+      estimate: (index) => estimateOf(context.options())(index),
       key: (index) => keyOf(index),
       keep: () => {
         const last = (context.options().messageCount ?? 0) - 1;

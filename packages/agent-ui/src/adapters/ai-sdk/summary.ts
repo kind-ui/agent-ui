@@ -175,6 +175,16 @@ export function workParts<Part extends { type: string; step?: { kind: string }; 
   return { work: parts.slice(0, end), after: parts.slice(end) };
 }
 
+/**
+ * A chat row's height before it's measured, by its kind, so `ChatConversation`'s virtualized rows start close to their
+ * size: a person's message (a one-line bubble measures 67px), an answer whose work folds into a Step Group line above
+ * it (141px with a two-line answer), or an answer.
+ */
+export const rowEstimate = (
+  message: { role: string; summary?: TurnSummary } | undefined,
+  grouped: boolean,
+) => (message?.role === "user" ? 64 : grouped && message?.summary?.items.length ? 144 : 120);
+
 /** Whether a mapped message's turn still streams. */
 export const streams = (message: { status: string }) =>
   message.status === "submitted" || message.status === "streaming";

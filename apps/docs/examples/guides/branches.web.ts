@@ -8,7 +8,7 @@ defineComposer();
 const root = document.querySelector("#chat") as HTMLElement;
 root.innerHTML = `
   <div class="flex h-96 flex-col gap-3">
-    <kind-conversation aria-label="Chat" class="min-h-0 flex-1">
+    <kind-conversation aria-label="Chat" virtualize class="min-h-0 flex-1">
       <kind-conversation-viewport>
         <kind-conversation-content>
           <kind-conversation-empty>

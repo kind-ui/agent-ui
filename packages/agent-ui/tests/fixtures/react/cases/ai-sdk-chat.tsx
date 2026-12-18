@@ -77,6 +77,7 @@ function Chat({ variant }: { variant: string }) {
         approvals={view.approvals}
         group={view.group}
         branches={view.branches}
+        virtualize={view.virtualize}
         connection={view.connection}
         aria-label="Chat"
         {...(view.starters

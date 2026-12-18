@@ -32,6 +32,7 @@ import {
   liveActions,
   messageText,
   rendererFor,
+  rowEstimate,
   starterItems,
   starterPrompt,
   streams,
@@ -333,6 +334,13 @@ export function useChatView<UI extends UIMessage>(
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -437,38 +445,44 @@ const ChatRow = defineComponent({
         feedback ? h(Feedback, { label: "Rate this answer", onRatingChange: rate }) : null,
       ]);
     };
+    // A stable slot, so a virtualized row that moves, which updates its part, doesn't update the message inside; the
+    // message updates on its own as the props it reads change.
     return () =>
-      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
-        h(
-          Message,
-          {
-            "aria-label": props.message.role === "user" ? "Your message" : "Assistant message",
-            messageRole: props.message.role,
-            status: props.message.status,
-            error: props.message.error?.message,
-            onRetry: retry,
-            delivery: props.message.delivery,
-            onResend: props.message.delivery === "not-sent" ? resend : undefined,
-            text: messageText(props.message),
-            ...(props.message.revisable && versions()),
-          },
-          () => [
-            h(MessageContent, null, () =>
-              h(ChatMessageParts, {
-                message: props.message,
-                actions: props.actions,
-                tools: props.tools,
-                dynamic: props.dynamic,
-                data: props.data,
-                group: props.group,
-              }),
-            ),
-            props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
-            toolbar(),
-            props.messageFooter?.({ message: props.message }),
-            h(MessageDelivery),
-            h(MessageOutcome),
-          ],
+      h(
+        ConversationRow,
+        { value: props.message.branch?.key ?? props.message.id, index: props.index },
+        stable(() =>
+          h(
+            Message,
+            {
+              "aria-label": props.message.role === "user" ? "Your message" : "Assistant message",
+              messageRole: props.message.role,
+              status: props.message.status,
+              error: props.message.error?.message,
+              onRetry: retry,
+              delivery: props.message.delivery,
+              onResend: props.message.delivery === "not-sent" ? resend : undefined,
+              text: messageText(props.message),
+              ...(props.message.revisable && versions()),
+            },
+            () => [
+              h(MessageContent, null, () =>
+                h(ChatMessageParts, {
+                  message: props.message,
+                  actions: props.actions,
+                  tools: props.tools,
+                  dynamic: props.dynamic,
+                  data: props.data,
+                  group: props.group,
+                }),
+              ),
+              props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
+              toolbar(),
+              props.messageFooter?.({ message: props.message }),
+              h(MessageDelivery),
+              h(MessageOutcome),
+            ],
+          ),
         ),
       );
   },
@@ -527,7 +541,7 @@ const OWN_SLOTS = [
 
 /**
  * The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. Attributes and
- * slots but its own go to the Conversation: name it with `aria-label`. Every message renders.
+ * slots but its own go to the Conversation: name it with `aria-label`.
  */
 export const ChatConversation = defineComponent(
   <UI extends UIMessage>(
@@ -558,6 +572,15 @@ export const ChatConversation = defineComponent(
         : null;
     };
     const count = computed(() => messages.value.length);
+    // Read once, as Conversation reads it; a bare `virtualize` attribute is `""`.
+    const virtualize = (props.virtualize as unknown) !== false;
+    const grouped = () => props.group !== false;
+    // The virtualizer asks for keys and estimates by index, reading the newest messages.
+    const rowKey = (index: number) => {
+      const message = messages.value[index];
+      return message ? (message.branch?.key ?? message.id) : String(index);
+    };
+    const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -576,7 +599,7 @@ export const ChatConversation = defineComponent(
     };
     // Only the content reads the messages, so a chunk updates it and the last row, not the frame. Without the
     // caller's slots its slots are stable, so a new message count doesn't update the parts inside it.
-    const content = () => {
+    const content = (scope?: { state: { rows: readonly { index: number }[] } }) => {
       const title = slots["empty-title"];
       const description = slots["empty-description"];
       const emptyTitle = props.emptyTitle === undefined ? EMPTY_TITLE : props.emptyTitle;
@@ -587,10 +610,22 @@ export const ChatConversation = defineComponent(
         (emptyTitle !== false && emptyTitle !== "") ||
         props.emptyDescription !== undefined ||
         starters;
+      // Rows are keyed by their message's versions, so switching keeps the row and its focus; virtualized, by index, so
+      // each measurement stays with its row.
+      const shown = virtualize
+        ? (scope?.state.rows ?? []).flatMap(({ index }) => {
+            const message = messages.value[index];
+            return message ? [{ message, index, key: index as string | number }] : [];
+          })
+        : messages.value.map((message, index) => ({
+            message,
+            index,
+            key: (message.branch?.key ?? message.id) as string | number,
+          }));
       return [
-        ...messages.value.map((message, index) =>
+        ...shown.map(({ message, index, key }) =>
           h(ChatRow, {
-            key: message.branch?.key ?? message.id,
+            key,
             message: message as ChatViewMessage,
             index,
             actions,
@@ -636,7 +671,7 @@ export const ChatConversation = defineComponent(
     return () =>
       h(
         Conversation,
-        { "data-kind-chat": "", ...attrs, messageCount: count.value },
+        { "data-kind-chat": "", ...attrs, messageCount: count.value, virtualize, rowKey, estimateRow },
         withSlots(slots, OWN_SLOTS, frame),
       );
   },
@@ -645,6 +680,7 @@ export const ChatConversation = defineComponent(
     inheritAttrs: false,
     props: [
       "chat",
+      "virtualize",
       "tools",
       "dynamic",
       "data",

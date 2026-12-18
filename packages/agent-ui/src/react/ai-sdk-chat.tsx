@@ -35,6 +35,7 @@ import {
   liveActions,
   messageText,
   rendererFor,
+  rowEstimate,
   starterItems,
   starterPrompt,
   streams,
@@ -274,11 +275,17 @@ const STATE_PARTS = (
 
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   ComponentProps<typeof Conversation>,
-  // Every message renders, so the conversation isn't virtualized.
-  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "onRowsChange"
+  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "estimateRow" | "onRowsChange"
 > & {
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -350,6 +357,7 @@ export function ChatConversation<UI extends UIMessage>({
   emptyTitle = EMPTY_TITLE,
   emptyDescription,
   starters,
+  virtualize = true,
   ...props
 }: ChatConversationProps<UI>) {
   const view = useChatView(chat, {
@@ -369,35 +377,73 @@ export function ChatConversation<UI extends UIMessage>({
     }),
     [copy, onFeedback, messageActions, messageFooter],
   );
+  // The virtualizer asks for keys and estimates by index; these read the newest messages without changing identity.
+  const shown = useRef(messages);
+  shown.current = messages;
+  const grouped = group !== false;
+  const rowKey = useCallback((index: number) => {
+    const message = shown.current[index];
+    return message ? (message.branch?.key ?? message.id) : String(index);
+  }, []);
+  const estimateRow = useCallback((index: number) => rowEstimate(shown.current[index], grouped), [grouped]);
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
+  // Rows are keyed by their message's versions, so switching keeps the row and its focus; virtualized, by index, so
+  // each measurement stays with its row.
+  const row = (message: ChatViewMessage<UI>, index: number, key: string | number) => (
+    <ChatRow
+      key={key}
+      message={message}
+      index={index}
+      actions={actions}
+      tools={tools as Renderers["tools"]}
+      dynamic={dynamic}
+      data={data as Renderers["data"]}
+      group={group}
+      extras={extras}
+    />
+  );
+  const rest = (
+    <>
+      {showTitle || emptyDescription !== undefined || starters?.length ? (
+        <ConversationEmpty>
+          {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
+          {emptyDescription !== undefined ? (
+            <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
+          ) : null}
+          {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
+        </ConversationEmpty>
+      ) : null}
+      {STATE_PARTS}
+    </>
+  );
   return (
-    <Conversation messageCount={messages.length} data-kind-chat="" {...props}>
+    <Conversation
+      messageCount={messages.length}
+      virtualize={virtualize}
+      rowKey={rowKey}
+      estimateRow={estimateRow}
+      data-kind-chat=""
+      {...props}
+    >
       {header !== undefined ? <div data-chat-header="">{header}</div> : null}
       <ConversationViewport>
         <ConversationContent>
-          {messages.map((message, index) => (
-            <ChatRow
-              key={message.branch?.key ?? message.id}
-              message={message}
-              index={index}
-              actions={actions}
-              tools={tools as Renderers["tools"]}
-              dynamic={dynamic}
-              data={data as Renderers["data"]}
-              group={group}
-              extras={extras}
-            />
-          ))}
-          {showTitle || emptyDescription !== undefined || starters?.length ? (
-            <ConversationEmpty>
-              {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
-              {emptyDescription !== undefined ? (
-                <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
-              ) : null}
-              {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
-            </ConversationEmpty>
-          ) : null}
-          {STATE_PARTS}
+          {virtualize ? (
+            ({ rows }) => (
+              <>
+                {rows.map(({ index }) => {
+                  const message = messages[index];
+                  return message ? row(message, index, index) : null;
+                })}
+                {rest}
+              </>
+            )
+          ) : (
+            <>
+              {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
+              {rest}
+            </>
+          )}
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />

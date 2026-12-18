@@ -5,10 +5,11 @@ import { type Budgets, budgets as react } from "./react.js";
 export const budgets: Budgets = {
   ...react,
   // `bindChat` re-reads the streamed message, its content and its Markdown.
-  aiChatChunk: { ...react.aiChatChunk, notified: 3 },
+  aiChatChunk: { ...react.aiChatChunk, writes: 11, notified: 40 },
+  aiChatScroll: { writes: 272, renders: 0, notified: 135, layoutReads: 160 },
   // UI SDK's stick to bottom reads layout 22 times on web for a new message, against 18 on React.
   conversationFollow: { layoutReads: 22 },
-  conversationRestore: { writes: 104, renders: 0, notified: 30, layoutReads: 140 },
+  conversationRestore: { writes: 104, renders: 0, notified: 30, layoutReads: 160 },
   // Web builds a new row's cells one by one.
   diffStream: { ...react.diffStream, writes: 19 },
   terminalLine: { ...react.terminalLine, layoutReads: 29 },

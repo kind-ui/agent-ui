@@ -33,6 +33,7 @@ import {
   liveActions,
   messageText,
   rendererFor,
+  rowEstimate,
   starterItems,
   starterPrompt,
   streams,
@@ -322,11 +323,17 @@ function chatView<UI extends UIMessage>(
 
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   ComponentProps<typeof Conversation>,
-  // Every message renders, so the conversation isn't virtualized.
-  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "onRowsChange"
+  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "estimateRow" | "onRowsChange"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -396,13 +403,40 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   const description = createMemo(() => props.emptyDescription);
   const header = createMemo(() => props.header);
   const starters = () => (props.starters?.length ? props.starters : undefined);
+  const virtualize = untrack(() => props.virtualize ?? true);
+  // The virtualizer asks for keys and estimates by index, reading the newest messages.
+  const rowKey = (index: number) => {
+    const message = untrack(() => view.messages[index]);
+    return message ? (message.branch?.key ?? message.id) : String(index);
+  };
+  const estimateRow = (index: number) =>
+    untrack(() => rowEstimate(view.messages[index], props.group !== false));
+  const Row = (row: { message: ChatViewMessage; index: number }) => (
+    <ChatRow
+      message={row.message}
+      index={row.index}
+      actions={view.actions}
+      tools={props.tools as Renderers["tools"]}
+      dynamic={props.dynamic}
+      data={props.data as Renderers["data"]}
+      group={props.group}
+      copy={props.copy ?? true}
+      onFeedback={props.onFeedback}
+      messageActions={props.messageActions as RowExtras["messageActions"]}
+      messageFooter={props.messageFooter as RowExtras["messageFooter"]}
+    />
+  );
   return (
     <Conversation
       messageCount={count()}
+      virtualize={virtualize}
+      rowKey={rowKey}
+      estimateRow={estimateRow}
       data-kind-chat=""
       {...omit(
         props,
         "chat",
+        "virtualize",
         "tools",
         "dynamic",
         "data",
@@ -425,51 +459,56 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       </Show>
       <ConversationViewport>
         <ConversationContent>
-          {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. */}
-          <For each={view.messages} keyed={(message) => message.branch?.key ?? message.id}>
-            {(message, index) => (
-              <ChatRow
-                message={message()}
-                index={index()}
-                actions={view.actions}
-                tools={props.tools as Renderers["tools"]}
-                dynamic={props.dynamic}
-                data={props.data as Renderers["data"]}
-                group={props.group}
-                copy={props.copy ?? true}
-                onFeedback={props.onFeedback}
-                messageActions={props.messageActions as RowExtras["messageActions"]}
-                messageFooter={props.messageFooter as RowExtras["messageFooter"]}
-              />
-            )}
-          </For>
-          <Show when={showTitle() || description() !== undefined || starters()}>
-            <ConversationEmpty>
-              <Show when={showTitle()}>
-                <ConversationEmptyTitle>{title()}</ConversationEmptyTitle>
+          {(state) => (
+            <>
+              {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. Rows are keyed by
+                  their message's versions, so switching keeps the row and its focus; virtualized, by index, so each
+                  measurement stays with its row. */}
+              <Show
+                when={virtualize}
+                fallback={
+                  <For each={view.messages} keyed={(message) => message.branch?.key ?? message.id}>
+                    {(message, index) => <Row message={message()} index={index()} />}
+                  </For>
+                }
+              >
+                <For each={state.rows} keyed={(shown) => shown.index}>
+                  {(shown) => (
+                    <Show when={view.messages[shown().index]}>
+                      {(message) => <Row message={message()} index={shown().index} />}
+                    </Show>
+                  )}
+                </For>
               </Show>
-              <Show when={description() !== undefined}>
-                <ConversationEmptyDescription>{description()}</ConversationEmptyDescription>
+              <Show when={showTitle() || description() !== undefined || starters()}>
+                <ConversationEmpty>
+                  <Show when={showTitle()}>
+                    <ConversationEmptyTitle>{title()}</ConversationEmptyTitle>
+                  </Show>
+                  <Show when={description() !== undefined}>
+                    <ConversationEmptyDescription>{description()}</ConversationEmptyDescription>
+                  </Show>
+                  <Show when={starters()}>
+                    {(list) => (
+                      <Suggestion
+                        data-chat-starters=""
+                        label="Starters"
+                        layout="wrap"
+                        suggestions={starterItems(list())}
+                        onPick={(id) => {
+                          const text = starterPrompt(list(), id);
+                          if (text) void view.actions.submit({ text }).catch(() => {});
+                        }}
+                      />
+                    )}
+                  </Show>
+                </ConversationEmpty>
               </Show>
-              <Show when={starters()}>
-                {(list) => (
-                  <Suggestion
-                    data-chat-starters=""
-                    label="Starters"
-                    layout="wrap"
-                    suggestions={starterItems(list())}
-                    onPick={(id) => {
-                      const text = starterPrompt(list(), id);
-                      if (text) void view.actions.submit({ text }).catch(() => {});
-                    }}
-                  />
-                )}
-              </Show>
-            </ConversationEmpty>
-          </Show>
-          <ConversationSkeleton />
-          <ConversationLoading />
-          <ConversationError />
+              <ConversationSkeleton />
+              <ConversationLoading />
+              <ConversationError />
+            </>
+          )}
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />

@@ -52,19 +52,26 @@ type ConversationProps = ComponentProps<typeof Conversation>;
 
 // `Omit` would turn the known props into the index signature's `unknown`.
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
-  // Every message renders, so the conversation isn't virtualized.
   [K in keyof ConversationProps as K extends
     | "messageCount"
     | "children"
     | "virtualize"
     | "rowKey"
     | "estimateRowHeight"
+    | "estimateRow"
     | "onRowsChange"
     ? never
     : K]: ConversationProps[K];
 } & {
   /** `new Chat()` from `@ai-sdk/svelte`. */
   chat: ChatLike<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */

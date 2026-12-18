@@ -57,6 +57,7 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
  * the person steered while it ran.
  */
 export function seed(variant: string): FixtureMessage[] {
+  if (variant.endsWith("-flat")) return seed(variant.slice(0, -"-flat".length));
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) {
@@ -356,6 +357,8 @@ export function fixtureChat(variant: string) {
     ...(durable && { connection: durable.connection }),
     ...(!defaults && { group: variant.startsWith("grouped") ? { minItems: 1 } : (false as const) }),
     ...(!defaults && !variant.startsWith("branches") && { branches: false }),
+    // `-flat` renders every message, as `virtualize={false}` does.
+    ...(variant.endsWith("-flat") && { virtualize: false }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(defaults && {
       starters: FIXTURE_STARTERS,
@@ -421,13 +424,19 @@ export const AI_CHAT_VARIANTS = [
   "queue-only",
   "history-10",
   "history-500",
+  "history-1000",
   "grouped",
   "grouped-history-10",
+  "grouped-history-50",
+  "grouped-history-50-flat",
   "grouped-history-500",
+  "grouped-history-1000",
+  "grouped-history-1000-flat",
   "grouped-harness-claude-code",
   "branches",
   "branches-history-10",
   "branches-history-500",
+  "branches-history-1000",
   "resume",
   ...Object.keys(HARNESS_STREAMS),
 ];

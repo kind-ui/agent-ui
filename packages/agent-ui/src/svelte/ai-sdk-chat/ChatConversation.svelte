@@ -5,7 +5,13 @@
 <script lang="ts" generics="UI extends UIMessage">
   import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
-  import { EMPTY_TITLE, starterItems, starterPrompt } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+  import {
+    EMPTY_TITLE,
+    rowEstimate,
+    starterItems,
+    starterPrompt,
+  } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+  import type { ConversationState } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { ConnectionStatus } from "../connection-status/index.js";
   import {
@@ -42,6 +48,7 @@
     emptyTitle = EMPTY_TITLE,
     emptyDescription,
     starters,
+    virtualize = true,
     ...props
   }: ChatConversationProps<UI> = $props();
 
@@ -61,30 +68,54 @@
     view.connection?.state === "offline" ? () => connection?.reconnect(chat) : undefined,
   );
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
+  // The virtualizer asks for keys and estimates by index, reading the newest messages. Rows are keyed by their
+  // message's versions, so switching keeps the row and its focus; virtualized, by index, so each measurement stays
+  // with its row.
+  const rowKey = (index: number) => {
+    const message = view.messages[index];
+    return message ? (message.branch?.key ?? message.id) : String(index);
+  };
+  const estimateRow = (index: number) =>
+    rowEstimate(view.messages[index], group !== false);
   const pick = (id: string) => {
     const text = starters && starterPrompt(starters, id);
     if (text) void view.actions.submit({ text }).catch(() => {});
   };
 </script>
 
-<Conversation messageCount={view.messages.length} data-kind-chat="" {...props}
+{#snippet row(message: ChatViewMessage<UI>, index: number)}
+  <ChatRow
+    {message}
+    {index}
+    actions={view.actions}
+    {tools}
+    {dynamic}
+    {data}
+    {group}
+    {copy}
+    {onFeedback}
+    messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
+    messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
+  />
+{/snippet}
+
+<Conversation
+  messageCount={view.messages.length}
+  {virtualize}
+  {rowKey}
+  {estimateRow}
+  data-kind-chat=""
+  {...props}
   >{#if header}<div data-chat-header="">{@render header()}</div>{/if}<ConversationViewport>
     <ConversationContent>
-      {#each view.messages as message, index (message.branch?.key ?? message.id)}
-        <ChatRow
-          {message}
-          {index}
-          actions={view.actions}
-          {tools}
-          {dynamic}
-          {data}
-          {group}
-          {copy}
-          {onFeedback}
-          messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
-          messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
-        />
-      {/each}{#if showTitle || emptyDescription !== undefined || starters?.length}
+      {#snippet children({ rows }: Pick<ConversationState, "rows">)}
+      {#if virtualize}{#each rows as shown (shown.index)}{@const message = view.messages[shown.index]}{#if message}{@render row(
+              message,
+              shown.index,
+            )}{/if}{/each}{:else}{#each view.messages as message, index (message.branch?.key ?? message.id)}{@render row(
+            message,
+            index,
+          )}{/each}{/if}{#if showTitle || emptyDescription !== undefined || starters?.length}
         <ConversationEmpty
           >{#if showTitle}<ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle
             >{/if}{#if emptyDescription !== undefined}<ConversationEmptyDescription
@@ -98,6 +129,7 @@
               />{/if}</ConversationEmpty
         >
       {/if}<ConversationSkeleton /><ConversationLoading /><ConversationError />
+      {/snippet}
     </ConversationContent>
   </ConversationViewport
   ><ConversationJump />{#if view.connection}<ConnectionStatus

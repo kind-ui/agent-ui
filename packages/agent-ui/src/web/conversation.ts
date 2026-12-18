@@ -147,7 +147,7 @@ export interface KindConversationElement
   extends UiElement<KindConversationEvents>,
     AttributeProperties<
       typeof conversationPrimitive,
-      "api" | "controller" | "rowKey" | "marks" | "positions"
+      "api" | "controller" | "rowKey" | "estimateRow" | "marks" | "positions"
     > {
   api: Pick<
     ConversationApi,
@@ -167,6 +167,7 @@ export interface KindConversationElement
   /** Where each `position-key`'s position is kept. A property, not an attribute. */
   positions?: ConversationOptions["positions"];
   rowKey?: ConversationOptions["rowKey"];
+  estimateRow?: ConversationOptions["estimateRow"];
   /** Offers Retry while `status` is `"error"`; pressing it fires `retry`. */
   canRetry: boolean;
 }
