@@ -24,6 +24,8 @@ export type {
   ToolViews,
 } from "./chat.js";
 export { createChatView, summarizeTurn } from "./chat.js";
+export type { ElicitationContent, ElicitationForm, ElicitationParams } from "./elicitation.js";
+export { elicitationContent, elicitationForm } from "./elicitation.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {

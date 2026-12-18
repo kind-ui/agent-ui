@@ -1,18 +1,27 @@
 "use client";
 
-import { questionPrimitive } from "@kind-ui/agent-ui/core";
+import { type QuestionFieldState, questionPrimitive } from "@kind-ui/agent-ui/core";
+import { DateInput } from "@ui-sdk/react/date-input";
+import { Input } from "@ui-sdk/react/input";
+import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "./internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
+import { KindSwitch, KindSwitchThumb } from "./internal/switch.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(questionPrimitive, {
   root: "form",
+  description: "p",
   item: "fieldset",
   prompt: "legend",
+  "item-description": "p",
   choices: "div",
   text: "div",
+  field: "div",
+  "item-error": "p",
   actions: "div",
   submit: "button",
   skip: "button",
@@ -39,7 +48,17 @@ export const QuestionSummaryIcon = parts.SummaryIcon;
 
 export type QuestionItemProps = ComponentProps<typeof parts.Item>;
 
-/** The question whose `id` is `value`. Without children, it shows its prompt and its choices or text box. */
+export type QuestionDescriptionProps = ComponentProps<typeof parts.Description>;
+
+/** The `description` above the questions, unless you pass children. Rendered only while it's set. */
+export function QuestionDescription({ children = ({ label }) => label, ...props }: QuestionDescriptionProps) {
+  return <parts.Description {...props}>{children}</parts.Description>;
+}
+
+/**
+ * The question whose `id` is `value`. Without children, it shows its prompt, its description, its choices, text box
+ * or field, and why its answer doesn't fit.
+ */
 export function QuestionItem({ children = DEFAULT_ITEM_PARTS, ...props }: QuestionItemProps) {
   return <parts.Item {...props}>{children}</parts.Item>;
 }
@@ -62,6 +81,23 @@ export function QuestionPrompt({
   ...props
 }: QuestionPromptProps) {
   return <parts.Prompt {...props}>{children}</parts.Prompt>;
+}
+
+export type QuestionItemDescriptionProps = ComponentProps<typeof parts.ItemDescription>;
+
+/** The question's `description`, unless you pass children. Rendered only while it has one. */
+export function QuestionItemDescription({
+  children = ({ label }) => label,
+  ...props
+}: QuestionItemDescriptionProps) {
+  return <parts.ItemDescription {...props}>{children}</parts.ItemDescription>;
+}
+
+export type QuestionItemErrorProps = ComponentProps<typeof parts.ItemError>;
+
+/** Why the answer doesn't fit, like "Enter an email address", unless you pass children. Rendered only then. */
+export function QuestionItemError({ children = ({ label }) => label, ...props }: QuestionItemErrorProps) {
+  return <parts.ItemError {...props}>{children}</parts.ItemError>;
 }
 
 export type QuestionChoicesProps = ComponentProps<typeof parts.Choices>;
@@ -130,6 +166,83 @@ export function QuestionText({
   ...props
 }: QuestionTextProps) {
   return <parts.Text {...props}>{children}</parts.Text>;
+}
+
+export type QuestionFieldProps = ComponentProps<typeof parts.Field>;
+
+/**
+ * A typed answer's control, unless you pass children: an Input for an email, URL, date and time or decimal number, a
+ * Date Input, a Number Input for a whole number, a Switch for yes or no, and a Password Input with its reveal button
+ * for a secret.
+ */
+export function QuestionField({ children = fieldControl, ...props }: QuestionFieldProps) {
+  return <parts.Field {...props}>{children}</parts.Field>;
+}
+
+function fieldControl(state: QuestionFieldState | Record<never, never>) {
+  if (!("kind" in state)) return null;
+  const { label, readOnly } = state;
+  switch (state.kind) {
+    case "input":
+      return (
+        <Input
+          controller={state.controller}
+          defaultValue={state.defaultValue}
+          type={state.type}
+          inputMode={state.inputMode}
+          placeholder={state.placeholder}
+          readOnly={readOnly}
+          aria-label={label}
+        />
+      );
+    case "date":
+      return (
+        <DateInput
+          controller={state.controller}
+          defaultValue={state.defaultValue}
+          readOnly={readOnly}
+          aria-label={label}
+        />
+      );
+    case "number":
+      return (
+        <NumberInput
+          controller={state.controller}
+          defaultValue={state.defaultValue}
+          min={state.min}
+          max={state.max}
+          readOnly={readOnly}
+        >
+          <NumberInputGroup>
+            <NumberInputControl placeholder={state.placeholder} aria-label={label} />
+          </NumberInputGroup>
+        </NumberInput>
+      );
+    case "boolean":
+      return (
+        <KindSwitch
+          controller={state.controller}
+          defaultChecked={state.defaultChecked}
+          readOnly={readOnly}
+          aria-label={label}
+        >
+          <KindSwitchThumb />
+        </KindSwitch>
+      );
+    default:
+      return (
+        // Hidden from agents, so only a person types a secret: its own `setValue` would bypass Question's.
+        <PasswordInput
+          controller={state.controller}
+          readOnly={readOnly}
+          autoComplete="off"
+          data-agent-hidden=""
+        >
+          <PasswordInputControl placeholder={state.placeholder} aria-label={label} />
+          <PasswordInputToggle aria-label="Show secret" />
+        </PasswordInput>
+      );
+  }
 }
 
 export type QuestionSubmitProps = ComponentProps<typeof parts.Submit>;
@@ -217,8 +330,11 @@ const CHECK = (
 const DEFAULT_ITEM_PARTS = (
   <>
     <QuestionPrompt />
+    <QuestionItemDescription />
     <QuestionChoices />
     <QuestionText />
+    <QuestionField />
+    <QuestionItemError />
   </>
 );
 
@@ -233,6 +349,7 @@ const ACTIONS = (
 
 const DEFAULT_PARTS: QuestionProps["children"] = ({ questions }) => (
   <>
+    <QuestionDescription />
     {questions.map((question) => (
       <QuestionItem key={question.id} value={question.id} />
     ))}

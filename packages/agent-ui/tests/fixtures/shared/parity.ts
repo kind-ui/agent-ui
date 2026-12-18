@@ -238,7 +238,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "picker", case: "plain" },
   ],
   plan: [{ c: "plan", case: "all", interaction: press('[data-slot="kind-plan-trigger"]') }],
-  question: [question],
+  question: [question, { c: "question", case: "typed", interaction: press('[role="switch"]') }],
   queue: [
     {
       c: "composer-steer",

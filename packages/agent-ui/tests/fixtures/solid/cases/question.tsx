@@ -4,9 +4,9 @@ import type { AgentAction } from "@ui-sdk/solid/agent";
 import { createSignal, onSettled } from "solid-js";
 import { Question } from "../../../../src/solid/question.js";
 import { expose } from "../../shared/expose.js";
-import { deployQuestions, questionHost } from "../../shared/question.js";
+import { deployQuestions, questionHost, typedQuestions } from "../../shared/question.js";
 
-const { host, submit, skip } = questionHost();
+const { host, submit, skip, cancel } = questionHost();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
@@ -59,8 +59,31 @@ function Controlled() {
   );
 }
 
+function Typed() {
+  const [submitted, setSubmitted] = createSignal<Answers>();
+  onSettled(() =>
+    expose({ kindHost: host, kindQuestion: { record: (answers?: Answers) => setSubmitted(answers) } }),
+  );
+  return (
+    <div class="flex w-[28rem] max-w-full flex-col gap-4 p-6">
+      <Question
+        id="typed"
+        label="Report settings"
+        description="Reports server asks for these settings."
+        questions={typedQuestions}
+        submitted={submitted()}
+        onSubmit={submit}
+        onSkip={skip}
+        onCancel={cancel}
+        skipLabel="Decline"
+      />
+    </div>
+  );
+}
+
 export const cases = {
   all: () => <Questions />,
   reduced: () => <Questions motion="reduced" />,
   refused: () => <Controlled />,
+  typed: () => <Typed />,
 };

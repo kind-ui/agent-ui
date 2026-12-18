@@ -141,10 +141,24 @@ export interface QuestionOption {
 export interface Question {
   id: string;
   prompt: string;
-  kind: "single" | "multiple" | "text";
+  /**
+   * `"number"` is answered as its digits (`"42"`), `"boolean"` as `"true"` or `"false"`, and `"secret"` is a masked
+   * field whose answer only `onSubmit` gets.
+   */
+  kind: "single" | "multiple" | "text" | "number" | "boolean" | "secret";
   options?: QuestionOption[];
   required?: boolean;
   placeholder?: string;
+  /** A line under the prompt. */
+  description?: string;
+  /** A text answer's format, checked before it's sent: a date is `YYYY-MM-DD`, a date and time `YYYY-MM-DDTHH:mm`. */
+  format?: "email" | "uri" | "date" | "date-time";
+  /** The least a number may be, the fewest options to choose, or the fewest characters of text or a secret. */
+  min?: number;
+  /** The most a number may be, the most options to choose, or the most characters of text or a secret. */
+  max?: number;
+  /** Whether a number must be whole. */
+  integer?: boolean;
 }
 
 /** Answers by question id: an option's value, several values, or text. */

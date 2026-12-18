@@ -91,11 +91,11 @@ export const components = {
   },
   question: {
     group: "steps",
-    when: "the agent asks a person to choose an option or write an answer before it goes on.",
+    when: "the agent asks a person to choose an option or type an answer before it goes on, like an MCP elicitation form.",
     title: "Question",
     description:
-      "Single choice, multiple choice and free text questions in one form, then the recorded answers.",
-    uses: ["internal-radio", "internal-checkbox", "internal-textarea"],
+      "Choice, text, number, date, yes-or-no and secret questions in one form, checked before they're sent, then the recorded answers.",
+    uses: ["internal-radio", "internal-checkbox", "internal-textarea", "internal-switch"],
   },
   checkpoint: {
     group: "steps",

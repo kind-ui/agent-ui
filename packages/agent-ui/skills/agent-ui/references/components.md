@@ -51,7 +51,7 @@ All 59 components, grouped by the job they do. The item is the React name: add `
 | `subagent` | Subagent | A subagent runs its own steps, can be stopped, and returns a result. |
 | `queue` | Queue | Prompts wait their turn, and a person can reorder, send now, edit or clear them; inside a Composer it docks to its top edge. |
 | `confirmation` | Confirmation | An action that isn't a tool call needs a person to approve or deny it. |
-| `question` | Question | The agent asks a person to choose an option or write an answer before it goes on. |
+| `question` | Question | The agent asks a person to choose an option or type an answer before it goes on, like an MCP elicitation form. |
 | `checkpoint` | Checkpoint | A person can restore the code, the conversation or both to an earlier point, after a dialog says what's lost. |
 
 ## Developer output
