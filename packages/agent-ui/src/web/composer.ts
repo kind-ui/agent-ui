@@ -1,4 +1,5 @@
 import "@ui-sdk/web/file-input";
+import "@ui-sdk/web/popover";
 import "@ui-sdk/web/token-input";
 import {
   type ComposerApi,
@@ -105,6 +106,52 @@ function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void 
   }
 }
 
+const MORE = `<ui-popover data-composer-more-popover><kind-composer-controls-more><ui-popover-trigger><button type="button" data-kind-icon-button data-composer-more></button></ui-popover-trigger></kind-composer-controls-more><ui-popover-content keep-mounted side="top" align="end" side-offset="8" data-kind-popup data-composer-controls-menu></ui-popover-content></ui-popover>`;
+
+const place = (parent: Element, child: Element, before: Element | null) => {
+  if (child.parentElement === parent && child.nextElementSibling === before) return;
+  const target = parent as Element & { moveBefore?: (node: Node, child: Node | null) => void };
+  // `moveBefore` keeps a focused or open control as it is.
+  if (target.moveBefore && child.isConnected && parent.isConnected) target.moveBefore(child, before);
+  else parent.insertBefore(child, before);
+};
+
+// The host's controls, numbered in the order they were written, as many in the row as fit and the rest in the popover.
+function drawControls(controls: Element, fit: number | null): void {
+  if (!controls.querySelector(":scope > [data-composer-more-popover]"))
+    controls.insertAdjacentHTML("beforeend", MORE);
+  const popover = controls.querySelector(":scope > [data-composer-more-popover]") as Element;
+  const menu = popover.querySelector("[data-composer-controls-menu]") as Element;
+  const order = (el: Element) => Number(el.getAttribute("data-composer-control"));
+  // New children go after the ones already numbered, and the numbers stay dense as children leave.
+  const items = [
+    ...[...controls.querySelectorAll("[data-composer-control]")].sort((a, b) => order(a) - order(b)),
+    ...[...controls.children].filter(
+      (child) => child !== popover && !child.hasAttribute("data-composer-control"),
+    ),
+  ];
+  items.forEach((item, index) => {
+    if (item.getAttribute("data-composer-control") !== String(index))
+      item.setAttribute("data-composer-control", String(index));
+  });
+  if (controls.getAttribute("count") !== String(items.length))
+    controls.setAttribute("count", String(items.length));
+  const shown = fit ?? items.length;
+  // From the end, so each one's next sibling is already in place.
+  let before: Element | null = null;
+  for (const item of items.slice(shown).reverse()) {
+    place(menu, item, before);
+    before = item;
+  }
+  before = popover;
+  for (const item of items.slice(0, shown).reverse()) {
+    place(controls, item, before);
+    before = item;
+  }
+  const button = popover.querySelector("[data-composer-more]") as HTMLElement;
+  if (button.ariaLabel !== "More controls") button.ariaLabel = "More controls";
+}
+
 function renderToken(token: Token, host: HTMLElement): void {
   host.innerHTML =
     "<ui-token-input-token><span></span><ui-token-input-token-remove></ui-token-input-token-remove></ui-token-input-token>";
@@ -140,7 +187,8 @@ function renderToken(token: Token, host: HTMLElement): void {
  * `stop`. With `running` and `can-steer`, an empty `kind-composer-send-menu` fills in Steer and its menu, which fire
  * `composersteer` with the draft as `detail.value` and `detail.mode`.
  * With `draft-key` and the `draftStorage` property, an empty `kind-composer-restored` fills in "Draft restored" and
- * its `kind-composer-discard`.
+ * its `kind-composer-discard`. Controls written in a `kind-composer-controls` that don't fit its row move into a
+ * popover that "More controls" opens.
  */
 export function defineComposer(): void {
   if (customElements.get("kind-composer")) return;
@@ -214,6 +262,8 @@ export function defineComposer(): void {
             chevron.ariaLabel = triggerProps["aria-label"];
           const content = el.querySelector("kind-composer-send-menu ui-menu-content");
           if (content) drawSendItems(content, items);
+          for (const controls of el.querySelectorAll("kind-composer-controls"))
+            drawControls(controls, state.controlsFit);
           const { onRemove, onRetry, ...attachments } = api.partState.attachments(state);
           assign(el.querySelector("kind-composer-attachments kind-attachments"), {
             ...attachments,
@@ -244,6 +294,8 @@ export function defineComposer(): void {
     steer: { tag: "kind-composer-steer", target: wrappedButton, display: "contents" },
     "send-menu": "kind-composer-send-menu",
     "send-menu-trigger": { tag: "kind-composer-send-menu-trigger", display: "contents" },
+    controls: "kind-composer-controls",
+    "controls-more": { tag: "kind-composer-controls-more", display: "contents" },
     stop: { tag: "kind-composer-stop", target: wrappedButton, display: "contents" },
     restored: "kind-composer-restored",
     discard: { tag: "kind-composer-discard", target: wrappedButton, display: "contents" },
@@ -294,6 +346,8 @@ declare global {
     "kind-composer-steer": HTMLElement;
     "kind-composer-send-menu": HTMLElement;
     "kind-composer-send-menu-trigger": HTMLElement;
+    "kind-composer-controls": HTMLElement;
+    "kind-composer-controls-more": HTMLElement;
     "kind-composer-stop": HTMLElement;
     "kind-composer-restored": HTMLElement;
     "kind-composer-discard": HTMLElement;

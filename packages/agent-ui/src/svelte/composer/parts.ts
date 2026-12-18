@@ -12,6 +12,8 @@ export const parts = createParts(composerPrimitive, {
   steer: "button",
   "send-menu": "div",
   "send-menu-trigger": "span",
+  controls: "div",
+  "controls-more": "span",
   stop: "button",
   restored: "div",
   discard: "button",

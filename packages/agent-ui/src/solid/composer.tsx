@@ -9,6 +9,7 @@ import {
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { MenuTrigger } from "@ui-sdk/solid/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/solid/popover";
 import { createParts } from "@ui-sdk/solid/primitive";
 import {
   type Token,
@@ -23,7 +24,7 @@ import {
   TriggerMenuHint,
   TriggerMenuStatus,
 } from "@ui-sdk/solid/trigger-menu";
-import { For, omit, Show } from "solid-js";
+import { children, For, omit, Show } from "solid-js";
 import { Attachments, type AttachmentsProps } from "./attachments.js";
 import {
   KindMenu,
@@ -51,6 +52,8 @@ const parts = createParts(composerPrimitive, {
   steer: "button",
   "send-menu": "div",
   "send-menu-trigger": "span",
+  controls: "div",
+  "controls-more": "span",
   stop: "button",
   restored: "div",
   discard: "button",
@@ -298,5 +301,51 @@ export function ComposerSendMenu(props: ComposerSendMenuProps) {
         </KindMenu>
       )}
     </parts.SendMenu>
+  );
+}
+
+export type ComposerControlsProps = Omit<ComponentProps<typeof parts.Controls>, "count" | "children"> & {
+  children?: JSX.Element;
+};
+
+/**
+ * Your controls beside Attach, like a Model Control or an Approval Mode, in one row. When the row is too narrow, the
+ * ones that don't fit move, from the end, into a popover that "More controls" opens.
+ */
+export function ComposerControls(props: ComposerControlsProps) {
+  const resolved = children(() => props.children);
+  const items = () => resolved.toArray();
+  const control = (item: JSX.Element, index: number) => <span data-composer-control={index}>{item}</span>;
+  return (
+    <parts.Controls {...omit(props, "children")} count={items().length}>
+      {(state) => (
+        <>
+          <For each={items().slice(0, state.shown)}>{(item, index) => control(item, index())}</For>
+          <Popover>
+            <parts.ControlsMore>
+              {(more) => (
+                <PopoverTrigger
+                  aria-label={more["aria-label"]}
+                  data-kind-icon-button=""
+                  data-composer-more=""
+                />
+              )}
+            </parts.ControlsMore>
+            <PopoverContent
+              keepMounted
+              side="top"
+              align="end"
+              sideOffset={8}
+              data-kind-popup=""
+              data-composer-controls-menu=""
+            >
+              <For each={items().slice(state.shown)}>
+                {(item, index) => control(item, state.shown + index())}
+              </For>
+            </PopoverContent>
+          </Popover>
+        </>
+      )}
+    </parts.Controls>
   );
 }

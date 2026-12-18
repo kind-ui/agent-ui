@@ -8,7 +8,13 @@ import type { CSSProperties } from "vue";
 import { shallowRef } from "vue";
 import { AddMenu } from "../../../../src/vue/add-menu.js";
 import { ApprovalMode } from "../../../../src/vue/approval-mode.js";
-import { Composer, ComposerInput, ComposerRestored, ComposerSubmit } from "../../../../src/vue/composer.js";
+import {
+  Composer,
+  ComposerControls,
+  ComposerInput,
+  ComposerRestored,
+  ComposerSubmit,
+} from "../../../../src/vue/composer.js";
 import { ContextBar } from "../../../../src/vue/context-bar.js";
 import { Dictation } from "../../../../src/vue/dictation.js";
 import { ModelControl } from "../../../../src/vue/model-control.js";
@@ -42,12 +48,12 @@ const ignore = () => undefined;
     <Composer aria-label="Message" :on-submit="ignore" v-bind="drafts">
       <ContextBar :chips="chips" :style="chipWidth" :on-remove="removeChip" />
       <ComposerInput aria-label="Prompt" placeholder="Ask anything" />
-      <div :style="controls">
+      <component :is="params.has('overflow') ? ComposerControls : 'div'" :style="params.has('overflow') ? undefined : controls">
         <AddMenu :items="addItems" :on-action="ignore" />
         <ModelControl :models="models" :levels="levels" default-model="opus" default-effort="high" />
         <ApprovalMode v-model:value="mode" :modes="modes" />
         <SettingsMenu v-model:values="values" :settings="settings" />
-      </div>
+      </component>
       <ComposerRestored />
       <Dictation :source="source" />
       <ComposerSubmit />

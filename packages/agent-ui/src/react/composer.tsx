@@ -7,6 +7,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createParts } from "@ui-sdk/react/primitive";
 import {
   type Token,
@@ -21,7 +22,7 @@ import {
   TriggerMenuHint,
   TriggerMenuStatus,
 } from "@ui-sdk/react/trigger-menu";
-import { type ComponentProps, Fragment, type ReactNode } from "react";
+import { Children, type ComponentProps, Fragment, isValidElement, type ReactNode } from "react";
 import { Attachments, type AttachmentsProps } from "./attachments.js";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuSeparator } from "./internal/menu.js";
 import {
@@ -43,6 +44,8 @@ const parts = createParts(composerPrimitive, {
   steer: "button",
   "send-menu": "div",
   "send-menu-trigger": "span",
+  controls: "div",
+  "controls-more": "span",
   stop: "button",
   restored: "div",
   discard: "button",
@@ -252,5 +255,54 @@ export function ComposerSendMenu({ children, ...props }: ComposerSendMenuProps) 
         </KindMenu>
       )}
     </parts.SendMenu>
+  );
+}
+
+// Each control on its own, through fragments.
+const controlsOf = (children: ReactNode): ReactNode[] =>
+  Children.toArray(children).flatMap((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? controlsOf(child.props.children)
+      : [child],
+  );
+
+export type ComposerControlsProps = Omit<ComponentProps<typeof parts.Controls>, "count" | "children"> & {
+  children?: ReactNode;
+};
+
+/**
+ * Your controls beside Attach, like a Model Control or an Approval Mode, in one row. When the row is too narrow, the
+ * ones that don't fit move, from the end, into a popover that "More controls" opens.
+ */
+export function ComposerControls({ children, ...props }: ComposerControlsProps) {
+  const items = controlsOf(children);
+  const control = (item: ReactNode, index: number) => (
+    <span key={index} data-composer-control={index}>
+      {item}
+    </span>
+  );
+  return (
+    <parts.Controls {...props} count={items.length}>
+      {({ shown }) => (
+        <>
+          {items.slice(0, shown).map(control)}
+          <Popover>
+            <parts.ControlsMore>
+              {(more) => <PopoverTrigger {...more} data-kind-icon-button="" data-composer-more="" />}
+            </parts.ControlsMore>
+            <PopoverContent
+              keepMounted
+              side="top"
+              align="end"
+              sideOffset={8}
+              data-kind-popup=""
+              data-composer-controls-menu=""
+            >
+              {items.slice(shown).map((item, index) => control(item, shown + index))}
+            </PopoverContent>
+          </Popover>
+        </>
+      )}
+    </parts.Controls>
   );
 }

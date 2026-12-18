@@ -159,3 +159,45 @@ for (const scheme of ["light", "dark"] as const)
     await settled(page);
     expect((await new AxeBuilder({ page }).include("#root").analyze()).violations).toEqual([]);
   });
+
+test.describe("with ComposerControls", () => {
+  test.use({ viewport: { width: 260, height: 844 } });
+
+  test("the controls that don't fit go in More controls, and come back when there's room", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await load(page, "&overflow");
+    const more = page.getByRole("button", { name: "More controls" });
+    await expect(more).toBeVisible();
+    expect(await overflow(page)).toEqual({ page: 0, composer: 0 });
+    const { add, settings } = triggers(page);
+    await expect(add).toBeVisible();
+    await expect(settings).toBeHidden();
+    await more.click();
+    await expect(settings).toBeVisible();
+    await settings.click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 700, height: 844 });
+    await expect(more).toBeHidden();
+    for (const trigger of Object.values(triggers(page))) await expect(trigger).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("they come back while Draft restored shows too", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "kind-drafts",
+        JSON.stringify({ "chat-1": { text: "Fix the retry loop", tokens: [] } }),
+      ),
+    );
+    await load(page, "&overflow&draft");
+    await expect(page.getByRole("button", { name: "Discard" })).toBeVisible();
+    const more = page.getByRole("button", { name: "More controls" });
+    await expect(more).toBeVisible();
+    await page.setViewportSize({ width: 900, height: 844 });
+    await expect(more).toBeHidden();
+  });
+});

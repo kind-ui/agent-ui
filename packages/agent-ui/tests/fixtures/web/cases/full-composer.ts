@@ -73,8 +73,10 @@ function page(root: HTMLElement, params: URLSearchParams) {
   menu.addEventListener("valueschange", (event) => {
     menu.values = event.detail.value;
   });
-  const row = root.querySelector("[data-controls]") as HTMLElement;
-  Object.assign(row.style, controls);
+  const host = root.querySelector("[data-controls]") as HTMLElement;
+  const row = params.has("overflow") ? document.createElement("kind-composer-controls") : host;
+  if (row === host) Object.assign(row.style, controls);
+  else host.replaceWith(row);
   row.append(add, control, approval, menu);
 
   const { source } = dictationHost();

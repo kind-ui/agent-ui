@@ -27,6 +27,7 @@ Composer
 ├── ComposerInput
 │   └── ComposerTriggerMenu
 ├── ComposerAttach
+├── ComposerControls
 ├── ComposerRestored
 │   └── ComposerDiscard
 ├── ComposerSubmit
@@ -36,7 +37,7 @@ Composer
     └── ComposerSendMenuTrigger
 ```
 
-The composer renders a form, and everything inside it takes dropped files. `ComposerAttachments` shows the attached files as [Attachments](./attachments.mdx), and stays empty until there are some. `ComposerInput` is the prompt, and `ComposerTriggerMenu` inside it shows the suggestions. `ComposerAttach` opens the file picker. `ComposerRestored` says when a saved draft came back, with `ComposerDiscard` inside it, and shows nothing otherwise. `ComposerSubmit` and `ComposerStop` are Send and Stop, which take turns in the same place. `ComposerSendMenu` is Send while a turn runs: `ComposerSteer` and the chevron, `ComposerSendMenuTrigger`, that opens the other ways to send. Name the composer and its input with `aria-label`.
+The composer renders a form, and everything inside it takes dropped files. `ComposerAttachments` shows the attached files as [Attachments](./attachments.mdx), and stays empty until there are some. `ComposerInput` is the prompt, and `ComposerTriggerMenu` inside it shows the suggestions. `ComposerAttach` opens the file picker, and `ComposerControls` holds your controls beside it. `ComposerRestored` says when a saved draft came back, with `ComposerDiscard` inside it, and shows nothing otherwise. `ComposerSubmit` and `ComposerStop` are Send and Stop, which take turns in the same place. `ComposerSendMenu` is Send while a turn runs: `ComposerSteer` and the chevron, `ComposerSendMenuTrigger`, that opens the other ways to send. Name the composer and its input with `aria-label`.
 
 ## Usage
 
@@ -166,6 +167,16 @@ The composer is a CSS container named `kind-composer`. Below 28rem, [Model Contr
 </Example>
 
 The composer measures its own width, not the screen's, so give it one when it sits in a row or a centered flex column: a container's content doesn't size it.
+
+To keep the row to one line instead, put the controls in `ComposerControls` rather than an element of your own. When they don't fit, the ones at the end move into a popover that **More controls** opens, and come back when there's room. In Svelte, pass them as `items`, a list of snippets; in Web Components, write them inside a `kind-composer-controls`. In React, Vue and Svelte a control mounts anew as it moves, so keep its value in your state, as below, rather than in a `default` prop. Pass one as `ChatComposer`'s `controls` to use it there.
+
+```tsx
+<ComposerControls>
+  <AddMenu items={items} onAction={add} />
+  <ModelControl models={models} model={model} onModelChange={setModel} />
+  <ApprovalMode modes={modes} value={mode} onValueChange={setMode} />
+</ComposerControls>
+```
 
 ## API Reference
 

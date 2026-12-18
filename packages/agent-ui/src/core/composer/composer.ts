@@ -38,6 +38,7 @@ import {
 import { actionSource } from "../action-source.js";
 import type { AttachmentsOptions } from "../attachments/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
+import { fitChips } from "../context-bar/fit.js";
 import { definePrimitive } from "../define-primitive.js";
 import { type FileIntake, forwardFileInputEvents } from "../file-input-events.js";
 import { memo } from "../memo.js";
@@ -239,6 +240,8 @@ export type ComposerState = {
   sendMenuOpen: boolean;
   /** The label of the category whose items the Trigger Menu lists, like "Files", else `null`. */
   triggerCategory: string | null;
+  /** How many of the controls part's controls fit in the row, or `null` when all of them do. */
+  controlsFit: number | null;
   /** The keys of each way to send, in the platform's symbols; `null` on the server and until the root binds. */
   keys: ComposerKeys | null;
   /** The options of the same name, with their defaults. */
@@ -325,6 +328,8 @@ export type ComposerApi = {
   enterSubmit: (el: HTMLElement) => void;
   /** Eases the input part's height as the prompt grows or shrinks a line. Returns a cleanup. */
   bindHeight: (el: HTMLElement) => () => void;
+  /** Measures the controls part's controls and keeps as many in the row as fit. Returns a cleanup. */
+  bindControls: (el: HTMLElement, count: () => number) => () => void;
   /** Expands the attachments part as its first chip arrives, and collapses it once the last is removed. */
   bindAttachments: (el: HTMLElement) => () => void;
   /** Each part's state for render functions, kept while what it's built from stays the same. */
@@ -362,6 +367,15 @@ export type ComposerSendMenuState = {
   onAction: (value: string, details: MenuActionDetails) => void;
   items: ComposerSendItem[];
 };
+
+/** How many controls the controls part holds, in order. */
+export type ComposerControlsProps = { count: number };
+
+/** How many of the controls part's controls show in the row; the rest go in "More controls". */
+export type ComposerControlsState = { shown: number };
+
+/** What the controls-more slot hands the trigger of the popover that holds the controls that don't fit. */
+export type ComposerControlsMoreState = { "aria-label": string };
 
 /** What the send-menu-trigger slot hands UI SDK's `MenuTrigger`. */
 export type ComposerSendMenuTriggerState = { "aria-label": string; disabled: boolean };
@@ -419,6 +433,13 @@ export type ComposerPrimitive = ReturnType<
       steer: ComposerSlot<ComposerSteerState>;
       "send-menu": ComposerSlot<ComposerSendMenuState>;
       "send-menu-trigger": ComposerSlot<ComposerSendMenuTriggerState>;
+      controls: SlotDefinition<
+        ComposerState,
+        ComposerApi,
+        ComposerControlsProps & BaseSlotProps,
+        ComposerControlsState
+      >;
+      "controls-more": ComposerSlot<ComposerControlsMoreState>;
       stop: ComposerSlot;
       restored: ComposerSlot;
       discard: ComposerSlot;
@@ -553,6 +574,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       steerPending: false,
       sendMenuOpen: false,
       triggerCategory: null,
+      controlsFit: null,
       keys: null,
     };
   },
@@ -1258,6 +1280,67 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           observer?.disconnect();
         };
       },
+      bindControls: (el, count) => {
+        // Each control keeps the width it last had in the row, by its index, so one in "More controls" knows when it
+        // fits again; it mounts anew as it moves.
+        const widths = new Map<number, number>();
+        const fit = () => {
+          for (const control of controls())
+            widths.set(Number(control.dataset.composerControl), control.getBoundingClientRect().width);
+          const total = count();
+          const { width, height } = el.getBoundingClientRect();
+          // A control that has never been in the row goes there once, so it's measured.
+          const unmeasured = Array.from({ length: total }, (_, index) => index).some(
+            (index) => !widths.has(index),
+          );
+          const fits = unmeasured
+            ? total
+            : fitChips(
+                Array.from({ length: total }, (_, index) => widths.get(index)),
+                width,
+                Number.parseFloat(getComputedStyle(el).columnGap) || 0,
+                // "More controls" is as wide as the row is tall.
+                height,
+              );
+          const controlsFit = fits >= total ? null : fits;
+          if (store.get().controlsFit === controlsFit) return;
+          store.set({ controlsFit });
+          // A framework that renders at once has moved some controls into the hidden popover, where they'd report a
+          // width of 0 before this frame paints.
+          release();
+        };
+        const controls = () => el.querySelectorAll<HTMLElement>(":scope > [data-composer-control]");
+        const resizes = new ResizeObserver(fit);
+        const watched = new Set<Element>();
+        const release = () => {
+          const shown = new Set<Element>(controls());
+          for (const control of watched) {
+            if (shown.has(control)) continue;
+            resizes.unobserve(control);
+            watched.delete(control);
+          }
+        };
+        // Watched as they arrive rather than in `fit`, where a first notification would loop the observer.
+        const watch = () => {
+          release();
+          for (const control of controls()) {
+            if (watched.has(control)) continue;
+            resizes.observe(control);
+            watched.add(control);
+          }
+        };
+        resizes.observe(el);
+        watch();
+        const arrivals = new MutationObserver(() => {
+          watch();
+          fit();
+        });
+        arrivals.observe(el, { childList: true });
+        return () => {
+          resizes.disconnect();
+          arrivals.disconnect();
+        };
+      },
       bindAttachments: (el) => {
         const motion = () => ({ motion: store.get().motion });
         let filled = store.get().value.attachments.length > 0;
@@ -1380,6 +1463,17 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     "trigger-heading": slot<BaseSlotProps, { label: string }>({
       present: (state) => state.triggerCategory !== null,
       state: (state) => ({ label: state.triggerCategory ?? "" }),
+    }),
+    // The host's controls, as many as fit in the row; the controls-more part holds the rest.
+    controls: slot<ComposerControlsProps, ComposerControlsState>({
+      props: { count: "number" },
+      state: (state, { props }) => ({ shown: state.controlsFit ?? props.count }),
+      attrs: (state) => ({ "data-overflowing": state.controlsFit === null ? undefined : "" }),
+      bind: (el, part) => part.api.bindControls(el, () => part.props.count),
+    }),
+    "controls-more": slot<BaseSlotProps, ComposerControlsMoreState>({
+      present: (state) => state.controlsFit !== null,
+      state: () => ({ "aria-label": "More controls" }),
     }),
     // Pointer only, as Backspace goes back from the keyboard: focus stays in the editor.
     "trigger-back": slot({

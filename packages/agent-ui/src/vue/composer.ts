@@ -12,6 +12,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/vue/file-input";
 import { MenuTrigger } from "@ui-sdk/vue/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/vue/popover";
 import { createParts } from "@ui-sdk/vue/primitive";
 import {
   type Token,
@@ -26,7 +27,7 @@ import {
   TriggerMenuHint,
   TriggerMenuStatus,
 } from "@ui-sdk/vue/trigger-menu";
-import { defineComponent, Fragment, h } from "vue";
+import { Comment, defineComponent, Fragment, h, type VNode } from "vue";
 import { Attachments } from "./attachments.js";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuSeparator } from "./internal/menu.js";
 import {
@@ -59,6 +60,8 @@ const parts = createParts(primitive, {
   steer: "button",
   "send-menu": "div",
   "send-menu-trigger": "span",
+  controls: "div",
+  "controls-more": "span",
   stop: "button",
   restored: "div",
   discard: "button",
@@ -326,5 +329,58 @@ export const ComposerSendMenu = defineComponent({
               ],
           ),
       });
+  },
+});
+
+// The slot's controls one by one, through the fragments `v-for` and `v-if` make.
+const controlsOf = (nodes: VNode[]): VNode[] =>
+  nodes.flatMap((node) =>
+    node.type === Fragment ? controlsOf(node.children as VNode[]) : node.type === Comment ? [] : [node],
+  );
+
+/**
+ * Your controls beside Attach, like a Model Control or an Approval Mode, in one row. When the row is too narrow, the
+ * ones that don't fit move, from the end, into a popover that "More controls" opens.
+ */
+export const ComposerControls = defineComponent({
+  name: "ComposerControls",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () => {
+      const items = controlsOf(slots.default?.() ?? []);
+      const control = (item: VNode, index: number) =>
+        h("span", { key: index, "data-composer-control": index }, [item]);
+      return h(
+        parts.Controls,
+        { ...attrs, count: items.length },
+        {
+          default: ({ state }: { state: { shown: number } }) => [
+            ...items.slice(0, state.shown).map(control),
+            h(Popover, null, () => [
+              h(parts.ControlsMore, null, {
+                default: ({ state: more }: { state: { "aria-label": string } }) =>
+                  h(PopoverTrigger, {
+                    "aria-label": more["aria-label"],
+                    "data-kind-icon-button": "",
+                    "data-composer-more": "",
+                  }),
+              }),
+              h(
+                PopoverContent,
+                {
+                  keepMounted: true,
+                  side: "top",
+                  align: "end",
+                  sideOffset: 8,
+                  "data-kind-popup": "",
+                  "data-composer-controls-menu": "",
+                },
+                () => items.slice(state.shown).map((item, index) => control(item, state.shown + index)),
+              ),
+            ]),
+          ],
+        },
+      );
+    };
   },
 });
