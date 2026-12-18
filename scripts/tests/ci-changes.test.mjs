@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { classify } from "../ci-changes.mjs";
+import { classify, isRelease } from "../ci-changes.mjs";
 
 const none = { code: false, browser: false, docs: false };
 const all = { code: true, browser: true, docs: true };
@@ -32,5 +32,12 @@ test("a diff that can't be read runs everything", () => {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
-  assert.equal(output, "code=true\nbrowser=true\ndocs=true\n");
+  assert.equal(output, "code=true\nbrowser=true\ndocs=true\nrelease=false\n");
+});
+
+test("only a changed package version is a release", () => {
+  assert.equal(isRelease("0.9.0", "0.10.0"), true);
+  assert.equal(isRelease("0.9.0", "0.9.0"), false);
+  assert.equal(isRelease(undefined, "0.10.0"), false);
+  assert.equal(isRelease("0.9.0", undefined), false);
 });
