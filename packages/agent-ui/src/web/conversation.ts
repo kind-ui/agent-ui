@@ -58,7 +58,7 @@ const drawMarks = (track: Element, steps: readonly number[]) => {
  * loading and error parts with `hidden` unless their state shows, so none shows before the elements
  * upgrade; the primitive writes the button's text. An empty `kind-conversation-skeleton`,
  * `kind-conversation-loading`, `kind-conversation-error` or `kind-conversation-error-text` is filled in.
- * The `can-retry` attribute offers Retry, which fires `retry`. Set `marks` as a property; an empty
+ * The `can-retry` attribute offers Retry, which fires `retry`. Set `marks` and `positions` as properties; an empty
  * `kind-conversation-marks` draws a `kind-conversation-mark` for each.
  */
 export function defineConversation(): void {
@@ -69,7 +69,18 @@ export function defineConversation(): void {
       kinds: { canRetry: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => ((el as KindConversationElement).canRetry ? {} : { onRetry: undefined }),
-      api: ["scrollToEnd", "prepend", "isFollowing", "getRows", "scrollToIndex", "rowElement", "observe"],
+      api: [
+        "scrollToEnd",
+        "prepend",
+        "isFollowing",
+        "getRows",
+        "scrollToIndex",
+        "rowElement",
+        "observe",
+        "position",
+        "restore",
+        "keepRow",
+      ],
       render: (el, instance) => {
         let drawn: string | undefined;
         let markSteps: readonly number[] | undefined;
@@ -134,13 +145,27 @@ export type KindConversationEvents = {
 
 export interface KindConversationElement
   extends UiElement<KindConversationEvents>,
-    AttributeProperties<typeof conversationPrimitive, "api" | "controller" | "rowKey" | "marks"> {
+    AttributeProperties<
+      typeof conversationPrimitive,
+      "api" | "controller" | "rowKey" | "marks" | "positions"
+    > {
   api: Pick<
     ConversationApi,
-    "scrollToEnd" | "prepend" | "isFollowing" | "getRows" | "scrollToIndex" | "rowElement" | "observe"
+    | "scrollToEnd"
+    | "prepend"
+    | "isFollowing"
+    | "getRows"
+    | "scrollToIndex"
+    | "rowElement"
+    | "observe"
+    | "position"
+    | "restore"
+    | "keepRow"
   >;
   controller?: ConversationOptions["controller"];
   marks?: ConversationOptions["marks"];
+  /** Where each `position-key`'s position is kept. A property, not an attribute. */
+  positions?: ConversationOptions["positions"];
   rowKey?: ConversationOptions["rowKey"];
   /** Offers Retry while `status` is `"error"`; pressing it fires `retry`. */
   canRetry: boolean;

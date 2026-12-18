@@ -9,6 +9,7 @@ export const budgets: Partial<Budgets> = {
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
   // (`0.1.0-beta.17`), as on React.
   conversationFollow: { layoutReads: 18 },
+  conversationRestore: { writes: 28, renders: 22, notified: 0, layoutReads: 145 },
   markdownStream: { parses: 1, writes: 2, renders: 5, notified: 0 },
   remount: { nodes: 0, listeners: 0 },
   // A chunk updates the conversation's content and the last row; the frame, the composer and earlier rows don't.

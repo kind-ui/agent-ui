@@ -19,6 +19,7 @@ import { definePrimitive } from "../define-primitive.js";
 import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { nextFollowState } from "./follow.js";
+import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
 
 export type ConversationController = {
   /** Scrolls to the newest message and follows new content again. */
@@ -38,6 +39,15 @@ export type ConversationController = {
   rowElement: (index: number) => HTMLElement | undefined;
   /** Calls `listener` after the rendered rows or anything in them changes, until the returned function runs. */
   observe: (listener: () => void) => () => void;
+  /** Where the reader is: the first message in view and how far into it, or `undefined` with nothing rendered. */
+  position: () => ConversationPosition | undefined;
+  /**
+   * Brings the reader back to `position` before the next paint, or to the end, following, when it's `atEnd`,
+   * `undefined` or its message is gone.
+   */
+  restore: (position: ConversationPosition | undefined) => void;
+  /** Keeps the message at `index` rendered with `virtualize`, like a search's current match; `undefined` lets it go. */
+  keepRow: (index: number | undefined) => void;
 };
 
 /** A handle for the `controller` option, to scroll and read a conversation from outside it. */
@@ -104,6 +114,15 @@ export type ConversationOptions = {
    * @default "auto"
    */
   motion?: MotionMode;
+  /**
+   * Names what the conversation shows, like a chat's id, to keep the reader's place in `positions`, with `virtualize`.
+   * When it changes, the position under the old key is saved and the new key's restored, or the end; a conversation
+   * that mounts with a saved position opens there, and one that unmounts saves it. A saved position waits for the
+   * messages while there are none or `status` isn't `"ready"`. Needs `positions`.
+   */
+  positionKey?: string;
+  /** Where each `positionKey`'s position is kept, shared by the conversations that read it. */
+  positions?: Map<string, ConversationPosition>;
 };
 
 export type ConversationState = {
@@ -150,6 +169,12 @@ export type ConversationApi = ConversationController & {
   recovery: FocusRecovery;
   /** Plays the mount-only entrance on a row that wasn't rendered before, and keeps it for `rowElement`. */
   bindRow: (el: HTMLElement, index: number) => () => void;
+  /** Notes the row holding focus, to keep it rendered with `virtualize`. Called by the content part. */
+  noteFocus: (event: FocusEvent) => void;
+  /** Restores the saved position for `positionKey` as the viewport binds, and saves it as it unbinds. */
+  bindPosition: () => () => void;
+  /** Keeps the last scroll position, to save it once the viewport has left the page. Called by the viewport part. */
+  noteScroll: () => void;
   /** Watches the content for `observe`. Called by the content part. */
   bindContent: (el: HTMLElement) => () => void;
   /** Measures the marks' track and places the marks. Called by the marks part. */
@@ -208,6 +233,16 @@ const presentation = (options: ConversationOptions) => ({
   canRetry: options.onRetry !== undefined,
 });
 
+const saved = (options: ConversationOptions) =>
+  options.positionKey === undefined ? undefined : options.positions?.get(options.positionKey);
+
+/** A saved position away from the end, which the conversation opens at rather than following. */
+const savedAway = (options: ConversationOptions) => {
+  if (!options.virtualize) return false;
+  const position = saved(options);
+  return position !== undefined && !position.atEnd;
+};
+
 const isEmpty = (state: ConversationState) => state.status === "ready" && state.messageCount === 0;
 
 const prefersReduced = () =>
@@ -256,11 +291,13 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     error: "string",
     onRetry: "action",
     marks: "value",
+    positionKey: "string",
+    positions: "value",
   },
   state: (options: ConversationOptions): ConversationState => ({
     ...presentation(options),
     virtualize: options.virtualize ?? false,
-    following: true,
+    following: !savedAway(options),
     newCount: 0,
     jumpExiting: false,
     pending: false,
@@ -275,7 +312,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   controlled: ["following", "newCount"],
   api: (context): ConversationApi => {
     const { store } = context;
-    let follow = { following: true, newCount: 0, count: store.get().messageCount };
+    let follow = { following: store.get().following, newCount: 0, count: store.get().messageCount };
     // Rows up to this index have entered already, so a row that remounts (virtualized, or re-rendered) stays still.
     let newestEntered = follow.count - 1;
     let prepending = false;
@@ -294,15 +331,40 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     };
 
     const stick = createStickToBottom({
+      initial: follow.following,
       onChange: ({ following }) => {
         if (following !== follow.following) apply(nextFollowState(follow, { type: "following", following }));
       },
     });
 
+    const keyOf = (index: number) => context.options().rowKey?.(index) ?? String(index);
+    // Rendered wherever the view is, with `virtualize`: the row holding focus, the host's kept row, a row being
+    // restored, and the last row, which is the one that streams.
+    let focused: number | undefined;
+    let kept: number | undefined;
+    let restoring: { index: number; offset: number; scrolled: boolean } | undefined;
+    let positionKey = context.options().positionKey;
+    // A saved position held until the conversation has messages to restore it among.
+    let waiting: ConversationPosition | undefined;
+    let lastTop = 0;
+    // The content's top padding, which sits above the first row: rows' `start`s begin below it.
+    let pad: number | undefined;
+    const padding = () => {
+      const content = context.element("content");
+      if (content?.isConnected) pad = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
+      return pad ?? 0;
+    };
+
     const virtual = createVirtualizer({
       count: () => context.options().messageCount ?? 0,
       estimate: () => context.options().estimateRowHeight ?? 120,
-      key: (index) => context.options().rowKey?.(index) ?? String(index),
+      key: (index) => keyOf(index),
+      keep: () => {
+        const last = (context.options().messageCount ?? 0) - 1;
+        return [focused, kept, restoring?.index, last].filter(
+          (index): index is number => index !== undefined && index >= 0,
+        );
+      },
     });
     virtual.subscribe(() => {
       const rows = virtual.items();
@@ -372,10 +434,28 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         pendingRetry.release();
         if (next === "error") store.set({ errorAlert: true });
       }
-      if (count !== follow.count) {
+      if (options.positionKey !== positionKey) {
+        // Another conversation in this one's place: save where the reader was, then bring back where they were in it.
+        // The rows in state are still the old conversation's until the virtualizer reads the new count.
+        save();
+        positionKey = options.positionKey;
+        waiting = undefined;
+        focused = kept = undefined;
+        prepending = false;
+        newestEntered = count - 1;
+        follow = { ...follow, newCount: 0, count };
+        store.set({ newCount: 0 });
+        if (store.get().virtualize) {
+          virtual.refresh();
+          restore(saved(options));
+        }
+      } else if (count !== follow.count) {
         if (prepending) {
           prepending = false;
-          newestEntered += count - follow.count;
+          const added = count - follow.count;
+          newestEntered += added;
+          if (focused !== undefined) focused += added;
+          if (kept !== undefined) kept += added;
           follow = nextFollowState(follow, { type: "prepend", count });
         } else {
           newestEntered = Math.min(newestEntered, count - 1);
@@ -385,9 +465,102 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       }
       // Messages that arrive while loading, or with the load, are history: they don't play the entrance.
       if (next !== "ready" || loaded) newestEntered = Math.max(newestEntered, count - 1);
+      if (waiting && count > 0 && next === "ready") restore(waiting);
     });
 
     const recovery = createFocusRecovery({ fallback: () => context.element("viewport") });
+
+    const rowOf = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return undefined;
+      for (const [index, el] of rowElements) if (el.contains(target)) return index;
+      return undefined;
+    };
+
+    const position = (): ConversationPosition | undefined => {
+      const viewport = context.element("viewport");
+      const live = viewport?.isConnected ? viewport : undefined;
+      const atEnd = store.get().following;
+      if (store.get().virtualize) {
+        const top = live ? scrollTopOf(live) - padding() : lastTop - (pad ?? 0);
+        const at = firstInView(store.get().rows, top);
+        return at && { ...at, atEnd };
+      }
+      if (!live) return undefined;
+      const top = live.getBoundingClientRect().top;
+      const rows = [...rowElements].sort(([a], [b]) => a - b);
+      const [index, row] =
+        rows.find(([, el]) => el.getBoundingClientRect().bottom > top) ?? rows.at(-1) ?? [];
+      if (index === undefined || !row) return undefined;
+      return { key: keyOf(index), offset: top - row.getBoundingClientRect().top, atEnd };
+    };
+
+    // Unvirtualized, the rows already show the next conversation when its options arrive, so only a virtualized
+    // conversation saves on its own.
+    const save = () => {
+      const { positions } = context.options();
+      if (!positions || positionKey === undefined || !store.get().virtualize) return;
+      const at = waiting ?? position();
+      if (at) positions.set(positionKey, at);
+    };
+
+    // Runs again as the rows render, until the restored row is in the page; then writes the offset within it once.
+    const settle = () => {
+      const target = restoring;
+      const viewport = context.element("viewport");
+      if (!target || !viewport?.isConnected) return;
+      if (!store.get().virtualize) {
+        const row = rowElements.get(target.index);
+        if (!row) return;
+        restoring = undefined;
+        const into = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        scrollViewTo(viewport, scrollTopOf(viewport) + into + target.offset);
+        return;
+      }
+      if (!target.scrolled) {
+        // `scrollToIndex` stops at the rendered height, so it waits for the rows' height to be in the page.
+        const content = context.element("content");
+        if (!content || content.offsetHeight < virtual.size()) return;
+        target.scrolled = true;
+        virtual.scrollToIndex(target.index, { align: "start", behavior: "instant" });
+      }
+      // Once the rows `scrollToIndex` brought in are rendered and measured, the virtualizer keeps the row in place as
+      // the rows above it measure, so the offset goes back once. Written sooner, among rows not yet measured, it drifts.
+      if (!virtual.items().every((row) => rowElements.has(row.index))) return;
+      restoring = undefined;
+      const start = virtual.items().find((row) => row.index === target.index)?.start;
+      if (start !== undefined) scrollViewTo(viewport, start + padding() + target.offset);
+      virtual.refresh();
+    };
+
+    let settling = false;
+    const scheduleSettle = () => {
+      if (settling) return;
+      settling = true;
+      queueMicrotask(() => {
+        settling = false;
+        settle();
+      });
+    };
+
+    const restore = (at: ConversationPosition | undefined) => {
+      restoring = undefined;
+      waiting = undefined;
+      const count = context.options().messageCount ?? 0;
+      if (at && !at.atEnd && (count === 0 || status !== "ready")) {
+        waiting = at;
+        stick.release();
+        return;
+      }
+      const index = at && !at.atEnd ? indexOfKey(at.key, count, keyOf) : -1;
+      if (!at || index === -1) {
+        stick.scrollToBottom({ behavior: "instant" });
+        return;
+      }
+      stick.release();
+      restoring = { index, offset: at.offset, scrolled: false };
+      if (store.get().virtualize) virtual.refresh();
+      scheduleSettle();
+    };
 
     const retry = (event?: Event) => {
       const { onRetry } = context.options();
@@ -415,6 +588,27 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         else rowElements.get(index)?.scrollIntoView({ block: "center", behavior });
       },
       rowElement: (index) => rowElements.get(index),
+      position,
+      restore,
+      // Read when the virtualizer next lays out, as the view scrolls; a row in view needs nothing until then.
+      keepRow: (index) => {
+        kept = index;
+      },
+      noteFocus: (event) => {
+        if (event.type === "focusin") focused = rowOf(event.target);
+        else if (rowOf(event.relatedTarget) === undefined) focused = undefined;
+      },
+      bindPosition: () => {
+        if (savedAway(context.options())) restore(saved(context.options()));
+        return save;
+      },
+      noteScroll: () => {
+        // Read only for `positionKey`, so a conversation that saves nothing reads no layout as it scrolls.
+        const viewport = context.element("viewport");
+        if (!viewport || positionKey === undefined) return;
+        lastTop = scrollTopOf(viewport);
+        if (pad === undefined) padding();
+      },
       observe: (listener) => {
         listeners.add(listener);
         if (!observer) watch();
@@ -430,6 +624,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         rowElements.set(index, el);
         // A row can bind after its element went in, which the content's observer saw before it.
         notify();
+        if (restoring) scheduleSettle();
         // A React row binds before its root takes the options that added it, so a load is known a microtask later.
         queueMicrotask(() => {
           if (index <= newestEntered) return;
@@ -445,7 +640,15 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         content = el;
         watch();
         if (resize && !store.get().virtualize) resize.observe(el);
+        // A restore waits for the rows' height to be in the page.
+        const sized = store.get().virtualize
+          ? new ResizeObserver(() => {
+              if (restoring) settle();
+            })
+          : undefined;
+        sized?.observe(el);
         return () => {
+          sized?.disconnect();
           content = undefined;
           watch();
         };
@@ -488,12 +691,14 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       // A tab stop, so the keyboard can scroll it in every browser, as UI SDK Scroll Area's viewport is.
       focus: "tab-stop",
       attrs: (state) => ({ tabindex: "0", "data-following": state.following ? "" : undefined }),
+      on: { scroll: (_event, { api }) => api.noteScroll() },
       bind: (el, { api, store }) => {
         const disconnectStick = api.stick.connect(el);
-        if (!store.get().virtualize) return disconnectStick;
-        const disconnectVirtual = api.virtual.connect(el);
+        const disconnectVirtual = store.get().virtualize ? api.virtual.connect(el) : undefined;
+        const unbindPosition = api.bindPosition();
         return () => {
-          disconnectVirtual();
+          unbindPosition();
+          disconnectVirtual?.();
           disconnectStick();
         };
       },
@@ -507,6 +712,10 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         "data-empty": isEmpty(state) ? "" : undefined,
         style: css({ "--kind-conversation-size": state.virtualize ? `${state.size}px` : undefined }),
       }),
+      on: {
+        focusin: (event, { api }) => api.noteFocus(event as FocusEvent),
+        focusout: (event, { api }) => api.noteFocus(event as FocusEvent),
+      },
       bind: (el, { api }) => api.bindContent(el),
     }),
     row: slot<RowProps>({

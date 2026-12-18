@@ -1,7 +1,13 @@
 import type { ConversationController, ConversationStatus } from "@kind-ui/agent-ui/core";
 import type { VirtualItem } from "@ui-sdk/core";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
-import { type ConversationStates, retryRecorder } from "../../shared/conversation.js";
+import {
+  type ConversationRestore,
+  type ConversationStates,
+  restorePositions,
+  restoreRows,
+  retryRecorder,
+} from "../../shared/conversation.js";
 
 const lines = [
   "How do I keep a chat scrolled to the newest reply?",
@@ -96,6 +102,85 @@ function chat(root: HTMLElement, count: number, virtualize = false) {
   });
 }
 
+// Two threads in one virtualized conversation, switched by `position-key`, each keeping its place in
+// `restorePositions`.
+function restore(root: HTMLElement, count: number) {
+  defineConversation();
+  root.innerHTML = `
+    <kind-conversation aria-label="Conversation" message-count="${count}" virtualize position-key="a"
+      class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]">
+      <kind-conversation-viewport>
+        <kind-conversation-content></kind-conversation-content>
+      </kind-conversation-viewport>
+      <kind-conversation-jump><button hidden></button></kind-conversation-jump>
+    </kind-conversation>`;
+  const conversation = root.querySelector("kind-conversation") as KindConversationElement;
+  const content = root.querySelector("kind-conversation-content") as HTMLElement;
+  let thread: "a" | "b" = "a";
+  let last = count - 1;
+  conversation.positions = restorePositions;
+  conversation.rowKey = (index) => `${thread}${index}`;
+  // Rows that stay are never moved, since moving the focused row would blur it.
+  const rendered = new Map<number, HTMLElement>();
+  const render = (items: readonly VirtualItem[]) => {
+    const keep = new Set(items.map((item) => item.index));
+    for (const [index, el] of rendered)
+      if (!keep.has(index)) {
+        el.remove();
+        rendered.delete(index);
+      }
+    let next: Element | null = null;
+    for (const item of [...items].reverse()) {
+      let el = rendered.get(item.index);
+      if (!el) {
+        el = row(item.index, item.index, thread);
+        rendered.set(item.index, el);
+        content.insertBefore(el, next);
+      }
+      next = el;
+    }
+  };
+  conversation.addEventListener("rowschange", (event) => render(event.detail.value));
+  render(conversation.api.getRows());
+  const kindRestore: ConversationRestore = {
+    show: (next) => {
+      thread = next;
+      for (const el of rendered.values()) el.remove();
+      rendered.clear();
+      conversation.setAttribute("position-key", next);
+    },
+    remount: () => {
+      conversation.remove();
+      return new Promise<void>((resolve) =>
+        requestAnimationFrame(() => {
+          root.append(conversation);
+          resolve();
+        }),
+      );
+    },
+    // Each attribute is its own options change, so this one loads through `status` rather than an empty count.
+    showLate: (next) => {
+      conversation.setAttribute("status", "loading");
+      kindRestore.show(next);
+      conversation.removeAttribute("status");
+    },
+    position: () => conversation.api.position(),
+    restore: (position) => conversation.api.restore(position),
+  };
+  Object.assign(window, {
+    kindRestore,
+    kindConversation: {
+      append: (n = 1) => {
+        last += n;
+        conversation.setAttribute("message-count", String(last + 1));
+      },
+      stream: (chunk: string) => {
+        (rendered.get(last)?.querySelector("p")?.firstChild as Text | undefined)?.appendData(chunk);
+      },
+    },
+  });
+}
+
 function states(root: HTMLElement, initial: ConversationStatus, canRetry = true) {
   defineConversation();
   root.innerHTML = `
@@ -148,6 +233,7 @@ export const cases = {
       kindRemount: () => (root.firstElementChild ? root.replaceChildren() : chat(root, 31)),
     });
   },
+  restore: (root: HTMLElement, params: URLSearchParams) => restore(root, restoreRows(params)),
   loading: (root: HTMLElement) => states(root, "loading"),
   error: (root: HTMLElement) => states(root, "error"),
   "error-plain": (root: HTMLElement) => states(root, "error", false),

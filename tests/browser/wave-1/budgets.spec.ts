@@ -37,6 +37,8 @@ type Fixture = {
   kindContext: { add(): void };
   kindAiChat: { push(text: string): void };
 };
+type Position = { key: string; offset: number; atEnd: boolean };
+type Restore = { kindRestore: { position(): Position | undefined; restore(at: Position): void } };
 type Fiber = {
   tag: number;
   flags: number;
@@ -223,6 +225,43 @@ for (const size of SIZES) {
     expect(counts.writes).toBeLessThanOrEqual(limit.writes);
     expect(counts.renders).toBeLessThanOrEqual(limit.renders);
     expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
+// Restoring a saved place renders the rows around it, whatever the conversation's length: the virtualizer places the
+// row from its sizes, and the offset within it is one write.
+for (const rows of [50, 1000]) {
+  test(`restoring a position in a ${rows}-row conversation`, async ({ page }) => {
+    const limit = BUDGETS.conversationRestore;
+    await page.goto(`/?c=conversation&case=restore&rows=${rows}`);
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+    const viewport = page.locator('[data-slot="kind-conversation-viewport"]');
+    const scroll = (to: "middle" | "top") =>
+      viewport.evaluate(async (el, at) => {
+        el.scrollTop = at === "top" ? 0 : Math.round((el.scrollHeight - el.clientHeight) / 2) + 13;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, to);
+    const shownTop = (id: string) =>
+      viewport.evaluate(
+        (el, message) =>
+          (el.querySelector(`[data-message="${message}"]`) as HTMLElement).getBoundingClientRect().top -
+          el.getBoundingClientRect().top,
+        id,
+      );
+    await scroll("middle");
+    const position = await page.evaluate(() => (window as unknown as Restore).kindRestore.position());
+    if (!position) throw new Error("no position");
+    const before = await shownTop(position.key);
+    await scroll("top");
+    await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
+    await page.evaluate((at) => (window as unknown as Restore).kindRestore.restore(at), position);
+    await page.evaluate(frames);
+    const counts = await page.evaluate(() => (window as unknown as Fixture).kindCounts.read());
+    expect(Math.abs((await shownTop(position.key)) - before)).toBeLessThanOrEqual(1);
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
   });
 }
 

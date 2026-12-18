@@ -7,6 +7,8 @@ export const budgets: Partial<Budgets> = {
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
   // (`0.1.0-beta.17`), as on React.
   conversationFollow: { layoutReads: 18 },
+  // Block anchors around each row that comes and goes cost extra writes.
+  conversationRestore: { writes: 221, renders: 0, notified: 28, layoutReads: 145 },
   remount: { nodes: 0, listeners: 0 },
   // A chunk rewrites the streaming block's last text node and its `data-block-key`.
   markdownStream: { parses: 1, writes: 2, renders: 0, notified: 1 },

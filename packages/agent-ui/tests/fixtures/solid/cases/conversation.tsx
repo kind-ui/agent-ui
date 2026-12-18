@@ -13,7 +13,13 @@ import {
   ConversationSkeleton,
   ConversationViewport,
 } from "../../../../src/solid/conversation.js";
-import { type ConversationStates, retryRecorder } from "../../shared/conversation.js";
+import {
+  type ConversationRestore,
+  type ConversationStates,
+  restorePositions,
+  restoreRows,
+  retryRecorder,
+} from "../../shared/conversation.js";
 import { expose } from "../../shared/expose.js";
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
@@ -112,6 +118,81 @@ function Chat(props: { count: number; virtualize?: boolean }) {
   );
 }
 
+// Two threads in one virtualized conversation, switched by `positionKey`, each keeping its place in `restorePositions`.
+function Restore(props: { count: number }) {
+  const [threads, setThreads] = createSignal({
+    a: messages(0, props.count, "a"),
+    b: messages(0, props.count, "b"),
+  });
+  const [thread, setThread] = createSignal<"a" | "b">("a");
+  const [late, setLate] = createSignal(false);
+  const [shown, setShown] = createSignal(true);
+  const controller = createConversationController();
+  const list = () => (late() ? [] : threads()[thread()]);
+  onSettled(() => {
+    const restore: ConversationRestore = {
+      show: (next) => {
+        setThread(next);
+        flush();
+      },
+      showLate: (next) => {
+        setLate(true);
+        setThread(next);
+        flush();
+        setLate(false);
+        flush();
+      },
+      remount: () => {
+        setShown(false);
+        flush();
+        setShown(true);
+        flush();
+      },
+      position: () => controller.position(),
+      restore: (position) => controller.restore(position),
+    };
+    expose({
+      kindRestore: restore,
+      kindConversation: {
+        append: (n = 1) =>
+          setThreads((all) => ({ ...all, a: [...all.a, ...messages(all.a.length, n, "a")] })),
+        stream: (chunk: string) =>
+          setThreads((all) => ({
+            ...all,
+            a: all.a.map((m, i) => (i === all.a.length - 1 ? { ...m, text: m.text + chunk } : m)),
+          })),
+      },
+    });
+  });
+  return (
+    <Show when={shown()}>
+      <Conversation
+        aria-label="Conversation"
+        messageCount={list().length}
+        virtualize
+        rowKey={(index) => list()[index]?.id ?? String(index)}
+        positionKey={thread()}
+        positions={restorePositions}
+        controller={controller}
+        class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
+      >
+        <ConversationViewport>
+          <ConversationContent>
+            {(state) => (
+              <For each={state.rows} keyed={(r) => r.index}>
+                {(r) => (
+                  <Show when={list()[r().index]}>{(m) => <Row message={m()} index={r().index} />}</Show>
+                )}
+              </For>
+            )}
+          </ConversationContent>
+        </ConversationViewport>
+        <ConversationJump />
+      </Conversation>
+    </Show>
+  );
+}
+
 function Remount() {
   const [shown, setShown] = createSignal(true);
   onSettled(() =>
@@ -181,6 +262,7 @@ export const cases = {
   "chat-500": () => <Chat count={500} />,
   virtual: () => <Chat count={1000} virtualize />,
   remount: () => <Remount />,
+  restore: (params: URLSearchParams) => <Restore count={restoreRows(params)} />,
   loading: () => <States initial="loading" />,
   error: () => <States initial="error" />,
   "error-plain": () => <States initial="error" canRetry={false} />,

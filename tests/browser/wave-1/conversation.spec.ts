@@ -349,3 +349,164 @@ for (const scheme of ["light", "dark"] as const)
       const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
       expect(violations).toEqual([]);
     });
+
+type Position = { key: string; offset: number; atEnd: boolean };
+type Restore = {
+  kindRestore: {
+    show(thread: "a" | "b"): void;
+    showLate(thread: "a" | "b"): void;
+    remount(): void;
+    position(): Position | undefined;
+    restore(position: Position | undefined): void;
+  };
+};
+const restoreCall = <K extends keyof Restore["kindRestore"]>(
+  page: Page,
+  method: K,
+  ...args: Parameters<Restore["kindRestore"][K]>
+) =>
+  page.evaluate(
+    ([m, a]) =>
+      (window as unknown as Restore).kindRestore[m as K](...(a as [never])) as ReturnType<
+        Restore["kindRestore"][K]
+      >,
+    [method, args] as const,
+  );
+const openRestore = async (page: Page) => {
+  await page.goto("/?c=conversation&case=restore");
+  await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+  await expect(page.locator('[data-message="a999"]')).toBeVisible();
+};
+// Scrolls the viewport as a reader would, then lets the rows there render and measure.
+const scrollTo = async (page: Page, top: number) => {
+  await viewport(page).evaluate((el, to) => {
+    el.scrollTop = to;
+  }, top);
+  await nextFrame(viewport(page));
+  await nextFrame(viewport(page));
+};
+/** The first message in view and its row's top, relative to the viewport. */
+const firstShown = (page: Page) =>
+  viewport(page).evaluate((el) => {
+    const top = el.getBoundingClientRect().top;
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-slot="kind-conversation-row"]')]
+      .map((row) => ({
+        id: (row.querySelector("[data-message]") as HTMLElement).dataset.message as string,
+        rect: row.getBoundingClientRect(),
+      }))
+      .sort((a, b) => a.rect.top - b.rect.top);
+    const row = rows.find(({ rect }) => rect.bottom > top) as (typeof rows)[number];
+    return { id: row.id, top: row.rect.top - top };
+  });
+const topOf = (page: Page, id: string) =>
+  viewport(page).evaluate(
+    (el, message) =>
+      (
+        (el.querySelector(`[data-message="${message}"]`) as HTMLElement).closest(
+          '[data-slot="kind-conversation-row"]',
+        ) as HTMLElement
+      ).getBoundingClientRect().top - el.getBoundingClientRect().top,
+    id,
+  );
+
+test.describe("keeping rows and the reader's place", () => {
+  test("a focused row stays rendered and focused after it scrolls away", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 2000);
+    const id = await viewport(page).evaluate((el) => {
+      const message = el.querySelectorAll<HTMLElement>("[data-message]")[3] as HTMLElement;
+      message.tabIndex = 0;
+      message.focus();
+      return message.dataset.message as string;
+    });
+    await scrollTo(page, 2000 + 200 * 120);
+    await expect(page.locator(`[data-message="${id}"]`)).toBeFocused();
+  });
+
+  test("the last row stays rendered while scrolled up, and its growth is measured", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 0);
+    const size = () =>
+      page
+        .locator('[data-slot="kind-conversation-content"]')
+        .evaluate((el) => Number.parseFloat(el.style.getPropertyValue("--kind-conversation-size")));
+    const before = await size();
+    await page.evaluate(() => (window as unknown as Fixture).kindConversation.stream(" and more".repeat(80)));
+    await expect(page.locator('[data-message="a999"]')).toBeAttached();
+    await expect.poll(size).toBeGreaterThan(before + 100);
+    expect(await scrollTop(page)).toBe(0);
+  });
+
+  test("a position saved mid-row comes back within 1px after a remount", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 40_000);
+    await scrollTo(page, 40_037);
+    const shown = await firstShown(page);
+    await restoreCall(page, "remount");
+    await expect(page.locator(`[data-message="${shown.id}"]`)).toBeVisible();
+    await expect.poll(async () => Math.abs((await topOf(page, shown.id)) - shown.top)).toBeLessThanOrEqual(1);
+    await expect(page.locator('[data-slot="kind-conversation"]')).not.toHaveAttribute("data-following");
+  });
+
+  test("position and restore bring the reader back to the same row", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 25_013);
+    const shown = await firstShown(page);
+    const position = await restoreCall(page, "position");
+    expect(position).toMatchObject({ key: shown.id, atEnd: false });
+    await scrollTo(page, 3000);
+    await restoreCall(page, "restore", position);
+    await expect.poll(async () => Math.abs((await topOf(page, shown.id)) - shown.top)).toBeLessThanOrEqual(1);
+  });
+
+  test("a position at the end restores following", async ({ page }) => {
+    await openRestore(page);
+    await atEnd(page);
+    await restoreCall(page, "remount");
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+    await atEnd(page);
+  });
+
+  test("a position whose message is gone restores to the end", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 9000);
+    await restoreCall(page, "restore", { key: "gone", offset: 12, atEnd: false });
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+    await atEnd(page);
+  });
+
+  test("switching positionKey keeps each thread's place", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 31_011);
+    const shown = await firstShown(page);
+    await restoreCall(page, "show", "b");
+    // A thread with nothing saved opens at its end.
+    await expect(page.locator('[data-message="b999"]')).toBeVisible();
+    await atEnd(page);
+    await restoreCall(page, "show", "a");
+    await expect(page.locator(`[data-message="${shown.id}"]`)).toBeVisible();
+    await expect.poll(async () => Math.abs((await topOf(page, shown.id)) - shown.top)).toBeLessThanOrEqual(1);
+    await restoreCall(page, "show", "b");
+    await atEnd(page);
+  });
+
+  test("a saved position waits for messages that arrive after the key changes", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 18_029);
+    const shown = await firstShown(page);
+    await restoreCall(page, "show", "b");
+    await atEnd(page);
+    await restoreCall(page, "showLate", "a");
+    await expect(page.locator(`[data-message="${shown.id}"]`)).toBeVisible();
+    await expect.poll(async () => Math.abs((await topOf(page, shown.id)) - shown.top)).toBeLessThanOrEqual(1);
+  });
+
+  test("position names the first message in view, not one in the padding above it", async ({ page }) => {
+    await openRestore(page);
+    await scrollTo(page, 12_000);
+    const shown = await firstShown(page);
+    const position = await restoreCall(page, "position");
+    expect(position?.key).toBe(shown.id);
+    expect(Math.abs((position?.offset ?? 0) + shown.top)).toBeLessThanOrEqual(1);
+  });
+});

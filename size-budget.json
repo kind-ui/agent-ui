@@ -1,6 +1,6 @@
 {
   ".": 265,
-  "./core": 310600,
+  "./core": 311900,
   "./adapters/ai-sdk": 10550,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -38,12 +38,13 @@
     "daySeparatorPrimitive": 6600,
     "connectionStatusPrimitive": 9500,
     "shareDialogPrimitive": 48200,
-    "conversationSearchPrimitive": 72400,
+    "conversationSearchPrimitive": 72450,
     "threadSearchPrimitive": 69600,
     "confirmationPrimitive": 45500,
     "toolPrimitive": 14100,
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
-    "checkpointPrimitive": 43400
+    "checkpointPrimitive": 43400,
+    "conversationPrimitive": 50991
   }
 }

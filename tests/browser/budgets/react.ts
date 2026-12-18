@@ -5,6 +5,9 @@ export const budgets = {
   // UI SDK's stick to bottom runs its pass (7 reads) on both the content's MutationObserver and its ResizeObserver,
   // which keeps rows in view still when rows above them change (`0.1.0-beta.17`).
   conversationFollow: { layoutReads: 18 },
+  // Restoring renders the rows around the saved one, whatever the length: each is measured, and the stick to bottom
+  // finds the row in view to keep still. Rows are 60, 64 or 84px, so the 1,000-row page has one more row in view.
+  conversationRestore: { writes: 28, renders: 50, notified: 0, layoutReads: 125 },
   markdownStream: { parses: 1, writes: 4, renders: 6, notified: 3 },
   toolStream: { writes: 14, renders: 26, notified: 17 },
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after.

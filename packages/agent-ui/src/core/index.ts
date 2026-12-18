@@ -169,6 +169,7 @@ export {
   type ConversationApi,
   type ConversationController,
   type ConversationOptions,
+  type ConversationPosition,
   type ConversationPrimitive,
   type ConversationRetryDetails,
   type ConversationState,

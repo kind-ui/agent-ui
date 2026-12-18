@@ -7,6 +7,7 @@ export const budgets: Partial<Budgets> = {
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
   // (`0.1.0-beta.17`), as on React.
   conversationFollow: { layoutReads: 18 },
+  conversationRestore: { writes: 30, renders: 0, notified: 0, layoutReads: 145 },
   markdownStream: { parses: 1, writes: 4, renders: 0, notified: 3 },
   remount: { nodes: 0, listeners: 0 },
 

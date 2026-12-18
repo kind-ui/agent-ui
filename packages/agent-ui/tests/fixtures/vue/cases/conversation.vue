@@ -14,7 +14,13 @@ import {
   ConversationSkeleton,
   ConversationViewport,
 } from "../../../../src/vue/conversation.js";
-import { type ConversationStates, retryRecorder } from "../../shared/conversation.js";
+import {
+  type ConversationRestore,
+  type ConversationStates,
+  restorePositions,
+  restoreRows,
+  retryRecorder,
+} from "../../shared/conversation.js";
 import { expose } from "../../shared/expose.js";
 import { useFlush } from "./flush.js";
 
@@ -25,6 +31,7 @@ export const variants = [
   "chat-500",
   "virtual",
   "remount",
+  "restore",
   "loading",
   "error",
   "error-plain",
@@ -148,6 +155,83 @@ const Remount = defineComponent({
   },
 });
 
+// Two threads in one virtualized conversation, switched by `positionKey`, each keeping its place in `restorePositions`.
+const Restore = defineComponent({
+  name: "Restore",
+  props: { count: { type: Number, required: true } },
+  setup(props) {
+    const threads = shallowRef({ a: messages(0, props.count, "a"), b: messages(0, props.count, "b") });
+    const thread = shallowRef<"a" | "b">("a");
+    const late = shallowRef(false);
+    const shown = shallowRef(true);
+    const controller = createConversationController();
+    const flush = useFlush();
+    onMounted(() => {
+      const restore: ConversationRestore = {
+        show: (next) => flush(() => (thread.value = next)),
+        showLate: (next) => {
+          flush(() => {
+            late.value = true;
+            thread.value = next;
+          });
+          flush(() => (late.value = false));
+        },
+        remount: () => {
+          flush(() => (shown.value = false));
+          flush(() => (shown.value = true));
+        },
+        position: () => controller.position(),
+        restore: (position) => controller.restore(position),
+      };
+      expose({
+        kindRestore: restore,
+        kindConversation: {
+          append: (n = 1) => {
+            const { a } = threads.value;
+            threads.value = { ...threads.value, a: [...a, ...messages(a.length, n, "a")] };
+          },
+          stream: (chunk: string) => {
+            const { a } = threads.value;
+            threads.value = {
+              ...threads.value,
+              a: a.map((m, i) => (i === a.length - 1 ? { ...m, text: m.text + chunk } : m)),
+            };
+          },
+        },
+      });
+    });
+    return () => {
+      if (!shown.value) return null;
+      const list = late.value ? [] : threads.value[thread.value];
+      return h(
+        Conversation,
+        {
+          "aria-label": "Conversation",
+          messageCount: list.length,
+          virtualize: true,
+          rowKey: (index: number) => list[index]?.id ?? String(index),
+          positionKey: thread.value,
+          positions: restorePositions,
+          controller,
+          class: "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]",
+        },
+        () => [
+          h(ConversationViewport, null, () =>
+            h(ConversationContent, null, {
+              default: ({ state }: { state: { rows: { index: number }[] } }) =>
+                state.rows.flatMap((r) => {
+                  const m = list[r.index];
+                  return m ? [h(Row, { key: r.index, message: m, index: r.index })] : [];
+                }),
+            }),
+          ),
+          h(ConversationJump),
+        ],
+      );
+    };
+  },
+});
+
 type View = { status: ConversationStatus; count: number; error?: string };
 
 const States = defineComponent({
@@ -217,6 +301,7 @@ defineProps<{ variant: string; params: URLSearchParams }>();
   <Chat v-else-if="variant === 'chat-500'" :count="500" />
   <Chat v-else-if="variant === 'virtual'" :count="1000" virtualize />
   <Remount v-else-if="variant === 'remount'" />
+  <Restore v-else-if="variant === 'restore'" :count="restoreRows(params)" />
   <States v-else-if="variant === 'loading'" initial="loading" />
   <States v-else-if="variant === 'error'" initial="error" />
   <States v-else-if="variant === 'error-plain'" initial="error" :can-retry="false" />
