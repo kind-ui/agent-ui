@@ -952,7 +952,7 @@ export function bindChat<UI extends UIMessage>(
     const sent = view.history(chat);
     if (composer && history === undefined && composer.history !== sent) composer.history = sent;
     if (meter) {
-      const usage = view.usage(chat);
+      const usage = view.usage(chat)?.context;
       if (meter.hidden !== !usage) meter.hidden = !usage;
       if (usage && usage !== meter.usage) {
         meter.total = contextSize ?? 0;

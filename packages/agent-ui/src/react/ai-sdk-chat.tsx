@@ -828,7 +828,7 @@ export function ChatComposer<UI extends UIMessage>({
       history={history === false ? undefined : (history ?? view.history(chat))}
       draftKey={draftKey === false ? undefined : (draftKey ?? chat.id)}
       draftStorage={drafts}
-      usage={contextSize ? view.usage(chat) : undefined}
+      usage={contextSize ? view.usage(chat)?.context : undefined}
       contextSize={contextSize}
       pending={pending}
       {...props}

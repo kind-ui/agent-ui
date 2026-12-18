@@ -147,21 +147,17 @@ A tool without one counts among "N other steps".
 
 ### Time and Usage From Metadata
 
-How long a turn took is read from the message's `metadata`, only when your route writes it; it's never guessed. Write `createdAt` when the stream starts, and `finishedAt` with the AI SDK's usage when it ends:
+How long a turn took, and its tokens, are read from the message's `metadata`, only when your route writes it; they're never guessed. [`usageMetadata`](./ai-sdk-chat.mdx#send-usage-and-cost) writes `createdAt`, each step's tokens and `finishedAt`:
 
 ```ts title="app/api/chat/route.ts"
-toUIMessageStream({
-  stream: result.stream,
-  messageMetadata: ({ part }) => {
-    if (part.type === "start") return { createdAt: Date.now() };
-    if (part.type === "finish") return { finishedAt: Date.now(), totalUsage: part.totalUsage };
-  },
-});
+import { usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
+
+toUIMessageStream({ stream: result.stream, messageMetadata: usageMetadata() });
 ```
 
 A continuation after an approval starts a new request whose `start` writes `createdAt` again; the chat view keeps the first, so the time counts the whole turn.
 
-Each assistant message from `useChatView` then carries a `summary`: its status, its calls, how many model steps it took, how many wait on the person, its `durationSeconds` and its `usage` in [Context Meter](../components/context-meter.mdx)'s shape. `summarizeTurn(message, { status })` from `@kind-ui/agent-ui/adapters/ai-sdk` gives the same for any `UIMessage`, like a saved thread's last turn.
+Each assistant message from `useChatView` then carries a `summary`: its status, its calls, how many model steps it took, how many wait on the person, its `durationSeconds`, its `usage` in [Context Meter](../components/context-meter.mdx)'s shape (every request of the turn summed), and its `cost` once every step was priced. `summarizeTurn(message, { status })` from `@kind-ui/agent-ui/adapters/ai-sdk` gives the same for any `UIMessage`, like a saved thread's last turn.
 
 ## Add Your Own
 

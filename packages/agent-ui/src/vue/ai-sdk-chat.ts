@@ -960,7 +960,9 @@ export const ChatComposer = defineComponent(
     const history = computed(() =>
       props.history === false ? undefined : (props.history ?? chatViewFor(current()).history(live)),
     );
-    const usage = computed(() => (props.contextSize ? chatViewFor(current()).usage(live) : undefined));
+    const usage = computed(() =>
+      props.contextSize ? chatViewFor(current()).usage(live)?.context : undefined,
+    );
     // The settings aren't reactive: count their changes so `pending` reads them again.
     const changes = shallowRef(0);
     watch(

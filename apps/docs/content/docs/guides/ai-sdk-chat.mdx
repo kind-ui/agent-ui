@@ -73,13 +73,28 @@ export async function POST(request: Request) {
 
 It's a standard `Request` handler, so any server that takes one can serve it at that path.
 
-To fill the composer's Context Meter, send each request's tokens in the answer's metadata, as the example's route does:
+### Send Usage and Cost
+
+The UI stream carries no token counts, so the route writes them into each answer's metadata. `usageMetadata` from `@kind-ui/agent-ui/adapters/ai-sdk/usage` writes everything the chat reads, as the example's route does:
 
 ```ts
-return result.toUIMessageStreamResponse({
-  messageMetadata: ({ part }) => (part.type === "finish-step" ? { usage: part.usage } : undefined),
-});
+import { pricesFromGateway, usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
+import { gateway } from "ai";
+
+const prices = pricesFromGateway((await gateway.getAvailableModels()).models);
+return result.toUIMessageStreamResponse({ messageMetadata: usageMetadata({ prices }) });
 ```
+
+It writes these keys, which the AI SDK's client merges into the answer's `metadata`:
+
+| Key | When | What |
+| --- | --- | --- |
+| `createdAt`, `model` | `start` | When the request started, and the `model` you passed |
+| `usage` | each step | The step's tokens. The last step's input and output are how full the context window is, since that's what the next call sends. |
+| `runs` | each step | Each request's tokens so far, and its `cost`, so a turn continued after an approval keeps the first request's |
+| `finishedAt` | `finish` | When the request ended |
+
+Cost needs prices: `prices` per token by model id, like the gateway's list, or `price(part)` returning a step's cost in US dollars, which wins. Cached reads and writes are priced apart when their prices are given. Without either, there's no cost, and the chat shows tokens only. Prices are looked up by the `model` you pass, else by each step's response model id, so pass `model` when the gateway's id differs from the provider's.
 
 ## Render the Chat
 

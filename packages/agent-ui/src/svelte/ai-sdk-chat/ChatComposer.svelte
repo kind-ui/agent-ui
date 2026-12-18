@@ -54,7 +54,7 @@
   const queued = $derived(chatViewFor(chat).queued(chat));
   const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
   const sent = $derived(history === false ? undefined : (history ?? chatViewFor(chat).history(chat)));
-  const usage = $derived(contextSize ? chatViewFor(chat).usage(chat) : undefined);
+  const usage = $derived(contextSize ? chatViewFor(chat).usage(chat)?.context : undefined);
   // The settings aren't reactive: follow them while `pending` is read.
   const following = $derived(settings && createSubscriber((update) => settings.subscribe(update)));
   const pending = $derived.by(() => {

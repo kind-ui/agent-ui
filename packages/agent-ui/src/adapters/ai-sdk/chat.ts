@@ -14,8 +14,10 @@ import {
   stepStarts,
   streams,
   summarize,
+  sumTurns,
   type ToolSummary,
   type TurnSummary,
+  turnUsage,
   usageOf,
 } from "./summary.js";
 import type { ChatViewMessage, ToolHeadingProps, ToolName } from "./types.js";
@@ -141,6 +143,17 @@ export interface ChatViewState<UI extends UIMessage = UIMessage> {
   connection?: ChatConnectionState | undefined;
 }
 
+/** The chat's tokens and cost, from its answers' `metadata`, for Context Meter. */
+export interface ChatUsage {
+  /** The newest answer's last step: what the next call sends, so how full the context window is. */
+  context: TokenUsage;
+  /** Every answer's tokens, continuations after an approval included. */
+  thread: TokenUsage;
+  /** What the thread cost, once `usageMetadata` priced every answer. */
+  cost?: number;
+  currency: "USD";
+}
+
 /** What the composer sends: `ComposerDraft` fits. Attachments with an `error` aren't sent. */
 export interface ChatDraft {
   text: string;
@@ -238,10 +251,10 @@ export interface ChatView<UI extends UIMessage = UIMessage> {
    */
   history(chat: ChatLike<UI>): readonly string[];
   /**
-   * The newest answer's usage from its `metadata`, for Context Meter, or `undefined` while no answer has one. Kept
-   * while that answer is.
+   * The chat's usage from its answers' `metadata`, as `usageMetadata` writes it, or `undefined` while no answer has
+   * any. The same object while it's equal.
    */
-  usage(chat: ChatLike<UI>): TokenUsage | undefined;
+  usage(chat: ChatLike<UI>): ChatUsage | undefined;
   /**
    * The handlers for `chat`, which send with `send`'s queue and steer. They read the chat when called, so they can
    * be made once per chat.
@@ -972,16 +985,33 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return sent;
   };
 
-  // Chat states copy the streaming message on every chunk, so equal counts keep the last object.
-  let counted: TokenUsage | undefined;
+  // Equal counts keep the last object, since chat states copy the streaming message on every chunk.
+  const turns = new WeakMap<object, ReturnType<typeof turnUsage>>();
+  let counted: ChatUsage | undefined;
   const usage = (chat: ChatLike<UI>) => {
-    let found: TokenUsage | undefined;
-    for (let at = chat.messages.length - 1; at >= 0 && !found; at--) {
-      const { role, metadata } = chat.messages[at] as UIMessage;
-      if (role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
+    let context: TokenUsage | undefined;
+    const answers: ReturnType<typeof turnUsage>[] = [];
+    for (let at = chat.messages.length - 1; at >= 0; at--) {
+      const message = chat.messages[at] as UIMessage;
+      const { metadata } = message;
+      if (message.role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
+      // The client merges each metadata chunk into a new object, so one read per object holds.
+      let turn = turns.get(metadata);
+      if (!turn) {
+        turn = turnUsage(metadata);
+        turns.set(metadata, turn);
+      }
+      answers.push(turn);
+      if (context) continue;
+      // The last step's `usage`, or a request's `totalUsage` from a route that sent only that.
       const { usage, totalUsage } = metadata as { usage?: unknown; totalUsage?: unknown };
-      found = usageOf(usage ?? totalUsage);
+      context = usageOf(usage ?? totalUsage);
     }
+    const { usage: thread, cost } = sumTurns(answers);
+    const found: ChatUsage | undefined =
+      context && thread
+        ? { context, thread, ...(cost !== undefined && { cost }), currency: "USD" }
+        : undefined;
     if (JSON.stringify(found) !== JSON.stringify(counted)) counted = found;
     return counted;
   };

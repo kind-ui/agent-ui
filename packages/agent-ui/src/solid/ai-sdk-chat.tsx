@@ -995,7 +995,9 @@ export function ChatComposer<UI extends UIMessage>(props: ChatComposerProps<UI>)
   const history = createMemo(() =>
     props.history === false ? undefined : (props.history ?? chatViewFor(props.chat).history(props.chat)),
   );
-  const usage = createMemo(() => (props.contextSize ? chatViewFor(props.chat).usage(props.chat) : undefined));
+  const usage = createMemo(() =>
+    props.contextSize ? chatViewFor(props.chat).usage(props.chat)?.context : undefined,
+  );
   // The settings aren't reactive: a change of theirs reads `pending` again.
   const [settingsChanged, settingsChange] = createSignal(undefined, { equals: false });
   createEffect(
