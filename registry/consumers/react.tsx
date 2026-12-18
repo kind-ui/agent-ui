@@ -10,6 +10,7 @@ import { Checkpoint } from "./components/ui/checkpoint.js";
 import { CodeBlock } from "./components/ui/code-block.js";
 import { Composer, ComposerInput, ComposerStop, ComposerSubmit } from "./components/ui/composer.js";
 import { Confirmation } from "./components/ui/confirmation.js";
+import { Connectors } from "./components/ui/connectors.js";
 import { ContextBar } from "./components/ui/context-bar.js";
 import { ContextMeter } from "./components/ui/context-meter.js";
 import {
@@ -306,6 +307,18 @@ const items = {
     <SettingsMenu
       settings={[{ type: "toggle", id: "search", label: "Web search" }]}
       defaultValues={{ search: true }}
+    />
+  ),
+  connectors: (
+    <Connectors
+      connectors={[
+        {
+          id: "github",
+          name: "GitHub",
+          status: "connected",
+          tools: [{ id: "search", name: "Search", enabled: true }],
+        },
+      ]}
     />
   ),
   "approval-mode": <ApprovalMode modes={[{ value: "ask", label: "Ask every time" }]} defaultValue="ask" />,

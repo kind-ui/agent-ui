@@ -45,6 +45,7 @@
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
     "checkpointPrimitive": 43400,
-    "questionPrimitive": 47600
+    "questionPrimitive": 47600,
+    "connectorsPrimitive": 9300
   }
 }

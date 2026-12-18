@@ -21,6 +21,7 @@ export default {
 
     "picker",
     "settings-menu",
+    "connectors",
     "model-selector",
     "reasoning-effort",
     "add-menu",
@@ -125,6 +126,7 @@ export default {
 
     "wave-5/picker.spec.ts",
     "wave-5/settings-menu.spec.ts",
+    "wave-5/connectors.spec.ts",
     "wave-3/model-selector.spec.ts",
     "wave-3/reasoning-effort.spec.ts",
     "wave-5/add-menu.spec.ts",

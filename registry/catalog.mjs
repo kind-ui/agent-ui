@@ -275,6 +275,14 @@ export const components = {
       "An icon button that opens a menu of settings: toggles drawn as switches, and choices in submenus showing their value.",
     uses: ["internal-menu"],
   },
+  connectors: {
+    group: "composer",
+    when: "people turn MCP servers' tools on or off for the agent and see which servers need sign-in or failed.",
+    title: "Connectors",
+    description:
+      "A button showing how many tools are on, opening a menu of MCP servers with their status, Sign in, and a switch per tool.",
+    uses: ["internal-menu"],
+  },
   "approval-mode": {
     group: "composer",
     when: "a person chooses how much the agent may do without asking.",

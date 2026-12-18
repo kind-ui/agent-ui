@@ -105,6 +105,8 @@
 
 - `packages/agent-ui/src/styles/question.css` (Question's reveal button for a secret): `eye` and `eye-off`, unchanged; both derive from Feather.
 
+- `packages/agent-ui/src/styles/connectors.css` (Connectors' trigger): `plug`, unchanged; it derives from Feather.
+
 - Lucide (ISC, as above): `chevron-left` and `chevron-right` inline in `packages/agent-ui/src/solid/suggestion.tsx` and `check` inline in `packages/agent-ui/src/solid/question.tsx`, unchanged, as in the React layer.
 
 ## svg-logos

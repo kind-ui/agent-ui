@@ -262,6 +262,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "selection", case: "static" },
   ],
   "settings-menu": [{ c: "settings-menu", case: "all", interaction: openMenu }],
+  connectors: [{ c: "connectors", case: "all", interaction: openSubmenu }],
   "share-dialog": [
     { c: "share-dialog", case: "all", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
     { c: "share-dialog", case: "linked", interaction: press('[data-slot="kind-share-dialog-trigger"]') },

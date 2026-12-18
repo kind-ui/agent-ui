@@ -305,6 +305,26 @@ export interface PickerAction<Icon = unknown> {
   icon?: Icon;
 }
 
+/** A tool an MCP server offers, on or off for the agent. */
+export interface ConnectorTool {
+  id: string;
+  name: string;
+  description?: string;
+  enabled: boolean;
+}
+
+/** An MCP server and the state of its connection: its tools are listed only while it's `"connected"`. */
+export interface Connector<Icon = string> {
+  id: string;
+  name: string;
+  status: "connected" | "connecting" | "needs-auth" | "error";
+  /** Shown before the name. Decorative: the name stays the connector's label. */
+  icon?: Icon;
+  /** What went wrong, shown under the name while the status is `"error"`. */
+  error?: string;
+  tools?: ConnectorTool[];
+}
+
 /** An entry of a menu. One with `items` opens a submenu of them. */
 export interface MenuEntry<Icon = unknown> {
   id: string;

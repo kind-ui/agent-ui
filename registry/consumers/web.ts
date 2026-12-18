@@ -8,6 +8,7 @@ import { defineCheckpoint } from "./components/ui/web/checkpoint.js";
 import { defineCodeBlock } from "./components/ui/web/code-block.js";
 import { defineComposer } from "./components/ui/web/composer.js";
 import { defineConfirmation } from "./components/ui/web/confirmation.js";
+import { defineConnectors } from "./components/ui/web/connectors.js";
 import { defineContextBar } from "./components/ui/web/context-bar.js";
 import { defineContextMeter } from "./components/ui/web/context-meter.js";
 import { defineConversation } from "./components/ui/web/conversation.js";
@@ -132,6 +133,7 @@ for (const define of [
   definePicker,
   defineAddMenu,
   defineSettingsMenu,
+  defineConnectors,
   defineApprovalMode,
   defineModelControl,
   defineContextBar,
@@ -232,6 +234,7 @@ const items = {
   picker: `<kind-picker label="Work in"></kind-picker>`,
   "add-menu": `<kind-add-menu can-run></kind-add-menu>`,
   "settings-menu": `<kind-settings-menu></kind-settings-menu>`,
+  connectors: `<kind-connectors></kind-connectors>`,
   "approval-mode": `<kind-approval-mode></kind-approval-mode>`,
   "model-control": `<kind-model-control></kind-model-control>`,
   "context-bar": `<kind-context-bar></kind-context-bar>`,
@@ -416,6 +419,16 @@ Object.assign(main.querySelector("kind-add-menu") as HTMLElement, {
 Object.assign(main.querySelector("kind-settings-menu") as HTMLElement, {
   settings: [{ type: "toggle", id: "search", label: "Web search" }],
   values: { search: true },
+});
+Object.assign(main.querySelector("kind-connectors") as HTMLElement, {
+  connectors: [
+    {
+      id: "github",
+      name: "GitHub",
+      status: "connected",
+      tools: [{ id: "search", name: "Search", enabled: true }],
+    },
+  ],
 });
 Object.assign(main.querySelector("kind-approval-mode") as HTMLElement, {
   modes: [{ value: "ask", label: "Ask every time" }],

@@ -2,6 +2,8 @@ export type {
   Answers,
   Approval,
   ApprovalModeOption,
+  Connector,
+  ConnectorTool,
   ContextChip,
   ContextWindowOption,
   DiffDecision,
