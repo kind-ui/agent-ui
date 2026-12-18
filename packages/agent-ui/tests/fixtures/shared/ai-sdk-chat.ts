@@ -100,6 +100,37 @@ export function seed(variant: string): FixtureMessage[] {
       },
     ];
   }
+  if (variant === "usage") {
+    const run = (input: number, output: number, cost: number, detail = {}) => ({
+      usage: { inputTokens: input, outputTokens: output, ...detail },
+      cost,
+    });
+    // As `usageMetadata` writes it: the last step's `usage`, and each request's total and cost under `runs`. The
+    // second answer was continued after an approval, so it has two runs.
+    return [
+      text("u0", "user", "Fix the login redirect"),
+      {
+        ...text("u1", "assistant", "Fixed the redirect."),
+        metadata: {
+          usage: { inputTokens: 18_000, outputTokens: 600 },
+          runs: {
+            r1: run(30_000, 1_200, 0.0412, {
+              inputTokenDetails: { cacheReadTokens: 20_000 },
+              outputTokenDetails: { reasoningTokens: 300 },
+            }),
+          },
+        },
+      },
+      text("u2", "user", "Run the tests"),
+      {
+        ...text("u3", "assistant", "All 12 tests pass."),
+        metadata: {
+          usage: { inputTokens: 51_200, outputTokens: 400 },
+          runs: { r2: run(90_000, 900, 0.081), r3: run(12_000, 100, 0.01) },
+        },
+      },
+    ];
+  }
   if (variant === "grouped") {
     const done = <Name extends string>(name: Name, id: string, input: object, output: object) =>
       ({ type: `tool-${name}`, toolCallId: id, state: "output-available", input, output }) as never;
@@ -357,6 +388,7 @@ export function fixtureChat(variant: string) {
     ...(!defaults && { group: variant.startsWith("grouped") ? { minItems: 1 } : (false as const) }),
     ...(!defaults && !variant.startsWith("branches") && { branches: false }),
     ...(variant.startsWith("branches") && { branches: true }),
+    ...(variant === "usage" && { usage: true }),
     ...(defaults && {
       starters: FIXTURE_STARTERS,
       onFeedback: (messageId: string, rating: string | null) => void feedback.push([messageId, rating]),
@@ -368,7 +400,9 @@ export function fixtureChat(variant: string) {
     ? { queue: true, ...(variant === "queue" && { steer: agent.steer }) }
     : composer
       ? { contextSize: 128_000, settings }
-      : {};
+      : variant === "usage"
+        ? { contextSize: 128_000 }
+        : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
   return {
     transport:
@@ -411,6 +445,7 @@ export const FIXTURE_STARTERS = [
 export const AI_CHAT_VARIANTS = [
   "chat",
   "composer",
+  "usage",
   "defaults",
   "starters",
   "file",

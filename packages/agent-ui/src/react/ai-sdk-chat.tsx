@@ -1,6 +1,6 @@
 "use client";
 
-import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
@@ -9,6 +9,7 @@ import {
   type ChatSendOptions,
   type ChatStarters,
   type ChatSteer,
+  type ChatUsage,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
@@ -40,6 +41,7 @@ import {
   streams,
   toolDisplay,
   toolRendererProps,
+  usageText,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -163,7 +165,12 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
-export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
+export type {
+  ChatStore,
+  ChatThread,
+  ChatThreadsOptions,
+  StoredThread,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: spread them onto `ChatConversation`,
@@ -315,6 +322,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   messageActions?: (message: ChatViewMessage<UI>) => ReactNode;
   /** Shown under a message, after its toolbar, like a citation list or a note. Make it once, as `messageActions`. */
   messageFooter?: (message: ChatViewMessage<UI>) => ReactNode;
+  /**
+   * Each answer's tokens and cost under it once it settles, like "12.3K tokens · $0.04", from the `metadata` that
+   * `usageMetadata` writes. Off unless `harnessTools()` turns it on.
+   */
+  usage?: boolean;
   /** Shown above the messages, outside the scrolling list, like the chat's title. */
   header?: ReactNode;
   /**
@@ -346,6 +358,7 @@ export function ChatConversation<UI extends UIMessage>({
   onFeedback,
   messageActions,
   messageFooter,
+  usage = false,
   header,
   emptyTitle = EMPTY_TITLE,
   emptyDescription,
@@ -366,8 +379,9 @@ export function ChatConversation<UI extends UIMessage>({
       onFeedback,
       messageActions: messageActions as RowExtras["messageActions"],
       messageFooter: messageFooter as RowExtras["messageFooter"],
+      usage,
     }),
-    [copy, onFeedback, messageActions, messageFooter],
+    [copy, onFeedback, messageActions, messageFooter, usage],
   );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   return (
@@ -429,6 +443,7 @@ type RowExtras = {
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => ReactNode) | undefined;
   messageFooter: ((message: ChatViewMessage) => ReactNode) | undefined;
+  usage: boolean;
 };
 
 // Its props stay the same while the chat streams, so a chunk doesn't render it.
@@ -471,6 +486,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   const feedback = !user && extras.onFeedback;
   // Actions show once the message settles, so a streamed chunk renders none of them.
   const hasTools = !streams(message) && (message.revisable || extras.copy || feedback || added != null);
+  const spent = extras.usage && !user && !streams(message) ? usageText(message.summary ?? {}) : undefined;
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
       <Message
@@ -503,6 +519,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
           />
         </MessageContent>
         {user && message.revisable ? <MessageEditor /> : null}
+        {spent ? <p data-chat-usage="">{spent}</p> : null}
         {hasTools ? (
           <MessageToolbar>
             {message.revisable ? BRANCH : null}
@@ -775,8 +792,9 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = Omit<
    */
   draftKey?: string | false;
   /**
-   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
-   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   * The model's context window, in tokens: pass the one your model control has chosen. With it, a Context Meter after
+   * Attach shows how full the window is once an answer's `metadata` has its usage, as `usageMetadata` writes it, and
+   * lists the chat's tokens and cost in its details.
    */
   contextSize?: number;
   /**
@@ -828,7 +846,7 @@ export function ChatComposer<UI extends UIMessage>({
       history={history === false ? undefined : (history ?? view.history(chat))}
       draftKey={draftKey === false ? undefined : (draftKey ?? chat.id)}
       draftStorage={drafts}
-      usage={contextSize ? view.usage(chat)?.context : undefined}
+      usage={contextSize ? view.usage(chat) : undefined}
       contextSize={contextSize}
       pending={pending}
       {...props}
@@ -861,7 +879,7 @@ const ChatComposerForm = /* @__PURE__ */ memo(function ChatComposerForm({
   actions: ChatActions;
   history: readonly string[] | undefined;
   draftKey: string | undefined;
-  usage: TokenUsage | undefined;
+  usage: ChatUsage | undefined;
   pending: boolean;
 }) {
   // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer; the prompt
@@ -894,9 +912,11 @@ const ChatComposerForm = /* @__PURE__ */ memo(function ChatComposerForm({
             {controls}
             {usage && contextSize ? (
               <ContextMeter
-                used={(usage.input ?? 0) + (usage.output ?? 0)}
+                used={(usage.context.input ?? 0) + (usage.context.output ?? 0)}
                 total={contextSize}
-                usage={usage}
+                usage={usage.thread}
+                cost={usage.cost}
+                currency={usage.currency}
               />
             ) : null}
           </div>

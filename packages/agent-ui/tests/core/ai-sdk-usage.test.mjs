@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createChatView, summarizeTurn } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { usageText } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import { pricesFromGateway, usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
 import { readUIMessageStream, simulateReadableStream, toUIMessageStream } from "ai";
 
@@ -164,4 +165,42 @@ test("pricesFromGateway: parses per-token strings and skips models without prici
       "openai/gpt-5": { input: 0.00000125, output: 0.00001 },
     },
   );
+});
+
+test("usageText: a turn's tokens, and its cost once priced", () => {
+  assert.equal(usageText({}), undefined);
+  assert.equal(usageText({ usage: { input: 12_000, output: 300 } }), "12.3K tokens");
+  assert.equal(usageText({ usage: { input: 900, output: 40 }, cost: 0.0372 }), "940 tokens · $0.04");
+  assert.equal(usageText({ usage: { input: 900, output: 40 }, cost: 0.002 }), "940 tokens · <$0.01");
+});
+
+test("usage: a steered turn's tokens go with its last piece, which settles with the turn", () => {
+  const view = createChatView();
+  const answer = (runs, finishedAt) => ({
+    id: "a1",
+    role: "assistant",
+    metadata: { createdAt: 0, runs, ...(finishedAt && { finishedAt }) },
+    parts: [
+      { type: "text", text: "Looking.", state: "done" },
+      { type: "steering-message", id: "s1", parts: [{ type: "text", text: "Shorter." }] },
+      { type: "text", text: "Done.", state: "done" },
+    ],
+  });
+  const run = (input) => ({ usage: { inputTokens: input, outputTokens: 0 } });
+  const streaming = view.read({ messages: [ask, answer({ r1: run(1000) })], status: "streaming" }).messages;
+  assert.deepEqual(
+    streaming.map(({ id, summary }) => [id, summary?.usage]),
+    [
+      ["u1", undefined],
+      ["a1", undefined],
+      ["a1:steer:s1", undefined],
+      ["a1:after:s1", { input: 1000, output: 0 }],
+    ],
+  );
+  const settled = view.read({
+    messages: [ask, answer({ r1: run(50_000) }, 9_000)],
+    status: "ready",
+  }).messages;
+  assert.deepEqual(settled.at(-1).summary.usage, { input: 50_000, output: 0 });
+  assert.equal(settled[1].summary.usage, undefined);
 });

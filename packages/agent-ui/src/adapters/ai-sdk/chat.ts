@@ -14,10 +14,9 @@ import {
   stepStarts,
   streams,
   summarize,
-  sumTurns,
   type ToolSummary,
   type TurnSummary,
-  turnUsage,
+  threadUsage,
   usageOf,
 } from "./summary.js";
 import type { ChatViewMessage, ToolHeadingProps, ToolName } from "./types.js";
@@ -777,12 +776,17 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   // A piece with nothing to show is left out, unless it's the last and still has something to say.
   const split = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1], stopped = false) => {
     const split = splitSteering(withRead(message)).map(renamed(message));
-    const tail = split.pop() as UIMessage;
+    let tail = split.pop() as UIMessage;
     if (split.length === 0) {
       const mapped = view(tail, last);
       if (stopped) mapped.status = "aborted";
       return [mapped];
     }
+    // The turn's tokens go with its last piece, which settles with the turn and maps again as they arrive; the
+    // first piece keeps the rest, and its object while the tail streams.
+    const { usage, totalUsage, runs, ...rest } = (message.metadata ?? {}) as Record<string, unknown>;
+    split[0] = { ...(split[0] as UIMessage), metadata: rest };
+    tail = { ...tail, metadata: { usage, totalUsage, runs } };
     for (const each of [...split, tail]) if (each.id !== message.id) sources.set(each.id, message.id);
     const mapped = [...split.map(piece), view(tail, last)];
     const end = mapped.at(-1) as ChatViewMessage<UI>;
@@ -986,28 +990,17 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   };
 
   // Equal counts keep the last object, since chat states copy the streaming message on every chunk.
-  const turns = new WeakMap<object, ReturnType<typeof turnUsage>>();
   let counted: ChatUsage | undefined;
   const usage = (chat: ChatLike<UI>) => {
     let context: TokenUsage | undefined;
-    const answers: ReturnType<typeof turnUsage>[] = [];
-    for (let at = chat.messages.length - 1; at >= 0; at--) {
-      const message = chat.messages[at] as UIMessage;
-      const { metadata } = message;
-      if (message.role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
-      // The client merges each metadata chunk into a new object, so one read per object holds.
-      let turn = turns.get(metadata);
-      if (!turn) {
-        turn = turnUsage(metadata);
-        turns.set(metadata, turn);
-      }
-      answers.push(turn);
-      if (context) continue;
+    for (let at = chat.messages.length - 1; at >= 0 && !context; at--) {
+      const { role, metadata } = chat.messages[at] as UIMessage;
+      if (role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
       // The last step's `usage`, or a request's `totalUsage` from a route that sent only that.
       const { usage, totalUsage } = metadata as { usage?: unknown; totalUsage?: unknown };
       context = usageOf(usage ?? totalUsage);
     }
-    const { usage: thread, cost } = sumTurns(answers);
+    const { usage: thread, cost } = threadUsage(chat.messages);
     const found: ChatUsage | undefined =
       context && thread
         ? { context, thread, ...(cost !== undefined && { cost }), currency: "USD" }

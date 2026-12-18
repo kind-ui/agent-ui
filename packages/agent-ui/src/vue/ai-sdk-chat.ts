@@ -1,4 +1,4 @@
-import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
+import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
@@ -7,6 +7,7 @@ import {
   type ChatSendOptions,
   type ChatStarters,
   type ChatSteer,
+  type ChatUsage,
   type ChatView,
   type ChatViewMessage,
   type ChatViewOptions,
@@ -37,6 +38,7 @@ import {
   streams,
   toolDisplay,
   toolRendererProps,
+  usageText,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -167,7 +169,12 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
-export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
+export type {
+  ChatStore,
+  ChatThread,
+  ChatThreadsOptions,
+  StoredThread,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 
 /**
  * Renderers for a coding agent's built-in tools, from the AI SDK's harnesses: bind them onto `ChatConversation`,
@@ -362,6 +369,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
+   * Each answer's tokens and cost under it once it settles, like "12.3K tokens · $0.04", from the `metadata` that
+   * `usageMetadata` writes. Off unless `harnessTools()` turns it on.
+   */
+  usage?: boolean;
+  /**
    * Follows a resumable or durable stream, from `createChatConnection`, whose `fetch` the chat's transport takes:
    * Connection Status shows while it reconnects and offers Retry once it's offline, and Stop calls its `stop` first.
    */
@@ -397,6 +409,7 @@ const ChatRow = defineComponent({
     },
     messageActions: { type: Function as PropType<MessageSlot>, default: undefined },
     messageFooter: { type: Function as PropType<MessageSlot>, default: undefined },
+    usage: { type: Boolean, required: true },
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
@@ -437,6 +450,14 @@ const ChatRow = defineComponent({
         feedback ? h(Feedback, { label: "Rate this answer", onRatingChange: rate }) : null,
       ]);
     };
+    const spent = () => {
+      const { message } = props;
+      const text =
+        props.usage && message.role !== "user" && !streams(message)
+          ? usageText(message.summary ?? {})
+          : undefined;
+      return text ? h("p", { "data-chat-usage": "" }, text) : null;
+    };
     return () =>
       h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
         h(
@@ -464,6 +485,7 @@ const ChatRow = defineComponent({
               }),
             ),
             props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
+            spent(),
             toolbar(),
             props.messageFooter?.({ message: props.message }),
             h(MessageDelivery),
@@ -568,8 +590,9 @@ export const ChatConversation = defineComponent(
         : text !== undefined && text !== false && text !== ""
           ? h(part, null, () => text)
           : null;
-    // Listed by name, so a bare `copy` attribute is `""`.
+    // Listed by name, so a bare `copy` or `usage` attribute is `""`.
     const copy = () => props.copy !== false;
+    const usage = () => props.usage !== undefined && props.usage !== false;
     const pick = (id: string) => {
       const text = props.starters && starterPrompt(props.starters, id);
       if (text) void actions.submit({ text }).catch(() => {});
@@ -602,6 +625,7 @@ export const ChatConversation = defineComponent(
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
             messageFooter: slots["message-footer"],
+            usage: usage(),
           }),
         ),
         empty
@@ -653,6 +677,7 @@ export const ChatConversation = defineComponent(
       "branches",
       "copy",
       "onFeedback",
+      "usage",
       "connection",
       "emptyTitle",
       "emptyDescription",
@@ -857,8 +882,9 @@ export interface ChatComposerProps<UI extends UIMessage = UIMessage> {
    */
   draftKey?: string | false;
   /**
-   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
-   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   * The model's context window, in tokens: pass the one your model control has chosen. With it, a Context Meter after
+   * Attach shows how full the window is once an answer's `metadata` has its usage, as `usageMetadata` writes it, and
+   * lists the chat's tokens and cost in its details.
    */
   contextSize?: number;
   /**
@@ -895,7 +921,7 @@ const defaultComposer = (
   queued: (() => QueueItem[]) | undefined,
   actions: ChatActions,
   slots: Readonly<ChatComposerSlots>,
-  meter: { usage: TokenUsage; total: number } | undefined,
+  meter: { usage: ChatUsage; total: number } | undefined,
   pending: boolean,
 ) => [
   queued ? h(ChatQueue, { items: queued, actions }) : null,
@@ -907,9 +933,11 @@ const defaultComposer = (
     slots.controls?.(),
     meter
       ? h(ContextMeter, {
-          used: (meter.usage.input ?? 0) + (meter.usage.output ?? 0),
+          used: (meter.usage.context.input ?? 0) + (meter.usage.context.output ?? 0),
           total: meter.total,
-          usage: meter.usage,
+          usage: meter.usage.thread,
+          cost: meter.usage.cost,
+          currency: meter.usage.currency,
         })
       : null,
   ]),
@@ -960,9 +988,7 @@ export const ChatComposer = defineComponent(
     const history = computed(() =>
       props.history === false ? undefined : (props.history ?? chatViewFor(current()).history(live)),
     );
-    const usage = computed(() =>
-      props.contextSize ? chatViewFor(current()).usage(live)?.context : undefined,
-    );
+    const usage = computed(() => (props.contextSize ? chatViewFor(current()).usage(live) : undefined));
     // The settings aren't reactive: count their changes so `pending` reads them again.
     const changes = shallowRef(0);
     watch(

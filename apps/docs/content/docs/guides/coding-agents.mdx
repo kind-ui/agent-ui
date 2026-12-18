@@ -109,7 +109,7 @@ Without presets, each part renders as its raw JSON, as `JSON.stringify(part)` wo
 
 ## What Each Tool Shows
 
-`harnessTools()` returns `tools`, keyed by the names the harnesses use (common ones like `bash` and `edit`, and native ones like `TodoWrite`), `dynamic` for the events `HarnessAgent` sends as dynamic tools, and `branches: false`, since the agent keeps its own history.
+`harnessTools()` returns `tools`, keyed by the names the harnesses use (common ones like `bash` and `edit`, and native ones like `TodoWrite`), `dynamic` for the events `HarnessAgent` sends as dynamic tools, `branches: false`, since the agent keeps its own history, and `usage: true`, so each answer shows its tokens and cost once your route writes them with [`usageMetadata`](./ai-sdk-chat.mdx#send-usage-and-cost).
 
 | Tools | Shows as |
 | --- | --- |

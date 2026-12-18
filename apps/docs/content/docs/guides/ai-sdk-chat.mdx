@@ -138,7 +138,8 @@ Each default has a prop that turns it off or changes it.
 | "How can I help?" while there are no messages | `emptyTitle`, `emptyDescription`, and `starters` for prompts a press sends |
 | In the composer, Up Arrow in an empty prompt brings back what the person sent | `history={false}`, or your own `history` |
 | An unsent draft kept per chat, in session storage, with **Draft restored** when it comes back | `draftKey={false}`, or your own `draftKey` and `draftStorage` |
-| A [Context Meter](../components/context-meter.mdx) after Attach, once an answer's `metadata` has its `usage` | Shown once you pass `contextSize`, the model's window in tokens |
+| A [Context Meter](../components/context-meter.mdx) after Attach, once an answer's `metadata` has its usage: how full the window is, and the chat's tokens and cost in its details | Shown once you pass `contextSize`, the window of the model your control has chosen |
+| Each answer's tokens and cost under it, like "12.3K tokens · $0.04" | Off; `usage` turns it on, as `harnessTools()` does |
 
 `header` shows above the messages, `messageFooter` under each one, and a tool renderer's `artifact`, like a written document, under the answer, outside the folded work. In Vue they're the `header`, `message-actions` and `message-footer` slots, and in Svelte snippets of the same names.
 

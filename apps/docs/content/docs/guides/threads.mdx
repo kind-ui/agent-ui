@@ -95,6 +95,8 @@ Each open chat's row reads its run, from its last message:
 | **Failed** | The turn ended in an error, with its message under the title. |
 | **Done** | The turn ended while the person was in another chat. It goes once they open it. |
 
+Each open chat's row also carries its `usage` and `cost`, every answer's summed, once your route writes them with [`usageMetadata`](./ai-sdk-chat.mdx#send-usage-and-cost). Thread List doesn't show them; they're there for your own row content.
+
 When a turn ends, the list is read again, so a title your route wrote shows. Pass `groupBy="status"` to `ChatThreads` to put chats that need the person first.
 
 Chats stay open in the page's memory, so a reload starts from your store again. To pick a turn back up after a reload, add the AI SDK's [resumable streams](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams) to the chat each thread makes.

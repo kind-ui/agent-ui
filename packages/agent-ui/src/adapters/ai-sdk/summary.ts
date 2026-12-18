@@ -93,19 +93,42 @@ export function turnUsage(metadata: unknown): { usage?: TokenUsage; cost?: numbe
   return { ...(tokens && { usage: tokens }), ...(cost !== undefined && { cost }) };
 }
 
-/** Sums turns' tokens, and their cost when every turn with tokens has one. */
-export function sumTurns(turns: readonly { usage?: TokenUsage; cost?: number }[]): {
+// The client merges each metadata chunk into a new object, so one read per object holds.
+const turns = new WeakMap<object, { usage?: TokenUsage; cost?: number }>();
+
+/** A chat's tokens, every answer's summed, and their cost when every answer with tokens has one. */
+export function threadUsage(messages: readonly { role: string; metadata?: unknown }[]): {
   usage?: TokenUsage;
   cost?: number;
 } {
   let usage: TokenUsage | undefined;
   let cost: number | undefined = 0;
-  for (const turn of turns) {
+  for (const { role, metadata } of messages) {
+    if (role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
+    let turn = turns.get(metadata);
+    if (!turn) {
+      turn = turnUsage(metadata);
+      turns.set(metadata, turn);
+    }
     if (!turn.usage) continue;
     usage = usage ? sumUsage(usage, turn.usage) : turn.usage;
     cost = cost !== undefined && turn.cost !== undefined ? cost + turn.cost : undefined;
   }
   return usage ? { usage, ...(cost !== undefined && { cost }) } : {};
+}
+
+/** A turn's tokens and cost as an answer's meta shows them: "12.3K tokens · $0.04". */
+export function usageText({ usage, cost }: { usage?: TokenUsage | undefined; cost?: number | undefined }) {
+  if (!usage) return undefined;
+  const tokens = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(
+    (usage.input ?? 0) + (usage.output ?? 0),
+  );
+  if (cost === undefined) return `${tokens} tokens`;
+  const dollars =
+    cost > 0 && cost < 0.01
+      ? "<$0.01"
+      : new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(cost);
+  return `${tokens} tokens · ${dollars}`;
 }
 
 const same = (a: TurnSummary, b: TurnSummary) =>

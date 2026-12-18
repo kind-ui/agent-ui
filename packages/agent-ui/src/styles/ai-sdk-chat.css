@@ -79,6 +79,16 @@
     margin-block-start: 0.75rem;
   }
 
+  /* An answer's tokens and cost, once it settles. */
+  [data-chat-usage] {
+    margin-block-start: 0.5rem;
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
+  }
+
   /* On a pointer that hovers, a message's actions take no room at rest: they float in the gap below it, shown on
      hover and focus. The last answer's take a row of their own, as touch screens' always do. */
   @media (hover: hover) {
