@@ -7,7 +7,12 @@
     ChatViewPart,
   } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-  import { type FeedbackRating, type MessageActionsVisibility, searchText } from "@kind-ui/agent-ui/core";
+  import {
+    type FeedbackRating,
+    type MessageActionsVisibility,
+    type SpeechOutput,
+    searchText,
+  } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { Attachments } from "../attachments/index.js";
   import { ConversationRow } from "../conversation/index.js";
@@ -26,6 +31,7 @@
     MessageEditor,
     MessageMore,
     MessageOutcome,
+    MessageReadAloud,
     MessageRegenerate,
     MessageToolbar,
   } from "../message/index.js";
@@ -47,6 +53,7 @@
     changes,
     copy,
     actionsVisibility,
+    speech,
     downloadChat,
     onFeedback,
     messageActions,
@@ -61,6 +68,7 @@
     changes: ChatChanges | undefined;
     copy: boolean;
     actionsVisibility: MessageActionsVisibility | undefined;
+    speech: SpeechOutput | undefined;
     downloadChat: () => void;
     onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
     messageActions: Snippet<[ChatViewMessage]> | undefined;
@@ -95,6 +103,7 @@
     markdown={markdown || undefined}
     onDownloadChat={downloadChat}
     {actionsVisibility}
+    {speech}
     {editNote}
     branchIndex={message.branch?.index}
     branchCount={message.branch?.count}
@@ -125,7 +134,7 @@
             ><MessageBranchPrevious /><MessageBranchLabel /><MessageBranchNext /></MessageBranch
           >{/if}<KindToolbar aria-label="Message actions"
           >{#if copy}<MessageCopy><KindToolbarButton aria-label="Copy" /></MessageCopy
-            >{/if}{#if revisable}{#if user}<MessageEdit><KindToolbarButton aria-label="Edit" /></MessageEdit
+            >{/if}{#if !user && speech}<MessageReadAloud />{/if}{#if revisable}{#if user}<MessageEdit><KindToolbarButton aria-label="Edit" /></MessageEdit
               >{:else}<MessageRegenerate
                 >{#snippet children(props: Record<string, unknown>)}<KindToolbarButton
                     {...props}

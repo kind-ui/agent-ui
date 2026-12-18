@@ -30,6 +30,7 @@ import {
   MessageHeader,
   MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageRegenerateContent,
   MessageRetrying,
@@ -173,6 +174,38 @@ function More() {
         </Actions>
       </MessageToolbar>
     </Message>
+  );
+}
+
+// Reads until the test ends or stops it, recording each text and whether its signal aborted.
+const reads: { text: string; stopped: boolean; end(): void }[] = [];
+const speech = {
+  speak: (text: string, signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const read = { text, stopped: false, end: resolve };
+      reads.push(read);
+      signal.onabort = () => {
+        read.stopped = true;
+        resolve();
+      };
+    }),
+};
+Object.assign(window, { kindSpeech: { reads } });
+
+function ReadAloud() {
+  return (
+    <>
+      {replies.slice(0, 2).map((reply) => (
+        <Message key={reply} aria-label="Assistant message" text={reply} speech={speech}>
+          <MessageContent>{reply}</MessageContent>
+          <MessageToolbar>
+            <Actions>
+              <MessageReadAloud />
+            </Actions>
+          </MessageToolbar>
+        </Message>
+      ))}
+    </>
   );
 }
 
@@ -407,6 +440,7 @@ export const cases = {
   ),
   chat: () => <Chat />,
   more: () => <More />,
+  "read-aloud": () => <ReadAloud />,
   options: () => (
     <div className="m-4 w-[36rem]">
       <WithOptions />

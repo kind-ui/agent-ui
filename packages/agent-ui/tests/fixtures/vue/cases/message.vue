@@ -4,6 +4,7 @@ export const variants = [
   "no-callbacks",
   "chat",
   "more",
+  "read-aloud",
   "options",
   "refusing",
   "author",
@@ -46,6 +47,7 @@ import {
   MessageHeader,
   MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageRegenerateContent,
   MessageRetrying,
@@ -147,10 +149,25 @@ const userRows = computed(() =>
   ].filter((row) => !gone.value.includes(row.id)),
 );
 
+// Reads until the test ends or stops it, recording each text and whether its signal aborted.
+const reads: { text: string; stopped: boolean; end(): void }[] = [];
+const speech = {
+  speak: (text: string, signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const read = { text, stopped: false, end: resolve };
+      reads.push(read);
+      signal.onabort = () => {
+        read.stopped = true;
+        resolve();
+      };
+    }),
+};
+
 const withOptions = ["options", "refusing", "custom-rows"].includes(props.variant);
 
 onMounted(() => {
   expose({ kindMessage: { calls } });
+  if (props.variant === "read-aloud") expose({ kindSpeech: { reads } });
   if (withOptions)
     expose({ kindRegenerate: { status: (value: MessageStatus) => flush(() => (status.value = value)) } });
   if (props.variant === "chat")
@@ -284,6 +301,17 @@ onMounted(() => {
       </KindToolbar>
     </MessageToolbar>
   </Message>
+  <template v-else-if="variant === 'read-aloud'">
+    <Message v-for="reply in replies.slice(0, 2)" :key="reply" aria-label="Assistant message" :text="reply" :speech="speech">
+      <MessageContent>{{ reply }}</MessageContent>
+      <MessageToolbar>
+        <KindToolbar aria-label="Message actions">
+          <MessageCopy><KindToolbarButton aria-label="Copy" /></MessageCopy>
+          <MessageReadAloud />
+        </KindToolbar>
+      </MessageToolbar>
+    </Message>
+  </template>
   <div v-else-if="withOptions" class="m-4 w-[36rem]">
     <Message
       aria-label="Assistant message"

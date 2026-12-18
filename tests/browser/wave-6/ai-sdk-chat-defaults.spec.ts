@@ -124,3 +124,28 @@ test("thinking that streams after a tool stays in view outside the fold, then fo
   await expect(turn.getByText("Sunny in Lisbon.")).toBeVisible();
   await expect(turn.locator('[data-slot="kind-step-group"] [data-slot="kind-reasoning"]')).toHaveCount(1);
 });
+
+test("Read aloud reads an answer's plain text with the browser's voices", async ({ page }) => {
+  await page.addInitScript(() => {
+    const spoken: string[] = [];
+    Object.assign(window, {
+      kindSpoken: spoken,
+      SpeechSynthesisUtterance: class {
+        lang = "";
+        onend: (() => void) | null = null;
+        constructor(public text: string) {}
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      value: { cancel: () => {}, speak: (utterance: { text: string }) => void spoken.push(utterance.text) },
+    });
+  });
+  await page.goto("/?c=ai-sdk-chat&case=read-aloud");
+  const last = answer(page).last();
+  await expect(question(page).first().getByRole("button", { name: "Read aloud" })).toHaveCount(0);
+  await last.getByRole("button", { name: "Read aloud" }).click();
+  await expect(last.getByRole("button", { name: "Stop reading" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { kindSpoken: string[] }).kindSpoken)).toEqual([
+    await last.locator('[data-slot="kind-message-content"]').innerText(),
+  ]);
+});

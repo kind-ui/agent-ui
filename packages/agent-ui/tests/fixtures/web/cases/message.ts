@@ -92,6 +92,36 @@ function moreCase(root: HTMLElement) {
   root.querySelector("kind-message")?.addEventListener("downloadchat", () => calls.push("download-chat"));
 }
 
+// Reads until the test ends or stops it, recording each text and whether its signal aborted.
+const reads: { text: string; stopped: boolean; end(): void }[] = [];
+const speech = {
+  speak: (text: string, signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const read = { text, stopped: false, end: resolve };
+      reads.push(read);
+      signal.onabort = () => {
+        read.stopped = true;
+        resolve();
+      };
+    }),
+};
+
+function readAloudCase(root: HTMLElement) {
+  define();
+  Object.assign(window, { kindSpeech: { reads } });
+  root.innerHTML = replies
+    .slice(0, 2)
+    .map(
+      (reply) => `
+    <kind-message aria-label="Assistant message" text="${reply}">
+      <kind-message-content>${reply}</kind-message-content>
+      <kind-message-toolbar>${actions("<kind-message-read-aloud></kind-message-read-aloud>")}</kind-message-toolbar>
+    </kind-message>`,
+    )
+    .join("");
+  for (const el of root.querySelectorAll("kind-message")) el.speech = speech;
+}
+
 const optionsCase =
   (refusing: boolean, empty = false) =>
   (root: HTMLElement) => {
@@ -270,6 +300,7 @@ export const cases = {
     wireAssistant(root.querySelector("kind-message") as HTMLElement, false);
   },
   more: moreCase,
+  "read-aloud": readAloudCase,
   chat: (root: HTMLElement) => {
     define();
     defineConversation();

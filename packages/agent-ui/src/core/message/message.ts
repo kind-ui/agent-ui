@@ -33,6 +33,7 @@ import {
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { failedAfterText, retryAnnouncement, retryReason, retryText } from "../retry.js";
+import type { SpeechOutput } from "../speech.js";
 import { nearestTabStop } from "../tab-stop.js";
 import { textTargetNearby } from "../text-target.js";
 import { durationLabel, timeLabel, todayKey } from "../time.js";
@@ -169,6 +170,11 @@ export type MessageOptions = {
    * @default "auto"
    */
   presentation?: MenuPresentation;
+  /**
+   * Reads `text` out loud: shows Read aloud once the message settles. `createSpeechSynthesis()` reads with the
+   * browser's voices. One message reads at a time on the page.
+   */
+  speech?: SpeechOutput;
   /** Called with the new text when someone saves an edit. Shows the edit action on user messages while set. */
   onEdit?: (text: string, details: ChangeDetails<InlineEditReason>) => void;
   /**
@@ -314,6 +320,10 @@ export type MessageState = MenuBaseState & {
   editing: string | null;
   /** The `editNote`, or `""`. */
   editNote: string;
+  /** Whether `speech` is set. */
+  canReadAloud: boolean;
+  /** Whether the message is being read out loud. */
+  speaking: boolean;
   copied: boolean;
   /** The More menu's rows, from `markdown` and `onDownloadChat`. */
   moreItems: readonly MessageMoreItem[];
@@ -323,6 +333,10 @@ export type MessageState = MenuBaseState & {
 export type MessageApi = {
   /** Copies `text` and resolves with whether it worked. */
   copy: (event?: Event) => Promise<boolean>;
+  /** Reads `text` out loud through `speech`. Offered once the message settles, while it's set and not reading. */
+  readonly readAloud: (() => void) | undefined;
+  /** Stops reading. Offered while it reads. */
+  readonly stopReading: (() => void) | undefined;
   /** Copies `markdown`. Offered while it's set. Resolves with whether it worked. */
   readonly copyMarkdown: (() => Promise<boolean>) | undefined;
   /** Downloads `markdown` as `message.md`. Offered while it's set. */
@@ -470,6 +484,7 @@ export type MessagePrimitive = ReturnType<
       "retrying-reason": MessageSlot<{ reason: string }>;
       "retrying-text": MessageSlot<{ text: string }>;
       "edit-note": MessageSlot<{ text: string }>;
+      "read-aloud": MessageSlot<{ label: string; speaking: boolean }>;
       "retry-now": MessageSlot<{ label: string }>;
       "cancel-retry": MessageSlot<{ label: string }>;
       "branch-label": MessageSlot<{ label: string }>;
@@ -482,6 +497,9 @@ export type MessagePrimitive = ReturnType<
 >;
 
 const EDITING = "message";
+
+// Stops the message reading out loud on the page, so starting another stops it.
+let active: (() => void) | undefined;
 
 const settled = (status: MessageStatus) => status !== "submitted" && status !== "streaming";
 
@@ -657,6 +675,7 @@ const presentation = (options: MessageOptions) => {
     regenerateOptions: options.regenerateOptions ?? NO_OPTIONS,
     canEdit: role === "user" && options.onEdit !== undefined,
     ...(typeof options.editNote !== "function" && { editNote: options.editNote ?? "" }),
+    canReadAloud: options.speech !== undefined,
     moreItems: MORE_ITEMS[(options.markdown === undefined ? 0 : 1) + (options.onDownloadChat ? 2 : 0)] ?? [],
     // A web attribute can hold any string.
     actionsVisibility:
@@ -686,6 +705,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     presentation: "string",
     onEdit: "callback",
     editNote: "value",
+    speech: "value",
     author: "value",
     continued: "boolean",
     createdAt: "string",
@@ -716,6 +736,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     retrySeconds: firstCount(options.retry?.retryAfter),
     editing: null,
     copied: false,
+    speaking: false,
   }),
   sync: (options) => ({ ...menu.sync(options), ...presentation(options) }),
   live: ["retrySeconds"],
@@ -862,6 +883,40 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       dispatch(context, "onBranchChange", index, event ? { reason, event } : { reason });
     };
 
+    let reading: AbortController | undefined;
+    const stopReading = () => {
+      reading?.abort();
+      reading = undefined;
+      if (active === stopReading) active = undefined;
+      store.set({ speaking: false });
+    };
+    const readAloud = () => {
+      const { speech } = context.options();
+      if (!speech) return;
+      active?.();
+      const controller = new AbortController();
+      reading = controller;
+      active = stopReading;
+      store.set({ speaking: true });
+      new Promise<void>((resolve) => resolve(speech.speak(text(), controller.signal))).then(
+        () => {
+          if (reading === controller) stopReading();
+        },
+        () => {
+          if (reading !== controller) return;
+          stopReading();
+          announce("Couldn't read aloud", { priority: "polite" });
+        },
+      );
+    };
+    context.onDestroy(() => {
+      reading?.abort();
+      if (active === stopReading) active = undefined;
+    });
+    context.onOptions((options) => {
+      if (!options.speech && reading) stopReading();
+    });
+
     const markdown = () => context.options().markdown;
     const copyMarkdown = () => copy(markdown() ?? "");
     const download = () => downloadText(markdown() ?? "", "message.md", "text/markdown");
@@ -883,6 +938,13 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     const offered = (item: MessageMoreItem) => store.get().moreItems.includes(item);
 
     return {
+      get readAloud() {
+        const { canReadAloud, speaking, status } = store.get();
+        return canReadAloud && settled(status) && !speaking && text() ? readAloud : undefined;
+      },
+      get stopReading() {
+        return store.get().speaking ? stopReading : undefined;
+      },
       get copyMarkdown() {
         return offered(COPY_MARKDOWN) ? copyMarkdown : undefined;
       },
@@ -1328,6 +1390,15 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       state: (state, { api }) => api.moreState(state),
       attrs: (state) => ({ "data-menu-part": "content", "data-motion": state.motion }),
     }),
+    // Wraps a toolbar button, as Copy does; its words follow `speaking`.
+    "read-aloud": slot<BaseSlotProps, { label: string; speaking: boolean }>({
+      present: (state) => state.canReadAloud,
+      state: (state) => ({ label: state.speaking ? "Stop reading" : "Read aloud", speaking: state.speaking }),
+      attrs: (state) => ({ "data-speaking": state.speaking ? "" : undefined }),
+      on: {
+        click: (_event, { api }) => (api.stopReading ?? api.readAloud)?.(),
+      },
+    }),
     edit: slot({
       present: (state) => state.canEdit,
       on: { click: (event, { api }) => api.edit?.(event) },
@@ -1382,6 +1453,8 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       "copyMarkdown",
       "download",
       "downloadChat",
+      "readAloud",
+      "stopReading",
       "regenerate",
       "edit",
       "setBranch",

@@ -60,10 +60,12 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  createSpeechSynthesis,
   type DiffTarget,
   downloadText,
   type FeedbackRating,
   type MessageActionsVisibility,
+  type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -124,6 +126,7 @@ import {
   MessageEditor,
   MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
@@ -340,6 +343,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default "last"
    */
   actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -384,6 +392,7 @@ export function ChatConversation<UI extends UIMessage>({
   changes = true,
   copy = true,
   actionsVisibility,
+  readAloud,
   onFeedback,
   messageActions,
   messageFooter,
@@ -406,12 +415,13 @@ export function ChatConversation<UI extends UIMessage>({
       actionsVisibility,
       // Read as an edit starts, so a new message doesn't render every earlier row again.
       editNote: (id: string) => editNote(shown.current, id, versions !== undefined),
+      speech: readAloud === true ? createSpeechSynthesis() : readAloud || undefined,
       downloadChat: () => downloadText(chatMarkdown(shown.current), "chat.md", "text/markdown"),
       onFeedback,
       messageActions: messageActions as RowExtras["messageActions"],
       messageFooter: messageFooter as RowExtras["messageFooter"],
     }),
-    [changes, copy, actionsVisibility, versions, onFeedback, messageActions, messageFooter],
+    [changes, copy, actionsVisibility, versions, readAloud, onFeedback, messageActions, messageFooter],
   );
   const last = messages.at(-1);
   // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
@@ -493,6 +503,7 @@ type RowExtras = {
   copy: boolean;
   actionsVisibility: MessageActionsVisibility | undefined;
   editNote: (id: string) => string | undefined;
+  speech: SpeechOutput | undefined;
   downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => ReactNode) | undefined;
@@ -557,6 +568,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
         markdown={markdown || undefined}
         onDownloadChat={extras.downloadChat}
         actionsVisibility={extras.actionsVisibility}
+        speech={user ? undefined : extras.speech}
         editNote={user && message.revisable ? () => extras.editNote(message.id) : undefined}
         {...(message.revisable && {
           branchIndex: message.branch?.index,
@@ -599,6 +611,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
             {message.revisable ? BRANCH : null}
             <KindToolbar aria-label="Message actions">
               {extras.copy ? COPY : null}
+              {!user && extras.speech ? READ_ALOUD : null}
               {message.revisable ? (user ? EDIT : REGENERATE) : null}
               {MORE}
               {added}
@@ -680,6 +693,7 @@ const EDIT = (
     <KindToolbarButton aria-label="Edit" />
   </MessageEdit>
 );
+const READ_ALOUD = <MessageReadAloud />;
 const MORE = (
   <MessageMore>
     <KindToolbarButton aria-label="More actions" />

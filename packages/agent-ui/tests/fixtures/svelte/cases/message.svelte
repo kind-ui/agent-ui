@@ -13,10 +13,26 @@
     "delivery",
     "custom-rows",
     "more",
+    "read-aloud",
   ];
 
   const calls: string[] = [];
   expose({ kindMessage: { calls } });
+
+  // Reads until the test ends or stops it, recording each text and whether its signal aborted.
+  const reads: { text: string; stopped: boolean; end(): void }[] = [];
+  const speech = {
+    speak: (text: string, signal: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        const read = { text, stopped: false, end: resolve };
+        reads.push(read);
+        signal.onabort = () => {
+          read.stopped = true;
+          resolve();
+        };
+      }),
+  };
+  expose({ kindSpeech: { reads } });
 </script>
 
 <script lang="ts">
@@ -56,6 +72,7 @@
     MessageHeader,
     MessageMore,
     MessageOutcome,
+    MessageReadAloud,
     MessageRegenerate,
     MessageRegenerateContent,
     MessageRetrying,
@@ -234,6 +251,8 @@
   </MessageMore>
 {/snippet}
 
+{#snippet readAloud()}<MessageReadAloud />{/snippet}
+
 {#snippet edit()}
   <MessageEdit>
     <KindToolbarButton aria-label="Edit" />
@@ -351,6 +370,13 @@
     </MessageContent
     ><MessageToolbar>{@render actions(more)}</MessageToolbar>
   </Message>
+{:else if variant === "read-aloud"}
+  {#each replies.slice(0, 2) as reply (reply)}
+    <Message aria-label="Assistant message" text={reply} {speech}>
+      <MessageContent>{reply}</MessageContent
+      ><MessageToolbar>{@render actions(readAloud)}</MessageToolbar>
+    </Message>
+  {/each}
 {:else if variant === "custom-rows"}
   {@render withOptions(true)}
 {:else if variant === "author" || variant === "author-clock"}

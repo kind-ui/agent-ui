@@ -63,6 +63,7 @@ Message
         │   └── MessageRegenerateContent
         │       └── MessageRegenerateRows
         ├── MessageEdit
+        ├── MessageReadAloud
         └── MessageMore
 ```
 
@@ -138,6 +139,10 @@ Pass the message's `text`, which copy writes to the clipboard. The icon turns in
 
 When `text` is the plain text of a message written in Markdown, pass the Markdown as `markdown`. `MessageMore`, wrapping a `KindToolbarButton` like the other actions, then opens a menu with **Copy as Markdown** and **Download as Markdown**, which saves `message.md`. Pass `onDownloadChat` to add **Download chat**, and save the conversation in it.
 
+### Read Aloud
+
+Pass `speech` to add **Read aloud**, `MessageReadAloud` in the toolbar, which reads `text` out loud and turns into **Stop reading** while it does. `createSpeechSynthesis()` from `@kind-ui/agent-ui/core` reads with the browser's voices; to read with a text to speech service instead, pass your own `speak(text, signal)`, which resolves once it has finished and stops when `signal` aborts. One message reads at a time: starting another stops the first.
+
 ### Regenerate and Edit
 
 Each action shows only when you handle it. Pass `onRegenerate` to show regenerate. Pass `onEdit` to show edit on a user message: pressing it swaps the bubble for the editor, filled with `text`, in the same place. **Save**, Enter or moving focus away saves, and **Cancel** or Escape cancels. Tab moves from the editor to **Cancel** and **Save**. `onEdit` gets the new text, and isn't called when the text didn't change. Pass `editNote` to say what saving does to the messages after it, like "2 replies stay on the old branch": it shows beside **Cancel** and **Save**, and screen readers hear it as the editor's description.
@@ -192,7 +197,7 @@ The switcher shows only when `branchCount` is more than 1.
 
 An agent connected with `createAgent` reads each message's `status`, `branchIndex` and `branchCount`. It can run these actions, and press the buttons like a person would. Each one is offered only while the message shows it. `regenerate` takes a regenerate option's `id` or label, refuses an unknown one, and is **Try again** without one. `retry` and `continue` are offered on a failed or stopped response, `withdraw` and `resend` while the message shows **Withdraw** or **Retry**, and `retryNow` and `cancelRetry` while it's retrying, each while you handle it and nothing is pending:
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/message/message.ts" name="MessageAgentActions" type='Pick<MessageApi, "copy" | "copyMarkdown" | "download" | "downloadChat" | "regenerate" | "edit" | "setBranch" | "retry" | "continue" | "withdraw" | "resend" | "retryNow" | "cancelRetry">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/message/message.ts" name="MessageAgentActions" type='Pick<MessageApi, "copy" | "copyMarkdown" | "download" | "downloadChat" | "readAloud" | "stopReading" | "regenerate" | "edit" | "setBranch" | "retry" | "continue" | "withdraw" | "resend" | "retryNow" | "cancelRetry">' />
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-message>`, each prop is a kebab-case attribute, so `messageRole` is `message-role`, and each callback is a lowercase event, so `onBranchChange` fires `branchchange`. `onCopy` fires `messagecopy`, since `copy` is a native event. Add the `can-regenerate`, `can-edit`, `can-retry`, `can-continue`, `can-withdraw`, `can-resend`, `can-retry-now` and `can-cancel-retry` attributes to offer those actions, which then fire `regenerate`, `edit`, `retry`, `continue`, `withdraw`, `resend`, `retrynow` and `cancelretry`. Set `author` and `retry` as properties. An empty `<kind-message-delivery>` or `<kind-message-retrying>` fills itself with its parts too. An empty `<kind-message-header>` or `<kind-message-outcome>` fills itself with its parts, and the editor gets a `<kind-message-edit-actions>` with **Cancel** and **Save** after it unless you write one; write yours `hidden`, so its buttons don't show before the element upgrades. Set `regenerateOptions` as a property, and read the chosen option from the `regenerate` event's `detail.optionId`. With options, write Regenerate as a UI SDK Menu inside `<kind-message-regenerate>`: a `<kind-message-regenerate-trigger>` holding the `<ui-toolbar-button>`, with `<ui-menu-trigger>` and its `<button>` inside it, and a `<kind-message-regenerate-content>` holding an empty `<ui-menu-content data-agent-hidden>`, which the element fills with the rows.

@@ -20,7 +20,12 @@ import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import { chatViewFor, liveActions } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-import type { AttachmentItem, FeedbackRating, MessageActionsVisibility } from "@kind-ui/agent-ui/core";
+import type {
+  AttachmentItem,
+  FeedbackRating,
+  MessageActionsVisibility,
+  SpeechOutput,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -113,6 +118,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * @default "last"
    */
   actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */

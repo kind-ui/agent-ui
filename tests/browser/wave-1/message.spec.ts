@@ -225,6 +225,38 @@ test.describe("the More menu", () => {
   });
 });
 
+test.describe("Read aloud", () => {
+  type Reads = { kindSpeech: { reads: { text: string; stopped: boolean; end(): void }[] } };
+  const reads = (page: Page) =>
+    page.evaluate(() =>
+      (window as unknown as Reads).kindSpeech.reads.map(({ text, stopped }) => ({ text, stopped })),
+    );
+
+  test("reads a message out loud, and pressing it again stops", async ({ page }) => {
+    await open(page, "read-aloud");
+    const first = assistant(page).nth(0);
+    await first.getByRole("button", { name: "Read aloud" }).click();
+    await expect(first.locator('[data-slot="kind-message-read-aloud"]')).toHaveAttribute("data-speaking", "");
+    await first.getByRole("button", { name: "Stop reading" }).click();
+    await expect(first.getByRole("button", { name: "Read aloud" })).toBeVisible();
+    expect(await reads(page)).toEqual([
+      { text: "Retry with exponential backoff, and cap the number of attempts.", stopped: true },
+    ]);
+  });
+
+  test("one message reads at a time, and the end of the text ends it", async ({ page }) => {
+    await open(page, "read-aloud");
+    const messages = assistant(page);
+    await messages.nth(0).getByRole("button", { name: "Read aloud" }).click();
+    await messages.nth(1).getByRole("button", { name: "Read aloud" }).click();
+    await expect(messages.nth(0).getByRole("button", { name: "Read aloud" })).toBeVisible();
+    expect((await reads(page)).map(({ stopped }) => stopped)).toEqual([true, false]);
+    await page.evaluate(() => (window as unknown as Reads).kindSpeech.reads[1]?.end());
+    await expect(messages.nth(1).getByRole("button", { name: "Read aloud" })).toBeVisible();
+    await expectAgentActions(page, "Assistant message", ["copy", "readAloud"]);
+  });
+});
+
 test.describe("with regenerate options", () => {
   test("Regenerate opens a menu in the toolbar's arrow-key order, and each row regenerates with its option", async ({
     page,

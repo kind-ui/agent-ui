@@ -58,10 +58,12 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  createSpeechSynthesis,
   type DiffTarget,
   downloadText,
   type FeedbackRating,
   type MessageActionsVisibility,
+  type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -129,6 +131,7 @@ import {
   MessageEditor,
   MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
@@ -394,6 +397,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default "last"
    */
   actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */
@@ -438,6 +446,9 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   );
   const count = createMemo(() => view.messages.length);
   const downloadChat = () => downloadText(chatMarkdown(view.messages), "chat.md", "text/markdown");
+  const speech = createMemo(() =>
+    props.readAloud === true ? createSpeechSynthesis() : props.readAloud || undefined,
+  );
   const title = createMemo(() => (props.emptyTitle === undefined ? EMPTY_TITLE : props.emptyTitle));
   const showTitle = () => title() !== false && title() !== "" && title() !== null;
   const description = createMemo(() => props.emptyDescription);
@@ -478,6 +489,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "changes",
         "copy",
         "actionsVisibility",
+        "readAloud",
         "onFeedback",
         "messageActions",
         "messageFooter",
@@ -513,6 +525,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
                 changes={changes()}
                 copy={props.copy ?? true}
                 actionsVisibility={props.actionsVisibility}
+                speech={speech()}
                 downloadChat={downloadChat}
                 onFeedback={props.onFeedback}
                 messageActions={props.messageActions as RowExtras["messageActions"]}
@@ -574,6 +587,7 @@ type RowExtras = {
   changes: ChatChanges | undefined;
   copy: boolean;
   actionsVisibility: MessageActionsVisibility | undefined;
+  speech: SpeechOutput | undefined;
   downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => JSX.Element) | undefined;
@@ -620,6 +634,7 @@ function ChatRow(
         markdown={markdown() || undefined}
         onDownloadChat={props.downloadChat}
         actionsVisibility={props.actionsVisibility}
+        speech={user() ? undefined : props.speech}
         editNote={props.editNote}
         branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
         branchCount={props.message.revisable ? props.message.branch?.count : undefined}
@@ -687,6 +702,9 @@ function ChatRow(
                 <MessageCopy>
                   <KindToolbarButton aria-label="Copy" />
                 </MessageCopy>
+              </Show>
+              <Show when={!user() && props.speech}>
+                <MessageReadAloud />
               </Show>
               <Show when={props.message.revisable}>
                 <Show

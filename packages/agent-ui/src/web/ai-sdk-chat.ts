@@ -50,9 +50,11 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  createSpeechSynthesis,
   downloadText,
   type FeedbackRating,
   type MessageActionsVisibility,
+  type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -290,6 +292,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * @default "last"
    */
   actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds a `kind-feedback` to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -332,6 +339,7 @@ const action = (slot: string, label: string) =>
 const COPY = action("copy", "Copy");
 const EDIT = action("edit", "Edit");
 const REGENERATE = action("regenerate", "Regenerate");
+const READ_ALOUD = `<kind-message-read-aloud></kind-message-read-aloud>`;
 const MORE = `<kind-message-more><kind-internal-menu><ui-menu><kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions"></button></ui-menu-trigger></ui-toolbar-button></kind-message-more-trigger><kind-message-more-content><ui-menu-content side-offset="6" align="start" data-agent-hidden></ui-menu-content></kind-message-more-content></ui-menu></kind-internal-menu></kind-message-more>`;
 
 /** What `bindChat` returns. */
@@ -451,6 +459,7 @@ export function bindChat<UI extends UIMessage>(
     changes: changes_ = true,
     copy = true,
     actionsVisibility,
+    readAloud,
     onFeedback,
     messageActions,
     messageFooter,
@@ -482,6 +491,7 @@ export function bindChat<UI extends UIMessage>(
   const changes: ChatChanges | undefined =
     changes_ === false ? undefined : changes_ === true ? {} : (changes_ as ChatChanges);
   const versions = branchesOf(chat, branches ?? true);
+  const speech = readAloud === true ? createSpeechSynthesis() : readAloud || undefined;
   const view = createChatView({ ...options, branches: versions } as ChatViewOptions<UI>);
   const renderers = {
     tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
@@ -838,7 +848,7 @@ export function bindChat<UI extends UIMessage>(
       entry.toolbar = entry.actionsFor = entry.added = undefined;
     } else if (entry.actionsFor !== shape) {
       const toolbar = document.createElement("kind-message-toolbar");
-      toolbar.innerHTML = `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">${copy ? COPY : ""}${
+      toolbar.innerHTML = `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">${copy ? COPY : ""}${!user && speech ? READ_ALOUD : ""}${
         revisable ? (user ? EDIT : REGENERATE) : ""
       }${MORE}</ui-toolbar></kind-internal-toolbar>`;
       if (feedback) {
@@ -1047,6 +1057,7 @@ export function bindChat<UI extends UIMessage>(
         element.canRetry = true;
         element.canDownloadChat = true;
         if (actionsVisibility) element.actionsVisibility = actionsVisibility;
+        if (speech && message.role !== "user") element.speech = speech;
         const delivery = document.createElement("kind-message-delivery");
         const made: Row = {
           id: message.id,

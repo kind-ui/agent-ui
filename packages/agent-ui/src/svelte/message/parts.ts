@@ -12,6 +12,7 @@ export const parts = createParts(messagePrimitive, {
   "edit-save": "button",
   toolbar: "div",
   copy: "span",
+  "read-aloud": "span",
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",

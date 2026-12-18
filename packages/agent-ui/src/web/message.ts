@@ -37,6 +37,7 @@ const HEADER = `<kind-message-author></kind-message-author><kind-message-time><t
 const EDIT_ACTIONS = `<kind-message-edit-note></kind-message-edit-note><kind-message-edit-cancel><button>Cancel</button></kind-message-edit-cancel><kind-message-edit-save><button>Save</button></kind-message-edit-save>`;
 const DELIVERY = `<kind-message-delivery-text></kind-message-delivery-text><kind-message-withdraw><button></button></kind-message-withdraw><kind-message-resend><button></button></kind-message-resend>`;
 const RETRYING = `<kind-message-retrying-icon></kind-message-retrying-icon><span><kind-message-retrying-reason></kind-message-retrying-reason> <kind-message-retrying-text></kind-message-retrying-text></span><kind-message-retry-now><button></button></kind-message-retry-now><kind-message-cancel-retry><button></button></kind-message-cancel-retry>`;
+const READ_ALOUD = `<ui-toolbar-button><button></button></ui-toolbar-button>`;
 const OUTCOME = `<kind-message-outcome-icon></kind-message-outcome-icon><kind-message-outcome-text></kind-message-outcome-text><kind-message-retry><button>Retry</button></kind-message-retry><kind-message-continue><button>Continue</button></kind-message-continue>`;
 
 // Header, outcome and text parts this element filled in. A part someone wrote into keeps what they wrote, as
@@ -102,6 +103,13 @@ const drawDetails = (el: Element, api: MessageApi, state: MessageState) => {
   for (const part of own("kind-message-edit-actions"))
     if (claim(part) && !part.firstChild) part.innerHTML = EDIT_ACTIONS;
   for (const part of own("kind-message-edit-note")) fill(part, state.editNote);
+  for (const part of own("kind-message-read-aloud")) {
+    if (!claim(part)) continue;
+    if (!part.firstChild) part.innerHTML = READ_ALOUD;
+    const button = part.querySelector("button");
+    const label = state.speaking ? "Stop reading" : "Read aloud";
+    if (button && button.ariaLabel !== label) button.ariaLabel = label;
+  }
   for (const part of own("kind-message-avatar")) drawAvatar(part, api.avatarState(state));
   for (const part of own("kind-message-author")) fill(part, state.author?.name ?? "");
   const { label } = api.timeState(state);
@@ -111,7 +119,8 @@ const drawDetails = (el: Element, api: MessageApi, state: MessageState) => {
   for (const part of own("kind-message-outcome-text")) fill(part, messageOutcomeText(state));
 };
 
-const MENUS = "kind-message-regenerate-content, kind-message-more-content";
+// Parts the root fills in, so one written after it connected is drawn too.
+const ARRIVALS = "kind-message-regenerate-content, kind-message-more-content, kind-message-read-aloud";
 
 // Contents this element filled in, and so draws the rows of. A content someone wrote keeps its rows, as React's
 // children do. Kept across instances, because UI SDK rebuilds one when the element returns to the page.
@@ -189,6 +198,9 @@ const drawLevel = (parent: Element, options: RegenerateOption[], first?: Regener
  * `<kind-message-more><kind-internal-menu><ui-menu>` holding
  * `<kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions">` and
  * `<kind-message-more-content><ui-menu-content data-agent-hidden>`, which gets the rows while empty.
+ *
+ * With `speech` (a property), an empty `<kind-message-read-aloud>` in the toolbar fills itself with a toolbar button
+ * named "Read aloud", or "Stop reading" while it reads; a press toggles it.
  */
 export function defineMessage(): void {
   if (customElements.get("kind-message")) return;
@@ -270,11 +282,11 @@ export function defineMessage(): void {
         };
         draw();
         const unsubscribe = instance.subscribe(draw);
-        // A menu written after the root connected, like a toolbar added once the message settles.
+        // A part written after the root connected, like a toolbar added once the message settles.
         const arrivals = new MutationObserver((records) => {
           const arrived = records.some((record) =>
             [...record.addedNodes].some(
-              (node) => node instanceof Element && (node.matches(MENUS) || node.querySelector(MENUS)),
+              (node) => node instanceof Element && (node.matches(ARRIVALS) || node.querySelector(ARRIVALS)),
             ),
           );
           if (arrived) draw();
@@ -295,6 +307,7 @@ export function defineMessage(): void {
     "edit-save": { tag: "kind-message-edit-save", target: wrappedButton, display: "contents" },
     toolbar: "kind-message-toolbar",
     copy: { tag: "kind-message-copy", display: "contents" },
+    "read-aloud": { tag: "kind-message-read-aloud", display: "contents" },
     regenerate: { tag: "kind-message-regenerate", display: "contents" },
     "regenerate-trigger": { tag: "kind-message-regenerate-trigger", display: "contents" },
     "regenerate-content": { tag: "kind-message-regenerate-content", display: "contents" },
@@ -345,6 +358,8 @@ export type KindMessageEvents = {
 export interface KindMessageElement
   extends UiElement<KindMessageEvents>,
     AttributeProperties<typeof messagePrimitive, "api" | "regenerateOptions" | "author" | "retry"> {
+  /** Reads the message out loud: `createSpeechSynthesis()`, or your own `{ speak(text, signal) }`. */
+  speech?: MessageOptions["speech"];
   /** The retry in progress: `{ attempt, maxAttempts?, retryAfter?, reason? }`. */
   retry?: MessageOptions["retry"];
   /** Who wrote it: `{ id, name, avatarUrl? }`. */
@@ -381,6 +396,7 @@ declare global {
     "kind-message-edit-save": HTMLElement;
     "kind-message-toolbar": HTMLElement;
     "kind-message-copy": HTMLElement;
+    "kind-message-read-aloud": HTMLElement;
     "kind-message-regenerate": HTMLElement;
     "kind-message-regenerate-trigger": HTMLElement;
     "kind-message-regenerate-content": HTMLElement;

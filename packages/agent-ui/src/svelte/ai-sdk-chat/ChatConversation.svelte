@@ -18,7 +18,7 @@
     EMPTY_TITLE,
     followUpsOf,
   } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-  import { downloadText } from "@kind-ui/agent-ui/core";
+  import { createSpeechSynthesis, downloadText } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { ConnectionStatus } from "../connection-status/index.js";
   import {
@@ -50,6 +50,7 @@
     changes = true,
     copy = true,
     actionsVisibility,
+    readAloud,
     onFeedback,
     messageActions,
     messageFooter,
@@ -76,6 +77,7 @@
   );
   // Reads the newest messages when called, so rows don't render again for it.
   const downloadChat = () => downloadText(chatMarkdown(view.messages), "chat.md", "text/markdown");
+  const speech = $derived(readAloud === true ? createSpeechSynthesis() : readAloud || undefined);
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
   const last = $derived(view.messages.at(-1));
   const offered = $derived(
@@ -109,6 +111,7 @@
           changes={rowChanges}
           {copy}
           {actionsVisibility}
+          speech={message.role === "user" ? undefined : speech}
           {downloadChat}
           {onFeedback}
           messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}

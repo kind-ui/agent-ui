@@ -58,10 +58,12 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  createSpeechSynthesis,
   type DiffTarget,
   downloadText,
   type FeedbackRating,
   type MessageActionsVisibility,
+  type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -128,6 +130,7 @@ import {
   MessageEditor,
   MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
@@ -393,6 +396,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * @default "last"
    */
   actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -435,6 +443,7 @@ const ChatRow = defineComponent({
     changes: { type: Object as PropType<ChatChanges>, default: undefined },
     copy: { type: Boolean, required: true },
     actionsVisibility: { type: String as PropType<MessageActionsVisibility>, default: undefined },
+    speech: { type: Object as PropType<SpeechOutput>, default: undefined },
     downloadChat: { type: Function as PropType<() => void>, required: true },
     onFeedback: {
       type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
@@ -481,6 +490,7 @@ const ChatRow = defineComponent({
         message.revisable ? branch() : null,
         h(KindToolbar, { "aria-label": "Message actions" }, () => [
           props.copy ? action(MessageCopy, "Copy") : null,
+          !user && props.speech ? h(MessageReadAloud) : null,
           message.revisable
             ? user
               ? action(MessageEdit, "Edit")
@@ -507,6 +517,7 @@ const ChatRow = defineComponent({
             ...texts(),
             onDownloadChat: props.downloadChat,
             actionsVisibility: props.actionsVisibility,
+            speech: props.message.role === "user" ? undefined : props.speech,
             editNote: props.message.role === "user" && props.message.revisable ? note : undefined,
             ...(props.message.revisable && versions()),
           },
@@ -722,6 +733,12 @@ export const ChatConversation = defineComponent(
         : props.changes === undefined || props.changes === true || (props.changes as unknown) === ""
           ? NO_CHANGES
           : (props.changes as ChatChanges);
+    // Made once for `true`, or a bare `read-aloud` attribute.
+    const speech = computed(() =>
+      props.readAloud === true || (props.readAloud as unknown) === ""
+        ? createSpeechSynthesis()
+        : props.readAloud || undefined,
+    );
     const noteOf = (id: string) => editNote(messages.value, id, versions() !== undefined);
     const live = liveChat(() => props.chat);
     // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
@@ -765,6 +782,7 @@ export const ChatConversation = defineComponent(
             changes: changes(),
             copy: copy(),
             actionsVisibility: props.actionsVisibility,
+            speech: speech.value,
             downloadChat,
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
@@ -813,6 +831,7 @@ export const ChatConversation = defineComponent(
       "changes",
       "copy",
       "actionsVisibility",
+      "readAloud",
       "onFeedback",
       "connection",
       "emptyTitle",

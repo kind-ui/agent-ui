@@ -18,6 +18,7 @@ import {
   KindMenuSubContent,
   KindMenuSubTrigger,
 } from "./internal/menu.js";
+import { KindToolbarButton } from "./internal/toolbar.js";
 
 const message = createParts(messagePrimitive, {
   root: "div",
@@ -30,6 +31,7 @@ const message = createParts(messagePrimitive, {
   "edit-save": "button",
   toolbar: "div",
   copy: "span",
+  "read-aloud": "span",
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
@@ -462,6 +464,18 @@ export function MessageMore(props: MessageMoreProps) {
         </Show>
       )}
     </message.More>
+  );
+}
+
+/**
+ * Shown while there's `speech`: a toolbar button that reads the message out loud, then stops it, named "Read aloud" or
+ * "Stop reading" unless you pass children.
+ */
+export function MessageReadAloud(props: ComponentProps<typeof message.ReadAloud>) {
+  return (
+    <message.ReadAloud {...omit(props, "children")}>
+      {props.children ?? ((state) => <KindToolbarButton aria-label={state.label} />)}
+    </message.ReadAloud>
   );
 }
 

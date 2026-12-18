@@ -525,6 +525,7 @@ export {
   type SourcesState,
   sourcesPrimitive,
 } from "./sources/index.js";
+export { createSpeechSynthesis, type SpeechOutput, type SpeechSynthesisOptions } from "./speech.js";
 export { isLibraryFrame, parseStack } from "./stack.js";
 export {
   type StackTraceApi,

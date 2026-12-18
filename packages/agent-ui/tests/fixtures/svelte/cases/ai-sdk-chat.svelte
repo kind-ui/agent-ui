@@ -104,6 +104,7 @@
     changes={view.changes}
     actionsVisibility={view.actionsVisibility}
     followUps={view.followUps}
+    readAloud={view.readAloud}
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"

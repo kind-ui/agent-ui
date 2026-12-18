@@ -64,12 +64,12 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
 });
 
 /**
- * The messages a variant starts with: `history-<n>` seeds n, `actions-<visibility>` 4, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
+ * The messages a variant starts with: `history-<n>` seeds n, `actions-<visibility>` and `read-aloud` 4, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
  * the person steered while it ran.
  */
 export function seed(variant: string): FixtureMessage[] {
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
-  if (variant.startsWith("actions-")) return seed("history-4");
+  if (variant.startsWith("actions-") || variant === "read-aloud") return seed("history-4");
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) {
     return Array.from({ length: Number(count) }, (_, index) =>
@@ -403,6 +403,7 @@ export function fixtureChat(variant: string) {
     ...(variant === "harness-changes-off" && { changes: false as const }),
     ...(variant === "follow-ups" && { followUps: "follow-ups" }),
     ...(variant === "follow-ups-always" && { followUps: () => ["Tell me more"] }),
+    ...(variant === "read-aloud" && { readAloud: true }),
     ...(variant.startsWith("actions-") && {
       actionsVisibility: variant.slice("actions-".length) as "always" | "hover",
     }),
@@ -490,6 +491,7 @@ export const AI_CHAT_VARIANTS = [
   "branches-file",
   "follow-ups",
   "follow-ups-always",
+  "read-aloud",
   "branches-history-10",
   "branches-history-500",
   "resume",

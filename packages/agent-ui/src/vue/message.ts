@@ -31,6 +31,7 @@ import {
   KindMenuSubContent,
   KindMenuSubTrigger,
 } from "./internal/menu.js";
+import { KindToolbarButton } from "./internal/toolbar.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
 // `onRegenerate`, `onEdit` and `onDownloadChat`, whose presence offers Regenerate, Edit and Download chat, are declared
@@ -60,6 +61,7 @@ const message = createParts(primitive, {
   "edit-save": "button",
   toolbar: "div",
   copy: "span",
+  "read-aloud": "span",
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
@@ -527,6 +529,24 @@ export const MessageMore = defineComponent({
             }),
           ]);
         },
+      });
+  },
+});
+
+/**
+ * Shown while there's `speech`: a toolbar button that reads the message out loud, then stops it, named "Read aloud" or
+ * "Stop reading" unless you pass a default slot.
+ */
+export const MessageReadAloud = defineComponent({
+  name: "MessageReadAloud",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () =>
+      h(message.ReadAloud, attrs, {
+        ...slots,
+        default:
+          slots.default ??
+          (({ state }: { state: { label: string } }) => h(KindToolbarButton, { "aria-label": state.label })),
       });
   },
 });

@@ -118,6 +118,7 @@ Each default has a prop that turns it off or changes it.
 | **Copy** (the plain text) on every message once it's settled, **Edit** on the person's and **Regenerate** on answers, with a "2 of 3" switcher once there are versions ([Branches](./branches.mdx)), then **More**: Copy as Markdown, Download as Markdown and Download chat | `copy={false}`; `branches={false}` keeps Edit and Regenerate but replaces |
 | Actions take no room: on a pointer that hovers they show on hover and focus, below the message; the last answer's and a touch screen's always show | `actionsVisibility="hover"` or `"always"`; `messageActions` adds your own after them |
 | Thumbs up and down on answers | Shown once you pass `onFeedback(messageId, rating)` |
+| **Read aloud** on answers | Shown once you pass `readAloud`: `true` for the browser's voices, or your own `{ speak(text, signal) }` |
 | Each turn's work folded into one [Step Group](../components/step-group.mdx) line, like "Read 2 files, edited `auth.ts` and ran `npm test`, 20 sec", while thinking that's streaming stays in view | `group={false}`, or `group={{ minItems, maxClauses }}` |
 | A reading width of `--kind-chat-max-width` (48rem), centered | `--kind-chat-max-width: none` |
 | "How can I help?" while there are no messages | `emptyTitle`, `emptyDescription`, and `starters` for prompts a press sends |
