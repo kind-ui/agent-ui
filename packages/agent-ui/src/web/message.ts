@@ -5,6 +5,7 @@ import {
   type MessageAvatarState,
   type MessageBranchChangeReason,
   type MessageDeliveryDetails,
+  type MessageMoreItem,
   type MessageOptions,
   type MessageOutcomeDetails,
   type MessageRegenerateContentState,
@@ -109,10 +110,12 @@ const drawDetails = (el: Element, api: MessageApi, state: MessageState) => {
   for (const part of own("kind-message-outcome-text")) fill(part, messageOutcomeText(state));
 };
 
+const MENUS = "kind-message-regenerate-content, kind-message-more-content";
+
 // Contents this element filled in, and so draws the rows of. A content someone wrote keeps its rows, as React's
 // children do. Kept across instances, because UI SDK rebuilds one when the element returns to the page.
 const owned = new WeakSet<Element>();
-const drawn = new WeakMap<Element, MessageRegenerateContentState>();
+const drawn = new WeakMap<Element, MessageRegenerateContentState | readonly MessageMoreItem[]>();
 
 /**
  * Draws a level's rows into `parent` (a separator after `first`, when given), reusing each row's element by its `id`
@@ -179,6 +182,11 @@ const drawLevel = (parent: Element, options: RegenerateOption[], first?: Regener
  * `<kind-message-regenerate-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="Regenerate">` and
  * `<kind-message-regenerate-content><ui-menu-content data-agent-hidden>`, which gets the rows while empty. The
  * `regenerate` event's `detail.optionId` is the option chosen.
+ *
+ * With `markdown`, or `can-download-chat` (event `downloadchat`), write More the same way:
+ * `<kind-message-more><kind-internal-menu><ui-menu>` holding
+ * `<kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions">` and
+ * `<kind-message-more-content><ui-menu-content data-agent-hidden>`, which gets the rows while empty.
  */
 export function defineMessage(): void {
   if (customElements.get("kind-message")) return;
@@ -195,6 +203,7 @@ export function defineMessage(): void {
         canResend: "boolean",
         canRetryNow: "boolean",
         canCancelRetry: "boolean",
+        canDownloadChat: "boolean",
       },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
@@ -208,6 +217,7 @@ export function defineMessage(): void {
           ...(!m.canResend && { onResend: undefined }),
           ...(!m.canRetryNow && { onRetryNow: undefined }),
           ...(!m.canCancelRetry && { onCancelRetry: undefined }),
+          ...(!m.canDownloadChat && { onDownloadChat: undefined }),
         };
       },
       events: { onCopy: "messagecopy" },
@@ -238,9 +248,40 @@ export function defineMessage(): void {
               else content.replaceChildren();
             }
           }
+          for (const part of el.querySelectorAll("kind-message-more-content > ui-menu-content")) {
+            if (part.closest("kind-message") !== el) continue;
+            const { items } = api.moreState(state);
+            if (!part.firstChild) owned.add(part);
+            if (!owned.has(part) || drawn.get(part) === items) continue;
+            drawn.set(part, items);
+            part.replaceChildren(
+              ...items.map((item) => {
+                const row = element(part.ownerDocument, "ui-menu-item", {
+                  value: item.value,
+                  label: item.label,
+                });
+                drawMenuItemContent(row, item);
+                return row;
+              }),
+            );
+          }
         };
         draw();
-        return instance.subscribe(draw);
+        const unsubscribe = instance.subscribe(draw);
+        // A menu written after the root connected, like a toolbar added once the message settles.
+        const arrivals = new MutationObserver((records) => {
+          const arrived = records.some((record) =>
+            [...record.addedNodes].some(
+              (node) => node instanceof Element && (node.matches(MENUS) || node.querySelector(MENUS)),
+            ),
+          );
+          if (arrived) draw();
+        });
+        arrivals.observe(el, { childList: true, subtree: true });
+        return () => {
+          unsubscribe();
+          arrivals.disconnect();
+        };
       },
     },
     avatar: "kind-message-avatar",
@@ -254,6 +295,9 @@ export function defineMessage(): void {
     regenerate: { tag: "kind-message-regenerate", display: "contents" },
     "regenerate-trigger": { tag: "kind-message-regenerate-trigger", display: "contents" },
     "regenerate-content": { tag: "kind-message-regenerate-content", display: "contents" },
+    more: { tag: "kind-message-more", display: "contents" },
+    "more-trigger": { tag: "kind-message-more-trigger", display: "contents" },
+    "more-content": { tag: "kind-message-more-content", display: "contents" },
     edit: { tag: "kind-message-edit", display: "contents" },
     branch: "kind-message-branch",
     "branch-previous": { tag: "kind-message-branch-previous", target: wrappedButton, display: "contents" },
@@ -292,6 +336,7 @@ export type KindMessageEvents = {
   resend: CustomEvent<MessageDeliveryDetails & Pick<UiActionDetail, "waitUntil">>;
   retrynow: CustomEvent<MessageDeliveryDetails & Pick<UiActionDetail, "waitUntil">>;
   cancelretry: CustomEvent<MessageDeliveryDetails & Pick<UiActionDetail, "waitUntil">>;
+  downloadchat: CustomEvent<{ value: undefined }>;
 };
 
 export interface KindMessageElement
@@ -317,6 +362,7 @@ export interface KindMessageElement
   canResend: boolean;
   canRetryNow: boolean;
   canCancelRetry: boolean;
+  canDownloadChat: boolean;
   api: Pick<MessageApi, "copy">;
 }
 
@@ -334,6 +380,9 @@ declare global {
     "kind-message-regenerate": HTMLElement;
     "kind-message-regenerate-trigger": HTMLElement;
     "kind-message-regenerate-content": HTMLElement;
+    "kind-message-more": HTMLElement;
+    "kind-message-more-trigger": HTMLElement;
+    "kind-message-more-content": HTMLElement;
     "kind-message-edit": HTMLElement;
     "kind-message-branch": HTMLElement;
     "kind-message-branch-previous": HTMLElement;

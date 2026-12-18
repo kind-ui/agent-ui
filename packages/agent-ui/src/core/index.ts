@@ -219,6 +219,7 @@ export {
   documentPrimitive,
   documentSize,
 } from "./document/index.js";
+export { downloadText } from "./download.js";
 export {
   type FeedbackApi,
   type FeedbackCommentCallback,
@@ -325,11 +326,14 @@ export {
 export {
   branchLabel,
   MESSAGE_TRY_AGAIN,
+  type MessageActionsVisibility,
   type MessageApi,
   type MessageAvatarState,
   type MessageBranchChangeReason,
   type MessageDelivery,
   type MessageDeliveryDetails,
+  type MessageMoreItem,
+  type MessageMoreState,
   type MessageOptions,
   type MessageOutcome,
   type MessageOutcomeDetails,

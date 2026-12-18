@@ -216,6 +216,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "message", case: "outcomes" },
     { c: "message", case: "delivery" },
     { c: "message", case: "custom-rows" },
+    { c: "message", case: "more", interaction: openMenu },
   ],
   "model-control": [
     { c: "model-control", case: "all", interaction: openSubmenu },

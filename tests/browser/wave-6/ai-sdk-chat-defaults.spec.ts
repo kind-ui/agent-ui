@@ -41,6 +41,21 @@ test("every message has Copy; a person's Edit, an answer's Regenerate, thumbs an
   await expect(page.locator("[data-chat-title]")).toHaveText("Sign in fix");
 });
 
+test("More downloads the whole chat as Markdown, each message under who wrote it", async ({ page }) => {
+  await page.goto("/?c=ai-sdk-chat&case=defaults");
+  await answer(page).getByRole("button", { name: "More actions" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "Download chat" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("chat.md");
+  const { readFile } = await import("node:fs/promises");
+  const text = await readFile((await download.path()) as string, "utf8");
+  expect(text).toMatch(/^## You\n\n/);
+  expect(text).toContain("## Assistant\n\n");
+  expect(text).toContain("It's sunny in Lisbon.");
+});
+
 test("a person's actions take no room at rest and show on hover", async ({ page }) => {
   await page.goto("/?c=ai-sdk-chat&case=defaults");
   const mine = question(page);
@@ -52,6 +67,27 @@ test("a person's actions take no room at rest and show on hover", async ({ page 
   await expect(actions).toHaveCSS("opacity", "0");
   await mine.hover();
   await expect(actions).toHaveCSS("opacity", "1");
+});
+
+test("with actions always shown, every message's take a row, and with hover, none do", async ({ page }) => {
+  const toolbars = (selector: string) =>
+    page
+      .locator(`${selector} [data-slot="kind-message-toolbar"]`)
+      .evaluateAll((all) =>
+        all.map((el) => [
+          getComputedStyle(el).position,
+          getComputedStyle(el.querySelector('[role="toolbar"]') as Element).opacity,
+        ]),
+      );
+  await page.goto("/?c=ai-sdk-chat&case=actions-always");
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await page.mouse.move(0, 0);
+  expect(await toolbars("[data-kind-chat]")).toEqual(Array(4).fill(["static", "1"]));
+
+  await page.goto("/?c=ai-sdk-chat&case=actions-hover");
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => toolbars("[data-kind-chat]")).toEqual(Array(4).fill(["absolute", "0"]));
 });
 
 test("the conversation keeps a reading width in a wide container", async ({ page }) => {

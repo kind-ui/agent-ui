@@ -17,9 +17,10 @@ import type { MessageAuthor, MessageStatus, RegenerateOption, RetryState, Role }
 import { actionSource } from "../action-source.js";
 import { avatarInitials } from "../avatar.js";
 import { createCopy } from "../clipboard.js";
-import { hearComposed } from "../composed-events.js";
+import { type ComposedHandler, hearComposed } from "../composed-events.js";
 import { createCountdown } from "../countdown.js";
 import { definePrimitive } from "../define-primitive.js";
+import { downloadText } from "../download.js";
 import { memo } from "../memo.js";
 import {
   type MenuBaseApi,
@@ -78,6 +79,29 @@ export type MessageDeliveryDetails = {
 /** The id of the regenerate menu's first row, "Try again", which regenerates with no option. */
 export const MESSAGE_TRY_AGAIN = "try-again";
 
+export type MessageActionsVisibility = "always" | "hover" | "last";
+
+/** A row of the More menu: its Menu `value` and its words. */
+export type MessageMoreItem = { value: "copy-markdown" | "download" | "download-chat"; label: string };
+
+/** What the more slot hands render functions: UI SDK Menu's `onAction`, and the rows to draw. */
+export type MessageMoreState = {
+  onAction: (value: string) => void;
+  items: readonly MessageMoreItem[];
+};
+
+const COPY_MARKDOWN: MessageMoreItem = { value: "copy-markdown", label: "Copy as Markdown" };
+const DOWNLOAD: MessageMoreItem = { value: "download", label: "Download as Markdown" };
+const DOWNLOAD_CHAT: MessageMoreItem = { value: "download-chat", label: "Download chat" };
+// One array per combination, so a sync that keeps both keeps the rows.
+const MORE_ITEMS: readonly (readonly MessageMoreItem[])[] = [
+  [],
+  [COPY_MARKDOWN, DOWNLOAD],
+  [DOWNLOAD_CHAT],
+  [COPY_MARKDOWN, DOWNLOAD, DOWNLOAD_CHAT],
+];
+const VISIBILITIES: ReadonlySet<string> = new Set(["always", "hover", "last"]);
+
 export type MessageOptions = {
   /**
    * Who wrote it. Not `role`, which is the element's ARIA role.
@@ -116,6 +140,19 @@ export type MessageOptions = {
   onBranchChange?: (index: number, details: ChangeDetails<MessageBranchChangeReason>) => void;
   /** Called before `text` is copied. Cancel it to copy something else yourself. */
   onCopy?: (text: string, details: ChangeDetails<"copy-press" | "imperative">) => void;
+  /**
+   * The message as Markdown, when `text` is its plain text. Adds Copy as Markdown and Download as Markdown to the
+   * More menu.
+   */
+  markdown?: string;
+  /** Called to download the whole chat, from the More menu's Download chat, which shows while it's set. */
+  onDownloadChat?: () => void;
+  /**
+   * When the toolbar's actions show on a pointer that hovers: `"last"` on the last message, and on the others while
+   * hovered or focused; `"hover"` only while hovered or focused; `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
   /**
    * Called to ask for a new response. Shows the regenerate action while set. `details.optionId` is the
    * `regenerateOptions` row chosen, or `undefined` for a plain regenerate or "Try again".
@@ -270,11 +307,24 @@ export type MessageState = MenuBaseState & {
   /** `"message"` while the text is being edited, else `null`. */
   editing: string | null;
   copied: boolean;
+  /** The More menu's rows, from `markdown` and `onDownloadChat`. */
+  moreItems: readonly MessageMoreItem[];
+  actionsVisibility: MessageActionsVisibility;
 };
 
 export type MessageApi = {
   /** Copies `text` and resolves with whether it worked. */
   copy: (event?: Event) => Promise<boolean>;
+  /** Copies `markdown`. Offered while it's set. Resolves with whether it worked. */
+  readonly copyMarkdown: (() => Promise<boolean>) | undefined;
+  /** Downloads `markdown` as `message.md`. Offered while it's set. */
+  readonly download: (() => void) | undefined;
+  /** Calls `onDownloadChat`. Offered while it's set. */
+  readonly downloadChat: (() => void) | undefined;
+  /** The more slot's state, memoized. */
+  moreState: (state: MessageState) => MessageMoreState;
+  /** UI SDK Menu's `action` on Web Components, heard by the more slot through `hearComposed`. */
+  moreEvents: Record<string, ComposedHandler>;
   /**
    * Calls `onRegenerate`, with a `regenerateOptions` id or none. Offered once the message settles, while
    * `onRegenerate` is set. Returns whether it ran: `false` for an unknown id, or one the owner cancelled.
@@ -387,6 +437,7 @@ export type MessagePrimitive = ReturnType<
       | "toolbar"
       | "copy"
       | "regenerate-trigger"
+      | "more-trigger"
       | "edit"
       | "branch"
       | "branch-previous"
@@ -415,6 +466,8 @@ export type MessagePrimitive = ReturnType<
       "branch-label": MessageSlot<{ label: string }>;
       regenerate: MessageSlot<MessageRegenerateState>;
       "regenerate-content": MessageSlot<MessageRegenerateContentState>;
+      more: MessageSlot<MessageMoreState>;
+      "more-content": MessageSlot<{ items: readonly MessageMoreItem[] }>;
     }
   >
 >;
@@ -594,6 +647,12 @@ const presentation = (options: MessageOptions) => {
     canRegenerate: options.onRegenerate !== undefined,
     regenerateOptions: options.regenerateOptions ?? NO_OPTIONS,
     canEdit: role === "user" && options.onEdit !== undefined,
+    moreItems: MORE_ITEMS[(options.markdown === undefined ? 0 : 1) + (options.onDownloadChat ? 2 : 0)] ?? [],
+    // A web attribute can hold any string.
+    actionsVisibility:
+      options.actionsVisibility && VISIBILITIES.has(options.actionsVisibility)
+        ? options.actionsVisibility
+        : "last",
     motion: options.motion ?? "auto",
   };
 };
@@ -609,6 +668,9 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     branchDisabled: "boolean",
     onBranchChange: "callback",
     onCopy: "callback",
+    markdown: "string",
+    onDownloadChat: "callback",
+    actionsVisibility: "string",
     onRegenerate: "callback",
     regenerateOptions: "value",
     presentation: "string",
@@ -788,7 +850,38 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       dispatch(context, "onBranchChange", index, event ? { reason, event } : { reason });
     };
 
+    const markdown = () => context.options().markdown;
+    const copyMarkdown = () => copy(markdown() ?? "");
+    const download = () => downloadText(markdown() ?? "", "message.md", "text/markdown");
+    const downloadChat = () => context.options().onDownloadChat?.();
+    const runMore = (value: string) => {
+      if (value === COPY_MARKDOWN.value) void copyMarkdown();
+      else if (value === DOWNLOAD.value) download();
+      else if (value === DOWNLOAD_CHAT.value) downloadChat();
+    };
+    const moreState = memo(
+      (items: readonly MessageMoreItem[]): MessageMoreState => ({ onAction: runMore, items }),
+    );
+    const moreEvents: Record<string, ComposedHandler> = {
+      action: (detail, event) => {
+        if ((event.target as Element).localName !== "ui-menu") return;
+        runMore((detail as { value: string }).value);
+      },
+    };
+    const offered = (item: MessageMoreItem) => store.get().moreItems.includes(item);
+
     return {
+      get copyMarkdown() {
+        return offered(COPY_MARKDOWN) ? copyMarkdown : undefined;
+      },
+      get download() {
+        return offered(DOWNLOAD) ? download : undefined;
+      },
+      get downloadChat() {
+        return offered(DOWNLOAD_CHAT) ? downloadChat : undefined;
+      },
+      moreState: (state) => moreState(state.moreItems),
+      moreEvents,
       copy: async (event?: Event) => {
         const value = text();
         if (
@@ -952,6 +1045,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
         "data-editing": state.editing === null ? undefined : "",
         "data-continued": state.continued ? "" : undefined,
         "data-delivery": state.delivery,
+        "data-actions": state.actionsVisibility === "last" ? undefined : state.actionsVisibility,
         "aria-busy": state.outcomePending ? "true" : undefined,
         "aria-description": state.delivery && DELIVERY_DESCRIPTION[state.delivery],
       }),
@@ -1196,6 +1290,25 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       state: (state, { api }) => api.regenerateContentState(state),
       attrs: (state) => ({ "data-menu-part": "content", "data-motion": state.motion }),
     }),
+    // Holds UI SDK Menu, its trigger the host's toolbar button; a row's choice reaches `moreState`'s `onAction` (web:
+    // through `hearComposed`).
+    more: slot<BaseSlotProps, MessageMoreState>({
+      present: (state) => state.moreItems.length > 0,
+      state: (state, { api }) => api.moreState(state),
+      attrs: (state) => ({
+        "data-kind": "message-more",
+        "data-menu-part": "root",
+        "data-motion": state.motion,
+      }),
+      bind: (el, { api }) => hearComposed(el, api.moreEvents),
+    }),
+    "more-trigger": slot({
+      attrs: () => ({ "data-menu-part": "trigger" }),
+    }),
+    "more-content": slot<BaseSlotProps, { items: readonly MessageMoreItem[] }>({
+      state: (state, { api }) => api.moreState(state),
+      attrs: (state) => ({ "data-menu-part": "content", "data-motion": state.motion }),
+    }),
     edit: slot({
       present: (state) => state.canEdit,
       on: { click: (event, { api }) => api.edit?.(event) },
@@ -1247,6 +1360,9 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
   agent: {
     actions: [
       "copy",
+      "copyMarkdown",
+      "download",
+      "downloadChat",
       "regenerate",
       "edit",
       "setBranch",

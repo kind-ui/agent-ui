@@ -11,7 +11,13 @@
 <script lang="ts" generics="UI extends UIMessage">
   import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
-  import { EMPTY_TITLE, starterItems, starterPrompt } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+  import {
+    chatMarkdown,
+    EMPTY_TITLE,
+    starterItems,
+    starterPrompt,
+  } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+  import { downloadText } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { ConnectionStatus } from "../connection-status/index.js";
   import {
@@ -42,6 +48,7 @@
     connection,
     changes = true,
     copy = true,
+    actionsVisibility,
     onFeedback,
     messageActions,
     messageFooter,
@@ -70,6 +77,8 @@
   const rowChanges = $derived(
     changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
   );
+  // Reads the newest messages when called, so rows don't render again for it.
+  const downloadChat = () => downloadText(chatMarkdown(view.messages), "chat.md", "text/markdown");
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
   const pick = (id: string) => {
     const text = starters && starterPrompt(starters, id);
@@ -91,6 +100,8 @@
           {group}
           changes={rowChanges}
           {copy}
+          {actionsVisibility}
+          {downloadChat}
           {onFeedback}
           messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
           messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}

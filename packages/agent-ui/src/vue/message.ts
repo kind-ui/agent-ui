@@ -1,5 +1,7 @@
 import {
   type MessageAvatarState,
+  type MessageMoreItem,
+  type MessageMoreState,
   type MessageRegenerateContentState,
   type MessageRegenerateState,
   messagePrimitive,
@@ -31,11 +33,17 @@ import {
 } from "./internal/menu.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
-// `onRegenerate` and `onEdit`, whose presence offers Regenerate and Edit, are declared function props instead, which
-// `@regenerate` and `@edit` bind. `@branch-change` and `@copy` stay events.
+// `onRegenerate`, `onEdit` and `onDownloadChat`, whose presence offers Regenerate, Edit and Download chat, are declared
+// function props instead, which `@regenerate`, `@edit` and `@download-chat` bind. `@branch-change` and `@copy` stay
+// events.
 const primitive = Object.defineProperty(
   Object.assign((options: never) => messagePrimitive(options), messagePrimitive, {
-    options: { ...messagePrimitive.options, onRegenerate: "action", onEdit: "action" },
+    options: {
+      ...messagePrimitive.options,
+      onRegenerate: "action",
+      onEdit: "action",
+      onDownloadChat: "action",
+    },
   }),
   "name",
   { value: messagePrimitive.name },
@@ -54,6 +62,9 @@ const message = createParts(primitive, {
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
+  more: "span",
+  "more-trigger": "span",
+  "more-content": "span",
   edit: "span",
   branch: "div",
   "branch-previous": "button",
@@ -462,6 +473,47 @@ export const MessageRegenerate = defineComponent({
               }),
             ),
             slots.menuContent ? slots.menuContent() : h(MessageRegenerateContent),
+          ]);
+        },
+      });
+  },
+});
+
+/**
+ * Shown while there's `markdown` or `@download-chat`: a menu of Copy as Markdown, Download as Markdown and Download
+ * chat, opened by the toolbar button you pass, rendered through UI SDK's `MenuTrigger` so it keeps its place in the
+ * toolbar's arrow-key order.
+ */
+export const MessageMore = defineComponent({
+  name: "MessageMore",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () =>
+      h(message.More, attrs, {
+        render: slots.render,
+        default: ({ state }: { state: MessageMoreState }) => {
+          const button = firstElement(slots.default?.() ?? []);
+          if (!button) return null;
+          return h(KindMenu, { onAction: state.onAction }, () => [
+            h(message.MoreTrigger, null, () =>
+              h(MenuTrigger, null, {
+                render: ({ props }: { props: Record<string, unknown> }) => cloneVNode(button, props, true),
+              }),
+            ),
+            h(message.MoreContent, null, {
+              default: ({ state: content }: { state: { items: readonly MessageMoreItem[] } }) =>
+                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+                h(
+                  KindMenuContent,
+                  { align: "start", sideOffset: 6, keepMounted: true, "data-agent-hidden": "" },
+                  () =>
+                    content.items.map((item) =>
+                      h(KindMenuItem, { key: item.value, value: item.value, label: item.label }, () =>
+                        h(KindMenuItemContent, { label: item.label }),
+                      ),
+                    ),
+                ),
+            }),
           ]);
         },
       });

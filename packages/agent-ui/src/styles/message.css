@@ -1,9 +1,10 @@
 /* Message (spec §7), shared by both render layers. */
 @layer components {
   [data-slot="kind-message"] {
-    /* Lucide "refresh-cw", "pencil", "chevron-left" and "chevron-right", see THIRD_PARTY_NOTICES.md. */
+    /* Lucide "refresh-cw", "pencil", "ellipsis", "chevron-left" and "chevron-right", see THIRD_PARTY_NOTICES.md. */
     --kind-message-regenerate-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3Cpath d='M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'/%3E%3Cpath d='M8 16H3v5'/%3E%3C/svg%3E");
     --kind-message-edit-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+    --kind-message-more-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='19' cy='12' r='1'/%3E%3Ccircle cx='5' cy='12' r='1'/%3E%3C/svg%3E");
     --kind-message-previous-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E");
     --kind-message-next-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
 
@@ -118,20 +119,36 @@
   }
 
   /* Earlier messages show their actions on hover and focus; the last one, and every one on a touch screen, always
-     does. A branch switcher says something, so it stays. */
+     does (`actionsVisibility` "last"). "hover" hides the last one's too, and "always" none. A branch switcher says
+     something, so it stays. */
   @media (hover: hover) {
+    /* A Web Components toolbar sits in a `display: contents` wrapper, which opacity doesn't reach through. */
     :where(
         :is(
-            [data-slot="kind-conversation-row"]:not([data-last]) [data-slot="kind-message"],
-            [data-slot="kind-message"]:has(~ [data-slot="kind-message"])
+            [data-slot="kind-conversation-row"]:not([data-last])
+              [data-slot="kind-message"]:not([data-actions]),
+            [data-slot="kind-message"]:not([data-actions]):has(~ [data-slot="kind-message"]),
+            [data-slot="kind-message"][data-actions="hover"]
           ):not(:hover, :focus-within, :has([aria-expanded="true"]))
           [data-slot="kind-message-toolbar"]
       )
-      > :not(:where([data-slot="kind-message-branch"])) {
+      > :not(:where([data-slot="kind-message-branch"], kind-internal-toolbar)),
+    :where(
+        :is(
+            [data-slot="kind-conversation-row"]:not([data-last])
+              [data-slot="kind-message"]:not([data-actions]),
+            [data-slot="kind-message"]:not([data-actions]):has(~ [data-slot="kind-message"]),
+            [data-slot="kind-message"][data-actions="hover"]
+          ):not(:hover, :focus-within, :has([aria-expanded="true"]))
+          [data-slot="kind-message-toolbar"]
+      )
+      > kind-internal-toolbar
+      > * {
       opacity: 0;
     }
 
-    [data-slot="kind-message-toolbar"] > * {
+    [data-slot="kind-message-toolbar"] > *,
+    [data-slot="kind-message-toolbar"] > kind-internal-toolbar > * {
       transition: opacity var(--kind-duration-fast) var(--kind-ease-in-out);
     }
   }
@@ -139,7 +156,8 @@
   :is(
     [data-slot="kind-message-copy"],
     [data-slot="kind-message-regenerate"],
-    [data-slot="kind-message-edit"]
+    [data-slot="kind-message-edit"],
+    [data-slot="kind-message-more"]
   ) {
     --kind-message-action-icon: var(--kind-icon-copy);
 
@@ -159,7 +177,8 @@
     :is(
         [data-slot="kind-message-copy"],
         [data-slot="kind-message-regenerate"],
-        [data-slot="kind-message-edit"]
+        [data-slot="kind-message-edit"],
+        [data-slot="kind-message-more"]
       )
       button::before {
       forced-color-adjust: none;
@@ -173,6 +192,10 @@
 
   [data-slot="kind-message-edit"] {
     --kind-message-action-icon: var(--kind-message-edit-icon);
+  }
+
+  [data-slot="kind-message-more"] {
+    --kind-message-action-icon: var(--kind-message-more-icon);
   }
 
   [data-slot="kind-message-copy"][data-copied] {

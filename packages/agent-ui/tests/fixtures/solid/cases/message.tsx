@@ -28,6 +28,7 @@ import {
   MessageEdit,
   MessageEditor,
   MessageHeader,
+  MessageMore,
   MessageOutcome,
   MessageRegenerate,
   MessageRegenerateContent,
@@ -158,6 +159,28 @@ function WithOptions(props: { refusing?: boolean; custom?: boolean }) {
           <MessageRegenerate menuContent={props.custom ? <CustomRows /> : undefined}>
             {regenerateButton}
           </MessageRegenerate>
+        </Actions>
+      </MessageToolbar>
+    </Message>
+  );
+}
+
+// Copy writes the plain text, More the Markdown; its actions show only on hover.
+function More() {
+  return (
+    <Message
+      aria-label="Assistant message"
+      text="Retry with backoff."
+      markdown="Retry with **backoff**."
+      onDownloadChat={() => calls.push("download-chat")}
+      actionsVisibility="hover"
+    >
+      <MessageContent>
+        <Markdown source="Retry with **backoff**." />
+      </MessageContent>
+      <MessageToolbar>
+        <Actions>
+          <MessageMore>{(props) => <KindToolbarButton aria-label="More actions" {...props} />}</MessageMore>
         </Actions>
       </MessageToolbar>
     </Message>
@@ -421,6 +444,7 @@ export const cases = {
     </div>
   ),
   chat: () => <Chat />,
+  more: () => <More />,
   options: () => (
     <div class="m-4 w-[36rem]">
       <WithOptions />

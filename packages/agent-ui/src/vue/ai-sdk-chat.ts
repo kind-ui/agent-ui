@@ -29,6 +29,7 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   decide,
@@ -52,7 +53,14 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, DiffTarget, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type DiffTarget,
+  downloadText,
+  type FeedbackRating,
+  type MessageActionsVisibility,
+  searchText,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComputedRef,
@@ -115,6 +123,7 @@ import {
   MessageDelivery,
   MessageEdit,
   MessageEditor,
+  MessageMore,
   MessageOutcome,
   MessageRegenerate,
   MessageToolbar,
@@ -369,10 +378,17 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -406,6 +422,8 @@ const ChatRow = defineComponent({
     group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
     changes: { type: Object as PropType<ChatChanges>, default: undefined },
     copy: { type: Boolean, required: true },
+    actionsVisibility: { type: String as PropType<MessageActionsVisibility>, default: undefined },
+    downloadChat: { type: Function as PropType<() => void>, required: true },
     onFeedback: {
       type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
       default: undefined,
@@ -430,14 +448,22 @@ const ChatRow = defineComponent({
         ...(user ? { onEdit: edit } : { onRegenerate: regenerate }),
       };
     };
+    const texts = () => {
+      const markdown = messageText(props.message);
+      const user = props.message.role === "user";
+      return {
+        text: markdown === undefined || user ? markdown : searchText(markdown),
+        markdown: markdown || undefined,
+      };
+    };
     const rate = (rating: FeedbackRating) => props.onFeedback?.(props.message.id, rating);
-    // Actions show once the message settles, so a streamed chunk renders none of them.
+    // Actions show once the message settles, so a streamed chunk renders none of them. More always has Download chat.
     const toolbar = () => {
       const { message } = props;
       const user = message.role === "user";
       const added = props.messageActions?.({ message });
       const feedback = !user && props.onFeedback;
-      if (streams(message) || !(message.revisable || props.copy || feedback || added != null)) return null;
+      if (streams(message)) return null;
       return h(MessageToolbar, null, () => [
         message.revisable ? branch() : null,
         h(KindToolbar, { "aria-label": "Message actions" }, () => [
@@ -447,6 +473,7 @@ const ChatRow = defineComponent({
               ? action(MessageEdit, "Edit")
               : action(MessageRegenerate, "Regenerate")
             : null,
+          action(MessageMore, "More actions"),
           added,
         ]),
         feedback ? h(Feedback, { label: "Rate this answer", onRatingChange: rate }) : null,
@@ -464,7 +491,9 @@ const ChatRow = defineComponent({
             onRetry: retry,
             delivery: props.message.delivery,
             onResend: props.message.delivery === "not-sent" ? resend : undefined,
-            text: messageText(props.message),
+            ...texts(),
+            onDownloadChat: props.downloadChat,
+            actionsVisibility: props.actionsVisibility,
             ...(props.message.revisable && versions()),
           },
           () => [
@@ -553,7 +582,10 @@ const branch = () =>
     null,
     stable(() => [h(MessageBranchPrevious), h(MessageBranchLabel), h(MessageBranchNext)]),
   );
-const action = (part: typeof MessageCopy | typeof MessageEdit | typeof MessageRegenerate, label: string) =>
+const action = (
+  part: typeof MessageCopy | typeof MessageEdit | typeof MessageRegenerate | typeof MessageMore,
+  label: string,
+) =>
   h(
     part,
     null,
@@ -629,6 +661,8 @@ export const ChatConversation = defineComponent(
         : null;
     };
     const count = computed(() => messages.value.length);
+    // Reads the newest messages when called, so the rows keep one function.
+    const downloadChat = () => downloadText(chatMarkdown(messages.value), "chat.md", "text/markdown");
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -677,6 +711,8 @@ export const ChatConversation = defineComponent(
             group: props.group,
             changes: changes(),
             copy: copy(),
+            actionsVisibility: props.actionsVisibility,
+            downloadChat,
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
             messageFooter: slots["message-footer"],
@@ -731,6 +767,7 @@ export const ChatConversation = defineComponent(
       "branches",
       "changes",
       "copy",
+      "actionsVisibility",
       "onFeedback",
       "connection",
       "emptyTitle",

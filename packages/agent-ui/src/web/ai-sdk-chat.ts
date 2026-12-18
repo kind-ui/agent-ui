@@ -25,6 +25,7 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   composerSends,
   decide as decideChange,
   EMPTY_TITLE,
@@ -44,7 +45,13 @@ import {
   type ChatThreadsOptions,
   createChatThreads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  downloadText,
+  type FeedbackRating,
+  type MessageActionsVisibility,
+  searchText,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
@@ -269,10 +276,17 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
   /** Called when a person rates an answer: adds a `kind-feedback` to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -310,6 +324,7 @@ const action = (slot: string, label: string) =>
 const COPY = action("copy", "Copy");
 const EDIT = action("edit", "Edit");
 const REGENERATE = action("regenerate", "Regenerate");
+const MORE = `<kind-message-more><kind-internal-menu><ui-menu><kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions"></button></ui-menu-trigger></ui-toolbar-button></kind-message-more-trigger><kind-message-more-content><ui-menu-content side-offset="6" align="start" data-agent-hidden></ui-menu-content></kind-message-more-content></ui-menu></kind-internal-menu></kind-message-more>`;
 
 /** What `bindChat` returns. */
 export interface ChatBinding {
@@ -406,6 +421,7 @@ export function bindChat<UI extends UIMessage>(
     branches,
     changes: changes_ = true,
     copy = true,
+    actionsVisibility,
     onFeedback,
     messageActions,
     messageFooter,
@@ -784,14 +800,15 @@ export function bindChat<UI extends UIMessage>(
       | undefined;
     const feedback = settled && !user && onFeedback !== undefined;
     const shape = `${revisable}:${feedback}`;
-    if (!settled || !(revisable || copy || feedback || added)) {
+    // More always has Download chat.
+    if (!settled) {
       entry.toolbar?.remove();
       entry.toolbar = entry.actionsFor = entry.added = undefined;
     } else if (entry.actionsFor !== shape) {
       const toolbar = document.createElement("kind-message-toolbar");
       toolbar.innerHTML = `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">${copy ? COPY : ""}${
         revisable ? (user ? EDIT : REGENERATE) : ""
-      }</ui-toolbar></kind-internal-toolbar>`;
+      }${MORE}</ui-toolbar></kind-internal-toolbar>`;
       if (feedback) {
         const rating = document.createElement("kind-feedback");
         rating.label = "Rate this answer";
@@ -920,12 +937,14 @@ export function bindChat<UI extends UIMessage>(
   };
 
   let count: number | undefined;
+  let shown: ChatViewMessage[] = [];
   let wasRunning: boolean | undefined;
   let wasWaiting = false;
   let destroyed = false;
   const update = () => {
     if (destroyed) return;
     const { messages, running, queued, connection: stream } = view.read(chat);
+    shown = messages;
     if (link && stream) {
       if (link.state !== stream.state) link.state = stream.state;
       if (link.resuming !== stream.resuming) link.resuming = stream.resuming;
@@ -955,6 +974,8 @@ export function bindChat<UI extends UIMessage>(
         element.messageRole = message.role;
         element.ariaLabel = message.role === "user" ? "Your message" : "Assistant message";
         element.canRetry = true;
+        element.canDownloadChat = true;
+        if (actionsVisibility) element.actionsVisibility = actionsVisibility;
         const delivery = document.createElement("kind-message-delivery");
         const made: Row = {
           id: message.id,
@@ -988,6 +1009,11 @@ export function bindChat<UI extends UIMessage>(
         element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), {
           signal,
         });
+        element.addEventListener(
+          "downloadchat",
+          () => downloadText(chatMarkdown(shown), "chat.md", "text/markdown"),
+          { signal },
+        );
         element.append(body, delivery, document.createElement("kind-message-outcome"));
         row.append(element);
         entry = made;
@@ -1008,8 +1034,10 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
+      const markdown = messageText(message);
       write(entry.message, {
-        text: messageText(message),
+        text: markdown === undefined || message.role === "user" ? markdown : searchText(markdown),
+        markdown: markdown || undefined,
         branchIndex: message.branch?.index ?? 0,
         branchCount: message.branch?.count ?? 1,
         branchDisabled: message.branch?.disabled ?? false,

@@ -32,6 +32,9 @@ const message = createParts(messagePrimitive, {
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
+  more: "span",
+  "more-trigger": "span",
+  "more-content": "span",
   edit: "span",
   branch: "div",
   "branch-previous": "button",
@@ -407,6 +410,51 @@ export function MessageRegenerateContent(props: MessageRegenerateContentProps) {
         </KindMenuContent>
       )}
     </message.RegenerateContent>
+  );
+}
+
+export type MessageMoreProps = Omit<ComponentProps<typeof message.More>, "children"> & {
+  /**
+   * The `KindToolbarButton` that opens the menu, as a function of the props it spreads:
+   * `{(props) => <KindToolbarButton aria-label="More actions" {...props} />}`.
+   */
+  children?: MessageRegenerateButton;
+};
+
+/**
+ * Shown while there's `markdown` or `onDownloadChat`: a menu of Copy as Markdown, Download as Markdown and Download
+ * chat, opened by the toolbar button you pass, rendered through UI SDK's `MenuTrigger` so it keeps its place in the
+ * toolbar's arrow-key order.
+ */
+export function MessageMore(props: MessageMoreProps) {
+  return (
+    <message.More {...omit(props, "children")}>
+      {(state) => (
+        <Show when={props.children}>
+          {(button) => (
+            <KindMenu onAction={state.onAction}>
+              <message.MoreTrigger>
+                <MenuTrigger render={(trigger: Record<string, unknown>) => button()(trigger)} />
+              </message.MoreTrigger>
+              <message.MoreContent>
+                {(content) => (
+                  // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+                  <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
+                    <For each={content.items} keyed={(item) => item.value}>
+                      {(item) => (
+                        <KindMenuItem value={item().value} label={item().label}>
+                          <KindMenuItemContent label={item().label} />
+                        </KindMenuItem>
+                      )}
+                    </For>
+                  </KindMenuContent>
+                )}
+              </message.MoreContent>
+            </KindMenu>
+          )}
+        </Show>
+      )}
+    </message.More>
   );
 }
 

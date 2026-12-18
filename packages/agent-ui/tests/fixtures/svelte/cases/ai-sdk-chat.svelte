@@ -102,6 +102,7 @@
     branches={view.branches}
     connection={view.connection}
     changes={view.changes}
+    actionsVisibility={view.actionsVisibility}
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"

@@ -86,6 +86,7 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             branches={view.branches}
             connection={view.connection}
             changes={view.changes}
+            actionsVisibility={view.actionsVisibility}
             aria-label="Chat"
             {...(view.starters
               ? {

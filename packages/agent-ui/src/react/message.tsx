@@ -33,6 +33,9 @@ const message = createParts(messagePrimitive, {
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
+  more: "span",
+  "more-trigger": "span",
+  "more-content": "span",
   edit: "span",
   branch: "div",
   "branch-previous": "button",
@@ -373,6 +376,44 @@ export function MessageRegenerateContent({
 const DEFAULT_ROWS = (state: MessageRegenerateContentState) => <MessageRegenerateRows {...state} />;
 // Shared, so an update doesn't render the default content's wrapper again.
 const DEFAULT_CONTENT = <MessageRegenerateContent />;
+
+export type MessageMoreProps = Omit<ComponentProps<typeof message.More>, "children"> & {
+  /** The `KindToolbarButton` that opens the menu, like `<KindToolbarButton aria-label="More actions" />`. */
+  children?: ReactNode;
+};
+
+/**
+ * Shown while there's `markdown` or `onDownloadChat`: a menu of Copy as Markdown, Download as Markdown and Download
+ * chat, opened by the toolbar button you pass, rendered through UI SDK's `MenuTrigger` so it keeps its place in the
+ * toolbar's arrow-key order.
+ */
+export function MessageMore({ children, ...props }: MessageMoreProps) {
+  return (
+    <message.More {...props}>
+      {({ onAction }) =>
+        isValidElement<Record<string, unknown>>(children) ? (
+          <KindMenu onAction={onAction}>
+            <message.MoreTrigger>
+              <MenuTrigger render={children} />
+            </message.MoreTrigger>
+            <message.MoreContent>
+              {({ items }) => (
+                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+                <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
+                  {items.map((item) => (
+                    <KindMenuItem key={item.value} value={item.value} label={item.label}>
+                      <KindMenuItemContent label={item.label} />
+                    </KindMenuItem>
+                  ))}
+                </KindMenuContent>
+              )}
+            </message.MoreContent>
+          </KindMenu>
+        ) : null
+      }
+    </message.More>
+  );
+}
 
 export const MessageEdit = message.Edit;
 export const MessageBranch = message.Branch;

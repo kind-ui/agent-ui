@@ -3,6 +3,7 @@ export const variants = [
   "all",
   "no-callbacks",
   "chat",
+  "more",
   "options",
   "refusing",
   "author",
@@ -43,6 +44,7 @@ import {
   MessageEdit,
   MessageEditor,
   MessageHeader,
+  MessageMore,
   MessageOutcome,
   MessageRegenerate,
   MessageRegenerateContent,
@@ -263,6 +265,25 @@ onMounted(() => {
       </ConversationContent>
     </ConversationViewport>
   </Conversation>
+  <!-- Copy writes the plain text, More the Markdown; its actions show only on hover. -->
+  <Message
+    v-else-if="variant === 'more'"
+    aria-label="Assistant message"
+    text="Retry with backoff."
+    markdown="Retry with **backoff**."
+    actions-visibility="hover"
+    @download-chat="calls.push('download-chat')"
+  >
+    <MessageContent>
+      <Markdown source="Retry with **backoff**." />
+    </MessageContent>
+    <MessageToolbar>
+      <KindToolbar aria-label="Message actions">
+        <MessageCopy><KindToolbarButton aria-label="Copy" /></MessageCopy>
+        <MessageMore><KindToolbarButton aria-label="More actions" /></MessageMore>
+      </KindToolbar>
+    </MessageToolbar>
+  </Message>
   <div v-else-if="withOptions" class="m-4 w-[36rem]">
     <Message
       aria-label="Assistant message"

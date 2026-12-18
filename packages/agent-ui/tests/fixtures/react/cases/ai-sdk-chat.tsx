@@ -79,6 +79,7 @@ function Chat({ variant }: { variant: string }) {
         branches={view.branches}
         connection={view.connection}
         changes={view.changes}
+        actionsVisibility={view.actionsVisibility}
         aria-label="Chat"
         {...(view.starters
           ? {

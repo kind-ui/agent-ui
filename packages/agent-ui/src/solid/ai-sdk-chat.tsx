@@ -30,6 +30,7 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   decide,
@@ -52,7 +53,14 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, DiffTarget, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type DiffTarget,
+  downloadText,
+  type FeedbackRating,
+  type MessageActionsVisibility,
+  searchText,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
@@ -116,6 +124,7 @@ import {
   MessageDelivery,
   MessageEdit,
   MessageEditor,
+  MessageMore,
   MessageOutcome,
   MessageRegenerate,
   MessageToolbar,
@@ -363,10 +372,17 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */
@@ -405,6 +421,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
     }),
   );
   const count = createMemo(() => view.messages.length);
+  const downloadChat = () => downloadText(chatMarkdown(view.messages), "chat.md", "text/markdown");
   const title = createMemo(() => (props.emptyTitle === undefined ? EMPTY_TITLE : props.emptyTitle));
   const showTitle = () => title() !== false && title() !== "" && title() !== null;
   const description = createMemo(() => props.emptyDescription);
@@ -430,6 +447,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "connection",
         "changes",
         "copy",
+        "actionsVisibility",
         "onFeedback",
         "messageActions",
         "messageFooter",
@@ -457,6 +475,8 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
                 group={props.group}
                 changes={changes()}
                 copy={props.copy ?? true}
+                actionsVisibility={props.actionsVisibility}
+                downloadChat={downloadChat}
                 onFeedback={props.onFeedback}
                 messageActions={props.messageActions as RowExtras["messageActions"]}
                 messageFooter={props.messageFooter as RowExtras["messageFooter"]}
@@ -511,6 +531,8 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
 type RowExtras = {
   changes: ChatChanges | undefined;
   copy: boolean;
+  actionsVisibility: MessageActionsVisibility | undefined;
+  downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => JSX.Element) | undefined;
   messageFooter: ((message: ChatViewMessage) => JSX.Element) | undefined;
@@ -527,11 +549,13 @@ function ChatRow(
 ) {
   const user = () => props.message.role === "user";
   const live = createMemo(() => streams(props.message));
+  const markdown = createMemo(() => messageText(props.message));
+  // Copy writes an answer's plain text; More keeps the Markdown.
+  const text = createMemo(() => {
+    const value = markdown();
+    return value === undefined || user() ? value : searchText(value);
+  });
   const feedback = () => !user() && props.onFeedback;
-  // Actions show once the message settles, so a streamed chunk builds none of them. The host's are built inside the
-  // toolbar, whose context they need, so its presence counts rather than what it returns.
-  const hasTools = () =>
-    !live() && (props.message.revisable || props.copy || feedback() || props.messageActions !== undefined);
   return (
     <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
       <Message
@@ -544,7 +568,10 @@ function ChatRow(
         onResend={
           props.message.delivery === "not-sent" ? () => props.actions.resend(props.message.id) : undefined
         }
-        text={messageText(props.message)}
+        text={text()}
+        markdown={markdown() || undefined}
+        onDownloadChat={props.downloadChat}
+        actionsVisibility={props.actionsVisibility}
         branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
         branchCount={props.message.revisable ? props.message.branch?.count : undefined}
         branchDisabled={props.message.revisable ? props.message.branch?.disabled : undefined}
@@ -588,7 +615,8 @@ function ChatRow(
         <Show when={user() && props.message.revisable}>
           <MessageEditor />
         </Show>
-        <Show when={hasTools()}>
+        {/* Actions show once the message settles, so a streamed chunk builds none of them. More always has Download chat. */}
+        <Show when={!live()}>
           <MessageToolbar>
             <Show when={props.message.revisable}>
               <MessageBranch>
@@ -617,6 +645,7 @@ function ChatRow(
                   </MessageEdit>
                 </Show>
               </Show>
+              <MessageMore>{(more) => <KindToolbarButton aria-label="More actions" {...more} />}</MessageMore>
               {props.messageActions?.(props.message)}
             </KindToolbar>
             <Show when={feedback()}>

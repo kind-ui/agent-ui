@@ -76,6 +76,22 @@ const withOptions = `
     </kind-message-toolbar>
   </kind-message>`;
 
+// Copy writes the plain text, More the Markdown; its actions show only on hover.
+function moreCase(root: HTMLElement) {
+  define();
+  root.innerHTML = `<div class="m-4 w-[36rem]">
+    <kind-message aria-label="Assistant message" text="Retry with backoff." markdown="Retry with **backoff**." actions-visibility="hover" can-download-chat>
+      <kind-message-content><kind-markdown source="Retry with **backoff**."></kind-markdown></kind-message-content>
+      <kind-message-toolbar>${actions(`
+        <kind-message-more><kind-internal-menu><ui-menu>
+          <kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions"></button></ui-menu-trigger></ui-toolbar-button></kind-message-more-trigger>
+          <kind-message-more-content><ui-menu-content side-offset="6" align="start" data-agent-hidden></ui-menu-content></kind-message-more-content>
+        </ui-menu></kind-internal-menu></kind-message-more>`)}
+      </kind-message-toolbar>
+    </kind-message></div>`;
+  root.querySelector("kind-message")?.addEventListener("downloadchat", () => calls.push("download-chat"));
+}
+
 const optionsCase =
   (refusing: boolean, empty = false) =>
   (root: HTMLElement) => {
@@ -253,6 +269,7 @@ export const cases = {
     root.innerHTML = `<div class="m-4 w-[36rem]">${assistant(false)}</div>`;
     wireAssistant(root.querySelector("kind-message") as HTMLElement, false);
   },
+  more: moreCase,
   chat: (root: HTMLElement) => {
     define();
     defineConversation();

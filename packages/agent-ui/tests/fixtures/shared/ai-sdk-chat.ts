@@ -64,11 +64,12 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
 });
 
 /**
- * The messages a variant starts with: `history-<n>` seeds n, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
+ * The messages a variant starts with: `history-<n>` seeds n, `actions-<visibility>` 4, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
  * the person steered while it ran.
  */
 export function seed(variant: string): FixtureMessage[] {
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
+  if (variant.startsWith("actions-")) return seed("history-4");
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) {
     return Array.from({ length: Number(count) }, (_, index) =>
@@ -373,6 +374,9 @@ export function fixtureChat(variant: string) {
     ...(!defaults && !variant.startsWith("branches") && { branches: false }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(variant === "harness-changes-off" && { changes: false as const }),
+    ...(variant.startsWith("actions-") && {
+      actionsVisibility: variant.slice("actions-".length) as "always" | "hover",
+    }),
     ...(variant === "harness-changes-host" && {
       changes: {
         files: () => [
@@ -447,6 +451,8 @@ export const AI_CHAT_VARIANTS = [
   "queue-only",
   "history-10",
   "history-500",
+  "actions-always",
+  "actions-hover",
   "grouped",
   "grouped-history-10",
   "grouped-history-500",

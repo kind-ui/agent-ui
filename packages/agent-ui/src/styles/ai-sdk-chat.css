@@ -82,13 +82,18 @@
   }
 
   /* On a pointer that hovers, a message's actions take no room at rest: they float in the gap below it, shown on
-     hover and focus. The last answer's take a row of their own, as touch screens' always do. */
+     hover and focus. The last answer's take a row of their own, as touch screens' always do. With
+     `actionsVisibility`, "hover" floats the last answer's too, and "always" gives every message's a row. */
   @media (hover: hover) {
     [data-kind-chat] [data-slot="kind-message"]:not(:has(> [data-slot="kind-message-avatar"])) {
       position: relative;
 
-      &:is([data-role="user"], :where([data-slot="kind-conversation-row"]:not([data-last])) *)
-        > [data-slot="kind-message-toolbar"] {
+      &:not([data-actions]):is(
+          [data-role="user"],
+          :where([data-slot="kind-conversation-row"]:not([data-last])) *
+        )
+        > [data-slot="kind-message-toolbar"],
+      &[data-actions="hover"] > [data-slot="kind-message-toolbar"] {
         position: absolute;
         top: calc(100% - 0.25rem);
         inset-inline-start: 0;
@@ -103,10 +108,10 @@
 
       /* A person's actions show only on hover and focus, even on the last message. */
       /* A Web Components toolbar sits in a `display: contents` wrapper, which opacity doesn't reach through. */
-      &[data-role="user"]:not(:hover, :focus-within, :has([aria-expanded="true"]))
+      &[data-role="user"]:not([data-actions], :hover, :focus-within, :has([aria-expanded="true"]))
         > [data-slot="kind-message-toolbar"]
         > :not([data-slot="kind-message-branch"], kind-internal-toolbar),
-      &[data-role="user"]:not(:hover, :focus-within, :has([aria-expanded="true"]))
+      &[data-role="user"]:not([data-actions], :hover, :focus-within, :has([aria-expanded="true"]))
         > [data-slot="kind-message-toolbar"]
         > kind-internal-toolbar
         > * {
@@ -117,8 +122,11 @@
     /* Floating actions that are hidden don't take a press meant for the row under them; a branch switcher does. */
     [data-kind-chat]
       [data-slot="kind-message"]:is(
-        [data-role="user"],
-        :where([data-slot="kind-conversation-row"]:not([data-last])) *
+        :not([data-actions]):is(
+          [data-role="user"],
+          :where([data-slot="kind-conversation-row"]:not([data-last])) *
+        ),
+        [data-actions="hover"]
       ):not(:hover, :focus-within, :has([aria-expanded="true"]))
       > [data-slot="kind-message-toolbar"] {
       pointer-events: none;

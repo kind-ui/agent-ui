@@ -12,6 +12,7 @@
     "outcomes",
     "delivery",
     "custom-rows",
+    "more",
   ];
 
   const calls: string[] = [];
@@ -53,6 +54,7 @@
     MessageEdit,
     MessageEditor,
     MessageHeader,
+    MessageMore,
     MessageOutcome,
     MessageRegenerate,
     MessageRegenerateContent,
@@ -226,6 +228,12 @@
   </div>
 {/snippet}
 
+{#snippet more()}
+  <MessageMore>
+    {#snippet children(props)}<KindToolbarButton {...props} aria-label="More actions" />{/snippet}
+  </MessageMore>
+{/snippet}
+
 {#snippet edit()}
   <MessageEdit>
     <KindToolbarButton aria-label="Edit" />
@@ -329,6 +337,20 @@
       /><ComposerStop />
     </Composer>
   </div>
+{:else if variant === "more"}
+  <!-- Copy writes the plain text, More the Markdown; its actions show only on hover. -->
+  <Message
+    aria-label="Assistant message"
+    text="Retry with backoff."
+    markdown="Retry with **backoff**."
+    onDownloadChat={() => calls.push("download-chat")}
+    actionsVisibility="hover"
+  >
+    <MessageContent>
+      <Markdown source="Retry with **backoff**." />
+    </MessageContent
+    ><MessageToolbar>{@render actions(more)}</MessageToolbar>
+  </Message>
 {:else if variant === "custom-rows"}
   {@render withOptions(true)}
 {:else if variant === "author" || variant === "author-clock"}

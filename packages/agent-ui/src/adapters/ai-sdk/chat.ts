@@ -539,6 +539,15 @@ export function messageText(message: Pick<Message, "parts" | "status">): string 
   return message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 }
 
+/** The settled messages' text as one Markdown document, each under a "You" or "Assistant" heading. */
+export function chatMarkdown(messages: readonly Pick<Message, "role" | "parts" | "status">[]): string {
+  const sections = messages.flatMap((message) => {
+    const text = messageText(message);
+    return text ? [`## ${message.role === "user" ? "You" : "Assistant"}\n\n${text}\n`] : [];
+  });
+  return sections.join("\n");
+}
+
 function queueItem(message: UIMessage): QueueItem {
   const parts = message.parts as UIPart[];
   const text = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");

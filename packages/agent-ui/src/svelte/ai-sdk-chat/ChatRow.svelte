@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ChatActions, ChatChanges, ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-  import type { FeedbackRating } from "@kind-ui/agent-ui/core";
+  import { type FeedbackRating, type MessageActionsVisibility, searchText } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { ConversationRow } from "../conversation/index.js";
   import { Feedback } from "../feedback/index.js";
@@ -17,6 +17,7 @@
     MessageDelivery,
     MessageEdit,
     MessageEditor,
+    MessageMore,
     MessageOutcome,
     MessageRegenerate,
     MessageToolbar,
@@ -35,6 +36,8 @@
     group,
     changes,
     copy,
+    actionsVisibility,
+    downloadChat,
     onFeedback,
     messageActions,
     messageFooter,
@@ -44,6 +47,8 @@
     actions: ChatActions;
     changes: ChatChanges | undefined;
     copy: boolean;
+    actionsVisibility: MessageActionsVisibility | undefined;
+    downloadChat: () => void;
     onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
     messageActions: Snippet<[ChatViewMessage]> | undefined;
     messageFooter: Snippet<[ChatViewMessage]> | undefined;
@@ -58,10 +63,9 @@
   const user = $derived(message.role === "user");
   const revisable = $derived(message.revisable === true);
   const feedback = $derived(!user && onFeedback !== undefined);
-  // Actions show once the message settles, so a streamed chunk renders none of them.
-  const hasTools = $derived(
-    !streams(message) && (revisable || copy || feedback || messageActions !== undefined),
-  );
+  const markdown = $derived(messageText(message));
+  // Actions show once the message settles, so a streamed chunk renders none of them. More always has Download chat.
+  const hasTools = $derived(!streams(message));
 </script>
 
 <ConversationRow value={message.branch?.key ?? message.id} {index}>
@@ -73,7 +77,10 @@
     onRetry={retry}
     delivery={message.delivery}
     onResend={message.delivery === "not-sent" ? resend : undefined}
-    text={messageText(message)}
+    text={markdown === undefined || user ? markdown : searchText(markdown)}
+    markdown={markdown || undefined}
+    onDownloadChat={downloadChat}
+    {actionsVisibility}
     branchIndex={message.branch?.index}
     branchCount={message.branch?.count}
     branchDisabled={message.branch?.disabled}
@@ -93,7 +100,12 @@
                     {...props}
                     aria-label="Regenerate"
                   />{/snippet}</MessageRegenerate
-              >{/if}{/if}{#if messageActions}{@render messageActions(message)}{/if}</KindToolbar
+              >{/if}{/if}<MessageMore
+              >{#snippet children(props: Record<string, unknown>)}<KindToolbarButton
+                  {...props}
+                  aria-label="More actions"
+                />{/snippet}</MessageMore
+            >{#if messageActions}{@render messageActions(message)}{/if}</KindToolbar
         >{#if feedback}<Feedback label="Rate this answer" onRatingChange={rate} />{/if}</MessageToolbar
       >{/if}{#if messageFooter}{@render messageFooter(message)}{/if}<MessageDelivery /><MessageOutcome /></Message
   >

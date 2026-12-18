@@ -1,12 +1,12 @@
 {
   ".": 265,
-  "./core": 312600,
+  "./core": 313300,
   "./adapters/ai-sdk": 10550,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3650,
   "./adapters/ai-sdk/threads": 4500,
-  "./adapters/ai-sdk/internal": 9950,
+  "./adapters/ai-sdk/internal": 10000,
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
@@ -29,7 +29,7 @@
     "addMenuPrimitive": 8700,
     "settingsMenuPrimitive": 9100,
     "approvalModePrimitive": 9100,
-    "messagePrimitive": 51500,
+    "messagePrimitive": 52100,
     "modelControlPrimitive": 17900,
     "contextBarPrimitive": 91900,
     "dictationButtonPrimitive": 10200,

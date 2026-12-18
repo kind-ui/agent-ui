@@ -32,6 +32,7 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   decide,
@@ -54,7 +55,14 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, DiffTarget, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type DiffTarget,
+  downloadText,
+  type FeedbackRating,
+  type MessageActionsVisibility,
+  searchText,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComponentProps,
@@ -111,6 +119,7 @@ import {
   MessageDelivery,
   MessageEdit,
   MessageEditor,
+  MessageMore,
   MessageOutcome,
   MessageRegenerate,
   MessageToolbar,
@@ -316,10 +325,17 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -358,6 +374,7 @@ export function ChatConversation<UI extends UIMessage>({
   connection,
   changes = true,
   copy = true,
+  actionsVisibility,
   onFeedback,
   messageActions,
   messageFooter,
@@ -375,15 +392,19 @@ export function ChatConversation<UI extends UIMessage>({
     connection,
   });
   const { messages, actions } = view;
+  const shown = useRef(messages);
+  shown.current = messages;
   const extras = useMemo<RowExtras>(
     () => ({
       changes: changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
       copy,
+      actionsVisibility,
+      downloadChat: () => downloadText(chatMarkdown(shown.current), "chat.md", "text/markdown"),
       onFeedback,
       messageActions: messageActions as RowExtras["messageActions"],
       messageFooter: messageFooter as RowExtras["messageFooter"],
     }),
-    [changes, copy, onFeedback, messageActions, messageFooter],
+    [changes, copy, actionsVisibility, onFeedback, messageActions, messageFooter],
   );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   return (
@@ -443,6 +464,8 @@ function ChatStartersRow({ starters, actions }: { starters: ChatStarters; action
 type RowExtras = {
   changes: ChatChanges | undefined;
   copy: boolean;
+  actionsVisibility: MessageActionsVisibility | undefined;
+  downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => ReactNode) | undefined;
   messageFooter: ((message: ChatViewMessage) => ReactNode) | undefined;
@@ -484,10 +507,11 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   extras: RowExtras;
 } & Renderers) {
   const user = message.role === "user";
+  const markdown = messageText(message);
   const added = extras.messageActions?.(message);
   const feedback = !user && extras.onFeedback;
-  // Actions show once the message settles, so a streamed chunk renders none of them.
-  const hasTools = !streams(message) && (message.revisable || extras.copy || feedback || added != null);
+  // Actions show once the message settles, so a streamed chunk renders none of them. More always has Download chat.
+  const hasTools = !streams(message);
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
       <Message
@@ -498,7 +522,10 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
         onRetry={() => actions.retry(message.id)}
         delivery={message.delivery}
         onResend={message.delivery === "not-sent" ? () => actions.resend(message.id) : undefined}
-        text={messageText(message)}
+        text={markdown === undefined || user ? markdown : searchText(markdown)}
+        markdown={markdown || undefined}
+        onDownloadChat={extras.downloadChat}
+        actionsVisibility={extras.actionsVisibility}
         {...(message.revisable && {
           branchIndex: message.branch?.index,
           branchCount: message.branch?.count,
@@ -535,6 +562,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
             <KindToolbar aria-label="Message actions">
               {extras.copy ? COPY : null}
               {message.revisable ? (user ? EDIT : REGENERATE) : null}
+              {MORE}
               {added}
             </KindToolbar>
             {feedback ? (
@@ -612,6 +640,11 @@ const EDIT = (
   <MessageEdit>
     <KindToolbarButton aria-label="Edit" />
   </MessageEdit>
+);
+const MORE = (
+  <MessageMore>
+    <KindToolbarButton aria-label="More actions" />
+  </MessageMore>
 );
 const REGENERATE = (
   <MessageRegenerate>

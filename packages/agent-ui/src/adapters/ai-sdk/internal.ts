@@ -3,6 +3,7 @@
 export { type ChatChangeDecisions, decide, withDecisions } from "./changes.js";
 export {
   type ComposerSends,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   isRunning,
