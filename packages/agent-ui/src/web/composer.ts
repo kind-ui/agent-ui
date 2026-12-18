@@ -75,6 +75,36 @@ function assign(el: Element | null, properties: Record<string, unknown>): void {
   }
 }
 
+// The Trigger Menu's hint, status and category heading, added once, as React's `ComposerTriggerMenu` renders them.
+function drawTriggerParts(menu: Element, label: string | null): void {
+  if (!menu.querySelector(":scope > ui-trigger-menu-status")) {
+    menu.insertAdjacentHTML(
+      "afterbegin",
+      "<ui-trigger-menu-hint data-composer-trigger-hint></ui-trigger-menu-hint><ui-trigger-menu-status data-composer-trigger-status></ui-trigger-menu-status>",
+    );
+  }
+  const content = menu.querySelector(":scope > ui-trigger-menu-content");
+  if (content && !content.querySelector(":scope > kind-composer-trigger-heading")) {
+    content.insertAdjacentHTML(
+      "afterbegin",
+      "<kind-composer-trigger-heading><kind-composer-trigger-back></kind-composer-trigger-back><span></span></kind-composer-trigger-heading>",
+    );
+  }
+  if (label !== null) write(content?.querySelector("kind-composer-trigger-heading > span") ?? null, label);
+}
+
+// The list draws its items from data with only their labels, so each gets its description and category mark here.
+function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void {
+  for (const item of menu.querySelectorAll("ui-trigger-menu-item:not([data-composer-row])")) {
+    const row = rowOf(item.getAttribute("value") ?? "");
+    item.setAttribute("data-composer-row", "");
+    if (row?.description) item.insertAdjacentHTML("beforeend", '<span data-description=""></span>');
+    write(item.querySelector("[data-description]"), row?.description ?? "");
+    if (row?.category)
+      item.insertAdjacentHTML("beforeend", '<span data-composer-category aria-hidden="true"></span>');
+  }
+}
+
 function renderToken(token: Token, host: HTMLElement): void {
   host.innerHTML =
     "<ui-token-input-token><span></span><ui-token-input-token-remove></ui-token-input-token-remove></ui-token-input-token>";
@@ -163,10 +193,13 @@ export function defineComposer(): void {
             renderToken,
           });
           api.connectInput();
-          assign(
-            el.querySelector("kind-composer-trigger-menu ui-trigger-menu"),
-            api.partState.triggerMenu(state),
-          );
+          const menu = el.querySelector("kind-composer-trigger-menu ui-trigger-menu");
+          if (menu) {
+            const { triggers, controller } = api.partState.triggerMenu(state);
+            assign(menu, { triggers, controller });
+            drawTriggerParts(menu, state.triggerCategory);
+            drawTriggerRows(menu, api.triggerRow);
+          }
           const { controller, open, items } = api.partState.sendMenu(state);
           assign(el.querySelector("kind-composer-send-menu ui-menu"), { controller, open });
           const steer = el.querySelector("kind-composer-steer > button");
@@ -202,6 +235,8 @@ export function defineComposer(): void {
     },
     input: "kind-composer-input",
     "trigger-menu": "kind-composer-trigger-menu",
+    "trigger-heading": "kind-composer-trigger-heading",
+    "trigger-back": "kind-composer-trigger-back",
     attachments: "kind-composer-attachments",
     submit: { tag: "kind-composer-submit", target: wrappedButton, display: "contents" },
     steer: { tag: "kind-composer-steer", target: wrappedButton, display: "contents" },
@@ -249,6 +284,8 @@ declare global {
     "kind-composer": KindComposerElement;
     "kind-composer-input": HTMLElement;
     "kind-composer-trigger-menu": HTMLElement;
+    "kind-composer-trigger-heading": HTMLElement;
+    "kind-composer-trigger-back": HTMLElement;
     "kind-composer-attachments": HTMLElement;
     "kind-composer-submit": HTMLElement;
     "kind-composer-steer": HTMLElement;

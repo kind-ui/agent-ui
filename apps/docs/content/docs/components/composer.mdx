@@ -85,7 +85,20 @@ A Queue inside the composer docks to its top edge, with **Send now**, **Edit** a
 
 ### Mentions and Commands
 
-Pass `mentions` to suggest them after `@`, and `commands` to suggest them after `/` at the start of a line. Each item has a `value`, a `label` and an optional `description`. Choosing one inserts it into the prompt as a token, and Escape closes the suggestions.
+Pass `mentions` to suggest them after `@`, and `commands` to suggest them after `/` at the start of a line. Each item has a `value`, a `label` and an optional `description`, and items that share a `group` are listed under its heading. Choosing one inserts it into the prompt as a token, and Escape closes the suggestions.
+
+A mention with `items` is a category, like Files or Threads: choosing it lists its own items under its name, and Backspace or the back arrow returns. `items` can be a function of the typed text and an `AbortSignal` that returns them, or a promise of them, for a search; the list says it's loading until they arrive. A command can ask for `arguments` after its name, shown at the caret, and one with `send` sends the draft once chosen.
+
+```ts
+const mentions = [
+  { value: "files", label: "Files", items: files },
+  { value: "threads", label: "Threads", items: (query, { signal }) => searchThreads(query, signal) },
+];
+const commands = [
+  { value: "tone", label: "tone", arguments: [{ name: "tone", required: true, items: ["brief", "detailed"] }] },
+  { value: "status", label: "status", send: true },
+];
+```
 
 ### Files
 

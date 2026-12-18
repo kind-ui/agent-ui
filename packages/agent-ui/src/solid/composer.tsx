@@ -2,7 +2,8 @@ import {
   type ComposerSendMenuState,
   type ComposerSendMenuTriggerState,
   type ComposerSteerState,
-  type ComposerTriggerItem,
+  type ComposerTriggerRow,
+  type ComposerTriggerSection,
   composerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -16,6 +17,12 @@ import {
   TokenInputToken,
   TokenInputTokenRemove,
 } from "@ui-sdk/solid/token-input";
+import {
+  TriggerMenuGroup,
+  TriggerMenuGroupLabel,
+  TriggerMenuHint,
+  TriggerMenuStatus,
+} from "@ui-sdk/solid/trigger-menu";
 import { For, omit, Show } from "solid-js";
 import { Attachments, type AttachmentsProps } from "./attachments.js";
 import {
@@ -37,6 +44,8 @@ const parts = createParts(composerPrimitive, {
   root: "form",
   input: "div",
   "trigger-menu": "div",
+  "trigger-heading": "div",
+  "trigger-back": "span",
   attachments: "div",
   submit: "button",
   steer: "button",
@@ -91,24 +100,63 @@ export function ComposerInput(props: ComposerInputProps) {
   );
 }
 
-/** Suggests `mentions` after `@` and `commands` after `/`; choosing one inserts a token. */
+const TriggerItem = (props: { row: ComposerTriggerRow }) => (
+  <KindTriggerMenuItem value={props.row.value} label={props.row.label}>
+    <span>{props.row.label}</span>
+    <Show when={props.row.description}>
+      <span data-description="">{props.row.description}</span>
+    </Show>
+    <Show when={props.row.category}>
+      <span data-composer-category="" aria-hidden="true" />
+    </Show>
+  </KindTriggerMenuItem>
+);
+
+/**
+ * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
+ * A category lists its own items under its name, with Back.
+ */
 export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenuContent>) {
   return (
     <parts.TriggerMenu>
-      {(state) => (
-        <KindTriggerMenu triggers={state.triggers}>
+      {(menu) => (
+        <KindTriggerMenu
+          triggers={menu.triggers}
+          controller={menu.controller}
+          onOpenChange={menu.onOpenChange}
+        >
+          <TriggerMenuHint data-composer-trigger-hint="" />
+          <TriggerMenuStatus data-composer-trigger-status="" />
           <KindTriggerMenuContent {...props}>
+            <parts.TriggerHeading>
+              {(heading) => (
+                <>
+                  <parts.TriggerBack />
+                  {heading.label}
+                </>
+              )}
+            </parts.TriggerHeading>
             <KindTriggerMenuEmpty>No matches</KindTriggerMenuEmpty>
             <KindTriggerMenuList>
               {(list) => (
-                <For each={list.items as ComposerTriggerItem[]} keyed={(item) => item.value}>
-                  {(item) => (
-                    <KindTriggerMenuItem value={item().value} label={item().label}>
-                      <span>{item().label}</span>
-                      <Show when={item().description}>
-                        <span data-description="">{item().description}</span>
-                      </Show>
-                    </KindTriggerMenuItem>
+                <For
+                  each={list.items as (ComposerTriggerRow | ComposerTriggerSection)[]}
+                  keyed={(entry) => ("type" in entry ? `group:${entry.label}` : entry.value)}
+                >
+                  {(entry) => (
+                    <Show
+                      when={"type" in entry() && (entry() as ComposerTriggerSection)}
+                      fallback={<TriggerItem row={entry() as ComposerTriggerRow} />}
+                    >
+                      {(section) => (
+                        <TriggerMenuGroup>
+                          <TriggerMenuGroupLabel>{section().label}</TriggerMenuGroupLabel>
+                          <For each={section().items} keyed={(row) => row.value}>
+                            {(row) => <TriggerItem row={row()} />}
+                          </For>
+                        </TriggerMenuGroup>
+                      )}
+                    </Show>
                   )}
                 </For>
               )}

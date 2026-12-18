@@ -5,6 +5,8 @@ export const parts = createParts(composerPrimitive, {
   root: "form",
   input: "div",
   "trigger-menu": "div",
+  "trigger-heading": "div",
+  "trigger-back": "span",
   attachments: "div",
   submit: "button",
   steer: "button",

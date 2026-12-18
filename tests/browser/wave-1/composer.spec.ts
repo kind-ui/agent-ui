@@ -147,6 +147,89 @@ test("@ and / open the Trigger Menu; choosing inserts a token, Escape closes it"
   await expect(page.getByRole("listbox")).toBeHidden();
 });
 
+const token = (editor: Locator) => editor.locator('[data-slot="token-input-token"]');
+const loads = (page: Page, how: "resolve" | "reject") =>
+  page.evaluate((how) => {
+    const all = (
+      window as unknown as { kindMentionLoads: { query: string; resolve(): void; reject(): void }[] }
+    ).kindMentionLoads;
+    all.at(-1)?.[how]();
+    return all.map(({ query }) => query);
+  }, how);
+
+test("@ lists mentions under their groups; a category lists its own, and Backspace or Back goes back", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("@");
+  await expect(page.getByRole("group", { name: "People" }).getByRole("option")).toHaveCount(3);
+  await page
+    .getByRole("group", { name: "Context" })
+    .getByRole("option", { name: "Files", exact: true })
+    .click();
+  await expect(page.locator('[data-slot="kind-composer-trigger-heading"]')).toHaveText("Files");
+  await expect(page.getByRole("option")).toHaveText(["src/app.ts", "README.md"]);
+  await page.keyboard.press("Backspace");
+  await expect(page.locator('[data-slot="kind-composer-trigger-heading"]')).toBeHidden();
+  await expect(page.getByRole("option")).toHaveText(["Files", "Files changed"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-slot="kind-composer-trigger-heading"]')).toHaveText("Files changed");
+  await expect(page.getByRole("option")).toHaveText(["CHANGELOG.md"]);
+  await page.locator('[data-slot="kind-composer-trigger-back"]').click();
+  await expect(page.getByRole("option", { name: /Ada Lovelace/ })).toBeVisible();
+  await expect(editor).toBeFocused();
+
+  await page.getByRole("option", { name: "Files", exact: true }).click();
+  await page.keyboard.type("READ");
+  await expect(page.getByRole("option")).toHaveText(["README.md"]);
+  await page.keyboard.press("Enter");
+  await expect(token(editor)).toHaveText("README.md");
+  await expect(editor).not.toContainText("Files");
+});
+
+test("a category that loads says so, then lists what came back, or No matches", async ({ page }) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("@");
+  await page.getByRole("option", { name: "Threads" }).click();
+  const list = page.getByRole("listbox");
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  expect(await list.evaluate((el) => getComputedStyle(el, "::before").content)).toBe('"Loading"');
+  await expect.poll(() => loads(page, "resolve")).toEqual([""]);
+  await expect(page.getByRole("option")).toHaveText(["Launch checklist", "Billing bug", "Onboarding copy"]);
+  await page.keyboard.type("x");
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => loads(page, "resolve")).toEqual(["", "x"]);
+  await expect(page.locator('[data-slot="trigger-menu-empty"]')).toHaveText("No matches");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => loads(page, "resolve")).toEqual(["", "x", ""]);
+  await page.getByRole("option", { name: "Billing bug" }).click();
+  await expect(token(editor)).toHaveText("Billing bug");
+});
+
+test("/ lists commands by group; a command asks for its arguments, and one with send sends", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("/");
+  await expect(page.getByRole("group", { name: "Writing" }).getByRole("option")).toHaveText([/tone/]);
+  await page.keyboard.type("ton");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-composer-trigger-hint]")).toHaveText("<tone>");
+  await expect(page.getByRole("option")).toHaveText(["brief", "detailed"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(token(editor)).toHaveText("tone detailed");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("/stat");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => drafts(page)).toEqual(["[@status](command:status) "]);
+});
+
 // A Trigger Menu that connects before its editor attaches writes these only once the editor changes, so every layer
 // checks them after the first keystroke.
 test("the first keystroke gives the editor its Trigger Menu attributes", async ({ page }) => {

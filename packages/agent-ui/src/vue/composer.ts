@@ -5,8 +5,9 @@ import {
   type ComposerSendMenuState,
   type ComposerSendMenuTriggerState,
   type ComposerSteerState,
-  type ComposerTriggerItem,
   type ComposerTriggerMenuState,
+  type ComposerTriggerRow,
+  type ComposerTriggerSection,
   composerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/vue/file-input";
@@ -19,6 +20,12 @@ import {
   TokenInputToken,
   TokenInputTokenRemove,
 } from "@ui-sdk/vue/token-input";
+import {
+  TriggerMenuGroup,
+  TriggerMenuGroupLabel,
+  TriggerMenuHint,
+  TriggerMenuStatus,
+} from "@ui-sdk/vue/trigger-menu";
 import { defineComponent, Fragment, h } from "vue";
 import { Attachments } from "./attachments.js";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuSeparator } from "./internal/menu.js";
@@ -45,6 +52,8 @@ const parts = createParts(primitive, {
   root: "form",
   input: "div",
   "trigger-menu": "div",
+  "trigger-heading": "div",
+  "trigger-back": "span",
   attachments: "div",
   submit: "button",
   steer: "button",
@@ -115,7 +124,17 @@ export const ComposerInput = defineComponent({
   },
 });
 
-/** Suggests `mentions` after `@` and `commands` after `/`; choosing one inserts a token. */
+const triggerItem = (item: ComposerTriggerRow) =>
+  h(KindTriggerMenuItem, { key: item.value, value: item.value, label: item.label }, () => [
+    h("span", item.label),
+    item.description ? h("span", { "data-description": "" }, item.description) : null,
+    item.category ? h("span", { "data-composer-category": "", "aria-hidden": "true" }) : null,
+  ]);
+
+/**
+ * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
+ * A category lists its own items under its name, with Back.
+ */
 export const ComposerTriggerMenu = defineComponent({
   name: "ComposerTriggerMenu",
   inheritAttrs: false,
@@ -124,19 +143,33 @@ export const ComposerTriggerMenu = defineComponent({
       h(parts.TriggerMenu, null, {
         render: slots.render,
         default: ({ state }: { state: ComposerTriggerMenuState }) =>
-          h(KindTriggerMenu, { triggers: state.triggers }, () =>
-            h(KindTriggerMenuContent, attrs, () => [
-              h(KindTriggerMenuEmpty, null, () => "No matches"),
-              h(KindTriggerMenuList, null, {
-                default: ({ state: list }: { state: { items: unknown[] } }) =>
-                  (list.items as ComposerTriggerItem[]).map((item) =>
-                    h(KindTriggerMenuItem, { key: item.value, value: item.value, label: item.label }, () => [
-                      h("span", item.label),
-                      item.description ? h("span", { "data-description": "" }, item.description) : null,
-                    ]),
-                  ),
-              }),
-            ]),
+          h(
+            KindTriggerMenu,
+            { triggers: state.triggers, controller: state.controller, onOpenChange: state.onOpenChange },
+            () => [
+              h(TriggerMenuHint, { "data-composer-trigger-hint": "" }),
+              h(TriggerMenuStatus, { "data-composer-trigger-status": "" }),
+              h(KindTriggerMenuContent, attrs, () => [
+                h(parts.TriggerHeading, null, {
+                  default: ({ state: heading }: { state: { label: string } }) => [
+                    h(parts.TriggerBack),
+                    heading.label,
+                  ],
+                }),
+                h(KindTriggerMenuEmpty, null, () => "No matches"),
+                h(KindTriggerMenuList, null, {
+                  default: ({ state: list }: { state: { items: unknown[] } }) =>
+                    (list.items as (ComposerTriggerRow | ComposerTriggerSection)[]).map((entry) =>
+                      "type" in entry
+                        ? h(TriggerMenuGroup, { key: `group:${entry.label}` }, () => [
+                            h(TriggerMenuGroupLabel, null, () => entry.label),
+                            ...entry.items.map(triggerItem),
+                          ])
+                        : triggerItem(entry),
+                    ),
+                }),
+              ]),
+            ],
           ),
       });
   },

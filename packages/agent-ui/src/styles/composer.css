@@ -526,6 +526,85 @@
     font-size: var(--kind-text-xs);
   }
 
+  /* A category's row ends in a chevron; its list opens under its name, with a pointer's Back before it. */
+  [data-composer-category],
+  [data-slot="kind-composer-trigger-back"] {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    background-color: var(--kind-color-muted);
+    mask: var(--kind-composer-chevron-icon) center / contain no-repeat;
+    rotate: -90deg;
+
+    &:dir(rtl) {
+      rotate: 90deg;
+    }
+  }
+
+  [data-composer-category] {
+    margin-inline-start: auto;
+  }
+
+  [data-slot="kind-composer-trigger-back"] {
+    rotate: 90deg;
+    cursor: default;
+
+    &:dir(rtl) {
+      rotate: -90deg;
+    }
+  }
+
+  [data-slot="kind-composer-trigger-heading"],
+  [data-slot="kind-composer-trigger-menu"] [data-slot="trigger-menu-group-label"] {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.625rem 0.25rem;
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    font-weight: 500;
+  }
+
+  [data-slot="kind-composer-trigger-heading"] {
+    padding-inline-start: 0.375rem;
+  }
+
+  /* Earlier results stay, faded, while the next ones load; an empty list says it's loading. */
+  [data-slot="kind-composer-trigger-menu"] [data-slot="trigger-menu-list"][aria-busy="true"] {
+    opacity: 0.6;
+
+    &:not(:has([data-slot="trigger-menu-item"]))::before {
+      content: "Loading";
+      display: block;
+      padding: 0.375rem 0.5rem;
+      color: var(--kind-color-muted);
+    }
+  }
+
+  [data-composer-trigger-hint] {
+    color: var(--kind-color-muted);
+  }
+
+  [data-composer-trigger-status] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (forced-colors: active) {
+    [data-composer-category],
+    [data-slot="kind-composer-trigger-back"] {
+      forced-color-adjust: none;
+      background-color: ButtonText;
+    }
+  }
+
   /* "Draft restored" takes the actions row's free middle, so it moves nothing as it comes and goes. */
   [data-slot="kind-composer-restored"] {
     grid-area: restored;

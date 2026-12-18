@@ -26,7 +26,11 @@ import {
   type TokenInputValue,
   toText,
 } from "@ui-sdk/core/token-input";
-import type { TriggerDefinition } from "@ui-sdk/core/trigger-menu";
+import {
+  createTriggerMenuController,
+  type TriggerDefinition,
+  type TriggerMenuController,
+} from "@ui-sdk/core/trigger-menu";
 import { actionSource } from "../action-source.js";
 import type { AttachmentsOptions } from "../attachments/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
@@ -48,6 +52,13 @@ import {
   readSavedDraft,
   saveDraft,
 } from "./draft.js";
+import {
+  type ComposerCommand,
+  type ComposerMentionCategory,
+  type ComposerTriggerRow,
+  type ComposerTriggerScopes,
+  composerTriggers,
+} from "./triggers.js";
 
 /**
  * `"input-change"`: typing, tokens or `setValue` with an event. `"history-key"`: ArrowUp or ArrowDown brought
@@ -131,10 +142,10 @@ export type ComposerOptions = {
    * @default "enter"
    */
   submitOn?: "enter" | "mod-enter";
-  /** What typing `@` suggests. */
-  mentions?: readonly ComposerTriggerItem[];
+  /** What typing `@` suggests. A category, an item with `items`, lists its own items once chosen. */
+  mentions?: readonly (ComposerTriggerItem | ComposerMentionCategory)[];
   /** What typing `/` at the start of a line suggests. */
-  commands?: readonly ComposerTriggerItem[];
+  commands?: readonly ComposerCommand[];
   /** The file types to accept, like the `accept` attribute. Other files attach with an error. */
   accept?: string;
   /** The largest file to accept, in bytes. Larger files attach with an error. */
@@ -196,14 +207,16 @@ export type ComposerState = {
   steerPending: boolean;
   /** Whether Send's menu is open. */
   sendMenuOpen: boolean;
+  /** The label of the category whose items the Trigger Menu lists, like "Files", else `null`. */
+  triggerCategory: string | null;
   /** The keys of each way to send, in the platform's symbols; `null` on the server and until the root binds. */
   keys: ComposerKeys | null;
   /** The options of the same name, with their defaults. */
   disabled: boolean;
   submitOn: "enter" | "mod-enter";
   agentConfirm: boolean;
-  mentions: readonly ComposerTriggerItem[] | undefined;
-  commands: readonly ComposerTriggerItem[] | undefined;
+  mentions: ComposerOptions["mentions"];
+  commands: ComposerOptions["commands"];
   accept: string | undefined;
   maxSize: number | undefined;
   motion: MotionMode;
@@ -223,6 +236,12 @@ export type ComposerApi = {
    * the change was accepted.
    */
   appendText: (text: string, source?: ChangeSource, reason?: TextInsertReason) => boolean;
+  /** Leaves a category's list for every mention, as Backspace past its start does. */
+  triggerBack: () => void;
+  /** An item of the list the Trigger Menu shows, by its value, for Web Components to draw its description. */
+  triggerRow: (value: string) => ComposerTriggerRow | undefined;
+  /** The Trigger Menu's events on Web Components, heard by the trigger-menu slot through `hearComposed`. */
+  triggerEvents: Record<string, ComposedHandler>;
   /** Inserts a mention or command at the caret. Returns whether it was inserted. */
   insertToken: (token: TokenToInsert) => boolean;
   /** Removes an attachment from the draft by its `id`. Returns whether the change was accepted. */
@@ -322,7 +341,12 @@ export type ComposerInputState = {
   tokenInput: Pick<TokenInputOptions, "controller" | "defaultValue" | "submitShortcut" | "disabled">;
 };
 
-export type ComposerTriggerMenuState = { triggers: TriggerDefinition[] };
+/** Props for the Trigger Menu. */
+export type ComposerTriggerMenuState = {
+  triggers: TriggerDefinition[];
+  controller: TriggerMenuController;
+  onOpenChange: (open: boolean) => void;
+};
 
 /**
  * Props for the Attachments inside the attachments part. `onRemove` is left out while the composer is disabled, and
@@ -350,6 +374,8 @@ export type ComposerPrimitive = ReturnType<
       root: ComposerSlot<ComposerRootState>;
       input: ComposerSlot<ComposerInputState>;
       "trigger-menu": ComposerSlot<ComposerTriggerMenuState>;
+      "trigger-heading": ComposerSlot<{ label: string }>;
+      "trigger-back": ComposerSlot;
       attachments: ComposerSlot<ComposerAttachmentsState>;
       submit: ComposerSlot;
       steer: ComposerSlot<ComposerSteerState>;
@@ -478,6 +504,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       uploading: false,
       steerPending: false,
       sendMenuOpen: false,
+      triggerCategory: null,
       keys: null,
     };
   },
@@ -611,8 +638,6 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     const readInput = () => {
       const segments = tokenInput.getValue();
-      // A Token Input that moved to another composer has left this controller, though its edits still reach us.
-      if (segments === undefined) return;
       const { value } = store.get();
       const text = toText(segments);
       if (text === value.text) return;
@@ -620,17 +645,26 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         tokenInput.setValue(fromText(value.text));
       }
     };
+    // Only a change of the draft is written: other state can change while the editor holds an edit it hasn't
+    // reported yet, like the Trigger Menu closing as it writes.
+    let written: ComposerDraft | undefined;
     const writeInput = () => {
-      const { text } = store.get().value;
-      if (toText(tokenInput.getValue()) !== text) tokenInput.setValue(fromText(text));
+      const { value } = store.get();
+      if (value === written) return;
+      written = value;
+      if (toText(tokenInput.getValue()) !== value.text) tokenInput.setValue(fromText(value.text));
     };
     let disconnect: (() => void) | undefined;
     const connectInput = () => {
       // The controller reads undefined until a Token Input attaches it.
       if (!disconnect && tokenInput.getValue() !== undefined) {
+        written = undefined;
         writeInput();
         const unlisten = tokenInput.editor.subscribe((edit) => {
-          if (edit.type === "input") readInput();
+          // A Token Input that moved to another composer has left this controller, though its edits still reach us.
+          if (edit.type !== "input" || tokenInput.getValue() === undefined) return;
+          readInput();
+          readCategory();
         });
         const unsubscribe = store.subscribe(writeInput);
         disconnect = () => {
@@ -664,17 +698,66 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         },
       }),
     );
+    const triggerController = createTriggerMenuController();
+    const triggerScopes: ComposerTriggerScopes = new Map();
+    let categories: { value: string; label: string }[] = [];
+    // The category whose items show, by its value.
+    let category: string | undefined;
+    const setCategory = (next: (typeof categories)[number] | undefined) => {
+      category = next?.value;
+      const label = next?.label ?? null;
+      if (store.get().triggerCategory !== label) store.set({ triggerCategory: label });
+    };
+    // Choosing a category writes `@Files ` and lists its items, so the text from the match's `@` says which: the
+    // longest label it starts with, since "Files changed" starts with "Files" too.
+    const readCategory = () => {
+      const match = triggerController.getMatch();
+      const at = tokenInput.editor.selection()?.end;
+      const typed =
+        match?.trigger === "@" && at !== undefined
+          ? tokenInput.editor.textBefore(at - match.start)?.text
+          : undefined;
+      let found: (typeof categories)[number] | undefined;
+      for (const each of categories) {
+        if (typed?.startsWith(`@${each.label} `) && each.label.length > (found?.label.length ?? -1))
+          found = each;
+      }
+      setCategory(found);
+    };
+    const triggerRow = (value: string) =>
+      triggerScopes
+        .get(category === undefined ? (triggerController.getMatch()?.trigger ?? "") : `@${category}`)
+        ?.get(value);
+    const onTriggerOpen = (open: boolean) => {
+      if (!open) setCategory(undefined);
+    };
     const triggerMenu = memo(
       (
         mentions: ComposerState["mentions"],
         commands: ComposerState["commands"],
       ): ComposerTriggerMenuState => {
-        const triggers: TriggerDefinition[] = [];
-        if (mentions) triggers.push({ char: "@", type: "mention", items: [...mentions] });
-        if (commands) triggers.push({ char: "/", boundary: "start", type: "command", items: [...commands] });
-        return { triggers };
+        categories = (mentions ?? []).flatMap((mention) =>
+          "items" in mention ? [{ value: mention.value, label: mention.label }] : [],
+        );
+        return {
+          triggers: composerTriggers(mentions, commands, triggerScopes),
+          controller: triggerController,
+          onOpenChange: onTriggerOpen,
+        };
       },
     );
+    const triggerEvents: Record<string, ComposedHandler> = {
+      openchange: (detail) => onTriggerOpen((detail as { value: boolean }).value),
+    };
+    // Out of a category, back to every mention: `@Files query` becomes `@` again.
+    const triggerBack = () => {
+      const match = triggerController.getMatch();
+      const at = tokenInput.editor.selection()?.end;
+      if (!match || at === undefined) return;
+      // An edit of ours starts no match, so the controller opens on the trigger it leaves.
+      tokenInput.editor.replace({ start: match.start, end: at }, match.trigger);
+      void triggerController.open({ trigger: match.trigger });
+    };
     const focusEditor = () => tokenInput.editor.element;
     const attachments = memo(
       (items: ComposerAttachment[], motion: MotionMode, disabled: boolean): ComposerAttachmentsState => ({
@@ -918,6 +1001,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       getValue: () => store.get().value,
       setValue,
       appendText,
+      triggerBack,
+      triggerRow,
+      triggerEvents,
       insertToken: ({ kind, value, label }) => tokenInput.insert({ type: kind, value, label }) === true,
       removeAttachment,
       submit,
@@ -1077,6 +1163,18 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     }),
     "trigger-menu": slot<BaseSlotProps, ComposerTriggerMenuState>({
       state: (state, { api }) => api.partState.triggerMenu(state),
+      bind: (el, { api }) => hearComposed(el, api.triggerEvents),
+    }),
+    // The category's name over its items.
+    "trigger-heading": slot<BaseSlotProps, { label: string }>({
+      present: (state) => state.triggerCategory !== null,
+      state: (state) => ({ label: state.triggerCategory ?? "" }),
+    }),
+    // Pointer only, as Backspace goes back from the keyboard: focus stays in the editor.
+    "trigger-back": slot({
+      press: ({ api }) => api.triggerBack(),
+      attrs: () => ({ "aria-hidden": "true" }),
+      on: { mousedown: (event) => event.preventDefault() },
     }),
     // Stays mounted while empty, so the first attachment plays its entrance like the rest.
     attachments: slot<BaseSlotProps, ComposerAttachmentsState>({

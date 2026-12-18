@@ -20,8 +20,8 @@ export type ComposerAttachment = {
  */
 export type ComposerDraft = { text: string; tokens: ComposerToken[]; attachments: ComposerAttachment[] };
 
-/** A suggestion the Trigger Menu offers after `@` or `/`. */
-export type ComposerTriggerItem = { value: string; label: string; description?: string };
+/** A suggestion the Trigger Menu offers after `@` or `/`, listed under its `group`'s heading. */
+export type ComposerTriggerItem = { value: string; label: string; description?: string; group?: string };
 
 export const emptyDraft = (): ComposerDraft => ({ text: "", tokens: [], attachments: [] });
 
