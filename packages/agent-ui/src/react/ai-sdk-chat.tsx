@@ -30,11 +30,13 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createSearchMessages,
   EMPTY_TITLE,
   isRunning,
   liveActions,
   messageText,
   rendererFor,
+  rowEstimate,
   starterItems,
   starterPrompt,
   streams,
@@ -48,7 +50,12 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ConversationPosition,
+  createConversationController,
+  type FeedbackRating,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComponentProps,
@@ -85,10 +92,12 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
+import { ConversationSearch } from "./conversation-search.js";
 import { Diff } from "./diff.js";
 import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
@@ -263,6 +272,8 @@ export function useChatView<UI extends UIMessage>(
   return { ...view.read(chat), actions };
 }
 
+const MARKS = <ConversationMarks />;
+
 // One element for every render, so a chunk renders none of them.
 const STATE_PARTS = (
   <>
@@ -274,11 +285,39 @@ const STATE_PARTS = (
 
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   ComponentProps<typeof Conversation>,
-  // Every message renders, so the conversation isn't virtualized.
-  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "onRowsChange"
+  | "messageCount"
+  | "children"
+  | "virtualize"
+  | "rowKey"
+  | "estimateRowHeight"
+  | "estimateRow"
+  | "onRowsChange"
+  | "positionKey"
+  | "positions"
 > & {
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
+  /**
+   * Find in the chat: `mod+f` opens Conversation Search over every message's text, rendered or not, and marks the
+   * messages that match beside the scrollbar. A message is searched once it has settled. `false` leaves `mod+f` to the
+   * browser; an object sets the `shortcut` and the `label`.
+   * @default true
+   */
+  search?: boolean | ChatSearch;
+  /**
+   * Keeps the reader's place per chat, with `virtualize`: switching back to a chat, or mounting it again, returns to
+   * where they were, or to the end if they were there. Positions last as long as the tab. `false` always opens at the
+   * end.
+   * @default chat.id
+   */
+  positionKey?: string | false;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -332,6 +371,17 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   starters?: ChatStarters;
 };
 
+/** Conversation Search's keys and name in `ChatConversation`. */
+export type ChatSearch = {
+  /** @default "mod+f" */
+  shortcut?: string;
+  /** @default "Search in conversation" */
+  label?: string;
+};
+
+// Where each chat's reader was, by chat id, for the tab's life.
+const positions = new Map<string, ConversationPosition>();
+
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>({
   chat,
@@ -350,6 +400,10 @@ export function ChatConversation<UI extends UIMessage>({
   emptyTitle = EMPTY_TITLE,
   emptyDescription,
   starters,
+  virtualize = true,
+  search = true,
+  positionKey,
+  controller: hostController,
   ...props
 }: ChatConversationProps<UI>) {
   const view = useChatView(chat, {
@@ -369,38 +423,103 @@ export function ChatConversation<UI extends UIMessage>({
     }),
     [copy, onFeedback, messageActions, messageFooter],
   );
+  // The virtualizer asks for keys and estimates by index; these read the newest messages without changing identity.
+  const shown = useRef(messages);
+  shown.current = messages;
+  const grouped = group !== false;
+  const rowKey = useCallback((index: number) => {
+    const message = shown.current[index];
+    return message ? (message.branch?.key ?? message.id) : String(index);
+  }, []);
+  const estimateRow = useCallback((index: number) => rowEstimate(shown.current[index], grouped), [grouped]);
+  const [ownController] = useState(createConversationController);
+  const controller = hostController ?? ownController;
+  const [searchMessages] = useState(createSearchMessages);
+  const [marks, setMarks] = useState<readonly number[]>([]);
+  const shortcut =
+    search === false ? undefined : ((search === true ? undefined : search.shortcut) ?? "mod+f");
+  const label = typeof search === "object" ? search.label : undefined;
+  const found = shortcut ? searchMessages(messages) : undefined;
+  // The same element while the search's messages stand, so a streamed chunk renders no part of it.
+  const searchBar = useMemo(
+    () =>
+      found && shortcut ? (
+        <ConversationSearch
+          messages={found}
+          conversation={controller}
+          shortcut={shortcut}
+          label={label}
+          onMarksChange={setMarks}
+        />
+      ) : null,
+    [found, controller, shortcut, label],
+  );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
+  // Rows are keyed by their message's versions, so switching keeps the row and its focus; virtualized, by index, so
+  // each measurement stays with its row.
+  const row = (message: ChatViewMessage<UI>, index: number, key: string | number) => (
+    <ChatRow
+      key={key}
+      message={message}
+      index={index}
+      actions={actions}
+      tools={tools as Renderers["tools"]}
+      dynamic={dynamic}
+      data={data as Renderers["data"]}
+      group={group}
+      extras={extras}
+    />
+  );
+  const rest = (
+    <>
+      {showTitle || emptyDescription !== undefined || starters?.length ? (
+        <ConversationEmpty>
+          {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
+          {emptyDescription !== undefined ? (
+            <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
+          ) : null}
+          {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
+        </ConversationEmpty>
+      ) : null}
+      {STATE_PARTS}
+    </>
+  );
   return (
-    <Conversation messageCount={messages.length} data-kind-chat="" {...props}>
+    <Conversation
+      messageCount={messages.length}
+      virtualize={virtualize}
+      rowKey={rowKey}
+      estimateRow={estimateRow}
+      controller={controller}
+      {...(searchBar && { marks })}
+      {...(positionKey !== false && { positionKey: positionKey ?? chat.id, positions })}
+      data-kind-chat=""
+      {...props}
+    >
       {header !== undefined ? <div data-chat-header="">{header}</div> : null}
+      {searchBar}
       <ConversationViewport>
         <ConversationContent>
-          {messages.map((message, index) => (
-            <ChatRow
-              key={message.branch?.key ?? message.id}
-              message={message}
-              index={index}
-              actions={actions}
-              tools={tools as Renderers["tools"]}
-              dynamic={dynamic}
-              data={data as Renderers["data"]}
-              group={group}
-              extras={extras}
-            />
-          ))}
-          {showTitle || emptyDescription !== undefined || starters?.length ? (
-            <ConversationEmpty>
-              {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
-              {emptyDescription !== undefined ? (
-                <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
-              ) : null}
-              {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
-            </ConversationEmpty>
-          ) : null}
-          {STATE_PARTS}
+          {virtualize ? (
+            ({ rows }) => (
+              <>
+                {rows.map(({ index }) => {
+                  const message = messages[index];
+                  return message ? row(message, index, index) : null;
+                })}
+                {rest}
+              </>
+            )
+          ) : (
+            <>
+              {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
+              {rest}
+            </>
+          )}
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      {searchBar ? MARKS : null}
       {connection && view.connection ? (
         <ChatConnectionStatus {...view.connection} connection={connection} resume={chat.resumeStream} />
       ) : null}

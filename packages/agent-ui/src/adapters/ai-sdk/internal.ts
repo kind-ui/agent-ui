@@ -4,9 +4,11 @@ export {
   type ComposerSends,
   chatViewFor,
   composerSends,
+  createSearchMessages,
   isRunning,
   liveActions,
   messageText,
+  type SearchMessage,
 } from "./chat.js";
 export {
   artifactsOf,
@@ -18,4 +20,4 @@ export {
   toolRendererProps,
 } from "./renderers.js";
 export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
-export { chatGroup, streams, workParts } from "./summary.js";
+export { chatGroup, rowEstimate, streams, workParts } from "./summary.js";

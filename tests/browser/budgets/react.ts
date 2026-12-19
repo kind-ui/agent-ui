@@ -5,6 +5,11 @@ export const budgets = {
   // UI SDK's stick to bottom runs its pass (7 reads) on both the content's MutationObserver and its ResizeObserver,
   // which keeps rows in view still when rows above them change (`0.1.0-beta.17`).
   conversationFollow: { layoutReads: 18 },
+  // Restoring renders the rows around the saved one, whatever the length: each is measured, and the stick to bottom
+  // finds the row in view to keep still. Rows are 60, 64 or 84px, so the 1,000-row page has one more row in view.
+  // Layout reads are 122 on a quiet machine; under load more of the stick to bottom's resize passes land in the two
+  // counted frames (up to 150), so they have room. The same holds for `aiChatScroll` (114 quiet).
+  conversationRestore: { writes: 28, renders: 50, notified: 0, layoutReads: 160 },
   markdownStream: { parses: 1, writes: 4, renders: 6, notified: 3 },
   toolStream: { writes: 14, renders: 26, notified: 17 },
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after.
@@ -24,9 +29,17 @@ export const budgets = {
   // Widths come from a ResizeObserver's entries, so fitting the chips reads no layout.
   contextChip: { writes: 27, renders: 8, notified: 9, layoutReads: 0 },
   remount: { nodes: 0, listeners: 0 },
-  // A chunk renders the fixture's chat, the conversation's frame and the last row; the composer and earlier rows don't,
-  // nor does an earlier turn's folded Step Group. The same at 10 and 500 messages.
-  aiChatChunk: { writes: 6, renders: 24, notified: 0 },
+  // Virtualized since Wave 8: a chunk that grows the answer past a row's edge moves the window by a row, which mounts
+  // one row and drops one (27 writes when that row holds a Tool's code block); every other chunk writes 3.
+  aiChatChunk: { writes: 27, renders: 25, notified: 0 },
+  aiChatMount: { kept: 1 },
+  // A 100px wheel step ten rows up from the end mounts the rows it brings in; rows still in view keep their elements.
+  aiChatScroll: { writes: 41, renders: 118, notified: 0, layoutReads: 160 },
+  // Switching back remounts the conversation (the fixture keys it by thread), so it renders its frame and the rows
+  // around the reader's place: the same at 50 and 1,000 messages.
+  aiChatSwitch: { frames: 2, writes: 97, renders: 1121, notified: 0 },
+  // A typed character moves at most a few marks; nothing else renders.
+  aiChatFind: { writes: 8, renders: 0, notified: 0, layoutReads: 0 },
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its budgets right below its own line.
 

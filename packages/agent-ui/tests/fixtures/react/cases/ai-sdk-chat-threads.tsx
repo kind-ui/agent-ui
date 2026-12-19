@@ -10,8 +10,8 @@ import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { fixtureThreads } from "../../shared/ai-sdk-chat.js";
 import { expose } from "../../shared/expose.js";
 
-function Threads() {
-  const [{ store, newId, now, init, handle, loads }] = useState(fixtureThreads);
+function Threads({ size }: { size?: number }) {
+  const [{ store, newId, now, init, handle, loads }] = useState(() => fixtureThreads(size));
   useEffect(() => expose({ kindAiChat: handle, kindThreads: loads }), [handle, loads]);
   const threads = useChatThreads<FixtureMessage, Chat<FixtureMessage>>({
     store,
@@ -45,4 +45,8 @@ function Threads() {
   );
 }
 
-export const cases = { basic: () => <Threads /> };
+export const cases = {
+  basic: () => <Threads />,
+  "many-50": () => <Threads size={50} />,
+  "many-1000": () => <Threads size={1000} />,
+};

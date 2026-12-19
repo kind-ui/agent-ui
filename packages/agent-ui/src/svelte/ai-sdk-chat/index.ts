@@ -35,6 +35,6 @@ export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness
 export type { ChatStore, ChatThreadsOptions, StoredThread } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 export { type ChatViewResult, useChatView } from "./chat-view.svelte.js";
 export { type ChatThreadsProps, type ChatThreadsResult, useChatThreads } from "./threads.svelte.js";
-export type { ChatComposerProps, ChatConversationProps, ChatMessagePartsProps } from "./view.js";
+export type { ChatComposerProps, ChatConversationProps, ChatMessagePartsProps, ChatSearch } from "./view.js";
 export { defineToolRenderers, harnessTools, type SnippetNode } from "./view.js";
 export { ChatComposer, ChatConversation, ChatMessageParts, ChatThreads };

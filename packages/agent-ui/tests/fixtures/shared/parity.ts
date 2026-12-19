@@ -135,6 +135,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "conversation", case: "welcome" },
     { c: "conversation", case: "loading" },
     { c: "conversation", case: "error" },
+    { c: "conversation", case: "restore" },
   ],
   "conversation-search": [
     {

@@ -310,7 +310,7 @@ const items = {
 
   // SDK bindings: AI Chat
 
-  "ai-sdk-chat": `<kind-conversation aria-label="Chat" class="h-40">
+  "ai-sdk-chat": `<kind-conversation aria-label="Chat" virtualize class="h-40">
       <kind-conversation-viewport><kind-conversation-content></kind-conversation-content></kind-conversation-viewport>
       <kind-conversation-jump><button hidden></button></kind-conversation-jump>
     </kind-conversation>

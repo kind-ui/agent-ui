@@ -13,7 +13,7 @@ root.innerHTML = `
   <div class="flex h-[28rem] flex-col gap-3 sm:flex-row">
     <kind-thread-list label="Chats" class="h-48 shrink-0 sm:h-auto sm:w-56"></kind-thread-list>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      <kind-conversation aria-label="Chat" class="min-h-0 flex-1">
+      <kind-conversation aria-label="Chat" virtualize class="min-h-0 flex-1">
         <kind-conversation-viewport>
           <kind-conversation-content>
             <kind-conversation-empty>

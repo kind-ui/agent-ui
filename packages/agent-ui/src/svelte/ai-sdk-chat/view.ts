@@ -51,20 +51,51 @@ export function chatActions<UI extends UIMessage>(
 type ConversationProps = ComponentProps<typeof Conversation>;
 
 // `Omit` would turn the known props into the index signature's `unknown`.
+/** Conversation Search's keys and name in `ChatConversation`. */
+export type ChatSearch = {
+  /** @default "mod+f" */
+  shortcut?: string;
+  /** @default "Search in conversation" */
+  label?: string;
+};
+
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
-  // Every message renders, so the conversation isn't virtualized.
   [K in keyof ConversationProps as K extends
     | "messageCount"
     | "children"
     | "virtualize"
     | "rowKey"
     | "estimateRowHeight"
+    | "estimateRow"
     | "onRowsChange"
+    | "positionKey"
+    | "positions"
     ? never
     : K]: ConversationProps[K];
 } & {
   /** `new Chat()` from `@ai-sdk/svelte`. */
   chat: ChatLike<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
+  /**
+   * Find in the chat: `mod+f` opens Conversation Search over every message's text, rendered or not, and marks the
+   * messages that match beside the scrollbar. A message is searched once it has settled. `false` leaves `mod+f` to the
+   * browser; an object sets the `shortcut` and the `label`.
+   * @default true
+   */
+  search?: boolean | ChatSearch;
+  /**
+   * Keeps the reader's place per chat, with `virtualize`: switching back to a chat, or mounting it again, returns to
+   * where they were, or to the end if they were there. Positions last as long as the tab. `false` always opens at the
+   * end.
+   * @default chat.id
+   */
+  positionKey?: string | false;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */

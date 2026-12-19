@@ -5,6 +5,12 @@
     width: 100%;
     max-width: calc(var(--kind-chat-max-width) + 2 * var(--kind-conversation-padding-inline));
     margin-inline: auto;
+
+    /* A virtualized content box excludes its padding, so its width is the text's. */
+    &[data-virtualize]:not([data-status], [data-empty]) {
+      width: auto;
+      max-width: var(--kind-chat-max-width);
+    }
   }
 
   [data-slot="kind-composer"][data-kind-chat] {

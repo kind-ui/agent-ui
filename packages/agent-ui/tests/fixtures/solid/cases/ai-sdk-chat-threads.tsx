@@ -9,8 +9,8 @@ import {
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { fixtureThreads } from "../../shared/ai-sdk-chat.js";
 
-function Threads() {
-  const { store, newId, now, init } = fixtureThreads();
+function Threads(props: { size?: number }) {
+  const { store, newId, now, init } = fixtureThreads(props.size);
   const threads = useChatThreads({
     store,
     newId,
@@ -41,4 +41,8 @@ function Threads() {
   );
 }
 
-export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = { basic: () => <Threads /> };
+export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = {
+  basic: () => <Threads />,
+  "many-50": () => <Threads size={50} />,
+  "many-1000": () => <Threads size={1000} />,
+};

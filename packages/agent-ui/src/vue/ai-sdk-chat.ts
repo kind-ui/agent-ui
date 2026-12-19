@@ -27,11 +27,13 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createSearchMessages,
   EMPTY_TITLE,
   isRunning,
   liveActions,
   messageText,
   rendererFor,
+  rowEstimate,
   starterItems,
   starterPrompt,
   streams,
@@ -46,7 +48,13 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ConversationController,
+  type ConversationPosition,
+  createConversationController,
+  type FeedbackRating,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComputedRef,
@@ -89,10 +97,12 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
+import { ConversationSearch } from "./conversation-search.js";
 import { Diff } from "./diff.js";
 import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
@@ -333,6 +343,27 @@ export function useChatView<UI extends UIMessage>(
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
+  /**
+   * Renders only the messages in view, each measured as it mounts, so a chat of a thousand messages mounts and
+   * scrolls as one of ten does. Rows holding focus, a search's match or the newest message stay rendered. `false`
+   * renders every message. Read once, when the conversation mounts.
+   * @default true
+   */
+  virtualize?: boolean;
+  /**
+   * Find in the chat: `mod+f` opens Conversation Search over every message's text, rendered or not, and marks the
+   * messages that match beside the scrollbar. A message is searched once it has settled. `false` leaves `mod+f` to the
+   * browser; an object sets the `shortcut` and the `label`.
+   * @default true
+   */
+  search?: boolean | ChatSearch;
+  /**
+   * Keeps the reader's place per chat, with `virtualize`: switching back to a chat, or mounting it again, returns to
+   * where they were, or to the end if they were there. Positions last as long as the tab. `false` always opens at the
+   * end.
+   * @default chat.id
+   */
+  positionKey?: string | false;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -377,6 +408,17 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
 }
 
 type MessageSlot = (scope: { message: ChatViewMessage }) => VNodeChild;
+
+/** Conversation Search's keys and name in `ChatConversation`. */
+export type ChatSearch = {
+  /** @default "mod+f" */
+  shortcut?: string;
+  /** @default "Search in conversation" */
+  label?: string;
+};
+
+// Where each chat's reader was, by chat id, for the tab's life.
+const positions = new Map<string, ConversationPosition>();
 
 // Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
 // theirs.
@@ -437,38 +479,44 @@ const ChatRow = defineComponent({
         feedback ? h(Feedback, { label: "Rate this answer", onRatingChange: rate }) : null,
       ]);
     };
+    // A stable slot, so a virtualized row that moves, which updates its part, doesn't update the message inside; the
+    // message updates on its own as the props it reads change.
     return () =>
-      h(ConversationRow, { value: props.message.branch?.key ?? props.message.id, index: props.index }, () =>
-        h(
-          Message,
-          {
-            "aria-label": props.message.role === "user" ? "Your message" : "Assistant message",
-            messageRole: props.message.role,
-            status: props.message.status,
-            error: props.message.error?.message,
-            onRetry: retry,
-            delivery: props.message.delivery,
-            onResend: props.message.delivery === "not-sent" ? resend : undefined,
-            text: messageText(props.message),
-            ...(props.message.revisable && versions()),
-          },
-          () => [
-            h(MessageContent, null, () =>
-              h(ChatMessageParts, {
-                message: props.message,
-                actions: props.actions,
-                tools: props.tools,
-                dynamic: props.dynamic,
-                data: props.data,
-                group: props.group,
-              }),
-            ),
-            props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
-            toolbar(),
-            props.messageFooter?.({ message: props.message }),
-            h(MessageDelivery),
-            h(MessageOutcome),
-          ],
+      h(
+        ConversationRow,
+        { value: props.message.branch?.key ?? props.message.id, index: props.index },
+        stable(() =>
+          h(
+            Message,
+            {
+              "aria-label": props.message.role === "user" ? "Your message" : "Assistant message",
+              messageRole: props.message.role,
+              status: props.message.status,
+              error: props.message.error?.message,
+              onRetry: retry,
+              delivery: props.message.delivery,
+              onResend: props.message.delivery === "not-sent" ? resend : undefined,
+              text: messageText(props.message),
+              ...(props.message.revisable && versions()),
+            },
+            () => [
+              h(MessageContent, null, () =>
+                h(ChatMessageParts, {
+                  message: props.message,
+                  actions: props.actions,
+                  tools: props.tools,
+                  dynamic: props.dynamic,
+                  data: props.data,
+                  group: props.group,
+                }),
+              ),
+              props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
+              toolbar(),
+              props.messageFooter?.({ message: props.message }),
+              h(MessageDelivery),
+              h(MessageOutcome),
+            ],
+          ),
         ),
       );
   },
@@ -527,7 +575,7 @@ const OWN_SLOTS = [
 
 /**
  * The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. Attributes and
- * slots but its own go to the Conversation: name it with `aria-label`. Every message renders.
+ * slots but its own go to the Conversation: name it with `aria-label`.
  */
 export const ChatConversation = defineComponent(
   <UI extends UIMessage>(
@@ -558,6 +606,45 @@ export const ChatConversation = defineComponent(
         : null;
     };
     const count = computed(() => messages.value.length);
+    const controller =
+      (attrs.controller as ConversationController | undefined) ?? createConversationController();
+    const marks = shallowRef<readonly number[]>([]);
+    // Listed by name, so a bare `search` attribute is `""`.
+    const finder = (): ChatSearch | undefined => {
+      const search = props.search as ChatSearch | boolean | "" | undefined;
+      return search === false ? undefined : typeof search === "object" ? search : {};
+    };
+    // A computed keeps the array while every message's text stands, and the bar is its own component, so a streamed
+    // chunk updates neither it nor the frame.
+    const searchMessages = createSearchMessages();
+    const found = computed(() => searchMessages(messages.value));
+    const markMessages = (indexes: readonly number[]) => {
+      marks.value = indexes;
+    };
+    const SearchBar = defineComponent({
+      name: "ChatSearchBar",
+      setup: () => () => {
+        const search = finder();
+        return search
+          ? h(ConversationSearch, {
+              messages: found.value,
+              conversation: controller,
+              shortcut: search.shortcut ?? "mod+f",
+              label: search.label,
+              onMarksChange: markMessages,
+            })
+          : null;
+      },
+    });
+    // Read once, as Conversation reads it; a bare `virtualize` attribute is `""`.
+    const virtualize = (props.virtualize as unknown) !== false;
+    const grouped = () => props.group !== false;
+    // The virtualizer asks for keys and estimates by index, reading the newest messages.
+    const rowKey = (index: number) => {
+      const message = messages.value[index];
+      return message ? (message.branch?.key ?? message.id) : String(index);
+    };
+    const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -576,7 +663,7 @@ export const ChatConversation = defineComponent(
     };
     // Only the content reads the messages, so a chunk updates it and the last row, not the frame. Without the
     // caller's slots its slots are stable, so a new message count doesn't update the parts inside it.
-    const content = () => {
+    const content = (scope?: { state: { rows: readonly { index: number }[] } }) => {
       const title = slots["empty-title"];
       const description = slots["empty-description"];
       const emptyTitle = props.emptyTitle === undefined ? EMPTY_TITLE : props.emptyTitle;
@@ -587,10 +674,22 @@ export const ChatConversation = defineComponent(
         (emptyTitle !== false && emptyTitle !== "") ||
         props.emptyDescription !== undefined ||
         starters;
+      // Rows are keyed by their message's versions, so switching keeps the row and its focus; virtualized, by index, so
+      // each measurement stays with its row.
+      const shown = virtualize
+        ? (scope?.state.rows ?? []).flatMap(({ index }) => {
+            const message = messages.value[index];
+            return message ? [{ message, index, key: index as string | number }] : [];
+          })
+        : messages.value.map((message, index) => ({
+            message,
+            index,
+            key: (message.branch?.key ?? message.id) as string | number,
+          }));
       return [
-        ...messages.value.map((message, index) =>
+        ...shown.map(({ message, index, key }) =>
           h(ChatRow, {
-            key: message.branch?.key ?? message.id,
+            key,
             message: message as ChatViewMessage,
             index,
             actions,
@@ -626,17 +725,32 @@ export const ChatConversation = defineComponent(
     };
     const frame = () => [
       slots.header ? h("div", { "data-chat-header": "" }, { default: slots.header }) : null,
+      h(SearchBar),
       h(ConversationViewport, null, {
         $stable: noSlots(slots),
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
       }),
       h(ConversationJump),
+      finder() ? h(ConversationMarks) : null,
       status(),
     ];
     return () =>
       h(
         Conversation,
-        { "data-kind-chat": "", ...attrs, messageCount: count.value },
+        {
+          "data-kind-chat": "",
+          ...attrs,
+          messageCount: count.value,
+          virtualize,
+          rowKey,
+          estimateRow,
+          controller,
+          ...(finder() && { marks: marks.value }),
+          ...(props.positionKey !== false && {
+            positionKey: (props.positionKey as string | undefined) || toValue(props.chat.id),
+            positions,
+          }),
+        },
         withSlots(slots, OWN_SLOTS, frame),
       );
   },
@@ -645,6 +759,9 @@ export const ChatConversation = defineComponent(
     inheritAttrs: false,
     props: [
       "chat",
+      "virtualize",
+      "search",
+      "positionKey",
       "tools",
       "dynamic",
       "data",

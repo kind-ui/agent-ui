@@ -37,6 +37,8 @@ type Fixture = {
   kindContext: { add(): void };
   kindAiChat: { push(text: string): void };
 };
+type Position = { key: string; offset: number; atEnd: boolean };
+type Restore = { kindRestore: { position(): Position | undefined; restore(at: Position): void } };
 type Fiber = {
   tag: number;
   flags: number;
@@ -226,10 +228,47 @@ for (const size of SIZES) {
   });
 }
 
-// A chunk the AI SDK chat streams costs the same after 10 messages as after 500: the binding maps the last message
+// Restoring a saved place renders the rows around it, whatever the conversation's length: the virtualizer places the
+// row from its sizes, and the offset within it is one write.
+for (const rows of [50, 1000]) {
+  test(`restoring a position in a ${rows}-row conversation`, async ({ page }) => {
+    const limit = BUDGETS.conversationRestore;
+    await page.goto(`/?c=conversation&case=restore&rows=${rows}`);
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+    const viewport = page.locator('[data-slot="kind-conversation-viewport"]');
+    const scroll = (to: "middle" | "top") =>
+      viewport.evaluate(async (el, at) => {
+        el.scrollTop = at === "top" ? 0 : Math.round((el.scrollHeight - el.clientHeight) / 2) + 13;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, to);
+    const shownTop = (id: string) =>
+      viewport.evaluate(
+        (el, message) =>
+          (el.querySelector(`[data-message="${message}"]`) as HTMLElement).getBoundingClientRect().top -
+          el.getBoundingClientRect().top,
+        id,
+      );
+    await scroll("middle");
+    const position = await page.evaluate(() => (window as unknown as Restore).kindRestore.position());
+    if (!position) throw new Error("no position");
+    const before = await shownTop(position.key);
+    await scroll("top");
+    await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
+    await page.evaluate((at) => (window as unknown as Restore).kindRestore.restore(at), position);
+    await page.evaluate(frames);
+    const counts = await page.evaluate(() => (window as unknown as Fixture).kindCounts.read());
+    expect(Math.abs((await shownTop(position.key)) - before)).toBeLessThanOrEqual(1);
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
+  });
+}
+
+// A chunk the AI SDK chat streams costs the same after 10 messages as after 1,000: the binding maps the last message
 // again and keeps every earlier one, so only the last row's parts render. With `group`, each earlier turn keeps its
 // summary, so its folded Step Group doesn't render either; with `branches`, each earlier row keeps its toolbar.
-for (const variant of SIZES.flatMap((size) => [
+for (const variant of [10, 1000].flatMap((size) => [
   `history-${size}`,
   `grouped-history-${size}`,
   `branches-history-${size}`,
@@ -250,6 +289,146 @@ for (const variant of SIZES.flatMap((size) => [
     expect(counts.writes).toBeLessThanOrEqual(limit.writes);
     expect(counts.renders).toBeLessThanOrEqual(limit.renders);
     expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
+// A virtualized AI SDK chat mounts the rows in view, the virtualizer's overscan on each side and the rows it keeps
+// (the newest, which streams), whatever its length: its DOM at 1,000 messages is the size it is at 50.
+test("mounting an AI SDK chat of 50 and of 1,000 messages", async ({ page }) => {
+  const limit = BUDGETS.aiChatMount;
+  const nodes: number[] = [];
+  for (const size of [50, 1000]) {
+    await page.goto(`/?c=ai-sdk-chat&case=grouped-history-${size}`);
+    const conversation = page.locator('[data-slot="kind-conversation"]');
+    await expect(conversation).toHaveAttribute("data-following", "");
+    await expect(page.locator('[data-slot="kind-conversation-row"]').last()).toBeInViewport();
+    await page.evaluate(frames);
+    const mounted = await conversation.evaluate((el) => {
+      const view = (
+        el.querySelector('[data-slot="kind-conversation-viewport"]') as HTMLElement
+      ).getBoundingClientRect();
+      const rows = [...el.querySelectorAll('[data-slot="kind-conversation-row"]')];
+      const inView = rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > view.top && box.top < view.bottom;
+      }).length;
+      return { rows: rows.length, inView, nodes: el.querySelectorAll("*").length };
+    });
+    // Overscan is 4 rows each side; the newest row is kept.
+    expect(mounted.rows).toBeLessThanOrEqual(mounted.inView + 2 * 4 + limit.kept);
+    nodes.push(mounted.nodes);
+  }
+  expect(nodes[1]).toBeLessThanOrEqual((nodes[0] as number) * 1.1);
+});
+
+// Scrolling a long chat renders only the rows that come into view: rows still in view keep their objects, so none
+// of them renders again, and the layout it reads is the virtualizer's and the stick to bottom's.
+test("scrolling an AI SDK chat of 1,000 messages", async ({ page }) => {
+  const limit = BUDGETS.aiChatScroll;
+  await page.goto("/?c=ai-sdk-chat&case=grouped-history-1000");
+  const viewport = page.locator('[data-slot="kind-conversation-viewport"]');
+  await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+  // Ten rows up from the end, then one wheel step.
+  await viewport.evaluate(async (el) => {
+    el.scrollTop -= 700;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await page.evaluate(frames);
+  const counts = await most(
+    page,
+    3,
+    `document.querySelector('[data-slot="kind-conversation-viewport"]').scrollTop -= 100`,
+  );
+  expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+  expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+  expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
+});
+
+// Switching back to a long chat brings back the reader's place: the rows around it render, measured from the sizes
+// the chat kept, within 2 frames and 1px, whatever the chat's length.
+for (const size of [50, 1000]) {
+  test(`switching back to an AI SDK chat of ${size} messages`, async ({ page }) => {
+    const limit = BUDGETS.aiChatSwitch;
+    await page.goto(`/?c=ai-sdk-chat-threads&case=many-${size}`);
+    const cell = (title: string) => page.getByRole("gridcell", { name: new RegExp(`^${title}`) });
+    const conversation = page.locator('[data-slot="kind-conversation"]');
+    await cell("Fix sign in").click();
+    await expect(conversation).toHaveAttribute("data-following", "");
+    // Partway up the chat, then to the other chat.
+    const shown = await page.locator('[data-slot="kind-conversation-viewport"]').evaluate(async (el) => {
+      el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2) + 17;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const top = el.getBoundingClientRect().top;
+      const row = [...el.querySelectorAll('[data-slot="kind-conversation-row"]')]
+        .map((each) => ({ text: each.textContent, at: each.getBoundingClientRect() }))
+        .sort((a, b) => a.at.top - b.at.top)
+        .find(({ at }) => at.bottom > top) as { text: string; at: DOMRect };
+      return { text: row.text, top: row.at.top - top };
+    });
+    await cell("Plan the launch").click();
+    await expect(conversation).toHaveAttribute("data-following", "");
+    await page.evaluate(frames);
+    await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
+    // Frames from the press until the row is back in place.
+    const frameCount = await page.evaluate(async (row) => {
+      const cellEl = [...document.querySelectorAll('[role="gridcell"]')].find((each) =>
+        each.textContent?.startsWith("Fix sign in"),
+      ) as HTMLElement;
+      ((cellEl.querySelector("a, button, [tabindex]") as HTMLElement | null) ?? cellEl).click();
+      for (let frame = 1; frame <= 60; frame++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const view = document.querySelector('[data-slot="kind-conversation-viewport"]') as HTMLElement;
+        const top = view.getBoundingClientRect().top;
+        // In place by geometry: a Web row's text fills in over the next frames as its parts connect.
+        const match = [...view.querySelectorAll('[data-slot="kind-conversation-row"]')].find(
+          (each) => Math.abs(each.getBoundingClientRect().top - top - row.top) <= 1,
+        );
+        if (match) return frame;
+      }
+      return Number.POSITIVE_INFINITY;
+    }, shown);
+    const counts = await page.evaluate(() => (window as unknown as Fixture).kindCounts.read());
+    expect(frameCount).toBeLessThanOrEqual(limit.frames);
+    // The row in place is the one the reader left.
+    await expect
+      .poll(() =>
+        page.locator('[data-slot="kind-conversation-viewport"]').evaluate((el, row) => {
+          const top = el.getBoundingClientRect().top;
+          return [...el.querySelectorAll('[data-slot="kind-conversation-row"]')].some(
+            (each) =>
+              each.textContent === row.text &&
+              Math.abs(each.getBoundingClientRect().top - top - row.top) <= 1,
+          );
+        }, shown),
+      )
+      .toBe(true);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
+// Typing in find over a long chat costs the same at 1,000 messages as at 5,000: the search reads each message's text
+// once, and only the marks and the rows in view change.
+for (const size of [1000, 5000]) {
+  test(`typing a character in find over an AI SDK chat of ${size} messages`, async ({ page }) => {
+    const limit = BUDGETS.aiChatFind;
+    await page.goto(`/?c=ai-sdk-chat&case=history-${size}`);
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+    await page.keyboard.press("ControlOrMeta+f");
+    const field = page.getByRole("search", { name: "Search in conversation" }).getByRole("searchbox");
+    await expect(field).toBeFocused();
+    await field.pressSequentially("flak");
+    await page.evaluate(frames);
+    await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
+    await field.press("y");
+    await page.evaluate(frames);
+    const counts = await page.evaluate(() => (window as unknown as Fixture).kindCounts.read());
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
   });
 }
 
