@@ -11,5 +11,6 @@ export const budgets: Budgets = {
   // Web builds a new row's cells one by one.
   diffStream: { ...react.diffStream, writes: 19 },
   terminalLine: { ...react.terminalLine, layoutReads: 29 },
+  transcriptSegment: { ...react.transcriptSegment, layoutReads: 10 },
   transcriptSearch: { ...react.transcriptSearch, writes: 22 },
 };
