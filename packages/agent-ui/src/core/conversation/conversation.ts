@@ -135,6 +135,17 @@ export type ConversationOptions = {
    * passes the fold, then the conversation follows it again. Scrolling away lets go, as it always does.
    */
   turnStart?: (index: number) => boolean;
+  /**
+   * Called when the reader nears the top, within a view's height of it, to add older messages above. The conversation
+   * shows "Loading earlier messages" in `ConversationEarlier` until a promise it returns settles, keeps the reader's
+   * place as the messages arrive, and doesn't count them as new. Asks again once the reader nears the top again.
+   */
+  onLoadEarlier?: () => unknown;
+  /**
+   * Whether there are older messages for `onLoadEarlier` to load. `false` shows "Beginning of conversation" instead.
+   * @default true
+   */
+  hasEarlier?: boolean;
 };
 
 export type ConversationState = {
@@ -150,6 +161,12 @@ export type ConversationState = {
   error: string | undefined;
   /** Whether `onRetry` is set. */
   canRetry: boolean;
+  /** Whether `onLoadEarlier` is set. */
+  canLoadEarlier: boolean;
+  /** The `hasEarlier` option. */
+  hasEarlier: boolean;
+  /** Whether a promise `onLoadEarlier` returned is still pending. */
+  loadingEarlier: boolean;
   /** Whether a promise `onRetry` returned is still pending. Agents wait on it. */
   pending: boolean;
   /** Whether the error appeared after the conversation mounted, so it's an alert rather than a status. */
@@ -193,6 +210,8 @@ export type ConversationApi = ConversationController & {
   bindContent: (el: HTMLElement) => () => void;
   /** Measures the marks' track and places the marks. Called by the marks part. */
   bindMarks: (el: HTMLElement) => () => void;
+  /** Asks for older messages when the earlier part nears the view. Called by the earlier part. */
+  bindEarlier: (el: HTMLElement) => () => void;
   /** Calls `onRetry`. Offered while `status` is `"error"`, `onRetry` is set and no retry is pending. */
   readonly retry: ((event?: Event) => void) | undefined;
 };
@@ -228,6 +247,7 @@ export type ConversationPrimitive = ReturnType<
       "error-icon": ConversationSlot<BaseSlotProps>;
       "error-text": ConversationSlot<BaseSlotProps, { error: string }>;
       retry: ConversationSlot<BaseSlotProps, { retrying: boolean }>;
+      earlier: ConversationSlot<BaseSlotProps, { label: string }>;
       marks: ConversationSlot<BaseSlotProps, { marks: readonly number[] }>;
       mark: ConversationSlot<MarkProps & BaseSlotProps>;
     }
@@ -245,6 +265,8 @@ const presentation = (options: ConversationOptions) => ({
   status: statusOf(options),
   error: statusOf(options) === "error" ? (options.error ?? "Couldn't load this conversation") : undefined,
   canRetry: options.onRetry !== undefined,
+  canLoadEarlier: options.onLoadEarlier !== undefined,
+  hasEarlier: options.hasEarlier ?? true,
 });
 
 const saved = (options: ConversationOptions) =>
@@ -283,6 +305,13 @@ const seededRows = (options: ConversationOptions): Pick<ConversationState, "rows
 };
 
 const isEmpty = (state: ConversationState) => state.status === "ready" && state.messageCount === 0;
+
+/** The earlier part's words: "Loading earlier messages", "Beginning of conversation", or none. */
+export const earlierLabel = ({ loadingEarlier, hasEarlier }: ConversationState) =>
+  loadingEarlier ? "Loading earlier messages" : hasEarlier ? "" : "Beginning of conversation";
+
+const showsEarlier = (state: ConversationState) =>
+  state.canLoadEarlier && state.status === "ready" && state.messageCount > 0;
 
 const prefersReduced = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -341,6 +370,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     positionKey: "string",
     positions: "value",
     turnStart: "value",
+    onLoadEarlier: "action",
+    hasEarlier: "boolean",
   },
   state: (options: ConversationOptions): ConversationState => ({
     ...presentation(options),
@@ -349,6 +380,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     newCount: 0,
     jumpExiting: false,
     pending: false,
+    loadingEarlier: false,
     errorAlert: false,
     ...seededRows(options),
     marks: options.marks ?? NO_MARKS,
@@ -364,6 +396,15 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     // Rows up to this index have entered already, so a row that remounts (virtualized, or re-rendered) stays still.
     let newestEntered = follow.count - 1;
     let prepending = false;
+    // From an `onLoadEarlier` call until a frame after it settles, since a host's render can land after its promise.
+    let expectingEarlier = false;
+    let reader: ConversationPosition | undefined;
+    // The first and last messages' keys as an earlier load starts, to tell older messages from new ones that arrive
+    // meanwhile. Without `rowKey`, keys are indexes, which can't tell, so any increase is taken as older messages.
+    let edges: { first: string; last: string } | undefined;
+    const addedAbove = (added: number) =>
+      context.options().rowKey === undefined ||
+      (edges !== undefined && keyOf(added) === edges.first && keyOf(added + follow.count - 1) === edges.last);
     let status = store.get().status;
 
     const apply = (next: typeof follow) => {
@@ -459,7 +500,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         if (!top || !last) return undefined;
         below = last.offsetTop + last.offsetHeight - top.offsetTop;
       }
-      // The gap above the anchor is the content's padding, as its bottom padding less the reserve the page shows.
+      // The gap above the anchor is the content's padding, as its bottom padding less the reserve the page shows; the
+      // top padding also holds the earlier part's room.
       const shown = Number.parseFloat(content.style.getPropertyValue("--kind-conversation-reserve")) || 0;
       const padding = 2 * (Number.parseFloat(getComputedStyle(content).paddingBottom) - shown);
       return Math.max(0, Math.round(viewport.clientHeight - below - padding));
@@ -593,9 +635,24 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           switched = false;
           newestEntered = count - 1;
           follow = { ...follow, newCount: 0, count };
-        } else if (prepending) {
-          prepending = false;
+        } else if (
+          prepending ||
+          (expectingEarlier && count > follow.count && addedAbove(count - follow.count))
+        ) {
           const added = count - follow.count;
+          // Virtualized, the first message in view goes back to its place: rows added above render at the old scroll
+          // position and measure before the view moves. It's found by index, since without `rowKey` its key is its
+          // old index. Unvirtualized, the stick keeps the distance from the end, read before the rows grow.
+          const at = store.get().virtualize ? position() : undefined;
+          const was = at && store.get().rows.find((row) => row.key === at.key)?.index;
+          reader = at && was !== undefined ? { ...at, key: keyOf(was + added) } : undefined;
+          if (!prepending && !reader) stick.prepend();
+          // Observed again, so a page that leaves the top in reach asks for the next once the rows are laid out.
+          if (expectingEarlier && earlier) {
+            earlier.observer.unobserve(earlier.el);
+            earlier.observer.observe(earlier.el);
+          }
+          prepending = expectingEarlier = false;
           newestEntered += added;
           if (focused !== undefined) focused += added;
           if (kept !== undefined) kept += added;
@@ -603,6 +660,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           follow = nextFollowState(follow, { type: "prepend", count });
         } else {
           const before = follow.count;
+          if (expectingEarlier) edges = { first: keyOf(0), last: keyOf(count - 1) };
           newestEntered = Math.min(newestEntered, count - 1);
           apply(nextFollowState(follow, { type: "count", count }));
           if (anchor !== undefined && anchor >= count) endTurn(true);
@@ -610,6 +668,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           else fitTurn();
         }
         if (store.get().virtualize) virtual.refresh();
+        if (reader) restore({ ...reader, atEnd: false });
+        reader = undefined;
       }
       // Messages that arrive while loading, or with the load, are history: they don't play the entrance.
       if (next !== "ready" || loaded) newestEntered = Math.max(newestEntered, count - 1);
@@ -710,6 +770,37 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       scheduleSettle();
     };
 
+    // Asks for older messages while the earlier part sits within a view's height above the view.
+    let earlierNear = false;
+    let earlier: { observer: IntersectionObserver; el: HTMLElement } | undefined;
+    let destroyed = false;
+    context.onDestroy(() => {
+      destroyed = true;
+    });
+    const loadEarlier = () => {
+      const { onLoadEarlier } = context.options();
+      const state = store.get();
+      if (!onLoadEarlier || !earlierNear || !state.hasEarlier || state.loadingEarlier) return;
+      if (state.status !== "ready" || state.messageCount === 0) return;
+      expectingEarlier = true;
+      edges = { first: keyOf(0), last: keyOf(state.messageCount - 1) };
+      store.set({ loadingEarlier: true });
+      let result: unknown;
+      try {
+        result = onLoadEarlier();
+      } catch (error) {
+        result = Promise.reject(error);
+      }
+      const settle = () => {
+        if (destroyed) return;
+        store.set({ loadingEarlier: false });
+        requestAnimationFrame(() => {
+          expectingEarlier = false;
+        });
+      };
+      Promise.resolve(result).then(settle, settle);
+    };
+
     const retry = (event?: Event) => {
       const { onRetry } = context.options();
       if (!onRetry) return;
@@ -724,7 +815,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       },
       prepend: () => {
         prepending = true;
-        stick.prepend();
+        if (!store.get().virtualize) stick.prepend();
       },
       isFollowing: () => store.get().following,
       getRows: () => store.get().rows,
@@ -815,6 +906,26 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           watch();
         };
       },
+      bindEarlier: (el) => {
+        // A React part binds before the viewport around it does.
+        const viewport = el.closest<HTMLElement>('[data-slot="kind-conversation-viewport"]');
+        if (typeof IntersectionObserver !== "function" || !viewport) return () => {};
+        // The top edge reaches a view's height above the view, so loading starts before the reader gets there.
+        const observer = new IntersectionObserver(
+          ([entry]) => {
+            earlierNear = entry?.isIntersecting ?? false;
+            loadEarlier();
+          },
+          { root: viewport, rootMargin: "100% 0px 0px 0px" },
+        );
+        observer.observe(el);
+        earlier = { observer, el };
+        return () => {
+          observer.disconnect();
+          if (earlier?.el === el) earlier = undefined;
+          earlierNear = false;
+        };
+      },
       bindMarks: (el) => {
         const measure = () => {
           store.set({ trackHeight: el.clientHeight });
@@ -876,6 +987,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         "data-virtualize": state.virtualize ? "" : undefined,
         "data-status": state.status === "ready" ? undefined : state.status,
         "data-empty": isEmpty(state) ? "" : undefined,
+        "data-earlier": showsEarlier(state) ? "" : undefined,
         style: css({
           "--kind-conversation-size": state.virtualize ? `${state.size}px` : undefined,
           "--kind-conversation-reserve": state.reserve > 0 ? `${state.reserve}px` : undefined,
@@ -997,6 +1109,16 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         "data-kind-button": "secondary",
       }),
       bind: (el, part) => part.api.recovery.bind(el, part),
+    }),
+    earlier: slot<BaseSlotProps, { label: string }>({
+      role: "status",
+      selects: outsideMarks(),
+      present: showsEarlier,
+      state: (state) => ({ label: earlierLabel(state) }),
+      attrs: (state) => ({
+        "data-state": state.loadingEarlier ? "loading" : state.hasEarlier ? undefined : "end",
+      }),
+      bind: (el, { api }) => api.bindEarlier(el),
     }),
     marks: slot<BaseSlotProps, { marks: readonly number[] }>({
       selects: outsideRows(),

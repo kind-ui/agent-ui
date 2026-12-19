@@ -87,6 +87,7 @@ import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -523,6 +524,7 @@ export function ChatConversation<UI extends UIMessage>({
           {virtualize ? (
             ({ rows }) => (
               <>
+                <ConversationEarlier />
                 {rows.map(({ index }) => {
                   const message = messages[index];
                   return message ? row(message, index, index) : null;
@@ -532,6 +534,7 @@ export function ChatConversation<UI extends UIMessage>({
             )
           ) : (
             <>
+              <ConversationEarlier />
               {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
               {rest}
             </>

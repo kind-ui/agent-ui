@@ -941,7 +941,7 @@ export function bindChat<UI extends UIMessage>(
         rows.delete(key);
       }
     }
-    let previous: Element | null = null;
+    let previous: Element | null = earlier;
     for (const index of shown) {
       const message = messages[index] as ChatViewMessage;
       const key = keyOf(message);
@@ -1058,6 +1058,14 @@ export function bindChat<UI extends UIMessage>(
   let dock: KindQueueElement | null = null;
   // What the binding added to the host's elements, removed by `destroy()`.
   const added: Element[] = [];
+  // Older messages' status, first in the content, when the conversation offers `loadearlier` and has none.
+  let earlier = content.querySelector(":scope > kind-conversation-earlier");
+  if (!earlier && conversation.canLoadEarlier) {
+    earlier = document.createElement("kind-conversation-earlier");
+    content.prepend(earlier);
+    added.push(earlier);
+  }
+
   // Beside the composer's own parts, in its file input's dropzone.
   const place = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, first: boolean) => {
     const found = composer?.querySelector(tag);

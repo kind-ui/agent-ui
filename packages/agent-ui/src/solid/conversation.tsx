@@ -20,6 +20,7 @@ const conversation = createParts(conversationPrimitive, {
   retry: "button",
   marks: "div",
   mark: "span",
+  earlier: "div",
 });
 
 /** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
@@ -93,6 +94,20 @@ export function ConversationErrorText(props: ConversationErrorTextProps) {
     <conversation.ErrorText {...omit(props, "children")}>
       {props.children ?? ((state) => state.error)}
     </conversation.ErrorText>
+  );
+}
+
+export type ConversationEarlierProps = ComponentProps<typeof conversation.Earlier>;
+
+/**
+ * At the top while `onLoadEarlier` is set: "Loading earlier messages" while it loads, "Beginning of conversation" once
+ * `hasEarlier` is `false`, unless you pass children. Always its own height, so its words changing moves nothing.
+ */
+export function ConversationEarlier(props: ConversationEarlierProps) {
+  return (
+    <conversation.Earlier {...omit(props, "children")}>
+      {props.children ?? ((state) => state.label)}
+    </conversation.Earlier>
   );
 }
 

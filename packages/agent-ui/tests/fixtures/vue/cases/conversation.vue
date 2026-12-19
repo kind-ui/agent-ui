@@ -4,6 +4,7 @@ import { defineComponent, h, onMounted, type PropType, shallowRef } from "vue";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -17,6 +18,7 @@ import {
 import {
   type ConversationRestore,
   type ConversationStates,
+  earlierPager,
   restorePositions,
   restoreRows,
   retryRecorder,
@@ -34,6 +36,7 @@ export const variants = [
   "turns-virtual",
   "remount",
   "restore",
+  "earlier",
   "loading",
   "error",
   "error-plain",
@@ -235,6 +238,53 @@ const Restore = defineComponent({
   },
 });
 
+// A virtualized conversation that loads older messages, two pages, as the reader nears the top.
+const Earlier = defineComponent({
+  name: "Earlier",
+  setup() {
+    const all = shallowRef(messages(0, 40));
+    const hasEarlier = shallowRef(true);
+    let older = 0;
+    const pager = earlierPager(
+      (n) => {
+        const added = messages(older, n, "o");
+        older += n;
+        all.value = [...added, ...all.value];
+      },
+      () => (hasEarlier.value = false),
+      () => (all.value = [...all.value, ...messages(all.value.length, 1, "n")]),
+    );
+    onMounted(() => expose({ kindEarlier: pager.handle }));
+    return () =>
+      h(
+        Conversation,
+        {
+          "aria-label": "Conversation",
+          messageCount: all.value.length,
+          virtualize: true,
+          rowKey: (index: number) => all.value[index]?.id ?? String(index),
+          onLoadEarlier: pager.load,
+          hasEarlier: hasEarlier.value,
+          class: "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]",
+        },
+        () => [
+          h(ConversationViewport, null, () =>
+            h(ConversationContent, null, {
+              default: ({ state }: { state: { rows: { index: number }[] } }) => [
+                h(ConversationEarlier, { key: "earlier" }),
+                ...state.rows.flatMap((r) => {
+                  const m = all.value[r.index];
+                  return m ? [h(Row, { key: r.index, message: m, index: r.index })] : [];
+                }),
+              ],
+            }),
+          ),
+          h(ConversationJump),
+        ],
+      );
+  },
+});
+
 type View = { status: ConversationStatus; count: number; error?: string };
 
 const States = defineComponent({
@@ -307,6 +357,7 @@ defineProps<{ variant: string; params: URLSearchParams }>();
   <Chat v-else-if="variant === 'turns-virtual'" :count="1000" virtualize turns />
   <Remount v-else-if="variant === 'remount'" />
   <Restore v-else-if="variant === 'restore'" :count="restoreRows(params)" />
+  <Earlier v-else-if="variant === 'earlier'" />
   <States v-else-if="variant === 'loading'" initial="loading" />
   <States v-else-if="variant === 'error'" initial="error" />
   <States v-else-if="variant === 'error-plain'" initial="error" :can-retry="false" />

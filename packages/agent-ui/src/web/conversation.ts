@@ -4,6 +4,7 @@ import {
   type ConversationRetryDetails,
   type ConversationState,
   conversationPrimitive,
+  earlierLabel,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement, UiPartElement } from "@ui-sdk/web/events";
@@ -11,7 +12,7 @@ import type { AttributeProperties, UiElement, UiPartElement } from "@ui-sdk/web/
 const SKELETON_ROWS = "<span></span><span></span><span></span>";
 const ERROR_PARTS = `<kind-conversation-error-icon></kind-conversation-error-icon><kind-conversation-error-text></kind-conversation-error-text><kind-conversation-retry><button>Retry</button></kind-conversation-retry>`;
 
-const STATE_PARTS = /^kind-conversation-(skeleton|loading|error|error-text)$/;
+const STATE_PARTS = /^kind-conversation-(skeleton|loading|error|error-text|earlier)$/;
 
 // Parts this element wrote into, so it keeps them current while leaving a host's own content alone. Kept across
 // instances, because UI SDK rebuilds one when the element returns to the page.
@@ -58,7 +59,8 @@ const drawMarks = (track: Element, steps: readonly number[]) => {
  * loading and error parts with `hidden` unless their state shows, so none shows before the elements
  * upgrade; the primitive writes the button's text. An empty `kind-conversation-skeleton`,
  * `kind-conversation-loading`, `kind-conversation-error` or `kind-conversation-error-text` is filled in.
- * The `can-retry` attribute offers Retry, which fires `retry`. Set `marks` and `positions` as properties; an empty
+ * The `can-retry` attribute offers Retry, which fires `retry`; `can-load-earlier` offers `loadearlier` at the top,
+ * whose text an empty `kind-conversation-earlier` shows. Set `marks` and `positions` as properties; an empty
  * `kind-conversation-marks` draws a `kind-conversation-mark` for each.
  */
 export function defineConversation(): void {
@@ -66,9 +68,14 @@ export function defineConversation(): void {
   createParts(conversationPrimitive, {
     root: {
       tag: "kind-conversation",
-      kinds: { canRetry: "boolean" },
+      kinds: { canRetry: "boolean", canLoadEarlier: "boolean" },
+      // A `false` property otherwise reads as a missing attribute.
+      defaults: { hasEarlier: true },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => ((el as KindConversationElement).canRetry ? {} : { onRetry: undefined }),
+      options: (el) => ({
+        ...((el as KindConversationElement).canRetry ? {} : { onRetry: undefined }),
+        ...((el as KindConversationElement).canLoadEarlier ? {} : { onLoadEarlier: undefined }),
+      }),
       api: [
         "scrollToEnd",
         "prepend",
@@ -86,6 +93,9 @@ export function defineConversation(): void {
         let markSteps: readonly number[] | undefined;
         const draw = (force?: boolean) => {
           const { status, error = "", markSteps: steps } = instance.get() as ConversationState;
+          const earlier = el.querySelector("kind-conversation-earlier");
+          const label = earlierLabel(instance.get() as ConversationState);
+          if (owns(earlier) && earlier.textContent !== label) earlier.textContent = label;
           const track = el.querySelector("kind-conversation-marks");
           if (track && owns(track) && (force || steps !== markSteps)) {
             markSteps = steps;
@@ -135,12 +145,14 @@ export function defineConversation(): void {
     retry: { tag: "kind-conversation-retry", target: wrappedButton, display: "contents" },
     marks: "kind-conversation-marks",
     mark: "kind-conversation-mark",
+    earlier: "kind-conversation-earlier",
   });
 }
 
 export type KindConversationEvents = {
   rowschange: CustomEvent<{ value: ReturnType<ConversationApi["getRows"]> }>;
   retry: CustomEvent<ConversationRetryDetails & Pick<UiActionDetail, "waitUntil">>;
+  loadearlier: CustomEvent<Pick<UiActionDetail, "waitUntil">>;
 };
 
 export interface KindConversationElement
@@ -171,6 +183,8 @@ export interface KindConversationElement
   turnStart?: ConversationOptions["turnStart"];
   /** Offers Retry while `status` is `"error"`; pressing it fires `retry`. */
   canRetry: boolean;
+  /** Fires `loadearlier` as the reader nears the top; call `event.detail.waitUntil(promise)` while it loads. */
+  canLoadEarlier: boolean;
 }
 
 declare global {
@@ -188,6 +202,7 @@ declare global {
     "kind-conversation-error": HTMLElement;
     "kind-conversation-error-icon": HTMLElement;
     "kind-conversation-error-text": HTMLElement;
+    "kind-conversation-earlier": HTMLElement;
     "kind-conversation-retry": HTMLElement;
     "kind-conversation-marks": HTMLElement;
     "kind-conversation-mark": UiPartElement<typeof conversationPrimitive, "mark", "value">;

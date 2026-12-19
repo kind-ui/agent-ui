@@ -178,6 +178,7 @@ export {
   type ConversationStatus,
   conversationPrimitive,
   createConversationController,
+  earlierLabel,
   type FollowEvent,
   type FollowState,
   nextFollowState,

@@ -92,6 +92,7 @@ import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -549,6 +550,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
               {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. Rows are keyed by
                   their message's versions, so switching keeps the row and its focus; virtualized, by index, so each
                   measurement stays with its row. */}
+              <ConversationEarlier />
               <Show
                 when={virtualize}
                 fallback={

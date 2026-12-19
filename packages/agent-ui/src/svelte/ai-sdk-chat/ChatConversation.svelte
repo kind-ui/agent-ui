@@ -28,6 +28,7 @@
     ConversationEmpty,
     ConversationEmptyDescription,
     ConversationEmptyTitle,
+    ConversationEarlier,
     ConversationError,
     ConversationJump,
     ConversationLoading,
@@ -145,7 +146,7 @@
     />{/if}<ConversationViewport>
     <ConversationContent>
       {#snippet children({ rows }: Pick<ConversationState, "rows">)}
-      {#if virtualize}{#each rows as shown (shown.index)}{@const message = view.messages[shown.index]}{#if message}{@render row(
+      <ConversationEarlier />{#if virtualize}{#each rows as shown (shown.index)}{@const message = view.messages[shown.index]}{#if message}{@render row(
               message,
               shown.index,
             )}{/if}{/each}{:else}{#each view.messages as message, index (message.branch?.key ?? message.id)}{@render row(

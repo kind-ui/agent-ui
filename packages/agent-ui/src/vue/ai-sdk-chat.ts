@@ -92,6 +92,7 @@ import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -704,6 +705,7 @@ export const ChatConversation = defineComponent(
             key: (message.branch?.key ?? message.id) as string | number,
           }));
       return [
+        h(ConversationEarlier, { key: "earlier" }),
         ...shown.map(({ message, index, key }) =>
           h(ChatRow, {
             key,

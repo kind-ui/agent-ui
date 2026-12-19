@@ -43,3 +43,29 @@ export const restorePositions = new Map<string, ConversationPosition>();
 
 /** The `restore` page's row count, from `?rows=`. */
 export const restoreRows = (params: URLSearchParams) => Number(params.get("rows") ?? 1000);
+
+/** The `earlier` page's handles: how many times it asked for older messages, the next page to hand over, and a new message. */
+export type ConversationEarlier = { calls(): number; release(): void; append(): void };
+
+/**
+ * Older messages for every layer's `earlier` page: each `load` waits for `release()`, then `add`s a page of 30. After
+ * two pages, `end()` says there are none left. `append` adds a new message at the end.
+ */
+export function earlierPager(add: (count: number) => void, end: () => void, append: () => void) {
+  const waiting: (() => void)[] = [];
+  let calls = 0;
+  let pages = 0;
+  const handle: ConversationEarlier = { calls: () => calls, release: () => waiting.shift()?.(), append };
+  const load = () => {
+    calls += 1;
+    return new Promise<void>((resolve) =>
+      waiting.push(() => {
+        add(30);
+        pages += 1;
+        if (pages === 2) end();
+        resolve();
+      }),
+    );
+  };
+  return { load, handle };
+}

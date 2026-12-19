@@ -166,6 +166,42 @@ test("scrolling up while a turn's answer is short lets go of it", async ({ page 
   await expect(jump(page)).toBeVisible();
 });
 
+test("nearing the top loads older messages, keeps the reader's place exactly, then says it's the beginning", async ({
+  page,
+}) => {
+  type Earlier = { kindEarlier: { calls(): number; release(): void; append(): void } };
+  const calls = () => page.evaluate(() => (window as unknown as Earlier).kindEarlier.calls());
+  const release = () => page.evaluate(() => (window as unknown as Earlier).kindEarlier.release());
+  const earlier = page.locator('[data-slot="kind-conversation-earlier"]');
+  await page.goto("/?c=conversation&case=earlier");
+  await atEnd(page);
+  await expect(earlier).toHaveRole("status");
+  expect(await calls()).toBe(0);
+
+  await viewport(page).evaluate((el) => el.scrollTo(0, 0));
+  await expect.poll(calls).toBe(1);
+  await expect(earlier).toHaveText("Loading earlier messages");
+  const reading = page.locator('[data-message="m0"]');
+  const before = await reading.evaluate((el) => el.getBoundingClientRect().top);
+  // A message that arrives at the end meanwhile is new, not older history.
+  await page.evaluate(() => (window as unknown as Earlier).kindEarlier.append());
+  await expect(jump(page)).toHaveText("1 new message");
+  await release();
+  await expect(page.locator('[data-message="o29"]')).toBeAttached();
+  await expect.poll(() => reading.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(before, 0);
+  await expect(earlier).toHaveText("");
+  // Older messages aren't new ones.
+  await expect(jump(page)).toHaveText("1 new message");
+
+  await viewport(page).evaluate((el) => el.scrollTo(0, 0));
+  await expect.poll(calls).toBe(2);
+  await release();
+  await expect(earlier).toHaveText("Beginning of conversation");
+  await viewport(page).evaluate((el) => el.scrollTo(0, 0));
+  await nextFrame(viewport(page));
+  expect(await calls()).toBe(2);
+});
+
 test("streaming into the last row while scrolled up keeps the reader's place", async ({ page }) => {
   await open(page);
   await scrollUp(page, 200);

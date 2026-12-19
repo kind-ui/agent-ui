@@ -9,6 +9,7 @@
     "turns-virtual",
     "remount",
     "restore",
+    "earlier",
     "loading",
     "error",
     "error-plain",
@@ -38,6 +39,7 @@
   } from "../../../../src/svelte/conversation/index.js";
   import { type ConversationStates, restoreRows, retryRecorder } from "../../shared/conversation.js";
   import { expose } from "../../shared/expose.js";
+  import Earlier from "./conversation/Earlier.svelte";
   import Restore from "./conversation/Restore.svelte";
 
   type Message = { id: string; role: "user" | "assistant"; text: string };
@@ -145,6 +147,8 @@
 
 {#if variant === "restore"}
   <Restore count={restoreRows(params)} />
+{:else if variant === "earlier"}
+  <Earlier />
 {:else if variant in counts}
   {#if shown}
     <Conversation
