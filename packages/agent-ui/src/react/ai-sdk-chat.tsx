@@ -919,7 +919,13 @@ function ChatPart({
       <Markdown source={part.text} streaming={part.state === "streaming"} extensions={renderers.extensions} />
     );
   if (part.type === "reasoning") {
-    return <Reasoning status={part.state === "streaming" ? "running" : "complete"} text={part.text} />;
+    return (
+      <Reasoning
+        status={part.state === "streaming" ? "running" : "complete"}
+        text={part.text}
+        extensions={renderers.extensions}
+      />
+    );
   }
   if (part.type === "data") {
     const render =
@@ -985,7 +991,7 @@ function ChatTool({
           </ToolTrigger>
           {shown.detail ? (
             <ToolContent>
-              <Markdown source={shown.detail} />
+              <Markdown source={shown.detail} extensions={renderers.extensions} />
             </ToolContent>
           ) : null}
         </Tool>

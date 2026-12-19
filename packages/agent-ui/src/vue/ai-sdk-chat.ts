@@ -978,7 +978,9 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
       const { detail } = shown;
       return h(Tool, { call, error }, () => [
         trigger(),
-        detail ? h(ToolContent, null, () => h(Markdown, { source: detail })) : null,
+        detail
+          ? h(ToolContent, null, () => h(Markdown, { source: detail, extensions: renderers.extensions }))
+          : null,
       ]);
     }
   }
@@ -1020,7 +1022,11 @@ const ChatPart = defineComponent({
           extensions: props.extensions,
         });
       if (part.type === "reasoning") {
-        return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
+        return h(Reasoning, {
+          status: part.state === "streaming" ? "running" : "complete",
+          text: part.text,
+          extensions: props.extensions,
+        });
       }
       if (part.type === "data") {
         const render = props.data && Object.hasOwn(props.data, part.name) ? props.data[part.name] : undefined;

@@ -1,9 +1,14 @@
-import { reasoningPrimitive, type StepApi, type StepOpenChangeReason } from "@kind-ui/agent-ui/core";
+import {
+  type ReasoningOptions,
+  reasoningPrimitive,
+  type StepApi,
+  type StepOpenChangeReason,
+} from "@kind-ui/agent-ui/core";
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
-const DEFAULT_PARTS = `<kind-reasoning-trigger><button><kind-reasoning-icon></kind-reasoning-icon><kind-reasoning-title></kind-reasoning-title></button></kind-reasoning-trigger><kind-reasoning-content><kind-markdown></kind-markdown></kind-reasoning-content>`;
+const DEFAULT_PARTS = `<kind-reasoning-trigger><button><kind-reasoning-icon></kind-reasoning-icon><kind-reasoning-title></kind-reasoning-title></button></kind-reasoning-trigger><kind-reasoning-content></kind-reasoning-content>`;
 
 // Titles this element filled in. A title someone wrote text into keeps it, as React's `ReasoningTitle` children do.
 // Kept across instances, because UI SDK rebuilds one when the element returns to the page.
@@ -11,7 +16,8 @@ const owned = new WeakSet<Element>();
 
 /**
  * `<kind-reasoning status="…" text="…">` fills in its trigger and content when it has no children. It writes its
- * title into an empty `<kind-reasoning-title>`, and its `text` into a `<kind-markdown>` inside its content.
+ * title into an empty `<kind-reasoning-title>`, and its `text` into a `<kind-markdown>` inside its content. Set
+ * `extensions` before it connects.
  */
 export function defineReasoning(): void {
   if (customElements.get("kind-reasoning")) return;
@@ -27,7 +33,14 @@ export function defineReasoning(): void {
       },
       api: ["isOpen", "setOpen", "expand", "collapse", "toggle"],
       render: (el, instance) => {
-        if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
+        if (!el.firstElementChild) {
+          el.innerHTML = DEFAULT_PARTS;
+          // Markdown reads `extensions` as it connects, so they're set before it goes in.
+          const markdown = document.createElement("kind-markdown");
+          const { extensions } = instance.get();
+          if (extensions) markdown.extensions = extensions;
+          el.querySelector("kind-reasoning-content")?.append(markdown);
+        }
         const draw = () => {
           const { title, text, status } = instance.get();
           const titlePart = el.querySelector("kind-reasoning-title");
@@ -73,8 +86,9 @@ export type KindReasoningEvents = { openchange: UiChangeEvent<boolean, StepOpenC
 
 export interface KindReasoningElement
   extends UiElement<KindReasoningEvents>,
-    AttributeProperties<typeof reasoningPrimitive, "api" | "open"> {
+    AttributeProperties<typeof reasoningPrimitive, "api" | "open" | "extensions"> {
   open: boolean;
+  extensions?: ReasoningOptions["extensions"];
   api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
 }
 

@@ -93,6 +93,7 @@ const chat = useChat<FixtureMessage>({
       :usage="coding ? harness.usage : view.usage"
       :virtualize="view.virtualize"
       :search="view.search"
+      :extensions="view.extensions"
       :connection="view.connection"
       :changes="view.changes"
       :last-seen-id="view.lastSeenId"

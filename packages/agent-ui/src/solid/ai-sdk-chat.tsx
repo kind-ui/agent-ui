@@ -1027,7 +1027,11 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
       </Match>
       <Match when={of("reasoning")}>
         {(part) => (
-          <Reasoning status={part().state === "streaming" ? "running" : "complete"} text={part().text} />
+          <Reasoning
+            status={part().state === "streaming" ? "running" : "complete"}
+            text={part().text}
+            extensions={props.extensions}
+          />
         )}
       </Match>
       <Match when={dataPart()}>
@@ -1164,7 +1168,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
             <Show when={shown().detail}>
               {(detail) => (
                 <ToolContent>
-                  <Markdown source={detail()} />
+                  <Markdown source={detail()} extensions={props.extensions} />
                 </ToolContent>
               )}
             </Show>

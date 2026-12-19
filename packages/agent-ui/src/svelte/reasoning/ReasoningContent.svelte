@@ -8,5 +8,8 @@
 </script>
 
 <parts.Content {...props}
-  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<Markdown source={state.text} streaming={state.streaming}
+  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<Markdown
+      source={state.text}
+      streaming={state.streaming}
+      extensions={state.extensions}
     />{/if}{/snippet}</parts.Content>

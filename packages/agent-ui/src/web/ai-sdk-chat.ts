@@ -711,7 +711,9 @@ export function bindChat<UI extends UIMessage>(
       let content = tool.querySelector("kind-tool-content");
       if (detail && !content) {
         content = document.createElement("kind-tool-content");
-        content.append(document.createElement("kind-markdown"));
+        const markdown = document.createElement("kind-markdown");
+        if (extensions) markdown.extensions = extensions;
+        content.append(markdown);
         tool.append(content);
       } else if (!detail) content?.remove();
       const markdown = content?.querySelector("kind-markdown");
@@ -816,6 +818,8 @@ export function bindChat<UI extends UIMessage>(
         order_.push(markdown);
       } else if (part.type === "reasoning") {
         const reasoning = element(entry, part.id, "kind-reasoning");
+        // Read as its Markdown connects, so it's set before the element goes in.
+        if (extensions && reasoning.extensions !== extensions) reasoning.extensions = extensions;
         reasoning.status = part.state === "streaming" ? "running" : "complete";
         if (reasoning.text !== part.text) reasoning.text = part.text;
         order_.push(reasoning);

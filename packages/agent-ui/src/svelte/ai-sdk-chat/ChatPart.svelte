@@ -49,6 +49,7 @@
 {#if part.type === "text"}<Markdown source={part.text} streaming={part.state === "streaming"} {extensions} />{:else if part.type === "reasoning"}<Reasoning
     status={part.state === "streaming" ? "running" : "complete"}
     text={part.text}
+    {extensions}
   />{:else if part.type === "data"}{#if dataRenderer}{@render dataRenderer({ id: part.id, data: part.data })}{/if}{:else if step && given && shown}{#if shown.kind === "render" && renderer?.render}{@render renderer.render(given)}{:else if shown.kind === "terminal"}<Terminal
       {...shown.terminal}
       {approval}
@@ -72,7 +73,7 @@
       onSkip={shown.question.onSkip}
     />{:else if shown.kind === "row"}<Tool call={step.call} error={step.error}
       ><ToolTrigger><ToolIcon /><ToolTitle /><ToolMeta /></ToolTrigger
-      >{#if shown.detail}<ToolContent><Markdown source={shown.detail} /></ToolContent>{/if}</Tool
+      >{#if shown.detail}<ToolContent><Markdown source={shown.detail} {extensions} /></ToolContent>{/if}</Tool
     >{:else if shown.kind === "tool" && (shown.files || shown.output)}<Tool
       call={step.call}
       error={step.error}
