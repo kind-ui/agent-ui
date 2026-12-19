@@ -17,6 +17,8 @@ export const budgets: Partial<Budgets> = {
   aiChatMount: { kept: 1 },
   // Vue counts each new row's parts updating as they bind.
   aiChatScroll: { writes: 41, renders: 401, notified: 0, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 97, renders: 717, notified: 0 },
+  aiChatFind: { writes: 0, renders: 0, notified: 0, layoutReads: 0 },
 
   contextChip: { writes: 5, renders: 9, notified: 0, layoutReads: 0 },
 

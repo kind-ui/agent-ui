@@ -56,15 +56,22 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
  * The messages a variant starts with: `history-<n>` seeds n, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
  * the person steered while it ran.
  */
+/**
+ * `count` messages, two lines taking turns. From 1,000 on, the person's message at index 100 is the one that says
+ * "flaky", for find: 900 rows up from the end.
+ */
+export const history = (count: number, prefix = "h"): FixtureMessage[] =>
+  Array.from({ length: count }, (_, index) =>
+    count >= 1000 && index === 100
+      ? text(`${prefix}${index}`, "user", "Which test is flaky on the login page?")
+      : text(`${prefix}${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string),
+  );
+
 export function seed(variant: string): FixtureMessage[] {
   if (variant.endsWith("-flat")) return seed(variant.slice(0, -"-flat".length));
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   const count = /^history-(\d+)$/.exec(variant)?.[1];
-  if (count) {
-    return Array.from({ length: Number(count) }, (_, index) =>
-      text(`h${index}`, index % 2 === 0 ? "user" : "assistant", lines[index % 2] as string),
-    );
-  }
+  if (count) return history(Number(count));
   // Every 25th answer did a piece of work first, folded into its summary line. Tools are costly to mount, so a page
   // of them all would take most of a test's time to load.
   const grouped = /^grouped-history-(\d+)$/.exec(variant)?.[1];
@@ -357,8 +364,9 @@ export function fixtureChat(variant: string) {
     ...(durable && { connection: durable.connection }),
     ...(!defaults && { group: variant.startsWith("grouped") ? { minItems: 1 } : (false as const) }),
     ...(!defaults && !variant.startsWith("branches") && { branches: false }),
-    // `-flat` renders every message, as `virtualize={false}` does.
+    // `-flat` renders every message, as `virtualize={false}` does; `nosearch` leaves `mod+f` to the browser.
     ...(variant.endsWith("-flat") && { virtualize: false }),
+    ...(variant === "nosearch" && { search: false }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(defaults && {
       starters: FIXTURE_STARTERS,
@@ -425,6 +433,8 @@ export const AI_CHAT_VARIANTS = [
   "history-10",
   "history-500",
   "history-1000",
+  "history-5000",
+  "nosearch",
   "grouped",
   "grouped-history-10",
   "grouped-history-50",
@@ -447,20 +457,23 @@ export const AI_CHAT_VARIANTS = [
  * `kindThreads` holds loads until released, or fails them. `init`
  * is what the case's chat factory passes its layer's chat beside `id` and `messages`.
  */
-export function fixtureThreads() {
+/** `size` messages in each stored thread, for the long-chat pages; the two short threads without it. */
+export function fixtureThreads(size?: number) {
   const agent = createMockAgent();
   const handle = { failNext: agent.failNext, push: agent.push, end: agent.end };
   expose({ kindAiChat: handle });
-  const stored: Record<string, FixtureMessage[]> = {
-    "sign-in": [
-      text("s0", "user", "Why does sign in drop the next path?"),
-      text("s1", "assistant", "The redirect drops it before the callback."),
-    ],
-    launch: [
-      text("l0", "user", "Plan the launch."),
-      text("l1", "assistant", "Three steps: docs, demo, post."),
-    ],
-  };
+  const stored: Record<string, FixtureMessage[]> = size
+    ? { "sign-in": history(size, "s"), launch: history(size, "l") }
+    : {
+        "sign-in": [
+          text("s0", "user", "Why does sign in drop the next path?"),
+          text("s1", "assistant", "The redirect drops it before the callback."),
+        ],
+        launch: [
+          text("l0", "user", "Plan the launch."),
+          text("l1", "assistant", "Three steps: docs, demo, post."),
+        ],
+      };
   const threads = [
     { id: "sign-in", title: "Fix sign in", updatedAt: "2026-12-05T10:00:00.000Z" },
     { id: "launch", title: "Plan the launch", updatedAt: "2026-12-04T10:00:00.000Z" },

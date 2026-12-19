@@ -1,5 +1,5 @@
 <script lang="ts">
-export const variants = ["basic"];
+export const variants = ["basic", "many-50", "many-1000"];
 </script>
 
 <script setup lang="ts">
@@ -8,9 +8,9 @@ import { ChatComposer, ChatConversation, ChatThreads, useChatThreads } from "../
 import { fixtureThreads } from "../../shared/ai-sdk-chat.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
-defineProps<{ variant: string; params: URLSearchParams }>();
+const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { store, newId, now, init } = fixtureThreads();
+const { store, newId, now, init } = fixtureThreads(Number(props.variant.replace("many-", "")) || undefined);
 const threads = useChatThreads({
   store,
   newId,

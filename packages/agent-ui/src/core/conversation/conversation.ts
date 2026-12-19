@@ -32,7 +32,8 @@ export type ConversationController = {
   getRows: () => readonly VirtualItem[];
   /**
    * Scrolls the message at `index` to the middle of the view and stops following. Virtualized, through
-   * `createVirtualizer`, which renders it first; else the row's `scrollIntoView`. Smooth only at full motion.
+   * `createVirtualizer`, which renders it first; else the row's `scrollIntoView`. Smooth only at full motion, and only
+   * to a row that's rendered.
    */
   scrollToIndex: (index: number) => void;
   /** The rendered row of the message at `index`, or `undefined` while it isn't rendered. */
@@ -376,6 +377,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     let positionKey = context.options().positionKey;
     // A saved position held until the conversation has messages to restore it among.
     let waiting: ConversationPosition | undefined;
+    // Messages that arrive in the frame a `positionKey` changes are that conversation's history, not new ones, as when
+    // a host binds the next chat in two steps; a host that loads it later says so with `status`.
+    let switched = false;
     let lastTop = 0;
     // The content's top padding, which sits above the first row: rows' `start`s begin below it.
     let pad: number | undefined;
@@ -470,6 +474,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         save();
         positionKey = options.positionKey;
         waiting = undefined;
+        switched = count === 0;
+        if (switched)
+          requestAnimationFrame(() => {
+            switched = false;
+          });
         focused = kept = undefined;
         prepending = false;
         newestEntered = count - 1;
@@ -480,7 +489,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           restore(saved(options));
         }
       } else if (count !== follow.count) {
-        if (prepending) {
+        if (switched && count > 0) {
+          switched = false;
+          newestEntered = count - 1;
+          follow = { ...follow, newCount: 0, count };
+        } else if (prepending) {
           prepending = false;
           const added = count - follow.count;
           newestEntered += added;
@@ -611,8 +624,10 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       isFollowing: () => store.get().following,
       getRows: () => store.get().rows,
       scrollToIndex: (index) => {
+        // A row that isn't rendered is jumped to: the rows a smooth scroll passes measure on the way and move it.
+        const near = !store.get().virtualize || rowElements.has(index);
         const behavior =
-          resolveMotion(store.get().motion, prefersReduced()) === "full" ? "smooth" : "instant";
+          near && resolveMotion(store.get().motion, prefersReduced()) === "full" ? "smooth" : "instant";
         stick.release();
         if (store.get().virtualize) virtual.scrollToIndex(index, { align: "center", behavior });
         else rowElements.get(index)?.scrollIntoView({ block: "center", behavior });
@@ -670,14 +685,21 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         content = el;
         watch();
         if (resize && !store.get().virtualize) resize.observe(el);
-        // A restore waits for the rows' height to be in the page.
+        // A restore waits for the rows' height to be in the page. It settles in the next frame: scrolling from inside
+        // the observer's callback renders rows that resize the content again before the callback returns.
+        let frame = 0;
         const sized = store.get().virtualize
           ? new ResizeObserver(() => {
-              if (restoring) settle();
+              if (!restoring || frame) return;
+              frame = requestAnimationFrame(() => {
+                frame = 0;
+                settle();
+              });
             })
           : undefined;
         sized?.observe(el);
         return () => {
+          cancelAnimationFrame(frame);
           sized?.disconnect();
           content = undefined;
           watch();

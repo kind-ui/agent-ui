@@ -22,6 +22,7 @@ import {
   artifactsOf,
   chatGroup,
   composerSends,
+  createSearchMessages,
   EMPTY_TITLE,
   messageText,
   type QuestionDisplay,
@@ -39,7 +40,12 @@ import {
   type ChatThreadsOptions,
   createChatThreads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ConversationPosition,
+  createConversationController,
+  type FeedbackRating,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
@@ -47,6 +53,7 @@ import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
 import { defineContextMeter, type KindContextMeterElement } from "./context-meter.js";
 import type { KindConversationElement } from "./conversation.js";
+import { defineConversationSearch } from "./conversation-search.js";
 import { defineDiff } from "./diff.js";
 import { defineFeedback } from "./feedback.js";
 import { defineInternalToolbar } from "./internal/toolbar.js";
@@ -252,6 +259,21 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   branches?: boolean | ChatBranches<UI>;
   /**
+   * Find in the chat: `mod+f` opens a `kind-conversation-search`, added to the conversation, over every message's
+   * text, rendered or not, and marks the messages that match beside the scrollbar in a `kind-conversation-marks` added
+   * when it has none. A message is searched once it has settled. `false` leaves `mod+f` to the browser; an object sets
+   * the `shortcut` and the `label`.
+   * @default true
+   */
+  search?: boolean | ChatSearch;
+  /**
+   * Keeps the reader's place per chat on a `kind-conversation` written with `virtualize`: binding a chat again returns
+   * to where the reader was, or to the end if they were there. Positions last as long as the tab. `false` always opens
+   * at the end.
+   * @default chat.id
+   */
+  positionKey?: string | false;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -369,6 +391,17 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (k
  * Message whose parts are Markdown, Reasoning, Tool, Sources and Attachments elements, and Send, Stop, Retry, Approve
  * and Deny reach the chat. A chat with `subscribe` (`createChat`'s) is followed; call `update()` for any other.
  */
+/** Conversation Search's keys and name in `bindChat`. */
+export type ChatSearch = {
+  /** @default "mod+f" */
+  shortcut?: string;
+  /** @default "Search in conversation" */
+  label?: string;
+};
+
+// Where each chat's reader was, by chat id, for the tab's life.
+const positions = new Map<string, ConversationPosition>();
+
 export function bindChat<UI extends UIMessage>(
   chat: ChatLike<UI> & { subscribe?(listener: () => void): () => void },
   {
@@ -389,6 +422,8 @@ export function bindChat<UI extends UIMessage>(
     messageFooter,
     emptyTitle = EMPTY_TITLE,
     starters,
+    search = true,
+    positionKey,
     ...options
   }: BindChatOptions<UI>,
 ): ChatBinding {
@@ -434,6 +469,12 @@ export function bindChat<UI extends UIMessage>(
   // With `virtualize` on the `kind-conversation`, only the rows its virtualizer places are drawn.
   const virtualized = conversation.virtualize === true;
   let latest: readonly ChatViewMessage[] = [];
+  // The reader's place in this chat comes back as the messages arrive, and is saved when the binding ends.
+  const keepsPlace = virtualized && positionKey !== false;
+  if (keepsPlace) {
+    conversation.positions = positions;
+    conversation.positionKey = positionKey ?? chat.id;
+  }
   if (virtualized) {
     conversation.rowKey = (index) => {
       const message = latest[index];
@@ -863,6 +904,10 @@ export function bindChat<UI extends UIMessage>(
     }
     if (dock && dock.items !== queued) dock.items = queued;
     latest = messages;
+    if (bar) {
+      const found = searchMessages(messages);
+      if (bar.messages !== found) bar.messages = found;
+    }
     // The virtualizer places rows for the new count, so it's set first.
     if (virtualized && count !== messages.length) conversation.messageCount = count = messages.length;
     const shown = virtualized
@@ -1085,6 +1130,31 @@ export function bindChat<UI extends UIMessage>(
     added.push(note);
   }
 
+  // Find: a `kind-conversation-search` over the chat's messages, sharing the conversation's controller, and the marks
+  // beside the scrollbar.
+  let bar: HTMLElementTagNameMap["kind-conversation-search"] | undefined;
+  const searchMessages = createSearchMessages();
+  let ownController = false;
+  if (search !== false) {
+    defineConversationSearch();
+    if (!conversation.controller) {
+      conversation.controller = createConversationController();
+      ownController = true;
+    }
+    bar = document.createElement("kind-conversation-search");
+    bar.shortcut = (typeof search === "object" && search.shortcut) || "mod+f";
+    if (typeof search === "object" && search.label) bar.label = search.label;
+    bar.conversation = conversation.controller;
+    bar.addEventListener("markschange", (event) => (conversation.marks = event.detail.value), { signal });
+    conversation.prepend(bar);
+    added.push(bar);
+    if (!conversation.querySelector(":scope > kind-conversation-marks")) {
+      const marks = document.createElement("kind-conversation-marks");
+      conversation.append(marks);
+      added.push(marks);
+    }
+  }
+
   // Many writes land per chunk (the message, then the status); draw once after them.
   let scheduled = false;
   const schedule = () => {
@@ -1114,7 +1184,11 @@ export function bindChat<UI extends UIMessage>(
       unsubscribe?.();
       unwatch();
       unfollow?.();
+      // The reader's place is saved under the chat's key before its rows go.
+      if (keepsPlace) conversation.positionKey = undefined;
       for (const element of added) element.remove();
+      if (bar) conversation.marks = [];
+      if (ownController) conversation.controller = undefined;
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
       else link?.remove();

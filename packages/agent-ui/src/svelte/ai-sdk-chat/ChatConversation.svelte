@@ -2,16 +2,24 @@
   The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. Other props go
   to the Conversation: name it with `aria-label`.
 -->
+<script module lang="ts">
+  import type { ConversationPosition } from "@kind-ui/agent-ui/core";
+
+  // Where each chat's reader was, by chat id, for the tab's life.
+  const positions = new Map<string, ConversationPosition>();
+</script>
+
 <script lang="ts" generics="UI extends UIMessage">
   import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
+    createSearchMessages,
     EMPTY_TITLE,
     rowEstimate,
     starterItems,
     starterPrompt,
   } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-  import type { ConversationState } from "@kind-ui/agent-ui/core";
+  import { type ConversationState, createConversationController } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { ConnectionStatus } from "../connection-status/index.js";
   import {
@@ -23,9 +31,11 @@
     ConversationError,
     ConversationJump,
     ConversationLoading,
+    ConversationMarks,
     ConversationSkeleton,
     ConversationViewport,
   } from "../conversation/index.js";
+  import { ConversationSearch } from "../conversation-search/index.js";
   import { Suggestion } from "../suggestion/index.js";
   import ChatRow from "./ChatRow.svelte";
   import { useChatView } from "./chat-view.svelte.js";
@@ -49,6 +59,9 @@
     emptyDescription,
     starters,
     virtualize = true,
+    search = true,
+    positionKey,
+    controller: hostController,
     ...props
   }: ChatConversationProps<UI> = $props();
 
@@ -68,6 +81,14 @@
     view.connection?.state === "offline" ? () => connection?.reconnect(chat) : undefined,
   );
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
+  const ownController = createConversationController();
+  const controller = $derived(hostController ?? ownController);
+  const searchMessages = createSearchMessages();
+  let marks: readonly number[] = $state.raw([]);
+  const finder = $derived(search === false ? undefined : search === true ? {} : search);
+  const position = $derived(
+    positionKey === false ? {} : { positionKey: positionKey ?? chat.id, positions },
+  );
   // The virtualizer asks for keys and estimates by index, reading the newest messages. Rows are keyed by their
   // message's versions, so switching keeps the row and its focus; virtualized, by index, so each measurement stays
   // with its row.
@@ -104,9 +125,18 @@
   {virtualize}
   {rowKey}
   {estimateRow}
+  {controller}
+  marks={finder ? marks : undefined}
+  {...position}
   data-kind-chat=""
   {...props}
-  >{#if header}<div data-chat-header="">{@render header()}</div>{/if}<ConversationViewport>
+  >{#if header}<div data-chat-header="">{@render header()}</div>{/if}{#if finder}<ConversationSearch
+      messages={searchMessages(view.messages)}
+      conversation={controller}
+      shortcut={finder.shortcut ?? "mod+f"}
+      label={finder.label}
+      onMarksChange={(indexes) => (marks = indexes)}
+    />{/if}<ConversationViewport>
     <ConversationContent>
       {#snippet children({ rows }: Pick<ConversationState, "rows">)}
       {#if virtualize}{#each rows as shown (shown.index)}{@const message = view.messages[shown.index]}{#if message}{@render row(
@@ -132,7 +162,7 @@
       {/snippet}
     </ConversationContent>
   </ConversationViewport
-  ><ConversationJump />{#if view.connection}<ConnectionStatus
+  ><ConversationJump />{#if finder}<ConversationMarks />{/if}{#if view.connection}<ConnectionStatus
       state={view.connection.state}
       resuming={view.connection.resuming}
       onRetry={retry}

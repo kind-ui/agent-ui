@@ -19,6 +19,8 @@ export const budgets: Partial<Budgets> = {
   aiChatChunk: { writes: 27, renders: 0, notified: 3 },
   aiChatMount: { kept: 1 },
   aiChatScroll: { writes: 60, renders: 0, notified: 0, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 67, renders: 0, notified: 0 },
+  aiChatFind: { writes: 0, renders: 0, notified: 0, layoutReads: 0 },
 
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after
   // (8 and 20 reads, 28 when both land in one window, as React's budget allows).

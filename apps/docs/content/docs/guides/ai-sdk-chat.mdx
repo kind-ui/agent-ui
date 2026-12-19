@@ -127,6 +127,18 @@ Each default has a prop that turns it off or changes it.
 
 `header` shows above the messages, `messageFooter` under each one, and a tool renderer's `artifact`, like a written document, under the answer, outside the folded work. In Vue they're the `header`, `message-actions` and `message-footer` slots, and in Svelte snippets of the same names.
 
+## Long Chats
+
+A chat of a thousand messages mounts and scrolls as one of fifty does. Each default has an off switch.
+
+| Default | Change it with |
+| --- | --- |
+| Only the messages in view render, each measured as it mounts. Give the conversation a bounded height, like a flex child with `min-h-0` | `virtualize={false}` renders every message |
+| Switching back to a chat, or mounting it again, returns to where the reader was, or to the end if they were there. Positions last as long as the tab | `positionKey={false}` always opens at the end; `positionKey` names the chat, `chat.id` by default |
+| Cmd+F or Ctrl+F opens [Conversation Search](../components/conversation-search.mdx) over every message, rendered or not, and marks the matches beside the scrollbar. An answer is searched once it has settled | `search={false}` leaves the shortcut to the browser; `search={{ shortcut, label }}` |
+
+With Web Components, write `virtualize` on the `kind-conversation`: `bindChat` then draws only the rows in view and keeps each chat's place, and `search` and `positionKey` are its options.
+
 ## Sending, Stopping and Failures
 
 - **Sending:** **Send** returns the promise `sendMessage` returns, so the composer stays pending until the answer ends, and **Stop** takes Send's place while the chat runs.

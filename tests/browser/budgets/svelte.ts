@@ -49,4 +49,6 @@ export const budgets: Partial<Budgets> = {
   aiChatChunk: { writes: 33, renders: 0, notified: 13 },
   aiChatMount: { kept: 1 },
   aiChatScroll: { writes: 163, renders: 0, notified: 57, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 441, renders: 0, notified: 382 },
+  aiChatFind: { writes: 4, renders: 0, notified: 0, layoutReads: 0 },
 };

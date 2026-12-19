@@ -4,9 +4,11 @@ export {
   type ComposerSends,
   chatViewFor,
   composerSends,
+  createSearchMessages,
   isRunning,
   liveActions,
   messageText,
+  type SearchMessage,
 } from "./chat.js";
 export {
   artifactsOf,

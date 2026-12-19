@@ -28,6 +28,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createSearchMessages,
   EMPTY_TITLE,
   isRunning,
   liveActions,
@@ -47,7 +48,12 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ConversationPosition,
+  createConversationController,
+  type FeedbackRating,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
@@ -91,10 +97,12 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
+import { ConversationSearch } from "./conversation-search.js";
 import { Diff } from "./diff.js";
 import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
@@ -323,7 +331,15 @@ function chatView<UI extends UIMessage>(
 
 export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   ComponentProps<typeof Conversation>,
-  "messageCount" | "children" | "virtualize" | "rowKey" | "estimateRowHeight" | "estimateRow" | "onRowsChange"
+  | "messageCount"
+  | "children"
+  | "virtualize"
+  | "rowKey"
+  | "estimateRowHeight"
+  | "estimateRow"
+  | "onRowsChange"
+  | "positionKey"
+  | "positions"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
@@ -334,6 +350,20 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default true
    */
   virtualize?: boolean;
+  /**
+   * Find in the chat: `mod+f` opens Conversation Search over every message's text, rendered or not, and marks the
+   * messages that match beside the scrollbar. A message is searched once it has settled. `false` leaves `mod+f` to the
+   * browser; an object sets the `shortcut` and the `label`.
+   * @default true
+   */
+  search?: boolean | ChatSearch;
+  /**
+   * Keeps the reader's place per chat, with `virtualize`: switching back to a chat, or mounting it again, returns to
+   * where they were, or to the end if they were there. Positions last as long as the tab. `false` always opens at the
+   * end.
+   * @default chat.id
+   */
+  positionKey?: string | false;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -383,6 +413,17 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   starters?: ChatStarters;
 };
 
+/** Conversation Search's keys and name in `ChatConversation`. */
+export type ChatSearch = {
+  /** @default "mod+f" */
+  shortcut?: string;
+  /** @default "Search in conversation" */
+  label?: string;
+};
+
+// Where each chat's reader was, by chat id, for the tab's life.
+const positions = new Map<string, ConversationPosition>();
+
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>(props: ChatConversationProps<UI>) {
   // Read once per chat: a tree made inline in `branches` would be made again on every read of the prop.
@@ -404,6 +445,12 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   const header = createMemo(() => props.header);
   const starters = () => (props.starters?.length ? props.starters : undefined);
   const virtualize = untrack(() => props.virtualize ?? true);
+  const controller = untrack(() => props.controller) ?? createConversationController();
+  const searchMessages = createSearchMessages();
+  const [marks, setMarks] = createSignal<readonly number[]>([]);
+  const finder = createMemo((): ChatSearch | undefined =>
+    props.search === false ? undefined : typeof props.search === "object" ? props.search : {},
+  );
   // The virtualizer asks for keys and estimates by index, reading the newest messages.
   const rowKey = (index: number) => {
     const message = untrack(() => view.messages[index]);
@@ -432,11 +479,18 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       virtualize={virtualize}
       rowKey={rowKey}
       estimateRow={estimateRow}
+      controller={controller}
+      marks={finder() ? marks() : undefined}
+      positionKey={props.positionKey === false ? undefined : (props.positionKey ?? props.chat.id)}
+      positions={props.positionKey === false ? undefined : positions}
       data-kind-chat=""
       {...omit(
         props,
         "chat",
         "virtualize",
+        "search",
+        "positionKey",
+        "controller",
         "tools",
         "dynamic",
         "data",
@@ -456,6 +510,17 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
     >
       <Show when={header() !== undefined}>
         <div data-chat-header="">{header()}</div>
+      </Show>
+      <Show when={finder()}>
+        {(search) => (
+          <ConversationSearch
+            messages={searchMessages(view.messages)}
+            conversation={controller}
+            shortcut={search().shortcut ?? "mod+f"}
+            label={search().label}
+            onMarksChange={(indexes) => setMarks(indexes)}
+          />
+        )}
       </Show>
       <ConversationViewport>
         <ConversationContent>
@@ -512,6 +577,9 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      <Show when={finder()}>
+        <ConversationMarks />
+      </Show>
       <Show when={view.connection}>
         {(state) => (
           // Retry only once the transport has given up: while it reconnects, another try would race it.

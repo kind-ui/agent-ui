@@ -1,12 +1,12 @@
 {
   ".": 265,
-  "./core": 312150,
+  "./core": 312200,
   "./adapters/ai-sdk": 10550,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3650,
   "./adapters/ai-sdk/threads": 4500,
-  "./adapters/ai-sdk/internal": 9750,
+  "./adapters/ai-sdk/internal": 9900,
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
@@ -45,6 +45,6 @@
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32400,
     "checkpointPrimitive": 43400,
-    "conversationPrimitive": 51300
+    "conversationPrimitive": 51350
   }
 }

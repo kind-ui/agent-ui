@@ -27,6 +27,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createSearchMessages,
   EMPTY_TITLE,
   isRunning,
   liveActions,
@@ -47,7 +48,13 @@ import {
   createChatThreads,
   type ChatThreads as Threads,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
-import type { AttachmentItem, FeedbackRating } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ConversationController,
+  type ConversationPosition,
+  createConversationController,
+  type FeedbackRating,
+} from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComputedRef,
@@ -90,10 +97,12 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
 } from "./conversation.js";
+import { ConversationSearch } from "./conversation-search.js";
 import { Diff } from "./diff.js";
 import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
@@ -341,6 +350,20 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * @default true
    */
   virtualize?: boolean;
+  /**
+   * Find in the chat: `mod+f` opens Conversation Search over every message's text, rendered or not, and marks the
+   * messages that match beside the scrollbar. A message is searched once it has settled. `false` leaves `mod+f` to the
+   * browser; an object sets the `shortcut` and the `label`.
+   * @default true
+   */
+  search?: boolean | ChatSearch;
+  /**
+   * Keeps the reader's place per chat, with `virtualize`: switching back to a chat, or mounting it again, returns to
+   * where they were, or to the end if they were there. Positions last as long as the tab. `false` always opens at the
+   * end.
+   * @default chat.id
+   */
+  positionKey?: string | false;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -385,6 +408,17 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
 }
 
 type MessageSlot = (scope: { message: ChatViewMessage }) => VNodeChild;
+
+/** Conversation Search's keys and name in `ChatConversation`. */
+export type ChatSearch = {
+  /** @default "mod+f" */
+  shortcut?: string;
+  /** @default "Search in conversation" */
+  label?: string;
+};
+
+// Where each chat's reader was, by chat id, for the tab's life.
+const positions = new Map<string, ConversationPosition>();
 
 // Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
 // theirs.
@@ -572,6 +606,36 @@ export const ChatConversation = defineComponent(
         : null;
     };
     const count = computed(() => messages.value.length);
+    const controller =
+      (attrs.controller as ConversationController | undefined) ?? createConversationController();
+    const marks = shallowRef<readonly number[]>([]);
+    // Listed by name, so a bare `search` attribute is `""`.
+    const finder = (): ChatSearch | undefined => {
+      const search = props.search as ChatSearch | boolean | "" | undefined;
+      return search === false ? undefined : typeof search === "object" ? search : {};
+    };
+    // A computed keeps the array while every message's text stands, and the bar is its own component, so a streamed
+    // chunk updates neither it nor the frame.
+    const searchMessages = createSearchMessages();
+    const found = computed(() => searchMessages(messages.value));
+    const markMessages = (indexes: readonly number[]) => {
+      marks.value = indexes;
+    };
+    const SearchBar = defineComponent({
+      name: "ChatSearchBar",
+      setup: () => () => {
+        const search = finder();
+        return search
+          ? h(ConversationSearch, {
+              messages: found.value,
+              conversation: controller,
+              shortcut: search.shortcut ?? "mod+f",
+              label: search.label,
+              onMarksChange: markMessages,
+            })
+          : null;
+      },
+    });
     // Read once, as Conversation reads it; a bare `virtualize` attribute is `""`.
     const virtualize = (props.virtualize as unknown) !== false;
     const grouped = () => props.group !== false;
@@ -661,17 +725,32 @@ export const ChatConversation = defineComponent(
     };
     const frame = () => [
       slots.header ? h("div", { "data-chat-header": "" }, { default: slots.header }) : null,
+      h(SearchBar),
       h(ConversationViewport, null, {
         $stable: noSlots(slots),
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
       }),
       h(ConversationJump),
+      finder() ? h(ConversationMarks) : null,
       status(),
     ];
     return () =>
       h(
         Conversation,
-        { "data-kind-chat": "", ...attrs, messageCount: count.value, virtualize, rowKey, estimateRow },
+        {
+          "data-kind-chat": "",
+          ...attrs,
+          messageCount: count.value,
+          virtualize,
+          rowKey,
+          estimateRow,
+          controller,
+          ...(finder() && { marks: marks.value }),
+          ...(props.positionKey !== false && {
+            positionKey: (props.positionKey as string | undefined) || toValue(props.chat.id),
+            positions,
+          }),
+        },
         withSlots(slots, OWN_SLOTS, frame),
       );
   },
@@ -681,6 +760,8 @@ export const ChatConversation = defineComponent(
     props: [
       "chat",
       "virtualize",
+      "search",
+      "positionKey",
       "tools",
       "dynamic",
       "data",
