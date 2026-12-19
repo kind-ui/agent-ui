@@ -1,3 +1,5 @@
+"use client";
+
 import { math } from "@kind-ui/agent-ui/markdown/math";
 import { mermaid } from "@kind-ui/agent-ui/markdown/mermaid";
 import { Markdown } from "@/components/ui/markdown";
