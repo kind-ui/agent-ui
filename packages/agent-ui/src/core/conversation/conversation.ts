@@ -373,7 +373,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     // restored, and the last row, which is the one that streams.
     let focused: number | undefined;
     let kept: number | undefined;
-    let restoring: { index: number; offset: number; scrolled: boolean } | undefined;
+    let restoring: { index: number; offset: number; scrolled: boolean; at: ConversationPosition } | undefined;
     let positionKey = context.options().positionKey;
     // A saved position held until the conversation has messages to restore it among.
     let waiting: ConversationPosition | undefined;
@@ -542,7 +542,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     const save = () => {
       const { positions } = context.options();
       if (!positions || positionKey === undefined || !store.get().virtualize) return;
-      const at = waiting ?? position();
+      // A restore still on its way saves where it's going: the view isn't there yet, as when React's StrictMode unbinds
+      // the viewport right after its first bind.
+      const at = waiting ?? restoring?.at ?? position();
       if (at) positions.set(positionKey, at);
     };
 
@@ -600,7 +602,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         return;
       }
       stick.release();
-      restoring = { index, offset: at.offset, scrolled: false };
+      restoring = { index, offset: at.offset, scrolled: false, at };
       if (store.get().virtualize) virtual.refresh();
       scheduleSettle();
     };
