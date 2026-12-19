@@ -80,6 +80,8 @@ function Chat({ variant }: { variant: string }) {
         virtualize={view.virtualize}
         search={view.search}
         connection={view.connection}
+        lastSeenId={view.lastSeenId}
+        {...(view.beginning && { onLoadEarlier: () => {}, hasEarlier: false })}
         aria-label="Chat"
         {...(view.starters
           ? {

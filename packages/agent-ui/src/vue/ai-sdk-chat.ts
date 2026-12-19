@@ -27,6 +27,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createNewSince,
   createSearchMessages,
   EMPTY_TITLE,
   isRunning,
@@ -100,6 +101,7 @@ import {
   ConversationJump,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -374,6 +376,12 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   anchorTurns?: boolean;
   /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
+  /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.
    */
@@ -448,6 +456,8 @@ const ChatRow = defineComponent({
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
     group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
     copy: { type: Boolean, required: true },
+    /** Whether the message is the first new since the reader's last visit. */
+    since: Boolean,
     onFeedback: {
       type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
       default: undefined,
@@ -500,7 +510,8 @@ const ChatRow = defineComponent({
       h(
         ConversationRow,
         { value: props.message.branch?.key ?? props.message.id, index: props.index },
-        stable(() =>
+        stable(() => [
+          props.since ? h(ConversationNewSince, { index: props.index }) : null,
           h(
             Message,
             {
@@ -533,7 +544,7 @@ const ChatRow = defineComponent({
               h(MessageOutcome),
             ],
           ),
-        ),
+        ]),
       );
   },
 });
@@ -663,6 +674,8 @@ export const ChatConversation = defineComponent(
     };
     const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
     const turnStart = (index: number) => messages.value[index]?.role === "user";
+    const newSinceOf = createNewSince();
+    const newSince = () => newSinceOf(messages.value, { id: props.lastSeenId, at: props.lastSeenAt });
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -718,6 +731,7 @@ export const ChatConversation = defineComponent(
             data: props.data as Renderers["data"],
             group: props.group,
             copy: copy(),
+            since: index === newSince(),
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
             messageFooter: slots["message-footer"],
@@ -766,6 +780,7 @@ export const ChatConversation = defineComponent(
           estimateRow,
           // Listed by name, so a bare `anchor-turns` attribute is `""`.
           ...(props.anchorTurns !== false && { turnStart }),
+          newSince: newSince(),
           controller,
           ...(finder() && { marks: marks.value }),
           ...(props.positionKey !== false && {
@@ -785,6 +800,8 @@ export const ChatConversation = defineComponent(
       "search",
       "positionKey",
       "anchorTurns",
+      "lastSeenAt",
+      "lastSeenId",
       "extensions",
       "tools",
       "dynamic",

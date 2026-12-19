@@ -22,6 +22,7 @@ import {
   artifactsOf,
   chatGroup,
   composerSends,
+  createNewSince,
   createSearchMessages,
   EMPTY_TITLE,
   messageText,
@@ -286,6 +287,13 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   anchorTurns?: boolean;
   /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: a
+   * `kind-conversation-new-since` reading "New since your last visit" shows before the first message after it, by
+   * `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -362,6 +370,8 @@ type Row = Parts & {
   footer?: ChildNode;
   delivery: Element;
   row: HTMLElementTagNameMap["kind-conversation-row"];
+  /** The "New since your last visit" divider, with `lastSeenAt` or `lastSeenId`. */
+  since?: Element;
   message: HTMLElementTagNameMap["kind-message"];
   index?: number;
   drawn?: ChatViewMessage;
@@ -438,6 +448,8 @@ export function bindChat<UI extends UIMessage>(
     search = true,
     positionKey,
     anchorTurns = true,
+    lastSeenAt,
+    lastSeenId,
     ...options
   }: BindChatOptions<UI>,
 ): ChatBinding {
@@ -490,6 +502,9 @@ export function bindChat<UI extends UIMessage>(
     conversation.positionKey = positionKey ?? chat.id;
   }
   if (anchorTurns) conversation.turnStart = (index) => latest[index]?.role === "user";
+  const seen = lastSeenAt !== undefined || lastSeenId !== undefined;
+  let newSince: number | undefined;
+  const newSinceOf = createNewSince();
   if (virtualized) {
     conversation.rowKey = (index) => {
       const message = latest[index];
@@ -921,6 +936,10 @@ export function bindChat<UI extends UIMessage>(
     }
     if (dock && dock.items !== queued) dock.items = queued;
     latest = messages;
+    if (seen) {
+      const since = newSinceOf(messages, { id: lastSeenId, at: lastSeenAt });
+      if (newSince !== since) conversation.newSince = newSince = since;
+    }
     if (bar) {
       const found = searchMessages(messages);
       if (bar.messages !== found) bar.messages = found;
@@ -983,13 +1002,21 @@ export function bindChat<UI extends UIMessage>(
         );
         element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), own);
         element.append(body, delivery, document.createElement("kind-message-outcome"));
+        if (seen) {
+          made.since = document.createElement("kind-conversation-new-since");
+          made.since.textContent = "New since your last visit";
+          row.append(made.since);
+        }
         row.append(element);
         entry = made;
         rows.set(key, entry);
       }
       entry.id = message.id;
       // Read nothing back from the elements, so a chunk re-reads only the last row's parts.
-      if (entry.index !== index) entry.row.index = entry.index = index;
+      if (entry.index !== index) {
+        entry.row.index = entry.index = index;
+        entry.since?.setAttribute("index", String(index));
+      }
       const at: Element | null = previous ? previous.nextElementSibling : content.firstElementChild;
       if (at !== entry.row) content.insertBefore(entry.row, at);
       previous = entry.row;
@@ -1216,6 +1243,7 @@ export function bindChat<UI extends UIMessage>(
       if (bar) conversation.marks = [];
       if (ownController) conversation.controller = undefined;
       if (anchorTurns) conversation.turnStart = undefined;
+      if (seen) conversation.newSince = undefined;
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
       else link?.remove();

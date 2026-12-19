@@ -60,7 +60,8 @@ const drawMarks = (track: Element, steps: readonly number[]) => {
  * upgrade; the primitive writes the button's text. An empty `kind-conversation-skeleton`,
  * `kind-conversation-loading`, `kind-conversation-error` or `kind-conversation-error-text` is filled in.
  * The `can-retry` attribute offers Retry, which fires `retry`; `can-load-earlier` offers `loadearlier` at the top,
- * whose text an empty `kind-conversation-earlier` shows. Set `marks` and `positions` as properties; an empty
+ * whose text an empty `kind-conversation-earlier` shows. Write a `kind-conversation-new-since`, with its words, first in
+ * each row; it shows only in the row at `new-since`. Set `marks` and `positions` as properties; an empty
  * `kind-conversation-marks` draws a `kind-conversation-mark` for each.
  */
 export function defineConversation(): void {
@@ -146,6 +147,7 @@ export function defineConversation(): void {
     marks: "kind-conversation-marks",
     mark: "kind-conversation-mark",
     earlier: "kind-conversation-earlier",
+    "new-since": "kind-conversation-new-since",
   });
 }
 
@@ -203,6 +205,7 @@ declare global {
     "kind-conversation-error-icon": HTMLElement;
     "kind-conversation-error-text": HTMLElement;
     "kind-conversation-earlier": HTMLElement;
+    "kind-conversation-new-since": HTMLElement;
     "kind-conversation-retry": HTMLElement;
     "kind-conversation-marks": HTMLElement;
     "kind-conversation-mark": UiPartElement<typeof conversationPrimitive, "mark", "value">;

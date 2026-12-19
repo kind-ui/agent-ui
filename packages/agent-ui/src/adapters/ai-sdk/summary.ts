@@ -155,6 +155,49 @@ export function chatGroup(group: ChatGroup | undefined): GroupOptions | undefine
 export const createdAt = (message: { metadata?: unknown }) => time(record(message.metadata).createdAt);
 
 /**
+ * The index of the first message newer than the reader's last visit, for Conversation's `newSince`: the message after
+ * `id` (or after the last piece split from it), else the first whose `metadata.createdAt` is after `at`. `undefined`
+ * when none is newer.
+ */
+function newSinceIndex(
+  messages: readonly { id: string; metadata?: unknown }[],
+  { id, at }: Seen,
+): number | undefined {
+  let index = -1;
+  if (id !== undefined) {
+    for (let i = messages.length - 1; i >= 0 && index === -1; i--) {
+      const each = (messages[i] as { id: string }).id;
+      if (each === id || each.startsWith(`${id}:`)) index = i + 1;
+    }
+  } else if (at !== undefined) {
+    const seen = time(at instanceof Date ? at.getTime() : at);
+    index = messages.findIndex((message) => createdAt(message) > seen);
+  }
+  return index >= 0 && index < messages.length ? index : undefined;
+}
+
+type Seen = { id?: string | undefined; at?: Date | number | string | undefined };
+
+/**
+ * `newSinceIndex` for one conversation, found once among the messages it first has, so a message sent or streamed
+ * during the visit never takes the divider and a chunk doesn't search again. Found again when `seen` or the first
+ * message changes, as when older messages load or another chat shows.
+ */
+export function createNewSince() {
+  let key: string | undefined;
+  let index: number | undefined;
+  return (messages: readonly { id: string; metadata?: unknown }[], seen: Seen) => {
+    const at = seen.at instanceof Date ? seen.at.getTime() : seen.at;
+    const next = `${seen.id ?? ""}\n${at ?? ""}\n${messages[0]?.id ?? ""}`;
+    if (next !== key && messages.length > 0) {
+      key = next;
+      index = newSinceIndex(messages, seen);
+    }
+    return index !== undefined && index < messages.length ? index : undefined;
+  };
+}
+
+/**
  * The parts of a turn its summary folds: everything up to its last tool call, so the answer after it stays out.
  * While the turn `streams`, everything once a tool has run, so a part never moves out of the group and back in as
  * the next tool arrives; the answer moves out once, when the turn ends. Thinking right after the last tool folds

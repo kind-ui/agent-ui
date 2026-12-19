@@ -21,6 +21,7 @@ const conversation = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   earlier: "div",
+  "new-since": "div",
 });
 
 /** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
@@ -108,6 +109,17 @@ export function ConversationEarlier(props: ConversationEarlierProps) {
     <conversation.Earlier {...omit(props, "children")}>
       {props.children ?? ((state) => state.label)}
     </conversation.Earlier>
+  );
+}
+
+export type ConversationNewSinceProps = ComponentProps<typeof conversation.NewSince>;
+
+/** "New since your last visit", unless you pass children. Shown only in the row of the message at `newSince`. */
+export function ConversationNewSince(props: ConversationNewSinceProps) {
+  return (
+    <conversation.NewSince {...omit(props, "children")}>
+      {props.children ?? "New since your last visit"}
+    </conversation.NewSince>
   );
 }
 

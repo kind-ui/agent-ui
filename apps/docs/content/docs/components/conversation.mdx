@@ -138,6 +138,10 @@ Pass `virtualize` to render only the rows in view. Render rows from the content'
 
 Pass `onLoadEarlier` to add older messages as the reader nears the top, and render `ConversationEarlier` first in the content. Add the messages before its promise settles: the reader stays exactly where they were, and the messages aren't counted as new. Set `hasEarlier={false}` once there are none left, and it reads **Beginning of conversation**. In `ChatConversation`, pass both and prepend the older messages with `chat.setMessages`.
 
+### New Since the Last Visit
+
+Pass `newSince`, the index of the first message newer than the reader's last visit, and render `<ConversationNewSince index={index} />` first in each row: the one in that message's row reads **New since your last visit**, with a line on each side, as Day Separator draws. `ChatConversation` takes `lastSeenId`, the last message the reader saw, or `lastSeenAt`, compared with each message's `metadata.createdAt`.
+
 To keep the reader's place when the conversation shows another chat, or mounts again, pass a `Map` as `positions` and the chat's id as `positionKey`. A chat that comes back opens where the reader left it, or at the end if they were there. `controller.position()` and `controller.restore(position)` do the same by hand.
 
 ## API Reference

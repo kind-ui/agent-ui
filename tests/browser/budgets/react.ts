@@ -36,8 +36,8 @@ export const budgets = {
   // A 100px wheel step ten rows up from the end mounts the rows it brings in; rows still in view keep their elements.
   aiChatScroll: { writes: 41, renders: 118, notified: 0, layoutReads: 160 },
   // Switching back remounts the conversation (the fixture keys it by thread), so it renders its frame and the rows
-  // around the reader's place: the same at 50 and 1,000 messages.
-  aiChatSwitch: { frames: 2, writes: 97, renders: 1121, notified: 0 },
+  // around the reader's place, and the earlier part: the same at 50 and 1,000 messages.
+  aiChatSwitch: { frames: 2, writes: 97, renders: 1123, notified: 0 },
   // A typed character moves at most a few marks; nothing else renders.
   aiChatFind: { writes: 8, renders: 0, notified: 0, layoutReads: 0 },
 

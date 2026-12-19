@@ -146,6 +146,11 @@ export type ConversationOptions = {
    * @default true
    */
   hasEarlier?: boolean;
+  /**
+   * The index of the first message newer than the reader's last visit: `ConversationNewSince` in its row shows "New
+   * since your last visit". Rows render `<ConversationNewSince index={index} />` before their message.
+   */
+  newSince?: number;
 };
 
 export type ConversationState = {
@@ -167,6 +172,8 @@ export type ConversationState = {
   hasEarlier: boolean;
   /** Whether a promise `onLoadEarlier` returned is still pending. */
   loadingEarlier: boolean;
+  /** The `newSince` option. */
+  newSince: number | undefined;
   /** Whether a promise `onRetry` returned is still pending. Agents wait on it. */
   pending: boolean;
   /** Whether the error appeared after the conversation mounted, so it's an alert rather than a status. */
@@ -248,6 +255,7 @@ export type ConversationPrimitive = ReturnType<
       "error-text": ConversationSlot<BaseSlotProps, { error: string }>;
       retry: ConversationSlot<BaseSlotProps, { retrying: boolean }>;
       earlier: ConversationSlot<BaseSlotProps, { label: string }>;
+      "new-since": ConversationSlot<{ index: number } & BaseSlotProps>;
       marks: ConversationSlot<BaseSlotProps, { marks: readonly number[] }>;
       mark: ConversationSlot<MarkProps & BaseSlotProps>;
     }
@@ -267,6 +275,7 @@ const presentation = (options: ConversationOptions) => ({
   canRetry: options.onRetry !== undefined,
   canLoadEarlier: options.onLoadEarlier !== undefined,
   hasEarlier: options.hasEarlier ?? true,
+  newSince: options.newSince,
 });
 
 const saved = (options: ConversationOptions) =>
@@ -372,6 +381,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     turnStart: "value",
     onLoadEarlier: "action",
     hasEarlier: "boolean",
+    newSince: "number",
   },
   state: (options: ConversationOptions): ConversationState => ({
     ...presentation(options),
@@ -1119,6 +1129,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         "data-state": state.loadingEarlier ? "loading" : state.hasEarlier ? undefined : "end",
       }),
       bind: (el, { api }) => api.bindEarlier(el),
+    }),
+    "new-since": slot<{ index: number }>({
+      props: { index: "number" },
+      selects: outsideMarks(),
+      present: (state, { props }) => state.newSince === props.index && state.messageCount > props.index,
     }),
     marks: slot<BaseSlotProps, { marks: readonly number[] }>({
       selects: outsideRows(),

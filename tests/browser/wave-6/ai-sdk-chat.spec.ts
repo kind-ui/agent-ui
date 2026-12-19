@@ -41,6 +41,32 @@ test("a sent message rises to the top of the chat and its answer streams below i
   await expect.poll(async () => Math.abs((await top()) - 24)).toBeLessThanOrEqual(1);
 });
 
+test("a returning reader sees what's new since their last visit, and where the chat begins", async ({
+  page,
+}) => {
+  await open(page, "visited");
+  const since = page.locator('[data-slot="kind-conversation-new-since"]:not([hidden])');
+  await expect(since).toHaveCount(1);
+  await expect(since).toHaveText("New since your last visit");
+  // The reader last saw `h6`; `h7`, an answer, follows the divider in its row, with `h8` and `h9` after it.
+  const row = page.locator('[data-slot="kind-conversation-row"]', { has: since });
+  await expect(row.getByRole("article")).toHaveAccessibleName("Assistant message");
+  const after = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-slot="kind-conversation-row"]')].sort(
+      (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+    );
+    return (
+      rows.length -
+      rows.findIndex((each) => each.querySelector('[data-slot="kind-conversation-new-since"]:not([hidden])'))
+    );
+  });
+  expect(after).toBe(3);
+  await page.locator('[data-slot="kind-conversation-viewport"]').evaluate((el) => el.scrollTo(0, 0));
+  await expect(page.locator('[data-slot="kind-conversation-earlier"]')).toHaveText(
+    "Beginning of conversation",
+  );
+});
+
 test("Stop ends the answer, which reads Stopped until the next send", async ({ page }) => {
   await open(page);
   await send(page, "endless");

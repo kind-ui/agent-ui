@@ -30,6 +30,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createNewSince,
   createSearchMessages,
   EMPTY_TITLE,
   isRunning,
@@ -95,6 +96,7 @@ import {
   ConversationJump,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -278,6 +280,8 @@ export function useChatView<UI extends UIMessage>(
 const MARKS = <ConversationMarks />;
 
 // One element for every render, so a chunk renders none of them.
+const EARLIER = <ConversationEarlier />;
+
 const STATE_PARTS = (
   <>
     <ConversationSkeleton />
@@ -298,6 +302,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "positionKey"
   | "positions"
   | "turnStart"
+  | "newSince"
 > & {
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
@@ -328,6 +333,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default true
    */
   anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
   /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.
@@ -420,6 +431,8 @@ export function ChatConversation<UI extends UIMessage>({
   search = true,
   positionKey,
   anchorTurns = true,
+  lastSeenAt,
+  lastSeenId,
   controller: hostController,
   ...props
 }: ChatConversationProps<UI>) {
@@ -450,6 +463,8 @@ export function ChatConversation<UI extends UIMessage>({
   }, []);
   const estimateRow = useCallback((index: number) => rowEstimate(shown.current[index], grouped), [grouped]);
   const turnStart = useCallback((index: number) => shown.current[index]?.role === "user", []);
+  const [newSinceOf] = useState(createNewSince);
+  const newSince = newSinceOf(messages, { id: lastSeenId, at: lastSeenAt });
   const [ownController] = useState(createConversationController);
   const controller = hostController ?? ownController;
   const [searchMessages] = useState(createSearchMessages);
@@ -488,21 +503,27 @@ export function ChatConversation<UI extends UIMessage>({
       data={data as Renderers["data"]}
       group={group}
       extras={extras}
+      since={index === newSince}
     />
   );
-  const rest = (
-    <>
-      {showTitle || emptyDescription !== undefined || starters?.length ? (
-        <ConversationEmpty>
-          {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
-          {emptyDescription !== undefined ? (
-            <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
-          ) : null}
-          {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
-        </ConversationEmpty>
-      ) : null}
-      {STATE_PARTS}
-    </>
+  // One element while its inputs stand, so the content rendering again, as a new turn's room below shrinks with
+  // each chunk, renders none of it.
+  const rest = useMemo(
+    () => (
+      <>
+        {showTitle || emptyDescription !== undefined || starters?.length ? (
+          <ConversationEmpty>
+            {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
+            {emptyDescription !== undefined ? (
+              <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
+            ) : null}
+            {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
+          </ConversationEmpty>
+        ) : null}
+        {STATE_PARTS}
+      </>
+    ),
+    [showTitle, emptyTitle, emptyDescription, starters, actions],
   );
   return (
     <Conversation
@@ -511,6 +532,7 @@ export function ChatConversation<UI extends UIMessage>({
       rowKey={rowKey}
       estimateRow={estimateRow}
       {...(anchorTurns && { turnStart })}
+      {...(newSince !== undefined && { newSince })}
       controller={controller}
       {...(searchBar && { marks })}
       {...(positionKey !== false && { positionKey: positionKey ?? chat.id, positions })}
@@ -524,7 +546,7 @@ export function ChatConversation<UI extends UIMessage>({
           {virtualize ? (
             ({ rows }) => (
               <>
-                <ConversationEarlier />
+                {EARLIER}
                 {rows.map(({ index }) => {
                   const message = messages[index];
                   return message ? row(message, index, index) : null;
@@ -534,7 +556,7 @@ export function ChatConversation<UI extends UIMessage>({
             )
           ) : (
             <>
-              <ConversationEarlier />
+              {EARLIER}
               {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
               {rest}
             </>
@@ -602,12 +624,15 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   data,
   group,
   extras,
+  since,
 }: {
   message: ChatViewMessage;
   index: number;
   actions: ChatActions;
   group?: ChatGroup | undefined;
   extras: RowExtras;
+  /** Whether the message is the first new since the reader's last visit. */
+  since: boolean;
 } & Renderers) {
   const user = message.role === "user";
   const added = extras.messageActions?.(message);
@@ -616,6 +641,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   const hasTools = !streams(message) && (message.revisable || extras.copy || feedback || added != null);
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
+      {since ? <ConversationNewSince index={index} /> : null}
       <Message
         aria-label={user ? "Your message" : "Assistant message"}
         messageRole={message.role}

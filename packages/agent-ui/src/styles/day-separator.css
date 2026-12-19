@@ -1,6 +1,8 @@
-/* Day Separator (spec §7), shared by both render layers: a heading with a line on each side. */
+/* Day Separator (spec §7), shared by both render layers: a heading with a line on each side. Conversation's
+   "New since your last visit" divider takes the same look. */
 @layer components {
-  [data-slot="kind-day-separator"] {
+  [data-slot="kind-day-separator"],
+  [data-slot="kind-conversation-new-since"] {
     display: flex;
     align-items: center;
     gap: 0.75rem;

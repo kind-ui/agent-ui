@@ -28,6 +28,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createNewSince,
   createSearchMessages,
   EMPTY_TITLE,
   isRunning,
@@ -100,6 +101,7 @@ import {
   ConversationJump,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -344,6 +346,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "positionKey"
   | "positions"
   | "turnStart"
+  | "newSince"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
@@ -374,6 +377,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default true
    */
   anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
   /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.
@@ -474,10 +483,13 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   const estimateRow = (index: number) =>
     untrack(() => rowEstimate(view.messages[index], props.group !== false));
   const turnStart = (index: number) => untrack(() => view.messages[index]?.role === "user");
+  const newSinceOf = createNewSince();
+  const newSince = () => newSinceOf(view.messages, { id: props.lastSeenId, at: props.lastSeenAt });
   const Row = (row: { message: ChatViewMessage; index: number }) => (
     <ChatRow
       message={row.message}
       index={row.index}
+      since={row.index === newSince()}
       actions={view.actions}
       extensions={props.extensions}
       tools={props.tools as Renderers["tools"]}
@@ -497,6 +509,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       rowKey={rowKey}
       estimateRow={estimateRow}
       turnStart={props.anchorTurns === false ? undefined : turnStart}
+      newSince={newSince()}
       controller={controller}
       marks={finder() ? marks() : undefined}
       positionKey={props.positionKey === false ? undefined : (props.positionKey ?? props.chat.id)}
@@ -509,6 +522,8 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "search",
         "positionKey",
         "anchorTurns",
+        "lastSeenAt",
+        "lastSeenId",
         "controller",
         "extensions",
         "tools",
@@ -630,6 +645,8 @@ function ChatRow(
     index: number;
     actions: ChatActions;
     group?: ChatGroup | undefined;
+    /** Whether the message is the first new since the reader's last visit. */
+    since: boolean;
   } & Renderers &
     RowExtras,
 ) {
@@ -642,6 +659,9 @@ function ChatRow(
     !live() && (props.message.revisable || props.copy || feedback() || props.messageActions !== undefined);
   return (
     <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
+      <Show when={props.since}>
+        <ConversationNewSince index={props.index} />
+      </Show>
       <Message
         aria-label={user() ? "Your message" : "Assistant message"}
         messageRole={props.message.role}

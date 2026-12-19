@@ -71,6 +71,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
     | "positionKey"
     | "positions"
     | "turnStart"
+    | "newSince"
     ? never
     : K]: ConversationProps[K];
 } & {
@@ -103,6 +104,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * @default true
    */
   anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
   /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.

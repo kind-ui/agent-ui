@@ -4,6 +4,7 @@ import ConversationError from "./ConversationError.svelte";
 import ConversationErrorText from "./ConversationErrorText.svelte";
 import ConversationLoading from "./ConversationLoading.svelte";
 import ConversationMarks from "./ConversationMarks.svelte";
+import ConversationNewSince from "./ConversationNewSince.svelte";
 import ConversationRetry from "./ConversationRetry.svelte";
 import ConversationSkeleton from "./ConversationSkeleton.svelte";
 import { parts } from "./parts.js";
@@ -33,6 +34,7 @@ export {
   ConversationErrorText,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRetry,
   ConversationSkeleton,
 };
@@ -42,4 +44,5 @@ export type ConversationLoadingProps = ComponentProps<typeof ConversationLoading
 export type ConversationErrorProps = ComponentProps<typeof ConversationError>;
 export type ConversationErrorTextProps = ComponentProps<typeof ConversationErrorText>;
 export type ConversationRetryProps = ComponentProps<typeof ConversationRetry>;
+export type ConversationNewSinceProps = ComponentProps<typeof ConversationNewSince>;
 export type ConversationMarksProps = ComponentProps<typeof ConversationMarks>;

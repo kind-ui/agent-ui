@@ -3,7 +3,7 @@
   import { messageText, streams } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import type { FeedbackRating } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
-  import { ConversationRow } from "../conversation/index.js";
+  import { ConversationNewSince, ConversationRow } from "../conversation/index.js";
   import { Feedback } from "../feedback/index.js";
   import { KindToolbar, KindToolbarButton } from "../internal/toolbar/index.js";
   import {
@@ -37,6 +37,7 @@
     onFeedback,
     messageActions,
     messageFooter,
+    since,
   }: {
     message: ChatViewMessage;
     index: number;
@@ -45,6 +46,8 @@
     onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
     messageActions: Snippet<[ChatViewMessage]> | undefined;
     messageFooter: Snippet<[ChatViewMessage]> | undefined;
+    /** Whether the message is the first new since the reader's last visit. */
+    since: boolean;
   } & Pick<ChatMessagePartsProps, "extensions" | "tools" | "dynamic" | "data" | "group"> = $props();
 
   const retry = () => actions.retry(message.id);
@@ -62,7 +65,8 @@
   );
 </script>
 
-<ConversationRow value={message.branch?.key ?? message.id} {index}>
+<ConversationRow value={message.branch?.key ?? message.id} {index}
+  >{#if since}<ConversationNewSince {index} />{/if}
   <Message
     aria-label={user ? "Your message" : "Assistant message"}
     messageRole={message.role}

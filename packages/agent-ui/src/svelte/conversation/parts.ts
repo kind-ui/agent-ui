@@ -19,4 +19,5 @@ export const parts = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   earlier: "div",
+  "new-since": "div",
 });

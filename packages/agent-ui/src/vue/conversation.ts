@@ -20,6 +20,7 @@ const conversation = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   earlier: "div",
+  "new-since": "div",
 });
 
 /** Pass `:controller="createConversationController()"` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
@@ -87,6 +88,13 @@ export const ConversationEarlier = withDefault(
   "ConversationEarlier",
   conversation.Earlier,
   ({ state }: { state: { label: string } }) => state.label,
+);
+
+/** "New since your last visit", unless you pass children. Shown only in the row of the message at `newSince`. */
+export const ConversationNewSince = withDefault(
+  "ConversationNewSince",
+  conversation.NewSince,
+  () => "New since your last visit",
 );
 
 /** Calls `onRetry`, shown only while it's set. "Retry", unless you pass children. */

@@ -13,9 +13,10 @@
   import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
+    createNewSince,
     createSearchMessages,
     EMPTY_TITLE,
-    rowEstimate,
+      rowEstimate,
     starterItems,
     starterPrompt,
   } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
@@ -64,6 +65,8 @@
     search = true,
     positionKey,
     anchorTurns = true,
+    lastSeenAt,
+    lastSeenId,
     controller: hostController,
     ...props
   }: ChatConversationProps<UI> = $props();
@@ -102,6 +105,8 @@
   const estimateRow = (index: number) =>
     rowEstimate(view.messages[index], group !== false);
   const turnStart = (index: number) => view.messages[index]?.role === "user";
+  const newSinceOf = createNewSince();
+  const newSince = $derived(newSinceOf(view.messages, { id: lastSeenId, at: lastSeenAt }));
   const pick = (id: string) => {
     const text = starters && starterPrompt(starters, id);
     if (text) void view.actions.submit({ text }).catch(() => {});
@@ -119,6 +124,7 @@
     {data}
     {group}
     {copy}
+    since={index === newSince}
     {onFeedback}
     messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
     messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
@@ -131,6 +137,7 @@
   {rowKey}
   {estimateRow}
   turnStart={anchorTurns ? turnStart : undefined}
+  {newSince}
   {controller}
   marks={finder ? marks : undefined}
   {...position}
