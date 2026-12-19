@@ -3,12 +3,17 @@ title: Build an AI Chat with the AI SDK
 description: Pass an AI SDK chat to two components and get a streaming conversation and a composer that sends, stops and retries.
 ---
 
-To build an AI chat, keep its state in the AI SDK's chat and pass that chat to `ChatConversation` and `ChatComposer` from the `ai-sdk-chat` item. They render it with [Conversation](../components/conversation.mdx), [Message](../components/message.mdx), [Markdown](../components/markdown.mdx), [Reasoning](../components/reasoning.mdx), [Tool](../components/tool.mdx), [Sources](../components/sources.mdx), [Attachments](../components/attachments.mdx) and [Composer](../components/composer.mdx), and wire Send, Stop and Retry to the chat.
+To build an AI chat, keep its state in the AI SDK's chat and pass that chat to `ChatConversation` and `ChatComposer` from the `ai-sdk-chat` item. They render it with [Conversation](../components/conversation.mdx), [Message](../components/message.mdx), [Tool](../components/tool.mdx) and [Composer](../components/composer.mdx), and wire Send, Stop and Retry to the chat. The sections after the first add one feature each.
 
 import Chat from "../../../examples/guides/chat";
+import Agent from "../../../examples/guides/agent";
+import Tools from "../../../examples/guides/tools";
+import Queue from "../../../examples/guides/queue";
+import Threads from "../../../examples/guides/threads";
+import Durable from "../../../examples/guides/durable";
 import Preview from "../../../examples/guides/preview";
 
-<Example caption="Type a prompt and press Enter, then press Stop to end the answer early. Pick a model or an approval mode while it answers: the change waits for your next message. The preview answers from a scripted model in your browser.">
+<Example caption="Type a prompt and press Enter, then press Stop to end the answer early. Edit your message or regenerate the answer, and the switcher under it steps back to the version before. A model or approval mode picked while it answers waits for your next message. Every preview on this page answers from a scripted model in your browser.">
   <Preview route="chat">
     <Chat />
   </Preview>
@@ -18,7 +23,7 @@ import Preview from "../../../examples/guides/preview";
 
 ## Install the Chat
 
-Set up the `@kind-ui` registry as [Get Started](../index.mdx#install-with-the-shadcn-cli) shows, then add the `ai-sdk-chat` item, which brings the components it renders, and the AI SDK:
+Set up the `@kind-ui` registry as [Get Started](../index.mdx#install-with-the-shadcn-cli) shows, then add the item and the AI SDK:
 
 <Tabs groupId="framework" persist items={["React", "Vue", "Svelte", "Solid", "Web Components"]}>
   <Tab value="React">
@@ -51,11 +56,11 @@ Set up the `@kind-ui` registry as [Get Started](../index.mdx#install-with-the-sh
   </Tab>
 </Tabs>
 
-The AI SDK has no Solid or Web Components package, so those items install `ai` and make the chat themselves with `createChat`.
+The AI SDK has no Solid or Web Components package, so those items install `ai` and make the chat with `createChat`.
 
 ## Stream the Answer from a Route
 
-The chat posts its messages to `/api/chat`. Answer with the model's reply as a UI message stream. A model id like `"openai/gpt-5"` goes through the AI Gateway; any AI SDK provider's model works too.
+The chat posts to `/api/chat`. Answer with a UI message stream:
 
 ```ts title="app/api/chat/route.ts"
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
@@ -67,38 +72,41 @@ export async function POST(request: Request) {
     messages: await convertToModelMessages(messages),
     abortSignal: request.signal,
   });
-  return result.toUIMessageStreamResponse();
+  return result.toUIMessageStreamResponse({
+    messageMetadata: ({ part }) => (part.type === "finish-step" ? { usage: part.usage } : undefined),
+  });
 }
 ```
 
-It's a standard `Request` handler, so any server that takes one can serve it at that path.
-
-To fill the composer's Context Meter, send each request's tokens in the answer's metadata, as the example's route does:
-
-```ts
-return result.toUIMessageStreamResponse({
-  messageMetadata: ({ part }) => (part.type === "finish-step" ? { usage: part.usage } : undefined),
-});
-```
+The `usage` in each answer's metadata fills the composer's [Context Meter](../components/context-meter.mdx) once you pass `contextSize`.
 
 ## Render the Chat
 
-Pass the same chat to both components, as the example does: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components.
+Pass the same chat to both components: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components. They share one view of it, so a message the composer stopped shows as stopped.
 
-- **`ChatConversation`** renders each message as a `ConversationRow` holding a `Message`. Its text streams through Markdown, its reasoning shows as Reasoning, each tool call as a Tool, its files as Attachments and its sources as one Sources under the answer. The other props go to the Conversation, so name it with `aria-label`.
-- **`ChatComposer`** renders a Composer with a prompt, attachments, **Attach**, **Send** and **Stop**. `placeholder` goes to the prompt. `controls` adds to them after Attach, like a [Model Control](../components/model-control.mdx) or an [Approval Mode](../components/approval-mode.mdx) ([below](#let-the-person-pick-the-model-and-approvals)), and `above` over the prompt, like a [Context Bar](../components/context-bar.mdx), which takes no room without chips. In Vue they're the `controls` and `above` slots, in Svelte snippets, and in Web Components you write them into a `div` with `data-chat-composer-controls` around the attach button. Your own Composer parts as children replace the defaults.
-- **`ChatMessageParts`** renders one message's parts, for laying out messages yourself. In every layer but Web Components, `useChatView(chat)` gives you the mapped messages and the `actions` it takes.
+- **`ChatConversation`** renders each message's text as Markdown, its reasoning as Reasoning, tool calls as Tools, files as Attachments and sources as Sources. Name it with `aria-label`.
+- **`ChatComposer`** renders the prompt, **Attach**, **Send** and **Stop**. `controls` adds your own controls after Attach and `above` adds content over the prompt (slots in Vue, snippets in Svelte, a `div` with `data-chat-composer-controls` in Web Components).
+- **`ChatMessageParts`** renders one message's parts, and `useChatView(chat)` gives the mapped messages and their `actions`, for laying out messages yourself.
 
-The components share one view of each chat, so a message the composer stopped shows as stopped in the conversation.
+Each default can be turned off or changed:
+
+| Default | Change it with |
+| --- | --- |
+| **Copy**, **Edit** and **Regenerate** on settled messages | `copy={false}`, `messageActions` |
+| Thumbs up and down on answers | Shown once you pass `onFeedback(messageId, rating)` |
+| Each turn's work folded into one [Step Group](../components/step-group.mdx) line | `group={false}`, or `group={{ minItems, maxClauses }}` |
+| A centered reading width of 48rem | `--kind-chat-max-width` |
+| "How can I help?" while empty | `emptyTitle`, `emptyDescription`, `starters` |
+| Up Arrow in an empty prompt brings back what was sent | `history={false}` |
+| An unsent draft kept per chat in session storage | `draftKey={false}`, or `draftKey` and `draftStorage` |
+
+**Send** stays pending until the answer ends, and **Stop** takes its place while the chat runs. When a request fails, the last message shows the error with **Retry**, which continues a turn that failed after a tool ran or an approval, so nobody is asked again.
 
 ## Let the Person Pick the Model and Approvals
 
-Keep what the person picks in `createTurnSettings`, change it from your own controls in `controls`, and send it with each request from the transport. A turn keeps the settings it started with, even across an approval, so a change made while it runs or waits on the person applies to the next message:
+Keep what the person picks in `createTurnSettings` and send it with each request, as the example does:
 
 ```ts
-import { createTurnSettings } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { DefaultChatTransport } from "ai";
-
 const settings = createTurnSettings({ model: "claude-sonnet-5.5", effort: "medium", mode: "ask" });
 const transport = new DefaultChatTransport({
   prepareSendMessagesRequest: ({ id, messages, body }) => ({
@@ -107,47 +115,140 @@ const transport = new DefaultChatTransport({
 });
 ```
 
-Pass the same `settings` to `ChatComposer`, and **Applies to your next message** shows beside Send until then. The example puts a Model Control and an Approval Mode in `controls`, writing their choices with `settings.set` from `onModelChange`, `onEffortChange` and `onValueChange`. The route reads `settings` beside `messages`, and passes `settings.model` to `streamText`. In Web Components, `bindChat` takes `settings` too.
+Write the choices of your [Model Control](../components/model-control.mdx) and [Approval Mode](../components/approval-mode.mdx) with `settings.set`, and pass the same `settings` to `ChatComposer`. A turn keeps the settings it started with, even across an approval, so a change waits for the next message and **Applies to your next message** shows beside Send until then. The route reads `settings` beside `messages`.
 
-## What It Shows by Default
+## Keep Every Version of a Message
 
-Each default has a prop that turns it off or changes it.
+**Edit** calls `sendMessage({ text, messageId })` and **Regenerate** calls `regenerate({ messageId })`, and the conversation keeps what they replaced: a message with versions gets a "2 of 3" switcher, which calls `setMessages`. Switching waits until a turn ends. `branches={false}` turns versions off.
 
-| Default | Change it with |
-| --- | --- |
-| **Copy** on every message once it's settled, **Edit** on the person's and **Regenerate** on answers, with a "2 of 3" switcher once there are versions ([Branches](./branches.mdx)) | `copy={false}`; `branches={false}` keeps Edit and Regenerate but replaces |
-| Actions take no room: on a pointer that hovers they show on hover and focus, below the message; the last answer's and a touch screen's always show | `messageActions` adds your own after them |
-| Thumbs up and down on answers | Shown once you pass `onFeedback(messageId, rating)` |
-| Each turn's work folded into one [Step Group](../components/step-group.mdx) line, like "Read 2 files, edited `auth.ts` and ran `npm test`, 20 sec", while thinking that's streaming stays in view | `group={false}`, or `group={{ minItems, maxClauses }}` |
-| A reading width of `--kind-chat-max-width` (48rem), centered | `--kind-chat-max-width: none` |
-| "How can I help?" while there are no messages | `emptyTitle`, `emptyDescription`, and `starters` for prompts a press sends |
-| In the composer, Up Arrow in an empty prompt brings back what the person sent | `history={false}`, or your own `history` |
-| An unsent draft kept per chat, in session storage, with **Draft restored** when it comes back | `draftKey={false}`, or your own `draftKey` and `draftStorage` |
-| A [Context Meter](../components/context-meter.mdx) after Attach, once an answer's `metadata` has its `usage` | Shown once you pass `contextSize`, the model's window in tokens |
+The versions live in the page's memory. To keep them across reloads, make them with `createChatBranches(saved)`, start the chat from `branches.get().messages`, and in `onFinish` call `branches.record(messages)` and save `branches.snapshot()` beside your messages. Pass the same `branches` to `ChatConversation`.
 
-`header` shows above the messages, `messageFooter` under each one, and a tool renderer's `artifact`, like a written document, under the answer, outside the folded work. In Vue they're the `header`, `message-actions` and `message-footer` slots, and in Svelte snippets of the same names.
+## Ask Before a Tool Runs
 
-## Sending, Stopping and Failures
+Mark the tools that ask with the AI SDK's `toolApproval`, wrapped in `toolApprovalWithRules` so a person's **Always allow** rules hold. The route reads `id` and `approvalRules` from the request body:
 
-- **Sending:** **Send** returns the promise `sendMessage` returns, so the composer stays pending until the answer ends, and **Stop** takes Send's place while the chat runs.
-- **Stopping:** **Stop** ends the answer, which shows "Stopped" until the next send.
-- **Failures:** when a request fails, the last message shows the error with **Retry**. Retry continues a turn that failed after a tool's output or an approval, so the person isn't asked again, and sends any other message again.
-- **Streaming:** only the last message is mapped again as it streams, and earlier rows don't render again, however long the chat.
+```ts title="app/api/chat/route.ts"
+const result = streamText({
+  model: "openai/gpt-5",
+  messages: await convertToModelMessages(messages, { tools }),
+  tools,
+  toolApproval: toolApprovalWithRules(
+    approvalRules,
+    {
+      list_branches: "user-approval",
+      delete_branch: { type: "user-approval", reason: "Deletes the branch on the remote" },
+    } as const,
+    { alwaysAllowable: ["list_branches"], chatId: id },
+  ),
+  experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
+  stopWhen: stepCountIs(5),
+});
+```
+
+Each request shows as a Tool with a [Confirmation](../components/confirmation.mdx): **Approve**, **Deny**, the `reason`, and **Always allow** for a tool in `alwaysAllowable`. A rule only approves what the policy would ask a person about, so a forged body can't approve more than a person could, and the secret makes the AI SDK refuse approvals the client made up.
+
+<Example caption="Send a prompt. Press Always allow when it asks to list the branches, and next time it lists them without asking. Then press Approve or Deny when it asks to delete fix-retry.">
+  <Preview route="agent">
+    <Agent />
+  </Preview>
+
+  <ExampleCode example="guides/agent" />
+</Example>
+
+On the client, `createApprovalRules()` keeps the rules: send `approvals.rules()` in the transport's `body`, pass `approvals` to `ChatConversation`, and set `always: true` on the always-allowable tools. `sendAutomaticallyWhen` sends the chat back once every call is decided. `createApprovalRules` also takes `storage` to keep rules across reloads, `scope: "session"` to make them hold in every chat, `ruleLifetime`, and `expiresAt` with `onExpire` to deny a request nobody answered.
+
+## Render Each Tool Its Own Way
+
+Give `ChatConversation` a renderer per tool name with `defineToolRenderers<ChatMessage>()`, where `ChatMessage` is `UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>`. A misspelled tool or field is then a type error, and a tool without a renderer stays a Tool.
+
+<Example caption="Send a prompt. The agent reads a file, which its renderer titles and shows as code, then asks to run the tests in a Terminal: press Run to see the failing test and its exit code.">
+  <Preview route="tools">
+    <Tools />
+  </Preview>
+
+  <ExampleCode example="guides/tools" />
+</Example>
+
+A renderer takes any of these keys:
+
+- `heading`: the title, a string or a function of the call's `input` and `status`, with code in backticks.
+- `output`: your node in place of the output. `render`: your node in place of the whole Tool. `artifact`: a node under the answer, outside the folded work.
+- `risk: "danger"` and `riskText`: a danger Approve, without Always allow. `always`: offers Always allow. `hidden`: leaves the call out.
+
+`terminalTool({ command, output, exitCode })` shows a call as a [Terminal](../components/terminal.mdx), and `diffTool({ path, patch })` (or `before` and `after`) as a [Diff](../components/diff.mdx) inside the Tool. `data` beside `tools` renders the AI SDK's `data-*` parts by name. Nodes are each framework's own: a `ReactNode`, a Vue render function's result, a Svelte snippet, a Solid `JSX.Element`, or a DOM node.
+
+## Queue and Steer While a Turn Runs
+
+Make the chat with `experimental_queue: true` and pass `queue` to `ChatComposer`. A message sent mid-turn waits in a [Queue](../components/queue.mdx) docked in the composer, with **Send now**, **Edit** and **Remove**, and goes when the turn ends. Pass `steer` too, and **Steer** hands the message to the running turn, which the model reads at its next step.
+
+<Example caption="Send a prompt, then type while it answers: Enter steers the answer, and Send's menu queues a message for after it.">
+  <Preview route="queue">
+    <Queue />
+  </Preview>
+
+  <ExampleCode example="guides/queue" />
+</Example>
+
+Steering needs your chat route to keep each running turn's steering in a `runs` map by chat id, and a second route to hand it the text:
+
+```ts title="app/api/chat/route.ts"
+const steering = experimental_createSteering();
+runs.set(id, steering);
+return createAgentUIStreamResponse({
+  agent,
+  uiMessages: messages,
+  experimental_steering: steering,
+  abortSignal: request.signal,
+  onFinish: () => {
+    if (runs.get(id) === steering) runs.delete(id);
+  },
+});
+```
+
+```ts title="app/api/chat/steer/route.ts"
+export async function POST(request: Request) {
+  const { chatId, id, text }: { chatId: string; id: string; text: string } = await request.json();
+  const steering = runs.get(chatId);
+  if (!steering) return new Response(null, { status: 409 });
+  void steering.steer(text, { id });
+  return new Response(null, { status: 202 });
+}
+```
+
+A steer reads "Steering…" until the model reads it, and "Not sent" with **Retry** if the turn ends first. The queue lives in the page's memory, so a reload loses what hasn't been sent.
+
+## Keep Many Chats Running
+
+Pass your chat store to `useChatThreads` and the result to `ChatThreads`. Each chat keeps its own AI SDK chat, so a turn keeps streaming when the person switches away, and its row in the [Thread List](../components/thread-list.mdx) says whether it's running, waiting for approval, failed or done.
+
+<Example caption="Ask something, then switch chats while it answers: its row says when it waits for your approval and when it's done.">
+  <Preview route="threads">
+    <Threads />
+  </Preview>
+
+  <ExampleCode example="guides/threads" />
+</Example>
+
+The store is your routes: `list()` returns `{ id, title, updatedAt }` newest first, `load(id)` a chat's `UIMessage`s, and the optional `rename`, `remove` and `search` offer **Rename**, **Delete** and [Thread Search](../components/thread-search.mdx). Save each chat in your route's `onFinish`, so it's stored even if the page closes.
+
+Give `threads.chat` to the conversation and the composer (in React through `useChat({ chat: threads.chat })`), and key the conversation by `threads.value`. While a chat loads, `threads.loading` is true and the chat shown before stays, so disable the composer until it's done; if it fails, `threads.error` says why. Pass `groupBy="status"` to put chats that need the person first.
+
+## Resume a Dropped Run
+
+Make a connection with `createChatConnection`, pass its `fetch` to the chat's transport and the connection to `ChatConversation`. [Connection Status](../components/connection-status.mdx) then shows **Reconnecting** while the transport resumes the stream, and **Offline** with **Retry** once it gives up. Retry resumes the stream rather than asking the model again.
+
+<Example caption="Send a prompt: halfway through, the run's function times out, Connection Status shows Reconnecting, and the answer picks up where it stopped. Press Stop during an answer to cancel the run.">
+  <Preview route="durable">
+    <Durable />
+  </Preview>
+
+  <ExampleCode example="guides/durable" />
+</Example>
+
+With a resumable stream, the chat's `stop()` only disconnects. Pass `stop` to `createChatConnection` to call your stop route with the partial answer, so **Stop** cancels the run on your server. The example runs on the Workflow SDK's `WorkflowChatTransport`, whose routes the [WorkflowAgent guide](https://ai-sdk.dev/docs/agents/workflow-agent#resumable-streaming-with-workflowchattransport) shows. To resume after a reload, keep the run's id with the chat (from the `x-workflow-run-id` header), point `prepareReconnectToStreamRequest` at it, and pass `resume: true` to the chat. A `streamText` route works too, with the AI SDK's [resumable streams](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams) and `DefaultChatTransport`, which doesn't reconnect on its own while the page is open: a broken stream shows **Offline**, and **Retry** resumes it.
 
 ## Web Components and Angular
 
-`bindChat(chat, { conversation, composer })` draws a chat into a `kind-conversation` you wrote and wires a `kind-composer` to it, as the Web Components tab of the example shows. It returns `{ update, destroy }`: a chat from `createChat` tells it about changes through `subscribe`, and `destroy` stops following it.
+`bindChat(chat, { conversation, composer })` draws a chat into a `kind-conversation` and wires a `kind-composer`, as each example's Web Components tab shows. It returns `{ update, destroy }`. In Angular, pass the `Chat` from `@ai-sdk/angular` and call `update` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.
 
-In Angular, pass the `Chat` from `@ai-sdk/angular` and call `update` from an `effect` that reads the chat's signals:
-
-```ts
-const chat = new Chat({});
-const view = bindChat(chat, { conversation, composer });
-effect(() => { chat.messages; chat.status; chat.error; view.update(); });
-```
-
-## Type Your Tools
-
-Give the chat its message type from your tools, `UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>`, and pass `tools` to `ChatConversation` to word each tool's calls with a `heading` or leave them out with `hidden`, as the [AI SDK adapter](../adapters/ai-sdk.mdx) describes. A tool name the chat doesn't have is a type error.
-
-To show reasoning and tool calls in more detail, and ask before a tool runs, continue with [Show Tool Calls and Approvals](./tool-approvals.mdx).
+For a coding agent's commands, edits and todo lists, continue with [Show a Coding Agent's Work](./coding-agents.mdx).
