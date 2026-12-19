@@ -81,7 +81,14 @@ const defineProbe = () => {
     },
     focused() {
       const active = document.activeElement;
-      if (!active || active === document.body || !active.closest("[data-slot]")) return undefined;
+      // A frame's focus is in the page it shows, which draws its own rings: the frame matches no `:focus` of ours.
+      if (
+        !active ||
+        active === document.body ||
+        active.localName === "iframe" ||
+        !active.closest("[data-slot]")
+      )
+        return undefined;
       finishTransitions();
       const focusedRings = probe.rings();
       const focusedShadows = shadows(active);
