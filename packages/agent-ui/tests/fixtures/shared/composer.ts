@@ -122,9 +122,11 @@ type Upload = {
 };
 
 /** With `?upload`, each attached file uploads until the test settles it through `window.kindUploads`. */
+// One list per page: React's StrictMode makes a case's options twice, and the test reads whichever list is exposed.
+const uploads: Upload[] = [];
+
 export function uploadOptions(params: URLSearchParams): Pick<ComposerOptions, "upload"> {
   if (!params.has("upload")) return {};
-  const uploads: Upload[] = [];
   expose({ kindUploads: uploads });
   return {
     upload: (file, { signal, onProgress }) =>
