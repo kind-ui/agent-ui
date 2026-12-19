@@ -1,5 +1,52 @@
 # @kind-ui/agent-ui
 
+## 0.10.0
+
+### Upgrade notes
+
+- **UI SDK `0.1.0-beta.25`.** `@ui-sdk/core` moves from `0.1.0-beta.17` to `0.1.0-beta.25`, and the registry items pin `@ui-sdk/react`, `@ui-sdk/vue`, `@ui-sdk/svelte`, `@ui-sdk/solid` and `@ui-sdk/web` at the same version. Keep every `@ui-sdk/*` package on that one version, and add your installed registry items again after upgrading, since their render files call the new core. `InlineCitationApi.syncPage()` is gone: the carousel now syncs its page itself.
+- **`ai` peer range is now `>=7.0.173 <8`** (was `^7.0.0`). It's still optional. If an `@ai-sdk/*` package you use pins `ai`, use the version it needs.
+- **New `ai-sdk-chat` registry item** (`ai-sdk-chat`, `ai-sdk-chat-vue`, `ai-sdk-chat-svelte`, `ai-sdk-chat-solid`, `ai-sdk-chat-web`). See "AI SDK chat" below.
+- **`fromChatStatus` is deprecated:** pass the chat's status to `fromUIMessages`, which applies it to the last message. `fromUIMessages` now also splits an answer the person steered into the answer, their steer and the rest, so it can return more messages than it's given.
+- **Breaking, Sidebar:** its agent actions, and the `SidebarApi` getters behind them, are `expand` and `collapse` (were `open` and `close`), and `isOpen`/`setOpen` are `isExpanded`/`setExpanded` (on Web Components, `element.api`; the `open` property and `onOpenChange` are unchanged). The panel's state says `expanded`, and `open` is true only while it's a modal drawer, so custom render files read `expanded` for the panel. An open panel beside the page no longer hides the rest of the page from agents.
+- **Breaking, Model Control:** Model, Effort and Context window are now rows that open a submenu, so a test or host that pressed a model or level opens Model or Effort first. Models are one list, no longer under their `group` headings, and `actions` sit at the end of the Model submenu. Your `settings` toggles come before Model. `SettingsMenuChoiceRow` and `settingsChoiceRow` lose `inline` and gain `more`, and the row id `context-window` is reserved.
+- **Model marks:** in Model Control, a model without an `icon` shows its model family's mark (Claude, GPT, Gemini, Grok, MAI, Mistral); `icons={false}` turns it off. The docs examples use these marks in place of company logos.
+- **Approval Mode** offers Ask first, Allow edits and Full access when you pass no `modes` (`APPROVAL_MODES`); pass `modes={[]}` for none, as before.
+- **Denser text by default:** prose is 15px, the composer's prompt 14px (16px on touch screens) and menu rows 28px. Set `data-kind-density="comfortable"` on `<html>` for 16px prose and prompt and 32px menu rows. The sizes are the new `--kind-prose-size`, `--kind-prompt-size` and `--kind-menu-row-height` tokens.
+- **Agent actions that change nothing now fail** their step with "changed nothing" (for example Queue's `reorder` to an index it can't take), and agent snapshots leave out Markdown and Streaming Text, which have no name, state or actions.
+
+### AI SDK chat
+
+- **`ai-sdk-chat`:** pass your AI SDK chat and `ChatConversation` and `ChatComposer` render the whole conversation and composer, with Send, Stop, Retry, Approve and Deny wired to it. React and Vue take `useChat()`; Svelte takes `new Chat()`; Solid and Web Components get `createChat`, and Web Components draw into your `kind-conversation` and `kind-composer` with `bindChat`. `ChatMessageParts` renders one message's parts for your own layout.
+- **Defaults, each with an opt-out:** Copy, Edit and Regenerate on settled messages, optional thumbs (`onFeedback`), each turn's work folded into one Step Group line (`group`), every version of an edited or regenerated message kept with a "2 of 3" switcher (`branches`; off with `harnessTools()`), an empty state with `starters`, and a centered reading width (`--kind-chat-max-width`). The composer keeps an unsent draft per chat, brings back sent messages on Up Arrow, takes your own `controls` and `above`, and shows a Context Meter with `contextSize` once answers carry usage in their `metadata`.
+- **`createChatView`** in `@kind-ui/agent-ui/adapters/ai-sdk` does the same for your own components: it maps messages, keeps earlier messages' objects while one streams, and wires `submit`, `stop`, `retry`, `approve`, `deny`, `alwaysAllow`, `answer` and `answerError`. Retry continues a turn that failed after an approval or a tool's output, Stop marks the message "Stopped", and types flow from your `UIMessage`. `ToolCall` takes `Input` and `Output` type parameters, and `Approval` gains `requestReason`, which Confirmation shows when there's no `riskText`. A tool with a preliminary output reads as running.
+- **Typed tool renderers:** `defineToolRenderers<ChatMessage>()` gives a tool its own `heading`, `output` or `render`, typed from the chat's tools. Presets `terminalTool`, `diffTool`, `planTool`, `subagentTool`, `questionTool` and `rowTool` show calls as Terminal, Diff, Plan, Subagent, Question or a single row, and `data` renders `data-*` parts. A denied or expired command in `terminalTool` reads "Denied", not an error.
+- **Coding agents:** spread `harnessTools()` (from `@kind-ui/agent-ui/adapters/ai-sdk/harness`, and each `ai-sdk-chat` item) to show a `HarnessAgent`'s commands, edits, todo lists, subagents and questions with those components. `turnChanges(message, renderers)` gives one Diff file per path for a whole turn, and `summarizeTurn` reads a turn into its status, calls, time and usage.
+- **Approvals:** `createApprovalRules()` and `toolApprovalWithRules()` drive AI SDK 7's `toolApproval` with Always allow, scoped to a chat or the session, and request deadlines that read "Expired before a decision".
+- **Queue and steering:** with `experimental_queue: true` and `queue`, messages sent while a turn runs wait in a Queue docked in the composer. While a turn waits on an approval or a tool's output, the composer queues or keeps the draft. Pass `steer` to steer the running turn; a steer shows as the person's turn ("Steering…"), stays in place when the `steering-message` part arrives, and reads "Not sent" with Retry if the turn ends first. Composer gains `steerModes`.
+- **Threads:** `useChatThreads({ store, chat })` (Web Components: `createThreads` and `bindThreads`, in `@kind-ui/agent-ui/adapters/ai-sdk/threads`) keeps many chats running over your own store, with each thread's status in a Thread List.
+- **Branches:** `createChatBranches()` (in `@kind-ui/agent-ui/adapters/ai-sdk/branches`) keeps every version of a message over `setMessages`, to save beside your messages.
+- **Durable runs:** `createChatConnection()` (in `@kind-ui/agent-ui/adapters/ai-sdk/connection`) wraps your transport's `fetch`, so Connection Status shows Reconnecting, Resuming and Offline, and Retry resumes a dropped stream. Its `stop` calls your stop route with the partial answer.
+- **Turn settings:** `createTurnSettings` keeps a turn's model, effort and approval mode through its continuations, and `ChatComposer` shows "Applies to your next message" while a change waits.
+
+### Components
+
+- **Model Control:** a short menu of your toggles, then Model, Effort and Context window. Models marked `more` go in a More models submenu. New `contextWindows`, `contextWindow`, `defaultContextWindow` and `onContextWindowChange` (Web Components: `contextwindowchange`), and the agent action `setContextWindow`. `modelIcon`, `MODEL_MARKS` and `svgIconBody` are exported from `@kind-ui/agent-ui/core`.
+- **Confirmation:** Always allow shows its scope in the button.
+- **Diff:** `DiffFile.lineNumbers: false` hides a file's line numbers (`data-line-numbers` marks the ones that show them).
+- **Message:** `branchDisabled` turns the version switcher off in place, and a user message's switcher is named "Versions". A message's text sits a paragraph apart from the tool steps beside it.
+- **Menus** take the room the window leaves and scroll, their group labels start at the leading edge, and their text is `--kind-text-sm`.
+
+### Fixes
+
+- Markdown: a streaming link or image no longer shows raw syntax while its URL arrives (`marked` 18.4.1, `remend` 1.5.2).
+- In Svelte, a component given an `id` keeps its name in agent snapshots; in Svelte and Solid, the composer's editor announces its `@` and `/` suggestions from the first render.
+- A Web Components Question whose answers were recorded no longer redraws its summary without end.
+- Thread List: Enter opens a thread whose row has no `href`.
+- File Tree leaves out a zero count ("+8", not "+8 −0").
+- A message toolbar with nothing to press no longer leaves an empty row.
+- Diff no longer writes an empty `data-line` on a number cell without a number.
+
 ## 0.9.0
 
 ### Minor Changes
