@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["basic", "refused", "preset", "markdown", "many-100", "many-5000"];
+  export const variants = ["basic", "refused", "preset", "markdown", "math", "many-100", "many-5000"];
 </script>
 
 <script lang="ts">
@@ -21,7 +21,8 @@
   import { ConversationSearch } from "../../../../src/svelte/conversation-search/index.js";
   import { Markdown } from "../../../../src/svelte/markdown/index.js";
   import { expose } from "../../shared/expose.js";
-  import { markdownMessage, type SearchRecord, searchMessages } from "../../shared/conversation-search.js";
+  import { markdownMessage, mathMessage, type SearchRecord, searchMessages } from "../../shared/conversation-search.js";
+  import { extensions } from "../../shared/markdown.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
@@ -30,12 +31,15 @@
   const messages: ConversationSearchMessage[] = $derived(
     variant === "markdown"
       ? [...searchMessages(3), markdownMessage]
-      : searchMessages(variant === "many-100" ? 100 : variant === "many-5000" ? 5000 : 50),
+      : variant === "math"
+        ? [...searchMessages(3), mathMessage]
+        : searchMessages(variant === "many-100" ? 100 : variant === "many-5000" ? 5000 : 50),
   );
   const virtualize = $derived(variant.startsWith("many-"));
   const refused = $derived(variant === "refused");
   const controlled = $derived(refused || virtualize);
   const defaultQuery = $derived(variant === "preset" ? "rollout" : undefined);
+  const searchExtensions = $derived(variant === "math" ? extensions : undefined);
 
   const controller = createConversationController();
   let marks: readonly number[] = $state.raw([]);
@@ -54,8 +58,8 @@
 
 {#snippet row(message: ConversationSearchMessage, index: number)}
   <ConversationRow value={message.id} {index}>
-    {#if message.id === "md"}
-      <Markdown source={message.text} />
+    {#if message.id === "md" || message.id === "math"}
+      <Markdown source={message.text} {extensions} />
     {:else}
       <p class="truncate" data-message={message.id}>{message.text}</p>
     {/if}
@@ -88,6 +92,7 @@
         {onQueryChange}
         {onOpenChange}
         {defaultQuery}
+        extensions={searchExtensions}
       />
     {/if}<Conversation
       aria-label="Conversation"

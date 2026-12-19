@@ -54,6 +54,7 @@ import {
   type ConversationPosition,
   createConversationController,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
@@ -193,6 +194,7 @@ export const harnessTools = () => harnessRenderers<VNodeChild>();
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, VNodeChild>();
 
 type Renderers = {
+  extensions?: MarkdownExtension[] | undefined;
   tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
   dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   data?: DataRenderers<UIMessage, VNodeChild> | undefined;
@@ -364,6 +366,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -428,6 +435,7 @@ const ChatRow = defineComponent({
     message: { type: Object as PropType<ChatViewMessage>, required: true },
     index: { type: Number, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
+    extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
@@ -504,6 +512,7 @@ const ChatRow = defineComponent({
                 h(ChatMessageParts, {
                   message: props.message,
                   actions: props.actions,
+                  extensions: props.extensions,
                   tools: props.tools,
                   dynamic: props.dynamic,
                   data: props.data,
@@ -632,6 +641,7 @@ export const ChatConversation = defineComponent(
               shortcut: search.shortcut ?? "mod+f",
               label: search.label,
               onMarksChange: markMessages,
+              extensions: props.extensions,
             })
           : null;
       },
@@ -693,6 +703,7 @@ export const ChatConversation = defineComponent(
             message: message as ChatViewMessage,
             index,
             actions,
+            extensions: props.extensions,
             tools: props.tools as Renderers["tools"],
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
@@ -762,6 +773,7 @@ export const ChatConversation = defineComponent(
       "virtualize",
       "search",
       "positionKey",
+      "extensions",
       "tools",
       "dynamic",
       "data",
@@ -784,6 +796,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -857,6 +871,7 @@ const ChatPart = defineComponent({
   props: {
     part: { type: Object as PropType<ChatViewPart>, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
+    extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
@@ -865,7 +880,11 @@ const ChatPart = defineComponent({
     return (): VNodeChild => {
       const { part, actions } = props;
       if (part.type === "text")
-        return h(Markdown, { source: part.text, streaming: part.state === "streaming" });
+        return h(Markdown, {
+          source: part.text,
+          streaming: part.state === "streaming",
+          extensions: props.extensions,
+        });
       if (part.type === "reasoning") {
         return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
       }
@@ -874,7 +893,12 @@ const ChatPart = defineComponent({
         return render?.({ id: part.id, data: part.data }) ?? null;
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        return chatTool(part.step, actions, { tools: props.tools, dynamic: props.dynamic, data: props.data });
+        return chatTool(part.step, actions, {
+          extensions: props.extensions,
+          tools: props.tools,
+          dynamic: props.dynamic,
+          data: props.data,
+        });
       }
       return null;
     };
@@ -894,6 +918,7 @@ export const ChatMessageParts = defineComponent(
         props.message.parts as ChatViewPart[],
         props.actions,
         {
+          extensions: props.extensions,
           tools: props.tools as Renderers["tools"],
           dynamic: props.dynamic,
           data: props.data as Renderers["data"],
@@ -904,7 +929,10 @@ export const ChatMessageParts = defineComponent(
         true,
       );
     },
-  { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data", "group"] },
+  {
+    name: "ChatMessageParts",
+    props: ["message", "actions", "extensions", "tools", "dynamic", "data", "group"],
+  },
 );
 
 function chatParts(

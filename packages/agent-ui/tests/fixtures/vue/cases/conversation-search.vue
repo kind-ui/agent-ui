@@ -11,10 +11,16 @@ import {
 } from "../../../../src/vue/conversation.js";
 import { ConversationSearch } from "../../../../src/vue/conversation-search.js";
 import { Markdown } from "../../../../src/vue/markdown.js";
-import { markdownMessage, type SearchRecord, searchMessages } from "../../shared/conversation-search.js";
+import {
+  markdownMessage,
+  mathMessage,
+  type SearchRecord,
+  searchMessages,
+} from "../../shared/conversation-search.js";
 import { expose } from "../../shared/expose.js";
+import { extensions } from "../../shared/markdown.js";
 
-export const variants = ["basic", "refused", "preset", "markdown", "many-100", "many-5000"] as const;
+export const variants = ["basic", "refused", "preset", "markdown", "math", "many-100", "many-5000"] as const;
 
 const recorded: SearchRecord = { queries: [], opens: [] };
 
@@ -28,8 +34,8 @@ const Row = defineComponent({
   setup(props) {
     return () =>
       h(ConversationRow, { value: props.message.id, index: props.index }, () =>
-        props.message.id === "md"
-          ? h(Markdown, { source: props.message.text })
+        props.message.id === "md" || props.message.id === "math"
+          ? h(Markdown, { source: props.message.text, extensions })
           : h("p", { class: "truncate", "data-message": props.message.id }, props.message.text),
       );
   },
@@ -43,6 +49,7 @@ const Search = defineComponent({
     controlled: Boolean,
     defaultQuery: { type: String, default: undefined },
     refused: Boolean,
+    math: Boolean,
   },
   setup(props) {
     const controller = createConversationController();
@@ -73,6 +80,7 @@ const Search = defineComponent({
               recorded.opens.push([open, details.reason]),
             ...(props.controlled && { query: query.value }),
             ...(props.defaultQuery !== undefined && { defaultQuery: props.defaultQuery }),
+            ...(props.math && { extensions }),
           }),
           h(
             Conversation,
@@ -119,6 +127,7 @@ defineProps<{ variant: string; params: URLSearchParams }>();
   <Search v-else-if="variant === 'refused'" :messages="searchMessages(50)" controlled refused />
   <Search v-else-if="variant === 'preset'" :messages="searchMessages(50)" default-query="rollout" />
   <Search v-else-if="variant === 'markdown'" :messages="[...searchMessages(3), markdownMessage]" />
+  <Search v-else-if="variant === 'math'" :messages="[...searchMessages(3), mathMessage]" math />
   <Search v-else-if="variant === 'many-100'" :messages="searchMessages(100)" virtualize controlled />
   <Search v-else-if="variant === 'many-5000'" :messages="searchMessages(5000)" virtualize controlled />
 </template>

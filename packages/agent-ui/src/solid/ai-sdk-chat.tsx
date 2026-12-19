@@ -53,6 +53,7 @@ import {
   type ConversationPosition,
   createConversationController,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -190,6 +191,7 @@ export const harnessTools = () => harnessRenderers<JSX.Element>();
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, JSX.Element>();
 
 type Renderers = {
+  extensions?: MarkdownExtension[] | undefined;
   tools?: ToolRenderers<UIMessage, JSX.Element> | undefined;
   dynamic?: DynamicToolRenderers<JSX.Element> | undefined;
   data?: DataRenderers<UIMessage, JSX.Element> | undefined;
@@ -364,6 +366,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -463,6 +470,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       message={row.message}
       index={row.index}
       actions={view.actions}
+      extensions={props.extensions}
       tools={props.tools as Renderers["tools"]}
       dynamic={props.dynamic}
       data={props.data as Renderers["data"]}
@@ -491,6 +499,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "search",
         "positionKey",
         "controller",
+        "extensions",
         "tools",
         "dynamic",
         "data",
@@ -519,6 +528,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
             shortcut={search().shortcut ?? "mod+f"}
             label={search().label}
             onMarksChange={(indexes) => setMarks(indexes)}
+            extensions={props.extensions}
           />
         )}
       </Show>
@@ -652,6 +662,7 @@ function ChatRow(
           <ChatMessageParts
             message={props.message}
             actions={props.actions}
+            extensions={props.extensions}
             tools={props.tools}
             dynamic={props.dynamic}
             data={props.data}
@@ -715,6 +726,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -754,6 +767,7 @@ export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsPr
     <ChatParts
       parts={props.message.parts as ChatViewPart[]}
       actions={props.actions}
+      extensions={props.extensions}
       tools={props.tools as Renderers["tools"]}
       dynamic={props.dynamic}
       data={props.data as Renderers["data"]}
@@ -797,6 +811,7 @@ function ChatParts(
         <ChatPart
           part={part()}
           actions={props.actions}
+          extensions={props.extensions}
           tools={props.tools}
           dynamic={props.dynamic}
           data={props.data}
@@ -873,7 +888,13 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
   return (
     <Switch>
       <Match when={of("text")}>
-        {(part) => <Markdown source={part().text} streaming={part().state === "streaming"} />}
+        {(part) => (
+          <Markdown
+            source={part().text}
+            streaming={part().state === "streaming"}
+            extensions={props.extensions}
+          />
+        )}
       </Match>
       <Match when={of("reasoning")}>
         {(part) => (
@@ -888,6 +909,7 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
           <ChatTool
             step={step()}
             actions={props.actions}
+            extensions={props.extensions}
             tools={props.tools}
             dynamic={props.dynamic}
             data={props.data}
@@ -987,6 +1009,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
               <ChatParts
                 parts={shown().parts}
                 actions={props.actions}
+                extensions={props.extensions}
                 tools={props.tools}
                 dynamic={props.dynamic}
                 data={props.data}

@@ -17,7 +17,7 @@ import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import { chatViewFor, liveActions } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-import type { FeedbackRating } from "@kind-ui/agent-ui/core";
+import type { FeedbackRating, MarkdownExtension } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -96,6 +96,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -150,6 +155,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** The chat's handlers, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */

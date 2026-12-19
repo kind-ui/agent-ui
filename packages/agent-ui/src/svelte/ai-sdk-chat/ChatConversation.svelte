@@ -43,6 +43,7 @@
 
   let {
     chat,
+    extensions,
     tools,
     dynamic,
     data,
@@ -109,6 +110,7 @@
     {message}
     {index}
     actions={view.actions}
+    {extensions}
     {tools}
     {dynamic}
     {data}
@@ -136,6 +138,7 @@
       shortcut={finder.shortcut ?? "mod+f"}
       label={finder.label}
       onMarksChange={(indexes) => (marks = indexes)}
+      {extensions}
     />{/if}<ConversationViewport>
     <ConversationContent>
       {#snippet children({ rows }: Pick<ConversationState, "rows">)}

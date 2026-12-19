@@ -55,6 +55,7 @@ import {
   type ConversationPosition,
   createConversationController,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
@@ -187,6 +188,7 @@ export const harnessTools = () => harnessRenderers<ReactNode>();
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, ReactNode>();
 
 type Renderers = {
+  extensions?: MarkdownExtension[] | undefined;
   tools?: ToolRenderers<UIMessage, ReactNode> | undefined;
   dynamic?: DynamicToolRenderers<ReactNode> | undefined;
   data?: DataRenderers<UIMessage, ReactNode> | undefined;
@@ -318,6 +320,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -385,6 +392,7 @@ const positions = new Map<string, ConversationPosition>();
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>({
   chat,
+  extensions,
   tools,
   dynamic,
   data,
@@ -450,9 +458,10 @@ export function ChatConversation<UI extends UIMessage>({
           shortcut={shortcut}
           label={label}
           onMarksChange={setMarks}
+          extensions={extensions}
         />
       ) : null,
-    [found, controller, shortcut, label],
+    [found, controller, shortcut, label, extensions],
   );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   // Rows are keyed by their message's versions, so switching keeps the row and its focus; virtualized, by index, so
@@ -463,6 +472,7 @@ export function ChatConversation<UI extends UIMessage>({
       message={message}
       index={index}
       actions={actions}
+      extensions={extensions}
       tools={tools as Renderers["tools"]}
       dynamic={dynamic}
       data={data as Renderers["data"]}
@@ -573,6 +583,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   message,
   index,
   actions,
+  extensions,
   tools,
   dynamic,
   data,
@@ -615,6 +626,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
           <ChatMessageParts
             message={message}
             actions={actions}
+            extensions={extensions}
             tools={tools}
             dynamic={dynamic}
             data={data}
@@ -672,6 +684,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -689,12 +703,13 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
 export function ChatMessageParts<UI extends UIMessage>({
   message,
   actions,
+  extensions,
   tools,
   dynamic,
   data,
   group,
 }: ChatMessagePartsProps<UI>) {
-  const renderers = { tools, dynamic, data } as Renderers;
+  const renderers = { extensions, tools, dynamic, data } as Renderers;
   return (
     <ChatParts
       parts={message.parts as ChatViewPart[]}
@@ -771,7 +786,10 @@ function ChatPart({
   actions: ChatActions;
   renderers: Renderers;
 }) {
-  if (part.type === "text") return <Markdown source={part.text} streaming={part.state === "streaming"} />;
+  if (part.type === "text")
+    return (
+      <Markdown source={part.text} streaming={part.state === "streaming"} extensions={renderers.extensions} />
+    );
   if (part.type === "reasoning") {
     return <Reasoning status={part.state === "streaming" ? "running" : "complete"} text={part.text} />;
   }

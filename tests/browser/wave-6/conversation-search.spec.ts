@@ -205,6 +205,22 @@ test("every match in a Markdown message lines up with the text it renders", asyn
   await expect.poll(() => painted(page, "kind-search")).toEqual(Array(8).fill("rollout"));
 });
 
+test("a typeset formula holds no match, and the text after it still lines up", async ({ page }) => {
+  await open(page, "math");
+  await expect(page.locator('[data-slot="kind-markdown-math"] math')).toBeVisible();
+  await field(page).fill("rollout");
+  // The first message's and the one after the formula, which holds "rollout" too.
+  await expect(count(page)).toHaveText("2 of 2");
+  await expect.poll(() => painted(page, "kind-search")).toEqual(["rollout", "rollout"]);
+  const inFormula = await page.evaluate(() =>
+    [...(CSS.highlights.get("kind-search") ?? [])].some(
+      (range) =>
+        (range as Range).startContainer.parentElement?.closest('[data-slot="kind-markdown-math"]') !== null,
+    ),
+  );
+  expect(inFormula).toBe(false);
+});
+
 // The bridge adds its generic `press` for the bar's buttons.
 test("an agent sees search and close, then next and previous once there are matches", async ({ page }) => {
   await open(page);

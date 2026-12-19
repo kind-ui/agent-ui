@@ -45,6 +45,7 @@ import {
   type ConversationPosition,
   createConversationController,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
@@ -203,6 +204,11 @@ export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> 
 
 export interface BindChatOptions<UI extends UIMessage = UIMessage>
   extends Omit<ChatViewOptions<UI>, "tools" | "dynamic" | "branches"> {
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
   tools?: ToolRenderers<UI, RenderedNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -407,6 +413,7 @@ export function bindChat<UI extends UIMessage>(
   {
     conversation,
     composer,
+    extensions,
     data,
     queue,
     steer,
@@ -739,6 +746,8 @@ export function bindChat<UI extends UIMessage>(
       const order_ = working.has(part) ? folded : order;
       if (part.type === "text") {
         const markdown = element(entry, part.id, "kind-markdown");
+        // Read as it connects, so it's set before the element goes in.
+        if (extensions && markdown.extensions !== extensions) markdown.extensions = extensions;
         if (markdown.source !== part.text) markdown.source = part.text;
         markdown.streaming = part.state === "streaming";
         order_.push(markdown);
@@ -1144,6 +1153,7 @@ export function bindChat<UI extends UIMessage>(
     bar = document.createElement("kind-conversation-search");
     bar.shortcut = (typeof search === "object" && search.shortcut) || "mod+f";
     if (typeof search === "object" && search.label) bar.label = search.label;
+    if (extensions) bar.extensions = extensions;
     bar.conversation = conversation.controller;
     bar.addEventListener("markschange", (event) => (conversation.marks = event.detail.value), { signal });
     conversation.prepend(bar);

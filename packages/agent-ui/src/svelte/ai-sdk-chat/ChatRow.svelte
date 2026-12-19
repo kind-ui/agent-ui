@@ -28,6 +28,7 @@
     message,
     index,
     actions,
+    extensions,
     tools,
     dynamic,
     data,
@@ -44,7 +45,7 @@
     onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
     messageActions: Snippet<[ChatViewMessage]> | undefined;
     messageFooter: Snippet<[ChatViewMessage]> | undefined;
-  } & Pick<ChatMessagePartsProps, "tools" | "dynamic" | "data" | "group"> = $props();
+  } & Pick<ChatMessagePartsProps, "extensions" | "tools" | "dynamic" | "data" | "group"> = $props();
 
   const retry = () => actions.retry(message.id);
   const resend = () => actions.resend(message.id);
@@ -77,7 +78,7 @@
     onBranchChange={revisable ? switchBranch : undefined}
     onEdit={revisable && user ? edit : undefined}
     onRegenerate={revisable && !user ? regenerate : undefined}
-    ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent
+    ><MessageContent><ChatMessageParts {message} {actions} {extensions} {tools} {dynamic} {data} {group} /></MessageContent
     >{#if revisable && user}<MessageEditor />{/if}{#if hasTools}<MessageToolbar
         >{#if revisable}<MessageBranch
             ><MessageBranchPrevious /><MessageBranchLabel /><MessageBranchNext /></MessageBranch
