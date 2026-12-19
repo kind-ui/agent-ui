@@ -184,7 +184,7 @@ const rendered = fromUIMessages(messages, { status, error }, {
 addToolApprovalResponse(toApprovalResponse(approval, { approved: true }));
 ```
 
-For whole chats in every framework, see [Build an AI Chat with the AI SDK](../guides/ai-sdk-chat.mdx) and [Show Tool Calls and Approvals](../guides/tool-approvals.mdx).
+For whole chats in every framework, see [Build an AI Chat with the AI SDK](../guides/ai-sdk-chat.mdx) and [Show a Coding Agent's Work](../guides/coding-agents.mdx).
 
 ## API Reference
 
@@ -199,8 +199,8 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 | `fromUIMessagePart(part, { messageId, index, toolTitles })` | Maps one part; `null` only for `step-start` |
 | `fromChatStatus(status)` | Deprecated: `fromUIMessages` applies the chat's status itself |
 | `toApprovalResponse(approval, decision)` | Builds the argument for `addToolApprovalResponse` |
-| `createApprovalRules(options?)` | A person's Always allow rules and request deadlines, for `approvals` and the request body ([Show Tool Calls and Approvals](../guides/tool-approvals.mdx)) |
+| `createApprovalRules(options?)` | A person's Always allow rules and request deadlines, for `approvals` and the request body ([Ask Before a Tool Runs](../guides/ai-sdk-chat.mdx#ask-before-a-tool-runs)) |
 | `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
 | `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |
-| `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-sdk-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/tool-renderers.mdx)) |
+| `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-sdk-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/ai-sdk-chat.mdx#render-each-tool-its-own-way)) |
 | `turnChanges(message, renderers)` | A turn's changed files for one [Diff](../components/diff.mdx): every call the renderers show as a Diff, one file per path, each call one change |

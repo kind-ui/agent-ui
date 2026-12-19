@@ -368,28 +368,72 @@ async function respondDurable(url: URL, init: RequestInit | undefined) {
   return streamRun(runId, 0, Math.floor(chunks.length / 2));
 }
 
+type Route = keyof typeof routes | "queue" | "harness" | "threads" | "durable";
+
+// The routes of every guide example on the page, the one used last at the end, and the route each chat id sent from
+// first, so a chat's later requests (a queued message, an approval's continuation) go to its own example.
+const served: Route[] = [];
+const owners = new Map<string, Route>();
+let original: typeof fetch | undefined;
+
+function ownerOf(init: RequestInit | undefined) {
+  let id: unknown;
+  try {
+    id = (JSON.parse(String(init?.body)) as { id?: unknown }).id;
+  } catch {}
+  const last = served.at(-1);
+  if (typeof id !== "string") return last;
+  const owner = owners.get(id);
+  if (owner && served.includes(owner)) return owner;
+  if (last) owners.set(id, last);
+  return last;
+}
+
+function answer(input: RequestInfo | URL, init?: RequestInit) {
+  const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+  const request = () => new Request(url, init);
+  const pass = () => (original as typeof fetch)(input, init);
+  if (url.pathname.startsWith("/api/chats"))
+    return served.includes("threads") ? Promise.resolve(respondChats(url, init)) : pass();
+  if (url.pathname === "/api/chat/steer") return served.includes("queue") ? steer(request()) : pass();
+  if (url.pathname.startsWith("/api/chat/"))
+    return served.includes("durable") ? respondDurable(url, init) : pass();
+  if (url.pathname !== "/api/chat") return pass();
+  const route = ownerOf(init);
+  if (!route) return pass();
+  if (route === "durable") return respondDurable(url, init);
+  if (route === "threads") return respondThreads(request());
+  if (route === "harness") return Promise.resolve(respondHarness());
+  return route === "queue" ? respondQueue(request()) : respond(request(), route);
+}
+
 /**
- * Answers `POST /api/chat` with a guide's scripted route until the returned function is called; `queue` also answers
- * `POST /api/chat/steer`, `threads` the `/api/chats` routes, `harness` replays a recorded coding agent run, and `durable` runs a workflow
- * whose function times out halfway through each answer.
+ * Answers a guide example's `/api/chat` with its scripted route until the returned function is called; `queue` also
+ * answers `POST /api/chat/steer`, `threads` the `/api/chats` routes, `harness` replays a recorded coding agent run, and
+ * `durable` runs a workflow whose function times out halfway through each answer. With several examples on a page,
+ * a chat's first `POST /api/chat` goes to the one `preferRoute` named last.
  */
-export function serveChat(route: keyof typeof routes | "queue" | "harness" | "threads" | "durable") {
-  const original = window.fetch;
-  window.fetch = (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-    const request = () => new Request(url, init);
-    if (route === "queue" && url.pathname === "/api/chat/steer") return steer(request());
-    if (route === "durable")
-      return url.pathname.startsWith("/api/chat") ? respondDurable(url, init) : original(input, init);
-    if (route === "threads") {
-      if (url.pathname.startsWith("/api/chats")) return Promise.resolve(respondChats(url, init));
-      return url.pathname === "/api/chat" ? respondThreads(request()) : original(input, init);
-    }
-    if (url.pathname !== "/api/chat") return original(input, init);
-    if (route === "harness") return Promise.resolve(respondHarness());
-    return route === "queue" ? respondQueue(request()) : respond(request(), route);
-  };
+export function serveChat(route: Route) {
+  if (!original) {
+    original = window.fetch;
+    window.fetch = answer;
+  }
+  served.push(route);
+  let done = false;
   return () => {
+    if (done) return;
+    done = true;
+    served.splice(served.lastIndexOf(route), 1);
+    if (served.length > 0 || !original) return;
     window.fetch = original;
+    original = undefined;
   };
+}
+
+/** Sends the page's `POST /api/chat` to `route`, as a person starts using its example. */
+export function preferRoute(route: Route) {
+  const at = served.lastIndexOf(route);
+  if (at === -1 || at === served.length - 1) return;
+  served.splice(at, 1);
+  served.push(route);
 }

@@ -1,6 +1,6 @@
 "use client";
 import { type ReactNode, useEffect, useState } from "react";
-import { serveChat } from "./demo-server";
+import { preferRoute, serveChat } from "./demo-server";
 
 /** Renders a guide's chat with its `/api/chat` answered in the browser. */
 export default function Preview({
@@ -16,5 +16,10 @@ export default function Preview({
     first?.();
     return serveChat(route);
   }, [first, route]);
-  return children;
+  const use = () => preferRoute(route);
+  return (
+    <div className="contents" onPointerDownCapture={use} onKeyDownCapture={use} onFocusCapture={use}>
+      {children}
+    </div>
+  );
 }
