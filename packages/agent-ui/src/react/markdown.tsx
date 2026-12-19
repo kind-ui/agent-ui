@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  type Diagram,
   type Highlight,
   type MarkdownBlock,
   type MdNode,
+  markdownMathPrimitive,
   markdownViewPrimitive,
+  type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, type CSSProperties, memo, type ReactNode } from "react";
@@ -12,8 +15,14 @@ import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
+const math = createParts(markdownMathPrimitive, { root: "span" });
 
-type Context = { highlight: Highlight | undefined; streaming: boolean };
+type Context = {
+  highlight: Highlight | undefined;
+  streaming: boolean;
+  typeset: Typeset | undefined;
+  diagrams: Record<string, Diagram>;
+};
 type Row = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
 
@@ -21,11 +30,11 @@ type Align = Extract<MdNode, { type: "table" }>["align"];
 const children = (node: { children: MdNode[] }, context: Context): ReactNode[] =>
   node.children.map((child, index) => render(child, index, context));
 
-const row = (node: Row, align: Align, Cell: "th" | "td", key: number) => (
+const row = (node: Row, align: Align, Cell: "th" | "td", key: number, context: Context) => (
   <tr key={key}>
     {node.children.map((cell, index) => (
       <Cell key={index} data-align={align[index] ?? undefined}>
-        {cell.type === "tableCell" ? children(cell, { highlight: undefined, streaming: false }) : null}
+        {cell.type === "tableCell" ? children(cell, context) : null}
       </Cell>
     ))}
   </tr>
@@ -60,8 +69,11 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
           language={node.lang}
           highlight={context.highlight}
           streaming={context.streaming}
+          diagram={node.open || !node.lang ? undefined : context.diagrams[node.lang]}
         />
       );
+    case "math":
+      return <math.Root key={key} tex={node.value} display={node.display} typeset={context.typeset} />;
     case "link":
       return node.url === null ? (
         <span key={key}>{children(node, context)}</span>
@@ -101,8 +113,8 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
           aria-label="Table"
           style={{ "--kind-markdown-table-columns": node.align.length } as CSSProperties}
         >
-          <thead>{head && row(head, node.align, "th", 0)}</thead>
-          <tbody>{body.map((bodyRow, index) => row(bodyRow, node.align, "td", index))}</tbody>
+          <thead>{head && row(head, node.align, "th", 0, context)}</thead>
+          <tbody>{body.map((bodyRow, index) => row(bodyRow, node.align, "td", index, context))}</tbody>
         </MarkdownTable>
       );
     }
@@ -126,14 +138,21 @@ const Block = memo(
 
 export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children">;
 
-/** Renders `source` as it streams in, with code blocks and tables. */
+/** Renders `source` as it streams in, with code blocks and tables, and math and diagrams through `extensions`. */
 export function Markdown(props: MarkdownProps) {
   return (
     <parts.Root {...props}>
-      {({ blocks, highlight, streaming }) =>
+      {({ blocks, highlight, streaming, typeset, diagrams }) =>
         blocks.map((block, index) => (
           // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
-          <Block key={index} block={block} highlight={highlight} streaming={streaming && !block.final} />
+          <Block
+            key={index}
+            block={block}
+            highlight={highlight}
+            streaming={streaming && !block.final}
+            typeset={typeset}
+            diagrams={diagrams}
+          />
         ))
       }
     </parts.Root>

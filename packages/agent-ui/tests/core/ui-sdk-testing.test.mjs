@@ -66,7 +66,9 @@ const cases = {
       defaultOpen: true,
     },
   },
-  codeBlock: { options: { code: "let a = 1", language: "js" } },
+  codeBlock: {
+    options: { code: "let a = 1", language: "js", diagram: () => Promise.resolve("<svg></svg>") },
+  },
   composer: { options: { value: { text: "Hi", tokens: [], attachments: [] }, onSubmit: noop } },
   confirmation: {
     options: { approval: call.approval, label: "Run search?", onApprove: noop, onDeny: noop, reason: true },
@@ -132,6 +134,7 @@ const cases = {
   },
   inlineCitation: { options: { sources: [source] }, keys: { item: ["s1"] } },
   loader: { options: { label: "Loading" } },
+  markdownMath: { options: { tex: "x^2", display: true } },
   markdownTable: { options: {} },
   markdownView: { options: { source: "# Title\n\nSome **text**.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n" } },
   message: {

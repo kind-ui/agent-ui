@@ -1,7 +1,14 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
+import type { TokenizerExtension } from "marked";
+import {
+  type Extension as FromMarkdownExtension,
+  fromMarkdown,
+  type Options,
+} from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import remend from "remend";
+import type { Diagram } from "../code-block/code-block.js";
+import type { Typeset } from "../markdown-math/markdown-math.js";
 import { type MdNode, toMdNode } from "./ast.js";
 import { countFinalBlocks, type Split, splitBlocks } from "./split.js";
 
@@ -9,6 +16,18 @@ export interface MarkdownBlock {
   key: string;
   final: boolean;
   node: MdNode;
+}
+
+/** Adds syntax to the engine and renders it, like `math()` and `mermaid()` from `@kind-ui/agent-ui/markdown/*`. */
+export interface MarkdownExtension {
+  /** Reads a block that may hold blank lines whole, so streaming splits it as one. */
+  block?: TokenizerExtension;
+  micromark?: NonNullable<Options["extensions"]>[number];
+  fromMarkdown?: FromMarkdownExtension;
+  /** Typesets `math` nodes. */
+  typeset?: Typeset;
+  /** Draws fenced code in these languages as a diagram, once its fence closes. */
+  diagrams?: Record<string, Diagram>;
 }
 
 export interface MarkdownEngine {
@@ -25,7 +44,22 @@ function fnv1a32hex(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-export function createMarkdownEngine(): MarkdownEngine {
+export function createMarkdownEngine({
+  extensions = [],
+}: {
+  extensions?: MarkdownExtension[];
+} = {}): MarkdownEngine {
+  const blockExtensions = extensions.flatMap((extension) => (extension.block ? [extension.block] : []));
+  const parse = {
+    extensions: [
+      gfm(),
+      ...extensions.flatMap((extension) => (extension.micromark ? [extension.micromark] : [])),
+    ],
+    mdastExtensions: [
+      gfmFromMarkdown(),
+      ...extensions.flatMap((extension) => (extension.fromMarkdown ? [extension.fromMarkdown] : [])),
+    ],
+  };
   let parses = 0;
   let split: Split | undefined;
   let nodes = new Map<string, MdNode>();
@@ -34,7 +68,7 @@ export function createMarkdownEngine(): MarkdownEngine {
   return {
     set(source, streaming) {
       const previousSources = split?.blocks ?? [];
-      split = splitBlocks(source, split);
+      split = splitBlocks(source, split, blockExtensions);
       const sources = split.blocks;
       const finalCount = streaming ? countFinalBlocks(sources) : sources.length;
       const next = new Map<string, MdNode>();
@@ -53,7 +87,7 @@ export function createMarkdownEngine(): MarkdownEngine {
         let node = nodes.get(text) ?? next.get(text);
         if (!node) {
           parses += 1;
-          node = toMdNode(fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }));
+          node = toMdNode(fromMarkdown(text, parse), text);
         }
         next.set(text, node);
         return previous?.key === key && previous.final === final && previous.node === node

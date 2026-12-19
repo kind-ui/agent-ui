@@ -1,8 +1,11 @@
 import {
+  type Diagram,
   type Highlight,
   type MarkdownBlock,
   type MdNode,
+  markdownMathPrimitive,
   markdownViewPrimitive,
+  type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { type ComponentProps, Dynamic, type JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
@@ -11,13 +14,17 @@ import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
+const math = createParts(markdownMathPrimitive, { root: "span" });
 
-type Context = { readonly highlight: Highlight | undefined; readonly streaming: boolean };
+type Context = {
+  readonly highlight: Highlight | undefined;
+  readonly streaming: boolean;
+  readonly typeset: Typeset | undefined;
+  readonly diagrams: Record<string, Diagram>;
+};
 type Parent = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
 type Of<T extends MdNode["type"]> = MdNode & { type: T };
-
-const plain: Context = { highlight: undefined, streaming: false };
 
 // Nodes have no identity but their place in a parsed block, so they're keyed by place: a streamed token updates
 // the text it lands in, and a node is built again only when its kind changes.
@@ -29,13 +36,15 @@ function Children(props: { node: Parent; context: Context }) {
   );
 }
 
-function Row(props: { node: Parent; align: Align; header: boolean }) {
+function Row(props: { node: Parent; align: Align; header: boolean; context: Context }) {
   return (
     <tr>
       <For each={props.node.children} keyed={false}>
         {(cell, index) => (
           <Dynamic component={props.header ? "th" : "td"} data-align={props.align[index] ?? undefined}>
-            {cell().type === "tableCell" ? <Children node={cell() as Parent} context={plain} /> : null}
+            {cell().type === "tableCell" ? (
+              <Children node={cell() as Parent} context={props.context} />
+            ) : null}
           </Dynamic>
         )}
       </For>
@@ -95,6 +104,19 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
           language={node<"code">().lang}
           highlight={props.context.highlight}
           streaming={props.context.streaming}
+          diagram={
+            node<"code">().open || !node<"code">().lang
+              ? undefined
+              : props.context.diagrams[node<"code">().lang as string]
+          }
+        />
+      );
+    case "math":
+      return (
+        <math.Root
+          tex={node<"math">().value}
+          display={node<"math">().display}
+          typeset={props.context.typeset}
         />
       );
     case "link:true":
@@ -126,12 +148,24 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
         >
           <thead>
             {node<"table">().children[0] && (
-              <Row node={node<"table">().children[0] as Parent} align={node<"table">().align} header />
+              <Row
+                node={node<"table">().children[0] as Parent}
+                align={node<"table">().align}
+                header
+                context={props.context}
+              />
             )}
           </thead>
           <tbody>
             <For each={node<"table">().children.slice(1)} keyed={false}>
-              {(row) => <Row node={row() as Parent} align={node<"table">().align} header={false} />}
+              {(row) => (
+                <Row
+                  node={row() as Parent}
+                  align={node<"table">().align}
+                  header={false}
+                  context={props.context}
+                />
+              )}
             </For>
           </tbody>
         </MarkdownTable>
@@ -155,7 +189,7 @@ function Block(props: { block: MarkdownBlock; context: Context }) {
 
 export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children">;
 
-/** Renders `source` as it streams in, with code blocks and tables. */
+/** Renders `source` as it streams in, with code blocks and tables, and math and diagrams through `extensions`. */
 export function Markdown(props: MarkdownProps) {
   return (
     <parts.Root {...props}>
@@ -171,6 +205,12 @@ export function Markdown(props: MarkdownProps) {
                 },
                 get streaming() {
                   return state.streaming && !block().final;
+                },
+                get typeset() {
+                  return state.typeset;
+                },
+                get diagrams() {
+                  return state.diagrams;
                 },
               }}
             />

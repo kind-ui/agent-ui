@@ -1,6 +1,6 @@
-// Adapted from Apache-2.0 code; see THIRD_PARTY_NOTICES.md. No HTML or math merging:
-// raw HTML renders as text and math is not supported.
-import { Lexer, Tokenizer, type Tokens } from "marked";
+// Adapted from Apache-2.0 code; see THIRD_PARTY_NOTICES.md. No HTML merging: raw HTML renders as text.
+// An extension's block tokenizer keeps its own multi-line blocks, like a `$$` fence, whole.
+import { Lexer, Tokenizer, type TokenizerExtension, type Tokens } from "marked";
 
 const footnoteDefinition = /^ {0,3}\[\^[^\]\s]+\]:/;
 
@@ -22,8 +22,20 @@ export interface Split {
 // Returns null when the document has link definitions, which must share one parse with their references.
 // The lexer records only definitions outside code. Footnote definitions split like other blocks,
 // keeping their indented continuation, which marked lexes as indented code.
-function lexBlocks(markdown: string): string[] | null {
-  const lexer = new Lexer({ gfm: true, tokenizer: new FootnoteTokenizer() });
+function lexBlocks(markdown: string, extensions: TokenizerExtension[]): string[] | null {
+  const lexer = new Lexer({
+    gfm: true,
+    tokenizer: new FootnoteTokenizer(),
+    // marked copies the rest of the source for each paragraph while it has any extension, so none is passed without.
+    extensions: extensions.length
+      ? {
+          renderers: {},
+          childTokens: {},
+          block: extensions.map((extension) => extension.tokenizer),
+          startBlock: extensions.flatMap((extension) => (extension.start ? [extension.start] : [])),
+        }
+      : null,
+  });
   const tokens = lexer.blockTokens(markdown);
   if (Object.keys(lexer.tokens.links).length > 0) return null;
   const blocks: string[] = [];
@@ -48,7 +60,7 @@ export function countFinalBlocks(blocks: string[]): number {
   return 0;
 }
 
-function reuse(previous: Split, input: string): Split | null {
+function reuse(previous: Split, input: string, extensions: TokenizerExtension[]): Split | null {
   if (input.length <= previous.input.length || !input.startsWith(previous.input)) return null;
   const finalCount = countFinalBlocks(previous.blocks);
   if (finalCount === 0) return null;
@@ -65,16 +77,16 @@ function reuse(previous: Split, input: string): Split | null {
     verifiedLength += block.length;
     verifiedCount += 1;
   }
-  const tail = lexBlocks(input.slice(verifiedLength));
+  const tail = lexBlocks(input.slice(verifiedLength), extensions);
   if (!tail) return null;
   return { input, blocks: previous.blocks.slice(0, finalCount).concat(tail), verifiedCount, verifiedLength };
 }
 
-export function splitBlocks(source: string, previous?: Split): Split {
+export function splitBlocks(source: string, previous?: Split, extensions: TokenizerExtension[] = []): Split {
   const input = source.replace(/\r\n?/g, "\n");
   if (previous?.input === input) return previous;
-  const reused = previous ? reuse(previous, input) : null;
+  const reused = previous ? reuse(previous, input, extensions) : null;
   if (reused) return reused;
-  const blocks = lexBlocks(input) ?? (input ? [input] : []);
+  const blocks = lexBlocks(input, extensions) ?? (input ? [input] : []);
   return { input, blocks, verifiedCount: 0, verifiedLength: 0 };
 }

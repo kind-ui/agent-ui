@@ -202,3 +202,70 @@ test("code blocks and tables are live UI SDK primitives agents can use", async (
   );
   await expect(page.locator('[data-slot="kind-code-block"]')).toHaveAttribute("data-wrap", "");
 });
+
+const append = (page: Page, chunk: string) =>
+  page.evaluate((text) => (window as unknown as Fixture).kindMarkdown.append(text), chunk);
+
+test("math and Mermaid render through extensions, and one that can't shows its source", async ({ page }) => {
+  await open(page, "extensions");
+  await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as Fixture;
+    kindMarkdown.append(kindMarkdown.source);
+    kindMarkdown.finish();
+  });
+  const formulas = page.locator('[data-slot="kind-markdown-math"]');
+  await expect(formulas).toHaveCount(3);
+  await expect(formulas.nth(0).locator("math")).toBeAttached();
+  await expect(formulas.nth(1)).toHaveAttribute("data-display", "");
+  await expect(formulas.nth(1).locator("math")).toBeAttached();
+  await expect(formulas.nth(2)).toHaveAttribute("data-error", "");
+  await expect(formulas.nth(2)).toHaveText("$\\notacommand{x}$");
+
+  const blocks = page.locator('[data-slot="kind-code-block"]');
+  const [diagram, broken] = [blocks.nth(0), blocks.nth(1)];
+  await expect(diagram.getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible();
+  await expect(diagram.locator('[data-slot="kind-code-block-code"]')).toBeHidden();
+  const view = diagram.getByRole("button", { name: "Show code" });
+  await view.click();
+  await expect(view).toHaveAttribute("aria-pressed", "true");
+  await expect(diagram.locator('[data-slot="kind-code-block-code"]')).toContainText("flowchart LR");
+  await expect(diagram.getByRole("img", { name: "Diagram" })).toBeHidden();
+
+  await expect(broken.locator('[data-slot="kind-code-block-language"]')).toHaveAttribute(
+    "data-note",
+    "Diagram couldn't render",
+  );
+  await expect(broken.locator('[data-slot="kind-code-block-code"]')).toContainText("not a diagram");
+  await expect(broken.getByRole("button", { name: "Show code" })).toHaveCount(0);
+});
+
+test("a streaming $$ stays text and a mermaid fence stays code until each closes", async ({ page }) => {
+  await open(page, "extensions");
+  const view = page.locator('[data-slot="kind-markdown"]');
+  const formulas = page.locator('[data-slot="kind-markdown-math"]');
+  await append(page, "The sum:\n\n$$\n\\sum_i x_i");
+  await expect(view).toContainText("$$ \\sum_i x_i");
+  await expect(formulas).toHaveCount(0);
+  await append(page, "\n$$\n\n");
+  await expect(formulas.locator("math")).toBeAttached();
+
+  await append(page, "```mermaid\nflowchart LR\n  A --> B");
+  await expect(view.locator('[data-slot="kind-code-block-code"]')).toContainText("A --> B");
+  await expect(view.getByRole("img", { name: "Diagram" })).toHaveCount(0);
+  await append(page, "\n```\n");
+  await expect(view.getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible();
+});
+
+test("Mermaid loads only once a diagram shows", async ({ page }) => {
+  // KaTeX can't be checked here: the dev server bundles it with the math syntax, which a production build tree-shakes.
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+  const loaded = () => requested.some((path) => path.endsWith("/deps/mermaid.js"));
+  await open(page, "extensions");
+  await append(page, "Then $x$, and code:\n\n```ts\nlet a\n```\n\n");
+  await expect(page.locator('[data-slot="kind-markdown-math"] math')).toBeAttached();
+  expect(loaded()).toBe(false);
+  await append(page, "```mermaid\nflowchart LR\n  A --> B\n```\n");
+  await expect(page.getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible();
+  expect(loaded()).toBe(true);
+});

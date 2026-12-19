@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["stream", "answer", "unsafe", "table", "highlight", "code-stream"];
+  export const variants = ["stream", "extensions", "answer", "unsafe", "table", "highlight", "code-stream"];
 </script>
 
 <script lang="ts">
@@ -10,7 +10,9 @@
   import {
     answer,
     deferredHighlight,
+    extensions,
     longAnswer,
+    mathAndDiagrams,
     recordedEngine,
     unsafe,
     wideTable,
@@ -19,7 +21,9 @@
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
   const frame = "m-4 w-[36rem] text-[var(--kind-color-fg)]";
-  const { engine, records } = recordedEngine();
+  // svelte-ignore state_referenced_locally
+  const added = variant === "extensions" ? extensions : undefined;
+  const { engine, records } = recordedEngine(added);
   const { highlight, requests } = deferredHighlight();
   let source = $state("");
   let streaming = $state(true);
@@ -27,7 +31,7 @@
 
   expose({
     kindMarkdown: {
-      source: longAnswer,
+      source: added ? mathAndDiagrams : longAnswer,
       records,
       append: (chunk: string) => flushSync(() => (source += chunk)),
       finish: () => flushSync(() => (streaming = false)),
@@ -40,8 +44,8 @@
   });
 </script>
 
-{#if variant === "stream"}
-  <Markdown class={frame} {source} {streaming} {engine} />
+{#if variant === "stream" || variant === "extensions"}
+  <Markdown class={frame} {source} {streaming} {engine} extensions={added} />
 {:else if variant === "answer"}
   <Markdown class={frame} source={answer} />
 {:else if variant === "unsafe"}

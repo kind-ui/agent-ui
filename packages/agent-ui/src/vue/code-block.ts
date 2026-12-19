@@ -13,9 +13,11 @@ const parts = createParts(codeBlockPrimitive, {
   root: "div",
   header: "div",
   language: "span",
+  view: "button",
   wrap: "button",
   copy: "button",
   code: "pre",
+  diagram: "div",
 });
 
 const tokenStyle = (token: Token) => (token.color ? { "--kind-code-block-token": token.color } : undefined);
@@ -69,10 +71,12 @@ export const CodeBlock = defineComponent({
                 h(parts.Language, null, {
                   default: ({ state }: { state: { language: string | undefined } }) => state.language,
                 }),
+                h(parts.View),
                 h(parts.Wrap),
                 h(parts.Copy),
               ]),
             h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
+            h(parts.Diagram),
           ],
         },
       );

@@ -4,6 +4,7 @@ description: Render the agent's markdown as it streams in, with code blocks and 
 ---
 
 import MarkdownExample from "../../../examples/markdown/basic";
+import MarkdownMathExample from "../../../examples/markdown/math";
 
 Use Markdown for the text of an assistant's reply. Pass the text so far as `source`, and it parses only the blocks that changed, so a long answer costs no more per chunk than a short one.
 
@@ -39,6 +40,18 @@ Raw HTML shows as text. Links and images keep relative, `http`, `https` and `mai
 
 No highlighter ships with Markdown. Pass a `highlight` function and every code block uses it to color its code; [Code Block](./code-block.mdx#highlighting) explains what it returns.
 
+### Math and Diagrams
+
+Math and Mermaid diagrams are extensions, so an app that doesn't pass them doesn't bundle them. Make the list once, outside your component, and pass it as `extensions`:
+
+<Example caption="Press the code button above the diagram to see its source.">
+  <MarkdownMathExample />
+
+  <ExampleCode example="markdown/math" />
+</Example>
+
+`math()` typesets `$…$` and `$$…$$` with KaTeX, as MathML. `mermaid()` draws ```` ```mermaid ```` fences inside their [Code Block](./code-block.mdx), with a button to show the code; install `mermaid` to use it. Each library loads when its first formula or diagram shows. While a reply streams, a `$$` formula stays text and a diagram stays code until each closes, and one that can't be read shows its source.
+
 ## API Reference
 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/markdown-view/markdown-view.ts" name="MarkdownOptions" />
@@ -50,5 +63,5 @@ No highlighter ships with Markdown. Pass a `highlight` function and every code b
 Markdown has no role, name or actions, so an agent connected with `createAgent` doesn't list it. The code blocks and tables inside it show up as their own components, with their actions.
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-markdown>`, `source` and `streaming` are attributes, and `highlight` and `engine` are properties you set from script.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-markdown>`, `source` and `streaming` are attributes, and `highlight`, `extensions` and `engine` are properties you set from script, `extensions` before the element joins the page.
 </Caption>

@@ -90,6 +90,8 @@ export {
   type CodeBlockState,
   type CodeBlockWrapChangeReason,
   codeBlockPrimitive,
+  type Diagram,
+  type DiagramTheme,
   type Highlight,
   type Token,
 } from "./code-block/index.js";
@@ -284,8 +286,17 @@ export {
   createMarkdownEngine,
   type MarkdownBlock,
   type MarkdownEngine,
+  type MarkdownExtension,
   type MdNode,
 } from "./markdown/index.js";
+export {
+  type MarkdownMathApi,
+  type MarkdownMathOptions,
+  type MarkdownMathPrimitive,
+  type MarkdownMathState,
+  markdownMathPrimitive,
+  type Typeset,
+} from "./markdown-math/index.js";
 export {
   type MarkdownTableApi,
   type MarkdownTablePrimitive,

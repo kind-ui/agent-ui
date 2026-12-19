@@ -28,6 +28,8 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: [
+      "katex",
+      "mermaid",
       "vue",
       "ai",
       "ai/test",
