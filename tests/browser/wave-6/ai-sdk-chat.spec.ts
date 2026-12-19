@@ -26,6 +26,21 @@ test("a sent prompt streams its answer as Markdown", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("a sent message rises to the top of the chat and its answer streams below it", async ({ page }) => {
+  await open(page, "history-10");
+  await send(page, "text");
+  await expect(assistant(page).last()).toContainText("Here is a short answer");
+  const top = () =>
+    page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-slot="kind-conversation-row"]')];
+      const sent = rows.filter((row) => row.querySelector('[aria-label="Your message"]')).at(-1);
+      const view = document.querySelector('[data-slot="kind-conversation-viewport"]');
+      return Math.round((sent?.getBoundingClientRect().top ?? 0) - (view?.getBoundingClientRect().top ?? 0));
+    });
+  // The content's top padding sits above it, as above the first message; offsets round to whole pixels.
+  await expect.poll(async () => Math.abs((await top()) - 24)).toBeLessThanOrEqual(1);
+});
+
 test("Stop ends the answer, which reads Stopped until the next send", async ({ page }) => {
   await open(page);
   await send(page, "endless");

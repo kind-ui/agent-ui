@@ -115,6 +115,57 @@ test("older messages added above keep the reader's place and aren't counted", as
   await expect(jump(page)).toHaveText("1 new message");
 });
 
+for (const name of ["turns", "turns-virtual"]) {
+  test(`${name}: a sent message rises to the top and its answer streams below it, then is followed`, async ({
+    page,
+  }) => {
+    await open(page, name);
+    await atEnd(page);
+    // The gap above it is the content's top padding, as at the start of the conversation.
+    const top = () =>
+      page.evaluate(() => {
+        const rows = document.querySelectorAll('[data-slot="kind-conversation-row"]');
+        const user = [...rows].filter((row) => row.querySelector("p")?.className.includes("rounded")).at(-1);
+        const view = document.querySelector('[data-slot="kind-conversation-viewport"]');
+        return Math.round(
+          (user?.getBoundingClientRect().top ?? 0) - (view?.getBoundingClientRect().top ?? 0),
+        );
+      });
+    await call(page, "append");
+    await expect.poll(top).toBe(24);
+    await call(page, "append");
+    for (let i = 0; i < 3; i++) {
+      await call(page, "stream", " and a few more streamed words");
+      await nextFrame(viewport(page));
+      expect(await top()).toBe(24);
+    }
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+    await expect(jump(page)).toHaveCount(0);
+    // Past the fold, the end is followed again and the sent message scrolls away.
+    for (let i = 0; i < 12; i++) {
+      await call(page, "stream", " and a few more streamed words".repeat(5));
+      await nextFrame(viewport(page));
+    }
+    await atEnd(page);
+    expect(await top()).toBeLessThan(0);
+    await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+  });
+}
+
+test("scrolling up while a turn's answer is short lets go of it", async ({ page }) => {
+  await open(page, "turns");
+  await call(page, "append");
+  await call(page, "append");
+  await scrollUp(page, 120);
+  const before = await scrollTop(page);
+  for (let i = 0; i < 10; i++) {
+    await call(page, "stream", " and a few more streamed words");
+    await nextFrame(viewport(page));
+  }
+  expect(Math.abs((await scrollTop(page)) - before)).toBeLessThanOrEqual(1);
+  await expect(jump(page)).toBeVisible();
+});
+
 test("streaming into the last row while scrolled up keeps the reader's place", async ({ page }) => {
   await open(page);
   await scrollUp(page, 200);

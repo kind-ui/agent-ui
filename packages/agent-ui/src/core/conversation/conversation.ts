@@ -129,6 +129,12 @@ export type ConversationOptions = {
   positionKey?: string;
   /** Where each `positionKey`'s position is kept, shared by the conversations that read it. */
   positions?: Map<string, ConversationPosition>;
+  /**
+   * Whether the message at an index starts a turn, like a person's. When one arrives at the end, it rises to the top
+   * of the view and the answer streams in below it: the end of the view is held at that message until the answer
+   * passes the fold, then the conversation follows it again. Scrolling away lets go, as it always does.
+   */
+  turnStart?: (index: number) => boolean;
 };
 
 export type ConversationState = {
@@ -164,6 +170,8 @@ export type ConversationState = {
   markSteps: readonly number[];
   /** The height of the marks' track, in pixels. */
   trackHeight: number;
+  /** Room under the last message, in pixels, that keeps a new turn at the top of the view while its answer is short. */
+  reserve: number;
 };
 
 export type ConversationApi = ConversationController & {
@@ -293,9 +301,15 @@ const markSteps = (positions: readonly number[], height: number) => {
   return [...steps].sort((a, b) => a - b);
 };
 
-// The marks don't reach the rows, the viewport or the other parts, so a search renders only the marks.
+// The marks don't reach the rows, the viewport or the other parts, so a search renders only the marks; nor does the
+// reserve, which only the content reads, so a streamed answer renders no row for it.
 const outsideMarks = <Props extends object>() =>
-  selects<ConversationState, ConversationApi, Props>({ marks: [], markSteps: [], trackHeight: [] });
+  selects<ConversationState, ConversationApi, Props>({
+    marks: [],
+    markSteps: [],
+    trackHeight: [],
+    reserve: [],
+  });
 
 const outsideRows = <Props extends object>() =>
   selects<ConversationState, ConversationApi, Props>({
@@ -306,6 +320,7 @@ const outsideRows = <Props extends object>() =>
     newCount: [],
     jumpExiting: [],
     pending: [],
+    reserve: [],
   });
 
 export const conversationPrimitive: ConversationPrimitive = definePrimitive({
@@ -325,6 +340,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     marks: "value",
     positionKey: "string",
     positions: "value",
+    turnStart: "value",
   },
   state: (options: ConversationOptions): ConversationState => ({
     ...presentation(options),
@@ -338,6 +354,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     marks: options.marks ?? NO_MARKS,
     markSteps: NO_MARKS,
     trackHeight: 0,
+    reserve: 0,
   }),
   sync: presentation,
   controlled: ["following", "newCount"],
@@ -381,6 +398,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     // a host binds the next chat in two steps; a host that loads it later says so with `status`.
     let switched = false;
     let lastTop = 0;
+    // The message that started the newest turn, held at the top of the view while its answer is shorter than the view.
+    let anchor: number | undefined;
+    // Measures the rows from the anchor on as the answer streams. Made before the stick connects, so it hears a resize
+    // before the stick does and the end has already moved when the stick follows it.
+    const turnRows = typeof ResizeObserver === "function" ? new ResizeObserver(() => fitTurn()) : undefined;
     // The content's top padding, which sits above the first row: rows' `start`s begin below it.
     let pad: number | undefined;
     const padding = () => {
@@ -395,20 +417,96 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       key: (index) => keyOf(index),
       keep: () => {
         const last = (context.options().messageCount ?? 0) - 1;
-        return [focused, kept, restoring?.index, last].filter(
+        return [focused, kept, restoring?.index, anchor, last].filter(
           (index): index is number => index !== undefined && index >= 0,
         );
       },
     });
     virtual.subscribe(() => {
       const rows = virtual.items();
-      store.set({ rows, size: virtual.size() });
+      // The reserve goes with the rows' sizes, so the content's height and its room below change in one render.
+      const reserve = reserveFor(rows);
+      const changed = reserve !== undefined && reserve !== store.get().reserve;
+      store.set({ rows, size: virtual.size(), ...(changed && { reserve }) });
       context.options().onRowsChange?.(rows);
+      if (reserve !== undefined) settleTurn(reserve, changed);
     });
 
     const pendingRetry = createPendingAction(context, { state: "pending" });
+    context.onDestroy(() => turnRows?.disconnect());
 
     const rowElements = new Map<number, HTMLElement>();
+
+    // Room under the rows that puts the anchor at the top of the view while the view is at the end: the view's height
+    // less what sits from the anchor's top to the last row's end, and the content's own padding. Rows share their
+    // offset parent, and an offset leaves out the entrance's transform.
+    // The reserve `rows` leave, or `undefined` while the anchor or the last row isn't laid out.
+    const reserveFor = (rows: readonly VirtualItem[]) => {
+      const viewport = context.element("viewport");
+      const content = context.element("content");
+      if (anchor === undefined || !viewport?.isConnected || !content) return undefined;
+      const lastIndex = store.get().messageCount - 1;
+      let below: number;
+      if (store.get().virtualize) {
+        // From the virtualizer's rows, whose sizes the content's height takes in the same render.
+        const top = rows.find((row) => row.index === anchor);
+        const last = rows.find((row) => row.index === lastIndex);
+        if (!top || !last) return undefined;
+        below = last.start + last.size - top.start;
+      } else {
+        const top = rowElements.get(anchor);
+        const last = rowElements.get(lastIndex);
+        if (!top || !last) return undefined;
+        below = last.offsetTop + last.offsetHeight - top.offsetTop;
+      }
+      // The gap above the anchor is the content's padding, as its bottom padding less the reserve the page shows.
+      const shown = Number.parseFloat(content.style.getPropertyValue("--kind-conversation-reserve")) || 0;
+      const padding = 2 * (Number.parseFloat(getComputedStyle(content).paddingBottom) - shown);
+      return Math.max(0, Math.round(viewport.clientHeight - below - padding));
+    };
+    // After the reserve changed: the end moved without the stick seeing the content resize when the rows' growth and
+    // the reserve's shrinking land together. At 0 the answer passed the fold, and the conversation follows it again.
+    const settleTurn = (reserve: number, changed: boolean) => {
+      if (changed && store.get().following) stick.scrollToBottom({ behavior: "instant" });
+      if (reserve === 0) endTurn();
+    };
+    const fitTurn = () => {
+      const reserve = reserveFor(store.get().rows);
+      if (reserve === undefined) return;
+      const changed = reserve !== store.get().reserve;
+      if (changed) store.set({ reserve });
+      settleTurn(reserve, changed);
+    };
+    const watchTurn = () => {
+      turnRows?.disconnect();
+      if (anchor === undefined || !turnRows) return;
+      const viewport = context.element("viewport");
+      const content = context.element("content");
+      if (viewport) turnRows.observe(viewport);
+      // Virtualized, the virtualizer's sizes say when rows grow.
+      if (store.get().virtualize) return;
+      if (content) turnRows.observe(content);
+      for (const [index, el] of rowElements) if (index >= anchor) turnRows.observe(el);
+    };
+    const endTurn = (clear = false) => {
+      anchor = undefined;
+      turnRows?.disconnect();
+      if (clear && store.get().reserve !== 0) store.set({ reserve: 0 });
+    };
+    // The newest message among those just added that starts a turn becomes the anchor.
+    const startTurn = (from: number, to: number) => {
+      const { turnStart } = context.options();
+      let index = to - 1;
+      if (turnStart) while (index >= from && !turnStart(index)) index--;
+      if (!turnStart || index < from) {
+        fitTurn();
+        return;
+      }
+      anchor = index;
+      watchTurn();
+      fitTurn();
+      if (!store.get().following) stick.scrollToBottom({ behavior: "instant" });
+    };
     const listeners = new Set<() => void>();
     let content: HTMLElement | undefined;
     let observer: MutationObserver | undefined;
@@ -467,6 +565,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         status = next;
         pendingRetry.release();
         if (next === "error") store.set({ errorAlert: true });
+        if (next !== "ready") endTurn(true);
       }
       if (options.positionKey !== positionKey) {
         // Another conversation in this one's place: save where the reader was, then bring back where they were in it.
@@ -480,6 +579,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
             switched = false;
           });
         focused = kept = undefined;
+        endTurn(true);
         prepending = false;
         newestEntered = count - 1;
         follow = { ...follow, newCount: 0, count };
@@ -499,10 +599,15 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           newestEntered += added;
           if (focused !== undefined) focused += added;
           if (kept !== undefined) kept += added;
+          if (anchor !== undefined) anchor += added;
           follow = nextFollowState(follow, { type: "prepend", count });
         } else {
+          const before = follow.count;
           newestEntered = Math.min(newestEntered, count - 1);
           apply(nextFollowState(follow, { type: "count", count }));
+          if (anchor !== undefined && anchor >= count) endTurn(true);
+          if (count > before && next === "ready" && !loaded) startTurn(before, count);
+          else fitTurn();
         }
         if (store.get().virtualize) virtual.refresh();
       }
@@ -667,6 +772,10 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       recovery,
       bindRow: (el, index) => {
         rowElements.set(index, el);
+        if (anchor !== undefined && index >= anchor) {
+          if (!store.get().virtualize) turnRows?.observe(el);
+          fitTurn();
+        }
         // A row can bind after its element went in, which the content's observer saw before it.
         notify();
         if (restoring) scheduleSettle();
@@ -678,6 +787,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         });
         return () => {
           if (rowElements.get(index) === el) rowElements.delete(index);
+          turnRows?.unobserve(el);
           notify();
         };
       },
@@ -756,13 +866,20 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       },
     }),
     content: slot<BaseSlotProps, { rows: readonly VirtualItem[] }>({
-      selects: outsideMarks(),
+      selects: selects<ConversationState, ConversationApi, BaseSlotProps>({
+        marks: [],
+        markSteps: [],
+        trackHeight: [],
+      }),
       state: (state) => ({ rows: state.rows }),
       attrs: (state) => ({
         "data-virtualize": state.virtualize ? "" : undefined,
         "data-status": state.status === "ready" ? undefined : state.status,
         "data-empty": isEmpty(state) ? "" : undefined,
-        style: css({ "--kind-conversation-size": state.virtualize ? `${state.size}px` : undefined }),
+        style: css({
+          "--kind-conversation-size": state.virtualize ? `${state.size}px` : undefined,
+          "--kind-conversation-reserve": state.reserve > 0 ? `${state.reserve}px` : undefined,
+        }),
       }),
       on: {
         focusin: (event, { api }) => api.noteFocus(event as FocusEvent),
@@ -898,6 +1015,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         newCount: [],
         jumpExiting: [],
         pending: [],
+        reserve: [],
       }),
       attrs: (state, { props }) => ({
         style: css({

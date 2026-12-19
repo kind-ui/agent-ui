@@ -367,6 +367,12 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   positionKey?: string | false;
   /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
+  /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.
    */
@@ -655,6 +661,7 @@ export const ChatConversation = defineComponent(
       return message ? (message.branch?.key ?? message.id) : String(index);
     };
     const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
+    const turnStart = (index: number) => messages.value[index]?.role === "user";
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -755,6 +762,8 @@ export const ChatConversation = defineComponent(
           virtualize,
           rowKey,
           estimateRow,
+          // Listed by name, so a bare `anchor-turns` attribute is `""`.
+          ...(props.anchorTurns !== false && { turnStart }),
           controller,
           ...(finder() && { marks: marks.value }),
           ...(props.positionKey !== false && {
@@ -773,6 +782,7 @@ export const ChatConversation = defineComponent(
       "virtualize",
       "search",
       "positionKey",
+      "anchorTurns",
       "extensions",
       "tools",
       "dynamic",

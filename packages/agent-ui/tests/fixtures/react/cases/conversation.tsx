@@ -60,7 +60,15 @@ const Row = memo(function Row({ message, index }: { message: Message; index: num
   );
 });
 
-function Chat({ count, virtualize = false }: { count: number; virtualize?: boolean }) {
+function Chat({
+  count,
+  virtualize = false,
+  turns = false,
+}: {
+  count: number;
+  virtualize?: boolean;
+  turns?: boolean;
+}) {
   const [all, setAll] = useState(() => messages(0, count));
   const [controller] = useState(createConversationController);
   useEffect(() => {
@@ -95,6 +103,7 @@ function Chat({ count, virtualize = false }: { count: number; virtualize?: boole
       virtualize={virtualize}
       rowKey={(index) => all[index]?.id ?? String(index)}
       controller={controller}
+      {...(turns && { turnStart: (index: number) => all[index]?.role === "user" })}
       className="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -237,6 +246,8 @@ export const cases = {
   "chat-10": () => <Chat count={10} />,
   "chat-500": () => <Chat count={500} />,
   virtual: () => <Chat count={1000} virtualize />,
+  turns: () => <Chat count={32} turns />,
+  "turns-virtual": () => <Chat count={1000} virtualize turns />,
   remount: () => <Remount />,
   restore: (params: URLSearchParams) => <Restore count={restoreRows(params)} />,
   loading: () => <States initial="loading" />,

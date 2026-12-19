@@ -30,7 +30,7 @@ function row(serial: number, index: number, prefix = "m"): HTMLElement {
   return el;
 }
 
-function chat(root: HTMLElement, count: number, virtualize = false) {
+function chat(root: HTMLElement, count: number, virtualize = false, turns = false) {
   defineConversation();
   root.innerHTML = `
     <kind-conversation aria-label="Conversation" message-count="${count}"${virtualize ? " virtualize" : ""}
@@ -44,6 +44,8 @@ function chat(root: HTMLElement, count: number, virtualize = false) {
     api: ConversationController;
   };
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
+  // Serials are indexes until older messages are added above, which this page doesn't do with `turns`.
+  if (turns) (conversation as KindConversationElement).turnStart = (index) => index % 2 === 0;
   const rows = () => [...content.querySelectorAll("kind-conversation-row")];
   let total = count;
   let older = 0;
@@ -227,6 +229,8 @@ export const cases = {
   "chat-10": (root: HTMLElement) => chat(root, 10),
   "chat-500": (root: HTMLElement) => chat(root, 500),
   virtual: (root: HTMLElement) => chat(root, 1000, true),
+  turns: (root: HTMLElement) => chat(root, 32, false, true),
+  "turns-virtual": (root: HTMLElement) => chat(root, 1000, true, true),
   remount: (root: HTMLElement) => {
     chat(root, 31);
     Object.assign(window, {

@@ -91,6 +91,8 @@
     box-sizing: border-box;
     min-height: 100%;
     padding: var(--kind-conversation-padding-block) var(--kind-conversation-padding-inline);
+    /* Room under the rows while a new turn's answer is shorter than the view, written by the primitive. */
+    padding-block-end: calc(var(--kind-conversation-padding-block) + var(--kind-conversation-reserve, 0px));
 
     &[data-virtualize] {
       display: block;

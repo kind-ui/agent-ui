@@ -342,6 +342,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "onRowsChange"
   | "positionKey"
   | "positions"
+  | "turnStart"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
@@ -366,6 +367,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
   /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.
@@ -465,6 +472,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   };
   const estimateRow = (index: number) =>
     untrack(() => rowEstimate(view.messages[index], props.group !== false));
+  const turnStart = (index: number) => untrack(() => view.messages[index]?.role === "user");
   const Row = (row: { message: ChatViewMessage; index: number }) => (
     <ChatRow
       message={row.message}
@@ -487,6 +495,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       virtualize={virtualize}
       rowKey={rowKey}
       estimateRow={estimateRow}
+      turnStart={props.anchorTurns === false ? undefined : turnStart}
       controller={controller}
       marks={finder() ? marks() : undefined}
       positionKey={props.positionKey === false ? undefined : (props.positionKey ?? props.chat.id)}
@@ -498,6 +507,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "virtualize",
         "search",
         "positionKey",
+        "anchorTurns",
         "controller",
         "extensions",
         "tools",

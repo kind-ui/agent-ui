@@ -280,6 +280,12 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   positionKey?: string | false;
   /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -431,6 +437,7 @@ export function bindChat<UI extends UIMessage>(
     starters,
     search = true,
     positionKey,
+    anchorTurns = true,
     ...options
   }: BindChatOptions<UI>,
 ): ChatBinding {
@@ -482,6 +489,7 @@ export function bindChat<UI extends UIMessage>(
     conversation.positions = positions;
     conversation.positionKey = positionKey ?? chat.id;
   }
+  if (anchorTurns) conversation.turnStart = (index) => latest[index]?.role === "user";
   if (virtualized) {
     conversation.rowKey = (index) => {
       const message = latest[index];
@@ -1199,6 +1207,7 @@ export function bindChat<UI extends UIMessage>(
       for (const element of added) element.remove();
       if (bar) conversation.marks = [];
       if (ownController) conversation.controller = undefined;
+      if (anchorTurns) conversation.turnStart = undefined;
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
       else link?.remove();

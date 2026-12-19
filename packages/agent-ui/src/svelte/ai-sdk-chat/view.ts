@@ -70,6 +70,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
     | "onRowsChange"
     | "positionKey"
     | "positions"
+    | "turnStart"
     ? never
     : K]: ConversationProps[K];
 } & {
@@ -96,6 +97,12 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
   /**
    * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
    * the search reads the messages with them too. Read when each message mounts.

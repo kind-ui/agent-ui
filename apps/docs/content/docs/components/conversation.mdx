@@ -50,6 +50,10 @@ Pass the number of messages as `messageCount`. While the reader is at the end, n
 
 Each new row fades in once, when it mounts. A row that renders again, or a message that keeps streaming, doesn't replay it.
 
+### New Turns at the Top
+
+Pass `turnStart` to say which messages start a turn, like the person's: `turnStart={(index) => messages[index].role === "user"}`. When one arrives, it rises to the top of the view and the answer streams in below it. Once the answer passes the bottom of the view, the conversation follows it again. Scrolling up lets go, as it always does.
+
 ### Jump to Latest
 
 While the reader is away from the end, `ConversationJump` shows **Jump to latest**, or the count, like **3 new messages**, once messages arrive. Pressing it scrolls to the end and follows again. The button writes its own text, so render it without children.

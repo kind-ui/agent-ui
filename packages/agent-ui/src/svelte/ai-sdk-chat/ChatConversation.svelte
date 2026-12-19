@@ -62,6 +62,7 @@
     virtualize = true,
     search = true,
     positionKey,
+    anchorTurns = true,
     controller: hostController,
     ...props
   }: ChatConversationProps<UI> = $props();
@@ -99,6 +100,7 @@
   };
   const estimateRow = (index: number) =>
     rowEstimate(view.messages[index], group !== false);
+  const turnStart = (index: number) => view.messages[index]?.role === "user";
   const pick = (id: string) => {
     const text = starters && starterPrompt(starters, id);
     if (text) void view.actions.submit({ text }).catch(() => {});
@@ -127,6 +129,7 @@
   {virtualize}
   {rowKey}
   {estimateRow}
+  turnStart={anchorTurns ? turnStart : undefined}
   {controller}
   marks={finder ? marks : undefined}
   {...position}

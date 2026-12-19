@@ -61,7 +61,7 @@ function Row(props: { message: Message; index: number }) {
   );
 }
 
-function Chat(props: { count: number; virtualize?: boolean }) {
+function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
   const [all, setAll] = createSignal(messages(0, props.count));
   const controller = createConversationController();
   onSettled(() => {
@@ -93,6 +93,7 @@ function Chat(props: { count: number; virtualize?: boolean }) {
       virtualize={props.virtualize ?? false}
       rowKey={(index) => all()[index]?.id ?? String(index)}
       controller={controller}
+      turnStart={props.turns ? (index) => all()[index]?.role === "user" : undefined}
       class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -261,6 +262,8 @@ export const cases = {
   "chat-10": () => <Chat count={10} />,
   "chat-500": () => <Chat count={500} />,
   virtual: () => <Chat count={1000} virtualize />,
+  turns: () => <Chat count={32} turns />,
+  "turns-virtual": () => <Chat count={1000} virtualize turns />,
   remount: () => <Remount />,
   restore: (params: URLSearchParams) => <Restore count={restoreRows(params)} />,
   loading: () => <States initial="loading" />,

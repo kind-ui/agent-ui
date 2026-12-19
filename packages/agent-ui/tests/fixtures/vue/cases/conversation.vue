@@ -30,6 +30,8 @@ export const variants = [
   "chat-10",
   "chat-500",
   "virtual",
+  "turns",
+  "turns-virtual",
   "remount",
   "restore",
   "loading",
@@ -81,7 +83,7 @@ const Row = defineComponent({
 
 const Chat = defineComponent({
   name: "Chat",
-  props: { count: { type: Number, required: true }, virtualize: Boolean },
+  props: { count: { type: Number, required: true }, virtualize: Boolean, turns: Boolean },
   setup(props) {
     const all = shallowRef(messages(0, props.count));
     const controller = createConversationController();
@@ -122,6 +124,7 @@ const Chat = defineComponent({
           virtualize: props.virtualize,
           rowKey: (index: number) => all.value[index]?.id ?? String(index),
           controller,
+          ...(props.turns && { turnStart: (index: number) => all.value[index]?.role === "user" }),
           class: "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]",
         },
         () => [
@@ -300,6 +303,8 @@ defineProps<{ variant: string; params: URLSearchParams }>();
   <Chat v-else-if="variant === 'chat-10'" :count="10" />
   <Chat v-else-if="variant === 'chat-500'" :count="500" />
   <Chat v-else-if="variant === 'virtual'" :count="1000" virtualize />
+  <Chat v-else-if="variant === 'turns'" :count="32" turns />
+  <Chat v-else-if="variant === 'turns-virtual'" :count="1000" virtualize turns />
   <Remount v-else-if="variant === 'remount'" />
   <Restore v-else-if="variant === 'restore'" :count="restoreRows(params)" />
   <States v-else-if="variant === 'loading'" initial="loading" />
