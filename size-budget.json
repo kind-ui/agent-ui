@@ -1,7 +1,7 @@
 {
   ".": 245,
-  "./core": 324800,
-  "./adapters/ai-sdk": 11000,
+  "./core": 328600,
+  "./adapters/ai-sdk": 12100,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3700,
@@ -53,6 +53,8 @@
     "markdownViewPrimitive": 62400,
     "codeBlockPrimitive": 8000,
     "previewFramePrimitive": 7600,
-    "toolFramePrimitive": 9850
+    "toolFramePrimitive": 9850,
+    "questionPrimitive": 47750,
+    "connectorsPrimitive": 9300
   }
 }

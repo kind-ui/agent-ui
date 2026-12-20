@@ -2,9 +2,9 @@ import type { Answers } from "@kind-ui/agent-ui";
 import type { QuestionOptions } from "@kind-ui/agent-ui/core";
 import type { AgentAction } from "@ui-sdk/web/agent";
 import { defineQuestion } from "../../../../src/web/question.js";
-import { deployQuestions, questionHost } from "../../shared/question.js";
+import { deployQuestions, questionHost, typedQuestions } from "../../shared/question.js";
 
-const { host, submit, skip } = questionHost();
+const { host, submit, skip, cancel } = questionHost();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
@@ -63,4 +63,37 @@ const refused = (root: HTMLElement) => {
   });
 };
 
-export const cases = { all: questions(), reduced: questions("reduced"), refused };
+const typed = (root: HTMLElement) => {
+  defineQuestion();
+  const page = document.createElement("div");
+  page.className = "flex w-[28rem] max-w-full flex-col gap-4 p-6";
+  const question = document.createElement("kind-question");
+  question.id = "typed";
+  question.label = "Report settings";
+  question.description = "Reports server asks for these settings.";
+  question.skipLabel = "Decline";
+  question.canSubmit = true;
+  question.canSkip = true;
+  question.canCancel = true;
+  question.questions = typedQuestions;
+  for (const [type, call] of [
+    ["questionsubmit", submit],
+    ["skip", skip],
+    ["questioncancel", cancel],
+  ] as const)
+    question.addEventListener(type, (event) =>
+      event.detail.waitUntil(call(event.detail.value, event.detail) as Promise<void>),
+    );
+  page.append(question);
+  root.append(page);
+  Object.assign(window, {
+    kindHost: host,
+    kindQuestion: {
+      record: (answers: Answers | undefined) => {
+        question.submitted = answers;
+      },
+    },
+  });
+};
+
+export const cases = { all: questions(), reduced: questions("reduced"), refused, typed };

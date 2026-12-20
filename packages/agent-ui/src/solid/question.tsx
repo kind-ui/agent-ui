@@ -1,17 +1,31 @@
-import { type QuestionChoicesState, type QuestionTextState, questionPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type QuestionChoicesState,
+  type QuestionFieldState,
+  type QuestionTextState,
+  questionPrimitive,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
+import { DateInput } from "@ui-sdk/solid/date-input";
+import { Input } from "@ui-sdk/solid/input";
+import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/solid/number-input";
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/solid/password-input";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, Match, omit, Show, Switch } from "solid-js";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "./internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
+import { KindSwitch, KindSwitchThumb } from "./internal/switch.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(questionPrimitive, {
   root: "form",
+  description: "p",
   item: "fieldset",
   prompt: "legend",
+  "item-description": "p",
   choices: "div",
   text: "div",
+  field: "div",
+  "item-error": "p",
   actions: "div",
   submit: "button",
   skip: "button",
@@ -24,6 +38,7 @@ const parts = createParts(questionPrimitive, {
 
 type Single = Extract<QuestionChoicesState, { kind: "single" }>;
 type Multiple = Extract<QuestionChoicesState, { kind: "multiple" }>;
+type Field<Kind extends QuestionFieldState["kind"]> = Extract<QuestionFieldState, { kind: Kind }>;
 
 export type QuestionProps = ComponentProps<typeof parts.Root>;
 
@@ -37,6 +52,7 @@ export function Question(props: QuestionProps) {
       {props.children ??
         ((state: { questions: { id: string }[] }) => (
           <>
+            <QuestionDescription />
             <For each={state.questions} keyed={(question) => question.id}>
               {(question) => <QuestionItem value={question().id} />}
             </For>
@@ -57,17 +73,30 @@ export const QuestionActions = parts.Actions;
 export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
 
+export type QuestionDescriptionProps = ComponentProps<typeof parts.Description>;
+
+/** The `description` above the questions, unless you pass children. Rendered only while it's set. */
+export function QuestionDescription(props: QuestionDescriptionProps) {
+  return <parts.Description {...omit(props, "children")}>{props.children ?? textLabel}</parts.Description>;
+}
+
 export type QuestionItemProps = ComponentProps<typeof parts.Item>;
 
-/** The question whose `id` is `value`. Without children, it shows its prompt and its choices or text box. */
+/**
+ * The question whose `id` is `value`. Without children, it shows its prompt, its description, its choices, text box
+ * or field, and why its answer doesn't fit.
+ */
 export function QuestionItem(props: QuestionItemProps) {
   return (
     <parts.Item {...omit(props, "children")}>
       {props.children ?? (
         <>
           <QuestionPrompt />
+          <QuestionItemDescription />
           <QuestionChoices />
           <QuestionText />
+          <QuestionField />
+          <QuestionItemError />
         </>
       )}
     </parts.Item>
@@ -92,6 +121,22 @@ export function QuestionPrompt(props: QuestionPromptProps) {
         ))}
     </parts.Prompt>
   );
+}
+
+export type QuestionItemDescriptionProps = ComponentProps<typeof parts.ItemDescription>;
+
+/** The question's `description`, unless you pass children. Rendered only while it has one. */
+export function QuestionItemDescription(props: QuestionItemDescriptionProps) {
+  return (
+    <parts.ItemDescription {...omit(props, "children")}>{props.children ?? textLabel}</parts.ItemDescription>
+  );
+}
+
+export type QuestionItemErrorProps = ComponentProps<typeof parts.ItemError>;
+
+/** Why the answer doesn't fit, like "Enter an email address", unless you pass children. Rendered only then. */
+export function QuestionItemError(props: QuestionItemErrorProps) {
+  return <parts.ItemError {...omit(props, "children")}>{props.children ?? textLabel}</parts.ItemError>;
 }
 
 export type QuestionChoicesProps = ComponentProps<typeof parts.Choices>;
@@ -182,6 +227,75 @@ export function QuestionText(props: QuestionTextProps) {
   );
 }
 
+export type QuestionFieldProps = ComponentProps<typeof parts.Field>;
+
+/**
+ * A typed answer's control, unless you pass children: an Input for an email, URL, date and time or decimal number, a
+ * Date Input, a Number Input for a whole number, a Switch for yes or no, and a Password Input with its reveal button
+ * for a secret.
+ */
+export function QuestionField(props: QuestionFieldProps) {
+  return <parts.Field {...omit(props, "children")}>{props.children ?? fieldControl}</parts.Field>;
+}
+
+const fieldControl = (state: Partial<QuestionFieldState>) => (
+  <Switch>
+    <Match when={state.kind === "input"}>
+      <Input
+        controller={(state as Field<"input">).controller}
+        defaultValue={(state as Field<"input">).defaultValue}
+        type={(state as Field<"input">).type}
+        inputmode={(state as Field<"input">).inputMode}
+        placeholder={(state as Field<"input">).placeholder}
+        readonly={state.readOnly}
+        aria-label={state.label}
+      />
+    </Match>
+    <Match when={state.kind === "date"}>
+      <DateInput
+        controller={(state as Field<"date">).controller}
+        defaultValue={(state as Field<"date">).defaultValue}
+        readOnly={state.readOnly}
+        aria-label={state.label}
+      />
+    </Match>
+    <Match when={state.kind === "number"}>
+      <NumberInput
+        controller={(state as Field<"number">).controller}
+        defaultValue={(state as Field<"number">).defaultValue}
+        min={(state as Field<"number">).min}
+        max={(state as Field<"number">).max}
+        readOnly={state.readOnly}
+      >
+        <NumberInputGroup>
+          <NumberInputControl placeholder={(state as Field<"number">).placeholder} aria-label={state.label} />
+        </NumberInputGroup>
+      </NumberInput>
+    </Match>
+    <Match when={state.kind === "boolean"}>
+      <KindSwitch
+        controller={(state as Field<"boolean">).controller}
+        defaultChecked={(state as Field<"boolean">).defaultChecked}
+        readOnly={state.readOnly}
+        aria-label={state.label}
+      >
+        <KindSwitchThumb />
+      </KindSwitch>
+    </Match>
+    <Match when={state.kind === "secret"}>
+      <PasswordInput
+        controller={(state as Field<"secret">).controller}
+        readOnly={state.readOnly}
+        autoComplete="off"
+        data-agent-hidden=""
+      >
+        <PasswordInputControl placeholder={(state as Field<"secret">).placeholder} aria-label={state.label} />
+        <PasswordInputToggle aria-label="Show secret" />
+      </PasswordInput>
+    </Match>
+  </Switch>
+);
+
 export type QuestionSubmitProps = ComponentProps<typeof parts.Submit>;
 
 /** Calls `onSubmit`. Reads the `submitLabel` unless you pass children. Rendered only while `onSubmit` is set. */
@@ -251,6 +365,8 @@ export function QuestionSummary(props: QuestionSummaryProps) {
     </parts.Summary>
   );
 }
+
+const textLabel = (state: { label: string }) => state.label;
 
 // The mark shows only while the button's call is pending (controls.css).
 const withPendingMark = (state: { label: string }): JSX.Element => (

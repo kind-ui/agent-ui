@@ -2,8 +2,12 @@ import type { ComponentProps } from "svelte";
 import { parts } from "./parts.js";
 import Question from "./Question.svelte";
 import QuestionChoices from "./QuestionChoices.svelte";
+import QuestionDescription from "./QuestionDescription.svelte";
 import QuestionError from "./QuestionError.svelte";
+import QuestionField from "./QuestionField.svelte";
 import QuestionItem from "./QuestionItem.svelte";
+import QuestionItemDescription from "./QuestionItemDescription.svelte";
+import QuestionItemError from "./QuestionItemError.svelte";
 import QuestionPrompt from "./QuestionPrompt.svelte";
 import QuestionSkip from "./QuestionSkip.svelte";
 import QuestionStatus from "./QuestionStatus.svelte";
@@ -14,8 +18,12 @@ import QuestionText from "./QuestionText.svelte";
 export {
   Question,
   QuestionChoices,
+  QuestionDescription,
   QuestionError,
+  QuestionField,
   QuestionItem,
+  QuestionItemDescription,
+  QuestionItemError,
   QuestionPrompt,
   QuestionSkip,
   QuestionStatus,
@@ -28,10 +36,14 @@ export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
 
 export type QuestionProps = ComponentProps<typeof Question>;
+export type QuestionDescriptionProps = ComponentProps<typeof QuestionDescription>;
 export type QuestionItemProps = ComponentProps<typeof QuestionItem>;
 export type QuestionPromptProps = ComponentProps<typeof QuestionPrompt>;
+export type QuestionItemDescriptionProps = ComponentProps<typeof QuestionItemDescription>;
+export type QuestionItemErrorProps = ComponentProps<typeof QuestionItemError>;
 export type QuestionChoicesProps = ComponentProps<typeof QuestionChoices>;
 export type QuestionTextProps = ComponentProps<typeof QuestionText>;
+export type QuestionFieldProps = ComponentProps<typeof QuestionField>;
 export type QuestionSubmitProps = ComponentProps<typeof QuestionSubmit>;
 export type QuestionSkipProps = ComponentProps<typeof QuestionSkip>;
 export type QuestionStatusProps = ComponentProps<typeof QuestionStatus>;

@@ -210,6 +210,21 @@ const cases = {
   reasoning: { options: { ...step, text: "Thinking **hard**" } },
   selection: { options: { label: "Text", actions: [{ id: "ask", label: "Ask" }] }, keys: { item: ["ask"] } },
   settingsMenu: { options: { label: "Settings", settings, values: { web: true, tone: "low" } } },
+  connectors: {
+    options: {
+      connectors: [
+        {
+          id: "github",
+          name: "GitHub",
+          status: "connected",
+          tools: [{ id: "search", name: "Search", enabled: true }],
+        },
+        { id: "drive", name: "Drive", status: "needs-auth" },
+      ],
+      onToolsChange() {},
+      onSignIn() {},
+    },
+  },
   sources: { options: { sources: [source], defaultOpen: true }, keys: { item: ["s1"] } },
   stackTrace: {
     options: {

@@ -317,6 +317,143 @@ test("a written item's radio group keeps the name the page gave it", async ({ pa
   await expect(form(page).getByRole("radiogroup", { name: "Deploy target" })).toBeVisible();
 });
 
+const SECRET = "sk-live-4242-secret";
+const typed = (page: Page) => page.getByRole("form", { name: "Report settings" });
+const typedSubmit = (page: Page) => typed(page).getByRole("button", { name: "Submit" });
+const box = (page: Page, name: string) => typed(page).getByRole("textbox", { name, exact: true });
+const itemError = (page: Page, prompt: string) =>
+  typed(page)
+    .getByRole("group", { name: new RegExp(`^${prompt}( Required)?$`) })
+    .locator('[data-slot="kind-question-item-error"]:not([hidden])');
+const actTyped = (page: Page, action: string, args: unknown[] = []) =>
+  page.evaluate(
+    ([a, i]) =>
+      (window as unknown as Fixture).agent
+        .act({ steps: [{ ref: "Report settings", action: a, args: i }] })
+        .then(JSON.stringify, (error: Error) => error.message),
+    [action, args] as const,
+  );
+// Everything a page could leak a secret through: its markup, its text, the agent's view, and storage.
+const leaks = (page: Page) =>
+  page.evaluate((secret) => {
+    const agent = (window as unknown as { agent: { snapshot(): unknown } }).agent;
+    return [
+      document.documentElement.outerHTML,
+      document.body.textContent ?? "",
+      JSON.stringify(agent.snapshot()),
+      JSON.stringify({ ...localStorage }),
+      JSON.stringify({ ...sessionStorage }),
+    ].filter((place) => place.includes(secret)).length;
+  }, SECRET);
+
+const fillTyped = async (page: Page) => {
+  await box(page, "Email").fill("me@example.com");
+  await box(page, "Seats").fill("4");
+  await page.locator('#typed [data-slot="password-input-control"]').fill(SECRET);
+};
+
+test("typed fields say why an answer doesn't fit, and Submit waits until every one does", async ({
+  page,
+}) => {
+  await page.goto("/?c=question&case=typed");
+  await expect(typedSubmit(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(typed(page)).toHaveAccessibleDescription("Reports server asks for these settings.");
+  await box(page, "Email").fill("me@");
+  await box(page, "Website").fill("example.com");
+  await box(page, "Seats").fill("70");
+  await box(page, "Seats").press("Tab");
+  await box(page, "Budget").fill("-1");
+  await page.locator('#typed [data-slot="password-input-control"]').fill("short");
+  for (const region of ["United States", "Europe", "Asia Pacific"])
+    await typed(page).getByRole("checkbox", { name: region }).click();
+  await expect(itemError(page, "Email")).toHaveText("Enter an email address");
+  await expect(itemError(page, "Website")).toHaveText("Enter a full URL, like https://example.com");
+  await expect(itemError(page, "Budget")).toHaveText("Enter a number of 0 or more");
+  await expect(itemError(page, "Regions")).toHaveText("Choose at most 2");
+  await expect(itemError(page, "API key")).toHaveText("Use at least 8 characters");
+  // A whole number is clamped by Number Input as it's committed, so it never reads out of range.
+  await expect(box(page, "Seats")).toHaveValue("50");
+  await expect(typed(page).getByRole("group", { name: "Email Required" })).toHaveAccessibleDescription(
+    "Where the report goes. Enter an email address",
+  );
+  await expect(typedSubmit(page)).toHaveAttribute("aria-disabled", "true");
+  await box(page, "Email").fill("me@example.com");
+  await box(page, "Website").fill("https://example.com");
+  await box(page, "Budget").fill("12.5");
+  await typed(page).getByRole("checkbox", { name: "Asia Pacific" }).click();
+  await page.locator('#typed [data-slot="password-input-control"]').fill(SECRET);
+  await typed(page).getByRole("switch", { name: "Email me when it's done" }).click();
+  const date = typed(page).getByRole("group", { name: "Start date" });
+  await date.getByRole("spinbutton").first().click();
+  await page.keyboard.type("12182026");
+  await expect(itemError(page, "Email")).toHaveCount(0);
+  await expect(typedSubmit(page)).not.toHaveAttribute("aria-disabled");
+  await typedSubmit(page).click();
+  expect(await calls(page)).toEqual([
+    {
+      action: "submit",
+      answers: {
+        email: "me@example.com",
+        site: "https://example.com",
+        seats: "50",
+        budget: "12.5",
+        regions: ["us", "eu"],
+        key: SECRET,
+        notify: "true",
+        start: "2026-12-18",
+      },
+      source: "mouse",
+    },
+  ]);
+});
+
+test("a secret stays out of the page, the value, the agent's view and the recorded answers", async ({
+  page,
+}) => {
+  await page.goto("/?c=question&case=typed");
+  await fillTyped(page);
+  const field = page.locator('#typed [data-slot="password-input-control"]');
+  await expect(field).toHaveAttribute("type", "password");
+  await typed(page).getByRole("button", { name: "Show secret" }).click();
+  await expect(field).toHaveAttribute("type", "text");
+  await expect(field).toHaveValue(SECRET);
+  expect(await leaks(page)).toBe(0);
+  // A person types a secret: an agent can't, and `value` never holds one.
+  await page.evaluate(() => {
+    (window as unknown as Fixture).kindHost.permit = true;
+  });
+  expect(await actTyped(page, "setText", ["key", "sk-agent"])).not.toContain('"ok":true');
+  // Nor through the Password Input's own `setValue`, which the agent doesn't see.
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify((window as unknown as { agent: { snapshot(): unknown } }).agent.snapshot()),
+    ),
+  ).not.toContain('"password-input"');
+  await typedSubmit(page).click();
+  const [call] = await calls(page);
+  expect(call?.answers.key).toBe(SECRET);
+  await page.evaluate(() => {
+    const host = (window as unknown as Fixture).kindHost;
+    (window as unknown as Fixture).kindQuestion.record(host.calls[0]?.answers);
+    host.calls[0]?.resolve();
+  });
+  await expect(page.locator('#typed [data-slot="kind-question-summary"]')).toContainText("API key");
+  await expect(page.locator('#typed [data-slot="kind-question-summary"] dd').last()).toHaveText("Provided");
+  expect(await leaks(page)).toBe(0);
+});
+
+test("Escape dismisses the questions without Submit or Skip, as MCP's cancel", async ({ page }) => {
+  await page.goto("/?c=question&case=typed");
+  await expectAgentActions(page, "Report settings", ["select", "setText", "skip", "cancel"]);
+  await box(page, "Email").fill("me@example.com");
+  await page.locator('#typed [data-slot="password-input-control"]').fill(SECRET);
+  await page.keyboard.press("Escape");
+  expect(await calls(page)).toEqual([
+    { action: "cancel", answers: { email: "me@example.com" }, source: "keyboard" },
+  ]);
+  await expect(page.locator('#typed [data-slot="kind-question-status"]')).toHaveText("Dismissing");
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`axe reports no violations in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -327,6 +464,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       document.getAnimations().every((animation) => animation.playState !== "running"),
     );
     // The fixture page has no background of its own, which axe reads as white.
+    await page.addStyleTag({ content: "html { background: var(--kind-color-surface); }" });
+    const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
+    expect(violations).toEqual([]);
+  });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`axe reports no violations on typed fields in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.goto("/?c=question&case=typed");
+    await box(page, "Email").fill("me@");
+    await expect(itemError(page, "Email")).toBeVisible();
     await page.addStyleTag({ content: "html { background: var(--kind-color-surface); }" });
     const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
     expect(violations).toEqual([]);

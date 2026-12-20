@@ -2,9 +2,9 @@
 import type { AgentAction } from "@ui-sdk/vue/agent";
 import { questionHost } from "../../shared/question.js";
 
-export const variants = ["all", "reduced", "refused"] as const;
+export const variants = ["all", "reduced", "refused", "typed"] as const;
 
-const { host, submit, skip } = questionHost();
+const { host, submit, skip, cancel } = questionHost();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 </script>
@@ -14,7 +14,7 @@ import type { Answers } from "@kind-ui/agent-ui";
 import { onMounted, shallowRef } from "vue";
 import { Question } from "../../../../src/vue/question.js";
 import { expose } from "../../shared/expose.js";
-import { deployQuestions } from "../../shared/question.js";
+import { deployQuestions, typedQuestions } from "../../shared/question.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
@@ -57,6 +57,19 @@ onMounted(() =>
       :value="value"
       :on-submit="submit"
       @value-change="onValueChange"
+    />
+  </div>
+  <div v-else-if="variant === 'typed'" class="flex w-[28rem] max-w-full flex-col gap-4 p-6">
+    <Question
+      id="typed"
+      label="Report settings"
+      description="Reports server asks for these settings."
+      :questions="typedQuestions"
+      :submitted="submitted"
+      :on-submit="submit"
+      :on-skip="skip"
+      :on-cancel="cancel"
+      skip-label="Decline"
     />
   </div>
   <div v-else class="flex w-[28rem] flex-col gap-4 p-6">

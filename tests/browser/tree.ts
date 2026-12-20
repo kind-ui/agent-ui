@@ -6,12 +6,14 @@ import { settled } from "./agent-conformance.js";
  * every `aria-*` and `data-*` attribute, `hidden`, `inert`, `disabled`, sorted classes and text, adjacent text nodes
  * joined. Whitespace at a text node's ends counts only where it renders, so a space between inline siblings that one
  * layer shows and another collapses is a difference, and template whitespace that collapses isn't. Ids are compared by reference: each becomes `#<n>` in document order, and so does any attribute value that
- * names one. Inline styles, `tabindex`, scripts, the announcer region and the fixture root's mount markers are left
- * out.
+ * names one. Inline styles, `tabindex`, scripts, the announcer region, hidden form inputs and the fixture root's mount
+ * markers are left out.
  */
 export function normalizedTree(page: Page, omit: readonly Omitted[] = []): Promise<string[]> {
   return page.evaluate((omit) => {
-    const skip = "script, style, template, vite-error-overlay, [data-ui-sdk-announcer]";
+    // A hidden form input carries nothing a person sees or hears, and `@ui-sdk/svelte` puts Number Input's beside its
+    // root rather than inside it.
+    const skip = 'script, style, template, vite-error-overlay, [data-ui-sdk-announcer], input[type="hidden"]';
     const kept = /^(role|aria-.+|data-.+|class|hidden|inert|disabled|id)$/;
     const ids = new Map<string, string>();
     for (const el of document.body.querySelectorAll("[id]"))

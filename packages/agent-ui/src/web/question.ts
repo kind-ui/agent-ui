@@ -8,8 +8,13 @@ import {
 import type { ActionDetails } from "@ui-sdk/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement, UiPartElement } from "@ui-sdk/web/events";
+import "@ui-sdk/web/date-input";
+import "@ui-sdk/web/input";
+import "@ui-sdk/web/number-input";
+import "@ui-sdk/web/password-input";
 import { defineInternalCheckbox } from "./internal/checkbox.js";
 import { defineInternalRadio } from "./internal/radio.js";
+import { defineInternalSwitch } from "./internal/switch.js";
 import { defineInternalTextarea } from "./internal/textarea.js";
 
 type Question = NonNullable<QuestionOptions["questions"]>[number];
@@ -24,8 +29,9 @@ const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const owned = new WeakSet<Element>();
 // Radio groups the element named, so a page's own name stays.
 const named = new WeakSet<Element>();
-// The question each item this element fills was drawn from, so a changed question is drawn again.
+// The question each item this element fills was drawn from, and its field's kind, so a changed question is drawn again.
 const drawn = new WeakMap<Element, Question>();
+const drawnKind = new WeakMap<Element, string | undefined>();
 
 // The default buttons hold their running mark beside a label span; a button someone wrote takes the label itself.
 const label = (button: Element | null) => button?.querySelector("[data-kind-label]") ?? button;
@@ -51,9 +57,58 @@ const element = (document: Document, tag: string, attributes: Record<string, str
   return el;
 };
 
-/** A question's prompt and its choices or text box, built from its data so no option text is parsed as markup. */
-const questionParts = (document: Document, question: Question): Element[] => {
+// A typed answer's control, in the markup each UI SDK element reads as it connects.
+const fieldControl = (document: Document, kind: string): Element => {
+  switch (kind) {
+    case "date":
+      return element(document, "ui-date-input");
+    case "number": {
+      const control = element(document, "ui-number-input-control");
+      control.append(element(document, "input"));
+      const group = element(document, "ui-number-input-group");
+      group.append(control);
+      const root = element(document, "ui-number-input");
+      root.append(group);
+      return root;
+    }
+    case "boolean": {
+      const control = element(document, "ui-switch");
+      control.append(element(document, "ui-switch-thumb"));
+      const wrapper = element(document, "kind-internal-switch");
+      wrapper.append(control);
+      return wrapper;
+    }
+    case "secret": {
+      const toggle = element(document, "ui-password-input-toggle");
+      toggle.append(element(document, "button", { "aria-label": "Show secret" }));
+      // Hidden from agents, so only a person types a secret: its own `setValue` would bypass Question's.
+      const root = element(document, "ui-password-input", { autocomplete: "off", "data-agent-hidden": "" });
+      root.append(element(document, "input", { type: "password" }), toggle);
+      return root;
+    }
+    default: {
+      const root = element(document, "ui-input");
+      root.append(element(document, "input"));
+      return root;
+    }
+  }
+};
+
+type FieldKind = NonNullable<ReturnType<QuestionApi["fieldState"]>>["kind"];
+
+/**
+ * A question's prompt, description, its choices, text box or field, and its error, built from its data so no option
+ * text is parsed as markup.
+ */
+const questionParts = (document: Document, question: Question, kind: FieldKind | undefined): Element[] => {
   const prompt = element(document, "kind-question-prompt");
+  const hint = element(document, "kind-question-item-description");
+  const error = element(document, "kind-question-item-error");
+  if (kind) {
+    const field = element(document, "kind-question-field");
+    field.append(fieldControl(document, kind));
+    return [prompt, hint, field, error];
+  }
   if (question.kind === "text") {
     const textarea = element(document, "textarea", { rows: "3" });
     const box = element(document, "ui-textarea");
@@ -62,7 +117,7 @@ const questionParts = (document: Document, question: Question): Element[] => {
     wrapper.append(box);
     const text = element(document, "kind-question-text");
     text.append(wrapper);
-    return [prompt, text];
+    return [prompt, hint, text, error];
   }
   const single = question.kind === "single";
   const group = element(document, single ? "ui-radio-group" : "ui-checkbox-group");
@@ -83,7 +138,7 @@ const questionParts = (document: Document, question: Question): Element[] => {
   wrapper.append(group);
   const choices = element(document, "kind-question-choices");
   choices.append(wrapper);
-  return [prompt, choices];
+  return [prompt, hint, choices, error];
 };
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
@@ -108,7 +163,11 @@ const sameOptions = (a: Question["options"] = [], b: Question["options"] = []) =
  * questions that left or that a written item replaced. Fills the items it added, and written ones left empty, again
  * when a question's kind or options change, so a new array with the same content keeps focus.
  */
-const drawQuestions = (form: Movable, questions: Question[]) => {
+const drawQuestions = (
+  form: Movable,
+  questions: Question[],
+  kindOf: (question: Question) => FieldKind | undefined,
+) => {
   const items = new Map<string | null, Element>();
   for (const child of form.querySelectorAll(":scope > kind-question-item")) {
     const value = child.getAttribute("value");
@@ -132,8 +191,14 @@ const drawQuestions = (form: Movable, questions: Question[]) => {
     }
     if (drawn.has(child) || owned.has(child) || !child.firstChild) {
       const before = drawn.get(child);
-      if (before?.kind !== question.kind || !sameOptions(before.options, question.options))
-        child.replaceChildren(...questionParts(form.ownerDocument, question));
+      const kind = kindOf(question);
+      if (
+        before?.kind !== question.kind ||
+        drawnKind.get(child) !== kind ||
+        !sameOptions(before.options, question.options)
+      )
+        child.replaceChildren(...questionParts(form.ownerDocument, question, kind));
+      drawnKind.set(child, kind);
       drawn.set(child, question);
     }
     const after: Element | null = previous
@@ -171,11 +236,34 @@ const ownForm = (el: HTMLElement): HTMLFormElement =>
   el.querySelector<HTMLFormElement>(":scope > form") ??
   el.appendChild(el.ownerDocument.createElement("form"));
 
+type Writable = Element & Record<string, unknown>;
+
+// Writes a typed answer's props onto the UI SDK elements its field holds.
+const writeField = (field: Element, state: NonNullable<ReturnType<QuestionApi["fieldState"]>>) => {
+  const find = (selector: string) => field.querySelector<Writable>(selector);
+  const root = find(":scope > :is(ui-input, ui-date-input, ui-number-input, ui-password-input), ui-switch");
+  write(root, "controller", state.controller);
+  write(root, "readOnly", state.readOnly);
+  const input = find("input:not([type=hidden])");
+  if (state.kind === "date" || state.kind === "boolean") write(root, "ariaLabel", state.label);
+  else write(input, "ariaLabel", state.label);
+  if (state.kind === "input") {
+    write(input, "type", state.type);
+    write(input, "inputMode", state.inputMode ?? "");
+  }
+  if (state.kind === "number") {
+    write(root, "min", state.min);
+    write(root, "max", state.max);
+  }
+  if (state.kind === "input" || state.kind === "number" || state.kind === "secret")
+    write(input, "placeholder", state.placeholder ?? "");
+};
+
 /**
  * `<kind-question label="Deploy questions">` fills in its form when it has no children. Set `questions`, `value` and
- * `submitted` as properties. The `can-submit` and `can-skip` attributes show Submit and Skip, which fire
- * `questionsubmit` and `skip` with the answers as `detail.value`: call `event.detail.waitUntil(promise)` to keep the
- * form locked until it settles. Write a `<kind-question-item value="…">` inside a `<form>` child to render a question
+ * `submitted` as properties. The `can-submit`, `can-skip` and `can-cancel` attributes show Submit and Skip and let
+ * Escape cancel, which fire `questionsubmit`, `skip` and `questioncancel` with the answers as `detail.value`: call
+ * `event.detail.waitUntil(promise)` to keep the form locked until it settles. Write a `<kind-question-item value="…">` inside a `<form>` child to render a question
  * yourself; one written empty gets the question's prompt and its choices or text box.
  */
 export function defineQuestion(): void {
@@ -183,18 +271,23 @@ export function defineQuestion(): void {
   defineInternalRadio();
   defineInternalCheckbox();
   defineInternalTextarea();
+  defineInternalSwitch();
   createParts(questionPrimitive, {
     root: {
       tag: "kind-question",
       target: ownForm,
       display: "contents",
-      kinds: { canSubmit: "boolean", canSkip: "boolean" },
+      kinds: { canSubmit: "boolean", canSkip: "boolean", canCancel: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
-        const { canSubmit, canSkip } = el as KindQuestionElement;
-        return { ...(!canSubmit && { onSubmit: undefined }), ...(!canSkip && { onSkip: undefined }) };
+        const { canSubmit, canSkip, canCancel } = el as KindQuestionElement;
+        return {
+          ...(!canSubmit && { onSubmit: undefined }),
+          ...(!canSkip && { onSkip: undefined }),
+          ...(!canCancel && { onCancel: undefined }),
+        };
       },
-      events: { onSubmit: "questionsubmit" },
+      events: { onSubmit: "questionsubmit", onCancel: "questioncancel" },
       defaults: { agentConfirm: true },
       state: {
         value: {
@@ -205,12 +298,14 @@ export function defineQuestion(): void {
       api: ["getValue", "setValue", "select", "setText"],
       render: (el, instance) => {
         const form = ownForm(el);
-        if (!form.querySelector(":scope > kind-question-actions"))
+        if (!form.querySelector(":scope > kind-question-actions")) {
           form.insertAdjacentHTML("beforeend", DEFAULT_PARTS);
+          form.prepend(el.ownerDocument.createElement("kind-question-description"));
+        }
         const api = instance.api as QuestionApi;
         const draw = () => {
           const state = instance.get() as QuestionState;
-          drawQuestions(form, state.questions);
+          drawQuestions(form, state.questions, (question) => api.fieldState(question.id, state)?.kind);
           for (const item of form.querySelectorAll(":scope > kind-question-item")) {
             const id = item.getAttribute("value") ?? "";
             const question = state.questions.find((each) => each.id === id);
@@ -248,6 +343,11 @@ export function defineQuestion(): void {
                 write(group, "ariaLabel", prompt.textContent?.trim() ?? "");
               }
             }
+            fill(item.querySelector("kind-question-item-description"), question.description ?? "");
+            fill(item.querySelector("kind-question-item-error"), api.errorText(id, state) ?? "");
+            const field = api.fieldState(id, state);
+            const fieldPart = item.querySelector("kind-question-field");
+            if (field && fieldPart) writeField(fieldPart, field);
             const text = api.textState(id, state);
             if (text) {
               write(
@@ -262,11 +362,16 @@ export function defineQuestion(): void {
             }
           }
           api.syncAnswers();
+          fill(form.querySelector("kind-question-description"), state.description ?? "");
           fill(label(form.querySelector("kind-question-submit button")), state.submitLabel);
           fill(label(form.querySelector("kind-question-skip button")), state.skipLabel);
           fill(
             form.querySelector("kind-question-status [data-question-label]"),
-            state.pressed === "skip" ? "Skipping" : "Sending answers",
+            state.pressed === "skip"
+              ? "Skipping"
+              : state.pressed === "cancel"
+                ? "Dismissing"
+                : "Sending answers",
           );
           const summary = api.summaryState(state);
           fill(
@@ -294,10 +399,14 @@ export function defineQuestion(): void {
         };
       },
     },
+    description: "kind-question-description",
     item: "kind-question-item",
     prompt: "kind-question-prompt",
+    "item-description": "kind-question-item-description",
     choices: "kind-question-choices",
     text: "kind-question-text",
+    field: "kind-question-field",
+    "item-error": "kind-question-item-error",
     actions: "kind-question-actions",
     submit: { tag: "kind-question-submit", target: wrappedButton, display: "contents" },
     skip: { tag: "kind-question-skip", target: wrappedButton, display: "contents" },
@@ -316,6 +425,7 @@ type AnswersEvent = CustomEvent<
 export type KindQuestionEvents = {
   questionsubmit: AnswersEvent;
   skip: AnswersEvent;
+  questioncancel: AnswersEvent;
   valuechange: UiChangeEvent<NonNullable<QuestionOptions["value"]>, QuestionValueChangeReason>;
 };
 
@@ -327,6 +437,7 @@ export interface KindQuestionElement
     > {
   canSubmit: boolean;
   canSkip: boolean;
+  canCancel: boolean;
   questions?: QuestionOptions["questions"];
   value: NonNullable<QuestionOptions["value"]>;
   defaultValue?: QuestionOptions["defaultValue"];
@@ -338,9 +449,13 @@ declare global {
   interface HTMLElementTagNameMap {
     "kind-question": KindQuestionElement;
     "kind-question-item": UiPartElement<typeof questionPrimitive, "item", "value">;
+    "kind-question-description": HTMLElement;
     "kind-question-prompt": HTMLElement;
+    "kind-question-item-description": HTMLElement;
     "kind-question-choices": HTMLElement;
     "kind-question-text": HTMLElement;
+    "kind-question-field": HTMLElement;
+    "kind-question-item-error": HTMLElement;
     "kind-question-actions": HTMLElement;
     "kind-question-submit": HTMLElement;
     "kind-question-skip": HTMLElement;

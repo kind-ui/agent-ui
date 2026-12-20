@@ -239,7 +239,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "picker", case: "plain" },
   ],
   plan: [{ c: "plan", case: "all", interaction: press('[data-slot="kind-plan-trigger"]') }],
-  question: [question],
+  question: [question, { c: "question", case: "typed", interaction: press('[role="switch"]') }],
   queue: [
     {
       c: "composer-steer",
@@ -263,6 +263,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "selection", case: "static" },
   ],
   "settings-menu": [{ c: "settings-menu", case: "all", interaction: openMenu }],
+  connectors: [{ c: "connectors", case: "all", interaction: openSubmenu }],
   "share-dialog": [
     { c: "share-dialog", case: "all", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
     { c: "share-dialog", case: "linked", interaction: press('[data-slot="kind-share-dialog-trigger"]') },

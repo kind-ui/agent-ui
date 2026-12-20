@@ -34,8 +34,133 @@
     }
   }
 
-  :is([data-slot="kind-question-choices"], [data-slot="kind-question-text"]) {
+  :is(
+    [data-slot="kind-question-choices"],
+    [data-slot="kind-question-text"],
+    [data-slot="kind-question-field"]
+  ) {
     display: block;
+  }
+
+  [data-slot="kind-question-description"] {
+    display: block;
+    margin: 0;
+    color: var(--kind-color-muted);
+  }
+
+  :is([data-slot="kind-question-item-description"], [data-slot="kind-question-item-error"]) {
+    display: block;
+    margin: 0;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
+  }
+
+  [data-slot="kind-question-item-description"] {
+    margin-block: -4px 8px;
+    color: var(--kind-color-muted);
+  }
+
+  [data-slot="kind-question-item-error"] {
+    margin-top: 6px;
+    color: var(--kind-color-danger);
+  }
+
+  /* A typed answer's box: the Input itself, or the Date Input, Number Input group or Password Input around its own
+     input, which takes no box of its own. Focus shifts the border, as a text field shows no ring. */
+  :where([data-slot="kind-question-field"]) {
+    /* Web Components' wrappers around the native input, which take no box of their own. */
+    & :where(ui-input) {
+      display: contents;
+    }
+    & [data-slot="number-input"] {
+      display: block;
+    }
+    &
+      :is(
+        input[data-slot="input"],
+        [data-slot="date-input"],
+        [data-slot="number-input-group"],
+        [data-slot="password-input"]
+      ) {
+      display: flex;
+      align-items: center;
+      box-sizing: border-box;
+      width: 100%;
+      min-height: var(--kind-control-height-lg);
+      margin: 0;
+      padding-inline: 12px;
+      border: 1px solid var(--kind-color-border);
+      border-radius: var(--kind-radius-lg);
+      background-color: var(--kind-color-surface);
+      color: var(--kind-color-fg);
+      font: inherit;
+      outline: none;
+      transition: border-color var(--kind-duration-fast);
+
+      &:focus-within {
+        border-color: var(--kind-color-ring);
+      }
+    }
+    & :is([data-slot="number-input-control"], [data-slot="password-input-control"]) {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      outline: none;
+    }
+    & :is(input, [data-slot="date-input-segment"])::placeholder {
+      color: var(--kind-color-muted);
+    }
+    & [data-slot="date-input-segment"] {
+      padding-inline: 1px;
+      border-radius: var(--kind-radius-sm);
+      outline: none;
+      font-variant-numeric: tabular-nums;
+
+      &:is([data-empty], [data-type="literal"]) {
+        color: var(--kind-color-muted);
+      }
+      &:focus {
+        background-color: var(--kind-color-selected);
+      }
+    }
+    & [data-slot="date-input"][data-readonly] {
+      color: var(--kind-color-muted);
+    }
+    /* Show and Hide, Lucide's eye and eye-off, with a ring of its own, since it's a button. */
+    & [data-slot="password-input-toggle"] {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      margin-inline-end: -6px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--kind-radius-sm);
+      background-color: var(--kind-color-muted);
+      cursor: pointer;
+      mask: var(--kind-question-icon-eye) center / 16px no-repeat;
+
+      &[data-visible] {
+        mask-image: var(--kind-question-icon-eye-off);
+      }
+      &:hover {
+        background-color: var(--kind-color-fg);
+      }
+      &:focus-visible {
+        outline: var(--kind-focus-ring);
+        outline-offset: var(--kind-focus-offset);
+      }
+    }
+  }
+
+  [data-slot="kind-question"] {
+    --kind-question-icon-eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+    --kind-question-icon-eye-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49'/%3E%3Cpath d='M14.084 14.158a3 3 0 0 1-4.242-4.242'/%3E%3Cpath d='M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143'/%3E%3Cpath d='m2 2 20 20'/%3E%3C/svg%3E");
   }
 
   /* Each option is a row the whole of which checks it, as UI SDK's choice cards are. The radio or checkbox is the
@@ -195,9 +320,13 @@
   }
 
   :is(
+    [data-slot="kind-question-description"],
     [data-slot="kind-question-item"],
+    [data-slot="kind-question-item-description"],
     [data-slot="kind-question-choices"],
     [data-slot="kind-question-text"],
+    [data-slot="kind-question-field"],
+    [data-slot="kind-question-item-error"],
     [data-slot="kind-question-actions"],
     [data-slot="kind-question-submit"],
     [data-slot="kind-question-skip"],

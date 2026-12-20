@@ -91,11 +91,11 @@ export const components = {
   },
   question: {
     group: "steps",
-    when: "the agent asks a person to choose an option or write an answer before it goes on.",
+    when: "the agent asks a person to choose an option or type an answer before it goes on, like an MCP elicitation form.",
     title: "Question",
     description:
-      "Single choice, multiple choice and free text questions in one form, then the recorded answers.",
-    uses: ["internal-radio", "internal-checkbox", "internal-textarea"],
+      "Choice, text, number, date, yes-or-no and secret questions in one form, checked before they're sent, then the recorded answers.",
+    uses: ["internal-radio", "internal-checkbox", "internal-textarea", "internal-switch"],
   },
   checkpoint: {
     group: "steps",
@@ -297,6 +297,14 @@ export const components = {
     title: "Settings Menu",
     description:
       "An icon button that opens a menu of settings: toggles drawn as switches, and choices in submenus showing their value.",
+    uses: ["internal-menu"],
+  },
+  connectors: {
+    group: "composer",
+    when: "people turn MCP servers' tools on or off for the agent and see which servers need sign-in or failed.",
+    title: "Connectors",
+    description:
+      "A button showing how many tools are on, opening a menu of MCP servers with their status, Sign in, and a switch per tool.",
     uses: ["internal-menu"],
   },
   "approval-mode": {
