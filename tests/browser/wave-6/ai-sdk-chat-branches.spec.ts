@@ -89,3 +89,35 @@ test("without branches, Edit and Regenerate replace, with no switcher", async ({
   await expect(answer(page)).toHaveCount(1);
   await expect(page.locator("[data-slot=kind-message-branch-label]")).toHaveCount(0);
 });
+
+test("Edit and Regenerate work on rows the virtualized list dropped and brought back", async ({ page }) => {
+  await page.goto("/?c=ai-sdk-chat&case=branches-history-1000");
+  await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
+  const viewport = page.locator('[data-slot="kind-conversation-viewport"]');
+  const question = page.getByRole("article", { name: "Your message" }).last();
+  const shown = await question.elementHandle();
+  // Away to the start, where the newest person's message isn't rendered, and back.
+  await viewport.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect.poll(() => shown?.evaluate((el) => el.isConnected)).toBe(false);
+  await viewport.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(question).toBeInViewport();
+
+  await question.hover();
+  await question.getByRole("button", { name: "Edit" }).click();
+  const editor = question.getByRole("textbox", { name: "Edit message" });
+  await editor.fill("text");
+  await editor.press("Enter");
+  const reply = answer(page).last();
+  await expect(reply).toContainText("Here is a short answer");
+  await expect(reply).toHaveAttribute("data-status", "complete");
+  await expect(question.getByRole("group", { name: "Versions" })).toContainText("2 of 2");
+
+  await reply.hover();
+  await reply.getByRole("button", { name: "Regenerate" }).click();
+  await expect(reply).toHaveAttribute("data-status", "complete");
+  await expect(reply.getByRole("group", { name: "Responses" })).toContainText("2 of 2");
+});

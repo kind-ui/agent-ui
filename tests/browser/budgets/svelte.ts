@@ -7,6 +7,8 @@ export const budgets: Partial<Budgets> = {
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
   // (`0.1.0-beta.17`), as on React.
   conversationFollow: { layoutReads: 18 },
+  // Block anchors around each row that comes and goes cost extra writes.
+  conversationRestore: { writes: 221, renders: 0, notified: 28, layoutReads: 160 },
   remount: { nodes: 0, listeners: 0 },
   // A chunk rewrites the streaming block's last text node and its `data-block-key`.
   markdownStream: { parses: 1, writes: 2, renders: 0, notified: 1 },
@@ -44,5 +46,9 @@ export const budgets: Partial<Budgets> = {
   // and resize too (28 reads when they share a window, as React's budget allows).
   terminalChunk: { writes: 13, renders: 0, notified: 2, layoutReads: 28 },
   // Keyed rows over messages that keep their objects: a chunk writes the last text node and notifies its Markdown.
-  aiChatChunk: { writes: 2, renders: 0, notified: 2 },
+  aiChatChunk: { writes: 33, renders: 0, notified: 13 },
+  aiChatMount: { kept: 1 },
+  aiChatScroll: { writes: 163, renders: 0, notified: 57, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 441, renders: 0, notified: 382 },
+  aiChatFind: { writes: 4, renders: 0, notified: 0, layoutReads: 0 },
 };

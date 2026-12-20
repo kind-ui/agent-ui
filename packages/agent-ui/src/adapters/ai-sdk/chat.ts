@@ -551,6 +551,33 @@ export function messageText(message: Pick<Message, "parts" | "status">): string 
   return message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 }
 
+/** What Conversation Search reads of each message: its id and its Markdown text. */
+export type SearchMessage = { id: string; text: string };
+
+/**
+ * Conversation Search's messages, from the chat view's: each message's text, empty while it streams, so the streaming
+ * message is searched once it settles. The same array comes back while every message's text stands, so a streamed
+ * chunk doesn't search the chat again.
+ */
+export function createSearchMessages(): (
+  messages: readonly Pick<Message, "id" | "parts" | "status">[],
+) => SearchMessage[] {
+  let read: readonly object[] = [];
+  let last: SearchMessage[] = [];
+  return (messages) => {
+    const next = messages.map((message, index): SearchMessage => {
+      const before = last[index];
+      // Earlier messages keep their objects, so only a changed one is read again.
+      if (before && read[index] === message) return before;
+      const text = messageText(message) ?? "";
+      return before?.id === message.id && before.text === text ? before : { id: message.id, text };
+    });
+    read = messages;
+    if (next.length !== last.length || next.some((entry, index) => entry !== last[index])) last = next;
+    return last;
+  };
+}
+
 function queueItem(message: UIMessage): QueueItem {
   const parts = message.parts as UIPart[];
   const text = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");

@@ -484,6 +484,7 @@ export const components = {
       "An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry, approve, queue and steer, with typed tool renderers.",
     uses: [
       "conversation",
+      "conversation-search",
       "message",
       "markdown",
       "reasoning",

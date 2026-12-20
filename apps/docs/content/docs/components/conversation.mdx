@@ -128,7 +128,9 @@ Pass `virtualize` to render only the rows in view. Render rows from the content'
 </Conversation>
 ```
 
-`virtualize` is read once, when the conversation mounts. Until a row is measured, it's `estimateRowHeight` tall.
+`virtualize` is read once, when the conversation mounts. Until a row is measured, it's `estimateRowHeight` tall, or what `estimateRow(index)` returns for it, like a short height for the person's messages and a taller one for answers. The row holding focus and the newest row stay rendered wherever the reader scrolls.
+
+To keep the reader's place when the conversation shows another chat, or mounts again, pass a `Map` as `positions` and the chat's id as `positionKey`. A chat that comes back opens where the reader left it, or at the end if they were there. `controller.position()` and `controller.restore(position)` do the same by hand.
 
 ## API Reference
 

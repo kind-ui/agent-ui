@@ -148,6 +148,26 @@ test("Next to a message that isn't rendered scrolls it in and paints it, among 5
   expect(shown).toBeLessThanOrEqual(Math.floor(height / 4));
 });
 
+test("the current match's message stays rendered as the reader scrolls away", async ({ page }) => {
+  await open(page, "many-5000");
+  await field(page).fill("résumé");
+  await field(page).press("Enter");
+  await expect(count(page)).toHaveText("1 of 833");
+  await expect(page.locator('[data-message="m2"]')).toBeVisible();
+  await viewport(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight / 2;
+  });
+  await expect(page.locator('[data-message="m2"]')).not.toBeInViewport();
+  await expect(page.locator('[data-message="m2"]')).toBeAttached();
+  // Closing the search lets it go.
+  await field(page).press("Escape");
+  await field(page).press("Escape");
+  await viewport(page).evaluate((el) => {
+    el.scrollTop += 48;
+  });
+  await expect(page.locator('[data-message="m2"]')).not.toBeAttached();
+});
+
 test("without the Highlight API it still counts, moves and marks", async ({ page }) => {
   await page.addInitScript(() => {
     delete (CSS as { highlights?: unknown }).highlights;

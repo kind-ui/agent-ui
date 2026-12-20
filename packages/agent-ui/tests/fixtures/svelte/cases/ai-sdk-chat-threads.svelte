@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["basic"];
+  export const variants = ["basic", "many-50", "many-1000"];
 </script>
 
 <script lang="ts">
@@ -13,9 +13,10 @@
   import { fixtureThreads } from "../../shared/ai-sdk-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
 
-  let {}: { variant: string; params: URLSearchParams } = $props();
+  let { variant }: { variant: string; params: URLSearchParams } = $props();
 
-  const { store, newId, now, init } = fixtureThreads();
+  // svelte-ignore state_referenced_locally
+  const { store, newId, now, init } = fixtureThreads(Number(variant.replace("many-", "")) || undefined);
   const { transport } = init;
   const threads = useChatThreads<FixtureMessage, Chat<FixtureMessage>>({
     store,

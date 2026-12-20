@@ -332,6 +332,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       if (matches.length === 0 || !conversation) {
         stopObserving();
         clearMatches(paintedBy);
+        holdCurrent();
         return;
       }
       // The controller does nothing until its Conversation attaches, so this tries again on each paint.
@@ -345,6 +346,8 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
             schedulePaint();
           });
       }
+      // Held once the Conversation has attached, since the controller does nothing before.
+      if (unobserve) holdCurrent();
       const rows = new Map<number, { start: number; end: number; current: boolean }[]>();
       matches.forEach((match, at) => {
         let list = rows.get(match.index);
@@ -384,6 +387,17 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         reported = marks;
         context.options().onMarksChange?.(marks);
       });
+    };
+
+    // The current match's message stays rendered in a virtualized Conversation, so its highlight and place survive
+    // scrolling away.
+    let held: number | undefined;
+    const holdCurrent = () => {
+      const { open, matches, current } = store.get();
+      const index = open ? matches[current]?.index : undefined;
+      if (index === held) return;
+      held = index;
+      conversation?.keepRow(index);
     };
 
     const scrollToCurrent = () => {
@@ -491,6 +505,8 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       if (options.conversation !== conversation) {
         stopObserving();
         clearMatches(paintedBy);
+        if (held !== undefined) conversation?.keepRow(undefined);
+        held = undefined;
         conversation = options.conversation;
         schedulePaint();
       }
@@ -510,6 +526,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       clearTimeout(announceTimer);
       stopObserving();
       clearMatches(paintedBy);
+      if (held !== undefined) conversation?.keepRow(undefined);
       unregisterShortcut?.();
     });
 
