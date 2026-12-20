@@ -5,8 +5,11 @@
     "chat-10",
     "chat-500",
     "virtual",
+    "turns",
+    "turns-virtual",
     "remount",
     "restore",
+    "earlier",
     "loading",
     "error",
     "error-plain",
@@ -36,6 +39,7 @@
   } from "../../../../src/svelte/conversation/index.js";
   import { type ConversationStates, restoreRows, retryRecorder } from "../../shared/conversation.js";
   import { expose } from "../../shared/expose.js";
+  import Earlier from "./conversation/Earlier.svelte";
   import Restore from "./conversation/Restore.svelte";
 
   type Message = { id: string; role: "user" | "assistant"; text: string };
@@ -62,13 +66,18 @@
     "chat-10": 10,
     "chat-500": 500,
     virtual: 1000,
+    turns: 32,
+    "turns-virtual": 1000,
     remount: 31,
   };
   const initials: Record<string, ConversationStatus> = { loading: "loading", error: "error", "error-plain": "error" };
   const frame = "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]";
 
   let count = $derived(counts[variant] ?? 0);
-  let virtualize = $derived(variant === "virtual");
+  let virtualize = $derived(variant === "virtual" || variant === "turns-virtual");
+  let turnStart = $derived(
+    variant.startsWith("turns") ? (index: number) => all[index]?.role === "user" : undefined,
+  );
   let all = $derived(messages(0, count));
   let controller = $state.raw(createConversationController());
   let shown = $state(true);
@@ -138,6 +147,8 @@
 
 {#if variant === "restore"}
   <Restore count={restoreRows(params)} />
+{:else if variant === "earlier"}
+  <Earlier />
 {:else if variant in counts}
   {#if shown}
     <Conversation
@@ -146,6 +157,7 @@
       {virtualize}
       rowKey={(index: number) => all[index]?.id ?? String(index)}
       {controller}
+      {turnStart}
       class={frame}
     >
       <ConversationViewport>

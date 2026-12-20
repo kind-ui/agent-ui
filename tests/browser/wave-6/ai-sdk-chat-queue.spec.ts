@@ -39,10 +39,12 @@ test("messages sent while a turn runs queue in the docked Queue, then go in orde
   await expect(page.getByRole("list").filter({ has: queued(page).first() })).toBeVisible();
 
   await end(page);
-  await expect(yours(page)).toHaveCount(4);
-  await expectSent(page, ["endless", "one", "two", "three"]);
-  await expect(assistant(page).last()).toHaveAttribute("data-status", "complete");
   await expect(queued(page)).toHaveCount(0);
+  await expect(yours(page).last()).toHaveText(/three/);
+  await expect(assistant(page).last()).toHaveAttribute("data-status", "complete");
+  // Each sent message rose to the top of the view, so the earlier turns are above it.
+  await page.locator('[data-slot="kind-conversation-viewport"]').evaluate((el) => el.scrollTo(0, 0));
+  await expectSent(page, ["endless", "one", "two", "three"]);
 });
 
 test("without steer, Send queues and there's no menu; with it, Steer and its menu", async ({ page }) => {

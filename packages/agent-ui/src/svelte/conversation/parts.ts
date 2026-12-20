@@ -18,4 +18,6 @@ export const parts = createParts(conversationPrimitive, {
   retry: "button",
   marks: "div",
   mark: "span",
+  earlier: "div",
+  "new-since": "div",
 });

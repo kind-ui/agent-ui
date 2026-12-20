@@ -81,6 +81,7 @@ export interface KindConversationSearchElement
     > {
   messages?: ConversationSearchOptions["messages"];
   conversation?: ConversationSearchOptions["conversation"];
+  extensions?: ConversationSearchOptions["extensions"];
   get query(): string;
   set query(query: string);
   get open(): boolean;

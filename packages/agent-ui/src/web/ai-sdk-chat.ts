@@ -27,6 +27,7 @@ import {
   type ChatChangeDecisions,
   chatGroup,
   composerSends,
+  createNewSince,
   createSearchMessages,
   decide as decideChange,
   EMPTY_TITLE,
@@ -53,6 +54,7 @@ import {
   type ConversationPosition,
   createConversationController,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
@@ -217,6 +219,11 @@ export function createChat<UI extends UIMessage = UIMessage>(init: ChatInit<UI> 
 
 export interface BindChatOptions<UI extends UIMessage = UIMessage>
   extends Omit<ChatViewOptions<UI>, "tools" | "dynamic" | "branches"> {
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
   tools?: ToolRenderers<UI, RenderedNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -295,6 +302,19 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * undo them, and `onReview` to open the review in your own panel.
    */
   changes?: boolean | ChatChanges<UI>;
+  /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: a
+   * `kind-conversation-new-since` reading "New since your last visit" shows before the first message after it, by
+   * `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
   /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
@@ -385,6 +405,8 @@ type Row = Parts & {
   spent?: Element;
   delivery: Element;
   row: HTMLElementTagNameMap["kind-conversation-row"];
+  /** The "New since your last visit" divider, with `lastSeenAt` or `lastSeenId`. */
+  since?: Element;
   message: HTMLElementTagNameMap["kind-message"];
   index?: number;
   drawn?: ChatViewMessage;
@@ -442,6 +464,7 @@ export function bindChat<UI extends UIMessage>(
   {
     conversation,
     composer,
+    extensions,
     data,
     queue,
     steer,
@@ -461,6 +484,9 @@ export function bindChat<UI extends UIMessage>(
     starters,
     search = true,
     positionKey,
+    anchorTurns = true,
+    lastSeenAt,
+    lastSeenId,
     ...options
   }: BindChatOptions<UI>,
 ): ChatBinding {
@@ -515,6 +541,10 @@ export function bindChat<UI extends UIMessage>(
     conversation.positions = positions;
     conversation.positionKey = positionKey ?? chat.id;
   }
+  if (anchorTurns) conversation.turnStart = (index) => latest[index]?.role === "user";
+  const seen = lastSeenAt !== undefined || lastSeenId !== undefined;
+  let newSince: number | undefined;
+  const newSinceOf = createNewSince();
   if (virtualized) {
     conversation.rowKey = (index) => {
       const message = latest[index];
@@ -779,6 +809,8 @@ export function bindChat<UI extends UIMessage>(
       const order_ = working.has(part) ? folded : order;
       if (part.type === "text") {
         const markdown = element(entry, part.id, "kind-markdown");
+        // Read as it connects, so it's set before the element goes in.
+        if (extensions && markdown.extensions !== extensions) markdown.extensions = extensions;
         if (markdown.source !== part.text) markdown.source = part.text;
         markdown.streaming = part.state === "streaming";
         order_.push(markdown);
@@ -1018,6 +1050,10 @@ export function bindChat<UI extends UIMessage>(
     }
     if (dock && dock.items !== queued) dock.items = queued;
     latest = messages;
+    if (seen) {
+      const since = newSinceOf(messages, { id: lastSeenId, at: lastSeenAt });
+      if (newSince !== since) conversation.newSince = newSince = since;
+    }
     if (bar) {
       const found = searchMessages(messages);
       if (bar.messages !== found) bar.messages = found;
@@ -1038,7 +1074,7 @@ export function bindChat<UI extends UIMessage>(
         rows.delete(key);
       }
     }
-    let previous: Element | null = null;
+    let previous: Element | null = earlier;
     for (const index of shown) {
       const message = messages[index] as ChatViewMessage;
       const key = keyOf(message);
@@ -1080,13 +1116,21 @@ export function bindChat<UI extends UIMessage>(
         );
         element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), own);
         element.append(body, delivery, document.createElement("kind-message-outcome"));
+        if (seen) {
+          made.since = document.createElement("kind-conversation-new-since");
+          made.since.textContent = "New since your last visit";
+          row.append(made.since);
+        }
         row.append(element);
         entry = made;
         rows.set(key, entry);
       }
       entry.id = message.id;
       // Read nothing back from the elements, so a chunk re-reads only the last row's parts.
-      if (entry.index !== index) entry.row.index = entry.index = index;
+      if (entry.index !== index) {
+        entry.row.index = entry.index = index;
+        entry.since?.setAttribute("index", String(index));
+      }
       const at: Element | null = previous ? previous.nextElementSibling : content.firstElementChild;
       if (at !== entry.row) content.insertBefore(entry.row, at);
       previous = entry.row;
@@ -1159,6 +1203,14 @@ export function bindChat<UI extends UIMessage>(
   let dock: KindQueueElement | null = null;
   // What the binding added to the host's elements, removed by `destroy()`.
   const added: Element[] = [];
+  // Older messages' status, first in the content, when the conversation offers `loadearlier` and has none.
+  let earlier = content.querySelector(":scope > kind-conversation-earlier");
+  if (!earlier && conversation.canLoadEarlier) {
+    earlier = document.createElement("kind-conversation-earlier");
+    content.prepend(earlier);
+    added.push(earlier);
+  }
+
   // Beside the composer's own parts, in its file input's dropzone.
   const place = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, first: boolean) => {
     const found = composer?.querySelector(tag);
@@ -1264,6 +1316,7 @@ export function bindChat<UI extends UIMessage>(
     bar = document.createElement("kind-conversation-search");
     bar.shortcut = (typeof search === "object" && search.shortcut) || "mod+f";
     if (typeof search === "object" && search.label) bar.label = search.label;
+    if (extensions) bar.extensions = extensions;
     bar.conversation = conversation.controller;
     bar.addEventListener("markschange", (event) => (conversation.marks = event.detail.value), { signal });
     conversation.prepend(bar);
@@ -1309,6 +1362,8 @@ export function bindChat<UI extends UIMessage>(
       for (const element of added) element.remove();
       if (bar) conversation.marks = [];
       if (ownController) conversation.controller = undefined;
+      if (anchorTurns) conversation.turnStart = undefined;
+      if (seen) conversation.newSince = undefined;
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);
       else link?.remove();

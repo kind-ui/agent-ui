@@ -35,6 +35,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createNewSince,
   createSearchMessages,
   decide,
   EMPTY_TITLE,
@@ -64,6 +65,7 @@ import {
   createConversationController,
   type DiffTarget,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
@@ -96,6 +98,7 @@ import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -103,6 +106,7 @@ import {
   ConversationJump,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -202,6 +206,7 @@ export const harnessTools = () => harnessRenderers<ReactNode>();
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, ReactNode>();
 
 type Renderers = {
+  extensions?: MarkdownExtension[] | undefined;
   tools?: ToolRenderers<UIMessage, ReactNode> | undefined;
   dynamic?: DynamicToolRenderers<ReactNode> | undefined;
   data?: DataRenderers<UIMessage, ReactNode> | undefined;
@@ -290,6 +295,8 @@ export function useChatView<UI extends UIMessage>(
 const MARKS = <ConversationMarks />;
 
 // One element for every render, so a chunk renders none of them.
+const EARLIER = <ConversationEarlier />;
+
 const STATE_PARTS = (
   <>
     <ConversationSkeleton />
@@ -309,6 +316,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "onRowsChange"
   | "positionKey"
   | "positions"
+  | "turnStart"
+  | "newSince"
 > & {
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
@@ -333,6 +342,23 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -412,6 +438,7 @@ const positions = new Map<string, ConversationPosition>();
 /** The chat's messages in a Conversation, each a Message whose parts render through `ChatMessageParts`. */
 export function ChatConversation<UI extends UIMessage>({
   chat,
+  extensions,
   tools,
   dynamic,
   data,
@@ -432,6 +459,9 @@ export function ChatConversation<UI extends UIMessage>({
   virtualize = true,
   search = true,
   positionKey,
+  anchorTurns = true,
+  lastSeenAt,
+  lastSeenId,
   controller: hostController,
   ...props
 }: ChatConversationProps<UI>) {
@@ -463,6 +493,9 @@ export function ChatConversation<UI extends UIMessage>({
     return message ? (message.branch?.key ?? message.id) : String(index);
   }, []);
   const estimateRow = useCallback((index: number) => rowEstimate(shown.current[index], grouped), [grouped]);
+  const turnStart = useCallback((index: number) => shown.current[index]?.role === "user", []);
+  const [newSinceOf] = useState(createNewSince);
+  const newSince = newSinceOf(messages, { id: lastSeenId, at: lastSeenAt });
   const [ownController] = useState(createConversationController);
   const controller = hostController ?? ownController;
   const [searchMessages] = useState(createSearchMessages);
@@ -481,9 +514,10 @@ export function ChatConversation<UI extends UIMessage>({
           shortcut={shortcut}
           label={label}
           onMarksChange={setMarks}
+          extensions={extensions}
         />
       ) : null,
-    [found, controller, shortcut, label],
+    [found, controller, shortcut, label, extensions],
   );
   const showTitle = emptyTitle !== false && emptyTitle !== "" && emptyTitle !== null;
   // Rows are keyed by their message's versions, so switching keeps the row and its focus; virtualized, by index, so
@@ -494,26 +528,33 @@ export function ChatConversation<UI extends UIMessage>({
       message={message}
       index={index}
       actions={actions}
+      extensions={extensions}
       tools={tools as Renderers["tools"]}
       dynamic={dynamic}
       data={data as Renderers["data"]}
       group={group}
       extras={extras}
+      since={index === newSince}
     />
   );
-  const rest = (
-    <>
-      {showTitle || emptyDescription !== undefined || starters?.length ? (
-        <ConversationEmpty>
-          {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
-          {emptyDescription !== undefined ? (
-            <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
-          ) : null}
-          {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
-        </ConversationEmpty>
-      ) : null}
-      {STATE_PARTS}
-    </>
+  // One element while its inputs stand, so the content rendering again, as a new turn's room below shrinks with
+  // each chunk, renders none of it.
+  const rest = useMemo(
+    () => (
+      <>
+        {showTitle || emptyDescription !== undefined || starters?.length ? (
+          <ConversationEmpty>
+            {showTitle ? <ConversationEmptyTitle>{emptyTitle}</ConversationEmptyTitle> : null}
+            {emptyDescription !== undefined ? (
+              <ConversationEmptyDescription>{emptyDescription}</ConversationEmptyDescription>
+            ) : null}
+            {starters?.length ? <ChatStartersRow starters={starters} actions={actions} /> : null}
+          </ConversationEmpty>
+        ) : null}
+        {STATE_PARTS}
+      </>
+    ),
+    [showTitle, emptyTitle, emptyDescription, starters, actions],
   );
   return (
     <Conversation
@@ -521,6 +562,8 @@ export function ChatConversation<UI extends UIMessage>({
       virtualize={virtualize}
       rowKey={rowKey}
       estimateRow={estimateRow}
+      {...(anchorTurns && { turnStart })}
+      {...(newSince !== undefined && { newSince })}
       controller={controller}
       {...(searchBar && { marks })}
       {...(positionKey !== false && { positionKey: positionKey ?? chat.id, positions })}
@@ -534,6 +577,7 @@ export function ChatConversation<UI extends UIMessage>({
           {virtualize ? (
             ({ rows }) => (
               <>
+                {EARLIER}
                 {rows.map(({ index }) => {
                   const message = messages[index];
                   return message ? row(message, index, index) : null;
@@ -543,6 +587,7 @@ export function ChatConversation<UI extends UIMessage>({
             )
           ) : (
             <>
+              {EARLIER}
               {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
               {rest}
             </>
@@ -606,17 +651,21 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   message,
   index,
   actions,
+  extensions,
   tools,
   dynamic,
   data,
   group,
   extras,
+  since,
 }: {
   message: ChatViewMessage;
   index: number;
   actions: ChatActions;
   group?: ChatGroup | undefined;
   extras: RowExtras;
+  /** Whether the message is the first new since the reader's last visit. */
+  since: boolean;
 } & Renderers) {
   const user = message.role === "user";
   const added = extras.messageActions?.(message);
@@ -626,6 +675,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   const spent = extras.usage && !user && !streams(message) ? usageText(message.summary ?? {}) : undefined;
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
+      {since ? <ConversationNewSince index={index} /> : null}
       <Message
         aria-label={user ? "Your message" : "Assistant message"}
         messageRole={message.role}
@@ -649,6 +699,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
           <ChatMessageParts
             message={message}
             actions={actions}
+            extensions={extensions}
             tools={tools}
             dynamic={dynamic}
             data={data}
@@ -761,6 +812,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -778,12 +831,13 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
 export function ChatMessageParts<UI extends UIMessage>({
   message,
   actions,
+  extensions,
   tools,
   dynamic,
   data,
   group,
 }: ChatMessagePartsProps<UI>) {
-  const renderers = { tools, dynamic, data } as Renderers;
+  const renderers = { extensions, tools, dynamic, data } as Renderers;
   return (
     <ChatParts
       parts={message.parts as ChatViewPart[]}
@@ -860,7 +914,10 @@ function ChatPart({
   actions: ChatActions;
   renderers: Renderers;
 }) {
-  if (part.type === "text") return <Markdown source={part.text} streaming={part.state === "streaming"} />;
+  if (part.type === "text")
+    return (
+      <Markdown source={part.text} streaming={part.state === "streaming"} extensions={renderers.extensions} />
+    );
   if (part.type === "reasoning") {
     return <Reasoning status={part.state === "streaming" ? "running" : "complete"} text={part.text} />;
   }

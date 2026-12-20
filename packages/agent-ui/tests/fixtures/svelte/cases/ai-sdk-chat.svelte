@@ -105,6 +105,9 @@
     search={view.search}
     connection={view.connection}
     changes={view.changes}
+    lastSeenId={view.lastSeenId}
+    onLoadEarlier={view.beginning ? () => {} : undefined}
+    hasEarlier={!view.beginning}
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"

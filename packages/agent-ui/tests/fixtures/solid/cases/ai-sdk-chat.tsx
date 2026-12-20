@@ -89,6 +89,9 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             search={view.search}
             connection={view.connection}
             changes={view.changes}
+            lastSeenId={view.lastSeenId}
+            onLoadEarlier={view.beginning ? () => {} : undefined}
+            hasEarlier={!view.beginning}
             aria-label="Chat"
             {...(view.starters
               ? {

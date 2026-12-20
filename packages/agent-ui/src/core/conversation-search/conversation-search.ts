@@ -14,7 +14,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import type { ConversationController } from "../conversation/index.js";
 import { definePrimitive } from "../define-primitive.js";
-import { createMarkdownEngine, type MarkdownEngine } from "../markdown/index.js";
+import { createMarkdownEngine, type MarkdownEngine, type MarkdownExtension } from "../markdown/index.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
 import { clearMatches, paintMatches } from "./highlights.js";
@@ -72,6 +72,8 @@ export type ConversationSearchOptions = {
    * @default "auto"
    */
   motion?: MotionMode;
+  /** The Markdown extensions the messages render with, like `math()`, so the search reads them as the page shows them. */
+  extensions?: MarkdownExtension[];
 };
 
 export type ConversationSearchState = {
@@ -241,6 +243,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     shortcut: "string",
     onMarksChange: "callback",
     motion: "string",
+    extensions: "value",
   },
   state: (options) => ({
     ...presentation(options),
@@ -287,13 +290,15 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       ranges?: readonly { start: number; end: number }[];
     };
     let reads = new Map<string, Read>();
+    let extensions = context.options().extensions;
+    const engineOf = () => createMarkdownEngine(extensions ? { extensions } : {});
     const textOf = (message: ConversationSearchMessage) => {
       const read = reads.get(message.id);
       if (read?.markdown === message.text) return read;
-      const engine = read ? (read.engine ?? createMarkdownEngine()) : undefined;
+      const engine = read ? (read.engine ?? engineOf()) : undefined;
       const next: Read = {
         markdown: message.text,
-        text: searchText(message.text, engine),
+        text: searchText(message.text, engine ?? engineOf()),
         ...(engine && { engine }),
       };
       reads.set(message.id, next);
@@ -510,7 +515,12 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         conversation = options.conversation;
         schedulePaint();
       }
-      if (nextMessages !== messages) {
+      const reread = options.extensions !== extensions;
+      if (reread) {
+        extensions = options.extensions;
+        reads = new Map();
+      }
+      if (nextMessages !== messages || reread) {
         messages = nextMessages;
         refresh(false);
       }

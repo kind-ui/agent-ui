@@ -21,4 +21,4 @@ export {
   toolRendererProps,
 } from "./renderers.js";
 export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
-export { chatGroup, rowEstimate, streams, usageText, workParts } from "./summary.js";
+export { chatGroup, createNewSince, rowEstimate, streams, usageText, workParts } from "./summary.js";

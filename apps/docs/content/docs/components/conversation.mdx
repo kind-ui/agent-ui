@@ -50,6 +50,10 @@ Pass the number of messages as `messageCount`. While the reader is at the end, n
 
 Each new row fades in once, when it mounts. A row that renders again, or a message that keeps streaming, doesn't replay it.
 
+### New Turns at the Top
+
+Pass `turnStart` to say which messages start a turn, like the person's: `turnStart={(index) => messages[index].role === "user"}`. When one arrives, it rises to the top of the view and the answer streams in below it. Once the answer passes the bottom of the view, the conversation follows it again. Scrolling up lets go, as it always does.
+
 ### Jump to Latest
 
 While the reader is away from the end, `ConversationJump` shows **Jump to latest**, or the count, like **3 new messages**, once messages arrive. Pressing it scrolls to the end and follows again. The button writes its own text, so render it without children.
@@ -129,6 +133,14 @@ Pass `virtualize` to render only the rows in view. Render rows from the content'
 ```
 
 `virtualize` is read once, when the conversation mounts. Until a row is measured, it's `estimateRowHeight` tall, or what `estimateRow(index)` returns for it, like a short height for the person's messages and a taller one for answers. The row holding focus and the newest row stay rendered wherever the reader scrolls.
+
+### Loading Earlier Messages
+
+Pass `onLoadEarlier` to add older messages as the reader nears the top, and render `ConversationEarlier` first in the content. Add the messages before its promise settles: the reader stays exactly where they were, and the messages aren't counted as new. Set `hasEarlier={false}` once there are none left, and it reads **Beginning of conversation**. In `ChatConversation`, pass both and prepend the older messages with `chat.setMessages`.
+
+### New Since the Last Visit
+
+Pass `newSince`, the index of the first message newer than the reader's last visit, and render `<ConversationNewSince index={index} />` first in each row: the one in that message's row reads **New since your last visit**, with a line on each side, as Day Separator draws. `ChatConversation` takes `lastSeenId`, the last message the reader saw, or `lastSeenAt`, compared with each message's `metadata.createdAt`.
 
 To keep the reader's place when the conversation shows another chat, or mounts again, pass a `Map` as `positions` and the chat's id as `positionKey`. A chat that comes back opens where the reader left it, or at the end if they were there. `controller.position()` and `controller.restore(position)` do the same by hand.
 

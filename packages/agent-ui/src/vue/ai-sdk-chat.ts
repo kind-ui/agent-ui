@@ -32,6 +32,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createNewSince,
   createSearchMessages,
   decide,
   EMPTY_TITLE,
@@ -63,6 +64,7 @@ import {
   createConversationController,
   type DiffTarget,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
@@ -101,6 +103,7 @@ import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -108,6 +111,7 @@ import {
   ConversationJump,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -208,6 +212,7 @@ export const harnessTools = () => harnessRenderers<VNodeChild>();
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, VNodeChild>();
 
 type Renderers = {
+  extensions?: MarkdownExtension[] | undefined;
   tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
   dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   data?: DataRenderers<UIMessage, VNodeChild> | undefined;
@@ -379,6 +384,23 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -455,12 +477,15 @@ const ChatRow = defineComponent({
     message: { type: Object as PropType<ChatViewMessage>, required: true },
     index: { type: Number, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
+    extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
     group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
     changes: { type: Object as PropType<ChatChanges>, default: undefined },
     copy: { type: Boolean, required: true },
+    /** Whether the message is the first new since the reader's last visit. */
+    since: Boolean,
     onFeedback: {
       type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
       default: undefined,
@@ -522,7 +547,8 @@ const ChatRow = defineComponent({
       h(
         ConversationRow,
         { value: props.message.branch?.key ?? props.message.id, index: props.index },
-        stable(() =>
+        stable(() => [
+          props.since ? h(ConversationNewSince, { index: props.index }) : null,
           h(
             Message,
             {
@@ -541,6 +567,7 @@ const ChatRow = defineComponent({
                 h(ChatMessageParts, {
                   message: props.message,
                   actions: props.actions,
+                  extensions: props.extensions,
                   tools: props.tools,
                   dynamic: props.dynamic,
                   data: props.data,
@@ -565,7 +592,7 @@ const ChatRow = defineComponent({
               h(MessageOutcome),
             ],
           ),
-        ),
+        ]),
       );
   },
 });
@@ -726,6 +753,7 @@ export const ChatConversation = defineComponent(
               shortcut: search.shortcut ?? "mod+f",
               label: search.label,
               onMarksChange: markMessages,
+              extensions: props.extensions,
             })
           : null;
       },
@@ -739,6 +767,9 @@ export const ChatConversation = defineComponent(
       return message ? (message.branch?.key ?? message.id) : String(index);
     };
     const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
+    const turnStart = (index: number) => messages.value[index]?.role === "user";
+    const newSinceOf = createNewSince();
+    const newSince = () => newSinceOf(messages.value, { id: props.lastSeenId, at: props.lastSeenAt });
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -788,18 +819,21 @@ export const ChatConversation = defineComponent(
             key: (message.branch?.key ?? message.id) as string | number,
           }));
       return [
+        h(ConversationEarlier, { key: "earlier" }),
         ...shown.map(({ message, index, key }) =>
           h(ChatRow, {
             key,
             message: message as ChatViewMessage,
             index,
             actions,
+            extensions: props.extensions,
             tools: props.tools as Renderers["tools"],
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
             group: props.group,
             changes: changes(),
             copy: copy(),
+            since: index === newSince(),
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
             messageFooter: slots["message-footer"],
@@ -847,6 +881,9 @@ export const ChatConversation = defineComponent(
           virtualize,
           rowKey,
           estimateRow,
+          // Listed by name, so a bare `anchor-turns` attribute is `""`.
+          ...(props.anchorTurns !== false && { turnStart }),
+          newSince: newSince(),
           controller,
           ...(finder() && { marks: marks.value }),
           ...(props.positionKey !== false && {
@@ -865,6 +902,10 @@ export const ChatConversation = defineComponent(
       "virtualize",
       "search",
       "positionKey",
+      "anchorTurns",
+      "lastSeenAt",
+      "lastSeenId",
+      "extensions",
       "tools",
       "dynamic",
       "data",
@@ -889,6 +930,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -962,6 +1005,7 @@ const ChatPart = defineComponent({
   props: {
     part: { type: Object as PropType<ChatViewPart>, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
+    extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
@@ -970,7 +1014,11 @@ const ChatPart = defineComponent({
     return (): VNodeChild => {
       const { part, actions } = props;
       if (part.type === "text")
-        return h(Markdown, { source: part.text, streaming: part.state === "streaming" });
+        return h(Markdown, {
+          source: part.text,
+          streaming: part.state === "streaming",
+          extensions: props.extensions,
+        });
       if (part.type === "reasoning") {
         return h(Reasoning, { status: part.state === "streaming" ? "running" : "complete", text: part.text });
       }
@@ -979,7 +1027,12 @@ const ChatPart = defineComponent({
         return render?.({ id: part.id, data: part.data }) ?? null;
       }
       if (part.type === "step" && part.step.kind === "tool") {
-        return chatTool(part.step, actions, { tools: props.tools, dynamic: props.dynamic, data: props.data });
+        return chatTool(part.step, actions, {
+          extensions: props.extensions,
+          tools: props.tools,
+          dynamic: props.dynamic,
+          data: props.data,
+        });
       }
       return null;
     };
@@ -999,6 +1052,7 @@ export const ChatMessageParts = defineComponent(
         props.message.parts as ChatViewPart[],
         props.actions,
         {
+          extensions: props.extensions,
           tools: props.tools as Renderers["tools"],
           dynamic: props.dynamic,
           data: props.data as Renderers["data"],
@@ -1009,7 +1063,10 @@ export const ChatMessageParts = defineComponent(
         true,
       );
     },
-  { name: "ChatMessageParts", props: ["message", "actions", "tools", "dynamic", "data", "group"] },
+  {
+    name: "ChatMessageParts",
+    props: ["message", "actions", "extensions", "tools", "dynamic", "data", "group"],
+  },
 );
 
 function chatParts(

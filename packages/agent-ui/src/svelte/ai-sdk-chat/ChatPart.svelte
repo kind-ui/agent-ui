@@ -26,10 +26,11 @@
   let {
     part,
     actions,
+    extensions,
     tools,
     dynamic,
     data,
-  }: { part: ChatViewPart; actions: ChatActions } & Pick<ChatMessagePartsProps, "tools" | "dynamic" | "data"> =
+  }: { part: ChatViewPart; actions: ChatActions } & Pick<ChatMessagePartsProps, "extensions" | "tools" | "dynamic" | "data"> =
     $props();
 
   const step = $derived(part.type === "step" && part.step.kind === "tool" ? part.step : undefined);
@@ -45,7 +46,7 @@
   const always = (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision);
 </script>
 
-{#if part.type === "text"}<Markdown source={part.text} streaming={part.state === "streaming"} />{:else if part.type === "reasoning"}<Reasoning
+{#if part.type === "text"}<Markdown source={part.text} streaming={part.state === "streaming"} {extensions} />{:else if part.type === "reasoning"}<Reasoning
     status={part.state === "streaming" ? "running" : "complete"}
     text={part.text}
   />{:else if part.type === "data"}{#if dataRenderer}{@render dataRenderer({ id: part.id, data: part.data })}{/if}{:else if step && given && shown}{#if shown.kind === "render" && renderer?.render}{@render renderer.render(given)}{:else if shown.kind === "terminal"}<Terminal
@@ -63,7 +64,7 @@
       agentName={shown.subagent.agentName}
       status={shown.subagent.status}
       result={shown.subagent.result}
-      >{#if shown.parts.length > 0}<ChatParts parts={shown.parts} {actions} {tools} {dynamic} {data} />{/if}</Subagent
+      >{#if shown.parts.length > 0}<ChatParts parts={shown.parts} {actions} {extensions} {tools} {dynamic} {data} />{/if}</Subagent
     >{:else if shown.kind === "question"}<Question
       questions={shown.question.questions}
       submitted={shown.question.submitted}

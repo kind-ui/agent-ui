@@ -10,15 +10,21 @@ import {
 } from "../../../../src/react/conversation.js";
 import { ConversationSearch } from "../../../../src/react/conversation-search.js";
 import { Markdown } from "../../../../src/react/markdown.js";
-import { markdownMessage, type SearchRecord, searchMessages } from "../../shared/conversation-search.js";
+import {
+  markdownMessage,
+  mathMessage,
+  type SearchRecord,
+  searchMessages,
+} from "../../shared/conversation-search.js";
+import { extensions } from "../../shared/markdown.js";
 
 const recorded: SearchRecord = { queries: [], opens: [] };
 
 const Row = memo(function Row({ message, index }: { message: ConversationSearchMessage; index: number }) {
   return (
     <ConversationRow value={message.id} index={index}>
-      {message.id === "md" ? (
-        <Markdown source={message.text} />
+      {message.id === "md" || message.id === "math" ? (
+        <Markdown source={message.text} extensions={extensions} />
       ) : (
         <p className="truncate" data-message={message.id}>
           {message.text}
@@ -34,12 +40,14 @@ function Search({
   controlled = false,
   defaultQuery,
   refused = false,
+  math = false,
 }: {
   messages: ConversationSearchMessage[];
   virtualize?: boolean;
   controlled?: boolean;
   defaultQuery?: string;
   refused?: boolean;
+  math?: boolean;
 }) {
   const [controller] = useState(createConversationController);
   const [marks, setMarks] = useState<readonly number[]>([]);
@@ -67,6 +75,7 @@ function Search({
           onOpenChange={(open, details) => recorded.opens.push([open, details.reason])}
           {...(controlled && { query })}
           {...(defaultQuery !== undefined && { defaultQuery })}
+          {...(math && { extensions })}
         />
         <Conversation
           aria-label="Conversation"
@@ -110,6 +119,7 @@ export const cases = {
   refused: () => <Search messages={searchMessages(50)} controlled refused />,
   preset: () => <Search messages={searchMessages(50)} defaultQuery="rollout" />,
   markdown: () => <Search messages={[...searchMessages(3), markdownMessage]} />,
+  math: () => <Search messages={[...searchMessages(3), mathMessage]} math />,
   "many-100": () => <Search messages={searchMessages(100)} virtualize controlled />,
   "many-5000": () => <Search messages={searchMessages(5000)} virtualize controlled />,
 };

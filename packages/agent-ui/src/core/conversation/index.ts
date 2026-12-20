@@ -8,6 +8,7 @@ export {
   type ConversationStatus,
   conversationPrimitive,
   createConversationController,
+  earlierLabel,
 } from "./conversation.js";
 export { type FollowEvent, type FollowState, nextFollowState } from "./follow.js";
 export type { ConversationPosition } from "./position.js";
