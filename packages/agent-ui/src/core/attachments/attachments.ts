@@ -2,6 +2,7 @@ import {
   type ChangeDetails,
   createFocusRecovery,
   createRovingFocus,
+  css,
   dispatch,
   type Part,
   type SlotDefinition,
@@ -12,7 +13,10 @@ import { fileExtension, fileKind, fileSize } from "../file-info.js";
 import { bindLeavingRow, createRowSlide, dropRow, type LeavingRow, leavingRows } from "../leaving.js";
 import { enter, type MotionMode } from "../motion/index.js";
 
-/** One attachment. `file` or `url` gives an image its preview; `error` shows in place of its size. */
+/**
+ * One attachment. `file` or `url` gives an image its preview; `error` shows in place of its size, and `progress`
+ * while it uploads.
+ */
 export type AttachmentItem = {
   id: string;
   name: string;
@@ -21,18 +25,27 @@ export type AttachmentItem = {
   mediaType?: string;
   url?: string;
   file?: File;
-  error?: "type" | "size";
+  /** From 0 to 100 while the file uploads. */
+  progress?: number;
+  /** `"upload"` marks an upload that failed, which `onRetry` can start again. */
+  error?: "type" | "size" | "upload";
 };
 
-export const ATTACHMENT_ERRORS = { type: "File type not accepted", size: "File is too large" } as const;
+export const ATTACHMENT_ERRORS = {
+  type: "File type not accepted",
+  size: "File is too large",
+  upload: "Upload failed",
+} as const;
 
-/** What a chip says under the name: its error, else its type and size, like "PDF · 482 kB". */
+/** What a chip says under the name: its error, how far it has uploaded, else its type and size, like "PDF · 482 kB". */
 export const attachmentDetail = (item: AttachmentItem): string =>
   item.error
     ? ATTACHMENT_ERRORS[item.error]
-    : [fileExtension(item.name).toUpperCase(), item.size === undefined ? "" : fileSize(item.size)]
-        .filter(Boolean)
-        .join(" · ");
+    : item.progress !== undefined
+      ? `Uploading ${Math.round(item.progress)}%`
+      : [fileExtension(item.name).toUpperCase(), item.size === undefined ? "" : fileSize(item.size)]
+          .filter(Boolean)
+          .join(" · ");
 
 export type AttachmentsOptions = {
   /**
@@ -42,6 +55,8 @@ export type AttachmentsOptions = {
   items?: readonly AttachmentItem[];
   /** Called with an item's `id` when someone removes it. While it's set, chips can be removed. */
   onRemove?: (id: string, details: ChangeDetails<"remove-press" | "imperative">) => void;
+  /** Called with an item's `id` when someone retries its failed upload. While it's set, those chips offer Retry. */
+  onRetry?: (id: string, details: ChangeDetails<"retry-press" | "imperative">) => void;
   /**
    * Where focus goes when a focused chip leaves and no chip is left to take it, like the composer's editor. Without
    * it, focus is lost.
@@ -62,6 +77,8 @@ export type AttachmentsState = {
   focused: string | null;
   /** Whether `onRemove` is set. */
   canRemove: boolean;
+  /** Whether `onRetry` is set. */
+  canRetry: boolean;
   motion: MotionMode;
   /** Object URLs for image files, by item id, made once each item binds. */
   previews: Readonly<Record<string, string>>;
@@ -85,6 +102,8 @@ export type AttachmentsApi = {
   getItems: () => readonly AttachmentItem[];
   /** Removes an item by its `id`, through `onRemove`. Offered only while `onRemove` is set. */
   readonly remove: ((id: string, event?: Event) => void) | undefined;
+  /** Retries a failed upload by its item's `id`, through `onRetry`. Offered only while one has failed. */
+  readonly retry: ((id: string, event?: Event) => void) | undefined;
   roving: ReturnType<typeof createRovingFocus<AttachmentsState, ItemProps>>;
   recovery: ReturnType<typeof createFocusRecovery<ItemProps>>;
   /** A host `url`, else the object URL made for an image file once its item bound. */
@@ -114,6 +133,7 @@ export type AttachmentsPrimitive = ReturnType<
       root: AttachmentsSlot<BaseSlotProps, AttachmentsRootState>;
       item: AttachmentsSlot<ItemProps & BaseSlotProps, AttachmentState>;
       remove: AttachmentsSlot<ItemProps & BaseSlotProps>;
+      retry: AttachmentsSlot<ItemProps & BaseSlotProps>;
     }
   >
 >;
@@ -123,6 +143,7 @@ const NO_ITEMS: readonly AttachmentItem[] = [];
 const presentation = (options: AttachmentsOptions) => ({
   items: options.items ?? NO_ITEMS,
   canRemove: options.onRemove !== undefined,
+  canRetry: options.onRetry !== undefined,
   motion: options.motion ?? "auto",
 });
 
@@ -130,9 +151,18 @@ const isImage = (item: AttachmentItem) => item.mediaType?.startsWith("image/") ?
 
 const rowOf = (state: AttachmentsState, id: string) => state.rows.find((row) => row.item.id === id);
 
+const retryable = (state: AttachmentsState, id: string) =>
+  state.canRetry && state.items.some((item) => item.id === id && item.error === "upload");
+
 export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
   name: "kind-attachments",
-  options: { items: "value", onRemove: "callback", focusFallback: "value", motion: "string" },
+  options: {
+    items: "value",
+    onRemove: "callback",
+    onRetry: "callback",
+    focusFallback: "value",
+    motion: "string",
+  },
   state: (options: AttachmentsOptions): AttachmentsState => ({
     ...presentation(options),
     rows: (options.items ?? NO_ITEMS).map((item) => ({ item, leaving: false })),
@@ -209,10 +239,19 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
         event ? { reason: "remove-press", event } : { reason: "imperative" },
       );
 
+    const retry = (id: string, event?: Event) => {
+      if (!retryable(store.get(), id)) return;
+      dispatch(context, "onRetry", id, event ? { reason: "retry-press", event } : { reason: "imperative" });
+    };
+
     return {
       getItems: () => store.get().items,
       get remove() {
         return store.get().canRemove ? remove : undefined;
+      },
+      get retry() {
+        const state = store.get();
+        return state.canRetry && state.items.some((item) => item.error === "upload") ? retry : undefined;
       },
       roving,
       recovery,
@@ -276,9 +315,17 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
           "aria-hidden": row?.leaving ? "true" : undefined,
           "data-leaving": row?.leaving ? "" : undefined,
           "data-error": item?.error,
+          "data-uploading": item?.progress === undefined ? undefined : "",
+          // The bar along the chip's foot.
+          style: css({
+            "--kind-attachment-progress": item?.progress === undefined ? undefined : `${item.progress}%`,
+          }),
           "data-image": item && isImage(item) ? "" : undefined,
           "data-file-kind": item && fileKind(item.name, item.mediaType),
-          "aria-keyshortcuts": state.canRemove ? "Delete" : undefined,
+          "aria-keyshortcuts":
+            [state.canRemove && "Delete", retryable(state, part.props.value) && "Enter"]
+              .filter(Boolean)
+              .join(" ") || undefined,
         };
       },
       state: (state, { props, api }) => {
@@ -295,6 +342,9 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
           if ((key.key === "Delete" || key.key === "Backspace") && api.remove) {
             key.preventDefault();
             api.remove(props.value, key);
+          } else if (key.key === "Enter" && api.retry) {
+            key.preventDefault();
+            api.retry(props.value, key);
           } else if (el) {
             api.roving.keydown(key, el);
           }
@@ -312,9 +362,16 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       press: ({ api, props }, event) => api.remove?.(props.value, event),
       attrs: () => ({ "aria-hidden": "true" }),
     }),
+    // Pointer only too: keyboard users press Enter on the item.
+    retry: slot<ItemProps>({
+      props: { value: { kind: "string", from: "item" } },
+      present: (state, { props }) => retryable(state, props.value),
+      press: ({ api, props }, event) => api.retry?.(props.value, event),
+      attrs: () => ({ "aria-hidden": "true" }),
+    }),
   }),
   agent: {
-    actions: ["remove"],
+    actions: ["remove", "retry"],
     // `act` resolves a file's name or id against these, and refuses any other (`closed`). Without them the bridge
     // read the host's items as `{ value, label }` and threw on every step that named a component by its label.
     closed: true,

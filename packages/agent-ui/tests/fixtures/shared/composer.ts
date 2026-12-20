@@ -1,21 +1,68 @@
 import type {
   AttachmentItem,
+  ComposerCommand,
   ComposerDraft,
+  ComposerMentionCategory,
   ComposerOptions,
   ComposerTriggerItem,
 } from "@kind-ui/agent-ui/core";
 import { createLocalStorage, type ValueStorage } from "@ui-sdk/core";
 import { expose } from "./expose.js";
 
-export const mentions: ComposerTriggerItem[] = [
-  { value: "ada", label: "Ada Lovelace", description: "Research" },
-  { value: "grace", label: "Grace Hopper", description: "Compilers" },
-  { value: "alan", label: "Alan Turing", description: "Theory" },
+const threads = [
+  { value: "thread:launch", label: "Launch checklist" },
+  { value: "thread:billing", label: "Billing bug" },
+  { value: "thread:onboarding", label: "Onboarding copy" },
 ];
 
-export const commands: ComposerTriggerItem[] = [
-  { value: "summarize", label: "summarize", description: "Summarize the thread" },
-  { value: "explain", label: "explain", description: "Explain the selection" },
+type Load = { query: string; resolve: () => void; reject: () => void };
+// Each search waits until the test settles it through `window.kindMentionLoads`.
+const loads: Load[] = [];
+expose({ kindMentionLoads: loads });
+
+export const mentions: (ComposerTriggerItem | ComposerMentionCategory)[] = [
+  { value: "ada", label: "Ada Lovelace", description: "Research", group: "People" },
+  { value: "grace", label: "Grace Hopper", description: "Compilers", group: "People" },
+  { value: "alan", label: "Alan Turing", description: "Theory", group: "People" },
+  {
+    value: "files",
+    label: "Files",
+    group: "Context",
+    items: [
+      { value: "file:src/app.ts", label: "src/app.ts" },
+      { value: "file:README.md", label: "README.md" },
+    ],
+  },
+  {
+    value: "changed",
+    label: "Files changed",
+    group: "Context",
+    items: [{ value: "file:CHANGELOG.md", label: "CHANGELOG.md" }],
+  },
+  {
+    value: "threads",
+    label: "Threads",
+    group: "Context",
+    items: (query, { signal }) =>
+      new Promise((resolve, reject) => {
+        const found = threads.filter((thread) => thread.label.toLowerCase().includes(query.toLowerCase()));
+        loads.push({ query, resolve: () => resolve(found), reject: () => reject(new Error("failed")) });
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+  },
+];
+
+export const commands: ComposerCommand[] = [
+  { value: "summarize", label: "summarize", description: "Summarize the thread", group: "Thread" },
+  { value: "explain", label: "explain", description: "Explain the selection", group: "Thread" },
+  { value: "status", label: "status", description: "Ask for a status update", group: "Thread", send: true },
+  {
+    value: "tone",
+    label: "tone",
+    description: "Set the answer's tone",
+    group: "Writing",
+    arguments: [{ name: "tone", hint: "<tone>", required: true, items: ["brief", "detailed"] }],
+  },
 ];
 
 export const history = ["What changed in the last release?", "Summarize the open issues"];
@@ -64,6 +111,38 @@ export function attachmentsHost(update: (change: (items: AttachmentItem[]) => At
         update((items) => [...items, all.find((item) => item.id === id) as AttachmentItem]),
     },
   });
+}
+
+type Upload = {
+  name: string;
+  progress(value: number): void;
+  resolve(): void;
+  reject(): void;
+  aborted: boolean;
+};
+
+/** With `?upload`, each attached file uploads until the test settles it through `window.kindUploads`. */
+export function uploadOptions(params: URLSearchParams): Pick<ComposerOptions, "upload"> {
+  if (!params.has("upload")) return {};
+  const uploads: Upload[] = [];
+  expose({ kindUploads: uploads });
+  return {
+    upload: (file, { signal, onProgress }) =>
+      new Promise((resolve, reject) => {
+        const upload: Upload = {
+          name: file.name,
+          progress: onProgress,
+          resolve: () => resolve({ url: `https://files.example/${file.name}` }),
+          reject: () => reject(new Error("failed")),
+          aborted: false,
+        };
+        signal.addEventListener("abort", () => {
+          upload.aborted = true;
+          reject(signal.reason);
+        });
+        uploads.push(upload);
+      }),
+  };
 }
 
 export function draftOptions(params: URLSearchParams): Pick<ComposerOptions, "draftKey" | "draftStorage"> {

@@ -37,6 +37,7 @@ interface Run {
 // stays on the compositor, and layout with the `translate` and `scale` properties, tracked apart.
 const running = new WeakMap<HTMLElement, Run>();
 const layouts = new WeakMap<HTMLElement, Run>();
+const resizes = new WeakMap<HTMLElement, Run>();
 const presence = new WeakMap<HTMLElement, () => void>();
 const exits = new WeakMap<HTMLElement, Promise<void>>();
 const loops = new WeakMap<HTMLElement, AnimationPlaybackControls>();
@@ -278,6 +279,27 @@ export function layout(el: HTMLElement, measureBefore: DOMRect, options?: Motion
   const controls = animate(1, 0, { ...SPRING, onUpdate: invert });
   return track(el, controls, [...LAYOUT], layouts).then((finished) => {
     if (finished) clearStyles(el, LAYOUT);
+  });
+}
+
+/**
+ * Eases `el`'s height from `from`, in pixels, to the height its content has now, clipping what doesn't fit yet, like
+ * a prompt that grows a line. A resize during another continues from where it is. Reduced motion and `"none"`
+ * change at once.
+ */
+export function resize(el: HTMLElement, from: number, options?: MotionOptions): Promise<void> {
+  const start = stop(resizes, el, true) ? el.getBoundingClientRect().height : from;
+  clearStyles(el, ["height", "overflow"]);
+  const to = el.getBoundingClientRect().height;
+  if (modeOf(options) !== "full" || Math.abs(to - start) < 0.5) return Promise.resolve();
+  el.style.overflow = "clip";
+  const controls = animate(
+    el,
+    { height: [`${start}px`, `${to}px`] },
+    { duration: DURATION.base, ease: EASE.out },
+  );
+  return track(el, controls, ["height"], resizes).then((finished) => {
+    if (finished) clearStyles(el, ["height", "overflow"]);
   });
 }
 

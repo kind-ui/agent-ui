@@ -27,6 +27,7 @@ Composer
 ├── ComposerInput
 │   └── ComposerTriggerMenu
 ├── ComposerAttach
+├── ComposerControls
 ├── ComposerRestored
 │   └── ComposerDiscard
 ├── ComposerSubmit
@@ -36,13 +37,13 @@ Composer
     └── ComposerSendMenuTrigger
 ```
 
-The composer renders a form, and everything inside it takes dropped files. `ComposerAttachments` shows the attached files as [Attachments](./attachments.mdx), and stays empty until there are some. `ComposerInput` is the prompt, and `ComposerTriggerMenu` inside it shows the suggestions. `ComposerAttach` opens the file picker. `ComposerRestored` says when a saved draft came back, with `ComposerDiscard` inside it, and shows nothing otherwise. `ComposerSubmit` and `ComposerStop` are Send and Stop, which take turns in the same place. `ComposerSendMenu` is Send while a turn runs: `ComposerSteer` and the chevron, `ComposerSendMenuTrigger`, that opens the other ways to send. Name the composer and its input with `aria-label`.
+The composer renders a form, and everything inside it takes dropped files. `ComposerAttachments` shows the attached files as [Attachments](./attachments.mdx), and stays empty until there are some. `ComposerInput` is the prompt, and `ComposerTriggerMenu` inside it shows the suggestions. `ComposerAttach` opens the file picker, and `ComposerControls` holds your controls beside it. `ComposerRestored` says when a saved draft came back, with `ComposerDiscard` inside it, and shows nothing otherwise. `ComposerSubmit` and `ComposerStop` are Send and Stop, which take turns in the same place. `ComposerSendMenu` is Send while a turn runs: `ComposerSteer` and the chevron, `ComposerSendMenuTrigger`, that opens the other ways to send. Name the composer and its input with `aria-label`.
 
 ## Usage
 
 ### Sending
 
-Enter sends the draft to `onSubmit`, and Shift+Enter starts a new line. Pass `submitOn="mod-enter"` to send with Ctrl+Enter or Cmd+Enter instead, so Enter starts a new line. A draft with only whitespace doesn't send.
+Enter sends the draft to `onSubmit`, and Shift+Enter starts a new line. Pass `submitOn="mod-enter"` to send with Ctrl+Enter or Cmd+Enter instead, so Enter starts a new line. A draft with only whitespace doesn't send. The prompt eases its height as it gains or loses a line; under `prefers-reduced-motion`, or with `motion` set to `"reduced"` or `"none"`, it changes at once.
 
 The draft has `text`, `tokens` and `attachments`. In `text`, each mention or command reads `[@label](kind:value)`, and `tokens` lists them in order:
 
@@ -59,7 +60,7 @@ To own the draft, pass `value` and `onValueChange`. Cancel the change's `details
 
 ### Stop
 
-Pass `onStop` to show Stop in Send's place while a submission is pending, so someone can end the agent's reply. Settle the `onSubmit` promise once it stops, and Send comes back. When the button that had focus leaves, focus moves to the one that took its place.
+Pass `onStop` to show Stop in Send's place while a submission is pending, so someone can end the agent's reply. Settle the `onSubmit` promise once it stops, and Send grows back in, as Stop did. When the button that had focus leaves, focus moves to the one that took its place.
 
 ### While a Turn Runs
 
@@ -85,11 +86,38 @@ A Queue inside the composer docks to its top edge, with **Send now**, **Edit** a
 
 ### Mentions and Commands
 
-Pass `mentions` to suggest them after `@`, and `commands` to suggest them after `/` at the start of a line. Each item has a `value`, a `label` and an optional `description`. Choosing one inserts it into the prompt as a token, and Escape closes the suggestions.
+Pass `mentions` to suggest them after `@`, and `commands` to suggest them after `/` at the start of a line. Each item has a `value`, a `label` and an optional `description`, and items that share a `group` are listed under its heading. Choosing one inserts it into the prompt as a token, and Escape closes the suggestions.
+
+A mention with `items` is a category, like Files or Threads: choosing it lists its own items under its name, and Backspace or the back arrow returns. `items` can be a function of the typed text and an `AbortSignal` that returns them, or a promise of them, for a search; the list says it's loading until they arrive. A command can ask for `arguments` after its name, shown at the caret, and one with `send` sends the draft once chosen.
+
+```ts
+const mentions = [
+  { value: "files", label: "Files", items: files },
+  { value: "threads", label: "Threads", items: (query, { signal }) => searchThreads(query, signal) },
+];
+const commands = [
+  { value: "tone", label: "tone", arguments: [{ name: "tone", required: true, items: ["brief", "detailed"] }] },
+  { value: "status", label: "status", send: true },
+];
+```
 
 ### Files
 
 Files attach when someone presses `ComposerAttach`, drops them on the composer, or pastes them while it has focus. Pass `accept` and `maxSize` to limit them. A file they rule out still attaches, with its error on the chip, so the person sees why; it has an `error` in the draft, and a draft with only those files doesn't send. Each chip has a remove button, and Delete or Backspace removes the focused one.
+
+Pass `upload` to upload each file as it attaches. It gets the file, an `AbortSignal` that aborts when the file is removed, and `onProgress`, which takes how far it has come from 0 to 100 and shows on the chip. What it resolves with becomes the attachment's `uploaded`; if it rejects, the chip says "Upload failed" and offers Retry. Send waits until every file has uploaded.
+
+```ts
+const upload = async (file: File, { signal, onProgress }) => {
+  onProgress(0);
+  const response = await fetch("/api/files", { method: "PUT", body: file, signal });
+  return response.json();
+};
+```
+
+### Focus
+
+Pass `focusOnOpen` to focus the prompt as the composer mounts and whenever `draftKey` changes, as when someone opens another conversation. Pass `focusOnPaste` to take a paste made anywhere on the page into the prompt, with focus: its text goes at the end and its files attach. Neither takes focus or a paste from a text field, dialog or menu elsewhere, so renaming a conversation or searching keeps working.
 
 ### History
 
@@ -140,6 +168,16 @@ The composer is a CSS container named `kind-composer`. Below 28rem, [Model Contr
 
 The composer measures its own width, not the screen's, so give it one when it sits in a row or a centered flex column: a container's content doesn't size it.
 
+To keep the row to one line instead, put the controls in `ComposerControls` rather than an element of your own. When they don't fit, the ones at the end move into a popover that **More controls** opens, and come back when there's room. In Svelte, pass them as `items`, a list of snippets; in Web Components, write them inside a `kind-composer-controls`. In React, Vue and Svelte a control mounts anew as it moves, so keep its value in your state, as below, rather than in a `default` prop. Pass one as `ChatComposer`'s `controls` to use it there.
+
+```tsx
+<ComposerControls>
+  <AddMenu items={items} onAction={add} />
+  <ModelControl models={models} model={model} onModelChange={setModel} />
+  <ApprovalMode modes={modes} value={mode} onValueChange={setMode} />
+</ComposerControls>
+```
+
 ## API Reference
 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/composer/composer.ts" name="ComposerOptions" />
@@ -153,5 +191,5 @@ An agent connected with `createAgent` reads the composer's `value`, and whether 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/composer/composer.ts" name="ComposerAgentActions" type='Pick<ComposerApi, "setValue" | "insertToken" | "removeAttachment" | "submit" | "steer" | "queue" | "stopAndSend" | "stop" | "discardDraft">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-composer>`, each prop is a kebab-case attribute, so `submitOn` is `submit-on` and `draftKey` is `draft-key`, and `value`, `defaultValue`, `mentions`, `commands` and `history` are properties, as is `draftStorage`. Each callback is a lowercase event, so `onValueChange` fires `valuechange`, but `onSubmit` fires `composersubmit`, whose listeners call `event.detail.waitUntil(promise)`, and Stop shows with the `can-stop` attribute and fires `stop`. Send shows beside Stop with the `can-steer` attribute, and `onSteer` fires `composersteer`, with the mode in `detail.mode`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-composer>`, each prop is a kebab-case attribute, so `submitOn` is `submit-on` and `draftKey` is `draft-key`, and `value`, `defaultValue`, `mentions`, `commands` and `history` are properties, as are `draftStorage` and `upload`. Each callback is a lowercase event, so `onValueChange` fires `valuechange`, but `onSubmit` fires `composersubmit`, whose listeners call `event.detail.waitUntil(promise)`, and Stop shows with the `can-stop` attribute and fires `stop`. Send shows beside Stop with the `can-steer` attribute, and `onSteer` fires `composersteer`, with the mode in `detail.mode`.
 </Caption>

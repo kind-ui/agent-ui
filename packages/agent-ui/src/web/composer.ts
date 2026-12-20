@@ -1,4 +1,5 @@
 import "@ui-sdk/web/file-input";
+import "@ui-sdk/web/popover";
 import "@ui-sdk/web/token-input";
 import {
   type ComposerApi,
@@ -75,6 +76,82 @@ function assign(el: Element | null, properties: Record<string, unknown>): void {
   }
 }
 
+// The Trigger Menu's hint, status and category heading, added once, as React's `ComposerTriggerMenu` renders them.
+function drawTriggerParts(menu: Element, label: string | null): void {
+  if (!menu.querySelector(":scope > ui-trigger-menu-status")) {
+    menu.insertAdjacentHTML(
+      "afterbegin",
+      "<ui-trigger-menu-hint data-composer-trigger-hint></ui-trigger-menu-hint><ui-trigger-menu-status data-composer-trigger-status></ui-trigger-menu-status>",
+    );
+  }
+  const content = menu.querySelector(":scope > ui-trigger-menu-content");
+  if (content && !content.querySelector(":scope > kind-composer-trigger-heading")) {
+    content.insertAdjacentHTML(
+      "afterbegin",
+      "<kind-composer-trigger-heading><kind-composer-trigger-back></kind-composer-trigger-back><span></span></kind-composer-trigger-heading>",
+    );
+  }
+  if (label !== null) write(content?.querySelector("kind-composer-trigger-heading > span") ?? null, label);
+}
+
+// The list draws its items from data with only their labels, so each gets its description and category mark here.
+function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void {
+  for (const item of menu.querySelectorAll("ui-trigger-menu-item:not([data-composer-row])")) {
+    const row = rowOf(item.getAttribute("value") ?? "");
+    item.setAttribute("data-composer-row", "");
+    if (row?.description) item.insertAdjacentHTML("beforeend", '<span data-description=""></span>');
+    write(item.querySelector("[data-description]"), row?.description ?? "");
+    if (row?.category)
+      item.insertAdjacentHTML("beforeend", '<span data-composer-category aria-hidden="true"></span>');
+  }
+}
+
+const MORE = `<ui-popover data-composer-more-popover><kind-composer-controls-more><ui-popover-trigger><button type="button" data-kind-icon-button data-composer-more></button></ui-popover-trigger></kind-composer-controls-more><ui-popover-content keep-mounted side="top" align="end" side-offset="8" data-kind-popup data-composer-controls-menu></ui-popover-content></ui-popover>`;
+
+const place = (parent: Element, child: Element, before: Element | null) => {
+  if (child.parentElement === parent && child.nextElementSibling === before) return;
+  const target = parent as Element & { moveBefore?: (node: Node, child: Node | null) => void };
+  // `moveBefore` keeps a focused or open control as it is.
+  if (target.moveBefore && child.isConnected && parent.isConnected) target.moveBefore(child, before);
+  else parent.insertBefore(child, before);
+};
+
+// The host's controls, numbered in the order they were written, as many in the row as fit and the rest in the popover.
+function drawControls(controls: Element, fit: number | null): void {
+  if (!controls.querySelector(":scope > [data-composer-more-popover]"))
+    controls.insertAdjacentHTML("beforeend", MORE);
+  const popover = controls.querySelector(":scope > [data-composer-more-popover]") as Element;
+  const menu = popover.querySelector("[data-composer-controls-menu]") as Element;
+  const order = (el: Element) => Number(el.getAttribute("data-composer-control"));
+  // New children go after the ones already numbered, and the numbers stay dense as children leave.
+  const items = [
+    ...[...controls.querySelectorAll("[data-composer-control]")].sort((a, b) => order(a) - order(b)),
+    ...[...controls.children].filter(
+      (child) => child !== popover && !child.hasAttribute("data-composer-control"),
+    ),
+  ];
+  items.forEach((item, index) => {
+    if (item.getAttribute("data-composer-control") !== String(index))
+      item.setAttribute("data-composer-control", String(index));
+  });
+  if (controls.getAttribute("count") !== String(items.length))
+    controls.setAttribute("count", String(items.length));
+  const shown = fit ?? items.length;
+  // From the end, so each one's next sibling is already in place.
+  let before: Element | null = null;
+  for (const item of items.slice(shown).reverse()) {
+    place(menu, item, before);
+    before = item;
+  }
+  before = popover;
+  for (const item of items.slice(0, shown).reverse()) {
+    place(controls, item, before);
+    before = item;
+  }
+  const button = popover.querySelector("[data-composer-more]") as HTMLElement;
+  if (button.ariaLabel !== "More controls") button.ariaLabel = "More controls";
+}
+
 function renderToken(token: Token, host: HTMLElement): void {
   host.innerHTML =
     "<ui-token-input-token><span></span><ui-token-input-token-remove></ui-token-input-token-remove></ui-token-input-token>";
@@ -105,12 +182,13 @@ function renderToken(token: Token, host: HTMLElement): void {
  * </kind-composer>
  * ```
  *
- * Set `mentions`, `commands` and `history` as properties. `onSubmit` is a `composersubmit` event whose listeners
+ * Set `mentions`, `commands`, `history` and `upload` as properties. `onSubmit` is a `composersubmit` event whose listeners
  * call `event.detail.waitUntil(promise)`. The `can-stop` attribute shows Stop while pending or `running`; it fires
  * `stop`. With `running` and `can-steer`, an empty `kind-composer-send-menu` fills in Steer and its menu, which fire
  * `composersteer` with the draft as `detail.value` and `detail.mode`.
  * With `draft-key` and the `draftStorage` property, an empty `kind-composer-restored` fills in "Draft restored" and
- * its `kind-composer-discard`.
+ * its `kind-composer-discard`. Controls written in a `kind-composer-controls` that don't fit its row move into a
+ * popover that "More controls" opens.
  */
 export function defineComposer(): void {
   if (customElements.get("kind-composer")) return;
@@ -155,6 +233,7 @@ export function defineComposer(): void {
             disabled: fileInput.disabled,
             accept: fileInput.accept,
             maxSize: fileInput.maxSize,
+            controller: fileInput.controller,
           });
           assign(el.querySelector("ui-token-input"), {
             controller: tokenInput.controller,
@@ -163,10 +242,13 @@ export function defineComposer(): void {
             renderToken,
           });
           api.connectInput();
-          assign(
-            el.querySelector("kind-composer-trigger-menu ui-trigger-menu"),
-            api.partState.triggerMenu(state),
-          );
+          const menu = el.querySelector("kind-composer-trigger-menu ui-trigger-menu");
+          if (menu) {
+            const { triggers, controller } = api.partState.triggerMenu(state);
+            assign(menu, { triggers, controller });
+            drawTriggerParts(menu, state.triggerCategory);
+            drawTriggerRows(menu, api.triggerRow);
+          }
           const { controller, open, items } = api.partState.sendMenu(state);
           assign(el.querySelector("kind-composer-send-menu ui-menu"), { controller, open });
           const steer = el.querySelector("kind-composer-steer > button");
@@ -180,10 +262,13 @@ export function defineComposer(): void {
             chevron.ariaLabel = triggerProps["aria-label"];
           const content = el.querySelector("kind-composer-send-menu ui-menu-content");
           if (content) drawSendItems(content, items);
-          const { onRemove, ...attachments } = api.partState.attachments(state);
+          for (const controls of el.querySelectorAll("kind-composer-controls"))
+            drawControls(controls, state.controlsFit);
+          const { onRemove, onRetry, ...attachments } = api.partState.attachments(state);
           assign(el.querySelector("kind-composer-attachments kind-attachments"), {
             ...attachments,
             removeHandler: onRemove,
+            retryHandler: onRetry,
           });
         };
         draw();
@@ -202,11 +287,15 @@ export function defineComposer(): void {
     },
     input: "kind-composer-input",
     "trigger-menu": "kind-composer-trigger-menu",
+    "trigger-heading": "kind-composer-trigger-heading",
+    "trigger-back": "kind-composer-trigger-back",
     attachments: "kind-composer-attachments",
     submit: { tag: "kind-composer-submit", target: wrappedButton, display: "contents" },
     steer: { tag: "kind-composer-steer", target: wrappedButton, display: "contents" },
     "send-menu": "kind-composer-send-menu",
     "send-menu-trigger": { tag: "kind-composer-send-menu-trigger", display: "contents" },
+    controls: "kind-composer-controls",
+    "controls-more": { tag: "kind-composer-controls-more", display: "contents" },
     stop: { tag: "kind-composer-stop", target: wrappedButton, display: "contents" },
     restored: "kind-composer-restored",
     discard: { tag: "kind-composer-discard", target: wrappedButton, display: "contents" },
@@ -226,7 +315,7 @@ export interface KindComposerElement
   extends UiElement<KindComposerEvents>,
     AttributeProperties<
       typeof composerPrimitive,
-      "api" | "commands" | "defaultValue" | "draftStorage" | "history" | "mentions" | "value"
+      "api" | "commands" | "defaultValue" | "draftStorage" | "history" | "mentions" | "upload" | "value"
     > {
   canStop: boolean;
   /** Whether Send shows beside Stop while `running`, firing `composersteer` with `detail.mode`. */
@@ -238,6 +327,7 @@ export interface KindComposerElement
   commands?: ComposerOptions["commands"];
   history?: ComposerOptions["history"];
   draftStorage?: ComposerOptions["draftStorage"];
+  upload?: ComposerOptions["upload"];
   api: Pick<
     ComposerApi,
     "getValue" | "setValue" | "appendText" | "insertToken" | "removeAttachment" | "submit"
@@ -249,11 +339,15 @@ declare global {
     "kind-composer": KindComposerElement;
     "kind-composer-input": HTMLElement;
     "kind-composer-trigger-menu": HTMLElement;
+    "kind-composer-trigger-heading": HTMLElement;
+    "kind-composer-trigger-back": HTMLElement;
     "kind-composer-attachments": HTMLElement;
     "kind-composer-submit": HTMLElement;
     "kind-composer-steer": HTMLElement;
     "kind-composer-send-menu": HTMLElement;
     "kind-composer-send-menu-trigger": HTMLElement;
+    "kind-composer-controls": HTMLElement;
+    "kind-composer-controls-more": HTMLElement;
     "kind-composer-stop": HTMLElement;
     "kind-composer-restored": HTMLElement;
     "kind-composer-discard": HTMLElement;

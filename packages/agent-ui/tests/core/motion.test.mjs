@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { reducedKeyframes, resolveMotion } from "@kind-ui/agent-ui/core";
 import { DURATION, EASE } from "../../dist/core/motion/tokens.js";
 
-const presets = ["fade", "fade-up", "expand", "dot-flow"];
+const presets = ["fade", "fade-up", "pop", "expand", "dot-flow"];
 
 test("auto follows prefers-reduced-motion", () => {
   assert.equal(resolveMotion("auto", true), "reduced");

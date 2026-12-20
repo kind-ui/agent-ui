@@ -1,6 +1,15 @@
-<!-- Suggests `mentions` after `@` and `commands` after `/`; choosing one inserts a token. -->
+<!--
+  Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
+  A category lists its own items under its name, with Back.
+-->
 <script lang="ts">
-  import type { ComposerTriggerItem } from "@kind-ui/agent-ui/core";
+  import type { ComposerTriggerRow, ComposerTriggerSection } from "@kind-ui/agent-ui/core";
+  import {
+    TriggerMenuGroup,
+    TriggerMenuGroupLabel,
+    TriggerMenuHint,
+    TriggerMenuStatus,
+  } from "@ui-sdk/svelte/trigger-menu";
   import type { ComponentProps } from "svelte";
   import {
     KindTriggerMenu,
@@ -14,17 +23,32 @@
   let props: ComponentProps<typeof KindTriggerMenuContent> = $props();
 </script>
 
+{#snippet item(row: ComposerTriggerRow)}
+  <KindTriggerMenuItem value={row.value} label={row.label}>
+    <span>{row.label}</span>{#if row.description}<span data-description="">{row.description}</span
+      >{/if}{#if row.category}<span data-composer-category="" aria-hidden="true"></span>{/if}
+  </KindTriggerMenuItem>
+{/snippet}
+
 <parts.TriggerMenu>
-  {#snippet children({ triggers })}
-    <KindTriggerMenu {triggers}>
+  {#snippet children(menu)}
+    <KindTriggerMenu triggers={menu.triggers} controller={menu.controller} onOpenChange={menu.onOpenChange}>
+      <TriggerMenuHint data-composer-trigger-hint="" /><TriggerMenuStatus data-composer-trigger-status="" />
       <KindTriggerMenuContent {...props}>
-        <KindTriggerMenuEmpty>No matches</KindTriggerMenuEmpty
+        <parts.TriggerHeading>
+          {#snippet children(heading)}<parts.TriggerBack />{heading.label}{/snippet}
+        </parts.TriggerHeading><KindTriggerMenuEmpty>No matches</KindTriggerMenuEmpty
         ><KindTriggerMenuList>
           {#snippet children(state)}
-            {#each state.items as ComposerTriggerItem[] as item (item.value)}
-              <KindTriggerMenuItem value={item.value} label={item.label}>
-                <span>{item.label}</span>{#if item.description}<span data-description="">{item.description}</span>{/if}
-              </KindTriggerMenuItem>
+            {#each state.items as (ComposerTriggerRow | ComposerTriggerSection)[] as entry ("type" in entry ? `group:${entry.label}` : entry.value)}
+              {#if "type" in entry}
+                <TriggerMenuGroup
+                  ><TriggerMenuGroupLabel>{entry.label}</TriggerMenuGroupLabel
+                  >{#each entry.items as row (row.value)}{@render item(row)}{/each}</TriggerMenuGroup
+                >
+              {:else}
+                {@render item(entry)}
+              {/if}
             {/each}
           {/snippet}
         </KindTriggerMenuList>

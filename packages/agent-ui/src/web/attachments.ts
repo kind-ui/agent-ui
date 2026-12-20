@@ -20,42 +20,52 @@ function text(attribute: string, content: string): HTMLSpanElement {
   return span;
 }
 
-// Fills an item's content, keeping its remove part bound.
+// Fills an item's content, keeping its preview while it stays and its remove and retry parts bound, since an upload
+// changes the item on each step.
 function fill(el: Element, item: AttachmentItem, preview: string | undefined): void {
-  const visual = preview === undefined ? text("data-icon", "") : document.createElement("img");
-  if (visual instanceof HTMLImageElement) {
+  const kept = el.querySelector(":scope > [data-preview]") as HTMLImageElement | null;
+  const visual =
+    preview === undefined
+      ? text("data-icon", "")
+      : kept?.getAttribute("src") === preview
+        ? kept
+        : document.createElement("img");
+  if (visual instanceof HTMLImageElement && visual !== kept) {
     visual.setAttribute("data-preview", "");
     visual.alt = "";
     visual.src = preview as string;
   }
-  const remove =
-    el.querySelector("kind-attachments-remove") ?? document.createElement("kind-attachments-remove");
+  const part = (tag: "kind-attachments-remove" | "kind-attachments-retry") =>
+    el.querySelector(`:scope > ${tag}`) ?? document.createElement(tag);
   el.replaceChildren(
     visual,
     text("data-name", item.name),
     text("data-detail", attachmentDetail(item)),
-    remove,
+    part("kind-attachments-retry"),
+    part("kind-attachments-remove"),
   );
 }
 
 /**
  * `<kind-attachments aria-label="Files">` renders a `kind-attachments-item` for each entry of its `items`
  * property, and keeps a removed one while it fades out. The `can-remove` attribute lets items be removed, each firing
- * `remove` with the item's id. Set the `focusFallback` property to name where focus goes when the last chip leaves.
+ * `remove` with the item's id, and `can-retry` offers Retry on a failed upload, firing `retry`. Set the `focusFallback` property to name where focus goes when the last chip leaves.
  */
 export function defineAttachments(): void {
   if (customElements.get("kind-attachments")) return;
   createParts(attachmentsPrimitive, {
     root: {
       tag: "kind-attachments",
-      kinds: { canRemove: "boolean" },
-      // The composer's own handler, which offers removal without the attribute.
-      properties: ["removeHandler"],
-      // Without either, the callback is left out; with only the attribute, `@ui-sdk/web` fills it in with an event.
+      kinds: { canRemove: "boolean", canRetry: "boolean" },
+      // The composer's own handlers, which offer removal and retry without the attributes.
+      properties: ["removeHandler", "retryHandler"],
+      // Without either, a callback is left out; with only the attribute, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
-        const { canRemove, removeHandler } = el as KindAttachmentsElement;
-        if (removeHandler) return { onRemove: removeHandler };
-        return canRemove ? {} : { onRemove: undefined };
+        const { canRemove, removeHandler, canRetry, retryHandler } = el as KindAttachmentsElement;
+        return {
+          ...(removeHandler ? { onRemove: removeHandler } : canRemove ? {} : { onRemove: undefined }),
+          ...(retryHandler ? { onRetry: retryHandler } : canRetry ? {} : { onRetry: undefined }),
+        };
       },
       render: (el, instance) => {
         const api = instance.api as AttachmentsApi;
@@ -88,19 +98,23 @@ export function defineAttachments(): void {
     },
     item: "kind-attachments-item",
     remove: "kind-attachments-remove",
+    retry: "kind-attachments-retry",
   });
 }
 
 export type KindAttachmentsEvents = {
   remove: UiDetailedChangeEvent<string, Parameters<NonNullable<AttachmentsOptions["onRemove"]>>[1]>;
+  retry: UiDetailedChangeEvent<string, Parameters<NonNullable<AttachmentsOptions["onRetry"]>>[1]>;
 };
 
 export interface KindAttachmentsElement
   extends UiElement<KindAttachmentsEvents>,
     AttributeProperties<typeof attachmentsPrimitive, "items"> {
   canRemove: boolean;
+  canRetry: boolean;
   items?: AttachmentsOptions["items"];
   removeHandler?: AttachmentsOptions["onRemove"];
+  retryHandler?: AttachmentsOptions["onRetry"];
   focusFallback?: AttachmentsOptions["focusFallback"];
 }
 
@@ -109,5 +123,6 @@ declare global {
     "kind-attachments": KindAttachmentsElement;
     "kind-attachments-item": UiPartElement<typeof attachmentsPrimitive, "item", "value">;
     "kind-attachments-remove": HTMLElement;
+    "kind-attachments-retry": HTMLElement;
   }
 }

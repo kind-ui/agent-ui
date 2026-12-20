@@ -2,12 +2,14 @@ import {
   type ComposerSendMenuState,
   type ComposerSendMenuTriggerState,
   type ComposerSteerState,
-  type ComposerTriggerItem,
+  type ComposerTriggerRow,
+  type ComposerTriggerSection,
   composerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { MenuTrigger } from "@ui-sdk/solid/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/solid/popover";
 import { createParts } from "@ui-sdk/solid/primitive";
 import {
   type Token,
@@ -16,7 +18,13 @@ import {
   TokenInputToken,
   TokenInputTokenRemove,
 } from "@ui-sdk/solid/token-input";
-import { For, omit, Show } from "solid-js";
+import {
+  TriggerMenuGroup,
+  TriggerMenuGroupLabel,
+  TriggerMenuHint,
+  TriggerMenuStatus,
+} from "@ui-sdk/solid/trigger-menu";
+import { children, For, omit, Show } from "solid-js";
 import { Attachments, type AttachmentsProps } from "./attachments.js";
 import {
   KindMenu,
@@ -37,11 +45,15 @@ const parts = createParts(composerPrimitive, {
   root: "form",
   input: "div",
   "trigger-menu": "div",
+  "trigger-heading": "div",
+  "trigger-back": "span",
   attachments: "div",
   submit: "button",
   steer: "button",
   "send-menu": "div",
   "send-menu-trigger": "span",
+  controls: "div",
+  "controls-more": "span",
   stop: "button",
   restored: "div",
   discard: "button",
@@ -91,24 +103,63 @@ export function ComposerInput(props: ComposerInputProps) {
   );
 }
 
-/** Suggests `mentions` after `@` and `commands` after `/`; choosing one inserts a token. */
+const TriggerItem = (props: { row: ComposerTriggerRow }) => (
+  <KindTriggerMenuItem value={props.row.value} label={props.row.label}>
+    <span>{props.row.label}</span>
+    <Show when={props.row.description}>
+      <span data-description="">{props.row.description}</span>
+    </Show>
+    <Show when={props.row.category}>
+      <span data-composer-category="" aria-hidden="true" />
+    </Show>
+  </KindTriggerMenuItem>
+);
+
+/**
+ * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
+ * A category lists its own items under its name, with Back.
+ */
 export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenuContent>) {
   return (
     <parts.TriggerMenu>
-      {(state) => (
-        <KindTriggerMenu triggers={state.triggers}>
+      {(menu) => (
+        <KindTriggerMenu
+          triggers={menu.triggers}
+          controller={menu.controller}
+          onOpenChange={menu.onOpenChange}
+        >
+          <TriggerMenuHint data-composer-trigger-hint="" />
+          <TriggerMenuStatus data-composer-trigger-status="" />
           <KindTriggerMenuContent {...props}>
+            <parts.TriggerHeading>
+              {(heading) => (
+                <>
+                  <parts.TriggerBack />
+                  {heading.label}
+                </>
+              )}
+            </parts.TriggerHeading>
             <KindTriggerMenuEmpty>No matches</KindTriggerMenuEmpty>
             <KindTriggerMenuList>
               {(list) => (
-                <For each={list.items as ComposerTriggerItem[]} keyed={(item) => item.value}>
-                  {(item) => (
-                    <KindTriggerMenuItem value={item().value} label={item().label}>
-                      <span>{item().label}</span>
-                      <Show when={item().description}>
-                        <span data-description="">{item().description}</span>
-                      </Show>
-                    </KindTriggerMenuItem>
+                <For
+                  each={list.items as (ComposerTriggerRow | ComposerTriggerSection)[]}
+                  keyed={(entry) => ("type" in entry ? `group:${entry.label}` : entry.value)}
+                >
+                  {(entry) => (
+                    <Show
+                      when={"type" in entry() && (entry() as ComposerTriggerSection)}
+                      fallback={<TriggerItem row={entry() as ComposerTriggerRow} />}
+                    >
+                      {(section) => (
+                        <TriggerMenuGroup>
+                          <TriggerMenuGroupLabel>{section().label}</TriggerMenuGroupLabel>
+                          <For each={section().items} keyed={(row) => row.value}>
+                            {(row) => <TriggerItem row={row()} />}
+                          </For>
+                        </TriggerMenuGroup>
+                      )}
+                    </Show>
                   )}
                 </For>
               )}
@@ -122,7 +173,7 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
 
 /** The draft's attachments, hidden while there are none. */
 export function ComposerAttachments(
-  props: Omit<AttachmentsProps, "items" | "onRemove" | "focusFallback" | "motion">,
+  props: Omit<AttachmentsProps, "items" | "onRemove" | "onRetry" | "focusFallback" | "motion">,
 ) {
   return (
     <parts.Attachments>
@@ -132,6 +183,7 @@ export function ComposerAttachments(
           {...props}
           items={state.items}
           onRemove={state.onRemove}
+          onRetry={state.onRetry}
           focusFallback={state.focusFallback}
           motion={state.motion}
         />
@@ -249,5 +301,51 @@ export function ComposerSendMenu(props: ComposerSendMenuProps) {
         </KindMenu>
       )}
     </parts.SendMenu>
+  );
+}
+
+export type ComposerControlsProps = Omit<ComponentProps<typeof parts.Controls>, "count" | "children"> & {
+  children?: JSX.Element;
+};
+
+/**
+ * Your controls beside Attach, like a Model Control or an Approval Mode, in one row. When the row is too narrow, the
+ * ones that don't fit move, from the end, into a popover that "More controls" opens.
+ */
+export function ComposerControls(props: ComposerControlsProps) {
+  const resolved = children(() => props.children);
+  const items = () => resolved.toArray();
+  const control = (item: JSX.Element, index: number) => <span data-composer-control={index}>{item}</span>;
+  return (
+    <parts.Controls {...omit(props, "children")} count={items().length}>
+      {(state) => (
+        <>
+          <For each={items().slice(0, state.shown)}>{(item, index) => control(item, index())}</For>
+          <Popover>
+            <parts.ControlsMore>
+              {(more) => (
+                <PopoverTrigger
+                  aria-label={more["aria-label"]}
+                  data-kind-icon-button=""
+                  data-composer-more=""
+                />
+              )}
+            </parts.ControlsMore>
+            <PopoverContent
+              keepMounted
+              side="top"
+              align="end"
+              sideOffset={8}
+              data-kind-popup=""
+              data-composer-controls-menu=""
+            >
+              <For each={items().slice(state.shown)}>
+                {(item, index) => control(item, state.shown + index())}
+              </For>
+            </PopoverContent>
+          </Popover>
+        </>
+      )}
+    </parts.Controls>
   );
 }

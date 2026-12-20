@@ -25,3 +25,11 @@ export {
   draftAfterSettle,
   isSubmittable,
 } from "./draft.js";
+export type {
+  ComposerCommand,
+  ComposerCommandArgument,
+  ComposerMentionCategory,
+  ComposerTriggerLoader,
+  ComposerTriggerRow,
+  ComposerTriggerSection,
+} from "./triggers.js";

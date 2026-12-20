@@ -1064,7 +1064,8 @@ const drafts = createSessionStorage("kind-chat-drafts");
 /**
  * A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop.
  * `above` and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person
- * sent, and an unsent draft is kept per chat. Children made in the component that calls `useChat()` render again on
+ * sent, an unsent draft is kept per chat, and the prompt takes focus as a chat opens and a paste made outside any
+ * field. Children made in the component that calls `useChat()` render again on
  * every chunk, so make them in a component of their own.
  */
 export function ChatComposer<UI extends UIMessage>({
@@ -1144,6 +1145,8 @@ const ChatComposerForm = /* @__PURE__ */ memo(function ChatComposerForm({
       onSubmit={actions.submit}
       onStop={waiting ? undefined : actions.stop}
       {...composerSends(actions, { queue, steer: steering, waiting })}
+      focusOnOpen
+      focusOnPaste
       data-kind-chat=""
       {...props}
     >

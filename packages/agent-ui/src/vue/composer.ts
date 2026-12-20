@@ -5,12 +5,14 @@ import {
   type ComposerSendMenuState,
   type ComposerSendMenuTriggerState,
   type ComposerSteerState,
-  type ComposerTriggerItem,
   type ComposerTriggerMenuState,
+  type ComposerTriggerRow,
+  type ComposerTriggerSection,
   composerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/vue/file-input";
 import { MenuTrigger } from "@ui-sdk/vue/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/vue/popover";
 import { createParts } from "@ui-sdk/vue/primitive";
 import {
   type Token,
@@ -19,7 +21,13 @@ import {
   TokenInputToken,
   TokenInputTokenRemove,
 } from "@ui-sdk/vue/token-input";
-import { defineComponent, Fragment, h } from "vue";
+import {
+  TriggerMenuGroup,
+  TriggerMenuGroupLabel,
+  TriggerMenuHint,
+  TriggerMenuStatus,
+} from "@ui-sdk/vue/trigger-menu";
+import { Comment, defineComponent, Fragment, h, type VNode } from "vue";
 import { Attachments } from "./attachments.js";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuSeparator } from "./internal/menu.js";
 import {
@@ -45,11 +53,15 @@ const parts = createParts(primitive, {
   root: "form",
   input: "div",
   "trigger-menu": "div",
+  "trigger-heading": "div",
+  "trigger-back": "span",
   attachments: "div",
   submit: "button",
   steer: "button",
   "send-menu": "div",
   "send-menu-trigger": "span",
+  controls: "div",
+  "controls-more": "span",
   stop: "button",
   restored: "div",
   discard: "button",
@@ -63,6 +75,7 @@ const fileInputProps = (fileInput: ComposerRootState["fileInput"]) => ({
   disabled: fileInput.disabled,
   onValueChange: fileInput.onValueChange,
   onReject: fileInput.onReject,
+  controller: fileInput.controller,
 });
 
 const tokenInputProps = (tokenInput: ComposerInputState["tokenInput"]) => ({
@@ -115,7 +128,17 @@ export const ComposerInput = defineComponent({
   },
 });
 
-/** Suggests `mentions` after `@` and `commands` after `/`; choosing one inserts a token. */
+const triggerItem = (item: ComposerTriggerRow) =>
+  h(KindTriggerMenuItem, { key: item.value, value: item.value, label: item.label }, () => [
+    h("span", item.label),
+    item.description ? h("span", { "data-description": "" }, item.description) : null,
+    item.category ? h("span", { "data-composer-category": "", "aria-hidden": "true" }) : null,
+  ]);
+
+/**
+ * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
+ * A category lists its own items under its name, with Back.
+ */
 export const ComposerTriggerMenu = defineComponent({
   name: "ComposerTriggerMenu",
   inheritAttrs: false,
@@ -124,19 +147,33 @@ export const ComposerTriggerMenu = defineComponent({
       h(parts.TriggerMenu, null, {
         render: slots.render,
         default: ({ state }: { state: ComposerTriggerMenuState }) =>
-          h(KindTriggerMenu, { triggers: state.triggers }, () =>
-            h(KindTriggerMenuContent, attrs, () => [
-              h(KindTriggerMenuEmpty, null, () => "No matches"),
-              h(KindTriggerMenuList, null, {
-                default: ({ state: list }: { state: { items: unknown[] } }) =>
-                  (list.items as ComposerTriggerItem[]).map((item) =>
-                    h(KindTriggerMenuItem, { key: item.value, value: item.value, label: item.label }, () => [
-                      h("span", item.label),
-                      item.description ? h("span", { "data-description": "" }, item.description) : null,
-                    ]),
-                  ),
-              }),
-            ]),
+          h(
+            KindTriggerMenu,
+            { triggers: state.triggers, controller: state.controller, onOpenChange: state.onOpenChange },
+            () => [
+              h(TriggerMenuHint, { "data-composer-trigger-hint": "" }),
+              h(TriggerMenuStatus, { "data-composer-trigger-status": "" }),
+              h(KindTriggerMenuContent, attrs, () => [
+                h(parts.TriggerHeading, null, {
+                  default: ({ state: heading }: { state: { label: string } }) => [
+                    h(parts.TriggerBack),
+                    heading.label,
+                  ],
+                }),
+                h(KindTriggerMenuEmpty, null, () => "No matches"),
+                h(KindTriggerMenuList, null, {
+                  default: ({ state: list }: { state: { items: unknown[] } }) =>
+                    (list.items as (ComposerTriggerRow | ComposerTriggerSection)[]).map((entry) =>
+                      "type" in entry
+                        ? h(TriggerMenuGroup, { key: `group:${entry.label}` }, () => [
+                            h(TriggerMenuGroupLabel, null, () => entry.label),
+                            ...entry.items.map(triggerItem),
+                          ])
+                        : triggerItem(entry),
+                    ),
+                }),
+              ]),
+            ],
           ),
       });
   },
@@ -160,6 +197,7 @@ export const ComposerAttachments = defineComponent({
               motion: state.motion,
               focusFallback: state.focusFallback,
               onRemove: state.onRemove,
+              onRetry: state.onRetry,
             },
             // `#render` is the part's; the chips' slot is the Attachments'.
             slots.default ? { default: slots.default } : undefined,
@@ -291,5 +329,58 @@ export const ComposerSendMenu = defineComponent({
               ],
           ),
       });
+  },
+});
+
+// The slot's controls one by one, through the fragments `v-for` and `v-if` make.
+const controlsOf = (nodes: VNode[]): VNode[] =>
+  nodes.flatMap((node) =>
+    node.type === Fragment ? controlsOf(node.children as VNode[]) : node.type === Comment ? [] : [node],
+  );
+
+/**
+ * Your controls beside Attach, like a Model Control or an Approval Mode, in one row. When the row is too narrow, the
+ * ones that don't fit move, from the end, into a popover that "More controls" opens.
+ */
+export const ComposerControls = defineComponent({
+  name: "ComposerControls",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () => {
+      const items = controlsOf(slots.default?.() ?? []);
+      const control = (item: VNode, index: number) =>
+        h("span", { key: index, "data-composer-control": index }, [item]);
+      return h(
+        parts.Controls,
+        { ...attrs, count: items.length },
+        {
+          default: ({ state }: { state: { shown: number } }) => [
+            ...items.slice(0, state.shown).map(control),
+            h(Popover, null, () => [
+              h(parts.ControlsMore, null, {
+                default: ({ state: more }: { state: { "aria-label": string } }) =>
+                  h(PopoverTrigger, {
+                    "aria-label": more["aria-label"],
+                    "data-kind-icon-button": "",
+                    "data-composer-more": "",
+                  }),
+              }),
+              h(
+                PopoverContent,
+                {
+                  keepMounted: true,
+                  side: "top",
+                  align: "end",
+                  sideOffset: 8,
+                  "data-kind-popup": "",
+                  "data-composer-controls-menu": "",
+                },
+                () => items.slice(state.shown).map((item, index) => control(item, state.shown + index)),
+              ),
+            ]),
+          ],
+        },
+      );
+    };
   },
 });

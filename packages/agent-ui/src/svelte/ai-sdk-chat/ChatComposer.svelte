@@ -1,7 +1,8 @@
 <!--
   A Composer that sends to the chat and stops it, with the queue, attachments, a prompt, Attach, Send and Stop. `above`
   and `controls` add to those; `children` replace them, as Composer's do. ArrowUp brings back what the person sent,
-  and an unsent draft is kept per chat. Other props go to the Composer: name it with `aria-label`.
+  an unsent draft is kept per chat, and the prompt takes focus as a chat opens and a paste made outside any field.
+  Other props go to the Composer: name it with `aria-label`.
 -->
 <script module lang="ts">
   import { createSessionStorage } from "@ui-sdk/core";
@@ -66,6 +67,8 @@
 <Composer
   data-kind-chat=""
   draftStorage={drafts}
+  focusOnOpen
+  focusOnPaste
   {...props}
   history={sent}
   draftKey={draftKey === false ? undefined : (draftKey ?? chat.id)}
