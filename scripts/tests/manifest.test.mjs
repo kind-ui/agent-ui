@@ -17,6 +17,8 @@ test("package manifest follows spec §3", () => {
     "./adapters/ai-sdk/threads",
     "./adapters/ai-sdk/usage",
     "./core",
+    "./markdown/math",
+    "./markdown/mermaid",
     "./styles.css",
   ]);
   for (const [n, r] of Object.entries(pkg.dependencies)) assert.match(r, /^\d+\.\d+\.\d+(-[\w.]+)?$/, n);

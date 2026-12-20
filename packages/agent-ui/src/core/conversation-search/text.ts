@@ -32,6 +32,8 @@ function textOf(node: MdNode): string {
     case "break":
       return BREAK;
     case "thematicBreak":
+    // A formula renders typeset markup, not its TeX.
+    case "math":
       return "";
     default:
       return node.children

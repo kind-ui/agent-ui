@@ -110,5 +110,21 @@
     & :where([data-slot="kind-code-block"], [data-slot="kind-markdown-table"]) {
       margin-block: 1em;
     }
+    /* Fonts with OpenType math tables, which MathML needs for large operators and stretchy brackets. */
+    & :where([data-slot="kind-markdown-math"] math) {
+      font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math;
+    }
+    & :where([data-slot="kind-markdown-math"][data-display]) {
+      display: block;
+      margin-block: 1em;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    /* A formula KaTeX can't read shows its source, quietly. */
+    & :where([data-slot="kind-markdown-math"][data-error]) {
+      color: var(--kind-color-muted);
+      font-family: var(--kind-font-mono);
+      font-size: 0.875em;
+    }
   }
 }

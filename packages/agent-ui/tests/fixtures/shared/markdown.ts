@@ -1,7 +1,37 @@
-import { createMarkdownEngine, type MarkdownEngine, type Token } from "@kind-ui/agent-ui/core";
+import {
+  createMarkdownEngine,
+  type MarkdownEngine,
+  type MarkdownExtension,
+  type Token,
+} from "@kind-ui/agent-ui/core";
+import { math } from "../../../src/core/markdown/math.js";
+import { mermaid } from "../../../src/core/markdown/mermaid.js";
 import longAnswer from "../../core/fixtures/long-answer.md?raw";
 
 export { longAnswer };
+
+export const extensions = [math(), mermaid()];
+
+/** Math and Mermaid, each once readable and once not. */
+export const mathAndDiagrams = `Euler's identity, $e^{i\\pi} + 1 = 0$, ties five constants together.
+
+$$
+\\int_0^1 x^2\\,dx = \\frac{1}{3}
+$$
+
+A formula KaTeX can't read: $\\notacommand{x}$.
+
+\`\`\`mermaid
+flowchart LR
+  Request --> Failed{Failed?}
+  Failed -- yes --> Wait[Wait and retry] --> Request
+  Failed -- no --> Done
+\`\`\`
+
+\`\`\`mermaid
+not a diagram
+\`\`\`
+`;
 
 export const answer = `## Retry with backoff
 
@@ -44,8 +74,11 @@ export const wideTable = `| Region | Requests | Errors | p50 | p95 | p99 | Satur
 /** Each `set`: the parses it took, how many blocks it returned that weren't final before it, and how many are final now. */
 export type EngineRecord = { parses: number; open: number; final: number };
 
-export function recordedEngine(): { engine: MarkdownEngine; records: EngineRecord[] } {
-  const engine = createMarkdownEngine();
+export function recordedEngine(extensions: MarkdownExtension[] = []): {
+  engine: MarkdownEngine;
+  records: EngineRecord[];
+} {
+  const engine = createMarkdownEngine({ extensions });
   const records: EngineRecord[] = [];
   let finalBefore = 0;
   return {

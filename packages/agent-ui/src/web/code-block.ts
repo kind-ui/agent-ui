@@ -19,11 +19,13 @@ const scrollAreaParts = `
       <ui-scroll-area-scrollbar orientation="horizontal"><ui-scroll-area-thumb></ui-scroll-area-thumb></ui-scroll-area-scrollbar>
       <ui-scroll-area-scrollbar orientation="vertical"><ui-scroll-area-thumb></ui-scroll-area-thumb></ui-scroll-area-scrollbar>
     </ui-scroll-area>
-  </kind-internal-scroll-area>`;
+  </kind-internal-scroll-area>
+  <kind-code-block-diagram></kind-code-block-diagram>`;
 
 const parts = `
   <kind-code-block-header>
     <kind-code-block-language></kind-code-block-language>
+    <kind-code-block-view><button></button></kind-code-block-view>
     <kind-code-block-wrap><button></button></kind-code-block-wrap>
     <kind-code-block-copy><button></button></kind-code-block-copy>
   </kind-code-block-header>${scrollAreaParts}`;
@@ -46,8 +48,9 @@ function tokenElement(token: Token): HTMLElement {
 }
 
 /**
- * `<kind-code-block code="…" language="ts" aria-label="Code">` fills in its header and scroll area when it has
- * no children, or only its scroll area with the `headerless` attribute. Set `highlight` as a property.
+ * `<kind-code-block code="…" language="ts" aria-label="Code">` fills in its header, scroll area and diagram when it
+ * has no children, or leaves out the header with the `headerless` attribute. Set `highlight` and `diagram` as
+ * properties.
  */
 export function defineCodeBlock(): void {
   if (customElements.get("kind-code-block")) return;
@@ -88,9 +91,11 @@ export function defineCodeBlock(): void {
     },
     header: "kind-code-block-header",
     language: "kind-code-block-language",
+    view: { tag: "kind-code-block-view", target: wrappedButton, display: "contents" },
     wrap: { tag: "kind-code-block-wrap", target: wrappedButton, display: "contents" },
     copy: { tag: "kind-code-block-copy", target: wrappedButton, display: "contents" },
     code: { tag: "kind-code-block-code", target: wrappedChild("pre"), display: "contents" },
+    diagram: "kind-code-block-diagram",
   });
 }
 
@@ -98,9 +103,10 @@ export type KindCodeBlockEvents = { wrapchange: UiChangeEvent<boolean, CodeBlock
 
 export interface KindCodeBlockElement
   extends UiElement<KindCodeBlockEvents>,
-    AttributeProperties<typeof codeBlockPrimitive, "api" | "highlight" | "wrap"> {
+    AttributeProperties<typeof codeBlockPrimitive, "api" | "highlight" | "wrap" | "diagram"> {
   wrap: boolean;
   highlight?: CodeBlockOptions["highlight"];
+  diagram?: CodeBlockOptions["diagram"];
   api: Pick<CodeBlockApi, "copy" | "isWrapped" | "setWrap" | "toggleWrap">;
 }
 
@@ -109,8 +115,10 @@ declare global {
     "kind-code-block": KindCodeBlockElement;
     "kind-code-block-header": HTMLElement;
     "kind-code-block-language": HTMLElement;
+    "kind-code-block-view": HTMLElement;
     "kind-code-block-wrap": HTMLElement;
     "kind-code-block-copy": HTMLElement;
     "kind-code-block-code": HTMLElement;
+    "kind-code-block-diagram": HTMLElement;
   }
 }

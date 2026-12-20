@@ -8,6 +8,8 @@
   "./adapters/ai-sdk/threads": 4850,
   "./adapters/ai-sdk/usage": 955,
   "./adapters/ai-sdk/internal": 10700,
+  "./markdown/math": 86800,
+  "./markdown/mermaid": 1720300,
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
@@ -47,6 +49,8 @@
     "diffPrimitive": 32600,
     "changeReviewPrimitive": 17750,
     "checkpointPrimitive": 43600,
-    "conversationPrimitive": 51600
+    "conversationPrimitive": 51600,
+    "markdownViewPrimitive": 62100,
+    "codeBlockPrimitive": 8000
   }
 }

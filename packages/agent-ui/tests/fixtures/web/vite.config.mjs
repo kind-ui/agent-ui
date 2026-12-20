@@ -25,6 +25,8 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: [
+      "katex",
+      "mermaid",
       "ai",
       "ai/test",
       "@ai-sdk/workflow/client",

@@ -24,7 +24,8 @@
 <parts.Root {...props} bind:wrap
   >{#if header}<parts.Header
       ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
-      ><parts.Wrap
+      ><parts.View
+      /><parts.Wrap
       /><parts.Copy
     /></parts.Header
   >{/if}<KindScrollArea stickToEnd={props.streaming ?? false}
@@ -48,4 +49,5 @@
       ><KindScrollAreaThumb
     /></KindScrollAreaScrollbar
   ></KindScrollArea
-></parts.Root>
+  ><parts.Diagram
+/></parts.Root>

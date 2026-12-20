@@ -3,6 +3,8 @@
   [data-slot="kind-code-block"] {
     /* Lucide "wrap-text", see THIRD_PARTY_NOTICES.md. */
     --kind-code-block-wrap-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 16-2 2 2 2'/%3E%3Cpath d='M3 12h15a3 3 0 1 1 0 6h-4'/%3E%3Cpath d='M3 18h7'/%3E%3Cpath d='M3 6h18'/%3E%3C/svg%3E");
+    /* Lucide "code-xml", see THIRD_PARTY_NOTICES.md. */
+    --kind-code-block-view-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 16 4-4-4-4'/%3E%3Cpath d='m6 8-4 4 4 4'/%3E%3Cpath d='m14.5 4-5 16'/%3E%3C/svg%3E");
 
     display: flex;
     flex-direction: column;
@@ -35,9 +37,18 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: var(--kind-font-mono);
+
+    &[data-note]::after {
+      content: " · " attr(data-note);
+      font-family: var(--kind-font-sans);
+    }
   }
 
-  :is([data-slot="kind-code-block-wrap"], [data-slot="kind-code-block-copy"]) {
+  :is(
+    [data-slot="kind-code-block-view"],
+    [data-slot="kind-code-block-wrap"],
+    [data-slot="kind-code-block-copy"]
+  ) {
     &::after {
       content: "";
       width: var(--kind-icon-size-sm);
@@ -58,24 +69,58 @@
   [data-slot="kind-code-block-wrap"]::after {
     mask-image: var(--kind-code-block-wrap-icon);
   }
+  [data-slot="kind-code-block-view"]::after {
+    mask-image: var(--kind-code-block-view-icon);
+  }
 
   /* Forced colors replace a background, which is all a mask draws. */
   @media (forced-colors: active) {
-    :is([data-slot="kind-code-block-wrap"], [data-slot="kind-code-block-copy"])::after {
+    :is(
+      [data-slot="kind-code-block-view"],
+      [data-slot="kind-code-block-wrap"],
+      [data-slot="kind-code-block-copy"]
+    )::after {
       forced-color-adjust: none;
       background-color: ButtonText;
     }
-    [data-slot="kind-code-block-wrap"][aria-pressed="true"] {
+    :is([data-slot="kind-code-block-view"], [data-slot="kind-code-block-wrap"])[aria-pressed="true"] {
       forced-color-adjust: none;
       background-color: SelectedItem;
     }
-    [data-slot="kind-code-block-wrap"][aria-pressed="true"]::after {
+    :is([data-slot="kind-code-block-view"], [data-slot="kind-code-block-wrap"])[aria-pressed="true"]::after {
       background-color: SelectedItemText;
     }
   }
 
   [data-slot="kind-code-block"] [data-slot="scroll-area-viewport"] {
     max-height: var(--kind-code-block-max-height, 28rem);
+  }
+
+  [data-slot="kind-code-block"][data-view="diagram"] [data-slot="scroll-area"] {
+    display: none;
+  }
+
+  [data-slot="kind-code-block-diagram"] {
+    display: block;
+    padding: 0.25rem 1rem 1rem;
+    color: var(--kind-color-fg);
+    font-family: var(--kind-font-sans);
+    /* The diagram's colors, read when it draws; none of them paints here. */
+    border-color: var(--kind-color-border);
+    outline-color: var(--kind-color-accent);
+    text-decoration-color: var(--kind-color-muted);
+    /* A theme switch ends this transition, which draws the diagram again in the new colors. */
+    transition: color 1ms;
+
+    &[hidden] {
+      display: none;
+    }
+    & svg {
+      display: block;
+      margin-inline: auto;
+      max-width: 100%;
+      height: auto;
+    }
   }
 
   /* Lines cut at an edge fade out there, so a reader sees there's more. */

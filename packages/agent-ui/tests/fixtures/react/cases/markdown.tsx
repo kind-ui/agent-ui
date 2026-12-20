@@ -1,3 +1,4 @@
+import type { MarkdownExtension } from "@kind-ui/agent-ui/core";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { CodeBlock } from "../../../../src/react/code-block.js";
@@ -5,7 +6,9 @@ import { Markdown } from "../../../../src/react/markdown.js";
 import {
   answer,
   deferredHighlight,
+  extensions,
   longAnswer,
+  mathAndDiagrams,
   recordedEngine,
   unsafe,
   wideTable,
@@ -13,21 +16,29 @@ import {
 
 const frame = "m-4 w-[36rem] text-[var(--kind-color-fg)]";
 
-function Stream() {
-  const [{ engine, records }] = useState(recordedEngine);
+function Stream({ text = longAnswer, added }: { text?: string; added?: MarkdownExtension[] }) {
+  const [{ engine, records }] = useState(() => recordedEngine(added));
   const [state, setState] = useState({ source: "", streaming: true });
   useEffect(() => {
     Object.assign(window, {
       kindMarkdown: {
-        source: longAnswer,
+        source: text,
         records,
         append: (chunk: string) =>
           flushSync(() => setState((current) => ({ ...current, source: current.source + chunk }))),
         finish: () => flushSync(() => setState((current) => ({ ...current, streaming: false }))),
       },
     });
-  }, [records]);
-  return <Markdown className={frame} source={state.source} streaming={state.streaming} engine={engine} />;
+  }, [records, text]);
+  return (
+    <Markdown
+      className={frame}
+      source={state.source}
+      streaming={state.streaming}
+      engine={engine}
+      extensions={added}
+    />
+  );
 }
 
 function Highlighted() {
@@ -53,6 +64,7 @@ function Streaming() {
 
 export const cases = {
   stream: () => <Stream />,
+  extensions: () => <Stream text={mathAndDiagrams} added={extensions} />,
   answer: () => <Markdown className={frame} source={answer} />,
   unsafe: () => <Markdown className={frame} source={unsafe} />,
   table: () => <Markdown className="m-4 w-80" source={wideTable} />,

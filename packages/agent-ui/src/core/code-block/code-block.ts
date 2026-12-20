@@ -12,6 +12,20 @@ export type Token = { content: string; color?: string; fontStyle?: "italic" | "b
 /** Resolves the tokens of `code`, whose contents joined are `code`. No highlighter ships with Kind UI. */
 export type Highlight = (code: string, language: string | undefined) => Promise<Token[]>;
 
+/** The colors and font a diagram is drawn in: the code block's own, as computed CSS values. */
+export type DiagramTheme = {
+  text: string;
+  muted: string;
+  /** The block's background and each one behind it, nearest first, so a translucent one can be blended. */
+  backgrounds: string[];
+  border: string;
+  accent: string;
+  font: string;
+};
+
+/** Draws `code` as SVG markup, rejecting code it can't read. `mermaid()` from `@kind-ui/agent-ui/markdown/mermaid` has one. */
+export type Diagram = (code: string, theme: DiagramTheme) => Promise<string>;
+
 export type CodeBlockWrapChangeReason = "wrap-press" | "imperative";
 
 export type CodeBlockOptions = {
@@ -47,6 +61,8 @@ export type CodeBlockOptions = {
    * @default false
    */
   streaming?: boolean;
+  /** Draws the code as a diagram, with a button to show the code instead. The code shows while it draws or if it fails. */
+  diagram?: Diagram;
 };
 
 export type CodeBlockState = {
@@ -58,6 +74,10 @@ export type CodeBlockState = {
   /** The code split into lines of tokens: highlighted where a result covers it, plain after. */
   lines: Token[][];
   copied: boolean;
+  /** Where the `diagram` drawing is. */
+  diagram: "none" | "drawing" | "drawn" | "failed";
+  /** Whether a person chose the code over the drawn diagram. */
+  showCode: boolean;
 };
 
 export type CodeBlockApi = {
@@ -68,6 +88,9 @@ export type CodeBlockApi = {
   setWrap: (wrap: boolean, event?: Event) => boolean;
   /** Turns line wrapping on or off, and returns whether the change was accepted. */
   toggleWrap: (event?: Event) => boolean;
+  bindDiagram: (el: HTMLElement) => () => void;
+  /** Draws the diagram again if the block's colors changed, as when the theme switches. */
+  redrawDiagram: () => void;
 };
 
 type CodeBlockSlot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -87,9 +110,11 @@ export type CodeBlockPrimitive = ReturnType<
       root: CodeBlockSlot;
       header: CodeBlockSlot;
       language: CodeBlockSlot<{ language: string | undefined }>;
+      view: CodeBlockSlot;
       wrap: CodeBlockSlot;
       copy: CodeBlockSlot;
       code: CodeBlockSlot<{ lines: Token[][] }>;
+      diagram: CodeBlockSlot;
     }
   >
 >;
@@ -111,6 +136,17 @@ function toLines(code: string, highlighted: Highlighted | undefined): Token[][] 
   return lines;
 }
 
+function backgrounds(el: Element): string[] {
+  const colors: string[] = [];
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const color = getComputedStyle(at).backgroundColor;
+    if (color !== "rgba(0, 0, 0, 0)" && color !== "transparent") colors.push(color);
+  }
+  return colors;
+}
+
+const showsDiagram = (state: CodeBlockState) => state.diagram === "drawn" && !state.showCode;
+
 const presentation = (options: CodeBlockOptions) => ({
   code: options.code ?? "",
   language: options.language,
@@ -129,12 +165,15 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     onWrapChange: "callback",
     lineNumbers: "boolean",
     streaming: "boolean",
+    diagram: "value",
   },
   state: (options: CodeBlockOptions): CodeBlockState => ({
     ...presentation(options),
     wrap: options.wrap ?? options.defaultWrap ?? false,
     lines: toLines(options.code ?? "", undefined),
     copied: false,
+    diagram: options.diagram ? "drawing" : "none",
+    showCode: false,
   }),
   sync: (options: CodeBlockOptions) => ({
     ...presentation(options),
@@ -180,7 +219,11 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
       const languageChanged = options.language !== previous.language;
       const codeChanged = code !== (previous.code ?? "");
       const highlightAdded = !previous.highlight && options.highlight !== undefined;
+      const diagramChanged = options.diagram !== previous.diagram;
       previous = options;
+      if (!options.diagram !== (store.get().diagram === "none")) {
+        store.set({ diagram: options.diagram ? "drawing" : "none" });
+      } else if (diagramChanged) redrawDiagram();
       if (highlightAdded) request();
       if (!languageChanged && !codeChanged) return;
       if (languageChanged || !code.startsWith(highlighted?.code ?? "")) highlighted = undefined;
@@ -193,7 +236,50 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     const setWrap = (wrap: boolean, event?: Event) =>
       change("wrap", wrap, event ? { reason: "wrap-press", event } : { reason: "imperative" });
 
+    // Draws again when the code or `diagram` changes, or when the block's colors do, as a theme switches.
+    let redrawDiagram = () => {};
+    const bindDiagram = (el: HTMLElement) => {
+      let drawn: { code: string; diagram: Diagram | undefined; text: string } | undefined;
+      const draw = () => {
+        const { code } = store.get();
+        const { diagram } = context.options();
+        const style = getComputedStyle(el);
+        if (!diagram || (drawn?.code === code && drawn.diagram === diagram && drawn.text === style.color))
+          return;
+        const current = { code, diagram, text: style.color };
+        drawn = current;
+        const theme: DiagramTheme = {
+          text: style.color,
+          muted: style.textDecorationColor,
+          backgrounds: backgrounds(context.element("root") ?? el),
+          border: style.borderTopColor,
+          accent: style.outlineColor,
+          font: style.fontFamily,
+        };
+        diagram(code, theme).then(
+          (svg) => {
+            if (drawn !== current) return;
+            el.innerHTML = svg;
+            store.set({ diagram: "drawn" });
+          },
+          () => {
+            if (drawn === current) store.set({ diagram: "failed" });
+          },
+        );
+      };
+      draw();
+      redrawDiagram = draw;
+      const unsubscribe = store.subscribe(draw);
+      return () => {
+        unsubscribe();
+        drawn = undefined;
+        redrawDiagram = () => {};
+      };
+    };
+
     return {
+      bindDiagram,
+      redrawDiagram: () => redrawDiagram(),
       copy: () => copy(store.get().code),
       isWrapped: () => store.get().wrap,
       setWrap,
@@ -207,14 +293,30 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         "data-kind-code": "",
         "data-wrap": state.wrap ? "" : undefined,
         "data-streaming": state.streaming ? "" : undefined,
+        "data-view": showsDiagram(state) ? "diagram" : undefined,
       }),
     }),
     header: slot({}),
     language: slot<BaseSlotProps, { language: string | undefined }>({
       state: (state) => ({ language: state.language }),
+      attrs: (state) => ({ "data-note": state.diagram === "failed" ? "Diagram couldn't render" : undefined }),
+    }),
+    view: slot({
+      role: "button",
+      focus: "native",
+      present: (state) => state.diagram === "drawn",
+      press: ({ store }) => store.set({ showCode: !store.get().showCode }),
+      attrs: (state) => ({
+        type: "button",
+        "data-kind-icon-button": "",
+        "data-kind-size": "sm",
+        "aria-label": "Show code",
+        "aria-pressed": String(state.showCode),
+      }),
     }),
     wrap: slot({
       role: "button",
+      present: (state) => !showsDiagram(state),
       focus: "native",
       press: ({ api }, event) => api.toggleWrap(event),
       attrs: (state) => ({
@@ -244,6 +346,14 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         "data-line-numbers": state.lineNumbers ? "" : undefined,
         style: css({ "--kind-code-block-digits": String(String(state.lines.length).length) }),
       }),
+    }),
+    diagram: slot({
+      role: "img",
+      present: (state) => state.diagram !== "none",
+      attrs: (state) => ({ "aria-label": "Diagram", hidden: showsDiagram(state) ? undefined : "" }),
+      // `code-block.css` transitions its `color`, so a theme switch ends a transition here.
+      on: { transitionend: (_event, { api }) => api.redrawDiagram() },
+      bind: (el, { api }) => api.bindDiagram(el),
     }),
   }),
   agent: { actions: ["copy", "toggleWrap"] },

@@ -1,8 +1,14 @@
 import type { SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import type { Highlight } from "../code-block/code-block.js";
+import type { Diagram, Highlight } from "../code-block/code-block.js";
 import { definePrimitive } from "../define-primitive.js";
-import { createMarkdownEngine, type MarkdownBlock, type MarkdownEngine } from "../markdown/index.js";
+import {
+  createMarkdownEngine,
+  type MarkdownBlock,
+  type MarkdownEngine,
+  type MarkdownExtension,
+} from "../markdown/index.js";
+import type { Typeset } from "../markdown-math/markdown-math.js";
 
 export type MarkdownOptions = {
   /** The markdown to show, so far. Appending parses only the blocks that changed. */
@@ -15,8 +21,14 @@ export type MarkdownOptions = {
   /** Passed to each code block to color its code. A new function doesn't color code already shown again. */
   highlight?: Highlight;
   /**
+   * Syntax beyond GitHub Flavored Markdown, read once when the view mounts: `math()` from
+   * `@kind-ui/agent-ui/markdown/math` and `mermaid()` from `@kind-ui/agent-ui/markdown/mermaid`. Each loads its
+   * renderer when its first block shows. Pass the same list to an `engine` of your own.
+   */
+  extensions?: MarkdownExtension[];
+  /**
    * Parses `source`, read once when the view mounts; pass your own to read its `stats()`.
-   * @default createMarkdownEngine()
+   * @default createMarkdownEngine({ extensions })
    */
   engine?: MarkdownEngine;
 };
@@ -30,9 +42,13 @@ export type MarkdownState = {
   streaming: boolean;
   /** The `highlight` option. */
   highlight: Highlight | undefined;
+  /** Typesets math, from the extensions. */
+  typeset: Typeset | undefined;
+  /** Draws code in these languages, from the extensions. */
+  diagrams: Record<string, Diagram>;
 };
 
-type MarkdownPublic = Pick<MarkdownState, "blocks" | "streaming" | "highlight">;
+type MarkdownPublic = Pick<MarkdownState, "blocks" | "streaming" | "highlight" | "typeset" | "diagrams">;
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type MarkdownViewPrimitive = ReturnType<
@@ -46,14 +62,24 @@ export type MarkdownViewPrimitive = ReturnType<
 
 export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
   name: "kind-markdown",
-  options: { source: "string", streaming: "boolean", highlight: "value", engine: "value" },
+  options: {
+    source: "string",
+    streaming: "boolean",
+    highlight: "value",
+    extensions: "value",
+    engine: "value",
+  },
   state: (options: MarkdownOptions): MarkdownState => {
-    const engine = options.engine ?? createMarkdownEngine();
+    const extensions = options.extensions ?? [];
+    const engine = options.engine ?? createMarkdownEngine({ extensions });
     return {
       engine,
       blocks: engine.set(options.source ?? "", options.streaming ?? false),
       streaming: options.streaming ?? false,
       highlight: options.highlight,
+      typeset: extensions.find((extension) => extension.typeset)?.typeset,
+      // No prototype, so a code block's language can't name one of `Object`'s methods.
+      diagrams: Object.assign(Object.create(null), ...extensions.map((extension) => extension.diagrams)),
     };
   },
   sync: (options: MarkdownOptions) => ({
@@ -73,7 +99,13 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
   },
   slots: (slot) => ({
     root: slot<BaseSlotProps, MarkdownPublic>({
-      state: (state) => ({ blocks: state.blocks, streaming: state.streaming, highlight: state.highlight }),
+      state: (state) => ({
+        blocks: state.blocks,
+        streaming: state.streaming,
+        highlight: state.highlight,
+        typeset: state.typeset,
+        diagrams: state.diagrams,
+      }),
       attrs: (state) => ({ "data-streaming": state.streaming ? "" : undefined }),
     }),
   }),
