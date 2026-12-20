@@ -8,16 +8,28 @@ import {
   selects,
 } from "@ui-sdk/core";
 import { type CheckboxGroupController, createCheckboxGroupController } from "@ui-sdk/core/checkbox";
+import { createDateInputController, type DateInputController } from "@ui-sdk/core/date-input";
 import { createInputController, type InputController } from "@ui-sdk/core/input";
+import { createNumberInputController, type NumberInputController } from "@ui-sdk/core/number-input";
+import { createPasswordInputController, type PasswordInputController } from "@ui-sdk/core/password-input";
 import { createRadioGroupController, type RadioGroupController } from "@ui-sdk/core/radio";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { createSwitchController, type SwitchController } from "@ui-sdk/core/switch";
 import type { Answers, Question, QuestionOption } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
-import { answerOf, answerText, applyAnswer, isAnswered, missingAnswers } from "./answers.js";
+import {
+  answerError,
+  answerOf,
+  answerText,
+  applyAnswer,
+  isAnswered,
+  isTyped,
+  missingAnswers,
+} from "./answers.js";
 
 /** `"input-change"`: a person chose an option or typed. `"imperative"`: an `api` call, like an agent's `select`. */
 export type QuestionValueChangeReason = "input-change" | "imperative";
@@ -31,16 +43,29 @@ export type QuestionCallback = (answers: Answers, details: ActionDetails) => unk
 export type QuestionOptions = {
   /** The questions, in order, each its own fieldset in one form. Defaults to none. */
   questions?: Question[];
-  /** The answers by question id. Passing it controls them: change them in `onValueChange`. Don't pass it with `defaultValue`. */
+  /**
+   * The answers by question id. Passing it controls them: change them in `onValueChange`. Don't pass it with
+   * `defaultValue`. A `secret`'s answer is never in it: only `onSubmit` gets one.
+   */
   value?: Answers;
   /** The answers at first, when `value` isn't passed. */
   defaultValue?: Answers;
   /** Called when an answer changes, with what caused it. Cancel `details` to refuse the change. */
   onValueChange?: (value: Answers, details: ChangeDetails<QuestionValueChangeReason>) => void;
-  /** Called with the answers when they're sent. Shows Submit while set, available once every required question has an answer. */
+  /**
+   * Called with the answers when they're sent, a `secret`'s included. Shows Submit while set, available once every
+   * required question has an answer and every answer fits its question.
+   */
   onSubmit?: QuestionCallback;
   /** Called with the answers so far when the questions are skipped. Shows Skip while set. */
   onSkip?: QuestionCallback;
+  /**
+   * Called with the answers so far when a person dismisses the questions with Escape, or an agent calls `cancel`,
+   * without choosing Submit or Skip: MCP elicitation's `"cancel"`, beside Skip's `"decline"`.
+   */
+  onCancel?: QuestionCallback;
+  /** A line above the questions, like who asks and why. */
+  description?: string;
   /**
    * The answers the host recorded, shown read-only in the form's place. Until it's set, a sent or skipped form stays
    * locked; pass `{}` for skipped questions.
@@ -70,12 +95,16 @@ export type QuestionOptions = {
 export type QuestionState = {
   /** The `label`, else "Questions". */
   label: string;
+  /** The `description` option. */
+  description: string | undefined;
   /** The `questions` option. */
   questions: Question[];
   /** The questions by id, so a question's update reaches only its own parts. */
   questionsById: Record<string, Question>;
-  /** The answers; the owner's `value` when controlled. */
+  /** The answers; the owner's `value` when controlled. Never a `secret`'s. */
   value: Answers;
+  /** How many characters each `secret` holds, by question id, so it can be checked without its text. */
+  secretLengths: Record<string, number>;
   /** The `submitted` option. */
   submitted: Answers | undefined;
   /** Whether a promise `onSubmit` or `onSkip` returned is still pending. */
@@ -85,11 +114,13 @@ export type QuestionState = {
   /** Whether the last submission failed, so the error shows. */
   failed: boolean;
   /** The button that was pressed, while its call is pending or sent. */
-  pressed: "submit" | "skip" | undefined;
+  pressed: "submit" | "skip" | "cancel" | undefined;
   /** Whether `onSubmit` is set. */
   canSubmit: boolean;
   /** Whether `onSkip` is set. */
   canSkip: boolean;
+  /** Whether `onCancel` is set. */
+  canCancel: boolean;
   /** The `submitLabel`, else "Submit". */
   submitLabel: string;
   /** The `skipLabel`, else "Skip". */
@@ -129,6 +160,39 @@ export type QuestionTextState = {
   label: string;
 };
 
+type FieldBase = {
+  /** The question's prompt, which names the control. */
+  label: string;
+  readOnly: boolean;
+};
+
+/**
+ * What a typed answer's render function gets, by `kind`: pass every key but `kind` and `label` to the control and
+ * name it with `label`. `"input"` is UI SDK's Input, `"date"` its Date Input, `"number"` its Number Input (a whole
+ * number), `"boolean"` a Switch and `"secret"` a Password Input.
+ */
+export type QuestionFieldState =
+  | (FieldBase & {
+      kind: "input";
+      type: "email" | "url" | "datetime-local" | "text";
+      /** `"decimal"` for a number that needn't be whole, which a Number Input would round to its step. */
+      inputMode: "decimal" | undefined;
+      controller: InputController;
+      defaultValue: string;
+      placeholder: string | undefined;
+    })
+  | (FieldBase & { kind: "date"; controller: DateInputController; defaultValue: string | null })
+  | (FieldBase & {
+      kind: "number";
+      controller: NumberInputController;
+      defaultValue: number | null;
+      min: number | undefined;
+      max: number | undefined;
+      placeholder: string | undefined;
+    })
+  | (FieldBase & { kind: "boolean"; controller: SwitchController; defaultChecked: boolean })
+  | (FieldBase & { kind: "secret"; controller: PasswordInputController; placeholder: string | undefined });
+
 export type QuestionSummaryItem = { id: string; prompt: string; answer: string | undefined };
 
 export type QuestionApi = {
@@ -137,12 +201,18 @@ export type QuestionApi = {
    * unknown question or option, a text question, or while the form is locked.
    */
   select: (questionId: string, value: string) => boolean;
-  /** Writes a text question's answer. Returns `false` for an unknown or choice question, or while the form is locked. */
+  /**
+   * Writes a typed answer: text, a number's digits, or `"true"` or `"false"`. Returns `false` for an unknown, choice
+   * or `secret` question (a person types a secret), a yes-or-no answer other than those two, or while the form is
+   * locked.
+   */
   setText: (questionId: string, text: string) => boolean;
   /** Calls `onSubmit`. Offered only while it's set, every required question has an answer and nothing is pending. */
   readonly submit: (() => void) | undefined;
   /** Calls `onSkip`. Offered only while it's set and nothing is pending. */
   readonly skip: (() => void) | undefined;
+  /** Calls `onCancel`. Offered only while it's set and nothing is pending. */
+  readonly cancel: (() => void) | undefined;
   /** The answers. */
   getValue: () => Answers;
   /**
@@ -152,9 +222,9 @@ export type QuestionApi = {
   setValue: (answers: Answers) => boolean;
   /** The `questions`. */
   getQuestions: () => Question[];
-  /** Submits or skips as a press does. Called by the root, submit and skip slots. */
-  press: (action: "submit" | "skip", event?: Event) => void;
-  /** Takes a person's answer from the question's group or text box. Called by the choices and text slots. */
+  /** Submits, skips or cancels as a press or Escape does. Called by the root, submit and skip slots. */
+  press: (action: "submit" | "skip" | "cancel", event?: Event) => void;
+  /** Takes a person's answer from the question's control. Called by the choices, text and field slots. */
   readAnswer: (questionId: string, event: Event) => void;
   /** Writes the answers into every group and text box whose controller is attached. Web calls it as they arrive. */
   syncAnswers: () => void;
@@ -162,6 +232,10 @@ export type QuestionApi = {
   choicesState: (questionId: string, state: QuestionState) => QuestionChoicesState | undefined;
   /** Hands a text box its props. */
   textState: (questionId: string, state: QuestionState) => QuestionTextState | undefined;
+  /** Hands a typed answer's control its props. */
+  fieldState: (questionId: string, state: QuestionState) => QuestionFieldState | undefined;
+  /** Why the question's answer doesn't fit, in words, or `undefined` when it fits. */
+  errorText: (questionId: string, state: QuestionState) => string | undefined;
   /** The summary's outcome and each question with its answer in words. */
   summaryState: (state: QuestionState) => { outcome: string; items: QuestionSummaryItem[] };
   /** Moves focus to the summary when Submit or Skip leaves while focused. */
@@ -184,10 +258,14 @@ type QuestionPartProps = { value?: string } & BaseSlotProps;
 
 type QuestionSlots = {
   root: Slot<BaseSlotProps, { questions: Question[] }>;
+  description: Slot<BaseSlotProps, { label: string }>;
   item: Slot<QuestionProps, { kind: Question["kind"] }>;
   prompt: Slot<QuestionPartProps, { prompt: string; required: boolean }>;
+  "item-description": Slot<QuestionPartProps, { label: string }>;
   choices: Slot<QuestionPartProps, QuestionChoicesState | Record<never, never>>;
   text: Slot<QuestionPartProps, QuestionTextState | Record<never, never>>;
+  field: Slot<QuestionPartProps, QuestionFieldState | Record<never, never>>;
+  "item-error": Slot<QuestionPartProps, { label: string }>;
   actions: Slot;
   submit: Slot<BaseSlotProps, { label: string }>;
   skip: Slot<BaseSlotProps, { label: string }>;
@@ -206,7 +284,33 @@ export type QuestionPrimitive = ReturnType<
 type Control =
   | { kind: "single"; controller: RadioGroupController; initial: string | null }
   | { kind: "multiple"; controller: CheckboxGroupController; initial: string[] }
-  | { kind: "text"; controller: InputController; initial: string };
+  | { kind: "text" | "input"; controller: InputController; initial: string }
+  | { kind: "date"; controller: DateInputController; initial: string | null }
+  | { kind: "number"; controller: NumberInputController; initial: number | null }
+  | { kind: "boolean"; controller: SwitchController; initial: boolean }
+  | { kind: "secret"; controller: PasswordInputController; initial: "" };
+
+type FieldKind = QuestionFieldState["kind"];
+
+/** The control a question's answer is given with: a choice group, a text box, or a typed field. */
+const controlKind = (question: Question): Control["kind"] => {
+  if (question.kind === "text")
+    return question.format === "date" ? "date" : question.format ? "input" : "text";
+  if (question.kind === "number") return question.integer ? "number" : "input";
+  return question.kind;
+};
+
+const fieldKind = (question: Question | undefined): FieldKind | undefined => {
+  const kind = question && controlKind(question);
+  return kind === "single" || kind === "multiple" || kind === "text" ? undefined : kind;
+};
+
+const INPUT_TYPES = { email: "email", uri: "url", "date-time": "datetime-local" } as const;
+
+const toNumber = (answer: string | string[] | undefined) => {
+  const number = typeof answer === "string" && answer.trim() !== "" ? Number(answer) : Number.NaN;
+  return Number.isFinite(number) ? number : null;
+};
 
 const noQuestions: Question[] = [];
 const noAnswers: Answers = {};
@@ -217,7 +321,6 @@ const byId = memo((questions: Question[]) =>
 // Ids are host data, so one like `toString` must not find `Object`'s own.
 const questionOf = (state: QuestionState, id: string): Question | undefined =>
   Object.hasOwn(state.questionsById, id) ? state.questionsById[id] : undefined;
-const missingOf = memo(missingAnswers);
 const keyOf = (questions: readonly Question[]) => questions.map((question) => question.id).join("\n");
 
 // Reads `options` by name rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
@@ -225,17 +328,54 @@ const presentation = (options: QuestionOptions) => {
   const questions = options.questions ?? noQuestions;
   return {
     label: options.label ?? "Questions",
+    description: options.description || undefined,
     questions,
     questionsById: byId(questions),
     submitted: options.submitted,
     canSubmit: options.onSubmit !== undefined,
     canSkip: options.onSkip !== undefined,
+    canCancel: options.onCancel !== undefined,
     submitLabel: options.submitLabel ?? "Submit",
     skipLabel: options.skipLabel ?? "Skip",
     agentConfirm: options.agentConfirm ?? true,
     motion: options.motion ?? "auto",
   };
 };
+
+const secretIds = memo(
+  (questions: Question[]) => new Set(questions.filter((q) => q.kind === "secret").map((q) => q.id)),
+);
+/** The answers without any `secret`'s, which a host might have passed in `value`. */
+const withoutSecrets = memo((questions: Question[], answers: Answers): Answers => {
+  const secrets = secretIds(questions);
+  return Object.keys(answers).some((id) => secrets.has(id))
+    ? Object.fromEntries(Object.entries(answers).filter(([id]) => !secrets.has(id)))
+    : answers;
+});
+
+// What the checks read: the answers, with each secret's length standing in for its text.
+const checked = memo((value: Answers, secretLengths: Record<string, number>): Answers => {
+  const lengths = Object.entries(secretLengths);
+  return lengths.length === 0
+    ? value
+    : { ...value, ...Object.fromEntries(lengths.map(([id, length]) => [id, "\u2022".repeat(length)])) };
+});
+const missingOf = memo(missingAnswers);
+const errorsOf = memo((questions: Question[], answers: Answers) => {
+  const errors: Record<string, string> = {};
+  for (const question of questions) {
+    const error = answerError(question, answerOf(answers, question.id));
+    if (error) errors[question.id] = error;
+  }
+  return errors;
+});
+const missing = (state: QuestionState) =>
+  missingOf(state.questions, checked(state.value, state.secretLengths));
+const errors = (state: QuestionState) => errorsOf(state.questions, checked(state.value, state.secretLengths));
+const errorOf = (state: QuestionState, id: string) =>
+  Object.hasOwn(errors(state), id) ? errors(state)[id] : undefined;
+const isBlocked = (state: QuestionState) =>
+  missing(state).length > 0 || Object.keys(errors(state)).length > 0;
 
 const isLocked = (state: QuestionState) => state.pending || state.sent;
 const isAnswering = (state: QuestionState) => state.submitted === undefined;
@@ -249,6 +389,7 @@ const sameAnswer = (a: string | string[] | null | undefined, b: string | string[
 const ownQuestion = selects<QuestionState, QuestionApi, QuestionPartProps>({
   questionsById: ({ key }) => [key],
   value: ({ key }) => [key],
+  secretLengths: ({ key }) => [key],
   questions: [],
   label: [],
 });
@@ -256,7 +397,11 @@ const ownQuestion = selects<QuestionState, QuestionApi, QuestionPartProps>({
 const fromQuestion = { value: { kind: "string", from: "item" } } as const;
 
 const noState = {};
-const promptId = (id: string, questionId: string) => `${id}-prompt-${encodeURIComponent(questionId)}`;
+const partId = (part: string) => (id: string, questionId: string) =>
+  `${id}-${part}-${encodeURIComponent(questionId)}`;
+const promptId = partId("prompt");
+const hintId = partId("description");
+const errorId = partId("error");
 const rootState = memo((questions: Question[]) => ({ questions }));
 const labelStates = new Map<string, { label: string }>();
 const labelState = (label: string) => {
@@ -279,11 +424,12 @@ const promptState = (question: Question | undefined) => {
   return state;
 };
 
-const hasAnswers = (answers: Answers | undefined) => Object.values(answers ?? noAnswers).some(isAnswered);
+const hasAnswers = (answers: Answers | undefined) =>
+  Object.values(answers ?? noAnswers).some((answer) => isAnswered(answer));
 
 const summaryOutcome = (submitted: Answers | undefined) => (hasAnswers(submitted) ? "Answered" : "Skipped");
 
-type TextControl = Extract<Control, { kind: "text" }>;
+type TextControl = Extract<Control, { kind: "text" | "input" }>;
 
 const noOptions: QuestionOption[] = [];
 
@@ -319,6 +465,49 @@ const textOf = (
   label,
 });
 
+const fieldOf = (current: Control, question: Question, readOnly: boolean): QuestionFieldState | undefined => {
+  const label = question.prompt;
+  const { placeholder } = question;
+  switch (current.kind) {
+    case "input":
+      return {
+        kind: "input",
+        type: question.format ? INPUT_TYPES[question.format as keyof typeof INPUT_TYPES] : "text",
+        inputMode: question.kind === "number" ? "decimal" : undefined,
+        controller: current.controller,
+        defaultValue: current.initial,
+        placeholder,
+        label,
+        readOnly,
+      };
+    case "date":
+      return { kind: "date", controller: current.controller, defaultValue: current.initial, label, readOnly };
+    case "number":
+      return {
+        kind: "number",
+        controller: current.controller,
+        defaultValue: current.initial,
+        min: question.min,
+        max: question.max,
+        placeholder,
+        label,
+        readOnly,
+      };
+    case "boolean":
+      return {
+        kind: "boolean",
+        controller: current.controller,
+        defaultChecked: current.initial,
+        label,
+        readOnly,
+      };
+    case "secret":
+      return { kind: "secret", controller: current.controller, placeholder, label, readOnly };
+    default:
+      return undefined;
+  }
+};
+
 export const questionPrimitive: QuestionPrimitive = definePrimitive<
   QuestionOptions,
   QuestionState,
@@ -333,8 +522,10 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     onValueChange: "callback",
     onSubmit: "action",
     onSkip: "action",
+    onCancel: "action",
     submitted: "value",
     label: "string",
+    description: "string",
     submitLabel: "string",
     skipLabel: "string",
     agentConfirm: "boolean",
@@ -344,19 +535,24 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     if (options.value !== undefined && options.defaultValue !== undefined) {
       throw new TypeError("Question: value and defaultValue are mutually exclusive");
     }
+    const shown = presentation(options);
     return {
-      ...presentation(options),
-      value: options.value ?? options.defaultValue ?? noAnswers,
+      ...shown,
+      value: withoutSecrets(shown.questions, options.value ?? options.defaultValue ?? noAnswers),
+      secretLengths: {},
       pending: false,
       sent: false,
       failed: false,
       pressed: undefined,
     };
   },
-  sync: (options) => ({
-    ...presentation(options),
-    ...(options.value === undefined ? {} : { value: options.value }),
-  }),
+  sync: (options) => {
+    const shown = presentation(options);
+    return {
+      ...shown,
+      ...(options.value === undefined ? {} : { value: withoutSecrets(shown.questions, options.value) }),
+    };
+  },
   controlled: ["value"],
   api: (context) => {
     const { store } = context;
@@ -366,6 +562,8 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       key: () => keyOf(store.get().questions),
     });
     const controls = new Map<string, Control>();
+    // Secrets by question id, kept out of the store so no snapshot, render or callback but `onSubmit` sees one.
+    const secrets = new Map<string, string>();
     const known = new Set(store.get().questions.map((question) => question.id));
     let mounting = true;
     let reported = { key: keyOf(store.get().questions), submitted: store.get().submitted };
@@ -376,6 +574,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       if (key === reported.key && submitted === reported.submitted) return;
       const answered = submitted !== undefined && reported.submitted === undefined;
       if (key !== reported.key) forget(options);
+      if (answered) dropSecrets(() => false);
       reported = { key, submitted };
       // Spec §4.1: the lock holds until the host records the answers or replaces the questions.
       pending.release();
@@ -383,10 +582,20 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       if (answered && !mounting) announce(summaryOutcome(submitted), { priority: "polite" });
     });
 
+    const dropSecrets = (keep: (id: string) => boolean) => {
+      for (const id of secrets.keys()) if (!keep(id)) secrets.delete(id);
+      const { secretLengths } = store.get();
+      if (Object.keys(secretLengths).some((id) => !keep(id)))
+        store.set({
+          secretLengths: Object.fromEntries(Object.entries(secretLengths).filter(([id]) => keep(id))),
+        });
+    };
+
     // New questions start a new round: answers and controllers for questions that left are dropped.
     const forget = (options: QuestionOptions) => {
       const ids = new Set((options.questions ?? noQuestions).map((question) => question.id));
       for (const id of controls.keys()) if (!ids.has(id)) controls.delete(id);
+      dropSecrets((id) => ids.has(id));
       if (options.value !== undefined) return;
       const { value } = store.get();
       const kept = Object.entries(value).filter(([id]) => ids.has(id));
@@ -394,50 +603,85 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         change("value", Object.fromEntries(kept), { reason: "imperative" });
     };
 
+    const create = (kind: Control["kind"], answer: string | string[] | undefined): Control => {
+      const text = typeof answer === "string" ? answer : "";
+      switch (kind) {
+        case "single":
+          return {
+            kind,
+            controller: createRadioGroupController(),
+            initial: typeof answer === "string" ? answer : null,
+          };
+        case "multiple":
+          return {
+            kind,
+            controller: createCheckboxGroupController(),
+            initial: Array.isArray(answer) ? answer : [],
+          };
+        case "date":
+          return { kind, controller: createDateInputController(), initial: text || null };
+        case "number":
+          return { kind, controller: createNumberInputController(), initial: toNumber(answer) };
+        case "boolean":
+          return { kind, controller: createSwitchController(), initial: answer === "true" };
+        case "secret":
+          return { kind, controller: createPasswordInputController(), initial: "" };
+        default:
+          return { kind, controller: createInputController(), initial: text };
+      }
+    };
     const control = (question: Question): Control => {
+      const kind = controlKind(question);
       const existing = controls.get(question.id);
-      if (existing?.kind === question.kind) return existing;
-      const answer = answerOf(store.get().value, question.id);
-      const created: Control =
-        question.kind === "single"
-          ? {
-              kind: "single",
-              controller: createRadioGroupController(),
-              initial: typeof answer === "string" ? answer : null,
-            }
-          : question.kind === "multiple"
-            ? {
-                kind: "multiple",
-                controller: createCheckboxGroupController(),
-                initial: Array.isArray(answer) ? answer : [],
-              }
-            : {
-                kind: "text",
-                controller: createInputController(),
-                initial: typeof answer === "string" ? answer : "",
-              };
+      if (existing?.kind === kind) return existing;
+      const created = create(kind, answerOf(store.get().value, question.id));
       controls.set(question.id, created);
       return created;
+    };
+
+    // What the control shows, as an answer: `undefined` until it's attached, `null` while empty.
+    const shownOf = (current: Control): string | string[] | null | undefined => {
+      if (current.kind === "boolean") {
+        const checked = current.controller.getChecked() as boolean | undefined;
+        return checked === undefined ? undefined : String(checked);
+      }
+      const shown = current.controller.getValue() as string | string[] | number | null | undefined;
+      return typeof shown === "number" ? String(shown) : shown;
     };
 
     const syncAnswers = () => {
       const { questions, value } = store.get();
       for (const question of questions) {
         const current = controls.get(question.id);
-        if (!current || current.kind !== question.kind) continue;
+        // A secret is never written back: its text lives only in its field.
+        if (!current || current.kind !== controlKind(question) || current.kind === "secret") continue;
         const answer = answerOf(value, question.id);
         // A controller reads `undefined` until its group or text box attaches it.
-        const shown = current.controller.getValue() as string | string[] | null | undefined;
+        const shown = shownOf(current);
         if (shown === undefined) continue;
-        if (current.kind === "single") {
-          const next = typeof answer === "string" ? answer : null;
-          if (!sameAnswer(shown, next)) current.controller.setValue(next);
-        } else if (current.kind === "multiple") {
-          const next = Array.isArray(answer) ? answer : [];
-          if (!sameAnswer(shown, next)) current.controller.setValue(next);
-        } else {
-          const next = typeof answer === "string" ? answer : "";
-          if (shown !== next) current.controller.setValue(next);
+        const text = typeof answer === "string" ? answer : "";
+        switch (current.kind) {
+          case "single":
+            if (!sameAnswer(shown, text || null)) current.controller.setValue(text || null);
+            break;
+          case "multiple": {
+            const next = Array.isArray(answer) ? answer : [];
+            if (!sameAnswer(shown, next)) current.controller.setValue(next);
+            break;
+          }
+          case "date":
+            if (!sameAnswer(shown, text || null)) current.controller.setValue(text || null);
+            break;
+          case "number": {
+            const next = toNumber(answer);
+            if (!sameAnswer(shown, next === null ? null : String(next))) current.controller.setValue(next);
+            break;
+          }
+          case "boolean":
+            if (shown !== String(answer === "true")) current.controller.setChecked(answer === "true");
+            break;
+          default:
+            if (shown !== text) current.controller.setValue(text);
         }
       }
     };
@@ -469,18 +713,36 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         : undefined;
     };
 
-    const run = (action: "submit" | "skip", event?: Event) => {
+    const callbackOf = (action: "submit" | "skip" | "cancel") => {
       const options = context.options();
-      const callback = action === "submit" ? options.onSubmit : options.onSkip;
+      return action === "submit" ? options.onSubmit : action === "skip" ? options.onSkip : options.onCancel;
+    };
+
+    // Only a submission carries the secrets, read from this instance's own map at the moment it's sent, and a yes-or-no
+    // question left as it showed, off, as `"false"`.
+    const sent = (action: "submit" | "skip" | "cancel", value: Answers) => {
+      if (action !== "submit") return value;
+      const added: Answers = {};
+      for (const question of store.get().questions) {
+        const secret = question.kind === "secret" ? secrets.get(question.id) : undefined;
+        if (secret) added[question.id] = secret;
+        else if (question.kind === "boolean" && answerOf(value, question.id) === undefined)
+          added[question.id] = "false";
+      }
+      return Object.keys(added).length > 0 ? { ...value, ...added } : value;
+    };
+
+    const run = (action: "submit" | "skip" | "cancel", event?: Event) => {
+      const callback = callbackOf(action);
       const state = store.get();
       if (!callback || !isAnswering(state) || isLocked(state)) return;
-      if (action === "submit" && missingOf(state.questions, state.value).length > 0) return;
-      const details = { source: actionSource(event, `${action}-press`) };
+      if (action === "submit" && isBlocked(state)) return;
+      const details = { source: actionSource(event, action === "cancel" ? "escape-key" : `${action}-press`) };
       const asked = reported;
       // Before the call, so a host that records the answers inside it clears the mark.
       store.set({ pressed: action, failed: false });
       void pending
-        .run(() => callback(state.value, details))
+        .run(() => callback(sent(action, state.value), details))
         ?.then((outcome) => {
           if (outcome === "stale") return;
           if (outcome === "done" && reported === asked) return store.set({ sent: true });
@@ -489,17 +751,20 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         });
     };
 
-    const offered = (action: "submit" | "skip") => {
+    const offered = (action: "submit" | "skip" | "cancel") => {
       const state = store.get();
       const able =
         action === "submit"
-          ? state.canSubmit && missingOf(state.questions, state.value).length === 0
-          : state.canSkip;
+          ? state.canSubmit && !isBlocked(state)
+          : action === "skip"
+            ? state.canSkip
+            : state.canCancel;
       return able && isAnswering(state) && !isLocked(state);
     };
 
     const choiceStates = new Map<string, typeof choicesOf>();
     const textStates = new Map<string, typeof textOf>();
+    const fieldStates = new Map<string, typeof fieldOf>();
     const summary = memo((submitted: Answers | undefined, questions: Question[]) => ({
       outcome: summaryOutcome(submitted),
       // A skip lists nothing: every answer would read "No answer".
@@ -519,7 +784,8 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         return write(questionId, answerOf(next, questionId) ?? null, { reason: "imperative" });
       },
       setText: (questionId, text) => {
-        if (!editable(questionId, ["text"])) return false;
+        const question = editable(questionId, ["text", "number", "boolean"]);
+        if (!question || applyAnswer(question, noAnswers, text) === noAnswers) return false;
         return write(questionId, text, { reason: "imperative" });
       },
       get submit() {
@@ -528,20 +794,36 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       get skip() {
         return offered("skip") ? () => run("skip") : undefined;
       },
+      get cancel() {
+        return offered("cancel") ? () => run("cancel") : undefined;
+      },
       getValue: () => store.get().value,
       setValue: (answers) => {
         const state = store.get();
-        return isAnswering(state) && !isLocked(state) && change("value", answers, { reason: "imperative" });
+        return (
+          isAnswering(state) &&
+          !isLocked(state) &&
+          change("value", withoutSecrets(state.questions, answers), { reason: "imperative" })
+        );
       },
       getQuestions: () => store.get().questions,
       press: run,
       readAnswer: (questionId, event) => {
         const current = controls.get(questionId);
         if (!current) return;
+        if (current.kind === "secret") {
+          const secret = current.controller.getValue() ?? "";
+          if (secret) secrets.set(questionId, secret);
+          else secrets.delete(questionId);
+          const length = [...secret].length;
+          const { secretLengths } = store.get();
+          if ((secretLengths[questionId] ?? 0) !== length)
+            store.set({ secretLengths: { ...secretLengths, [questionId]: length } });
+          return;
+        }
         const answer =
-          current.kind === "text"
-            ? (event.target as HTMLTextAreaElement).value
-            : current.controller.getValue();
+          current.kind === "text" ? (event.target as HTMLTextAreaElement).value : shownOf(current);
+        if (answer === undefined) return;
         // A change the owner cancels is written back, and so is one a controlling owner didn't take by the next
         // frame: the groups and text boxes hold their own value.
         if (!write(questionId, answer, { reason: "input-change", event })) syncAnswers();
@@ -553,7 +835,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       syncAnswers,
       choicesState: (questionId, state) => {
         const question = questionOf(state, questionId);
-        if (!question || question.kind === "text") return undefined;
+        if (!question || isTyped(question)) return undefined;
         let build = choiceStates.get(questionId);
         if (!build) {
           build = memo(choicesOf);
@@ -577,6 +859,17 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         }
         return build(current, question?.placeholder, question?.prompt ?? "", isLocked(state));
       },
+      fieldState: (questionId, state) => {
+        const question = questionOf(state, questionId);
+        if (!fieldKind(question) || !question) return undefined;
+        let build = fieldStates.get(questionId);
+        if (!build) {
+          build = memo(fieldOf);
+          fieldStates.set(questionId, build);
+        }
+        return build(control(question), question, isLocked(state));
+      },
+      errorText: (questionId, state) => errorOf(state, questionId),
       summaryState: (state) => summary(state.submitted, state.questions),
       recovery: createFocusRecovery({ fallback: () => context.element("summary") }),
       bindQuestion: (el, questionId) => {
@@ -599,8 +892,9 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     root: slot<BaseSlotProps, { questions: Question[] }>({
       role: "form",
       state: (state) => rootState(state.questions),
-      attrs: (state) => ({
+      attrs: (state, { id }) => ({
         "aria-label": state.label,
+        "aria-describedby": state.description && isAnswering(state) ? `${id}-description` : undefined,
         "aria-busy": isLocked(state) ? "true" : undefined,
         "data-state": isAnswering(state) ? undefined : "submitted",
         "data-motion": state.motion,
@@ -608,13 +902,24 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         "data-agent-confirm": state.agentConfirm ? "Sends answers for you" : undefined,
       }),
       // Enter on a choice submits the form, as UI SDK's radios and checkboxes do.
+      // Escape dismisses the questions, MCP elicitation's `"cancel"`, unless a control inside used the key.
       on: {
         submit: (event, { api }) => {
           event.preventDefault();
           api.press("submit", event);
         },
+        keydown: (event, { api }) => {
+          if ((event as KeyboardEvent).key !== "Escape" || event.defaultPrevented || !api.cancel) return;
+          event.preventDefault();
+          api.press("cancel", event);
+        },
       },
       bind: (_el, { api }) => api.bindRoot(),
+    }),
+    description: slot<BaseSlotProps, { label: string }>({
+      present: (state) => state.description !== undefined && isAnswering(state),
+      state: (state) => labelState(state.description ?? ""),
+      attrs: (_state, { id }) => ({ id: `${id}-description` }),
     }),
     // A group named by its prompt, which a legend names natively in React but not as a custom element on web.
     item: slot<QuestionProps, { kind: Question["kind"] }>({
@@ -623,11 +928,21 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       selects: ownQuestion,
       present: (state, { key }) => isAnswering(state) && questionOf(state, key) !== undefined,
       state: (state, { key }) => ({ kind: questionOf(state, key)?.kind ?? "text" }),
-      attrs: (state, { id, key }) => ({
-        "aria-labelledby": promptId(id, key),
-        "data-kind": questionOf(state, key)?.kind,
-        "data-missing": missingOf(state.questions, state.value).includes(key) ? "" : undefined,
-      }),
+      // Described by its own description and error, which name no control of UI SDK's own.
+      attrs: (state, { id, key }) => {
+        const question = questionOf(state, key);
+        const error = errorOf(state, key);
+        const described = [question?.description && hintId(id, key), error && errorId(id, key)].filter(
+          Boolean,
+        );
+        return {
+          "aria-labelledby": promptId(id, key),
+          "aria-describedby": described.length > 0 ? described.join(" ") : undefined,
+          "data-kind": question?.kind,
+          "data-missing": missing(state).includes(key) ? "" : undefined,
+          "data-invalid": error ? "" : undefined,
+        };
+      },
       bind: (el, part) => part.api.bindQuestion(el, part.key),
     }),
     prompt: slot<QuestionPartProps, { prompt: string; required: boolean }>({
@@ -636,10 +951,20 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       state: (state, { key }) => promptState(questionOf(state, key)),
       attrs: (_state, { id, key }) => ({ id: promptId(id, key) }),
     }),
+    "item-description": slot<QuestionPartProps, { label: string }>({
+      props: fromQuestion,
+      selects: ownQuestion,
+      present: (state, { key }) => !!questionOf(state, key)?.description,
+      state: (state, { key }) => labelState(questionOf(state, key)?.description ?? ""),
+      attrs: (_state, { id, key }) => ({ id: hintId(id, key) }),
+    }),
     choices: slot<QuestionPartProps, QuestionChoicesState | Record<never, never>>({
       props: fromQuestion,
       selects: ownQuestion,
-      present: (state, { key }) => questionOf(state, key)?.kind !== "text",
+      present: (state, { key }) => {
+        const question = questionOf(state, key);
+        return question !== undefined && !isTyped(question);
+      },
       state: (state, { key, api }) => api.choicesState(key, state) ?? noState,
       // UI SDK's radios and checkboxes fire a native `change` that bubbles, as native ones do.
       on: { change: (event, { key, api }) => api.readAnswer(key, event) },
@@ -648,10 +973,33 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     text: slot<QuestionPartProps, QuestionTextState | Record<never, never>>({
       props: fromQuestion,
       selects: ownQuestion,
-      present: (state, { key }) => questionOf(state, key)?.kind === "text",
+      present: (state, { key }) => {
+        const question = questionOf(state, key);
+        return question !== undefined && controlKind(question) === "text";
+      },
       state: (state, { key, api }) => api.textState(key, state) ?? noState,
       on: { input: (event, { key, api }) => api.readAnswer(key, event) },
       bind: (_el, { api }) => api.syncAnswers(),
+    }),
+    // UI SDK's fields fire native `input` and `change` events that bubble, as native ones do.
+    field: slot<QuestionPartProps, QuestionFieldState | Record<never, never>>({
+      props: fromQuestion,
+      selects: ownQuestion,
+      present: (state, { key }) => fieldKind(questionOf(state, key)) !== undefined,
+      state: (state, { key, api }) => api.fieldState(key, state) ?? noState,
+      attrs: (state, { key }) => ({ "data-kind": fieldKind(questionOf(state, key)) }),
+      on: {
+        input: (event, { key, api }) => api.readAnswer(key, event),
+        change: (event, { key, api }) => api.readAnswer(key, event),
+      },
+      bind: (_el, { api }) => api.syncAnswers(),
+    }),
+    "item-error": slot<QuestionPartProps, { label: string }>({
+      props: fromQuestion,
+      selects: ownQuestion,
+      present: (state, { key }) => errorOf(state, key) !== undefined,
+      state: (state, { key }) => labelState(errorOf(state, key) ?? ""),
+      attrs: (_state, { id, key }) => ({ id: errorId(id, key) }),
     }),
     actions: slot({ present: isAnswering }),
     submit: slot<BaseSlotProps, { label: string }>({
@@ -663,8 +1011,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       attrs: (state) => ({
         type: "button",
         "data-kind-button": "primary",
-        "aria-disabled":
-          isLocked(state) || missingOf(state.questions, state.value).length > 0 ? "true" : undefined,
+        "aria-disabled": isLocked(state) || isBlocked(state) ? "true" : undefined,
         "data-pending": state.pressed === "submit" ? "" : undefined,
       }),
       bind: (el, part) => part.api.recovery.bind(el, part),
@@ -686,7 +1033,14 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     // In the actions row with the error, one at a time, so neither moves anything.
     status: slot<BaseSlotProps, { label: string }>({
       present: (state) => isLocked(state) && isAnswering(state),
-      state: (state) => labelState(state.pressed === "skip" ? "Skipping" : "Sending answers"),
+      state: (state) =>
+        labelState(
+          state.pressed === "skip"
+            ? "Skipping"
+            : state.pressed === "cancel"
+              ? "Dismissing"
+              : "Sending answers",
+        ),
     }),
     "status-icon": slot({
       attrs: (state) => ({
@@ -718,7 +1072,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
   }),
   // Questions are listed by prompt, so an agent can name one to `select` or `setText`, and an unknown one is refused.
   agent: {
-    actions: ["select", "setText", "submit", "skip"],
+    actions: ["select", "setText", "submit", "skip", "cancel"],
     items: (api: QuestionApi) =>
       api.getQuestions().map((question) => ({ value: question.id, label: question.prompt })),
     closed: true,

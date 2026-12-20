@@ -145,6 +145,19 @@ export {
   confirmationPrimitive,
 } from "./confirmation/index.js";
 export {
+  type ConnectorsApi,
+  type ConnectorsChangeReason,
+  type ConnectorsContentState,
+  type ConnectorsOptions,
+  type ConnectorsPrimitive,
+  type ConnectorsRow,
+  type ConnectorsState,
+  type ConnectorsToolRow,
+  type ConnectorsToolsChange,
+  type ConnectorsTriggerState,
+  connectorsPrimitive,
+} from "./connectors/index.js";
+export {
   CONTEXT_BAR_FIRST_ITEM,
   type ContextBarApi,
   type ContextBarChipState,
@@ -457,6 +470,7 @@ export {
   type QuestionApi,
   type QuestionCallback,
   type QuestionChoicesState,
+  type QuestionFieldState,
   type QuestionOptions,
   type QuestionPrimitive,
   type QuestionState,

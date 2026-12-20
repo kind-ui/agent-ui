@@ -12,6 +12,8 @@ export type { Message, MessageStatus, Part, Role } from "./message.js";
 export type {
   Answers,
   ApprovalModeOption,
+  Connector,
+  ConnectorTool,
   ContextChip,
   ContextWindowOption,
   DiffDecision,

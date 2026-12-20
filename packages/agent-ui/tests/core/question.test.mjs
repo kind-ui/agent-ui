@@ -191,3 +191,72 @@ test("setValue is refused while the form is locked", () => {
 test("a recorded value that is no longer an option has no answer text", () => {
   assert.equal(answerText(env, "dev"), undefined);
 });
+
+const key = { id: "key", prompt: "API key", kind: "secret", required: true };
+const seats = { id: "seats", prompt: "Seats", kind: "number", integer: true, min: 1, max: 9 };
+const email = { id: "email", prompt: "Email", kind: "text", format: "email" };
+const notify = { id: "notify", prompt: "Notify?", kind: "boolean" };
+
+test("a secret never enters the value, the state or onValueChange, and an agent can't type one", () => {
+  const changes = [];
+  const question = questionPrimitive({
+    questions: [key, email],
+    defaultValue: { key: "sk-leaked", email: "a@b.co" },
+    onValueChange: (value) => changes.push(value),
+    onSubmit: () => {},
+  });
+  assert.deepEqual(question.api.getValue(), { email: "a@b.co" });
+  assert.equal(question.api.setText("key", "sk-agent"), false);
+  assert.equal(question.api.setValue({ key: "sk-agent", email: "c@d.co" }), true);
+  assert.deepEqual(question.api.getValue(), { email: "c@d.co" });
+  assert.deepEqual(changes, [{ email: "c@d.co" }]);
+  assert.doesNotMatch(JSON.stringify(question.get()), /sk-/);
+  // Required and empty, so Submit waits for a person to type it.
+  assert.equal(question.api.submit, undefined);
+});
+
+test("typed answers are checked before Submit, and say why they don't fit", () => {
+  const question = questionPrimitive({ questions: [seats, email, notify], onSubmit: () => {} });
+  const error = (id) => question.api.errorText(id, question.get());
+  question.api.setText("seats", "12");
+  question.api.setText("email", "me@");
+  assert.equal(error("seats"), "Enter a whole number from 1 to 9");
+  assert.equal(error("email"), "Enter an email address");
+  assert.equal(question.api.submit, undefined);
+  assert.equal(question.api.setText("notify", "maybe"), false);
+  question.api.setText("seats", "4");
+  question.api.setText("email", "me@example.com");
+  question.api.setText("notify", "true");
+  assert.equal(error("seats"), undefined);
+  assert.equal(typeof question.api.submit, "function");
+  assert.deepEqual(answerText(notify, undefined), "No");
+  assert.deepEqual(answerText(key, "sk-anything"), "Provided");
+});
+
+test("cancel is offered only with onCancel, and gets the answers so far without a secret", async () => {
+  assert.equal(questionPrimitive({ questions: [email] }).api.cancel, undefined);
+  const calls = [];
+  const question = questionPrimitive({
+    questions: [key, email],
+    defaultValue: { email: "a@b.co" },
+    onCancel: (answers, details) => calls.push({ answers, source: details.source }),
+  });
+  question.api.cancel();
+  await tick();
+  assert.deepEqual(calls, [{ answers: { email: "a@b.co" }, source: "programmatic" }]);
+  assert.equal(question.get().pressed, "cancel");
+});
+
+test("Submit sends an untouched yes-or-no answer as false, and lengths count the text as typed", async () => {
+  const calls = [];
+  const question = questionPrimitive({
+    questions: [notify, { id: "code", prompt: "Code", kind: "text", max: 4 }],
+    onSubmit: (answers) => calls.push(answers),
+  });
+  question.api.setText("code", "abcd ");
+  assert.equal(question.api.errorText("code", question.get()), "Use at most 4 characters");
+  question.api.setText("code", "abcd");
+  question.api.submit();
+  await tick();
+  assert.deepEqual(calls, [{ code: "abcd", notify: "false" }]);
+});

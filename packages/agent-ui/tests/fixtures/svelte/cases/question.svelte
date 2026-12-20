@@ -2,9 +2,9 @@
   import type { AgentAction } from "@ui-sdk/svelte/agent";
   import { questionHost } from "../../shared/question.js";
 
-  const { host, submit, skip } = questionHost();
+  const { host, submit, skip, cancel } = questionHost();
 
-  export const variants = ["all", "reduced", "refused"];
+  export const variants = ["all", "reduced", "refused", "typed"];
   export const allow = (step: AgentAction) => !step.confirm || host.permit;
 </script>
 
@@ -12,7 +12,7 @@
   import type { Answers } from "@kind-ui/agent-ui";
   import { Question } from "../../../../src/svelte/question/index.js";
   import { expose } from "../../shared/expose.js";
-  import { deployQuestions } from "../../shared/question.js";
+  import { deployQuestions, typedQuestions } from "../../shared/question.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
@@ -53,6 +53,20 @@
         }
       }
       onSubmit={submit}
+    />
+  </div>
+{:else if variant === "typed"}
+  <div class="flex w-[28rem] max-w-full flex-col gap-4 p-6">
+    <Question
+      id="typed"
+      label="Report settings"
+      description="Reports server asks for these settings."
+      questions={typedQuestions}
+      {submitted}
+      onSubmit={submit}
+      onSkip={skip}
+      onCancel={cancel}
+      skipLabel="Decline"
     />
   </div>
 {/if}

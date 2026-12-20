@@ -21,6 +21,7 @@ export default {
 
     "picker",
     "settings-menu",
+    "connectors",
     "model-selector",
     "add-menu",
     "approval-mode",
@@ -128,6 +129,7 @@ export default {
 
     "wave-5/picker.spec.ts",
     "wave-5/settings-menu.spec.ts",
+    "wave-5/connectors.spec.ts",
     "wave-5/add-menu.spec.ts",
     "wave-5/approval-mode.spec.ts",
     "wave-5/model-control.spec.ts",

@@ -3,6 +3,7 @@ export {
   type QuestionApi,
   type QuestionCallback,
   type QuestionChoicesState,
+  type QuestionFieldState,
   type QuestionOptions,
   type QuestionPrimitive,
   type QuestionState,

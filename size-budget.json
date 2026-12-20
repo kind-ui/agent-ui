@@ -53,6 +53,8 @@
     "markdownViewPrimitive": 62400,
     "codeBlockPrimitive": 8000,
     "previewFramePrimitive": 7600,
-    "toolFramePrimitive": 9850
+    "toolFramePrimitive": 9850,
+    "questionPrimitive": 47600,
+    "connectorsPrimitive": 9300
   }
 }

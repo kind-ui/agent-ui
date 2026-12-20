@@ -1,22 +1,32 @@
 import type { Question as QuestionData } from "@kind-ui/agent-ui";
 import {
   type QuestionChoicesState,
+  type QuestionFieldState,
   type QuestionSummaryItem,
   type QuestionTextState,
   questionPrimitive,
 } from "@kind-ui/agent-ui/core";
+import { DateInput } from "@ui-sdk/vue/date-input";
+import { Input } from "@ui-sdk/vue/input";
+import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/vue/number-input";
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/vue/password-input";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "./internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
+import { KindSwitch, KindSwitchThumb } from "./internal/switch.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(questionPrimitive, {
   root: "form",
+  description: "p",
   item: "fieldset",
   prompt: "legend",
+  "item-description": "p",
   choices: "div",
   text: "div",
+  field: "div",
+  "item-error": "p",
   actions: "div",
   submit: "button",
   skip: "button",
@@ -82,6 +92,20 @@ export const QuestionPrompt = withDefault<{ prompt: string; required: boolean }>
   ],
 );
 
+/** The question's `description`, unless you fill the slot. Rendered only while it has one. */
+export const QuestionItemDescription = withDefault<{ label: string }>(
+  parts.ItemDescription,
+  "QuestionItemDescription",
+  ({ state }) => state.label,
+);
+
+/** Why the answer doesn't fit, like "Enter an email address", unless you fill the slot. Rendered only then. */
+export const QuestionItemError = withDefault<{ label: string }>(
+  parts.ItemError,
+  "QuestionItemError",
+  ({ state }) => state.label,
+);
+
 /** A radio group for a single choice or a checkbox group for a multiple one, unless you fill the slot. */
 export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undefined }>(
   parts.Choices,
@@ -139,6 +163,75 @@ export const QuestionText = withDefault<QuestionTextState | { controller?: undef
       : null,
 );
 
+/**
+ * A typed answer's control, unless you fill the slot: an Input for an email, URL, date and time or decimal number, a
+ * Date Input, a Number Input for a whole number, a Switch for yes or no, and a Password Input with its reveal button
+ * for a secret.
+ */
+export const QuestionField = withDefault<QuestionFieldState | { kind?: undefined }>(
+  parts.Field,
+  "QuestionField",
+  ({ state }) => {
+    if (!state.kind) return null;
+    const { label, readOnly } = state;
+    switch (state.kind) {
+      case "input":
+        return h(Input, {
+          controller: state.controller,
+          defaultValue: state.defaultValue,
+          type: state.type,
+          inputmode: state.inputMode,
+          placeholder: state.placeholder,
+          readOnly,
+          "aria-label": label,
+        });
+      case "date":
+        return h(DateInput, {
+          controller: state.controller,
+          defaultValue: state.defaultValue,
+          readOnly,
+          "aria-label": label,
+        });
+      case "number":
+        return h(
+          NumberInput,
+          {
+            controller: state.controller,
+            defaultValue: state.defaultValue,
+            min: state.min,
+            max: state.max,
+            readOnly,
+          },
+          () =>
+            h(NumberInputGroup, null, () =>
+              h(NumberInputControl, { placeholder: state.placeholder, "aria-label": label }),
+            ),
+        );
+      case "boolean":
+        return h(
+          KindSwitch,
+          {
+            controller: state.controller,
+            defaultChecked: state.defaultChecked,
+            readOnly,
+            "aria-label": label,
+          },
+          () => h(KindSwitchThumb),
+        );
+      default:
+        // Hidden from agents, so only a person types a secret: its own `setValue` would bypass Question's.
+        return h(
+          PasswordInput,
+          { controller: state.controller, readOnly, autoComplete: "off", "data-agent-hidden": "" },
+          () => [
+            h(PasswordInputControl, { placeholder: state.placeholder, "aria-label": label }),
+            h(PasswordInputToggle, { "aria-label": "Show secret" }),
+          ],
+        );
+    }
+  },
+);
+
 /** Calls `onSubmit`. Reads the `submitLabel` unless you fill the slot. Rendered only while `onSubmit` is set. */
 export const QuestionSubmit = withDefault(parts.Submit, "QuestionSubmit", withPendingMark);
 
@@ -182,12 +275,30 @@ export const QuestionSummary = withDefault<{ outcome: string; items: QuestionSum
   ],
 );
 
-const itemParts = () => [h(QuestionPrompt), h(QuestionChoices), h(QuestionText)];
+const itemParts = () => [
+  h(QuestionPrompt),
+  h(QuestionItemDescription),
+  h(QuestionChoices),
+  h(QuestionText),
+  h(QuestionField),
+  h(QuestionItemError),
+];
 
-/** The question whose `id` is `value`. Without a default slot, it shows its prompt and its choices or text box. */
+/**
+ * The question whose `id` is `value`. Without a default slot, it shows its prompt, its description, its choices, text
+ * box or field, and why its answer doesn't fit.
+ */
 export const QuestionItem = withDefault(parts.Item, "QuestionItem", itemParts);
 
+/** The `description` above the questions, unless you fill the slot. Rendered only while it's set. */
+export const QuestionDescription = withDefault<{ label: string }>(
+  parts.Description,
+  "QuestionDescription",
+  ({ state }) => state.label,
+);
+
 const defaultParts = ({ state }: { state: { questions: QuestionData[] } }) => [
+  h(QuestionDescription),
   ...state.questions.map((question) => h(QuestionItem, { key: question.id, value: question.id })),
   h(QuestionActions, null, () => [h(QuestionSubmit), h(QuestionSkip), h(QuestionStatus), h(QuestionError)]),
   h(QuestionSummary),

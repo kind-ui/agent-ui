@@ -1,0 +1,20 @@
+/* Connectors: a trigger showing how many tools are on, opening a menu of MCP servers. Rows, switches and the menu are
+   `menu.css`'s. */
+@layer components {
+  [data-kind="connectors"] {
+    /* Lucide "plug", see THIRD_PARTY_NOTICES.md. */
+    --kind-menu-trigger-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22v-5'/%3E%3Cpath d='M15 8V2'/%3E%3Cpath d='M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z'/%3E%3Cpath d='M9 8V2'/%3E%3C/svg%3E");
+  }
+
+  /* A server's count sits at the row's end, beside its chevron. */
+  [data-kind="connectors"] [data-menu-meta] ~ [data-menu-chevron] {
+    margin-inline-start: 0.25rem;
+  }
+
+  /* A connector that isn't connected says so beside its status words. */
+  [data-connectors-status] {
+    flex: none;
+    align-self: center;
+    margin-inline-start: 0.5rem;
+  }
+}

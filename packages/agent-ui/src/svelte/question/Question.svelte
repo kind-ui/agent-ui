@@ -6,6 +6,7 @@
   import type { Question } from "@kind-ui/agent-ui";
   import type { ComponentProps } from "svelte";
   import { parts } from "./parts.js";
+  import QuestionDescription from "./QuestionDescription.svelte";
   import QuestionError from "./QuestionError.svelte";
   import QuestionItem from "./QuestionItem.svelte";
   import QuestionSkip from "./QuestionSkip.svelte";
@@ -18,7 +19,7 @@
 </script>
 
 {#snippet defaultParts({ questions }: { questions: Question[] })}
-  {#each questions as question (question.id)}
+  <QuestionDescription />{#each questions as question (question.id)}
     <QuestionItem value={question.id} />
   {/each}<parts.Actions
   >
