@@ -3,7 +3,7 @@
   import { messageText, streams, usageText } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import type { FeedbackRating } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
-  import { ConversationRow } from "../conversation/index.js";
+  import { ConversationNewSince, ConversationRow } from "../conversation/index.js";
   import { Feedback } from "../feedback/index.js";
   import { KindToolbar, KindToolbarButton } from "../internal/toolbar/index.js";
   import {
@@ -29,6 +29,7 @@
     message,
     index,
     actions,
+    extensions,
     tools,
     dynamic,
     data,
@@ -39,6 +40,7 @@
     messageActions,
     messageFooter,
     usage,
+    since,
   }: {
     message: ChatViewMessage;
     index: number;
@@ -49,7 +51,9 @@
     messageActions: Snippet<[ChatViewMessage]> | undefined;
     messageFooter: Snippet<[ChatViewMessage]> | undefined;
     usage: boolean;
-  } & Pick<ChatMessagePartsProps, "tools" | "dynamic" | "data" | "group"> = $props();
+    /** Whether the message is the first new since the reader's last visit. */
+    since: boolean;
+  } & Pick<ChatMessagePartsProps, "extensions" | "tools" | "dynamic" | "data" | "group"> = $props();
 
   const retry = () => actions.retry(message.id);
   const resend = () => actions.resend(message.id);
@@ -67,7 +71,8 @@
   const spent = $derived(usage && !user && !streams(message) ? usageText(message.summary ?? {}) : undefined);
 </script>
 
-<ConversationRow value={message.branch?.key ?? message.id} {index}>
+<ConversationRow value={message.branch?.key ?? message.id} {index}
+  >{#if since}<ConversationNewSince {index} />{/if}
   <Message
     aria-label={user ? "Your message" : "Assistant message"}
     messageRole={message.role}
@@ -83,7 +88,7 @@
     onBranchChange={revisable ? switchBranch : undefined}
     onEdit={revisable && user ? edit : undefined}
     onRegenerate={revisable && !user ? regenerate : undefined}
-    ><MessageContent><ChatMessageParts {message} {actions} {tools} {dynamic} {data} {group} /></MessageContent
+    ><MessageContent><ChatMessageParts {message} {actions} {extensions} {tools} {dynamic} {data} {group} /></MessageContent
     >{#if !user && changes && !streams(message)}{#key message.id}<ChatTurnChanges {message} {tools} {dynamic} {changes} />{/key}{/if}{#if revisable &&
       user}<MessageEditor />{/if}{#if spent}<p data-chat-usage="">{spent}</p
       >{/if}{#if hasTools}<MessageToolbar

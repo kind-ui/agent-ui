@@ -4,6 +4,7 @@ import { defineConversation, type KindConversationElement } from "../../../../sr
 import {
   type ConversationRestore,
   type ConversationStates,
+  earlierPager,
   restorePositions,
   restoreRows,
   retryRecorder,
@@ -30,7 +31,7 @@ function row(serial: number, index: number, prefix = "m"): HTMLElement {
   return el;
 }
 
-function chat(root: HTMLElement, count: number, virtualize = false) {
+function chat(root: HTMLElement, count: number, virtualize = false, turns = false) {
   defineConversation();
   root.innerHTML = `
     <kind-conversation aria-label="Conversation" message-count="${count}"${virtualize ? " virtualize" : ""}
@@ -44,6 +45,8 @@ function chat(root: HTMLElement, count: number, virtualize = false) {
     api: ConversationController;
   };
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
+  // Serials are indexes until older messages are added above, which this page doesn't do with `turns`.
+  if (turns) (conversation as KindConversationElement).turnStart = (index) => index % 2 === 0;
   const rows = () => [...content.querySelectorAll("kind-conversation-row")];
   let total = count;
   let older = 0;
@@ -100,6 +103,64 @@ function chat(root: HTMLElement, count: number, virtualize = false) {
       },
     },
   });
+}
+
+// A virtualized conversation that loads older messages, two pages, as the reader nears the top. A row is kept by its
+// index and message: a row binds its index once, so a page added above makes new rows for the messages that stay.
+function earlier(root: HTMLElement) {
+  defineConversation();
+  root.innerHTML = `
+    <kind-conversation aria-label="Conversation" message-count="40" virtualize can-load-earlier
+      class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]">
+      <kind-conversation-viewport>
+        <kind-conversation-content><kind-conversation-earlier></kind-conversation-earlier></kind-conversation-content>
+      </kind-conversation-viewport>
+      <kind-conversation-jump><button hidden></button></kind-conversation-jump>
+    </kind-conversation>`;
+  const conversation = root.querySelector("kind-conversation") as KindConversationElement;
+  const content = root.querySelector("kind-conversation-content") as HTMLElement;
+  let list = Array.from({ length: 40 }, (_, serial) => ({ serial, prefix: "m" }));
+  let older = 0;
+  conversation.rowKey = (index) => {
+    const message = list[index];
+    return message ? `${message.prefix}${message.serial}` : String(index);
+  };
+  const rendered = new Map<string, HTMLElement>();
+  const render = (items: readonly VirtualItem[]) => {
+    const keep = new Set<string>();
+    for (const item of items) {
+      const message = list[item.index];
+      if (!message) continue;
+      const key = `${item.index}:${message.prefix}${message.serial}`;
+      keep.add(key);
+      if (!rendered.has(key)) {
+        const el = row(message.serial, item.index, message.prefix);
+        rendered.set(key, el);
+        content.append(el);
+      }
+    }
+    for (const [key, el] of rendered)
+      if (!keep.has(key)) {
+        el.remove();
+        rendered.delete(key);
+      }
+  };
+  const pager = earlierPager(
+    (n) => {
+      list = [...Array.from({ length: n }, (_, i) => ({ serial: older + i, prefix: "o" })), ...list];
+      older += n;
+      conversation.messageCount = list.length;
+    },
+    () => (conversation.hasEarlier = false),
+    () => {
+      list = [...list, { serial: list.length, prefix: "n" }];
+      conversation.messageCount = list.length;
+    },
+  );
+  conversation.addEventListener("loadearlier", (event) => event.detail.waitUntil(pager.load()));
+  conversation.addEventListener("rowschange", (event) => render(event.detail.value));
+  render(conversation.api.getRows());
+  Object.assign(window, { kindEarlier: pager.handle });
 }
 
 // Two threads in one virtualized conversation, switched by `position-key`, each keeping its place in
@@ -227,6 +288,8 @@ export const cases = {
   "chat-10": (root: HTMLElement) => chat(root, 10),
   "chat-500": (root: HTMLElement) => chat(root, 500),
   virtual: (root: HTMLElement) => chat(root, 1000, true),
+  turns: (root: HTMLElement) => chat(root, 32, false, true),
+  "turns-virtual": (root: HTMLElement) => chat(root, 1000, true, true),
   remount: (root: HTMLElement) => {
     chat(root, 31);
     Object.assign(window, {
@@ -234,6 +297,7 @@ export const cases = {
     });
   },
   restore: (root: HTMLElement, params: URLSearchParams) => restore(root, restoreRows(params)),
+  earlier: (root: HTMLElement) => earlier(root),
   loading: (root: HTMLElement) => states(root, "loading"),
   error: (root: HTMLElement) => states(root, "error"),
   "error-plain": (root: HTMLElement) => states(root, "error", false),

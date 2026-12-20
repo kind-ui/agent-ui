@@ -15,9 +15,10 @@
   import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
+    createNewSince,
     createSearchMessages,
     EMPTY_TITLE,
-    rowEstimate,
+      rowEstimate,
     starterItems,
     starterPrompt,
   } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
@@ -30,6 +31,7 @@
     ConversationEmpty,
     ConversationEmptyDescription,
     ConversationEmptyTitle,
+    ConversationEarlier,
     ConversationError,
     ConversationJump,
     ConversationLoading,
@@ -45,6 +47,7 @@
 
   let {
     chat,
+    extensions,
     tools,
     dynamic,
     data,
@@ -65,6 +68,9 @@
     virtualize = true,
     search = true,
     positionKey,
+    anchorTurns = true,
+    lastSeenAt,
+    lastSeenId,
     controller: hostController,
     ...props
   }: ChatConversationProps<UI> = $props();
@@ -105,6 +111,9 @@
   };
   const estimateRow = (index: number) =>
     rowEstimate(view.messages[index], group !== false);
+  const turnStart = (index: number) => view.messages[index]?.role === "user";
+  const newSinceOf = createNewSince();
+  const newSince = $derived(newSinceOf(view.messages, { id: lastSeenId, at: lastSeenAt }));
   // The rows in view with their messages: a row whose message is gone leaves with it, rather than reading the message
   // as it goes, while the virtualizer still counts it.
   const inView = (rows: Pick<ConversationState, "rows">["rows"]) =>
@@ -123,12 +132,14 @@
     {message}
     {index}
     actions={view.actions}
+    {extensions}
     {tools}
     {dynamic}
     {data}
     {group}
     changes={rowChanges}
     {copy}
+    since={index === newSince}
     {onFeedback}
     messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
     messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
@@ -141,6 +152,8 @@
   {virtualize}
   {rowKey}
   {estimateRow}
+  turnStart={anchorTurns ? turnStart : undefined}
+  {newSince}
   {controller}
   marks={finder ? marks : undefined}
   {...position}
@@ -152,10 +165,11 @@
       shortcut={finder.shortcut ?? "mod+f"}
       label={finder.label}
       onMarksChange={(indexes) => (marks = indexes)}
+      {extensions}
     />{/if}<ConversationViewport>
     <ConversationContent>
       {#snippet children({ rows }: Pick<ConversationState, "rows">)}
-      {#if virtualize}{#each inView(rows) as shown (shown.index)}{@render row(
+      <ConversationEarlier />{#if virtualize}{#each inView(rows) as shown (shown.index)}{@render row(
               shown.message,
               shown.index,
             )}{/each}{:else}{#each view.messages as message, index (message.branch?.key ?? message.id)}{@render row(

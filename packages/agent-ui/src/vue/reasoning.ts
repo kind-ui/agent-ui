@@ -1,4 +1,4 @@
-import { reasoningPrimitive } from "@kind-ui/agent-ui/core";
+import { type MarkdownExtension, reasoningPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
 import { Markdown } from "./markdown.js";
@@ -36,10 +36,12 @@ export const ReasoningTitle = withDefault<{ title: string }>(
 );
 
 /** The `text` as markdown, streaming while the step runs, unless you fill the slot. */
-export const ReasoningContent = withDefault<{ text: string; streaming: boolean }>(
-  parts.Content,
-  "ReasoningContent",
-  ({ state }) => h(Markdown, { source: state.text, streaming: state.streaming }),
+export const ReasoningContent = withDefault<{
+  text: string;
+  streaming: boolean;
+  extensions: MarkdownExtension[] | undefined;
+}>(parts.Content, "ReasoningContent", ({ state }) =>
+  h(Markdown, { source: state.text, streaming: state.streaming, extensions: state.extensions }),
 );
 
 const defaultParts = () => [

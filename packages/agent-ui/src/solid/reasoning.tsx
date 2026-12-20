@@ -1,4 +1,4 @@
-import { reasoningPrimitive } from "@kind-ui/agent-ui/core";
+import { type MarkdownExtension, reasoningPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit } from "solid-js";
@@ -43,8 +43,8 @@ export function ReasoningContent(props: ReasoningContentProps) {
   return (
     <parts.Content {...omit(props, "children")}>
       {props.children ??
-        ((state: { text: string; streaming: boolean }) => (
-          <Markdown source={state.text} streaming={state.streaming} />
+        ((state: { text: string; streaming: boolean; extensions: MarkdownExtension[] | undefined }) => (
+          <Markdown source={state.text} streaming={state.streaming} extensions={state.extensions} />
         ))}
     </parts.Content>
   );

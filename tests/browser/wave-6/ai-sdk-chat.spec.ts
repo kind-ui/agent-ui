@@ -26,6 +26,57 @@ test("a sent prompt streams its answer as Markdown", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("a sent message rises to the top of the chat and its answer streams below it", async ({ page }) => {
+  await open(page, "history-10");
+  await send(page, "text");
+  await expect(assistant(page).last()).toContainText("Here is a short answer");
+  const top = () =>
+    page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-slot="kind-conversation-row"]')];
+      const sent = rows.filter((row) => row.querySelector('[aria-label="Your message"]')).at(-1);
+      const view = document.querySelector('[data-slot="kind-conversation-viewport"]');
+      return Math.round((sent?.getBoundingClientRect().top ?? 0) - (view?.getBoundingClientRect().top ?? 0));
+    });
+  // The content's top padding sits above it, as above the first message; offsets round to whole pixels.
+  await expect.poll(async () => Math.abs((await top()) - 24)).toBeLessThanOrEqual(1);
+});
+
+test("a returning reader sees what's new since their last visit, and where the chat begins", async ({
+  page,
+}) => {
+  await open(page, "visited");
+  const since = page.locator('[data-slot="kind-conversation-new-since"]:not([hidden])');
+  await expect(since).toHaveCount(1);
+  await expect(since).toHaveText("New since your last visit");
+  // The reader last saw `h6`; `h7`, an answer, follows the divider in its row, with `h8` and `h9` after it.
+  const row = page.locator('[data-slot="kind-conversation-row"]', { has: since });
+  await expect(row.getByRole("article")).toHaveAccessibleName("Assistant message");
+  const after = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-slot="kind-conversation-row"]')].sort(
+      (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+    );
+    return (
+      rows.length -
+      rows.findIndex((each) => each.querySelector('[data-slot="kind-conversation-new-since"]:not([hidden])'))
+    );
+  });
+  expect(after).toBe(3);
+  await page.locator('[data-slot="kind-conversation-viewport"]').evaluate((el) => el.scrollTo(0, 0));
+  await expect(page.locator('[data-slot="kind-conversation-earlier"]')).toHaveText(
+    "Beginning of conversation",
+  );
+});
+
+test("extensions reach an answer's text and its reasoning", async ({ page }) => {
+  await open(page, "math");
+  const answer = assistant(page);
+  await expect(
+    answer.locator('[data-slot="kind-message-content"] > [data-slot="kind-markdown"] math'),
+  ).toBeVisible();
+  await answer.getByRole("button", { name: /^Thought/ }).click();
+  await expect(answer.locator('[data-slot="kind-reasoning-content"] math')).toBeVisible();
+});
+
 test("Stop ends the answer, which reads Stopped until the next send", async ({ page }) => {
   await open(page);
   await send(page, "endless");

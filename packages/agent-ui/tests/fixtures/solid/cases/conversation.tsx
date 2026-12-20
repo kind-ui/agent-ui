@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, flush, onSettled, Show } from "solid-js"
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -16,6 +17,7 @@ import {
 import {
   type ConversationRestore,
   type ConversationStates,
+  earlierPager,
   restorePositions,
   restoreRows,
   retryRecorder,
@@ -61,7 +63,7 @@ function Row(props: { message: Message; index: number }) {
   );
 }
 
-function Chat(props: { count: number; virtualize?: boolean }) {
+function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
   const [all, setAll] = createSignal(messages(0, props.count));
   const controller = createConversationController();
   onSettled(() => {
@@ -93,6 +95,7 @@ function Chat(props: { count: number; virtualize?: boolean }) {
       virtualize={props.virtualize ?? false}
       rowKey={(index) => all()[index]?.id ?? String(index)}
       controller={controller}
+      turnStart={props.turns ? (index) => all()[index]?.role === "user" : undefined}
       class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -111,6 +114,48 @@ function Chat(props: { count: number; virtualize?: boolean }) {
                 </For>,
                 <ConversationEmpty>No messages yet.</ConversationEmpty>,
               ]}
+        </ConversationContent>
+      </ConversationViewport>
+      <ConversationJump />
+    </Conversation>
+  );
+}
+
+// A virtualized conversation that loads older messages, two pages, as the reader nears the top.
+function Earlier() {
+  const [all, setAll] = createSignal(messages(0, 40));
+  const [hasEarlier, setHasEarlier] = createSignal(true);
+  let older = 0;
+  const pager = earlierPager(
+    (n) => {
+      const added = messages(older, n, "o");
+      older += n;
+      setAll((list) => [...added, ...list]);
+    },
+    () => setHasEarlier(false),
+    () => setAll((list) => [...list, ...messages(list.length, 1, "n")]),
+  );
+  onSettled(() => expose({ kindEarlier: pager.handle }));
+  return (
+    <Conversation
+      aria-label="Conversation"
+      messageCount={all().length}
+      virtualize
+      rowKey={(index) => all()[index]?.id ?? String(index)}
+      onLoadEarlier={pager.load}
+      hasEarlier={hasEarlier()}
+      class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
+    >
+      <ConversationViewport>
+        <ConversationContent>
+          {(state) => (
+            <>
+              <ConversationEarlier />
+              <For each={state.rows} keyed={(r) => r.index}>
+                {(r) => <Show when={all()[r().index]}>{(m) => <Row message={m()} index={r().index} />}</Show>}
+              </For>
+            </>
+          )}
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
@@ -261,8 +306,11 @@ export const cases = {
   "chat-10": () => <Chat count={10} />,
   "chat-500": () => <Chat count={500} />,
   virtual: () => <Chat count={1000} virtualize />,
+  turns: () => <Chat count={32} turns />,
+  "turns-virtual": () => <Chat count={1000} virtualize turns />,
   remount: () => <Remount />,
   restore: (params: URLSearchParams) => <Restore count={restoreRows(params)} />,
+  earlier: () => <Earlier />,
   loading: () => <States initial="loading" />,
   error: () => <States initial="error" />,
   "error-plain": () => <States initial="error" canRetry={false} />,

@@ -10,8 +10,14 @@ import {
 } from "../../../../src/solid/conversation.js";
 import { ConversationSearch } from "../../../../src/solid/conversation-search.js";
 import { Markdown } from "../../../../src/solid/markdown.js";
-import { markdownMessage, type SearchRecord, searchMessages } from "../../shared/conversation-search.js";
+import {
+  markdownMessage,
+  mathMessage,
+  type SearchRecord,
+  searchMessages,
+} from "../../shared/conversation-search.js";
 import { expose } from "../../shared/expose.js";
+import { extensions } from "../../shared/markdown.js";
 
 const recorded: SearchRecord = { queries: [], opens: [] };
 
@@ -19,14 +25,14 @@ function Row(props: { message: ConversationSearchMessage; index: number }) {
   return (
     <ConversationRow value={props.message.id} index={props.index}>
       <Show
-        when={props.message.id === "md"}
+        when={props.message.id === "md" || props.message.id === "math"}
         fallback={
           <p class="truncate" data-message={props.message.id}>
             {props.message.text}
           </p>
         }
       >
-        <Markdown source={props.message.text} />
+        <Markdown source={props.message.text} extensions={extensions} />
       </Show>
     </ConversationRow>
   );
@@ -38,6 +44,7 @@ function Search(props: {
   controlled?: boolean;
   defaultQuery?: string;
   refused?: boolean;
+  math?: boolean;
 }) {
   const controller = createConversationController();
   const [marks, setMarks] = createSignal<readonly number[]>([]);
@@ -63,6 +70,7 @@ function Search(props: {
           onOpenChange={(open, details) => recorded.opens.push([open, details.reason])}
           query={props.controlled ? query() : undefined}
           defaultQuery={props.defaultQuery}
+          extensions={props.math ? extensions : undefined}
         />
         <Conversation
           aria-label="Conversation"
@@ -104,6 +112,7 @@ function Search(props: {
 
 const fifty = searchMessages(50);
 const withMarkdown = [...searchMessages(3), markdownMessage];
+const withMath = [...searchMessages(3), mathMessage];
 const hundred = searchMessages(100);
 const fiveThousand = searchMessages(5000);
 
@@ -112,6 +121,7 @@ export const cases = {
   refused: () => <Search messages={fifty} controlled refused />,
   preset: () => <Search messages={fifty} defaultQuery="rollout" />,
   markdown: () => <Search messages={withMarkdown} />,
+  math: () => <Search messages={withMath} math />,
   "many-100": () => <Search messages={hundred} virtualize controlled />,
   "many-5000": () => <Search messages={fiveThousand} virtualize controlled />,
 };

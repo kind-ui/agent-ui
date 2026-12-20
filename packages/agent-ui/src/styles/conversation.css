@@ -91,6 +91,14 @@
     box-sizing: border-box;
     min-height: 100%;
     padding: var(--kind-conversation-padding-block) var(--kind-conversation-padding-inline);
+    /* Room under the rows while a new turn's answer is shorter than the view, written by the primitive. */
+    padding-block-end: calc(var(--kind-conversation-padding-block) + var(--kind-conversation-reserve, 0px));
+
+    /* Virtualized rows sit below the earlier part's room. */
+    &[data-virtualize][data-earlier] {
+      --kind-conversation-lead: 2.5rem;
+      padding-block-start: calc(var(--kind-conversation-padding-block) + var(--kind-conversation-lead));
+    }
 
     &[data-virtualize] {
       display: block;
@@ -109,6 +117,26 @@
     }
   }
 
+  /* Older messages' status at the top: always its own height, so its words changing moves nothing. */
+  [data-slot="kind-conversation-earlier"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    block-size: 2.5rem;
+    flex: none;
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
+  }
+
+  [data-slot="kind-conversation-content"][data-virtualize] > [data-slot="kind-conversation-earlier"] {
+    position: absolute;
+    inset-block-start: var(--kind-conversation-padding-block);
+    inset-inline: var(--kind-conversation-padding-inline);
+  }
+
   /* Rows space themselves, so a virtualized row's measured height includes its share of the gap. */
   [data-slot="kind-conversation-row"] {
     display: block;
@@ -117,7 +145,11 @@
     &[data-virtualize] {
       position: absolute;
       inset-inline: var(--kind-conversation-padding-inline);
-      top: calc(var(--kind-conversation-padding-block) + var(--kind-conversation-row-start, 0px));
+      top: calc(
+        var(--kind-conversation-padding-block) +
+        var(--kind-conversation-lead, 0px) +
+        var(--kind-conversation-row-start, 0px)
+      );
     }
   }
 

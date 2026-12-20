@@ -12,6 +12,7 @@ import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type UIMessageChunk,
 } from "ai";
+import { math } from "../../../src/core/markdown/math.js";
 import { createMockAgent, type FixtureMessage, SIGN_IN_PATCH } from "./ai-sdk.js";
 import { expose } from "./expose.js";
 import changes from "./harness-streams/changes.json?raw";
@@ -81,6 +82,20 @@ export const history = (count: number, prefix = "h"): FixtureMessage[] =>
 export function seed(variant: string): FixtureMessage[] {
   if (variant.endsWith("-flat")) return seed(variant.slice(0, -"-flat".length));
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
+  if (variant === "visited") return history(10);
+  // Math in an answer's reasoning and its text, for `extensions`.
+  if (variant === "math")
+    return [
+      text("q", "user", "What is the area under x squared from 0 to 1?"),
+      {
+        id: "a",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "Integrate: $\\int_0^1 x^2\\,dx$.", state: "done" },
+          { type: "text", text: "It's $\\frac{1}{3}$.", state: "done" },
+        ],
+      },
+    ];
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) return history(Number(count));
   // Every 25th answer did a piece of work first, folded into its summary line. Tools are costly to mount, so a page
@@ -413,6 +428,8 @@ export function fixtureChat(variant: string) {
     // `-flat` renders every message, as `virtualize={false}` does; `nosearch` leaves `mod+f` to the browser.
     ...(variant.endsWith("-flat") && { virtualize: false }),
     ...(variant === "nosearch" && { search: false }),
+    // `visited`: the reader last saw `h6`, and the chat's whole history is loaded.
+    ...(variant === "visited" && { lastSeenId: "h6", beginning: true }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(variant === "usage" && { usage: true }),
     ...(variant === "harness-changes-off" && { changes: false as const }),
@@ -426,6 +443,7 @@ export function fixtureChat(variant: string) {
         onUndo: async () => {},
       },
     }),
+    ...(variant === "math" && { extensions: [math()] }),
     ...(defaults && {
       starters: FIXTURE_STARTERS,
       onFeedback: (messageId: string, rating: string | null) => void feedback.push([messageId, rating]),
@@ -483,6 +501,7 @@ export const AI_CHAT_VARIANTS = [
   "chat",
   "composer",
   "usage",
+  "math",
   "defaults",
   "starters",
   "file",
@@ -496,6 +515,7 @@ export const AI_CHAT_VARIANTS = [
   "history-1000",
   "history-5000",
   "nosearch",
+  "visited",
   "grouped",
   "grouped-history-10",
   "grouped-history-50",

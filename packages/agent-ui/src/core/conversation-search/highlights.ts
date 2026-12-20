@@ -5,9 +5,10 @@ export type PaintedRow = {
   matches: readonly { start: number; end: number; current: boolean }[];
 };
 
-// Text the Markdown view renders beside a message's own: Code Block's and the table's headers and buttons.
+// Text the Markdown view renders beside a message's own: Code Block's and the table's headers and buttons, and the
+// typeset markup of a formula or diagram, which the search reads as no text.
 const CHROME =
-  "button, [data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [aria-hidden='true']";
+  "button, [data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [data-slot='kind-markdown-math'], [data-slot='kind-code-block-diagram'], [aria-hidden='true']";
 
 const MARKDOWN = "[data-slot='kind-markdown']";
 

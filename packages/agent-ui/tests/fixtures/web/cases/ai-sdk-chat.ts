@@ -123,13 +123,18 @@ function chat(root: HTMLElement, variant: string) {
     mode.addEventListener("modechange", (event) => controls.change("mode")(event.detail.value));
     root.querySelector("[data-chat-composer-controls]")?.append(control, mode);
   }
+  const conversation = root.querySelector("kind-conversation") as KindConversationElement;
+  if (view.beginning) {
+    conversation.canLoadEarlier = true;
+    conversation.hasEarlier = false;
+  }
   bindChat<FixtureMessage>(
     createChat<FixtureMessage>({
       ...init,
       sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     }),
     {
-      conversation: root.querySelector("kind-conversation") as KindConversationElement,
+      conversation,
       composer: root.querySelector("kind-composer") as KindComposerElement,
       ...view,
       ...(view.starters

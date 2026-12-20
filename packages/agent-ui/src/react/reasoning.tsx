@@ -37,7 +37,9 @@ export type ReasoningContentProps = ComponentProps<typeof parts.Content>;
 
 /** The `text` as markdown, streaming while the step runs, unless you pass children. */
 export function ReasoningContent({
-  children = ({ text, streaming }) => <Markdown source={text} streaming={streaming} />,
+  children = ({ text, streaming, extensions }) => (
+    <Markdown source={text} streaming={streaming} extensions={extensions} />
+  ),
   ...props
 }: ReasoningContentProps) {
   return <parts.Content {...props}>{children}</parts.Content>;

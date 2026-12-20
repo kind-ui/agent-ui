@@ -6,7 +6,13 @@ import {
   type KindConversationSearchElement,
 } from "../../../../src/web/conversation-search.js";
 import { defineMarkdown } from "../../../../src/web/markdown.js";
-import { markdownMessage, type SearchRecord, searchMessages } from "../../shared/conversation-search.js";
+import {
+  markdownMessage,
+  mathMessage,
+  type SearchRecord,
+  searchMessages,
+} from "../../shared/conversation-search.js";
+import { extensions } from "../../shared/markdown.js";
 
 const recorded: SearchRecord = { queries: [], opens: [] };
 
@@ -14,8 +20,8 @@ function row(message: ConversationSearchMessage, index: number): HTMLElement {
   const el = document.createElement("kind-conversation-row");
   el.setAttribute("value", message.id);
   el.setAttribute("index", String(index));
-  if (message.id === "md") {
-    const markdown = document.createElement("kind-markdown");
+  if (message.id === "md" || message.id === "math") {
+    const markdown = Object.assign(document.createElement("kind-markdown"), { extensions });
     markdown.setAttribute("source", message.text);
     el.append(markdown);
   } else {
@@ -31,7 +37,7 @@ function row(message: ConversationSearchMessage, index: number): HTMLElement {
 function search(
   root: HTMLElement,
   messages: ConversationSearchMessage[],
-  { virtualize = false, controlled = false, refused = false, defaultQuery = "" } = {},
+  { virtualize = false, controlled = false, refused = false, defaultQuery = "", math = false } = {},
 ) {
   defineConversation();
   defineConversationSearch();
@@ -55,6 +61,7 @@ function search(
   const bar = root.querySelector("kind-conversation-search") as KindConversationSearchElement;
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
   conversation.rowKey = (index) => messages[index]?.id ?? String(index);
+  if (math) bar.extensions = extensions;
   bar.messages = messages;
   const controller = createConversationController();
   conversation.controller = controller;
@@ -106,6 +113,7 @@ export const cases = {
   refused: (root: HTMLElement) => search(root, searchMessages(50), { refused: true }),
   preset: (root: HTMLElement) => search(root, searchMessages(50), { defaultQuery: "rollout" }),
   markdown: (root: HTMLElement) => search(root, [...searchMessages(3), markdownMessage]),
+  math: (root: HTMLElement) => search(root, [...searchMessages(3), mathMessage], { math: true }),
   "many-100": (root: HTMLElement) =>
     search(root, searchMessages(100), { virtualize: true, controlled: true }),
   "many-5000": (root: HTMLElement) =>

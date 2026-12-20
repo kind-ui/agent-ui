@@ -27,3 +27,9 @@ export const markdownMessage: ConversationSearchMessage = {
 };
 
 export type SearchRecord = { queries: [string, string][]; opens: [boolean, string][] };
+
+/** A formula whose typeset text holds the search, then the search after it, so only the one after counts. */
+export const mathMessage: ConversationSearchMessage = {
+  id: "math",
+  text: "The $\\text{rollout}$ formula, then a rollout after it.",
+};

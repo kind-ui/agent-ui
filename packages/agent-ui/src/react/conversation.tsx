@@ -21,6 +21,8 @@ const conversation = createParts(conversationPrimitive, {
   retry: "button",
   marks: "div",
   mark: "span",
+  earlier: "div",
+  "new-since": "div",
 });
 
 /** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
@@ -80,6 +82,26 @@ export type ConversationRetryProps = ComponentProps<typeof conversation.Retry>;
 /** Calls `onRetry`, shown only while it's set. "Retry", unless you pass children. */
 export function ConversationRetry({ children = "Retry", ...props }: ConversationRetryProps) {
   return <conversation.Retry {...props}>{children}</conversation.Retry>;
+}
+
+export type ConversationEarlierProps = ComponentProps<typeof conversation.Earlier>;
+
+/**
+ * At the top while `onLoadEarlier` is set: "Loading earlier messages" while it loads, "Beginning of conversation" once
+ * `hasEarlier` is `false`, unless you pass children. Always its own height, so its words changing moves nothing.
+ */
+export function ConversationEarlier({ children = ({ label }) => label, ...props }: ConversationEarlierProps) {
+  return <conversation.Earlier {...props}>{children}</conversation.Earlier>;
+}
+
+export type ConversationNewSinceProps = ComponentProps<typeof conversation.NewSince>;
+
+/** "New since your last visit", unless you pass children. Shown only in the row of the message at `newSince`. */
+export function ConversationNewSince({
+  children = "New since your last visit",
+  ...props
+}: ConversationNewSinceProps) {
+  return <conversation.NewSince {...props}>{children}</conversation.NewSince>;
 }
 
 export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;

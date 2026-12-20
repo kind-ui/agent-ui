@@ -12,8 +12,9 @@ export const budgets: Partial<Budgets> = {
   conversationRestore: { writes: 28, renders: 22, notified: 0, layoutReads: 160 },
   markdownStream: { parses: 1, writes: 2, renders: 5, notified: 0 },
   remount: { nodes: 0, listeners: 0 },
-  // A chunk updates the conversation's content and the last row; the frame, the composer and earlier rows don't.
-  aiChatChunk: { writes: 27, renders: 19, notified: 0 },
+  // A chunk updates the conversation's content and the last row; the frame, the composer and earlier rows don't. The
+  // content part updates once more while a sent turn's room below shrinks with the answer.
+  aiChatChunk: { writes: 27, renders: 20, notified: 0 },
   aiChatMount: { kept: 1 },
   // Vue counts each new row's parts updating as they bind.
   aiChatScroll: { writes: 41, renders: 401, notified: 0, layoutReads: 160 },

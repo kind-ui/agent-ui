@@ -32,6 +32,7 @@ import {
   chatGroup,
   chatViewFor,
   composerSends,
+  createNewSince,
   createSearchMessages,
   decide,
   EMPTY_TITLE,
@@ -61,6 +62,7 @@ import {
   createConversationController,
   type DiffTarget,
   type FeedbackRating,
+  type MarkdownExtension,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -100,6 +102,7 @@ import { ContextMeter } from "./context-meter.js";
 import {
   Conversation,
   ConversationContent,
+  ConversationEarlier,
   ConversationEmpty,
   ConversationEmptyDescription,
   ConversationEmptyTitle,
@@ -107,6 +110,7 @@ import {
   ConversationJump,
   ConversationLoading,
   ConversationMarks,
+  ConversationNewSince,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -204,6 +208,7 @@ export const harnessTools = () => harnessRenderers<JSX.Element>();
 export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<UI, JSX.Element>();
 
 type Renderers = {
+  extensions?: MarkdownExtension[] | undefined;
   tools?: ToolRenderers<UIMessage, JSX.Element> | undefined;
   dynamic?: DynamicToolRenderers<JSX.Element> | undefined;
   data?: DataRenderers<UIMessage, JSX.Element> | undefined;
@@ -354,6 +359,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "onRowsChange"
   | "positionKey"
   | "positions"
+  | "turnStart"
+  | "newSince"
 > & {
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
@@ -378,6 +385,23 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * @default chat.id
    */
   positionKey?: string | false;
+  /**
+   * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
+   * fold and is followed. `false` follows the end from the start, as a log does.
+   * @default true
+   */
+  anchorTurns?: boolean;
+  /**
+   * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
+   * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
+   */
+  lastSeenAt?: Date | number | string;
+  lastSeenId?: string;
+  /**
+   * Markdown syntax beyond GitHub's for the messages' text, like `math()` from `@kind-ui/agent-ui/markdown/math`;
+   * the search reads the messages with them too. Read when each message mounts.
+   */
+  extensions?: MarkdownExtension[];
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -488,11 +512,16 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   };
   const estimateRow = (index: number) =>
     untrack(() => rowEstimate(view.messages[index], props.group !== false));
+  const turnStart = (index: number) => untrack(() => view.messages[index]?.role === "user");
+  const newSinceOf = createNewSince();
+  const newSince = () => newSinceOf(view.messages, { id: props.lastSeenId, at: props.lastSeenAt });
   const Row = (row: { message: ChatViewMessage; index: number }) => (
     <ChatRow
       message={row.message}
       index={row.index}
+      since={row.index === newSince()}
       actions={view.actions}
+      extensions={props.extensions}
       tools={props.tools as Renderers["tools"]}
       dynamic={props.dynamic}
       data={props.data as Renderers["data"]}
@@ -511,6 +540,8 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       virtualize={virtualize}
       rowKey={rowKey}
       estimateRow={estimateRow}
+      turnStart={props.anchorTurns === false ? undefined : turnStart}
+      newSince={newSince()}
       controller={controller}
       marks={finder() ? marks() : undefined}
       positionKey={props.positionKey === false ? undefined : (props.positionKey ?? props.chat.id)}
@@ -522,7 +553,11 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "virtualize",
         "search",
         "positionKey",
+        "anchorTurns",
+        "lastSeenAt",
+        "lastSeenId",
         "controller",
+        "extensions",
         "tools",
         "dynamic",
         "data",
@@ -553,6 +588,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
             shortcut={search().shortcut ?? "mod+f"}
             label={search().label}
             onMarksChange={(indexes) => setMarks(indexes)}
+            extensions={props.extensions}
           />
         )}
       </Show>
@@ -563,6 +599,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
               {/* Earlier messages keep their objects, so a streamed chunk updates only the last row. Rows are keyed by
                   their message's versions, so switching keeps the row and its focus; virtualized, by index, so each
                   measurement stays with its row. */}
+              <ConversationEarlier />
               <Show
                 when={virtualize}
                 fallback={
@@ -644,6 +681,8 @@ function ChatRow(
     index: number;
     actions: ChatActions;
     group?: ChatGroup | undefined;
+    /** Whether the message is the first new since the reader's last visit. */
+    since: boolean;
   } & Renderers &
     RowExtras,
 ) {
@@ -658,6 +697,9 @@ function ChatRow(
     props.usage && !user() && !live() ? usageText(props.message.summary ?? {}) : undefined;
   return (
     <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
+      <Show when={props.since}>
+        <ConversationNewSince index={props.index} />
+      </Show>
       <Message
         aria-label={user() ? "Your message" : "Assistant message"}
         messageRole={props.message.role}
@@ -690,6 +732,7 @@ function ChatRow(
           <ChatMessageParts
             message={props.message}
             actions={props.actions}
+            extensions={props.extensions}
             tools={props.tools}
             dynamic={props.dynamic}
             data={props.data}
@@ -812,6 +855,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   message: ChatViewMessage<UI>;
   /** `useChatView(chat).actions`, which a tool's approval calls. */
   actions: ChatActions;
+  /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
+  extensions?: MarkdownExtension[] | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, JSX.Element> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -851,6 +896,7 @@ export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsPr
     <ChatParts
       parts={props.message.parts as ChatViewPart[]}
       actions={props.actions}
+      extensions={props.extensions}
       tools={props.tools as Renderers["tools"]}
       dynamic={props.dynamic}
       data={props.data as Renderers["data"]}
@@ -894,6 +940,7 @@ function ChatParts(
         <ChatPart
           part={part()}
           actions={props.actions}
+          extensions={props.extensions}
           tools={props.tools}
           dynamic={props.dynamic}
           data={props.data}
@@ -970,11 +1017,21 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
   return (
     <Switch>
       <Match when={of("text")}>
-        {(part) => <Markdown source={part().text} streaming={part().state === "streaming"} />}
+        {(part) => (
+          <Markdown
+            source={part().text}
+            streaming={part().state === "streaming"}
+            extensions={props.extensions}
+          />
+        )}
       </Match>
       <Match when={of("reasoning")}>
         {(part) => (
-          <Reasoning status={part().state === "streaming" ? "running" : "complete"} text={part().text} />
+          <Reasoning
+            status={part().state === "streaming" ? "running" : "complete"}
+            text={part().text}
+            extensions={props.extensions}
+          />
         )}
       </Match>
       <Match when={dataPart()}>
@@ -985,6 +1042,7 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
           <ChatTool
             step={step()}
             actions={props.actions}
+            extensions={props.extensions}
             tools={props.tools}
             dynamic={props.dynamic}
             data={props.data}
@@ -1084,6 +1142,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
               <ChatParts
                 parts={shown().parts}
                 actions={props.actions}
+                extensions={props.extensions}
                 tools={props.tools}
                 dynamic={props.dynamic}
                 data={props.data}
@@ -1109,7 +1168,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
             <Show when={shown().detail}>
               {(detail) => (
                 <ToolContent>
-                  <Markdown source={detail()} />
+                  <Markdown source={detail()} extensions={props.extensions} />
                 </ToolContent>
               )}
             </Show>

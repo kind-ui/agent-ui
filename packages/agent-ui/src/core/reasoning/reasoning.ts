@@ -2,11 +2,14 @@ import type { SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepStatus } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import type { MarkdownExtension } from "../markdown/index.js";
 import { type StepApi, type StepOptions, type StepState, stepBase } from "../step/base.js";
 
 export type ReasoningOptions = Omit<StepOptions, "label" | "durationSeconds"> & {
   /** The model's thoughts so far, as markdown. Appending parses only the blocks that changed. */
   text?: string;
+  /** Syntax beyond GitHub Flavored Markdown for the thoughts, as Markdown's `extensions`: read when the content mounts. */
+  extensions?: MarkdownExtension[];
   /**
    * Replaces the title, "Thinking", "Thought for N s", "Thinking failed" or "Thinking stopped", and is announced on
    * completion, so name the outcome in it. A failure or a stop still announces "Thinking failed" or "Thinking
@@ -25,6 +28,8 @@ export type ReasoningState = StepState & {
   title: string;
   /** The markdown the content renders, from `text`. */
   text: string;
+  /** The `extensions` option. */
+  extensions: MarkdownExtension[] | undefined;
 };
 
 type ReasoningSlot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -34,12 +39,19 @@ type ReasoningSlot<Public extends object = Record<never, never>> = SlotDefinitio
   Public
 >;
 
+/** What the content part hands its children: the thoughts, whether they stream, and the Markdown extensions. */
+type ReasoningContentState = {
+  text: string;
+  streaming: boolean;
+  extensions: MarkdownExtension[] | undefined;
+};
+
 type ReasoningSlots = {
   root: ReasoningSlot;
   trigger: ReasoningSlot;
   icon: ReasoningSlot;
   title: ReasoningSlot<{ title: string }>;
-  content: ReasoningSlot<{ text: string; streaming: boolean }>;
+  content: ReasoningSlot<ReasoningContentState>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -75,6 +87,7 @@ const base = stepBase<ReasoningState>({
 const presentation = (options: ReasoningOptions) => ({
   title: options.label ?? reasoningTitle(options.status ?? "pending", options.durationSeconds),
   text: options.text ?? "",
+  extensions: options.extensions,
 });
 
 export const reasoningPrimitive: ReasoningPrimitive = definePrimitive<
@@ -85,7 +98,7 @@ export const reasoningPrimitive: ReasoningPrimitive = definePrimitive<
 >({
   name: "kind-reasoning",
   ...base,
-  options: { ...base.options, text: "string" },
+  options: { ...base.options, text: "string", extensions: "value" },
   state: (options) => ({ ...base.state(options), ...presentation(options) }),
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
   slots: (slot) => {
@@ -95,9 +108,13 @@ export const reasoningPrimitive: ReasoningPrimitive = definePrimitive<
       trigger,
       icon,
       title: slot<BaseSlotProps, { title: string }>({ ...title, state: (state) => ({ title: state.title }) }),
-      content: slot<BaseSlotProps, { text: string; streaming: boolean }>({
+      content: slot<BaseSlotProps, ReasoningContentState>({
         ...content,
-        state: (state) => ({ text: state.text, streaming: state.status === "running" }),
+        state: (state) => ({
+          text: state.text,
+          streaming: state.status === "running",
+          extensions: state.extensions,
+        }),
       }),
     };
   },

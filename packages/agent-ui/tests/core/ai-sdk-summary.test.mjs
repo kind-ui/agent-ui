@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createChatView, summarizeTurn } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { artifactsOf, chatGroup, workParts } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+import {
+  artifactsOf,
+  chatGroup,
+  createNewSince,
+  workParts,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 
 const tool = (id, state, extra = {}) => ({
   type: "tool-read_file",
@@ -236,4 +241,31 @@ test("summary: once the turn ends, thinking right after the last tool folds with
     workParts(parts).after.map((part) => part.id),
     ["3"],
   );
+});
+
+test("createNewSince finds the first message after the last one seen, by id or by time, once per visit", () => {
+  const messages = [
+    { id: "a", metadata: { createdAt: "2026-12-01T10:00:00Z" } },
+    { id: "b", metadata: { createdAt: "2026-12-01T10:05:00Z" } },
+    { id: "b:steer:s1" },
+    { id: "c", metadata: { createdAt: "2026-12-02T09:00:00Z" } },
+  ];
+  const find = (seen) => createNewSince()(messages, seen);
+  assert.equal(find({ id: "a" }), 1);
+  // A message split around a steer counts as seen with all its pieces.
+  assert.equal(find({ id: "b" }), 3);
+  assert.equal(find({ id: "c" }), undefined);
+  assert.equal(find({ id: "gone" }), undefined);
+  assert.equal(find({ at: new Date("2026-12-01T10:01:00Z") }), 1);
+  assert.equal(find({ at: "2026-12-01T12:00:00Z" }), 3);
+  assert.equal(find({ at: Date.parse("2026-12-03T00:00:00Z") }), undefined);
+  assert.equal(find({}), undefined);
+  // Nothing was new on arrival: a message sent during the visit doesn't take the divider.
+  const visit = createNewSince();
+  assert.equal(visit(messages, { id: "c" }), undefined);
+  assert.equal(visit([...messages, { id: "d" }], { id: "c" }), undefined);
+  // Older messages loaded above move it with its message.
+  const older = createNewSince();
+  assert.equal(older(messages, { id: "a" }), 1);
+  assert.equal(older([{ id: "z" }, ...messages], { id: "a" }), 2);
 });
