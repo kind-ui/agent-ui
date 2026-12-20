@@ -3,7 +3,7 @@ import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
 
-const parts = createParts(attachmentsPrimitive, { root: "ul", item: "li", remove: "span" });
+const parts = createParts(attachmentsPrimitive, { root: "ul", item: "li", remove: "span", retry: "span" });
 
 export type AttachmentsProps = ComponentProps<typeof parts.Root>;
 
@@ -23,7 +23,7 @@ const ROWS = (state: AttachmentsRootState) => (
   </For>
 );
 
-/** One chip: an image's preview or a file icon, the name, the size or error, and a remove button. */
+/** One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. */
 export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "children">) {
   return (
     <parts.Item {...props}>
@@ -34,6 +34,7 @@ export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "child
           </Show>
           <span data-name="">{state.item?.name}</span>
           <span data-detail="">{state.detail}</span>
+          <parts.Retry value={props.value} />
           <parts.Remove value={props.value} />
         </>
       )}

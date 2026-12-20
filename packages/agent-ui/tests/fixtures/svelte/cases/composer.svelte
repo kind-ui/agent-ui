@@ -20,6 +20,7 @@
     attachmentsHost,
     commands,
     draftOptions,
+    uploadOptions,
     history,
     mentions,
     recorder,
@@ -35,12 +36,13 @@
   let draft: ComposerDraft = $state.raw({ text: "", tokens: [], attachments: [] });
   let draftKey = $derived(params.get("draftKey") ?? "chat-1");
   const { onSubmit, onStop } = $derived(isFull ? recorder() : { onSubmit: undefined, onStop: undefined });
-  const drafts = $derived(isFull ? draftOptions(params) : {});
+  const drafts = $derived(isFull ? { ...draftOptions(params), ...uploadOptions(params) } : {});
   const options: Partial<ComposerOptions> = $derived({
     ...drafts,
     ...(params.has("draft") ? { draftKey } : {}),
     ...(params.has("controlled") ? { value: draft } : {}),
     ...(params.has("stop") ? { onStop } : {}),
+    ...(params.has("focus") ? { focusOnPaste: true, focusOnOpen: true } : {}),
     ...(motion ? { motion } : {}),
   });
 
@@ -96,6 +98,7 @@
       /><ComposerSubmit
       /><ComposerStop />
     </Composer>
+    {#if params.has("focus")}<input aria-label="Elsewhere" />{/if}
   </div>
 {:else if variant === "attachments"}
   <div class="p-6">

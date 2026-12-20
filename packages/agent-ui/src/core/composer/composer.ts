@@ -9,7 +9,11 @@ import {
   type SlotDefinition,
   type ValueStorage,
 } from "@ui-sdk/core";
-import type { FileInputOptions, FileInputValueChangeReason } from "@ui-sdk/core/file-input";
+import {
+  createFileInputController,
+  type FileInputOptions,
+  type FileInputValueChangeReason,
+} from "@ui-sdk/core/file-input";
 import {
   createMenuController,
   type MenuActionDetails,
@@ -26,14 +30,19 @@ import {
   type TokenInputValue,
   toText,
 } from "@ui-sdk/core/token-input";
-import type { TriggerDefinition } from "@ui-sdk/core/trigger-menu";
+import {
+  createTriggerMenuController,
+  type TriggerDefinition,
+  type TriggerMenuController,
+} from "@ui-sdk/core/trigger-menu";
 import { actionSource } from "../action-source.js";
 import type { AttachmentsOptions } from "../attachments/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
+import { fitChips } from "../context-bar/fit.js";
 import { definePrimitive } from "../define-primitive.js";
 import { type FileIntake, forwardFileInputEvents } from "../file-input-events.js";
 import { memo } from "../memo.js";
-import { cancel, enter, exit, type MotionMode } from "../motion/index.js";
+import { cancel, enter, exit, type MotionMode, resize } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { bindTextTarget, type TextInsertReason, takeBackText } from "../text-target.js";
 import { WORDS } from "../words.js";
@@ -48,6 +57,14 @@ import {
   readSavedDraft,
   saveDraft,
 } from "./draft.js";
+import { focusedIn, isElsewhere, listenForPagePaste } from "./page-focus.js";
+import {
+  type ComposerCommand,
+  type ComposerMentionCategory,
+  type ComposerTriggerRow,
+  type ComposerTriggerScopes,
+  composerTriggers,
+} from "./triggers.js";
 
 /**
  * `"input-change"`: typing, tokens or `setValue` with an event. `"history-key"`: ArrowUp or ArrowDown brought
@@ -55,10 +72,12 @@ import {
  * `"remove-press"`: an attachment was removed. `"submit"`: a resolved submission cleared the draft.
  * `"restore"`: the draft saved under `draftKey` came back. `"discard-press"`: Discard emptied it.
  * `"dictation"`: a Dictation inside the composer added its text. `"queue-edit"`: a docked Queue's Edit, Alt+Up or a
- * Message's Withdraw gave back a message that wasn't sent. `"imperative"`: an `api` call without an event.
+ * Message's Withdraw gave back a message that wasn't sent. `"upload"`: an attachment's upload finished, failed or
+ * started again. `"imperative"`: an `api` call without an event.
  */
 export type ComposerValueChangeReason =
   | "input-change"
+  | "upload"
   | "history-key"
   | FileInputValueChangeReason
   | "submit"
@@ -131,14 +150,21 @@ export type ComposerOptions = {
    * @default "enter"
    */
   submitOn?: "enter" | "mod-enter";
-  /** What typing `@` suggests. */
-  mentions?: readonly ComposerTriggerItem[];
+  /** What typing `@` suggests. A category, an item with `items`, lists its own items once chosen. */
+  mentions?: readonly (ComposerTriggerItem | ComposerMentionCategory)[];
   /** What typing `/` at the start of a line suggests. */
-  commands?: readonly ComposerTriggerItem[];
+  commands?: readonly ComposerCommand[];
   /** The file types to accept, like the `accept` attribute. Other files attach with an error. */
   accept?: string;
   /** The largest file to accept, in bytes. Larger files attach with an error. */
   maxSize?: number;
+  /**
+   * Uploads each file as it attaches, so it's ready before the draft is sent. Report how far it has come, from 0 to
+   * 100, through `onProgress`, and stop when `signal` aborts: removing the file or unmounting aborts it. What it
+   * resolves with becomes the attachment's `uploaded`; a rejection marks it `error: "upload"`, and Retry starts it
+   * again. Nothing sends while a file uploads.
+   */
+  upload?: (file: File, context: { signal: AbortSignal; onProgress: (progress: number) => void }) => unknown;
   /** Earlier prompts, oldest first, that ArrowUp brings back. */
   history?: readonly string[];
   /**
@@ -152,6 +178,18 @@ export type ComposerOptions = {
    * `draftKey`'s draft. Storage that fails is ignored.
    */
   draftStorage?: ValueStorage;
+  /**
+   * Takes a paste anywhere on the page outside a text field, dialog or menu into the prompt: its text at the end,
+   * its files attached, and focus.
+   * @default false
+   */
+  focusOnPaste?: boolean;
+  /**
+   * Focuses the prompt as the composer mounts and when `draftKey` changes, as a conversation opens, unless focus is
+   * in a text field, dialog or menu elsewhere.
+   * @default false
+   */
+  focusOnOpen?: boolean;
   /**
    * Stops editing, attaching, sending and every agent action.
    * @default false
@@ -192,18 +230,27 @@ export type ComposerState = {
   stopAndSend: boolean;
   /** Whether a pending submission carries attachments, so Stop reads "Cancel sending". */
   uploading: boolean;
+  /** How far each attachment still uploading has come, from 0 to 100, by its `id`. */
+  uploads: Readonly<Record<string, number>>;
+  /** Whether `upload` is set. */
+  canUpload: boolean;
   /** Whether a steer, queue or stop-and-send is in flight; sending is locked until it settles. */
   steerPending: boolean;
   /** Whether Send's menu is open. */
   sendMenuOpen: boolean;
+  /** The label of the category whose items the Trigger Menu lists, like "Files", else `null`. */
+  triggerCategory: string | null;
+  /** How many of the controls part's controls fit in the row, or `null` when all of them do. */
+  controlsFit: number | null;
   /** The keys of each way to send, in the platform's symbols; `null` on the server and until the root binds. */
   keys: ComposerKeys | null;
   /** The options of the same name, with their defaults. */
+  focusOnPaste: boolean;
   disabled: boolean;
   submitOn: "enter" | "mod-enter";
   agentConfirm: boolean;
-  mentions: readonly ComposerTriggerItem[] | undefined;
-  commands: readonly ComposerTriggerItem[] | undefined;
+  mentions: ComposerOptions["mentions"];
+  commands: ComposerOptions["commands"];
   accept: string | undefined;
   maxSize: number | undefined;
   motion: MotionMode;
@@ -223,6 +270,12 @@ export type ComposerApi = {
    * the change was accepted.
    */
   appendText: (text: string, source?: ChangeSource, reason?: TextInsertReason) => boolean;
+  /** Leaves a category's list for every mention, as Backspace past its start does. */
+  triggerBack: () => void;
+  /** An item of the list the Trigger Menu shows, by its value, for Web Components to draw its description. */
+  triggerRow: (value: string) => ComposerTriggerRow | undefined;
+  /** The Trigger Menu's events on Web Components, heard by the trigger-menu slot through `hearComposed`. */
+  triggerEvents: Record<string, ComposedHandler>;
   /** Inserts a mention or command at the caret. Returns whether it was inserted. */
   insertToken: (token: TokenToInsert) => boolean;
   /** Removes an attachment from the draft by its `id`. Returns whether the change was accepted. */
@@ -250,6 +303,11 @@ export type ComposerApi = {
   sendMenuEvents: Record<string, ComposedHandler>;
   /** Empties a restored draft and removes it from `draftStorage`. Offered only while "Draft restored" shows. */
   readonly discardDraft: ((event?: Event) => void) | undefined;
+  /**
+   * Takes the page's pastes with `focusOnPaste`, and focuses the prompt with `focusOnOpen`, while the root is in the
+   * page. Returns a cleanup.
+   */
+  bindPageFocus: (root: HTMLElement) => () => void;
   /** Restores the saved draft and keeps saving it while the root is in the page. Returns a cleanup. */
   bindDraft: () => () => void;
   /** Drives the Token Input; render layers pass it as its `controller`. */
@@ -268,6 +326,10 @@ export type ComposerApi = {
   discardRecovery: ReturnType<typeof createFocusRecovery>;
   /** Plays Send's entrance when it comes back from Stop, not when the composer mounts. */
   enterSubmit: (el: HTMLElement) => void;
+  /** Eases the input part's height as the prompt grows or shrinks a line. Returns a cleanup. */
+  bindHeight: (el: HTMLElement) => () => void;
+  /** Measures the controls part's controls and keeps as many in the row as fit. Returns a cleanup. */
+  bindControls: (el: HTMLElement, count: () => number) => () => void;
   /** Expands the attachments part as its first chip arrives, and collapses it once the last is removed. */
   bindAttachments: (el: HTMLElement) => () => void;
   /** Each part's state for render functions, kept while what it's built from stays the same. */
@@ -306,6 +368,15 @@ export type ComposerSendMenuState = {
   items: ComposerSendItem[];
 };
 
+/** How many controls the controls part holds, in order. */
+export type ComposerControlsProps = { count: number };
+
+/** How many of the controls part's controls show in the row; the rest go in "More controls". */
+export type ComposerControlsState = { shown: number };
+
+/** What the controls-more slot hands the trigger of the popover that holds the controls that don't fit. */
+export type ComposerControlsMoreState = { "aria-label": string };
+
 /** What the send-menu-trigger slot hands UI SDK's `MenuTrigger`. */
 export type ComposerSendMenuTriggerState = { "aria-label": string; disabled: boolean };
 
@@ -313,7 +384,7 @@ export type ComposerRootState = {
   /** Props for the File Input around the form's content. */
   fileInput: Pick<
     FileInputOptions,
-    "accept" | "maxSize" | "multiple" | "disabled" | "onValueChange" | "onReject"
+    "accept" | "maxSize" | "multiple" | "disabled" | "onValueChange" | "onReject" | "controller"
   >;
 };
 
@@ -322,16 +393,21 @@ export type ComposerInputState = {
   tokenInput: Pick<TokenInputOptions, "controller" | "defaultValue" | "submitShortcut" | "disabled">;
 };
 
-export type ComposerTriggerMenuState = { triggers: TriggerDefinition[] };
+/** Props for the Trigger Menu. */
+export type ComposerTriggerMenuState = {
+  triggers: TriggerDefinition[];
+  controller: TriggerMenuController;
+  onOpenChange: (open: boolean) => void;
+};
 
 /**
- * Props for the Attachments inside the attachments part. `onRemove` is left out while the composer is disabled, and
- * focus goes to the editor when the last chip leaves.
+ * Props for the Attachments inside the attachments part. `onRemove` and `onRetry` are left out while the composer is
+ * disabled, and focus goes to the editor when the last chip leaves.
  */
 export type ComposerAttachmentsState = Required<
   Pick<AttachmentsOptions, "items" | "motion" | "focusFallback">
 > &
-  Pick<AttachmentsOptions, "onRemove">;
+  Pick<AttachmentsOptions, "onRemove" | "onRetry">;
 
 type ComposerSlot<Public extends object = Record<never, never>> = SlotDefinition<
   ComposerState,
@@ -350,11 +426,20 @@ export type ComposerPrimitive = ReturnType<
       root: ComposerSlot<ComposerRootState>;
       input: ComposerSlot<ComposerInputState>;
       "trigger-menu": ComposerSlot<ComposerTriggerMenuState>;
+      "trigger-heading": ComposerSlot<{ label: string }>;
+      "trigger-back": ComposerSlot;
       attachments: ComposerSlot<ComposerAttachmentsState>;
       submit: ComposerSlot;
       steer: ComposerSlot<ComposerSteerState>;
       "send-menu": ComposerSlot<ComposerSendMenuState>;
       "send-menu-trigger": ComposerSlot<ComposerSendMenuTriggerState>;
+      controls: SlotDefinition<
+        ComposerState,
+        ComposerApi,
+        ComposerControlsProps & BaseSlotProps,
+        ComposerControlsState
+      >;
+      "controls-more": ComposerSlot<ComposerControlsMoreState>;
       stop: ComposerSlot;
       restored: ComposerSlot;
       discard: ComposerSlot;
@@ -397,6 +482,7 @@ const presentation = (options: ComposerOptions) => {
     stopAndSend:
       options.stopAndSend ??
       (options.onStop !== undefined && options.onSteer !== undefined && steerModes.includes("steer")),
+    focusOnPaste: options.focusOnPaste ?? false,
     disabled: options.disabled ?? false,
     submitOn: options.submitOn ?? "enter",
     agentConfirm: options.agentConfirm ?? true,
@@ -404,6 +490,7 @@ const presentation = (options: ComposerOptions) => {
     commands: options.commands,
     accept: options.accept,
     maxSize: options.maxSize,
+    canUpload: options.upload !== undefined,
     motion: options.motion ?? "auto",
   };
 };
@@ -437,6 +524,10 @@ const keysOf = (submitOn: ComposerState["submitOn"], mode: ComposerState["steerM
 const offers = (state: ComposerState, mode: ComposerSteerMode) =>
   mode === "stop-and-send" ? state.stopAndSend : state.steerModes.includes(mode);
 
+/** Whether the draft has something to send and no file still uploading. */
+const sendable = (state: ComposerState) =>
+  isSubmittable(state.value) && Object.keys(state.uploads).length === 0;
+
 /** Whether Send shows beside Stop: a turn runs, `onSteer` is set and there's something to send. */
 const showsSend = (state: ComposerState) => state.canSteer && isSubmittable(state.value);
 
@@ -458,9 +549,12 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     commands: "value",
     accept: "string",
     maxSize: "number",
+    upload: "value",
     history: "value",
     draftKey: "string",
     draftStorage: "value",
+    focusOnPaste: "boolean",
+    focusOnOpen: "boolean",
     disabled: "boolean",
     agentConfirm: "boolean",
     motion: "string",
@@ -476,8 +570,11 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       attachmentsClosing: false,
       restored: false,
       uploading: false,
+      uploads: {},
       steerPending: false,
       sendMenuOpen: false,
+      triggerCategory: null,
+      controlsFit: null,
       keys: null,
     };
   },
@@ -526,6 +623,87 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (changed && reason === "queue-edit") controller.focus({ at: "end" });
       return changed;
     };
+
+    // Uploads still running, by attachment id. One whose attachment leaves the draft is aborted.
+    const running = new Map<string, AbortController>();
+    const setProgress = (id: string, progress: number | undefined) => {
+      const { [id]: _, ...uploads } = store.get().uploads;
+      store.set({ uploads: progress === undefined ? uploads : { ...uploads, [id]: progress } });
+    };
+    const patchAttachment = (id: string, patch: (item: ComposerAttachment) => ComposerAttachment) => {
+      const { value } = store.get();
+      if (!value.attachments.some((item) => item.id === id)) return false;
+      return change(
+        "value",
+        { ...value, attachments: value.attachments.map((item) => (item.id === id ? patch(item) : item)) },
+        { reason: "upload" },
+      );
+    };
+    // Ids whose upload started and hasn't been retried, so an owner that ignores the result doesn't upload again.
+    const started = new Set<string>();
+    const startUpload = (item: ComposerAttachment) => {
+      const { upload } = context.options();
+      if (!upload) return;
+      const controller = new AbortController();
+      started.add(item.id);
+      running.set(item.id, controller);
+      setProgress(item.id, 0);
+      const current = () => running.get(item.id) === controller;
+      const finish = () => {
+        if (!current()) return false;
+        running.delete(item.id);
+        setProgress(item.id, undefined);
+        return true;
+      };
+      const onProgress = (progress: number) => {
+        if (current()) setProgress(item.id, Math.min(100, Math.max(0, progress)));
+      };
+      Promise.resolve()
+        .then(() => upload(item.file, { signal: controller.signal, onProgress }))
+        .then(
+          (uploaded) =>
+            finish() && patchAttachment(item.id, ({ error: _, ...rest }) => ({ ...rest, uploaded })),
+          () => {
+            if (!finish()) return;
+            patchAttachment(item.id, (rest) => ({ ...rest, error: "upload" }));
+            announce(`${item.name} didn't upload`, { priority: "polite" });
+          },
+        );
+    };
+    const retryUpload = (id: string) => {
+      const item = store.get().value.attachments.find((entry) => entry.id === id);
+      if (item?.error !== "upload") return;
+      started.delete(id);
+      patchAttachment(id, ({ error: _, ...rest }) => rest);
+    };
+    // Uploads follow the draft, controlled or not: each new file without an error or a result starts, and one that
+    // leaves is aborted. Starting one writes its progress, which mustn't start the next ahead of it.
+    let syncing = false;
+    const syncUploads = () => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        const { attachments } = store.get().value;
+        for (const [id, controller] of running) {
+          if (attachments.some((item) => item.id === id)) continue;
+          running.delete(id);
+          controller.abort();
+          setProgress(id, undefined);
+        }
+        for (const id of started) if (!attachments.some((item) => item.id === id)) started.delete(id);
+        for (const item of attachments) {
+          if (item.error === undefined && item.uploaded === undefined && !started.has(item.id))
+            startUpload(item);
+        }
+      } finally {
+        syncing = false;
+      }
+    };
+    context.onDestroy(store.subscribe(syncUploads));
+    context.onDestroy(() => {
+      for (const controller of running.values()) controller.abort();
+      running.clear();
+    });
 
     let nextAttachment = 0;
     const attach = (attachments: ComposerAttachment[], reason: FileInputValueChangeReason) => {
@@ -611,8 +789,6 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     const readInput = () => {
       const segments = tokenInput.getValue();
-      // A Token Input that moved to another composer has left this controller, though its edits still reach us.
-      if (segments === undefined) return;
       const { value } = store.get();
       const text = toText(segments);
       if (text === value.text) return;
@@ -620,17 +796,26 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         tokenInput.setValue(fromText(value.text));
       }
     };
+    // Only a change of the draft is written: other state can change while the editor holds an edit it hasn't
+    // reported yet, like the Trigger Menu closing as it writes.
+    let written: ComposerDraft | undefined;
     const writeInput = () => {
-      const { text } = store.get().value;
-      if (toText(tokenInput.getValue()) !== text) tokenInput.setValue(fromText(text));
+      const { value } = store.get();
+      if (value === written) return;
+      written = value;
+      if (toText(tokenInput.getValue()) !== value.text) tokenInput.setValue(fromText(value.text));
     };
     let disconnect: (() => void) | undefined;
     const connectInput = () => {
       // The controller reads undefined until a Token Input attaches it.
       if (!disconnect && tokenInput.getValue() !== undefined) {
+        written = undefined;
         writeInput();
         const unlisten = tokenInput.editor.subscribe((edit) => {
-          if (edit.type === "input") readInput();
+          // A Token Input that moved to another composer has left this controller, though its edits still reach us.
+          if (edit.type !== "input" || tokenInput.getValue() === undefined) return;
+          readInput();
+          readCategory();
         });
         const unsubscribe = store.subscribe(writeInput);
         disconnect = () => {
@@ -642,9 +827,11 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       return () => disconnect?.();
     };
 
+    const fileInput = createFileInputController();
     const root = memo(
       (disabled: boolean, accept: string | undefined, maxSize: number | undefined): ComposerRootState => ({
         fileInput: {
+          controller: fileInput,
           multiple: true,
           disabled,
           ...(accept === undefined ? {} : { accept }),
@@ -664,24 +851,83 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         },
       }),
     );
+    const triggerController = createTriggerMenuController();
+    const triggerScopes: ComposerTriggerScopes = new Map();
+    let categories: { value: string; label: string }[] = [];
+    // The category whose items show, by its value.
+    let category: string | undefined;
+    const setCategory = (next: (typeof categories)[number] | undefined) => {
+      category = next?.value;
+      const label = next?.label ?? null;
+      if (store.get().triggerCategory !== label) store.set({ triggerCategory: label });
+    };
+    // Choosing a category writes `@Files ` and lists its items, so the text from the match's `@` says which: the
+    // longest label it starts with, since "Files changed" starts with "Files" too.
+    const readCategory = () => {
+      const match = triggerController.getMatch();
+      const at = tokenInput.editor.selection()?.end;
+      const typed =
+        match?.trigger === "@" && at !== undefined
+          ? tokenInput.editor.textBefore(at - match.start)?.text
+          : undefined;
+      let found: (typeof categories)[number] | undefined;
+      for (const each of categories) {
+        if (typed?.startsWith(`@${each.label} `) && each.label.length > (found?.label.length ?? -1))
+          found = each;
+      }
+      setCategory(found);
+    };
+    const triggerRow = (value: string) =>
+      triggerScopes
+        .get(category === undefined ? (triggerController.getMatch()?.trigger ?? "") : `@${category}`)
+        ?.get(value);
+    const onTriggerOpen = (open: boolean) => {
+      if (!open) setCategory(undefined);
+    };
     const triggerMenu = memo(
       (
         mentions: ComposerState["mentions"],
         commands: ComposerState["commands"],
       ): ComposerTriggerMenuState => {
-        const triggers: TriggerDefinition[] = [];
-        if (mentions) triggers.push({ char: "@", type: "mention", items: [...mentions] });
-        if (commands) triggers.push({ char: "/", boundary: "start", type: "command", items: [...commands] });
-        return { triggers };
+        categories = (mentions ?? []).flatMap((mention) =>
+          "items" in mention ? [{ value: mention.value, label: mention.label }] : [],
+        );
+        return {
+          triggers: composerTriggers(mentions, commands, triggerScopes),
+          controller: triggerController,
+          onOpenChange: onTriggerOpen,
+        };
       },
     );
+    const triggerEvents: Record<string, ComposedHandler> = {
+      openchange: (detail) => onTriggerOpen((detail as { value: boolean }).value),
+    };
+    // Out of a category, back to every mention: `@Files query` becomes `@` again.
+    const triggerBack = () => {
+      const match = triggerController.getMatch();
+      const at = tokenInput.editor.selection()?.end;
+      if (!match || at === undefined) return;
+      // An edit of ours starts no match, so the controller opens on the trigger it leaves.
+      tokenInput.editor.replace({ start: match.start, end: at }, match.trigger);
+      void triggerController.open({ trigger: match.trigger });
+    };
     const focusEditor = () => tokenInput.editor.element;
     const attachments = memo(
-      (items: ComposerAttachment[], motion: MotionMode, disabled: boolean): ComposerAttachmentsState => ({
-        items,
+      (
+        items: ComposerAttachment[],
+        uploads: ComposerState["uploads"],
+        motion: MotionMode,
+        disabled: boolean,
+        canUpload: boolean,
+      ): ComposerAttachmentsState => ({
+        items: items.map((item) => {
+          const progress = uploads[item.id];
+          return progress === undefined ? item : { ...item, progress };
+        }),
         motion,
         focusFallback: focusEditor,
         ...(!disabled && { onRemove: (id, details) => void removeAttachment(id, details.event) }),
+        ...(!disabled && canUpload && { onRetry: (id) => retryUpload(id) }),
       }),
     );
 
@@ -721,9 +967,46 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (keyChanged) {
         restoredDraft = undefined;
         if (store.get().restored) store.set({ restored: false });
+        focusOpened?.();
       }
       if (bound && (keyChanged || storageArrived)) restore();
     });
+    // Set while the root is in the page: focuses the prompt as a conversation opens, after its draft is restored.
+    let focusOpened: (() => void) | undefined;
+    const bindPageFocus = (el: HTMLElement) => {
+      let bound = true;
+      focusOpened = () =>
+        queueMicrotask(() => {
+          const { focusOnOpen } = context.options();
+          if (!bound || !focusOnOpen || store.get().disabled) return;
+          if (isElsewhere(focusedIn(el.ownerDocument), el)) return;
+          controller.focus({ at: "end" });
+        });
+      focusOpened();
+      const stopPaste = listenForPagePaste(el, (event) => {
+        const { focusOnPaste, disabled, value } = store.get();
+        if (!focusOnPaste || disabled) return;
+        event.preventDefault();
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        // Text goes at the end, escaped as the editor writes it; files go through File Input's checks.
+        if (text) {
+          const joined = value.text + toText([text]);
+          change(
+            "value",
+            { ...value, text: joined, tokens: tokensOf(fromText(joined)) },
+            { reason: "paste", event },
+          );
+        }
+        const files = event.clipboardData?.files;
+        if (files?.length) fileInput.addFiles(files, { reason: "paste", event });
+        controller.focus({ at: "end" });
+      });
+      return () => {
+        bound = false;
+        focusOpened = undefined;
+        stopPaste();
+      };
+    };
     const bindDraft = () => {
       bound = true;
       owner = context.options().draftKey;
@@ -750,8 +1033,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     const submit = () => {
       const { onSubmit } = context.options();
       const { value, pending, steerPending, running, disabled } = store.get();
-      // Enter never starts a new turn while one runs, and one lock covers every way to send.
-      if (disabled || pending || steerPending || running || !onSubmit || !isSubmittable(value)) return;
+      // Enter never starts a new turn while one runs, one lock covers every way to send, and files upload first.
+      if (disabled || pending || steerPending || running || !onSubmit || !sendable(store.get())) return;
       history.reset();
       const submission = onSubmit(value);
       if (!isThenable(submission)) return settle(value, "resolved");
@@ -775,8 +1058,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     const steering = createPendingAction(context, { state: "steerPending" });
     const canSend = () => {
-      const { canSteer, disabled, pending, steerPending, value } = store.get();
-      return canSteer && !disabled && !pending && !steerPending && isSubmittable(value);
+      const { canSteer, disabled, pending, steerPending } = store.get();
+      return canSteer && !disabled && !pending && !steerPending && sendable(store.get());
     };
     const SENT: Record<ComposerSteerMode, string> = {
       steer: WORDS.steerSent,
@@ -918,6 +1201,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       getValue: () => store.get().value,
       setValue,
       appendText,
+      triggerBack,
+      triggerRow,
+      triggerEvents,
       insertToken: ({ kind, value, label }) => tokenInput.insert({ type: kind, value, label }) === true,
       removeAttachment,
       submit,
@@ -955,6 +1241,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           );
       },
       bindDraft,
+      bindPageFocus,
       tokenInput,
       intake,
       connectInput,
@@ -964,7 +1251,95 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       enterSubmit: (el) => {
         if (!returningFromStop) return;
         returningFromStop = false;
-        void enter(el, "fade", { motion: store.get().motion });
+        void enter(el, "pop", { motion: store.get().motion });
+      },
+      bindHeight: (el) => {
+        let observer: ResizeObserver | undefined;
+        let bound = true;
+        let editorHeight = 0;
+        const watch = () => {
+          const editor = tokenInput.editor.element;
+          if (!bound || observer || !editor) return;
+          observer = new ResizeObserver(([entry]) => {
+            const now = entry?.borderBoxSize[0]?.blockSize ?? 0;
+            const change = now - editorHeight;
+            const shown = editorHeight > 0 && now > 0;
+            editorHeight = now;
+            // The part was its height now less the editor's change; an editor that starts or stops rendering, as
+            // the composer is hidden or shown, changed no line.
+            if (change !== 0 && shown)
+              void resize(el, el.getBoundingClientRect().height - change, { motion: store.get().motion });
+          });
+          observer.observe(editor);
+        };
+        watch();
+        // The Token Input attaches its editor after this part binds on Web Components and in Vue.
+        queueMicrotask(watch);
+        return () => {
+          bound = false;
+          observer?.disconnect();
+        };
+      },
+      bindControls: (el, count) => {
+        // Each control keeps the width it last had in the row, by its index, so one in "More controls" knows when it
+        // fits again; it mounts anew as it moves.
+        const widths = new Map<number, number>();
+        const fit = () => {
+          for (const control of controls())
+            widths.set(Number(control.dataset.composerControl), control.getBoundingClientRect().width);
+          const total = count();
+          const { width, height } = el.getBoundingClientRect();
+          // A control that has never been in the row goes there once, so it's measured.
+          const unmeasured = Array.from({ length: total }, (_, index) => index).some(
+            (index) => !widths.has(index),
+          );
+          const fits = unmeasured
+            ? total
+            : fitChips(
+                Array.from({ length: total }, (_, index) => widths.get(index)),
+                width,
+                Number.parseFloat(getComputedStyle(el).columnGap) || 0,
+                // "More controls" is as wide as the row is tall.
+                height,
+              );
+          const controlsFit = fits >= total ? null : fits;
+          if (store.get().controlsFit === controlsFit) return;
+          store.set({ controlsFit });
+          // A framework that renders at once has moved some controls into the hidden popover, where they'd report a
+          // width of 0 before this frame paints.
+          release();
+        };
+        const controls = () => el.querySelectorAll<HTMLElement>(":scope > [data-composer-control]");
+        const resizes = new ResizeObserver(fit);
+        const watched = new Set<Element>();
+        const release = () => {
+          const shown = new Set<Element>(controls());
+          for (const control of watched) {
+            if (shown.has(control)) continue;
+            resizes.unobserve(control);
+            watched.delete(control);
+          }
+        };
+        // Watched as they arrive rather than in `fit`, where a first notification would loop the observer.
+        const watch = () => {
+          release();
+          for (const control of controls()) {
+            if (watched.has(control)) continue;
+            resizes.observe(control);
+            watched.add(control);
+          }
+        };
+        resizes.observe(el);
+        watch();
+        const arrivals = new MutationObserver(() => {
+          watch();
+          fit();
+        });
+        arrivals.observe(el, { childList: true });
+        return () => {
+          resizes.disconnect();
+          arrivals.disconnect();
+        };
       },
       bindAttachments: (el) => {
         const motion = () => ({ motion: store.get().motion });
@@ -999,7 +1374,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         root: (state) => root(state.disabled, state.accept, state.maxSize),
         input: (state) => input(state.submitOn, state.disabled),
         triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
-        attachments: (state) => attachments(state.value.attachments, state.motion, state.disabled),
+        attachments: (state) =>
+          attachments(state.value.attachments, state.uploads, state.motion, state.disabled, state.canUpload),
         steer: (state) => steerState(state.steerMode),
         sendMenu: (state) =>
           sendMenuState(state.steerMode, state.steerModes, state.stopAndSend, state.keys, state.sendMenuOpen),
@@ -1029,6 +1405,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       bind: (el, { api, store }) => {
         const stopForwarding = forwardFileInputEvents(el, api.intake);
         const unbindDraft = api.bindDraft();
+        const unbindFocus = api.bindPageFocus(el);
         const text = bindTextTarget(
           el,
           api.appendText,
@@ -1047,6 +1424,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         return () => {
           stopForwarding();
           unbindDraft();
+          unbindFocus();
           unsubscribe();
           text.cleanup();
         };
@@ -1062,21 +1440,46 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           if (!api.sendKeydown(press) && !press.defaultPrevented) api.history.keydown(press);
         },
       },
-      bind: (_el, { api }) => {
+      bind: (el, { api }) => {
         // Vue binds a part before the Token Input nested in it attaches the controller, so try again a microtask later.
         let bound = true;
         const disconnect = api.connectInput();
         queueMicrotask(() => {
           if (bound) api.connectInput();
         });
+        const unbindHeight = api.bindHeight(el);
         return () => {
           bound = false;
           disconnect();
+          unbindHeight();
         };
       },
     }),
     "trigger-menu": slot<BaseSlotProps, ComposerTriggerMenuState>({
       state: (state, { api }) => api.partState.triggerMenu(state),
+      bind: (el, { api }) => hearComposed(el, api.triggerEvents),
+    }),
+    // The category's name over its items.
+    "trigger-heading": slot<BaseSlotProps, { label: string }>({
+      present: (state) => state.triggerCategory !== null,
+      state: (state) => ({ label: state.triggerCategory ?? "" }),
+    }),
+    // The host's controls, as many as fit in the row; the controls-more part holds the rest.
+    controls: slot<ComposerControlsProps, ComposerControlsState>({
+      props: { count: "number" },
+      state: (state, { props }) => ({ shown: state.controlsFit ?? props.count }),
+      attrs: (state) => ({ "data-overflowing": state.controlsFit === null ? undefined : "" }),
+      bind: (el, part) => part.api.bindControls(el, () => part.props.count),
+    }),
+    "controls-more": slot<BaseSlotProps, ComposerControlsMoreState>({
+      present: (state) => state.controlsFit !== null,
+      state: () => ({ "aria-label": "More controls" }),
+    }),
+    // Pointer only, as Backspace goes back from the keyboard: focus stays in the editor.
+    "trigger-back": slot({
+      press: ({ api }) => api.triggerBack(),
+      attrs: () => ({ "aria-hidden": "true" }),
+      on: { mousedown: (event) => event.preventDefault() },
     }),
     // Stays mounted while empty, so the first attachment plays its entrance like the rest.
     attachments: slot<BaseSlotProps, ComposerAttachmentsState>({
@@ -1095,9 +1498,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         type: "button",
         "aria-label": "Send",
         "aria-disabled":
-          state.pending || state.steerPending || state.disabled || !isSubmittable(state.value)
-            ? "true"
-            : undefined,
+          state.pending || state.steerPending || state.disabled || !sendable(state) ? "true" : undefined,
         "data-pending": state.pending ? "" : undefined,
         "data-motion": state.motion,
       }),
@@ -1121,7 +1522,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           type: "button",
           title: keys ? `${hint} · ${keys.label}` : hint,
           "aria-keyshortcuts": keys?.aria,
-          "aria-disabled": state.pending || state.steerPending || state.disabled ? "true" : undefined,
+          "aria-disabled":
+            state.pending || state.steerPending || state.disabled || !sendable(state) ? "true" : undefined,
           "aria-busy": state.steerPending ? "true" : undefined,
           "data-pending": state.steerPending ? "" : undefined,
           "data-steer-mode": state.steerMode,

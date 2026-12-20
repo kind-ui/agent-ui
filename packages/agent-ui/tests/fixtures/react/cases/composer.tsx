@@ -19,6 +19,7 @@ import {
   history,
   mentions,
   recorder,
+  uploadOptions,
 } from "../../shared/composer.js";
 
 const unsettled = new Promise<void>(() => {});
@@ -32,6 +33,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
   const [mounted, setMounted] = useState(true);
   const [draft, setDraft] = useState<ComposerDraft>({ text: "", tokens: [], attachments: [] });
   const [draftKey, setDraftKey] = useState(params.get("draftKey") ?? "chat-1");
+  const [uploads] = useState(() => uploadOptions(params));
   useEffect(() => {
     Object.assign(window, {
       unmountComposer: () => setMounted(false),
@@ -52,6 +54,8 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         submitOn={submitOn ?? "enter"}
         onSubmit={onSubmit}
         {...drafts}
+        {...uploads}
+        {...(params.has("focus") ? { focusOnPaste: true, focusOnOpen: true } : {})}
         {...(params.has("draft") ? { draftKey } : {})}
         {...(params.has("controlled") ? { value: draft } : {})}
         onValueChange={(value, details) => {
@@ -77,6 +81,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         <ComposerSubmit />
         <ComposerStop />
       </Composer>
+      {params.has("focus") ? <input aria-label="Elsewhere" /> : null}
     </div>
   );
 }

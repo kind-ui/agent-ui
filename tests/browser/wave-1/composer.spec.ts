@@ -147,6 +147,89 @@ test("@ and / open the Trigger Menu; choosing inserts a token, Escape closes it"
   await expect(page.getByRole("listbox")).toBeHidden();
 });
 
+const token = (editor: Locator) => editor.locator('[data-slot="token-input-token"]');
+const loads = (page: Page, how: "resolve" | "reject") =>
+  page.evaluate((how) => {
+    const all = (
+      window as unknown as { kindMentionLoads: { query: string; resolve(): void; reject(): void }[] }
+    ).kindMentionLoads;
+    all.at(-1)?.[how]();
+    return all.map(({ query }) => query);
+  }, how);
+
+test("@ lists mentions under their groups; a category lists its own, and Backspace or Back goes back", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("@");
+  await expect(page.getByRole("group", { name: "People" }).getByRole("option")).toHaveCount(3);
+  await page
+    .getByRole("group", { name: "Context" })
+    .getByRole("option", { name: "Files", exact: true })
+    .click();
+  await expect(page.locator('[data-slot="kind-composer-trigger-heading"]')).toHaveText("Files");
+  await expect(page.getByRole("option")).toHaveText(["src/app.ts", "README.md"]);
+  await page.keyboard.press("Backspace");
+  await expect(page.locator('[data-slot="kind-composer-trigger-heading"]')).toBeHidden();
+  await expect(page.getByRole("option")).toHaveText(["Files", "Files changed"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-slot="kind-composer-trigger-heading"]')).toHaveText("Files changed");
+  await expect(page.getByRole("option")).toHaveText(["CHANGELOG.md"]);
+  await page.locator('[data-slot="kind-composer-trigger-back"]').click();
+  await expect(page.getByRole("option", { name: /Ada Lovelace/ })).toBeVisible();
+  await expect(editor).toBeFocused();
+
+  await page.getByRole("option", { name: "Files", exact: true }).click();
+  await page.keyboard.type("READ");
+  await expect(page.getByRole("option")).toHaveText(["README.md"]);
+  await page.keyboard.press("Enter");
+  await expect(token(editor)).toHaveText("README.md");
+  await expect(editor).not.toContainText("Files");
+});
+
+test("a category that loads says so, then lists what came back, or No matches", async ({ page }) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("@");
+  await page.getByRole("option", { name: "Threads" }).click();
+  const list = page.getByRole("listbox");
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  expect(await list.evaluate((el) => getComputedStyle(el, "::before").content)).toBe('"Loading"');
+  await expect.poll(() => loads(page, "resolve")).toEqual([""]);
+  await expect(page.getByRole("option")).toHaveText(["Launch checklist", "Billing bug", "Onboarding copy"]);
+  await page.keyboard.type("x");
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => loads(page, "resolve")).toEqual(["", "x"]);
+  await expect(page.locator('[data-slot="trigger-menu-empty"]')).toHaveText("No matches");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => loads(page, "resolve")).toEqual(["", "x", ""]);
+  await page.getByRole("option", { name: "Billing bug" }).click();
+  await expect(token(editor)).toHaveText("Billing bug");
+});
+
+test("/ lists commands by group; a command asks for its arguments, and one with send sends", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("/");
+  await expect(page.getByRole("group", { name: "Writing" }).getByRole("option")).toHaveText([/tone/]);
+  await page.keyboard.type("ton");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-composer-trigger-hint]")).toHaveText("<tone>");
+  await expect(page.getByRole("option")).toHaveText(["brief", "detailed"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(token(editor)).toHaveText("tone detailed");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("/stat");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => drafts(page)).toEqual(["[@status](command:status) "]);
+});
+
 // A Trigger Menu that connects before its editor attaches writes these only once the editor changes, so every layer
 // checks them after the first keystroke.
 test("the first keystroke gives the editor its Trigger Menu attributes", async ({ page }) => {
@@ -173,6 +256,108 @@ test("a pasted file over maxSize shows its error inline and can't be sent", asyn
   await expect(page.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Enter");
   expect(await drafts(page)).toEqual([]);
+});
+
+type Uploads = {
+  kindUploads: {
+    name: string;
+    progress(value: number): void;
+    resolve(): void;
+    reject(): void;
+    aborted: boolean;
+  }[];
+};
+const uploads = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as Uploads).kindUploads.map(({ name, aborted }) => ({ name, aborted })),
+  );
+const settleUpload = (page: Page, index: number, how: "resolve" | "reject" | number) =>
+  page.evaluate(
+    ([index, how]) => {
+      const upload = (window as unknown as Uploads).kindUploads[index as number];
+      if (typeof how === "number") upload?.progress(how);
+      else upload?.[how as "resolve" | "reject"]();
+    },
+    [index, how],
+  );
+const chip = (page: Page, name: string) =>
+  page.locator('[data-slot="kind-attachments-item"]').filter({ hasText: name });
+
+test("with upload, a chip shows how far its file has come, Send waits for it, and the result joins the draft", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&upload");
+  await editor.click();
+  await page.keyboard.type("see this");
+  await attach(editor, [{ name: "notes.md", size: 600, type: "text/markdown" }], "paste");
+  await expect(chip(page, "notes.md")).toHaveAttribute("data-uploading", "");
+  await expect(chip(page, "notes.md").locator("[data-detail]")).toHaveText("Uploading 0%");
+  await expect(page.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  expect(await drafts(page)).toEqual([]);
+  await settleUpload(page, 0, 40);
+  await expect(chip(page, "notes.md").locator("[data-detail]")).toHaveText("Uploading 40%");
+  await settleUpload(page, 0, "resolve");
+  await expect(chip(page, "notes.md")).not.toHaveAttribute("data-uploading", "");
+  await expect(page.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            kindComposer: { submissions: { draft: { attachments: { uploaded?: unknown }[] } }[] };
+          }
+        ).kindComposer.submissions.map(({ draft }) => draft.attachments.map((item) => item.uploaded)),
+      ),
+    )
+    .toEqual([[{ url: "https://files.example/notes.md" }]]);
+});
+
+test("a failed upload says so and Enter or Retry starts it again; removing a chip aborts its upload", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&upload");
+  await attach(
+    editor,
+    [
+      { name: "notes.md", size: 600, type: "text/markdown" },
+      { name: "todo.txt", size: 100, type: "text/plain" },
+    ],
+    "drop",
+  );
+  await expect.poll(() => uploads(page)).toHaveLength(2);
+  await settleUpload(page, 0, "reject");
+  const failed = chip(page, "notes.md");
+  await expect(failed).toHaveAttribute("data-error", "upload");
+  await expect(failed.locator("[data-detail]")).toHaveText("Upload failed");
+  await expect(failed).toHaveAttribute("aria-keyshortcuts", "Delete Enter");
+  await failed.locator('[data-slot="kind-attachments-retry"]').click();
+  await expect(failed).toHaveAttribute("data-uploading", "");
+  await settleUpload(page, 2, "reject");
+  await expect(failed).toHaveAttribute("data-error", "upload");
+  await failed.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => uploads(page)).toHaveLength(4);
+  await chip(page, "todo.txt").focus();
+  await page.keyboard.press("Delete");
+  await expect
+    .poll(() => uploads(page))
+    .toEqual([
+      { name: "notes.md", aborted: false },
+      { name: "todo.txt", aborted: true },
+      { name: "notes.md", aborted: false },
+      { name: "notes.md", aborted: false },
+    ]);
+});
+
+test("a controlled draft uploads its files too, once each", async ({ page }) => {
+  const editor = await open(page, "case=full&upload&controlled");
+  await attach(editor, [{ name: "notes.md", size: 600, type: "text/markdown" }], "paste");
+  await expect(chip(page, "notes.md")).toHaveAttribute("data-uploading", "");
+  await settleUpload(page, 0, "resolve");
+  await expect(chip(page, "notes.md")).not.toHaveAttribute("data-uploading", "");
+  expect(await uploads(page)).toEqual([{ name: "notes.md", aborted: false }]);
 });
 
 test("Delete removes the focused attachment and focus moves to its neighbor", async ({ page }) => {
@@ -328,6 +513,120 @@ test("Stop takes Send's place only while pending, and only with onStop", async (
   await settle(page, "reject");
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+});
+
+// Samples the input part's height now and for 30 frames, and whether the motion helper held a height on it.
+const watchHeight = (page: Page) =>
+  page.evaluate(() => {
+    const input = document.querySelector('[data-slot="kind-composer-input"]') as HTMLElement;
+    // The height before the change, then each frame's, read in its animation frame callback.
+    const seen = { heights: [input.getBoundingClientRect().height], animated: false };
+    (window as unknown as { heightWatch: typeof seen }).heightWatch = seen;
+    const sample = () => {
+      seen.heights.push(input.getBoundingClientRect().height);
+      if (input.style.height) seen.animated = true;
+      if (seen.heights.length < 31) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+const heightWatch = async (page: Page) => {
+  await page.waitForFunction(
+    () => (window as unknown as { heightWatch: { heights: number[] } }).heightWatch.heights.length >= 31,
+  );
+  return page.evaluate(
+    () => (window as unknown as { heightWatch: { heights: number[]; animated: boolean } }).heightWatch,
+  );
+};
+
+test("the prompt eases its height as it grows a line, and changes at once under reduced motion", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("one");
+  await watchHeight(page);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("two");
+  const grew = await heightWatch(page);
+  expect(grew.animated).toBe(true);
+  const [first, last] = [grew.heights[0] as number, grew.heights.at(-1) as number];
+  expect(last).toBeGreaterThan(first);
+  expect(grew.heights.some((height) => height > first + 1 && height < last - 1)).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await watchHeight(page);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("three");
+  expect((await heightWatch(page)).animated).toBe(false);
+});
+
+test("Send grows back in where Stop was, as Stop grew in", async ({ page }) => {
+  const editor = await open(page, "case=full&stop");
+  await editor.click();
+  await page.keyboard.type("go");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  const frames = await page.evaluate(async () => {
+    (window as unknown as Fixture).kindComposer.submissions.at(-1)?.reject();
+    for (let frame = 0; frame < 30; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const send = document.querySelector<HTMLElement>('[data-slot="kind-composer-submit"]');
+      // The motion helper runs one animation per property.
+      const scale = send
+        ?.getAnimations()
+        .map((animation) => (animation.effect as KeyframeEffect).getKeyframes()[0]?.transform)
+        .find(Boolean);
+      if (scale) return scale;
+    }
+    return "";
+  });
+  expect(frames).toMatch(/scale\(0\.6\)/);
+});
+
+const pasteOn = (target: Locator, data: { text?: string; file?: string }) =>
+  target.evaluate((el, { text, file }) => {
+    const clipboard = new DataTransfer();
+    if (text) clipboard.setData("text/plain", text);
+    if (file) clipboard.items.add(new File(["x"], file, { type: "text/plain" }));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, composed: true });
+    // Firefox gives a constructed ClipboardEvent an empty copy of `clipboardData`.
+    Object.defineProperty(event, "clipboardData", { value: clipboard });
+    el.dispatchEvent(event);
+  }, data);
+
+test("with focusOnOpen the prompt takes focus as the composer opens and its draftKey changes", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&focus&draft");
+  await expect(editor).toBeFocused();
+  await page
+    .locator("h1, body")
+    .first()
+    .click({ position: { x: 2, y: 2 } });
+  await expect(editor).not.toBeFocused();
+  await page.evaluate(() => (window as unknown as { setDraftKey(key: string): void }).setDraftKey("chat-2"));
+  await expect(editor).toBeFocused();
+  const elsewhere = page.getByRole("textbox", { name: "Elsewhere" });
+  await elsewhere.focus();
+  await page.evaluate(() => (window as unknown as { setDraftKey(key: string): void }).setDraftKey("chat-3"));
+  await expect(elsewhere).toBeFocused();
+});
+
+test("with focusOnPaste a paste outside any field goes into the prompt, but not one into another field", async ({
+  page,
+}) => {
+  const editor = await open(page, "case=full&focus");
+  await page.keyboard.type("see ");
+  await page.locator("body").click({ position: { x: 2, y: 2 } });
+  await pasteOn(page.locator("body"), { text: "[pasted] text" });
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveText("see [pasted] text");
+  await pasteOn(page.locator("body"), { file: "notes.txt" });
+  await expect(chip(page, "notes.txt")).toBeVisible();
+  const elsewhere = page.getByRole("textbox", { name: "Elsewhere" });
+  await pasteOn(elsewhere, { text: "kept out", file: "kept.txt" });
+  await expect(editor).toHaveText("see [pasted] text");
+  await expect(chip(page, "kept.txt")).toHaveCount(0);
 });
 
 test("has no axe violations with tokens and attachments", async ({ page }) => {

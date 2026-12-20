@@ -7,18 +7,19 @@ import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
-// `onRemove`, whose presence makes the chips removable, is declared a function prop instead, which `@remove` binds.
+// `onRemove` and `onRetry`, whose presence makes the chips removable and failed uploads retryable, are declared
+// function props instead, which `@remove` and `@retry` bind.
 const primitive = Object.defineProperty(
   Object.assign((options: never) => attachmentsPrimitive(options), attachmentsPrimitive, {
-    options: { ...attachmentsPrimitive.options, onRemove: "action" },
+    options: { ...attachmentsPrimitive.options, onRemove: "action", onRetry: "action" },
   }),
   "name",
   { value: attachmentsPrimitive.name },
 ) as typeof attachmentsPrimitive;
 
-const parts = createParts(primitive, { root: "ul", item: "li", remove: "span" });
+const parts = createParts(primitive, { root: "ul", item: "li", remove: "span", retry: "span" });
 
-/** One chip: an image's preview or a file icon, the name, the size or error, and a remove button. */
+/** One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. */
 export const Attachment = defineComponent({
   name: "Attachment",
   inheritAttrs: false,
@@ -36,6 +37,7 @@ export const Attachment = defineComponent({
               : h("span", { "data-icon": "" }),
             h("span", { "data-name": "" }, state.item?.name),
             h("span", { "data-detail": "" }, state.detail),
+            h(parts.Retry, { value: props.value }),
             h(parts.Remove, { value: props.value }),
           ],
         },

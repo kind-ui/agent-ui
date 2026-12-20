@@ -2,6 +2,7 @@ import type { ComponentProps } from "svelte";
 import Composer from "./Composer.svelte";
 import ComposerAttach from "./ComposerAttach.svelte";
 import ComposerAttachments from "./ComposerAttachments.svelte";
+import ComposerControls from "./ComposerControls.svelte";
 import ComposerInput from "./ComposerInput.svelte";
 import ComposerRestored from "./ComposerRestored.svelte";
 import ComposerSendMenu from "./ComposerSendMenu.svelte";
@@ -24,6 +25,7 @@ export {
   Composer,
   ComposerAttach,
   ComposerAttachments,
+  ComposerControls,
   ComposerInput,
   ComposerRestored,
   ComposerSendMenu,

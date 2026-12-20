@@ -1,5 +1,5 @@
 <!--
-  One chip: an image's preview or a file icon, the name, the size or error, and a remove button. Written without
+  One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. Written without
   whitespace between them, which would join the chip's text.
 -->
 <script lang="ts">
@@ -15,5 +15,5 @@
         src={preview}
         alt=""
       />{:else}<span data-icon=""></span>{/if}<span data-name="">{item?.name}</span><span data-detail="">{detail}</span
-    ><parts.Remove value={props.value} />{/snippet}
+    ><parts.Retry value={props.value} /><parts.Remove value={props.value} />{/snippet}
 </parts.Item>

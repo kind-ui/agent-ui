@@ -22,6 +22,7 @@ import {
   attachmentsHost,
   commands,
   draftOptions,
+  uploadOptions,
   history,
   mentions,
   recorder,
@@ -32,7 +33,7 @@ const props = defineProps<{ variant: string; params: URLSearchParams }>();
 const unsettled = new Promise<void>(() => {});
 const full = props.variant === "full" || props.variant === "mod-enter";
 const { onSubmit, onStop } = full ? recorder() : { onSubmit: undefined, onStop: undefined };
-const drafts = full ? draftOptions(props.params) : {};
+const drafts = full ? { ...draftOptions(props.params), ...uploadOptions(props.params) } : {};
 
 const mounted = shallowRef(true);
 const draft = shallowRef<ComposerDraft>({ text: "", tokens: [], attachments: [] });
@@ -44,6 +45,7 @@ const options = computed(() => ({
   ...(props.params.has("draft") ? { draftKey: draftKey.value } : {}),
   ...(props.params.has("controlled") ? { value: draft.value } : {}),
   ...(props.params.has("stop") ? { onStop } : {}),
+  ...(props.params.has("focus") ? { focusOnPaste: true, focusOnOpen: true } : {}),
   ...(props.params.has("motion") ? { motion: props.params.get("motion") as MotionMode } : {}),
 }));
 const motion = props.params.has("motion") ? (props.params.get("motion") as MotionMode) : undefined;
@@ -116,6 +118,7 @@ onMounted(() => {
         <ComposerSubmit />
         <ComposerStop />
       </Composer>
+      <input v-if="params.has('focus')" aria-label="Elsewhere" />
     </div>
   </template>
   <div v-else-if="variant === 'attachments'" class="p-6">

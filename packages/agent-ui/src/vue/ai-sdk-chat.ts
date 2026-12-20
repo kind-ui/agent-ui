@@ -1222,7 +1222,8 @@ type ChatComposerSlots = {
 /**
  * A Composer that sends to the chat and stops it. Without a default slot it has the queue, attachments, a prompt,
  * Attach, Send and Stop; the `above` and `controls` slots add to them and the default slot replaces them, as
- * Composer's does. ArrowUp brings back what the person sent, and an unsent draft is kept per chat. Other attributes
+ * Composer's does. ArrowUp brings back what the person sent, an unsent draft is kept per chat, and the prompt takes
+ * focus as a chat opens and a paste made outside any field. Other attributes
  * and slots go to the Composer:
  * name it with `aria-label`. It updates only when `running`, `waiting` or the queue changes, not on every chunk. While
  * a turn waits on an approval or a tool's output, it queues, or without `queue` sends nothing until it's answered.
@@ -1275,6 +1276,8 @@ export const ChatComposer = defineComponent(
         {
           "data-kind-chat": "",
           draftStorage: drafts,
+          focusOnOpen: true,
+          focusOnPaste: true,
           ...attrs,
           history: history.value,
           draftKey: props.draftKey === false ? undefined : (props.draftKey ?? toValue(current().id)),

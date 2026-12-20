@@ -1,9 +1,15 @@
 import type { SettingsValues } from "@kind-ui/agent-ui";
 import type { JSX } from "@solidjs/web";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { AddMenu } from "../../../../src/solid/add-menu.js";
 import { ApprovalMode } from "../../../../src/solid/approval-mode.js";
-import { Composer, ComposerInput, ComposerRestored, ComposerSubmit } from "../../../../src/solid/composer.js";
+import {
+  Composer,
+  ComposerControls,
+  ComposerInput,
+  ComposerRestored,
+  ComposerSubmit,
+} from "../../../../src/solid/composer.js";
 import { ContextBar } from "../../../../src/solid/context-bar.js";
 import { Dictation } from "../../../../src/solid/dictation.js";
 import { ModelControl } from "../../../../src/solid/model-control.js";
@@ -28,10 +34,16 @@ const controls = {
   "min-width": "0",
 };
 
-function Page(props: { drafts: ReturnType<typeof draftOptions> }) {
+function Page(props: { drafts: ReturnType<typeof draftOptions>; overflow: boolean }) {
   const [chips, setChips] = createSignal(contextChips(4));
   const [mode, setMode] = createSignal(initialValue);
   const [values, setValues] = createSignal<SettingsValues>(initialValues);
+  const hostControls = () => [
+    <AddMenu items={addItems} onAction={() => undefined} />,
+    <ModelControl models={models} levels={levels} defaultModel="opus" defaultEffort="high" />,
+    <ApprovalMode modes={modes} value={mode()} onValueChange={(value) => setMode(value)} />,
+    <SettingsMenu settings={settings} values={values()} onValuesChange={(next) => setValues(next)} />,
+  ];
   return (
     <div class="p-4">
       <Composer aria-label="Message" onSubmit={() => undefined} {...props.drafts}>
@@ -41,12 +53,9 @@ function Page(props: { drafts: ReturnType<typeof draftOptions> }) {
           onRemove={(id) => setChips((current) => current.filter((chip) => chip.id !== id))}
         />
         <ComposerInput aria-label="Prompt" placeholder="Ask anything" />
-        <div style={controls}>
-          <AddMenu items={addItems} onAction={() => undefined} />
-          <ModelControl models={models} levels={levels} defaultModel="opus" defaultEffort="high" />
-          <ApprovalMode modes={modes} value={mode()} onValueChange={(value) => setMode(value)} />
-          <SettingsMenu settings={settings} values={values()} onValuesChange={(next) => setValues(next)} />
-        </div>
+        <Show when={props.overflow} fallback={<div style={controls}>{hostControls()}</div>}>
+          <ComposerControls>{hostControls()}</ComposerControls>
+        </Show>
         <ComposerRestored />
         <Dictation source={source} />
         <ComposerSubmit />
@@ -56,5 +65,5 @@ function Page(props: { drafts: ReturnType<typeof draftOptions> }) {
 }
 
 export const cases = {
-  all: (params: URLSearchParams) => <Page drafts={draftOptions(params)} />,
+  all: (params: URLSearchParams) => <Page drafts={draftOptions(params)} overflow={params.has("overflow")} />,
 };

@@ -4,7 +4,7 @@ import { type AttachmentsRootState, attachmentsPrimitive } from "@kind-ui/agent-
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
 
-const parts = createParts(attachmentsPrimitive, { root: "ul", item: "li", remove: "span" });
+const parts = createParts(attachmentsPrimitive, { root: "ul", item: "li", remove: "span", retry: "span" });
 
 export type AttachmentsProps = ComponentProps<typeof parts.Root>;
 
@@ -21,7 +21,7 @@ export function Attachments({ children = ROWS, ...props }: AttachmentsProps) {
 const ROWS = ({ rows }: AttachmentsRootState) =>
   rows.map((row) => <Attachment key={row.item.id} value={row.item.id} />);
 
-/** One chip: an image's preview or a file icon, the name, the size or error, and a remove button. */
+/** One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. */
 export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "children">) {
   return (
     <parts.Item {...props}>
@@ -30,6 +30,7 @@ export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "child
           {preview ? <img data-preview="" src={preview} alt="" /> : <span data-icon="" />}
           <span data-name="">{item?.name}</span>
           <span data-detail="">{detail}</span>
+          <parts.Retry value={props.value} />
           <parts.Remove value={props.value} />
         </>
       )}

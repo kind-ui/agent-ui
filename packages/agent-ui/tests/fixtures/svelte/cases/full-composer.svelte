@@ -8,6 +8,7 @@
   import { ApprovalMode } from "../../../../src/svelte/approval-mode/index.js";
   import {
     Composer,
+    ComposerControls,
     ComposerInput,
     ComposerRestored,
     ComposerSubmit,
@@ -33,6 +34,11 @@
   let values: SettingsValues = $state.raw(initialValues);
 </script>
 
+{#snippet add()}<AddMenu items={addItems} onAction={() => undefined} />{/snippet}
+{#snippet model()}<ModelControl {models} {levels} defaultModel="opus" defaultEffort="high" />{/snippet}
+{#snippet approval()}<ApprovalMode {modes} bind:value={mode} />{/snippet}
+{#snippet menu()}<SettingsMenu {settings} bind:values />{/snippet}
+
 <div class="p-4">
   <Composer aria-label="Message" onSubmit={() => undefined} {...drafts}>
     <ContextBar
@@ -40,13 +46,11 @@
       style="--kind-context-chip-max-width: 120px"
       onRemove={(id: string) => (chips = chips.filter((chip) => chip.id !== id))}
     /><ComposerInput aria-label="Prompt" placeholder="Ask anything"
-    /><div style="grid-area: attach; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0">
-      <AddMenu items={addItems} onAction={() => undefined}
-      /><ModelControl {models} {levels} defaultModel="opus" defaultEffort="high"
-      /><ApprovalMode {modes} bind:value={mode}
-      /><SettingsMenu {settings} bind:values />
-    </div
-    ><ComposerRestored
+    />{#if params.has("overflow")}<ComposerControls items={[add, model, approval, menu]} />{:else}<div
+        style="grid-area: attach; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0"
+      >
+        {@render add()}{@render model()}{@render approval()}{@render menu()}
+      </div>{/if}<ComposerRestored
     /><Dictation {source}
     /><ComposerSubmit />
   </Composer>
