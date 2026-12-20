@@ -380,6 +380,8 @@ for (const threads of ["ten", "thousand"])
       const limit = BUDGETS[name];
       await page.goto(`/?c=thread-list&case=${threads}`);
       await expect(page.getByRole("link", { name: "Thread 1", exact: true })).toBeVisible();
+      // Rows drop `data-mounting` in their second frame; measure once they're at rest.
+      await expect(page.locator("[data-mounting]")).toHaveCount(0);
       const counts = await most(page, 4, action);
       expect(counts.writes).toBeLessThanOrEqual(limit.writes);
       expect(counts.renders).toBeLessThanOrEqual(limit.renders);

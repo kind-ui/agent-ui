@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "../agent-conformance.js";
 
 // Wave 7 spec §8: the approval lives in the command's own block.
 
@@ -76,6 +77,8 @@ test("a waiting command asks in full, says it waits in words, and can't fold", a
   await expect(choice(page, "danger", "always")).toBeHidden();
   await expect(choice(page, "danger", "approve")).toHaveAttribute("data-kind-button", "danger");
 
+  // Colors are checked at rest: StrictMode's remount plays the choices' entrance again, which axe would read halfway.
+  await settled(page);
   expect(
     (await new AxeBuilder({ page }).include("#waiting").include("#danger").analyze()).violations,
   ).toEqual([]);
