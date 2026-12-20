@@ -408,3 +408,34 @@ test("the store is read and chats watched only while something listens", async (
   stop();
   assert.equal(watching.size, 0);
 });
+
+test("an open thread's row carries its chat's tokens and cost, as a turn streams them", async () => {
+  const run = (input, output, cost) => ({ usage: { inputTokens: input, outputTokens: output }, cost });
+  const answered = {
+    ...text("a1", "assistant", "Fixed."),
+    metadata: { runs: { r1: run(1000, 100, 0.01) } },
+  };
+  const { threads, wire } = setup({
+    load: async (id) => (id === "a" ? [...MESSAGES.a, answered] : MESSAGES[id]),
+  });
+  await settle();
+  await threads.open("a");
+  await settle();
+  assert.deepEqual(row(threads, "a").usage, { input: 1000, output: 100 });
+  assert.equal(row(threads, "a").cost, 0.01);
+  // A thread whose chat isn't open has none.
+  assert.equal(row(threads, "b").usage, undefined);
+
+  const sending = threads.get().chat.sendMessage({ text: "And the tests?" });
+  await settle();
+  wire.push(
+    "a",
+    { type: "start", messageId: "a3", messageMetadata: { runs: { r2: run(2000, 50, 0.02) } } },
+    { type: "finish" },
+  );
+  wire.close("a");
+  await sending;
+  await settle();
+  assert.deepEqual(row(threads, "a").usage, { input: 3000, output: 150 });
+  assert.ok(Math.abs(row(threads, "a").cost - 0.03) < 1e-12);
+});

@@ -53,6 +53,7 @@ const entries = {
   "@kind-ui/agent-ui/adapters/ai-sdk/connection": "packages/agent-ui/src/adapters/ai-sdk/connection.ts",
   "@kind-ui/agent-ui/adapters/ai-sdk/harness": "packages/agent-ui/src/adapters/ai-sdk/harness.ts",
   "@kind-ui/agent-ui/adapters/ai-sdk/threads": "packages/agent-ui/src/adapters/ai-sdk/threads.ts",
+  "@kind-ui/agent-ui/adapters/ai-sdk/usage": "packages/agent-ui/src/adapters/ai-sdk/usage.ts",
 };
 
 const skillCommand = "npx skills add kind-ui/agent-ui --skill agent-ui";

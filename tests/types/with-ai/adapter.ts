@@ -9,11 +9,14 @@ import {
   fromUIMessages,
   toApprovalResponse,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { pricesFromGateway, usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
 import type {
   AbstractChat,
   ChatAddToolApproveResponseFunction,
   ChatStatus,
+  gateway,
   InferUITools,
+  streamText,
   Tool,
   UIDataTypes,
   UIMessage,
@@ -78,5 +81,12 @@ void view.actions(chat).retry("m1");
 const addToolOutput: NonNullable<ChatLike<ChatMessage>["addToolOutput"]> = sdkChat.addToolOutput;
 void view.actions(chat).answer("call-1", { content: "" });
 void addToolOutput;
+
+// A route's metadata, priced from AI Gateway's model list.
+declare const route: ReturnType<typeof streamText>;
+declare const models: Awaited<ReturnType<typeof gateway.getAvailableModels>>["models"];
+void route.toUIMessageStreamResponse({
+  messageMetadata: usageMetadata({ prices: pricesFromGateway(models) }),
+});
 
 export { mapped, messageStatus, neutral, part, plain, typedPart };

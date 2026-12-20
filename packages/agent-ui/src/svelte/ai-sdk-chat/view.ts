@@ -97,6 +97,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   messageActions?: Snippet<[ChatViewMessage<UI>]>;
   /** Shown under a message, after its toolbar, like a citation list or a note. */
   messageFooter?: Snippet<[ChatViewMessage<UI>]>;
+  /**
+   * Each answer's tokens and cost under it once it settles, like "12.3K tokens · $0.04", from the `metadata` that
+   * `usageMetadata` writes. Off unless `harnessTools()` turns it on.
+   */
+  usage?: boolean;
   /** Shown above the messages, outside the scrolling list, like the chat's title. */
   header?: Snippet;
   /**
@@ -165,8 +170,9 @@ export type ChatComposerProps<UI extends UIMessage = UIMessage> = {
    */
   draftKey?: string | false;
   /**
-   * The model's context window, in tokens. With it, a Context Meter after Attach shows how full the window is once
-   * an answer's `metadata` has its `usage` or `totalUsage`, as the AI SDK's `messageMetadata` sends it.
+   * The model's context window, in tokens: pass the one your model control has chosen. With it, a Context Meter after
+   * Attach shows how full the window is once an answer's `metadata` has its usage, as `usageMetadata` writes it, and
+   * lists the chat's tokens and cost in its details.
    */
   contextSize?: number;
   /**

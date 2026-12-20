@@ -16,6 +16,7 @@ import {
   summarize,
   type ToolSummary,
   type TurnSummary,
+  threadUsage,
   usageOf,
 } from "./summary.js";
 import type { ChatViewMessage, ToolHeadingProps, ToolName } from "./types.js";
@@ -141,6 +142,17 @@ export interface ChatViewState<UI extends UIMessage = UIMessage> {
   connection?: ChatConnectionState | undefined;
 }
 
+/** The chat's tokens and cost, from its answers' `metadata`, for Context Meter. */
+export interface ChatUsage {
+  /** The newest answer's last step: what the next call sends, so how full the context window is. */
+  context: TokenUsage;
+  /** Every answer's tokens, continuations after an approval included. */
+  thread: TokenUsage;
+  /** What the thread cost, once `usageMetadata` priced every answer. */
+  cost?: number;
+  currency: "USD";
+}
+
 /** What the composer sends: `ComposerDraft` fits. Attachments with an `error` aren't sent. */
 export interface ChatDraft {
   text: string;
@@ -238,10 +250,10 @@ export interface ChatView<UI extends UIMessage = UIMessage> {
    */
   history(chat: ChatLike<UI>): readonly string[];
   /**
-   * The newest answer's usage from its `metadata`, for Context Meter, or `undefined` while no answer has one. Kept
-   * while that answer is.
+   * The chat's usage from its answers' `metadata`, as `usageMetadata` writes it, or `undefined` while no answer has
+   * any. The same object while it's equal.
    */
-  usage(chat: ChatLike<UI>): TokenUsage | undefined;
+  usage(chat: ChatLike<UI>): ChatUsage | undefined;
   /**
    * The handlers for `chat`, which send with `send`'s queue and steer. They read the chat when called, so they can
    * be made once per chat.
@@ -764,12 +776,17 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   // A piece with nothing to show is left out, unless it's the last and still has something to say.
   const split = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1], stopped = false) => {
     const split = splitSteering(withRead(message)).map(renamed(message));
-    const tail = split.pop() as UIMessage;
+    let tail = split.pop() as UIMessage;
     if (split.length === 0) {
       const mapped = view(tail, last);
       if (stopped) mapped.status = "aborted";
       return [mapped];
     }
+    // The turn's tokens go with its last piece, which settles with the turn and maps again as they arrive; the
+    // first piece keeps the rest, and its object while the tail streams.
+    const { usage, totalUsage, runs, ...rest } = (message.metadata ?? {}) as Record<string, unknown>;
+    split[0] = { ...(split[0] as UIMessage), metadata: rest };
+    tail = { ...tail, metadata: { usage, totalUsage, runs } };
     for (const each of [...split, tail]) if (each.id !== message.id) sources.set(each.id, message.id);
     const mapped = [...split.map(piece), view(tail, last)];
     const end = mapped.at(-1) as ChatViewMessage<UI>;
@@ -972,16 +989,22 @@ export function createChatView<UI extends UIMessage = UIMessage>(
     return sent;
   };
 
-  // Chat states copy the streaming message on every chunk, so equal counts keep the last object.
-  let counted: TokenUsage | undefined;
+  // Equal counts keep the last object, since chat states copy the streaming message on every chunk.
+  let counted: ChatUsage | undefined;
   const usage = (chat: ChatLike<UI>) => {
-    let found: TokenUsage | undefined;
-    for (let at = chat.messages.length - 1; at >= 0 && !found; at--) {
+    let context: TokenUsage | undefined;
+    for (let at = chat.messages.length - 1; at >= 0 && !context; at--) {
       const { role, metadata } = chat.messages[at] as UIMessage;
       if (role !== "assistant" || typeof metadata !== "object" || metadata === null) continue;
+      // The last step's `usage`, or a request's `totalUsage` from a route that sent only that.
       const { usage, totalUsage } = metadata as { usage?: unknown; totalUsage?: unknown };
-      found = usageOf(usage ?? totalUsage);
+      context = usageOf(usage ?? totalUsage);
     }
+    const { usage: thread, cost } = threadUsage(chat.messages);
+    const found: ChatUsage | undefined =
+      context && thread
+        ? { context, thread, ...(cost !== undefined && { cost }), currency: "USD" }
+        : undefined;
     if (JSON.stringify(found) !== JSON.stringify(counted)) counted = found;
     return counted;
   };
