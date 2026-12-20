@@ -3,8 +3,10 @@
   to the Conversation: name it with `aria-label`.
 -->
 <script module lang="ts">
+  import type { ChatChanges } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import type { ConversationPosition } from "@kind-ui/agent-ui/core";
 
+  const NO_CHANGES: ChatChanges = {};
   // Where each chat's reader was, by chat id, for the tab's life.
   const positions = new Map<string, ConversationPosition>();
 </script>
@@ -50,6 +52,7 @@
     group,
     branches,
     connection,
+    changes = true,
     copy = true,
     onFeedback,
     messageActions,
@@ -80,6 +83,9 @@
   // Retry only once the transport has given up: while it reconnects, another try would race it.
   const retry = $derived(
     view.connection?.state === "offline" ? () => connection?.reconnect(chat) : undefined,
+  );
+  const rowChanges = $derived(
+    changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
   );
   const showTitle = $derived(emptyTitle !== false && emptyTitle !== "");
   const ownController = createConversationController();
@@ -121,6 +127,7 @@
     {dynamic}
     {data}
     {group}
+    changes={rowChanges}
     {copy}
     {onFeedback}
     messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}

@@ -51,4 +51,7 @@ export const budgets: Partial<Budgets> = {
   aiChatScroll: { writes: 163, renders: 0, notified: 57, layoutReads: 160 },
   aiChatSwitch: { frames: 2, writes: 441, renders: 0, notified: 382 },
   aiChatFind: { writes: 4, renders: 0, notified: 0, layoutReads: 0 },
+  // Writes over React's are the block anchors `@ui-sdk/svelte` keeps beside each part, removed and added with the file.
+  changeReviewSelect: { writes: 22, renders: 0, notified: 45, layoutReads: 0 },
+  changeReviewKeepAll: { writes: 14, renders: 0, notified: 7 },
 };

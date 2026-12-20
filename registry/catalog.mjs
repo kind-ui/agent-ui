@@ -198,6 +198,14 @@ export const components = {
       "One file's changes or a run's, with Keep and Undo for each file and change, and Keep all and Undo all.",
     uses: [],
   },
+  "change-review": {
+    group: "output",
+    when: "a person reviews a run's changed files one by one: a file list beside the selected file's Diff.",
+    title: "Change Review",
+    description:
+      "A run's changed files beside the selected file's Diff, with the run's counts, Keep all and Undo all, and keys to move file to file.",
+    uses: ["diff", "file-tree"],
+  },
   "file-tree": {
     group: "output",
     when: "you show the files a change touched, with lines added and removed.",
@@ -491,6 +499,7 @@ export const components = {
       "tool",
       "terminal",
       "diff",
+      "change-review",
       "plan",
       "subagent",
       "question",

@@ -4,6 +4,7 @@ import { defineAddMenu } from "./components/ui/web/add-menu.js";
 import { defineApprovalMode } from "./components/ui/web/approval-mode.js";
 import { defineAttachments } from "./components/ui/web/attachments.js";
 import { defineChainOfThought } from "./components/ui/web/chain-of-thought.js";
+import { defineChangeReview } from "./components/ui/web/change-review.js";
 import { defineCheckpoint } from "./components/ui/web/checkpoint.js";
 import { defineCodeBlock } from "./components/ui/web/code-block.js";
 import { defineComposer } from "./components/ui/web/composer.js";
@@ -122,6 +123,7 @@ for (const define of [
   defineDocument,
   defineGeneratedImage,
   defineDiff,
+  defineChangeReview,
   defineFileTree,
   defineTerminal,
   defineStackTrace,
@@ -201,6 +203,7 @@ const items = {
   task: `<kind-task label="Migrating the users table" default-open></kind-task>`,
   plan: `<kind-plan label="Migration plan" default-open></kind-plan>`,
   diff: `<kind-diff></kind-diff>`,
+  "change-review": `<kind-change-review></kind-change-review>`,
   "step-group": `<kind-step-group label="Read 3 files" default-open>
       <kind-step-group-content><kind-step-group-children><p>Read three files.</p></kind-step-group-children></kind-step-group-content>
     </kind-step-group>`,
@@ -381,6 +384,9 @@ Object.assign(main.querySelector("kind-chain-of-thought") as HTMLElement, {
   steps: [{ id: "search", status: "complete", title: "Search flights", durationSeconds: 3 }],
 });
 Object.assign(main.querySelector("kind-diff") as HTMLElement, {
+  files: [{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }],
+});
+Object.assign(main.querySelector("kind-change-review") as HTMLElement, {
   files: [{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }],
 });
 Object.assign(main.querySelector("kind-step-group") as HTMLElement, {

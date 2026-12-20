@@ -105,8 +105,6 @@ const counts = (state: { added: string; removed: string; name: string }) => {
 
 const outcome = (state: { text: string; working: boolean }) => [state.working ? running() : null, state.text];
 
-/** The title, counts, progress and Keep all and Undo all, above several files. */
-export const DiffSummary = parts.Summary;
 /** The running mark while a patch streams. */
 export const DiffSummaryMark = parts.SummaryMark;
 /** Holds Undo all and Keep all, or Undo all's question. */
@@ -334,34 +332,34 @@ export const DiffList = withDefault(parts.List, "DiffList", (state: { paths: rea
   state.paths.map((path) => h(DiffFile, { key: path, value: path })),
 );
 
-const defaultParts = () => [
+const summaryParts = () => [
+  h("div", { "data-diff-heading": "" }, [
+    h(DiffSummaryTitle),
+    h(DiffSummaryCounts),
+    h(DiffSummaryProgress),
+    h(DiffSummaryOutcome),
+  ]),
+  h(DiffSummaryMark),
   h(
-    DiffSummary,
+    DiffSummaryActions,
     null,
     stable(() => [
-      h("div", { "data-diff-heading": "" }, [
-        h(DiffSummaryTitle),
-        h(DiffSummaryCounts),
-        h(DiffSummaryProgress),
-        h(DiffSummaryOutcome),
-      ]),
-      h(DiffSummaryMark),
-      h(
-        DiffSummaryActions,
-        null,
-        stable(() => [
-          h(DiffUndoAllQuestion),
-          h(DiffUndoAll),
-          h(DiffKeepAll),
-          h(DiffUndoAllCancel),
-          h(DiffUndoAllConfirm),
-        ]),
-      ),
-      h(DiffSummaryError),
+      h(DiffUndoAllQuestion),
+      h(DiffUndoAll),
+      h(DiffKeepAll),
+      h(DiffUndoAllCancel),
+      h(DiffUndoAllConfirm),
     ]),
   ),
-  h(DiffList),
+  h(DiffSummaryError),
 ];
+
+/**
+ * The title, counts, progress and Keep all and Undo all, above several files, unless you fill the default slot.
+ */
+export const DiffSummary = withDefault(parts.Summary, "DiffSummary", summaryParts);
+
+const defaultParts = () => [h(DiffSummary), h(DiffList)];
 
 /**
  * One file's changes, or a run's: a summary with Keep all and Undo all, then each file's row with its own Keep and

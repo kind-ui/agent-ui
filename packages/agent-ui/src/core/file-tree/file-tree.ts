@@ -249,11 +249,13 @@ const rowAt = ({ rows }: FileTreeState, path: string) =>
   Object.hasOwn(rows, path) ? (rows[path] as FileTreeRow) : noRow;
 const fromItem = { value: { kind: "string", from: "item" } } as const;
 
-/** A row's parts hear only about their own row. */
+/** A row's parts hear only about their own row, not the selection or the open folders, which the Tree draws. */
 const own = selects<FileTreeState, FileTreeApi, ItemPartProps>({
   rows: ({ key }) => [key],
   entries: [],
   items: [],
+  value: [],
+  expanded: [],
 });
 
 const sameFolders = (a: readonly string[], b: readonly string[]) => {
@@ -305,11 +307,7 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
     value: options.value ?? options.defaultValue ?? null,
     expanded: options.expanded ?? options.defaultExpanded ?? [],
   }),
-  sync: (options) => ({
-    ...presentation(options),
-    ...(options.value === undefined ? {} : { value: options.value }),
-    ...(options.expanded === undefined ? {} : { expanded: options.expanded }),
-  }),
+  sync: presentation,
   controlled: ["value", "expanded"],
   api: (context) => {
     const { store } = context;
@@ -325,10 +323,15 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
     // play the entrance.
     let mounting = true;
     const known = new Set<string>();
-    context.onOptions(({ entries = noEntries }) => {
+    context.onOptions(({ entries = noEntries, value, expanded }) => {
       const rows = rowsOf(entries);
       // Forgotten, so a file added again plays its entrance.
       for (const path of known) if (!Object.hasOwn(rows, path)) known.delete(path);
+      // Controlled values reach state here rather than through `sync`, since a synced key that changes renders every
+      // React part, and a selection would render every row.
+      const state = store.get();
+      if (value !== undefined && value !== state.value) store.set({ value });
+      if (expanded !== undefined && expanded !== state.expanded) store.set({ expanded });
     });
 
     // Held while `read` reports a person's change, so writing the open folders doesn't undo a selection not yet read.

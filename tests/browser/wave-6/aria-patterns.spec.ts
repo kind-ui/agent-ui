@@ -7,7 +7,8 @@ import { addTestingKit } from "../ui-sdk-testing.js";
 // arrows are checked on its page below. A problem a check accepts (`known`) names its entry in
 // `.agents/experts/core/decisions.md`, unless it names another file.
 
-type Pattern = "dialog" | "alertdialog" | "menu" | "combobox" | "listbox" | "disclosure" | "radio-group";
+type Pattern =
+  "dialog" | "alertdialog" | "menu" | "combobox" | "listbox" | "disclosure" | "radio-group" | "tree";
 
 type Check = {
   name: string;
@@ -77,6 +78,16 @@ const checks: Check[] = [
     target: (page) => page.getByRole("dialog", { name: "Chats" }),
     open: press(button(/^(Hide|Show) Chats$/)),
     viewport: narrow,
+  },
+  {
+    name: "change-review list",
+    page: "change-review&case=all",
+    pattern: "tree",
+    target: (page) => page.getByRole("tree", { name: "Changed files" }),
+    rtl: true,
+    // Every folder starts open, so the check's first child is an open folder, where Left closes it (APG) before it
+    // moves to the parent; the check expects a closed child. See AGENTS.md "Change Review".
+    known: [/on a child should move focus to its parent/],
   },
   {
     name: "share-dialog",

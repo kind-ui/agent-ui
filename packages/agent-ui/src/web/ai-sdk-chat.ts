@@ -1,5 +1,7 @@
-import type { Source } from "@kind-ui/agent-ui";
+import type { DiffFile, Source } from "@kind-ui/agent-ui";
 import {
+  type ChatChanges,
+  type ChatChangeTarget,
   type ChatGroup,
   type ChatLike,
   type ChatStarters,
@@ -16,14 +18,17 @@ import {
   type ToolRenderers,
   type TurnSettings,
   type TurnSummary,
+  turnChanges,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   artifactsOf,
+  type ChatChangeDecisions,
   chatGroup,
   composerSends,
   createSearchMessages,
+  decide as decideChange,
   EMPTY_TITLE,
   messageText,
   type QuestionDisplay,
@@ -35,6 +40,7 @@ import {
   toolDisplay,
   toolRendererProps,
   usageText,
+  withDecisions,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -51,6 +57,11 @@ import {
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
 import { defineAttachments, type KindAttachmentsElement } from "./attachments.js";
+import {
+  defineChangeReview,
+  type KindChangeReviewElement,
+  type KindChangeReviewEvents,
+} from "./change-review.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
 import { defineContextMeter, type KindContextMeterElement } from "./context-meter.js";
@@ -278,6 +289,13 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   positionKey?: string | false;
   /**
+   * Under each answer that changed files, once it has finished: a collapsible `kind-change-review`, "3 files changed
+   * +12 −3" with Review, which opens the files under it. Its files are `turnChanges`', from the calls `tools` and
+   * `dynamic` show as a Diff. On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or
+   * undo them, and `onReview` to open the review in your own panel.
+   */
+  changes?: boolean | ChatChanges<UI>;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -354,6 +372,12 @@ type Row = Parts & {
   /** The settled message's actions, drawn for `actionsFor`. */
   toolbar?: Element;
   actionsFor?: string;
+  /** The files the answer changed, once it has finished, and what was decided on them. */
+  changes?: KindChangeReviewElement;
+  turn?: DiffFile[];
+  decided?: ChatChangeDecisions;
+  /** The version the review and its decisions are for. */
+  changesFor?: string;
   /** The host's `messageActions` and `messageFooter`. */
   added?: ChildNode;
   footer?: ChildNode;
@@ -427,6 +451,7 @@ export function bindChat<UI extends UIMessage>(
     settings,
     group: group_,
     branches,
+    changes: changes_ = true,
     copy = true,
     onFeedback,
     messageActions,
@@ -457,6 +482,9 @@ export function bindChat<UI extends UIMessage>(
   if (settings) defineStatus();
   defineInternalToolbar();
   if (onFeedback) defineFeedback();
+  if (changes_ !== false) defineChangeReview();
+  const changes: ChatChanges | undefined =
+    changes_ === false ? undefined : changes_ === true ? {} : (changes_ as ChatChanges);
   const view = createChatView({
     ...options,
     branches: branchesOf(chat, branches ?? true),
@@ -881,6 +909,66 @@ export function bindChat<UI extends UIMessage>(
     if (entry.spent.nextSibling !== after) after.before(entry.spent);
   };
 
+  // The files a finished answer changed, folded under its content: "3 files changed +12 −3" with Review.
+  const drawChanges = (entry: Row, message: ChatViewMessage) => {
+    // Another version of the answer, or a regenerated one, starts with no decisions, as the other layers' rows do.
+    if (entry.changesFor !== message.id || streams(message)) {
+      entry.changesFor = message.id;
+      entry.decided = undefined;
+      entry.changes?.remove();
+      entry.changes = undefined;
+    }
+    entry.turn =
+      changes && message.role !== "user" && !streams(message)
+        ? (changes.files?.(message as ChatViewMessage<UI>) ?? turnChanges(message, renderers))
+        : undefined;
+    const files = entry.turn && withDecisions(entry.turn, entry.decided ?? {});
+    if (!changes || !files?.length) {
+      entry.changes?.remove();
+      entry.changes = undefined;
+      return;
+    }
+    if (!entry.changes) {
+      const review = document.createElement("kind-change-review");
+      review.setAttribute("data-chat-changes", "");
+      review.collapsible = true;
+      // The row keeps a decision once your call resolves, so Diff shows Kept or Undone without new files from you.
+      const run =
+        (handler: ChatChanges["onKeep"], decision: "kept" | "undone") =>
+        (event: KindChangeReviewEvents["keep"]) => {
+          const turn = entry.turn;
+          const shown = entry.drawn;
+          if (!handler || !turn || !shown) return;
+          event.detail.waitUntil(
+            (async () => {
+              await handler(event.detail.value as ChatChangeTarget, shown);
+              entry.decided = decideChange(entry.decided ?? {}, turn, event.detail.value, decision);
+              if (entry.turn === turn) write(review, { files: withDecisions(turn, entry.decided) });
+            })(),
+          );
+        };
+      review.canKeep = !!changes.onKeep;
+      review.canUndo = !!changes.onUndo;
+      review.addEventListener("keep", run(changes.onKeep, "kept"), { signal: rowSignal });
+      review.addEventListener("undo", run(changes.onUndo, "undone"), { signal: rowSignal });
+      const { onReview } = changes;
+      if (onReview)
+        review.addEventListener(
+          "expandedchange",
+          (event) => {
+            if (!event.detail.value) return;
+            event.preventDefault();
+            const shown = entry.drawn;
+            if (entry.turn && shown) onReview(withDecisions(entry.turn, entry.decided ?? {}), shown);
+          },
+          { signal: rowSignal },
+        );
+      entry.changes = review;
+    }
+    write(entry.changes, { files });
+    if (entry.content.nextSibling !== entry.changes) entry.content.after(entry.changes);
+  };
+
   // A `kind-conversation-empty` when the host wrote none, and the starters in it.
   const drawEmpty = () => {
     let empty = content.querySelector(":scope > kind-conversation-empty");
@@ -1017,6 +1105,7 @@ export function bindChat<UI extends UIMessage>(
       });
       rowSignal = entry.listening.signal;
       drawTools(entry, message);
+      drawChanges(entry, message);
       drawParts(entry, message.parts as ChatViewPart[], {
         summary: group_ === false ? undefined : message.summary,
         live: streams(message),

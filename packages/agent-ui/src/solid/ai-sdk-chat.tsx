@@ -2,6 +2,8 @@ import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatChanges,
+  type ChatChangeTarget,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -19,16 +21,19 @@ import {
   type ToolRenderers,
   type TurnSettings,
   type TurnSummary,
+  turnChanges,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   artifactsOf,
+  type ChatChangeDecisions,
   chatGroup,
   chatViewFor,
   composerSends,
   createSearchMessages,
+  decide,
   EMPTY_TITLE,
   isRunning,
   liveActions,
@@ -41,6 +46,7 @@ import {
   toolDisplay,
   toolRendererProps,
   usageText,
+  withDecisions,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -53,6 +59,7 @@ import {
   type AttachmentItem,
   type ConversationPosition,
   createConversationController,
+  type DiffTarget,
   type FeedbackRating,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -77,6 +84,7 @@ import {
   untrack,
 } from "solid-js";
 import { Attachments } from "./attachments.js";
+import { ChangeReview } from "./change-review.js";
 import {
   Composer,
   ComposerAttach,
@@ -392,6 +400,13 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   branches?: boolean | ChatBranches<UI>;
   /**
+   * Under each answer that changed files, once it has finished: "3 files changed +12 −3" with Review, which opens a
+   * Change Review of them under it. Its files are `turnChanges`', from the calls `tools` and `dynamic` show as a Diff.
+   * On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or undo them, and `onReview`
+   * to open the review in your own panel.
+   */
+  changes?: boolean | ChatChanges<UI>;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -455,6 +470,10 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   const description = createMemo(() => props.emptyDescription);
   const header = createMemo(() => props.header);
   const starters = () => (props.starters?.length ? props.starters : undefined);
+  const changes = createMemo(() => {
+    const value = props.changes ?? true;
+    return value === false ? undefined : value === true ? NO_CHANGES : (value as ChatChanges);
+  });
   const virtualize = untrack(() => props.virtualize ?? true);
   const controller = untrack(() => props.controller) ?? createConversationController();
   const searchMessages = createSearchMessages();
@@ -478,6 +497,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       dynamic={props.dynamic}
       data={props.data as Renderers["data"]}
       group={props.group}
+      changes={changes()}
       copy={props.copy ?? true}
       onFeedback={props.onFeedback}
       messageActions={props.messageActions as RowExtras["messageActions"]}
@@ -510,6 +530,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "group",
         "branches",
         "connection",
+        "changes",
         "copy",
         "onFeedback",
         "messageActions",
@@ -609,6 +630,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
 
 /** What every row takes beside its message: the defaults it shows and the host's additions. */
 type RowExtras = {
+  changes: ChatChanges | undefined;
   copy: boolean;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => JSX.Element) | undefined;
@@ -674,6 +696,19 @@ function ChatRow(
             group={props.group}
           />
         </MessageContent>
+        <Show when={!user() && !live() && props.changes}>
+          {(changes) => (
+            // Keyed by the version, so another version of the answer doesn't take this one's decisions.
+            <Show when={props.message.id} keyed>
+              <ChatTurnChanges
+                message={props.message}
+                tools={props.tools}
+                dynamic={props.dynamic}
+                changes={changes()}
+              />
+            </Show>
+          )}
+        </Show>
         <Show when={user() && props.message.revisable}>
           <MessageEditor />
         </Show>
@@ -724,6 +759,51 @@ function ChatRow(
         <MessageOutcome />
       </Message>
     </ConversationRow>
+  );
+}
+
+const NO_CHANGES: ChatChanges = {};
+
+/** The files a finished turn changed, folded under it: "3 files changed +12 −3" with Review. */
+function ChatTurnChanges(props: {
+  message: ChatViewMessage;
+  tools: Renderers["tools"];
+  dynamic: Renderers["dynamic"];
+  changes: ChatChanges;
+}) {
+  const [decided, setDecided] = createSignal<ChatChangeDecisions>({});
+  const turn = createMemo(
+    () =>
+      props.changes.files?.(props.message) ??
+      turnChanges(props.message, { tools: props.tools, dynamic: props.dynamic }),
+  );
+  const files = createMemo(() => withDecisions(turn(), decided()));
+  // The row keeps a decision once your call resolves, so Diff shows Kept or Undone without new files from you.
+  const run = (handler: ChatChanges["onKeep"], decision: "kept" | "undone") =>
+    handler &&
+    (async (target: DiffTarget) => {
+      await handler(target as ChatChangeTarget, props.message);
+      setDecided((current) => decide(current, turn(), target, decision));
+    });
+  const onReview = () => props.changes.onReview;
+  return (
+    <Show when={files().length > 0}>
+      <ChangeReview
+        data-chat-changes=""
+        collapsible
+        files={files()}
+        onKeep={run(props.changes.onKeep, "kept")}
+        onUndo={run(props.changes.onUndo, "undone")}
+        expanded={onReview() ? false : undefined}
+        onExpandedChange={
+          onReview()
+            ? (expanded: boolean) => {
+                if (expanded) onReview()?.(files(), props.message);
+              }
+            : undefined
+        }
+      />
+    </Show>
   );
 }
 

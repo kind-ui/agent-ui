@@ -79,10 +79,12 @@
     align-self: stretch;
   }
 
-  /* What a turn's tools made, under the answer: a paragraph apart from it. */
+  /* What a turn's tools made, and the files it changed, under the answer: a paragraph apart from it. */
+  :is([data-chat-artifact], [data-chat-changes]) {
+    margin-block-start: 0.75rem;
+  }
   [data-chat-artifact] {
     display: block;
-    margin-block-start: 0.75rem;
   }
 
   /* An answer's tokens and cost, once it settles. */

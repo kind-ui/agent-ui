@@ -81,6 +81,7 @@ function Chat({ variant }: { variant: string }) {
         virtualize={view.virtualize}
         search={view.search}
         connection={view.connection}
+        changes={view.changes}
         aria-label="Chat"
         {...(view.starters
           ? {

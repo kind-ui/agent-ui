@@ -15,7 +15,9 @@ import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/
 
 const PENDING = `<span data-kind-pending-mark data-status-mark data-status="running" aria-hidden="true"></span>`;
 
-const DEFAULT_PARTS = `<kind-diff-summary><div data-diff-heading><kind-diff-summary-title></kind-diff-summary-title><kind-diff-summary-counts></kind-diff-summary-counts><kind-diff-summary-progress></kind-diff-summary-progress><kind-diff-summary-outcome></kind-diff-summary-outcome></div><kind-diff-summary-mark></kind-diff-summary-mark><kind-diff-summary-actions><kind-diff-undo-all-question></kind-diff-undo-all-question><kind-diff-undo-all><button></button></kind-diff-undo-all><kind-diff-keep-all><button>${PENDING}</button></kind-diff-keep-all><kind-diff-undo-all-cancel><button></button></kind-diff-undo-all-cancel><kind-diff-undo-all-confirm><button>${PENDING}</button></kind-diff-undo-all-confirm></kind-diff-summary-actions><kind-diff-summary-error></kind-diff-summary-error></kind-diff-summary><kind-diff-list></kind-diff-list>`;
+const DIFF_SUMMARY_PARTS = `<div data-diff-heading><kind-diff-summary-title></kind-diff-summary-title><kind-diff-summary-counts></kind-diff-summary-counts><kind-diff-summary-progress></kind-diff-summary-progress><kind-diff-summary-outcome></kind-diff-summary-outcome></div><kind-diff-summary-mark></kind-diff-summary-mark><kind-diff-summary-actions><kind-diff-undo-all-question></kind-diff-undo-all-question><kind-diff-undo-all><button></button></kind-diff-undo-all><kind-diff-keep-all><button>${PENDING}</button></kind-diff-keep-all><kind-diff-undo-all-cancel><button></button></kind-diff-undo-all-cancel><kind-diff-undo-all-confirm><button>${PENDING}</button></kind-diff-undo-all-confirm></kind-diff-summary-actions><kind-diff-summary-error></kind-diff-summary-error>`;
+
+const DEFAULT_PARTS = `<kind-diff-summary></kind-diff-summary><kind-diff-list></kind-diff-list>`;
 
 const FILE_PARTS = `<kind-diff-file-trigger><button><span data-diff-name><kind-diff-file-path></kind-diff-file-path><kind-diff-file-old-path></kind-diff-file-old-path></span><kind-diff-file-status></kind-diff-file-status><kind-diff-file-counts></kind-diff-file-counts><kind-diff-file-mark></kind-diff-file-mark></button></kind-diff-file-trigger><kind-diff-file-actions><kind-diff-file-error></kind-diff-file-error><kind-diff-file-undo><button></button></kind-diff-file-undo><kind-diff-file-keep><button></button></kind-diff-file-keep><kind-diff-file-outcome></kind-diff-file-outcome></kind-diff-file-actions><kind-diff-file-content><kind-diff-file-note></kind-diff-file-note><kind-diff-viewport><kind-diff-table></kind-diff-table><kind-diff-show-all><button></button></kind-diff-show-all></kind-diff-viewport></kind-diff-file-content>`;
 
@@ -238,9 +240,17 @@ export function defineDiff(): void {
       kinds: { canKeep: "boolean", canUndo: "boolean" },
       defaults: { perChange: true, agentConfirm: true },
       // Without an attribute its callback is left out; with it, `@ui-sdk/web` fills it in with an event.
+      // The handlers of a Change Review, which offer Keep and Undo without the attributes.
+      properties: ["keepHandler", "undoHandler", "openHandler"],
       options: (el) => {
-        const { canKeep, canUndo } = el as KindDiffElement;
-        return { ...(canKeep ? {} : { onKeep: undefined }), ...(canUndo ? {} : { onUndo: undefined }) };
+        const { canKeep, canUndo, keepHandler, undoHandler, openHandler } = el as KindDiffElement;
+        return {
+          ...(canKeep ? {} : { onKeep: undefined }),
+          ...(canUndo ? {} : { onUndo: undefined }),
+          ...(keepHandler && { onKeep: keepHandler }),
+          ...(undoHandler && { onUndo: undoHandler }),
+          ...(openHandler && { onOpenChange: openHandler }),
+        };
       },
       // The actions are getters, offered only while available, which a copied list of methods would freeze.
       api: ["setOpen", "expand", "showAll"],
@@ -249,6 +259,8 @@ export function defineDiff(): void {
         const paint = () => {
           const state = instance.get() as DiffState;
           const own = (tag: string) => el.querySelector(tag);
+          const summary = own("kind-diff-summary");
+          if (summary && !summary.firstChild) fillWith(summary, DIFF_SUMMARY_PARTS);
           draw(own("kind-diff-summary-title"), state.summary.title, text);
           draw(own("kind-diff-summary-counts"), `${state.summary.added} ${state.summary.removed}`, (part) =>
             counts(part, {
@@ -281,12 +293,29 @@ export function defineDiff(): void {
             });
           }
           for (const file of el.querySelectorAll("kind-diff-file")) {
+            if (!file.firstChild) fillWith(file, FILE_PARTS);
             const path = file.getAttribute("value");
             if (path !== null && file.closest("kind-diff") === el) drawFile(file, path, state);
           }
         };
         paint();
-        return instance.subscribe(paint);
+        const unsubscribe = instance.subscribe(paint);
+        // A file a host writes after the Diff connects, as Change Review writes the one it shows, is filled in too.
+        const arrivals = new MutationObserver((records) => {
+          const arrived = records.some((record) =>
+            [...record.addedNodes].some(
+              (node) =>
+                node instanceof Element &&
+                (node.localName === "kind-diff-file" || node.querySelector("kind-diff-file") !== null),
+            ),
+          );
+          if (arrived) paint();
+        });
+        arrivals.observe(el, { childList: true, subtree: true });
+        return () => {
+          unsubscribe();
+          arrivals.disconnect();
+        };
       },
     },
     summary: "kind-diff-summary",
@@ -349,6 +378,12 @@ export interface KindDiffElement
     AttributeProperties<typeof diffPrimitive, "api"> {
   canKeep: boolean;
   canUndo: boolean;
+  /** Offers Keep without `can-keep`, called in place of the `keep` event, by a component the Diff sits in. */
+  keepHandler?: DiffOptions["onKeep"];
+  /** Offers Undo without `can-undo`, as `keepHandler` offers Keep. */
+  undoHandler?: DiffOptions["onUndo"];
+  /** Called in place of `openchange`, by a component the Diff sits in. */
+  openHandler?: DiffOptions["onOpenChange"];
   files?: DiffOptions["files"];
   api: Pick<DiffApi, "setOpen" | "expand" | "showAll">;
 }

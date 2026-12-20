@@ -2,6 +2,8 @@ import type { QueueItem, Source } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
+  type ChatChanges,
+  type ChatChangeTarget,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -19,16 +21,19 @@ import {
   type ToolRenderers,
   type TurnSettings,
   type TurnSummary,
+  turnChanges,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { branchesOf, type ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection, ChatConnectionState } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import {
   artifactsOf,
+  type ChatChangeDecisions,
   chatGroup,
   chatViewFor,
   composerSends,
   createSearchMessages,
+  decide,
   EMPTY_TITLE,
   isRunning,
   liveActions,
@@ -41,6 +46,7 @@ import {
   toolDisplay,
   toolRendererProps,
   usageText,
+  withDecisions,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -55,6 +61,7 @@ import {
   type ConversationController,
   type ConversationPosition,
   createConversationController,
+  type DiffTarget,
   type FeedbackRating,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -79,6 +86,7 @@ import {
   watch,
 } from "vue";
 import { Attachments } from "./attachments.js";
+import { ChangeReview } from "./change-review.js";
 import {
   Composer,
   ComposerAttach,
@@ -393,6 +401,13 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   branches?: boolean | ChatBranches<UI>;
   /**
+   * Under each answer that changed files, once it has finished: "3 files changed +12 −3" with Review, which opens a
+   * Change Review of them under it. Its files are `turnChanges`', from the calls `tools` and `dynamic` show as a Diff.
+   * On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or undo them, and `onReview`
+   * to open the review in your own panel.
+   */
+  changes?: boolean | ChatChanges<UI>;
+  /**
    * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
    * @default true
    */
@@ -444,6 +459,7 @@ const ChatRow = defineComponent({
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
     group: { type: [Boolean, Object] as PropType<ChatGroup>, default: undefined },
+    changes: { type: Object as PropType<ChatChanges>, default: undefined },
     copy: { type: Boolean, required: true },
     onFeedback: {
       type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
@@ -531,6 +547,16 @@ const ChatRow = defineComponent({
                   group: props.group,
                 }),
               ),
+              props.message.role !== "user" && props.changes && !streams(props.message)
+                ? h(ChatTurnChanges, {
+                    // Keyed by the version, so another version of the answer doesn't take this one's decisions.
+                    key: props.message.id,
+                    message: props.message,
+                    tools: props.tools,
+                    dynamic: props.dynamic,
+                    changes: props.changes,
+                  })
+                : null,
               props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
               spent(),
               toolbar(),
@@ -541,6 +567,52 @@ const ChatRow = defineComponent({
           ),
         ),
       );
+  },
+});
+
+const NO_CHANGES: ChatChanges = {};
+
+/** The files a finished turn changed, folded under it: "3 files changed +12 −3" with Review. */
+const ChatTurnChanges = defineComponent({
+  name: "ChatTurnChanges",
+  props: {
+    message: { type: Object as PropType<ChatViewMessage>, required: true },
+    tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
+    dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
+    changes: { type: Object as PropType<ChatChanges>, required: true },
+  },
+  setup(props) {
+    const decided = shallowRef<ChatChangeDecisions>({});
+    const turn = computed(
+      () =>
+        props.changes.files?.(props.message) ??
+        turnChanges(props.message, { tools: props.tools, dynamic: props.dynamic }),
+    );
+    const files = computed(() => withDecisions(turn.value, decided.value));
+    // The row keeps a decision once your call resolves, so Diff shows Kept or Undone without new files from you.
+    const run = (handler: ChatChanges["onKeep"], decision: "kept" | "undone") =>
+      handler &&
+      (async (target: DiffTarget) => {
+        await handler(target as ChatChangeTarget, props.message);
+        decided.value = decide(decided.value, turn.value, target, decision);
+      });
+    return () => {
+      if (files.value.length === 0) return null;
+      const { onReview } = props.changes;
+      return h(ChangeReview, {
+        "data-chat-changes": "",
+        collapsible: true,
+        files: files.value,
+        onKeep: run(props.changes.onKeep, "kept"),
+        onUndo: run(props.changes.onUndo, "undone"),
+        ...(onReview && {
+          expanded: false,
+          onExpandedChange: (expanded: boolean) => {
+            if (expanded) onReview(files.value, props.message);
+          },
+        }),
+      });
+    };
   },
 });
 
@@ -680,6 +752,12 @@ export const ChatConversation = defineComponent(
     // Listed by name, so a bare `copy` or `usage` attribute is `""`.
     const copy = () => props.copy !== false;
     const usage = () => props.usage !== undefined && props.usage !== false;
+    const changes = () =>
+      props.changes === false
+        ? undefined
+        : props.changes === undefined || props.changes === true || (props.changes as unknown) === ""
+          ? NO_CHANGES
+          : (props.changes as ChatChanges);
     const pick = (id: string) => {
       const text = props.starters && starterPrompt(props.starters, id);
       if (text) void actions.submit({ text }).catch(() => {});
@@ -720,6 +798,7 @@ export const ChatConversation = defineComponent(
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
             group: props.group,
+            changes: changes(),
             copy: copy(),
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
@@ -792,6 +871,7 @@ export const ChatConversation = defineComponent(
       "approvals",
       "group",
       "branches",
+      "changes",
       "copy",
       "onFeedback",
       "usage",

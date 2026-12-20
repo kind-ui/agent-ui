@@ -37,10 +37,15 @@ export const budgets = {
   // A 100px wheel step ten rows up from the end mounts the rows it brings in; rows still in view keep their elements.
   aiChatScroll: { writes: 41, renders: 118, notified: 0, layoutReads: 160 },
   // Switching back remounts the conversation (the fixture keys it by thread), so it renders its frame and the rows
-  // around the reader's place: the same at 50 and 1,000 messages.
-  aiChatSwitch: { frames: 2, writes: 97, renders: 1121, notified: 0 },
+  // around the reader's place: the same at 50 and 1,000 messages. Each settled answer's row also renders its Changes
+  // row, which finds no files here. StrictMode's second binds add a few writes (101 against 97).
+  aiChatSwitch: { frames: 2, writes: 101, renders: 1139, notified: 0 },
   // A typed character moves at most a few marks; nothing else renders.
   aiChatFind: { writes: 8, renders: 0, notified: 0, layoutReads: 0 },
+  // Change Review mounts only the selected file's Diff: the next file's parts render (a 4-line file here) and two list
+  // rows, the same at 5 and 50 files. Keep all renders the Diff's summary and the shown file's parts.
+  changeReviewSelect: { writes: 14, renders: 94, notified: 93, layoutReads: 0 },
+  changeReviewKeepAll: { writes: 10, renders: 57, notified: 11 },
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its budgets right below its own line.
 
