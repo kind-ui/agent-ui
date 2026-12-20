@@ -11,7 +11,9 @@ export const budgets = {
   // counted frames (up to 150), so they have room. The same holds for `aiChatScroll` (114 quiet).
   conversationRestore: { writes: 28, renders: 50, notified: 0, layoutReads: 160 },
   markdownStream: { parses: 1, writes: 4, renders: 6, notified: 3 },
-  toolStream: { writes: 14, renders: 26, notified: 17 },
+  // An option change renders every part of the tool and its input's Code Block, shown or not: 27 since Code Block's
+  // Diagram joined them.
+  toolStream: { writes: 14, renders: 27, notified: 17 },
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after.
   terminalChunk: { writes: 6, renders: 6, notified: 4, layoutReads: 28 },
   // A new line in a full viewport reads layout 36 times (37 under StrictMode, which binds the new line twice): the
