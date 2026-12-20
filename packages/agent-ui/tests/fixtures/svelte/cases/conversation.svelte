@@ -6,6 +6,7 @@
     "chat-500",
     "virtual",
     "remount",
+    "restore",
     "loading",
     "error",
     "error-plain",
@@ -33,12 +34,13 @@
     ConversationSkeleton,
     ConversationViewport,
   } from "../../../../src/svelte/conversation/index.js";
-  import { type ConversationStates, retryRecorder } from "../../shared/conversation.js";
+  import { type ConversationStates, restoreRows, retryRecorder } from "../../shared/conversation.js";
   import { expose } from "../../shared/expose.js";
+  import Restore from "./conversation/Restore.svelte";
 
   type Message = { id: string; role: "user" | "assistant"; text: string };
 
-  let { variant }: { variant: string; params: URLSearchParams } = $props();
+  let { variant, params }: { variant: string; params: URLSearchParams } = $props();
 
   const lines = [
     "How do I keep a chat scrolled to the newest reply?",
@@ -134,7 +136,9 @@
   <ConversationRow value={message.id} {index}>{@render bubble(message)}</ConversationRow>
 {/snippet}
 
-{#if variant in counts}
+{#if variant === "restore"}
+  <Restore count={restoreRows(params)} />
+{:else if variant in counts}
   {#if shown}
     <Conversation
       aria-label="Conversation"

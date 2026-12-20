@@ -101,6 +101,8 @@
     group={view.group}
     branches={view.branches}
     usage={coding ? harness.usage : view.usage}
+    virtualize={view.virtualize}
+    search={view.search}
     connection={view.connection}
     aria-label="Chat"
     {...extras}

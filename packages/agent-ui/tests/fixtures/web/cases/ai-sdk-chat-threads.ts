@@ -5,7 +5,7 @@ import { defineThreadList, type KindThreadListElement } from "../../../../src/we
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { fixtureThreads } from "../../shared/ai-sdk-chat.js";
 
-function threads(root: HTMLElement) {
+function threads(root: HTMLElement, size?: number) {
   defineThreadList();
   defineConversation();
   defineComposer();
@@ -13,7 +13,7 @@ function threads(root: HTMLElement) {
     <div class="m-4 flex h-[32rem] w-[56rem] gap-3">
       <kind-thread-list label="Chats" now="2026-12-05" class="w-64"></kind-thread-list>
       <div class="flex min-w-0 flex-1 flex-col gap-3">
-        <kind-conversation aria-label="Chat" class="min-h-0 flex-1">
+        <kind-conversation aria-label="Chat" class="min-h-0 flex-1" virtualize>
           <kind-conversation-viewport>
             <kind-conversation-content>
               <kind-conversation-empty>
@@ -45,7 +45,7 @@ function threads(root: HTMLElement) {
         </kind-composer>
       </div>
     </div>`;
-  const { store, newId, now, init } = fixtureThreads();
+  const { store, newId, now, init } = fixtureThreads(size);
   bindThreads(
     createThreads<FixtureMessage>({
       store,
@@ -61,4 +61,8 @@ function threads(root: HTMLElement) {
   );
 }
 
-export const cases = { basic: threads };
+export const cases = {
+  basic: (root: HTMLElement) => threads(root),
+  "many-50": (root: HTMLElement) => threads(root, 50),
+  "many-1000": (root: HTMLElement) => threads(root, 1000),
+};

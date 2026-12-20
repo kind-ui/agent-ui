@@ -178,6 +178,7 @@ export default {
     "wave-6/ai-sdk-chat-summary.spec.ts",
     "wave-6/ai-sdk-chat-threads.spec.ts",
     "wave-6/ai-sdk-chat-branches.spec.ts",
+    "wave-6/ai-sdk-chat-long.spec.ts",
     "wave-6/ai-sdk-chat-resume.spec.ts",
     "wave-6/ai-sdk-chat-defaults.spec.ts",
     "wave-6/ai-sdk-chat-composer.spec.ts",

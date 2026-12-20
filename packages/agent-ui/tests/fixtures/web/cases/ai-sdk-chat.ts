@@ -63,12 +63,18 @@ const data: DataRenderers<FixtureMessage, Element | Text> = {
 function chat(root: HTMLElement, variant: string) {
   defineConversation();
   defineComposer();
-  const { view, send, controls, harness: coding, ...init } = fixtureChat(variant);
+  const {
+    view: { virtualize, ...view },
+    send,
+    controls,
+    harness: coding,
+    ...init
+  } = fixtureChat(variant);
   // `defaults` is wide, to show the reading width.
   root.innerHTML = `
     <div class="m-4 flex h-[32rem] ${view.starters ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[36rem]"} flex-col gap-3">
       ${view.starters ? `<h2 data-chat-title>Sign in fix</h2>` : ""}
-      <kind-conversation aria-label="Chat" class="min-h-0 flex-1">
+      <kind-conversation aria-label="Chat" class="min-h-0 flex-1"${virtualize === false ? "" : " virtualize"}>
         <kind-conversation-viewport>
           <kind-conversation-content></kind-conversation-content>
         </kind-conversation-viewport>

@@ -112,6 +112,8 @@ Each default can be turned off or changed:
 | "How can I help?" while empty | `emptyTitle`, `emptyDescription`, `starters` |
 | Up Arrow in an empty prompt brings back what was sent | `history={false}` |
 | An unsent draft kept per chat in session storage | `draftKey={false}`, or `draftKey` and `draftStorage` |
+| Only the messages in view render, and switching back to a chat returns to the reader's place | `virtualize={false}`, `positionKey={false}` |
+| Cmd+F or Ctrl+F finds any message, rendered or not, with [Conversation Search](../components/conversation-search.mdx) | `search={false}`, or `search={{ shortcut, label }}` |
 
 **Send** stays pending until the answer ends, and **Stop** takes its place while the chat runs. When a request fails, the last message shows the error with **Retry**, which continues a turn that failed after a tool ran or an approval, so nobody is asked again.
 
@@ -264,6 +266,6 @@ With a resumable stream, the chat's `stop()` only disconnects. Pass `stop` to `c
 
 ## Web Components and Angular
 
-`bindChat(chat, { conversation, composer })` draws a chat into a `kind-conversation` and wires a `kind-composer`, as each example's Web Components tab shows. It returns `{ update, destroy }`. In Angular, pass the `Chat` from `@ai-sdk/angular` and call `update` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.
+`bindChat(chat, { conversation, composer })` draws a chat into a `kind-conversation` and wires a `kind-composer`, as each example's Web Components tab shows. It returns `{ update, destroy }`. Write `virtualize` on the `kind-conversation` so it draws only the rows in view. In Angular, pass the `Chat` from `@ai-sdk/angular` and call `update` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.
 
 For a coding agent's commands, edits and todo lists, continue with [Show a Coding Agent's Work](./coding-agents.mdx).
