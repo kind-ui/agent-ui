@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMarkdownEngine } from "@kind-ui/agent-ui/core";
+import { math } from "@kind-ui/agent-ui/markdown/math";
 
 const longAnswer = readFileSync(new URL("./fixtures/long-answer.md", import.meta.url), "utf8");
 
@@ -99,7 +100,8 @@ test("the streaming tail is repaired, and only while streaming", () => {
   assert.equal(find(parseOne("a `b", true), "inlineCode").value, "b");
   assert.equal(find(parseOne("a **b"), "strong"), undefined);
   const code = find(parseOne("```js\nlet a", true), "code");
-  assert.deepEqual(code, { type: "code", lang: "js", value: "let a" });
+  assert.deepEqual(code, { type: "code", lang: "js", value: "let a", open: true });
+  assert.equal(find(parseOne("```js\nlet a\n```", true), "code").open, undefined);
   assert.equal(find(parseOne("see [docs](https://exa", true), "link"), undefined);
 });
 
@@ -119,4 +121,28 @@ test("unsafe link and image urls become null", () => {
   assert.equal(url("[x](HTTPS://a.b)"), "HTTPS://a.b");
   assert.equal(url("[x][d]\n\n[d]: javascript:x"), null);
   assert.equal(url("[x][d]\n\n[d]: https://a.b"), "https://a.b");
+});
+
+const withMath = (source, streaming = false) =>
+  createMarkdownEngine({ extensions: [math()] })
+    .set(source, streaming)
+    .map((block) => block.node.children);
+
+test("math: `$…$` inline, `$$` fences and lone `$$…$$` show as formulas; prices don't", () => {
+  const [[paragraph]] = withMath("Euler $e^{i\\pi}+1=0$ costs $5 and $10.");
+  assert.deepEqual(paragraph.children[1], { type: "math", value: "e^{i\\pi}+1=0", display: false });
+  assert.equal(text(paragraph), "Euler e^{i\\pi}+1=0 costs $5 and $10.");
+  assert.deepEqual(withMath("$$\nx^2\n$$"), [[{ type: "math", value: "x^2", display: true }]]);
+  assert.deepEqual(withMath("$$x = 1$$"), [[{ type: "math", value: "x = 1", display: true }]]);
+  assert.equal(find(parseOne("Euler $e$ and $$x$$"), "math"), undefined);
+});
+
+test("math: a `$$` fence holds blank lines as one block, and stays text until it closes", () => {
+  const blocks = withMath("$$\na\n\n- b\n$$\n\nafter");
+  assert.deepEqual(blocks[0], [{ type: "math", value: "a\n\n- b", display: true }]);
+  assert.equal(text(blocks[1][0]), "after");
+  assert.deepEqual(withMath("$$\n\\int_0^1", true), [
+    [{ type: "paragraph", children: [{ type: "text", value: "$$\n\\int_0^1" }] }],
+  ]);
+  assert.deepEqual(withMath("a $x^", true)[0][0].children, [{ type: "text", value: "a $x^" }]);
 });

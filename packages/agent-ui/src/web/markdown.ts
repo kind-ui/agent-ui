@@ -1,17 +1,26 @@
 import {
+  type Diagram,
   type Highlight,
   type MarkdownBlock,
   type MarkdownOptions,
   type MarkdownState,
   type MdNode,
+  markdownMathPrimitive,
   markdownViewPrimitive,
+  type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 import { defineCodeBlock } from "./code-block.js";
 import { defineMarkdownTable } from "./markdown-table.js";
 
-type Context = { highlight: Highlight | undefined; streaming: boolean; cell: "th" | "td" };
+type Context = {
+  highlight: Highlight | undefined;
+  streaming: boolean;
+  typeset: Typeset | undefined;
+  diagrams: Record<string, Diagram>;
+  cell: "th" | "td";
+};
 
 const tags: Partial<Record<MdNode["type"], string>> = {
   paragraph: "p",
@@ -22,6 +31,7 @@ const tags: Partial<Record<MdNode["type"], string>> = {
   listItem: "li",
   inlineCode: "code",
   code: "kind-code-block",
+  math: "kind-markdown-math",
   table: "kind-markdown-table",
   tableRow: "tr",
   thematicBreak: "hr",
@@ -89,8 +99,17 @@ function update(el: Element, node: MdNode, context: Context): void {
       attribute(el, "code", node.value);
       attribute(el, "language", node.lang);
       attribute(el, "streaming", context.streaming ? "" : undefined);
-      const block = el as HTMLElement & { highlight?: Highlight };
+      const block = el as HTMLElement & { highlight?: Highlight; diagram?: Diagram };
       if (block.highlight !== context.highlight) block.highlight = context.highlight;
+      const diagram = node.open || !node.lang ? undefined : context.diagrams[node.lang];
+      if (block.diagram !== diagram) block.diagram = diagram;
+      return;
+    }
+    case "math": {
+      attribute(el, "tex", node.value);
+      attribute(el, "display", node.display ? "" : undefined);
+      const formula = el as HTMLElement & { typeset?: Typeset };
+      if (formula.typeset !== context.typeset) formula.typeset = context.typeset;
       return;
     }
     case "link":
@@ -149,11 +168,15 @@ function update(el: Element, node: MdNode, context: Context): void {
   }
 }
 
-/** `<kind-markdown source="…" streaming>` renders its blocks into itself. Set `highlight` as a property. */
+/**
+ * `<kind-markdown source="…" streaming>` renders its blocks into itself. Set `highlight`, and `extensions` before it
+ * joins the page, as properties.
+ */
 export function defineMarkdown(): void {
   if (customElements.get("kind-markdown")) return;
   defineCodeBlock();
   defineMarkdownTable();
+  createParts(markdownMathPrimitive, { root: "kind-markdown-math" });
   createParts(markdownViewPrimitive, {
     root: {
       tag: "kind-markdown",
@@ -164,14 +187,20 @@ export function defineMarkdown(): void {
         }
         let drawn: MarkdownBlock[] = [];
         const draw = () => {
-          const { blocks, highlight, streaming } = instance.get() as MarkdownState;
+          const { blocks, highlight, streaming, typeset, diagrams } = instance.get() as MarkdownState;
           if (blocks === drawn) return;
           // A final block is the same object on every append, so only the blocks after it are patched.
           blocks.forEach((block, index) => {
             if (block === drawn[index]) return;
             const wrapper = el.children[index] ?? el.appendChild(document.createElement("div"));
             attribute(wrapper, "data-block-key", block.key);
-            const context = { highlight, streaming: streaming && !block.final, cell: "td" } as const;
+            const context = {
+              highlight,
+              streaming: streaming && !block.final,
+              typeset,
+              diagrams,
+              cell: "td",
+            } as const;
             patchChildren(wrapper, (block.node as { children: MdNode[] }).children, context);
           });
           while (el.children.length > blocks.length) el.lastElementChild?.remove();
@@ -186,13 +215,15 @@ export function defineMarkdown(): void {
 
 export interface KindMarkdownElement
   extends UiElement<Record<never, never>>,
-    AttributeProperties<typeof markdownViewPrimitive, "engine" | "highlight"> {
+    AttributeProperties<typeof markdownViewPrimitive, "engine" | "highlight" | "extensions"> {
   highlight?: MarkdownOptions["highlight"];
+  extensions?: MarkdownOptions["extensions"];
   engine?: MarkdownOptions["engine"];
 }
 
 declare global {
   interface HTMLElementTagNameMap {
     "kind-markdown": KindMarkdownElement;
+    "kind-markdown-math": HTMLElement;
   }
 }

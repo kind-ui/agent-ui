@@ -3,9 +3,10 @@
   same object on every append, so Svelte never draws it again.
 -->
 <script lang="ts">
-  import type { Highlight, MarkdownBlock, MdNode } from "@kind-ui/agent-ui/core";
+  import type { Diagram, Highlight, MarkdownBlock, MdNode, Typeset } from "@kind-ui/agent-ui/core";
   import { CodeBlock } from "../code-block/index.js";
   import { MarkdownTable } from "../markdown-table/index.js";
+  import { math } from "./parts.js";
 
   type Row = { children: MdNode[] };
   type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -14,7 +15,15 @@
     block,
     highlight,
     streaming,
-  }: { block: MarkdownBlock; highlight: Highlight | undefined; streaming: boolean } = $props();
+    typeset,
+    diagrams,
+  }: {
+    block: MarkdownBlock;
+    highlight: Highlight | undefined;
+    streaming: boolean;
+    typeset: Typeset | undefined;
+    diagrams: Record<string, Diagram>;
+  } = $props();
 
   const rows = (node: { children: MdNode[] }) => node.children as Row[];
 </script>
@@ -49,6 +58,11 @@
       language={node.lang}
       {highlight}
       {streaming}
+      diagram={node.open || !node.lang ? undefined : diagrams[node.lang]}
+    />{:else if node.type === "math"}<math.Root
+      tex={node.value}
+      display={node.display}
+      {typeset}
     />{:else if node.type === "link"}{#if node.url === null}<span
         >{@render nodes(node.children, highlight, streaming)}</span
       >{:else}<a href={node.url}>{@render nodes(node.children, highlight, streaming)}</a

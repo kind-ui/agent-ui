@@ -15,9 +15,11 @@ const parts = createParts(codeBlockPrimitive, {
   root: "div",
   header: "div",
   language: "span",
+  view: "button",
   wrap: "button",
   copy: "button",
   code: "pre",
+  diagram: "div",
 });
 
 const tokenStyle = (token: Token) =>
@@ -31,18 +33,20 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
   header?: boolean;
 };
 
-/** A code block with its language, a wrap toggle and a copy button. Name it with `aria-label`. */
+/** A code block with its language, a wrap toggle and a copy button, or a `diagram` of it. Name it with `aria-label`. */
 export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
   return (
     <parts.Root {...props}>
       {header && (
         <parts.Header>
           <parts.Language>{({ language }) => language}</parts.Language>
+          <parts.View />
           <parts.Wrap />
           <parts.Copy />
         </parts.Header>
       )}
       <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
+      <parts.Diagram />
     </parts.Root>
   );
 }

@@ -14,9 +14,11 @@ const parts = createParts(codeBlockPrimitive, {
   root: "div",
   header: "div",
   language: "span",
+  view: "button",
   wrap: "button",
   copy: "button",
   code: "pre",
+  diagram: "div",
 });
 
 const tokenStyle = (token: Token): JSX.CSSProperties | undefined =>
@@ -37,6 +39,7 @@ export function CodeBlock(props: CodeBlockProps) {
       <Show when={props.header !== false}>
         <parts.Header>
           <parts.Language>{(state) => state.language}</parts.Language>
+          <parts.View />
           <parts.Wrap />
           <parts.Copy />
         </parts.Header>
@@ -73,6 +76,7 @@ export function CodeBlock(props: CodeBlockProps) {
           <KindScrollAreaThumb />
         </KindScrollAreaScrollbar>
       </KindScrollArea>
+      <parts.Diagram />
     </parts.Root>
   );
 }
