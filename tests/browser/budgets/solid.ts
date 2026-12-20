@@ -18,8 +18,9 @@ export const budgets: Partial<Budgets> = {
   // A chunk updates only the last row's Markdown text: earlier messages keep their objects, so their rows aren't touched.
   aiChatChunk: { writes: 27, renders: 0, notified: 3 },
   aiChatMount: { kept: 1 },
-  aiChatScroll: { writes: 60, renders: 0, notified: 0, layoutReads: 160 },
-  aiChatSwitch: { frames: 2, writes: 67, renders: 0, notified: 0 },
+  // Rows carry their More menu since Wave 9, as on React.
+  aiChatScroll: { writes: 60, renders: 0, notified: 3, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 83, renders: 0, notified: 16 },
   aiChatFind: { writes: 0, renders: 0, notified: 0, layoutReads: 0 },
 
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after

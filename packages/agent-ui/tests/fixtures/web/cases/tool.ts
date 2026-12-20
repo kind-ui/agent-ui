@@ -4,7 +4,9 @@ import { confirmationHost } from "../../shared/confirmation.js";
 
 const { host, approve, deny } = confirmationHost();
 
-type Row = Partial<Pick<HTMLElementTagNameMap["kind-tool"], "status" | "error" | "motion" | "label">> & {
+type Row = Partial<
+  Pick<HTMLElementTagNameMap["kind-tool"], "status" | "error" | "motion" | "label" | "canRetry">
+> & {
   call: ToolCall;
 };
 
@@ -15,6 +17,9 @@ const call = (name: string, fields: Partial<ToolCall> = {}): ToolCall => ({
   input: { state: "ready", value: { query: "steps" } },
   ...fields,
 });
+
+// Each retry waits for the test to resolve it.
+const retries: { reason: string; source: string; resolve(): void }[] = [];
 
 const initial: Record<string, Row> = {
   search: { call: call("search_docs", { input: { state: "streaming", value: { query: "ste" } } }) },
@@ -27,6 +32,11 @@ const initial: Record<string, Row> = {
   failed: {
     call: call("fetch_url", { outcome: "error" }),
     error: { message: "Request timed out after 30 s." },
+  },
+  retry: {
+    call: call("fetch_page", { outcome: "error" }),
+    error: { message: "Rate limited." },
+    canRetry: true,
   },
 };
 
@@ -54,11 +64,21 @@ const tools = (rows: Record<string, Row>) => (root: HTMLElement) => {
       event.detail.waitUntil(Promise.resolve(deny(event.detail.value, event.detail))),
     );
   }
+  (list.querySelector("#retry") as HTMLElementTagNameMap["kind-tool"] | null)?.addEventListener(
+    "retry",
+    ({ detail }) =>
+      detail.waitUntil(
+        new Promise<void>(
+          (resolve) => void retries.push({ reason: detail.reason, source: detail.source, resolve }),
+        ),
+      ),
+  );
   root.append(list);
   const element = (id: string) => root.querySelector(`#${id}`) as HTMLElementTagNameMap["kind-tool"];
   Object.assign(window, {
     kindHost: host,
     kindTool: {
+      retries,
       set: (id: string, next: Partial<Row>) => Object.assign(element(id), next),
       setCall: (id: string, next: Partial<ToolCall>) => {
         element(id).call = { ...(element(id).call as ToolCall), ...next };

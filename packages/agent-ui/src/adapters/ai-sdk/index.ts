@@ -63,7 +63,7 @@ export type {
 export { createApprovalRules, toolApprovalWithRules } from "./rules.js";
 export type { TurnSettings } from "./settings.js";
 export { createTurnSettings } from "./settings.js";
-export type { ChatStarter, ChatStarters } from "./starters.js";
+export type { ChatFollowUps, ChatStarter, ChatStarters } from "./starters.js";
 export { fromChatStatus } from "./status.js";
 export type { ChatGroup, SummarizeOptions, ToolSummary, TurnSummary } from "./summary.js";
 export type {

@@ -65,7 +65,7 @@ const text = (id: string, role: "user" | "assistant", body: string): FixtureMess
 });
 
 /**
- * The messages a variant starts with: `history-<n>` seeds n, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
+ * The messages a variant starts with: `history-<n>` seeds n, `actions-<visibility>` and `read-aloud` 4, `branches-<variant>` what `<variant>` does, `file` a sent file and its answer, `steered` an answer
  * the person steered while it ran.
  */
 /**
@@ -96,6 +96,7 @@ export function seed(variant: string): FixtureMessage[] {
         ],
       },
     ];
+  if (variant.startsWith("actions-") || variant === "read-aloud") return seed("history-4");
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) return history(Number(count));
   // Every 25th answer did a piece of work first, folded into its summary line. Tools are costly to mount, so a page
@@ -252,6 +253,13 @@ export function seed(variant: string): FixtureMessage[] {
             { email: "ada@example.com", name: "Ada Lovelace" },
           ),
           done("log_event", "c5", { name: "asked" }, { logged: true }),
+          {
+            type: "tool-search_docs",
+            toolCallId: "c6",
+            state: "output-error",
+            input: { query: "sign in" },
+            errorText: "Search timed out",
+          } as never,
           { type: "data-forecast", id: "d1", data: { city: "Lisbon", temperature: 19 } },
           { type: "text", text: "Fixed sign in.", state: "done" },
         ],
@@ -278,6 +286,22 @@ export function seed(variant: string): FixtureMessage[] {
       },
     ];
   }
+  if (variant === "follow-ups") {
+    return [
+      text("q0", "user", "Why does sign in fail?"),
+      {
+        id: "q1",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "The session cookie expires too soon.", state: "done" },
+          {
+            type: "data-follow-ups",
+            data: ["How do I fix it?", { label: "Show a short answer", prompt: "text" }],
+          },
+        ],
+      },
+    ];
+  }
   if (variant === "file") {
     return [
       {
@@ -299,9 +323,12 @@ export function seed(variant: string): FixtureMessage[] {
   return [];
 }
 
+// The calls each layer's `tools` variant asked to run again, by id.
+const retried: string[] = [];
+
 export const fixtureTools = <Node>() =>
   ({
-    search_docs: { always: true },
+    search_docs: { always: true, retry: ({ call }) => void retried.push(call.toolCallId) },
     run_command: terminalTool({
       risk: "danger",
       riskText: "Runs on your machine",
@@ -409,6 +436,7 @@ export function fixtureChat(variant: string) {
     variant === "harness-changes-held" ? new Promise<void>((resolve) => (release = resolve)) : undefined;
   const handle = {
     feedback,
+    retried,
     release: () => release(),
     failNext: agent.failNext,
     push: agent.push,
@@ -431,8 +459,13 @@ export function fixtureChat(variant: string) {
     // `visited`: the reader last saw `h6`, and the chat's whole history is loaded.
     ...(variant === "visited" && { lastSeenId: "h6", beginning: true }),
     ...(variant.startsWith("branches") && { branches: true }),
-    ...(variant === "usage" && { usage: true }),
     ...(variant === "harness-changes-off" && { changes: false as const }),
+    ...(variant === "follow-ups" && { followUps: "follow-ups" }),
+    ...(variant === "follow-ups-always" && { followUps: () => ["Tell me more"] }),
+    ...(variant === "read-aloud" && { readAloud: true }),
+    ...(variant.startsWith("actions-") && {
+      actionsVisibility: variant.slice("actions-".length) as "always" | "hover",
+    }),
     ...(variant === "harness-changes-host" && {
       changes: {
         files: () => [
@@ -443,6 +476,7 @@ export function fixtureChat(variant: string) {
         onUndo: async () => {},
       },
     }),
+    ...(variant === "usage" && { usage: true }),
     ...(variant === "math" && { extensions: [math()] }),
     ...(defaults && {
       starters: FIXTURE_STARTERS,
@@ -516,6 +550,8 @@ export const AI_CHAT_VARIANTS = [
   "history-5000",
   "nosearch",
   "visited",
+  "actions-always",
+  "actions-hover",
   "grouped",
   "grouped-history-10",
   "grouped-history-50",
@@ -525,6 +561,10 @@ export const AI_CHAT_VARIANTS = [
   "grouped-history-1000-flat",
   "grouped-harness-claude-code",
   "branches",
+  "branches-file",
+  "follow-ups",
+  "follow-ups-always",
+  "read-aloud",
   "branches-history-10",
   "branches-history-500",
   "branches-history-1000",

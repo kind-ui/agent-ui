@@ -1,11 +1,12 @@
 "use client";
 
-import type { QueueItem, Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -33,12 +34,15 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   createNewSince,
   createSearchMessages,
   decide,
   EMPTY_TITLE,
+  editNote,
+  followUpsOf,
   isRunning,
   liveActions,
   messageText,
@@ -63,9 +67,14 @@ import {
   type AttachmentItem,
   type ConversationPosition,
   createConversationController,
+  createSpeechSynthesis,
   type DiffTarget,
+  downloadText,
   type FeedbackRating,
   type MarkdownExtension,
+  type MessageActionsVisibility,
+  type SpeechOutput,
+  searchText,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
@@ -127,7 +136,9 @@ import {
   MessageDelivery,
   MessageEdit,
   MessageEditor,
+  MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
@@ -151,6 +162,7 @@ import {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolRetry,
   ToolTitle,
   ToolTrigger,
 } from "./tool.js";
@@ -389,10 +401,22 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -422,6 +446,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   emptyDescription?: ReactNode;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 };
 
 /** Conversation Search's keys and name in `ChatConversation`. */
@@ -448,6 +477,8 @@ export function ChatConversation<UI extends UIMessage>({
   connection,
   changes = true,
   copy = true,
+  actionsVisibility,
+  readAloud,
   onFeedback,
   messageActions,
   messageFooter,
@@ -456,6 +487,7 @@ export function ChatConversation<UI extends UIMessage>({
   emptyTitle = EMPTY_TITLE,
   emptyDescription,
   starters,
+  followUps,
   virtualize = true,
   search = true,
   positionKey,
@@ -465,28 +497,38 @@ export function ChatConversation<UI extends UIMessage>({
   controller: hostController,
   ...props
 }: ChatConversationProps<UI>) {
-  const view = useChatView(chat, {
-    tools,
-    dynamic,
-    approvals,
-    branches: branchesOf(chat, branches ?? true),
-    connection,
-  });
+  const versions = branchesOf(chat, branches ?? true);
+  const view = useChatView(chat, { tools, dynamic, approvals, branches: versions, connection });
   const { messages, actions } = view;
+  const shown = useRef(messages);
+  shown.current = messages;
   const extras = useMemo<RowExtras>(
     () => ({
       changes: changes === false ? undefined : changes === true ? NO_CHANGES : (changes as ChatChanges),
       copy,
+      actionsVisibility,
+      // Read as an edit starts, so a new message doesn't render every earlier row again.
+      editNote: (id: string) => editNote(shown.current, id, versions !== undefined),
+      speech: readAloud === true ? createSpeechSynthesis() : readAloud || undefined,
+      downloadChat: () => downloadText(chatMarkdown(shown.current), "chat.md", "text/markdown"),
       onFeedback,
       messageActions: messageActions as RowExtras["messageActions"],
       messageFooter: messageFooter as RowExtras["messageFooter"],
       usage,
     }),
-    [changes, copy, onFeedback, messageActions, messageFooter, usage],
+    [changes, copy, actionsVisibility, versions, readAloud, onFeedback, messageActions, messageFooter, usage],
+  );
+  const last = messages.at(-1);
+  // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+  const waiting = chatViewFor(chat).waiting(chat);
+  const offered = useMemo(
+    () =>
+      followUps && !view.running && !waiting && last?.role === "assistant" && last.status === "complete"
+        ? followUpsOf(last, followUps)
+        : undefined,
+    [followUps, view.running, waiting, last],
   );
   // The virtualizer asks for keys and estimates by index; these read the newest messages without changing identity.
-  const shown = useRef(messages);
-  shown.current = messages;
   const grouped = group !== false;
   const rowKey = useCallback((index: number) => {
     const message = shown.current[index];
@@ -527,6 +569,7 @@ export function ChatConversation<UI extends UIMessage>({
       key={key}
       message={message}
       index={index}
+      followUps={message === last && offered?.length ? offered : undefined}
       actions={actions}
       extensions={extensions}
       tools={tools as Renderers["tools"]}
@@ -603,11 +646,20 @@ export function ChatConversation<UI extends UIMessage>({
   );
 }
 
-function ChatStartersRow({ starters, actions }: { starters: ChatStarters; actions: ChatActions }) {
+/** Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer. */
+function ChatStartersRow({
+  starters,
+  actions,
+  followUps,
+}: {
+  starters: ChatStarters;
+  actions: ChatActions;
+  followUps?: boolean;
+}) {
   return (
     <Suggestion
-      data-chat-starters=""
-      label="Starters"
+      {...(followUps ? { "data-chat-follow-ups": "" } : { "data-chat-starters": "" })}
+      label={followUps ? "Follow-ups" : "Starters"}
       layout="wrap"
       suggestions={starterItems(starters)}
       onPick={(id) => {
@@ -622,6 +674,10 @@ function ChatStartersRow({ starters, actions }: { starters: ChatStarters; action
 type RowExtras = {
   changes: ChatChanges | undefined;
   copy: boolean;
+  actionsVisibility: MessageActionsVisibility | undefined;
+  editNote: (id: string) => string | undefined;
+  speech: SpeechOutput | undefined;
+  downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => ReactNode) | undefined;
   messageFooter: ((message: ChatViewMessage) => ReactNode) | undefined;
@@ -650,6 +706,7 @@ const ChatConnectionStatus = /* @__PURE__ */ memo(function ChatConnectionStatus(
 const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   message,
   index,
+  followUps,
   actions,
   extensions,
   tools,
@@ -661,6 +718,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
 }: {
   message: ChatViewMessage;
   index: number;
+  followUps: ChatStarters | undefined;
   actions: ChatActions;
   group?: ChatGroup | undefined;
   extras: RowExtras;
@@ -668,10 +726,12 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   since: boolean;
 } & Renderers) {
   const user = message.role === "user";
+  const files = user ? fileItems(message.parts as ChatViewPart[]) : [];
+  const markdown = messageText(message);
   const added = extras.messageActions?.(message);
   const feedback = !user && extras.onFeedback;
-  // Actions show once the message settles, so a streamed chunk renders none of them.
-  const hasTools = !streams(message) && (message.revisable || extras.copy || feedback || added != null);
+  // Actions show once the message settles, so a streamed chunk renders none of them. More always has Download chat.
+  const hasTools = !streams(message);
   const spent = extras.usage && !user && !streams(message) ? usageText(message.summary ?? {}) : undefined;
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
@@ -684,7 +744,12 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
         onRetry={() => actions.retry(message.id)}
         delivery={message.delivery}
         onResend={message.delivery === "not-sent" ? () => actions.resend(message.id) : undefined}
-        text={messageText(message)}
+        text={markdown === undefined || user ? markdown : searchText(markdown)}
+        markdown={markdown || undefined}
+        onDownloadChat={extras.downloadChat}
+        actionsVisibility={extras.actionsVisibility}
+        speech={user ? undefined : extras.speech}
+        editNote={user && message.revisable ? () => extras.editNote(message.id) : undefined}
         {...(message.revisable && {
           branchIndex: message.branch?.index,
           branchCount: message.branch?.count,
@@ -695,15 +760,20 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
             : { onRegenerate: () => void actions.regenerate(message.id).catch(() => {}) }),
         })}
       >
+        {/* A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit. */}
+        {user && files.length > 0 ? (
+          <Attachments data-chat-files="" aria-label="Files" items={files} />
+        ) : null}
         <MessageContent>
-          <ChatMessageParts
-            message={message}
+          <ChatParts
+            parts={message.parts as ChatViewPart[]}
             actions={actions}
-            extensions={extensions}
-            tools={tools}
-            dynamic={dynamic}
-            data={data}
+            renderers={{ extensions, tools, dynamic, data }}
+            summary={group === false ? undefined : message.summary}
             group={group}
+            live={streams(message)}
+            files={!user}
+            artifacts
           />
         </MessageContent>
         {!user && extras.changes && !streams(message) ? (
@@ -722,7 +792,9 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
             {message.revisable ? BRANCH : null}
             <KindToolbar aria-label="Message actions">
               {extras.copy ? COPY : null}
+              {!user && extras.speech ? READ_ALOUD : null}
               {message.revisable ? (user ? EDIT : REGENERATE) : null}
+              {MORE}
               {added}
             </KindToolbar>
             {feedback ? (
@@ -734,6 +806,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
         <MessageDelivery />
         <MessageOutcome />
       </Message>
+      {followUps ? <ChatStartersRow starters={followUps} actions={actions} followUps /> : null}
     </ConversationRow>
   );
 });
@@ -801,6 +874,12 @@ const EDIT = (
     <KindToolbarButton aria-label="Edit" />
   </MessageEdit>
 );
+const READ_ALOUD = <MessageReadAloud />;
+const MORE = (
+  <MessageMore>
+    <KindToolbarButton aria-label="More actions" />
+  </MessageMore>
+);
 const REGENERATE = (
   <MessageRegenerate>
     <KindToolbarButton aria-label="Regenerate" />
@@ -851,6 +930,11 @@ export function ChatMessageParts<UI extends UIMessage>({
   );
 }
 
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
 function ChatParts({
   parts,
   actions,
@@ -858,6 +942,7 @@ function ChatParts({
   summary,
   group,
   live,
+  files: withFiles = true,
   artifacts,
 }: {
   parts: ChatViewPart[];
@@ -866,15 +951,11 @@ function ChatParts({
   summary?: TurnSummary | undefined;
   group?: ChatGroup | undefined;
   live?: boolean;
+  files?: boolean;
   artifacts?: boolean;
 }) {
-  const files: AttachmentItem[] = [];
-  const sources: Source[] = [];
-  for (const part of parts) {
-    if (part.type === "file")
-      files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-    if (part.type === "source") sources.push(part.source);
-  }
+  const files = withFiles ? fileItems(parts) : [];
+  const sources = parts.flatMap((part) => (part.type === "source" ? [part.source] : []));
   const { work, after } = summary ? workParts(parts, live) : { work: [], after: parts };
   const shown = (each: ChatViewPart[]) =>
     each.map((part) => <ChatPart key={part.id} part={part} actions={actions} renderers={renderers} />);
@@ -963,6 +1044,8 @@ function ChatTool({
     risk: renderer?.risk,
     riskText: renderer?.riskText,
   };
+  const retry = renderer?.retry;
+  const onRetry = retry && (() => retry(toolRendererProps(step, actions)));
   const shown = toolDisplay(renderer, step, actions);
   switch (shown.kind) {
     case "render":
@@ -997,9 +1080,9 @@ function ChatTool({
         </Tool>
       );
   }
-  if (!shown.files && !shown.output) return <Tool call={call} error={error} {...decide} />;
+  if (!shown.files && !shown.output) return <Tool call={call} error={error} onRetry={onRetry} {...decide} />;
   return (
-    <Tool call={call} error={error} {...decide}>
+    <Tool call={call} error={error} onRetry={onRetry} {...decide}>
       <ToolTrigger>
         <ToolIcon />
         <ToolTitle />
@@ -1013,6 +1096,7 @@ function ChatTool({
           <ToolOutput />
         )}
         <ToolError />
+        <ToolRetry />
       </ToolContent>
       <ToolApproval />
     </Tool>

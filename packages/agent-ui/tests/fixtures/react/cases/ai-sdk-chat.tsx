@@ -77,14 +77,17 @@ function Chat({ variant }: { variant: string }) {
         approvals={view.approvals}
         group={view.group}
         branches={view.branches}
-        usage={coding ? harness.usage : view.usage}
         virtualize={view.virtualize}
         search={view.search}
+        usage={coding ? harness.usage : view.usage}
         extensions={view.extensions}
         connection={view.connection}
-        changes={view.changes}
         lastSeenId={view.lastSeenId}
         {...(view.beginning && { onLoadEarlier: () => {}, hasEarlier: false })}
+        changes={view.changes}
+        actionsVisibility={view.actionsVisibility}
+        followUps={view.followUps}
+        readAloud={view.readAloud}
         aria-label="Chat"
         {...(view.starters
           ? {

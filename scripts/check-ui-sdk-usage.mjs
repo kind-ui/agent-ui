@@ -115,6 +115,7 @@ const COMPONENT_EVENTS = [
   "send",
   "edit",
   "regenerate",
+  "downloadchat",
   "branchchange",
   "remove",
   "questionsubmit",

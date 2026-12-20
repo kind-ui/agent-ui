@@ -7,12 +7,11 @@
     toolRendererProps,
     workParts,
   } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-  import type { AttachmentItem } from "@kind-ui/agent-ui/core";
   import { Attachments } from "../attachments/index.js";
   import { Sources } from "../sources/index.js";
   import { StepGroup } from "../step-group/index.js";
   import ChatPart from "./ChatPart.svelte";
-  import type { ChatMessagePartsProps } from "./view.js";
+  import { type ChatMessagePartsProps, fileItems } from "./view.js";
 
   let {
     parts,
@@ -24,23 +23,21 @@
     summary,
     group,
     live = false,
+    files: withFiles = true,
     artifacts = false,
   }: {
     parts: ChatViewPart[];
     actions: ChatActions;
     summary?: TurnSummary | undefined;
     live?: boolean;
+    files?: boolean;
     artifacts?: boolean;
   } & Pick<
     ChatMessagePartsProps,
     "extensions" | "tools" | "dynamic" | "data" | "group"
   > = $props();
 
-  const files = $derived(
-    parts.flatMap((part): AttachmentItem[] =>
-      part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
-    ),
-  );
+  const files = $derived(withFiles ? fileItems(parts) : []);
   const sources = $derived(parts.flatMap((part): Source[] => (part.type === "source" ? [part.source] : [])));
   const split = $derived(summary ? workParts(parts, live) : { work: [], after: parts });
   const groupProps = $derived(chatGroup(group));

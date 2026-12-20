@@ -11,9 +11,9 @@ export const budgets = {
   // counted frames (up to 150), so they have room. The same holds for `aiChatScroll` (114 quiet).
   conversationRestore: { writes: 28, renders: 50, notified: 0, layoutReads: 160 },
   markdownStream: { parses: 1, writes: 4, renders: 6, notified: 3 },
-  // An option change renders every part of the tool and its input's Code Block, shown or not: 27 since Code Block's
-  // Diagram joined them.
-  toolStream: { writes: 14, renders: 27, notified: 17 },
+  // An option change renders every part of the tool and its input's Code Block, shown or not: 28 since Tool's Retry
+  // and Code Block's Diagram joined them.
+  toolStream: { writes: 14, renders: 28, notified: 17 },
   // A chunk that wraps the last line runs the stick to bottom's pass on a mutation and a resize, and the scroll after.
   terminalChunk: { writes: 6, renders: 6, notified: 4, layoutReads: 28 },
   // A new line in a full viewport reads layout 36 times (37 under StrictMode, which binds the new line twice): the
@@ -37,11 +37,13 @@ export const budgets = {
   aiChatChunk: { writes: 27, renders: 25, notified: 0 },
   aiChatMount: { kept: 1 },
   // A 100px wheel step ten rows up from the end mounts the rows it brings in; rows still in view keep their elements.
-  aiChatScroll: { writes: 41, renders: 118, notified: 0, layoutReads: 160 },
+  // Since Wave 9 each row mounts its More menu, kept in the page so agents don't see Menu, and UI SDK's development
+  // build checks the name of each toolbar button it mounts (the reads in `notified`).
+  aiChatScroll: { writes: 41, renders: 195, notified: 3, layoutReads: 160 },
   // Switching back remounts the conversation (the fixture keys it by thread), so it renders its frame and the rows
-  // around the reader's place, and the earlier part: the same at 50 and 1,000 messages. Each settled answer's row
-  // also renders its Changes row, which finds no files here. StrictMode's second binds add a few writes.
-  aiChatSwitch: { frames: 2, writes: 101, renders: 1141, notified: 0 },
+  // around the reader's place, and the earlier part: the same at 50 and 1,000 messages. Rows cost what they do in
+  // `aiChatScroll`.
+  aiChatSwitch: { frames: 2, writes: 131, renders: 2082, notified: 17 },
   // A typed character moves at most a few marks; nothing else renders.
   aiChatFind: { writes: 8, renders: 0, notified: 0, layoutReads: 0 },
   // Change Review mounts only the selected file's Diff: the next file's parts render (a 4-line file here) and two list

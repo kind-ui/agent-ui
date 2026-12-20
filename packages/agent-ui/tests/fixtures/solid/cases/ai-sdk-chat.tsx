@@ -84,15 +84,18 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             approvals={view.approvals}
             group={view.group}
             branches={view.branches}
-            usage={coding ? harness.usage : view.usage}
             virtualize={view.virtualize}
             search={view.search}
+            usage={coding ? harness.usage : view.usage}
             extensions={view.extensions}
             connection={view.connection}
-            changes={view.changes}
             lastSeenId={view.lastSeenId}
             onLoadEarlier={view.beginning ? () => {} : undefined}
             hasEarlier={!view.beginning}
+            changes={view.changes}
+            actionsVisibility={view.actionsVisibility}
+            followUps={view.followUps}
+            readAloud={view.readAloud}
             aria-label="Chat"
             {...(view.starters
               ? {

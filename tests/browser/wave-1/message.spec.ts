@@ -174,6 +174,89 @@ test("has no axe violations", async ({ page }) => {
 const regenerate = (page: Page) => assistant(page).getByRole("button", { name: "Regenerate" });
 const row = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name });
 
+test.describe("the More menu", () => {
+  test("copies and downloads the Markdown, and asks the host to download the chat", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    await allowClipboard(context, browserName);
+    await open(page, "more");
+    const more = assistant(page).getByRole("button", { name: "More actions" });
+    await assistant(page).getByRole("button", { name: "Copy" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "Copy as Markdown",
+      "Download as Markdown",
+      "Download chat",
+    ]);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => readClipboard(page, browserName)).toBe("Retry with **backoff**.");
+
+    await more.click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("menuitem", { name: "Download as Markdown" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("message.md");
+    const { readFile } = await import("node:fs/promises");
+    expect(await readFile((await download.path()) as string, "utf8")).toBe("Retry with **backoff**.");
+
+    await more.click();
+    await page.getByRole("menuitem", { name: "Download chat" }).click();
+    expect(await calls(page)).toEqual(["download-chat"]);
+    await expectAgentActions(page, "Assistant message", ["copy", "copyMarkdown", "download", "downloadChat"]);
+  });
+
+  test("with actions shown on hover, the last message's toolbar shows only while hovered or focused", async ({
+    page,
+  }) => {
+    await open(page, "more");
+    const toolbar = assistant(page).getByRole("toolbar", { name: "Message actions" });
+    await expect(toolbar).toHaveCSS("opacity", "0");
+    await assistant(page).hover();
+    await expect(toolbar).toHaveCSS("opacity", "1");
+    await page.mouse.move(1200, 700);
+    await expect(toolbar).toHaveCSS("opacity", "0");
+    await assistant(page).getByRole("button", { name: "Copy" }).focus();
+    await expect(toolbar).toHaveCSS("opacity", "1");
+  });
+});
+
+test.describe("Read aloud", () => {
+  type Reads = { kindSpeech: { reads: { text: string; stopped: boolean; end(): void }[] } };
+  const reads = (page: Page) =>
+    page.evaluate(() =>
+      (window as unknown as Reads).kindSpeech.reads.map(({ text, stopped }) => ({ text, stopped })),
+    );
+
+  test("reads a message out loud, and pressing it again stops", async ({ page }) => {
+    await open(page, "read-aloud");
+    const first = assistant(page).nth(0);
+    await first.getByRole("button", { name: "Read aloud" }).click();
+    await expect(first.locator('[data-slot="kind-message-read-aloud"]')).toHaveAttribute("data-speaking", "");
+    await first.getByRole("button", { name: "Stop reading" }).click();
+    await expect(first.getByRole("button", { name: "Read aloud" })).toBeVisible();
+    expect(await reads(page)).toEqual([
+      { text: "Retry with exponential backoff, and cap the number of attempts.", stopped: true },
+    ]);
+  });
+
+  test("one message reads at a time, and the end of the text ends it", async ({ page }) => {
+    await open(page, "read-aloud");
+    const messages = assistant(page);
+    await messages.nth(0).getByRole("button", { name: "Read aloud" }).click();
+    await messages.nth(1).getByRole("button", { name: "Read aloud" }).click();
+    await expect(messages.nth(0).getByRole("button", { name: "Read aloud" })).toBeVisible();
+    expect((await reads(page)).map(({ stopped }) => stopped)).toEqual([true, false]);
+    await page.evaluate(() => (window as unknown as Reads).kindSpeech.reads[1]?.end());
+    await expect(messages.nth(1).getByRole("button", { name: "Read aloud" })).toBeVisible();
+    await expectAgentActions(page, "Assistant message", ["copy", "readAloud"]);
+  });
+});
+
 test.describe("with regenerate options", () => {
   test("Regenerate opens a menu in the toolbar's arrow-key order, and each row regenerates with its option", async ({
     page,

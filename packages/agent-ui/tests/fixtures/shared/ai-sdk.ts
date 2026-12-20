@@ -235,7 +235,10 @@ export const tools = {
 
 export type FixtureMessage = UIMessage<
   unknown,
-  { forecast: { city: string; temperature: number } },
+  {
+    forecast: { city: string; temperature: number };
+    "follow-ups": (string | { label: string; prompt: string })[];
+  },
   InferUITools<typeof tools>
 >;
 

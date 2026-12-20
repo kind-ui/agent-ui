@@ -6,6 +6,7 @@ export {
   type ToolHeadingInput,
   type ToolOptions,
   type ToolPrimitive,
+  type ToolRetryDetails,
   type ToolState,
   toolPrimitive,
 } from "./tool.js";

@@ -2,6 +2,7 @@ import type { DiffFile, Source } from "@kind-ui/agent-ui";
 import {
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatStarters,
@@ -26,11 +27,14 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   composerSends,
   createNewSince,
   createSearchMessages,
   decide as decideChange,
   EMPTY_TITLE,
+  editNote,
+  followUpsOf,
   messageText,
   type QuestionDisplay,
   rendererFor,
@@ -53,8 +57,13 @@ import {
   type AttachmentItem,
   type ConversationPosition,
   createConversationController,
+  createSpeechSynthesis,
+  downloadText,
   type FeedbackRating,
   type MarkdownExtension,
+  type MessageActionsVisibility,
+  type SpeechOutput,
+  searchText,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import { AbstractChat, type ChatInit, type ChatState, type ChatStatus, type UIMessage } from "ai";
@@ -296,13 +305,6 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   positionKey?: string | false;
   /**
-   * Under each answer that changed files, once it has finished: a collapsible `kind-change-review`, "3 files changed
-   * +12 −3" with Review, which opens the files under it. Its files are `turnChanges`', from the calls `tools` and
-   * `dynamic` show as a Diff. On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or
-   * undo them, and `onReview` to open the review in your own panel.
-   */
-  changes?: boolean | ChatChanges<UI>;
-  /**
    * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
    * fold and is followed. `false` follows the end from the start, as a log does.
    * @default true
@@ -316,10 +318,29 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   lastSeenAt?: Date | number | string;
   lastSeenId?: string;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Under each answer that changed files, once it has finished: a collapsible `kind-change-review`, "3 files changed
+   * +12 −3" with Review, which opens the files under it. Its files are `turnChanges`', from the calls `tools` and
+   * `dynamic` show as a Diff. On unless `false`; an object passes your own `files`, `onKeep` and `onUndo` to keep or
+   * undo them, and `onReview` to open the review in your own panel.
+   */
+  changes?: boolean | ChatChanges<UI>;
+  /**
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds a `kind-feedback` to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -344,6 +365,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * Strings, or `{ label, description, prompt }`.
    */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 }
 
 // Every chat's draft, by its id, while the tab is open.
@@ -362,6 +388,8 @@ const action = (slot: string, label: string) =>
 const COPY = action("copy", "Copy");
 const EDIT = action("edit", "Edit");
 const REGENERATE = action("regenerate", "Regenerate");
+const READ_ALOUD = `<kind-message-read-aloud></kind-message-read-aloud>`;
+const MORE = `<kind-message-more><kind-internal-menu><ui-menu><kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions"></button></ui-menu-trigger></ui-toolbar-button></kind-message-more-trigger><kind-message-more-content><ui-menu-content side-offset="6" align="start" data-agent-hidden></ui-menu-content></kind-message-more-content></ui-menu></kind-internal-menu></kind-message-more>`;
 
 /** What `bindChat` returns. */
 export interface ChatBinding {
@@ -387,8 +415,13 @@ type Parts = {
 type Row = Parts & {
   /** The message the row shows now: one of its versions. */
   id: string;
+  /** A person's files, above their bubble. */
+  attachments?: KindAttachmentsElement;
+  attached?: AttachmentItem[];
   /** The person's message's editor, while it's `revisable`. */
   editor?: Element;
+  /** Its edit note, read as an edit starts, so a new message doesn't write to every row. */
+  note: () => string | undefined;
   /** The settled message's actions, drawn for `actionsFor`. */
   toolbar?: Element;
   actionsFor?: string;
@@ -404,6 +437,9 @@ type Row = Parts & {
   /** The answer's tokens and cost, with `usage`. */
   spent?: Element;
   delivery: Element;
+  /** The follow-ups under the last answer, once it's done. */
+  followUps?: HTMLElementTagNameMap["kind-suggestion"];
+  offered?: ChatStarters;
   row: HTMLElementTagNameMap["kind-conversation-row"];
   /** The "New since your last visit" divider, with `lastSeenAt` or `lastSeenId`. */
   since?: Element;
@@ -423,7 +459,7 @@ const TOOL_HEADER = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon
 const customTool = (diff: boolean, output: boolean) =>
   `${TOOL_HEADER}<kind-tool-content>${diff ? "<kind-diff></kind-diff>" : "<kind-tool-input></kind-tool-input>"}${
     output || !diff ? "<kind-tool-output></kind-tool-output>" : ""
-  }<kind-tool-error></kind-tool-error></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+  }<kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 
 // What was last written to each element, so a chunk elsewhere doesn't hand an element new objects to render again.
 const written = new WeakMap<Element, Map<string, string>>();
@@ -442,6 +478,19 @@ const write = (element: Element, props: Record<string, unknown>) => {
 // The streaming message is mapped afresh on every chunk, so its files and sources are compared by content.
 const same = <T>(a: readonly T[] | undefined, b: readonly T[], keys: readonly (keyof T)[]) =>
   a?.length === b.length && a.every((each, index) => keys.every((key) => each[key] === b[index]?.[key]));
+
+const FILE_KEYS = ["id", "name", "mediaType", "url"] as const;
+
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
+const filesElement = () => {
+  const attachments = document.createElement("kind-attachments");
+  attachments.ariaLabel = "Files";
+  return attachments;
+};
 
 /**
  * Draws an AI SDK chat into a `kind-conversation` and wires a `kind-composer` to it: each message is a row with a
@@ -476,12 +525,15 @@ export function bindChat<UI extends UIMessage>(
     branches,
     changes: changes_ = true,
     copy = true,
+    actionsVisibility,
+    readAloud,
     onFeedback,
     messageActions,
     messageFooter,
     usage = false,
     emptyTitle = EMPTY_TITLE,
     starters,
+    followUps,
     search = true,
     positionKey,
     anchorTurns = true,
@@ -511,10 +563,9 @@ export function bindChat<UI extends UIMessage>(
   if (changes_ !== false) defineChangeReview();
   const changes: ChatChanges | undefined =
     changes_ === false ? undefined : changes_ === true ? {} : (changes_ as ChatChanges);
-  const view = createChatView({
-    ...options,
-    branches: branchesOf(chat, branches ?? true),
-  } as ChatViewOptions<UI>);
+  const versions = branchesOf(chat, branches ?? true);
+  const speech = readAloud === true ? createSpeechSynthesis() : readAloud || undefined;
+  const view = createChatView({ ...options, branches: versions } as ChatViewOptions<UI>);
   const renderers = {
     tools: options.tools as ToolRenderers<UIMessage, RenderedNode> | undefined,
     dynamic: options.dynamic,
@@ -527,6 +578,7 @@ export function bindChat<UI extends UIMessage>(
   const rows = new Map<string, Row>();
   const approvals = new WeakMap<Element, ToolStep>();
   const questions = new WeakMap<Element, QuestionDisplay>();
+  const retries = new WeakMap<Element, () => unknown>();
   const controller = new AbortController();
   const { signal } = controller;
   // The row being drawn: its elements' listeners end with it, so the rows a virtualized conversation drops as the
@@ -730,10 +782,22 @@ export function bindChat<UI extends UIMessage>(
       () => {
         const tool = asking("kind-tool");
         if (custom) tool.innerHTML = customTool(Boolean(custom.files), custom.output);
+        tool.addEventListener(
+          "retry",
+          (event) => {
+            const run = retries.get(tool);
+            if (run) event.detail.waitUntil(Promise.resolve(run()));
+          },
+          { signal: rowSignal },
+        );
         return tool;
       },
     );
     writeApproval(tool, step, renderer);
+    const retry = renderer?.retry;
+    if (retry) retries.set(tool, () => retry(toolRendererProps(step, actions)));
+    else retries.delete(tool);
+    tool.canRetry = retry !== undefined;
     tool.call = step.call;
     tool.error = step.error;
     if (custom?.files) {
@@ -767,25 +831,16 @@ export function bindChat<UI extends UIMessage>(
     {
       summary,
       live = false,
+      files: withFiles = true,
       artifacts = false,
-    }: { summary?: TurnSummary; live?: boolean; artifacts?: boolean } = {},
+    }: { summary?: TurnSummary; live?: boolean; files?: boolean; artifacts?: boolean } = {},
   ) => {
     const order: ChildNode[] = [];
-    const files: AttachmentItem[] = [];
-    const sources: Source[] = [];
-    for (const part of parts) {
-      if (part.type === "file")
-        files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-      if (part.type === "source") sources.push(part.source);
-    }
+    const files = withFiles ? fileItems(parts) : [];
+    const sources = parts.flatMap((part) => (part.type === "source" ? [part.source] : []));
     if (files.length > 0) {
-      const attachments = element(entry, "files", "kind-attachments", () => {
-        const attachments = document.createElement("kind-attachments");
-        attachments.ariaLabel = "Files";
-        return attachments;
-      }) as KindAttachmentsElement;
-      if (!same(entry.files, files, ["id", "name", "mediaType", "url"]))
-        attachments.items = entry.files = files;
+      const attachments = element(entry, "files", "kind-attachments", filesElement) as KindAttachmentsElement;
+      if (!same(entry.files, files, FILE_KEYS)) attachments.items = entry.files = files;
       order.push(attachments);
     }
     const { work } = summary ? workParts(parts, live) : { work: [] };
@@ -889,14 +944,15 @@ export function bindChat<UI extends UIMessage>(
       | undefined;
     const feedback = settled && !user && onFeedback !== undefined;
     const shape = `${revisable}:${feedback}`;
-    if (!settled || !(revisable || copy || feedback || added)) {
+    // More always has Download chat.
+    if (!settled) {
       entry.toolbar?.remove();
       entry.toolbar = entry.actionsFor = entry.added = undefined;
     } else if (entry.actionsFor !== shape) {
       const toolbar = document.createElement("kind-message-toolbar");
-      toolbar.innerHTML = `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">${copy ? COPY : ""}${
+      toolbar.innerHTML = `<kind-internal-toolbar><ui-toolbar aria-label="Message actions">${copy ? COPY : ""}${!user && speech ? READ_ALOUD : ""}${
         revisable ? (user ? EDIT : REGENERATE) : ""
-      }</ui-toolbar></kind-internal-toolbar>`;
+      }${MORE}</ui-toolbar></kind-internal-toolbar>`;
       if (feedback) {
         const rating = document.createElement("kind-feedback");
         rating.label = "Rate this answer";
@@ -943,6 +999,22 @@ export function bindChat<UI extends UIMessage>(
     if (entry.spent.textContent !== spent) entry.spent.textContent = spent;
     const after = toolbar ?? footer ?? entry.delivery;
     if (entry.spent.nextSibling !== after) after.before(entry.spent);
+  };
+
+  // A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit.
+  const drawFiles = (entry: Row, message: ChatViewMessage) => {
+    const files = message.role === "user" ? fileItems(message.parts as ChatViewPart[]) : [];
+    if (files.length === 0) {
+      entry.attachments?.remove();
+      entry.attachments = entry.attached = undefined;
+      return;
+    }
+    if (!entry.attachments) {
+      entry.attachments = filesElement();
+      entry.attachments.setAttribute("data-chat-files", "");
+      entry.content.before(entry.attachments);
+    }
+    if (!same(entry.attached, files, FILE_KEYS)) entry.attachments.items = entry.attached = files;
   };
 
   // The files a finished answer changed, folded under its content: "3 files changed +12 −3" with Review.
@@ -1005,6 +1077,42 @@ export function bindChat<UI extends UIMessage>(
     if (entry.content.nextSibling !== entry.changes) entry.content.after(entry.changes);
   };
 
+  // Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer.
+  const prompts = (follow: boolean, offered: () => ChatStarters | undefined, on = signal) => {
+    defineSuggestion();
+    const suggestion = document.createElement("kind-suggestion");
+    suggestion.setAttribute(follow ? "data-chat-follow-ups" : "data-chat-starters", "");
+    suggestion.label = follow ? "Follow-ups" : "Starters";
+    suggestion.layout = "wrap";
+    suggestion.canPick = true;
+    suggestion.addEventListener(
+      "pick",
+      (event) => {
+        const from = offered();
+        const text = from && starterPrompt(from, event.detail.value);
+        if (text) void actions.submit({ text }).catch(() => {});
+      },
+      { signal: on },
+    );
+    return suggestion;
+  };
+
+  const drawFollowUps = (entry: Row, offered: ChatStarters | undefined) => {
+    if (!offered) {
+      entry.followUps?.remove();
+      entry.followUps = entry.offered = undefined;
+      return;
+    }
+    if (!entry.followUps) {
+      entry.followUps = prompts(true, () => entry.offered, entry.listening.signal);
+      entry.row.append(entry.followUps);
+    }
+    if (entry.offered !== offered) {
+      entry.offered = offered;
+      entry.followUps.suggestions = starterItems(offered);
+    }
+  };
+
   // A `kind-conversation-empty` when the host wrote none, and the starters in it.
   const drawEmpty = () => {
     let empty = content.querySelector(":scope > kind-conversation-empty");
@@ -1019,32 +1127,21 @@ export function bindChat<UI extends UIMessage>(
       added.push(empty);
     }
     if (!empty || !starters?.length || empty.querySelector(":scope > kind-suggestion")) return;
-    defineSuggestion();
-    const suggestion = document.createElement("kind-suggestion");
-    suggestion.setAttribute("data-chat-starters", "");
-    suggestion.label = "Starters";
-    suggestion.layout = "wrap";
+    const suggestion = prompts(false, () => starters);
     suggestion.suggestions = starterItems(starters);
-    suggestion.canPick = true;
-    suggestion.addEventListener(
-      "pick",
-      (event) => {
-        const text = starterPrompt(starters, event.detail.value);
-        if (text) void actions.submit({ text }).catch(() => {});
-      },
-      { signal },
-    );
     empty.append(suggestion);
     added.push(suggestion);
   };
 
   let count: number | undefined;
+  let shown: ChatViewMessage[] = [];
   let wasRunning: boolean | undefined;
   let wasWaiting = false;
   let destroyed = false;
   const update = () => {
     if (destroyed) return;
     const { messages, running, queued, connection: stream } = view.read(chat);
+    shown = messages;
     if (link && stream) {
       if (link.state !== stream.state) link.state = stream.state;
       if (link.resuming !== stream.resuming) link.resuming = stream.resuming;
@@ -1064,13 +1161,13 @@ export function bindChat<UI extends UIMessage>(
     }
     // The virtualizer places rows for the new count, so it's set first.
     if (virtualized && count !== messages.length) conversation.messageCount = count = messages.length;
-    const shown = virtualized
+    const inView = virtualized
       ? conversation.api.getRows().flatMap(({ index }) => (messages[index] ? [index] : []))
       : messages.map((_, index) => index);
     // A row is keyed by its message's versions, so switching keeps it, and its focus.
     const keyOf = (message: ChatViewMessage) => message.branch?.key ?? message.id;
     // Dropped rows leave first, so placing the rest never moves (and blurs) one.
-    const keys = new Set(shown.map((index) => keyOf(messages[index] as ChatViewMessage)));
+    const keys = new Set(inView.map((index) => keyOf(messages[index] as ChatViewMessage)));
     for (const [key, { row, listening }] of rows) {
       if (!keys.has(key)) {
         row.remove();
@@ -1079,7 +1176,7 @@ export function bindChat<UI extends UIMessage>(
       }
     }
     let previous: Element | null = earlier;
-    for (const index of shown) {
+    for (const index of inView) {
       const message = messages[index] as ChatViewMessage;
       const key = keyOf(message);
       let entry = rows.get(key);
@@ -1091,6 +1188,9 @@ export function bindChat<UI extends UIMessage>(
         element.messageRole = message.role;
         element.ariaLabel = message.role === "user" ? "Your message" : "Assistant message";
         element.canRetry = true;
+        element.canDownloadChat = true;
+        if (actionsVisibility) element.actionsVisibility = actionsVisibility;
+        if (speech && message.role !== "user") element.speech = speech;
         const delivery = document.createElement("kind-message-delivery");
         const listening = new AbortController();
         const made: Row = {
@@ -1103,6 +1203,7 @@ export function bindChat<UI extends UIMessage>(
           made: new Map(),
           delivery,
           listening,
+          note: () => editNote(shown, made.id, versions !== undefined),
         };
         const own = { signal: listening.signal };
         // Each reads the row's message as it is now, since a row shows each of its message's versions.
@@ -1119,6 +1220,11 @@ export function bindChat<UI extends UIMessage>(
           own,
         );
         element.addEventListener("regenerate", () => void actions.regenerate(made.id).catch(() => {}), own);
+        element.addEventListener(
+          "downloadchat",
+          () => downloadText(chatMarkdown(shown), "chat.md", "text/markdown"),
+          own,
+        );
         element.append(body, delivery, document.createElement("kind-message-outcome"));
         if (seen) {
           made.since = document.createElement("kind-conversation-new-since");
@@ -1138,6 +1244,9 @@ export function bindChat<UI extends UIMessage>(
       const at: Element | null = previous ? previous.nextElementSibling : content.firstElementChild;
       if (at !== entry.row) content.insertBefore(entry.row, at);
       previous = entry.row;
+      write(entry.message, {
+        editNote: message.role === "user" && message.revisable ? entry.note : undefined,
+      });
       // Earlier messages keep their objects, so a streamed chunk draws only the last row.
       if (entry.drawn === message) continue;
       entry.drawn = message;
@@ -1145,8 +1254,10 @@ export function bindChat<UI extends UIMessage>(
       entry.message.error = message.error?.message;
       entry.message.delivery = message.delivery;
       entry.message.canResend = message.delivery === "not-sent";
+      const markdown = messageText(message);
       write(entry.message, {
-        text: messageText(message),
+        text: markdown === undefined || message.role === "user" ? markdown : searchText(markdown),
+        markdown: markdown || undefined,
         branchIndex: message.branch?.index ?? 0,
         branchCount: message.branch?.count ?? 1,
         branchDisabled: message.branch?.disabled ?? false,
@@ -1154,13 +1265,28 @@ export function bindChat<UI extends UIMessage>(
       rowSignal = entry.listening.signal;
       drawTools(entry, message);
       drawChanges(entry, message);
+      drawFiles(entry, message);
       drawParts(entry, message.parts as ChatViewPart[], {
         summary: group_ === false ? undefined : message.summary,
         live: streams(message),
+        files: message.role !== "user",
         artifacts: true,
       });
       rowSignal = signal;
     }
+    const last = messages.at(-1);
+    const offered =
+      followUps &&
+      !running &&
+      // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+      !view.waiting(chat) &&
+      last?.role === "assistant" &&
+      last.status === "complete"
+        ? followUpsOf(last, followUps)
+        : undefined;
+    const lastRow = last && rows.get(keyOf(last));
+    for (const entry of rows.values())
+      drawFollowUps(entry, entry === lastRow && offered?.length ? offered : undefined);
     if (count !== messages.length) conversation.messageCount = count = messages.length;
     // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
     const waiting = view.waiting(chat);

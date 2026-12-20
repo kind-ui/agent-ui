@@ -118,4 +118,8 @@
     letter-spacing: var(--kind-text-md-tracking);
     overflow-wrap: anywhere;
   }
+
+  [data-slot="kind-tool-retry"] {
+    margin-block-end: 4px;
+  }
 }

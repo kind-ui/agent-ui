@@ -48,8 +48,9 @@ export const budgets: Partial<Budgets> = {
   // Keyed rows over messages that keep their objects: a chunk writes the last text node and notifies its Markdown.
   aiChatChunk: { writes: 33, renders: 0, notified: 13 },
   aiChatMount: { kept: 1 },
-  aiChatScroll: { writes: 163, renders: 0, notified: 57, layoutReads: 160 },
-  aiChatSwitch: { frames: 2, writes: 441, renders: 0, notified: 382 },
+  // Rows carry their More menu since Wave 9, as on React.
+  aiChatScroll: { writes: 163, renders: 0, notified: 69, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 454, renders: 0, notified: 678 },
   aiChatFind: { writes: 4, renders: 0, notified: 0, layoutReads: 0 },
   // Writes over React's are the block anchors `@ui-sdk/svelte` keeps beside each part, removed and added with the file.
   changeReviewSelect: { writes: 22, renders: 0, notified: 45, layoutReads: 0 },

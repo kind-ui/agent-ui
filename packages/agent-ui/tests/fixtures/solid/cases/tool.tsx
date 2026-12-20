@@ -7,7 +7,7 @@ import { expose } from "../../shared/expose.js";
 
 const { host, approve, deny } = confirmationHost();
 
-type Row = Pick<ToolOptions, "status" | "error" | "motion" | "label" | "onApprove" | "onDeny"> & {
+type Row = Pick<ToolOptions, "status" | "error" | "motion" | "label" | "onApprove" | "onDeny" | "onRetry"> & {
   call: ToolCall;
 };
 
@@ -18,6 +18,9 @@ const call = (name: string, fields: Partial<ToolCall> = {}): ToolCall => ({
   input: { state: "ready", value: { query: "steps" } },
   ...fields,
 });
+
+// Each retry waits for the test to resolve it.
+const retries: { reason: string; source: string; resolve(): void }[] = [];
 
 const initial: Record<string, Row> = {
   search: { call: call("search_docs", { input: { state: "streaming", value: { query: "ste" } } }) },
@@ -33,6 +36,12 @@ const initial: Record<string, Row> = {
     call: call("fetch_url", { outcome: "error" }),
     error: { message: "Request timed out after 30 s." },
   },
+  retry: {
+    call: call("fetch_page", { outcome: "error" }),
+    error: { message: "Rate limited." },
+    onRetry: ({ reason, source }) =>
+      new Promise<void>((resolve) => void retries.push({ reason, source, resolve })),
+  },
 };
 
 const many = (size: number) =>
@@ -46,6 +55,7 @@ function Tools(props: { rows: Record<string, Row> }) {
     expose({
       kindHost: host,
       kindTool: {
+        retries,
         set: (id: string, next: Partial<Row>) => update(id, (row) => ({ ...row, ...next })),
         setCall: (id: string, next: Partial<ToolCall>) =>
           update(id, (row) => ({ ...row, call: { ...row.call, ...next } })),
@@ -65,6 +75,7 @@ function Tools(props: { rows: Record<string, Row> }) {
             label={entry()[1].label}
             onApprove={entry()[1].onApprove}
             onDeny={entry()[1].onDeny}
+            onRetry={entry()[1].onRetry}
           />
         )}
       </For>

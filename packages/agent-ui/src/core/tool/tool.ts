@@ -1,6 +1,7 @@
-import type { SlotDefinition } from "@ui-sdk/core";
+import { type ChangeSource, createFocusRecovery, type SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { hasOutput, type StepStatus, type ToolCall } from "../../types/index.js";
+import { actionSource } from "../action-source.js";
 import {
   type ApprovalPartOptions,
   type ApprovalPartState,
@@ -11,6 +12,7 @@ import { stepDuration } from "../chain-of-thought/open-steps.js";
 import { createCopy } from "../clipboard.js";
 import type { Highlight } from "../code-block/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import { createPendingAction } from "../pending.js";
 import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";
 import { WORDS } from "../words.js";
 import { humanizeToolName, toolCode, toolStatus, toolValue } from "./format.js";
@@ -23,6 +25,9 @@ export type ToolHeadingInput = {
   input: unknown;
   status: StepStatus;
 };
+
+/** Why `onRetry` was called, and who caused it. */
+export type ToolRetryDetails = { reason: "retry-press" | "imperative"; source: ChangeSource };
 
 /** A call's title in words, from its status: "Reading `sign-in.ts`" while running, "Read `sign-in.ts`" when done. */
 export type ToolHeading = (call: ToolHeadingInput) => string;
@@ -46,6 +51,11 @@ export type ToolOptions = Omit<StepOptions, "status" | "label"> &
     label?: string;
     /** What went wrong, shown while the status is `error`. Without it, the tool shows "The tool failed." */
     error?: { message: string };
+    /**
+     * Called to run the failed call again: shows Retry beside its error while set. Retry stays unavailable while a
+     * returned promise is pending, unless the status changes first.
+     */
+    onRetry?: (details: ToolRetryDetails) => unknown;
     /** Colors the input and output code, as Code Block's `highlight` does. */
     highlight?: Highlight;
   };
@@ -79,6 +89,10 @@ export type ToolState = StepState &
     errorMessage: string;
     /** The `highlight` option. */
     highlight: Highlight | undefined;
+    /** Whether `onRetry` is set. */
+    canRetry: boolean;
+    /** Whether `onRetry`'s promise is pending. */
+    retryPending: boolean;
     /** True for 2 s after the input is copied. */
     inputCopied: boolean;
     /** True for 2 s after the output is copied. */
@@ -90,6 +104,10 @@ export type ToolApi = StepApi & {
   readonly copyInput: (() => Promise<boolean>) | undefined;
   /** Copies the output as shown, and resolves with whether the clipboard write went through. Only while there is output. */
   readonly copyOutput: (() => Promise<boolean>) | undefined;
+  /** Calls `onRetry`. Offered while it's set, the call failed and no retry is on its way. */
+  readonly retry: ((event?: Event) => void) | undefined;
+  /** Moves focus to the trigger when Retry leaves while focused. */
+  retryRecovery: ReturnType<typeof createFocusRecovery>;
   /** Hands the approval part its Confirmation's props. Called by the approval slot. */
   approvalState: (state: ToolState) => ToolApprovalState;
 };
@@ -120,6 +138,7 @@ type ToolSlots = {
   }>;
   "output-copy": ToolSlot;
   error: ToolSlot<{ message: string }>;
+  retry: ToolSlot;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -162,6 +181,7 @@ const presentation = (options: ToolOptions) => {
     outcome: call?.outcome,
     errorMessage: error?.message ?? "The tool failed.",
     highlight,
+    canRetry: options.onRetry !== undefined,
   };
 };
 
@@ -181,6 +201,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     heading: "value",
     error: "value",
     highlight: "value",
+    onRetry: "action",
     ...approvalPart.options,
   },
   state: (options) => ({
@@ -188,6 +209,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     ...presentation(options),
     inputCopied: false,
     outputCopied: false,
+    retryPending: false,
   }),
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
   api: (context) => {
@@ -197,8 +219,31 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     const approvalState = approvalPart.approvalState<ToolState>(context, {
       question: (state) => (state.name ? `Allow \`${state.name}\`?` : WORDS.allowThisTool),
     });
+    const pendingRetry = createPendingAction(context, { state: "retryPending" });
+    let status = store.get().status;
+    // A new status answers a retry still pending. A host may write a repeat failure without one, so a settled retry
+    // locks nothing.
+    context.onOptions((options) => {
+      const next = statusOf(options);
+      if (next === status) return;
+      status = next;
+      pendingRetry.release();
+    });
+    const retry = (event?: Event) => {
+      const call = context.options().onRetry;
+      if (!call) return;
+      const reason = event ? "retry-press" : "imperative";
+      void pendingRetry.run(() => call({ reason, source: actionSource(event, reason) }));
+    };
     return {
       ...base.api(context),
+      get retry() {
+        const { canRetry, status, retryPending } = store.get();
+        return canRetry && status === "error" && !retryPending ? retry : undefined;
+      },
+      retryRecovery: createFocusRecovery({
+        fallback: () => context.element("trigger") ?? undefined,
+      }),
       get copyInput() {
         const { input } = store.get();
         return input === "" ? undefined : () => copyInput(input);
@@ -278,7 +323,21 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
         present: (state) => state.status === "error",
         state: (state) => ({ message: state.errorMessage }),
       }),
+      retry: slot({
+        role: "button",
+        focus: "native",
+        present: (state) => state.canRetry && state.status === "error",
+        press: ({ api }, event) => api.retry?.(event),
+        attrs: (state) => ({
+          type: "button",
+          "aria-disabled": state.retryPending ? "true" : undefined,
+          "data-pending": state.retryPending ? "" : undefined,
+          "data-kind-button": "secondary",
+          "data-kind-size": "sm",
+        }),
+        bind: (el, part) => part.api.retryRecovery.bind(el, part),
+      }),
     };
   },
-  agent: { actions: ["expand", "collapse", "copyInput", "copyOutput"] },
+  agent: { actions: ["expand", "collapse", "copyInput", "copyOutput", "retry"] },
 });
