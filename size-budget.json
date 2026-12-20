@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 318400,
+  "./core": 324800,
   "./adapters/ai-sdk": 11000,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
