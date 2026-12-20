@@ -61,6 +61,8 @@ export default {
     "transcript",
     "selection",
     "action",
+    "preview-frame",
+    "tool-frame",
 
     "thread-list",
     "thread-search",
@@ -164,6 +166,8 @@ export default {
     "wave-4/transcript.spec.ts",
     "wave-4/selection.spec.ts",
     "wave-4/action.spec.ts",
+    "wave-4/preview-frame.spec.ts",
+    "wave-4/tool-frame.spec.ts",
 
     "wave-6/thread-list.spec.ts",
     "wave-6/thread-list-inbox.spec.ts",

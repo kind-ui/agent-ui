@@ -441,6 +441,16 @@ export {
   planPrimitive,
 } from "./plan/index.js";
 export {
+  type FramePhase,
+  PREVIEW_VIEWPORTS,
+  type PreviewFrameApi,
+  type PreviewFrameOptions,
+  type PreviewFramePrimitive,
+  type PreviewFrameState,
+  type PreviewViewport,
+  previewFramePrimitive,
+} from "./preview-frame/index.js";
+export {
   answerText,
   applyAnswer,
   missingAnswers,
@@ -487,6 +497,7 @@ export {
   type ReasoningEffortValueChangeReason,
   reasoningEffortPrimitive,
 } from "./reasoning-effort/index.js";
+export type { SandboxCsp } from "./sandbox.js";
 export {
   type SelectionActionReason,
   type SelectionActionRun,
@@ -679,6 +690,16 @@ export {
   toolStatus,
   toolValue,
 } from "./tool/index.js";
+export {
+  type ToolFrameApi,
+  type ToolFrameApprovalState,
+  type ToolFrameOptions,
+  type ToolFramePrimitive,
+  type ToolFrameResource,
+  type ToolFrameState,
+  type ToolFrameToolCall,
+  toolFramePrimitive,
+} from "./tool-frame/index.js";
 export { currentAt, searchSegments } from "./transcript/search.js";
 export {
   type TranscriptApi,

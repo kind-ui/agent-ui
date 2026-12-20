@@ -51,6 +51,8 @@
     "checkpointPrimitive": 43600,
     "conversationPrimitive": 52850,
     "markdownViewPrimitive": 62400,
-    "codeBlockPrimitive": 8000
+    "codeBlockPrimitive": 8000,
+    "previewFramePrimitive": 7600,
+    "toolFramePrimitive": 9850
   }
 }

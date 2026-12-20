@@ -104,6 +104,16 @@ const cases = {
     options: { messageCount: 2, marks: [1], newSince: 1, onLoadEarlier: noop },
     keys: { row: ["0", "1"], mark: ["1"], "new-since": ["1"] },
   },
+  previewFrame: {
+    options: { src: "https://preview.example.dev/" },
+    keys: { viewport: ["desktop", "tablet", "mobile"] },
+  },
+  toolFrame: {
+    options: {
+      label: "Weather",
+      resource: { uri: "ui://weather/forecast", mimeType: "text/html;profile=mcp-app", text: "<p>21°C</p>" },
+    },
+  },
   diff: {
     options: {
       files: [

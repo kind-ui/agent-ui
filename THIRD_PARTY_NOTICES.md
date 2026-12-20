@@ -105,6 +105,8 @@
 
 - Lucide (ISC, as above): `chevron-left` and `chevron-right` inline in `packages/agent-ui/src/solid/suggestion.tsx` and `check` inline in `packages/agent-ui/src/solid/question.tsx`, unchanged, as in the React layer.
 
+- `packages/agent-ui/src/styles/preview-frame.css` (Preview Frame's toolbar): `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link`, unchanged; `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link` derive from Feather.
+
 ## svg-logos
 
 - Source: https://github.com/gilbarbara/logos, npm `@iconify-icons/logos@2.0.8` (its Iconify data), the `claude-icon`, `openai-icon`, `google-gemini-icon`, `grok-icon`, `microsoft-icon` and `mistral-ai-icon` icons.
