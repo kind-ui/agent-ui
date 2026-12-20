@@ -1,8 +1,9 @@
 // biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { UIMessage } from "ai";
-import type { Thread } from "../../types/index.js";
+import type { Thread, TokenUsage } from "../../types/index.js";
 import { type ChatLike, summarizeTurn } from "./chat.js";
+import { threadUsage } from "./summary.js";
 
 /** A thread as your store lists it. Its `status` comes from its chat while that's open. */
 export type StoredThread = Omit<Thread, "status" | "waitingSince">;
@@ -34,6 +35,14 @@ export interface ChatThreadsOptions<UI extends UIMessage, Chat> {
   now?: (() => number) | undefined;
 }
 
+/** A Thread List row, with its open chat's tokens and cost for you to show; Thread List shows neither. */
+export interface ChatThread extends Thread {
+  /** Every answer's tokens, from the `metadata` `usageMetadata` writes. */
+  usage?: TokenUsage;
+  /** What the chat cost in US dollars, once every answer was priced. */
+  cost?: number;
+}
+
 /** Calls `changed` whenever the chat's status or messages change; returns the function that stops it. */
 export type WatchChat<Chat> = (chat: Chat, changed: () => void) => () => void;
 
@@ -41,8 +50,8 @@ export type WatchChat<Chat> = (chat: Chat, changed: () => void) => () => void;
 export type ChatRun<UI extends UIMessage = UIMessage> = Pick<ChatLike<UI>, "messages" | "status" | "error">;
 
 export interface ChatThreadsState<Chat> {
-  /** Thread List's rows: your store's, a new thread once it has messages, and each open chat's run status. */
-  threads: Thread[];
+  /** Thread List's rows: your store's, a new thread once it has messages, and each open chat's run and usage. */
+  threads: ChatThread[];
   /** The open thread's id. */
   value: string;
   /** The open thread's chat. While its messages load, the chat shown before. */
@@ -55,7 +64,7 @@ export interface ChatThreadsState<Chat> {
   status: "idle" | "loading" | "error";
   /** What Thread Search shows, with `search`. */
   query: string;
-  results: Thread[];
+  results: ChatThread[];
   searchStatus: "idle" | "loading" | "error";
 }
 
@@ -80,7 +89,7 @@ export interface ChatThreads<Chat> {
   destroy(): void;
 }
 
-type Live = Pick<Thread, "status" | "waitingSince" | "summary">;
+type Live = Pick<ChatThread, "status" | "waitingSince" | "summary" | "usage" | "cost">;
 type Loose = Record<string, unknown>;
 
 const failed = (chat: ChatRun): Live => ({
@@ -96,8 +105,12 @@ const textOf = (message: UIMessage | undefined) =>
 const toolOf = (part: Loose) =>
   typeof part.toolName === "string" ? part.toolName : String(part.type).replace(/^tool-/, "");
 
-/** A chat's run as its row shows it. */
+/** A chat's run and usage as its row shows them. */
 function liveOf(chat: ChatRun, since: string | undefined, now: () => number): Live {
+  return { ...runOf(chat, since, now), ...threadUsage(chat.messages) };
+}
+
+function runOf(chat: ChatRun, since: string | undefined, now: () => number): Live {
   const last = chat.messages.at(-1);
   if (!last) return running(chat.status) ? { status: "running" } : {};
   if (last.role !== "assistant") {
@@ -144,7 +157,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   const fresh: { id: string; at: string; title?: string }[] = [];
   let stored: StoredThread[] = [];
   let found: StoredThread[] = [];
-  let rows = new Map<string, Thread>();
+  let rows = new Map<string, ChatThread>();
   let opening = 0;
   let searching = 0;
   let listing: Promise<void> | undefined;
@@ -160,14 +173,16 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   };
 
   // A row keeps its object while nothing in it changed, so a chunk in an open chat renders no row.
-  const rowOf = (thread: StoredThread, next: Map<string, Thread>): Thread => {
+  const rowOf = (thread: StoredThread, next: Map<string, ChatThread>): ChatThread => {
     const open = chats.get(thread.id);
-    const row: Thread = { ...thread };
+    const row: ChatThread = { ...thread };
     if (open?.live.status) {
       row.status = open.live.status;
       if (open.live.waitingSince) row.waitingSince = open.live.waitingSince;
       if (open.live.summary) row.summary = open.live.summary;
     }
+    if (open?.live.usage) row.usage = open.live.usage;
+    if (open?.live.cost !== undefined) row.cost = open.live.cost;
     if (unread.has(thread.id)) row.unread = true;
     const before = rows.get(thread.id);
     const kept = before && same(before, row) ? before : row;
@@ -175,7 +190,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     return kept;
   };
 
-  const listed = (list: readonly StoredThread[], next: Map<string, Thread>) =>
+  const listed = (list: readonly StoredThread[], next: Map<string, ChatThread>) =>
     list.map((each) => rowOf(each, next));
 
   const build = () => {
@@ -188,11 +203,11 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
       const title = textOf(messages.find((message) => message.role === "user"));
       local.push({ id, title: renamed ?? (title || "New chat"), updatedAt: at });
     }
-    const next = new Map<string, Thread>();
+    const next = new Map<string, ChatThread>();
     const threads = listed([...local, ...stored], next);
     const results = listed(found, next);
     rows = next;
-    const unchanged = (a: Thread[], b: Thread[]) =>
+    const unchanged = (a: ChatThread[], b: ChatThread[]) =>
       a.length === b.length && a.every((row, index) => row === b[index]);
     return {
       threads: unchanged(threads, state.threads) ? state.threads : threads,

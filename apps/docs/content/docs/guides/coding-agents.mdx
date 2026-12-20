@@ -24,7 +24,7 @@ When the person presses **Stop**, the harness keeps the session only once the tu
 
 ## What Each Tool Shows
 
-`harnessTools()` returns `tools` keyed by the names the harnesses use, `dynamic` for the events `HarnessAgent` sends as dynamic tools, and `branches: false`, since the agent keeps its own history and Edit and Regenerate replace.
+`harnessTools()` returns `tools` keyed by the names the harnesses use, `dynamic` for the events `HarnessAgent` sends as dynamic tools, `branches: false`, since the agent keeps its own history and Edit and Regenerate replace, and `usage: true`, so each answer shows its tokens and cost once your route writes them with [`usageMetadata`](./ai-sdk-chat.mdx#send-usage-and-cost).
 
 | Tools | Show as |
 | --- | --- |
@@ -42,7 +42,7 @@ An input a preset can't read shows as a plain Tool, and so does a call waiting f
 
 Each turn's work sits under one [Step Group](../components/step-group.mdx) line, like "Read `auth.ts`, edited 2 files and ran `npm test`". It stays open while the turn runs or waits on the person, and folds a second after it finishes, so the answer reads on its own.
 
-The line shows how long the turn took only when your route writes `createdAt` on the stream's `start` part and `finishedAt` on its `finish` part in `messageMetadata`. Give your own tools a `summary`, like `{ live: "Deploying", done: "Deployed", one: "site", many: "sites" }`, to be counted the same way. `summarizeTurn(message)` gives the same summary for any `UIMessage`, like a saved thread's last turn.
+The line shows how long the turn took only when your route writes it: `messageMetadata: usageMetadata()` writes `createdAt`, each step's tokens and `finishedAt`. Give your own tools a `summary`, like `{ live: "Deploying", done: "Deployed", one: "site", many: "sites" }`, to be counted the same way. `summarizeTurn(message)` gives the same summary for any `UIMessage`, like a saved thread's last turn.
 
 ## Add Your Own Tools
 

@@ -80,6 +80,18 @@ export async function POST(request: Request) {
 
 The `usage` in each answer's metadata fills the composer's [Context Meter](../components/context-meter.mdx) once you pass `contextSize`.
 
+### Send Usage and Cost
+
+`usageMetadata` from `@kind-ui/agent-ui/adapters/ai-sdk/usage` writes every count the chat reads, each step's tokens and, with `prices`, its cost:
+
+```ts
+import { pricesFromGateway, usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
+import { gateway } from "ai";
+
+const prices = pricesFromGateway((await gateway.getAvailableModels()).models);
+return result.toUIMessageStreamResponse({ messageMetadata: usageMetadata({ prices }) });
+```
+
 ## Render the Chat
 
 Pass the same chat to both components: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components. They share one view of it, so a message the composer stopped shows as stopped.
@@ -93,6 +105,7 @@ Each default can be turned off or changed:
 | Default | Change it with |
 | --- | --- |
 | **Copy**, **Edit** and **Regenerate** on settled messages | `copy={false}`, `messageActions` |
+| Each answer's tokens and cost under it | Off; `usage` turns it on |
 | Thumbs up and down on answers | Shown once you pass `onFeedback(messageId, rating)` |
 | Each turn's work folded into one [Step Group](../components/step-group.mdx) line | `group={false}`, or `group={{ minItems, maxClauses }}` |
 | A centered reading width of 48rem | `--kind-chat-max-width` |
@@ -232,6 +245,8 @@ Pass your chat store to `useChatThreads` and the result to `ChatThreads`. Each c
 The store is your routes: `list()` returns `{ id, title, updatedAt }` newest first, `load(id)` a chat's `UIMessage`s, and the optional `rename`, `remove` and `search` offer **Rename**, **Delete** and [Thread Search](../components/thread-search.mdx). Save each chat in your route's `onFinish`, so it's stored even if the page closes.
 
 Give `threads.chat` to the conversation and the composer (in React through `useChat({ chat: threads.chat })`), and key the conversation by `threads.value`. While a chat loads, `threads.loading` is true and the chat shown before stays, so disable the composer until it's done; if it fails, `threads.error` says why. Pass `groupBy="status"` to put chats that need the person first.
+
+Each open chat's row also carries its `usage` and `cost`, every answer's summed, once your route writes them with `usageMetadata`, for your own row content.
 
 ## Resume a Dropped Run
 

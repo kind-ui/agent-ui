@@ -1,6 +1,7 @@
 // Answers the guides' `/api/chat` in the browser, so their previews run without a server or a model: an agent
 // with a scripted model in place of a real one, streamed through `DirectChatTransport` as the route would stream it.
 import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
 import {
   createAgentUIStreamResponse,
   createUIMessageStreamResponse,
@@ -167,11 +168,7 @@ type Body = { id: string; messages: UIMessage[]; approvalRules?: unknown };
 
 const routes = {
   // Each request's tokens go in the answer's metadata, which the composer's Context Meter reads.
-  chat: () =>
-    new DirectChatTransport({
-      agent: new ToolLoopAgent(chat),
-      messageMetadata: ({ part }) => (part.type === "finish-step" ? { usage: part.usage } : undefined),
-    }),
+  chat: () => new DirectChatTransport({ agent: new ToolLoopAgent(chat), messageMetadata: usageMetadata() }),
   tools: () =>
     new DirectChatTransport({
       agent: new ToolLoopAgent({

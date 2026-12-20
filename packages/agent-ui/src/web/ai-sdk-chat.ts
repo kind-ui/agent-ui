@@ -4,6 +4,7 @@ import {
   type ChatLike,
   type ChatStarters,
   type ChatSteer,
+  type ChatUsage,
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
@@ -31,6 +32,7 @@ import {
   streams,
   toolDisplay,
   toolRendererProps,
+  usageText,
   workParts,
 } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import {
@@ -95,6 +97,7 @@ export { createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connecti
 export type { HarnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 export type {
   ChatStore,
+  ChatThread,
   ChatThreads,
   ChatThreadsOptions,
   ChatThreadsState,
@@ -226,9 +229,10 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   draftKey?: string | false;
   /**
-   * The model's context window, in tokens. With it, a `kind-context-meter`, added when the composer has none, last in
-   * its `[data-chat-composer-controls]` or else after its attach button, shows how full the window is once an answer's `metadata` has its `usage` or `totalUsage`, as
-   * the AI SDK's `messageMetadata` sends it. It's hidden until then.
+   * The model's context window, in tokens: pass the one your model control has chosen. With it, a
+   * `kind-context-meter`, added when the composer has none, last in its `[data-chat-composer-controls]` or else after
+   * its attach button, shows how full the window is once an answer's `metadata` has its usage, as `usageMetadata`
+   * writes it, and lists the chat's tokens and cost in its details. It's hidden until then.
    */
   contextSize?: number;
   /**
@@ -264,6 +268,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   messageActions?: (message: ChatViewMessage<UI>) => Node | undefined;
   /** Shown under a settled message, after its toolbar, like a citation list or a note. */
   messageFooter?: (message: ChatViewMessage<UI>) => Node | undefined;
+  /**
+   * Each answer's tokens and cost under it once it settles, like "12.3K tokens · $0.04", from the `metadata` that
+   * `usageMetadata` writes. Off unless `harnessTools()` turns it on.
+   */
+  usage?: boolean;
   /**
    * The title of the `kind-conversation-empty` added when the conversation has none; `false` or `""` shows none.
    * @default "How can I help?"
@@ -325,6 +334,8 @@ type Row = Parts & {
   /** The host's `messageActions` and `messageFooter`. */
   added?: ChildNode;
   footer?: ChildNode;
+  /** The answer's tokens and cost, with `usage`. */
+  spent?: Element;
   delivery: Element;
   row: HTMLElementTagNameMap["kind-conversation-row"];
   message: HTMLElementTagNameMap["kind-message"];
@@ -384,6 +395,7 @@ export function bindChat<UI extends UIMessage>(
     onFeedback,
     messageActions,
     messageFooter,
+    usage = false,
     emptyTitle = EMPTY_TITLE,
     starters,
     ...options
@@ -796,6 +808,20 @@ export function bindChat<UI extends UIMessage>(
     if (footer && footer.nextSibling !== entry.delivery) entry.delivery.before(footer);
     if (toolbar && toolbar.nextSibling !== (footer ?? entry.delivery))
       (footer ?? entry.delivery).before(toolbar);
+
+    const spent = usage && settled && !user ? usageText(message.summary ?? {}) : undefined;
+    if (!spent) {
+      entry.spent?.remove();
+      entry.spent = undefined;
+      return;
+    }
+    if (!entry.spent) {
+      entry.spent = document.createElement("p");
+      entry.spent.setAttribute("data-chat-usage", "");
+    }
+    if (entry.spent.textContent !== spent) entry.spent.textContent = spent;
+    const after = toolbar ?? footer ?? entry.delivery;
+    if (entry.spent.nextSibling !== after) after.before(entry.spent);
   };
 
   // A `kind-conversation-empty` when the host wrote none, and the starters in it.
@@ -954,10 +980,13 @@ export function bindChat<UI extends UIMessage>(
     if (meter) {
       const usage = view.usage(chat);
       if (meter.hidden !== !usage) meter.hidden = !usage;
-      if (usage && usage !== meter.usage) {
+      if (usage && usage !== metered) {
+        metered = usage;
         meter.total = contextSize ?? 0;
-        meter.used = (usage.input ?? 0) + (usage.output ?? 0);
-        meter.usage = usage;
+        meter.used = (usage.context.input ?? 0) + (usage.context.output ?? 0);
+        meter.usage = usage.thread;
+        meter.cost = usage.cost;
+        meter.currency = usage.currency;
       }
     }
   };
@@ -988,6 +1017,8 @@ export function bindChat<UI extends UIMessage>(
     return made;
   };
   let meter: KindContextMeterElement | undefined;
+  // The usage the meter shows, so an equal reading writes nothing.
+  let metered: ChatUsage | undefined;
   let note: KindStatusElement | undefined;
   let hostMeter: Partial<KindContextMeterElement> | undefined;
   if (composer) {
@@ -999,8 +1030,8 @@ export function bindChat<UI extends UIMessage>(
     if (contextSize) {
       meter = composer.querySelector("kind-context-meter") ?? undefined;
       if (meter) {
-        const { hidden, total, used, usage } = meter;
-        hostMeter = { hidden, total, used, usage };
+        const { hidden, total, used, usage, cost, currency } = meter;
+        hostMeter = { hidden, total, used, usage, cost, currency };
       } else {
         meter = document.createElement("kind-context-meter");
         meter.hidden = true;

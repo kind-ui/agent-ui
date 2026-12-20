@@ -38,6 +38,7 @@
     onFeedback,
     messageActions,
     messageFooter,
+    usage = false,
     header,
     emptyTitle = EMPTY_TITLE,
     emptyDescription,
@@ -83,6 +84,7 @@
           {onFeedback}
           messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
           messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
+          {usage}
         />
       {/each}{#if showTitle || emptyDescription !== undefined || starters?.length}
         <ConversationEmpty

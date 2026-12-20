@@ -16,6 +16,7 @@ export type {
   ChatLike,
   ChatSendOptions,
   ChatSteer,
+  ChatUsage,
   ChatView,
   ChatViewOptions,
   ChatViewState,

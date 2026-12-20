@@ -419,6 +419,8 @@ export interface HarnessRenderers<Node = unknown> {
   dynamic: DynamicToolRenderers<Node>;
   /** Off: a coding agent keeps its own history, which switching branches can't rewind. */
   branches: false;
+  /** On: each answer shows its tokens and cost, since a coding agent's turns run long. */
+  usage: true;
 }
 
 /**
@@ -427,7 +429,7 @@ export interface HarnessRenderers<Node = unknown> {
  * and Codex's `apply_patch` are Diffs; todo lists are Plans; subagent tools are Subagents; `askUserQuestions` is a
  * Question answered through `addToolOutput`; reads and searches are titled Tools; and `fileChange` and `compaction`
  * are one line each. Spread it onto a conversation, `{...harnessTools()}`, and add your own after it; it turns
- * branches off, since the agent keeps its own history. No preset offers Always allow: a harness's built-ins follow
+ * branches off, since the agent keeps its own history, and each answer's usage on. No preset offers Always allow: a harness's built-ins follow
  * its `permissionMode`, not your `toolApproval`.
  */
 export function harnessTools<Node = unknown>(): HarnessRenderers<Node> {
@@ -467,5 +469,6 @@ export function harnessTools<Node = unknown>(): HarnessRenderers<Node> {
     tools: tools as unknown as ToolRenderers<UIMessage, Node>,
     dynamic: { fileChange, compaction } as unknown as DynamicToolRenderers<Node>,
     branches: false,
+    usage: true,
   };
 }
