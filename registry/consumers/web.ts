@@ -30,6 +30,7 @@ import { defineModelSelector } from "./components/ui/web/model-selector.js";
 import { defineNotice } from "./components/ui/web/notice.js";
 import { definePicker } from "./components/ui/web/picker.js";
 import { definePlan } from "./components/ui/web/plan.js";
+import { definePreviewFrame } from "./components/ui/web/preview-frame.js";
 import { defineQuestion } from "./components/ui/web/question.js";
 import { defineQueue } from "./components/ui/web/queue.js";
 import { defineReasoning } from "./components/ui/web/reasoning.js";
@@ -49,6 +50,7 @@ import { defineTerminal } from "./components/ui/web/terminal.js";
 import { defineTestResults } from "./components/ui/web/test-results.js";
 import { defineThinkingIndicator } from "./components/ui/web/thinking-indicator.js";
 import { defineTool } from "./components/ui/web/tool.js";
+import { defineToolFrame } from "./components/ui/web/tool-frame.js";
 import { defineTranscript } from "./components/ui/web/transcript.js";
 import { defineTypingIndicator } from "./components/ui/web/typing-indicator.js";
 import { defineUploader } from "./components/ui/web/uploader.js";
@@ -124,6 +126,8 @@ for (const define of [
   defineGeneratedImage,
   defineDiff,
   defineChangeReview,
+  definePreviewFrame,
+  defineToolFrame,
   defineFileTree,
   defineTerminal,
   defineStackTrace,
@@ -204,6 +208,8 @@ const items = {
   plan: `<kind-plan label="Migration plan" default-open></kind-plan>`,
   diff: `<kind-diff></kind-diff>`,
   "change-review": `<kind-change-review></kind-change-review>`,
+  "preview-frame": `<kind-preview-frame html="<p>Hello from the preview.</p>"></kind-preview-frame>`,
+  "tool-frame": `<kind-tool-frame label="Weather"></kind-tool-frame>`,
   "step-group": `<kind-step-group label="Read 3 files" default-open>
       <kind-step-group-content><kind-step-group-children><p>Read three files.</p></kind-step-group-children></kind-step-group-content>
     </kind-step-group>`,
@@ -382,6 +388,9 @@ Object.assign(main.querySelector("kind-suggestion") as HTMLElement, {
 });
 Object.assign(main.querySelector("kind-chain-of-thought") as HTMLElement, {
   steps: [{ id: "search", status: "complete", title: "Search flights", durationSeconds: 3 }],
+});
+Object.assign(main.querySelector("kind-tool-frame") as HTMLElement, {
+  resource: { uri: "ui://weather/forecast", mimeType: "text/html;profile=mcp-app", text: "<p>21°C</p>" },
 });
 Object.assign(main.querySelector("kind-diff") as HTMLElement, {
   files: [{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }],
