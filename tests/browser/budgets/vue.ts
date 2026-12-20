@@ -16,9 +16,9 @@ export const budgets: Partial<Budgets> = {
   // content part updates once more while a sent turn's room below shrinks with the answer.
   aiChatChunk: { writes: 27, renders: 20, notified: 0 },
   aiChatMount: { kept: 1 },
-  // Vue counts each new row's parts updating as they bind.
-  aiChatScroll: { writes: 41, renders: 401, notified: 0, layoutReads: 160 },
-  aiChatSwitch: { frames: 2, writes: 97, renders: 717, notified: 0 },
+  // Vue counts each new row's parts updating as they bind. Rows carry their More menu since Wave 9, as on React.
+  aiChatScroll: { writes: 41, renders: 431, notified: 3, layoutReads: 160 },
+  aiChatSwitch: { frames: 2, writes: 114, renders: 1274, notified: 17 },
   aiChatFind: { writes: 0, renders: 0, notified: 0, layoutReads: 0 },
 
   contextChip: { writes: 5, renders: 9, notified: 0, layoutReads: 0 },

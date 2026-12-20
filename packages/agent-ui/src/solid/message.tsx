@@ -18,6 +18,7 @@ import {
   KindMenuSubContent,
   KindMenuSubTrigger,
 } from "./internal/menu.js";
+import { KindToolbarButton } from "./internal/toolbar.js";
 
 const message = createParts(messagePrimitive, {
   root: "div",
@@ -25,13 +26,18 @@ const message = createParts(messagePrimitive, {
   content: "div",
   editor: "textarea",
   "edit-actions": "div",
+  "edit-note": "span",
   "edit-cancel": "button",
   "edit-save": "button",
   toolbar: "div",
   copy: "span",
+  "read-aloud": "span",
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
+  more: "span",
+  "more-trigger": "span",
+  "more-content": "span",
   edit: "span",
   branch: "div",
   "branch-previous": "button",
@@ -254,18 +260,24 @@ export function MessageEditor(props: MessageEditorProps) {
   );
 }
 
-/** Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
+/** The `editNote`, then Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
 export function MessageEditActions(props: ComponentProps<typeof message.EditActions>) {
   return (
     <message.EditActions {...omit(props, "children")}>
       {props.children ?? (
         <>
+          <MessageEditNote />
           <MessageEditCancel />
           <MessageEditSave />
         </>
       )}
     </message.EditActions>
   );
+}
+
+/** The `editNote`, before Cancel and Save, shown while it's set. */
+export function MessageEditNote(props: Omit<ComponentProps<typeof message.EditNote>, "children">) {
+  return <message.EditNote {...props}>{(state) => state.text}</message.EditNote>;
 }
 
 /** Ends the edit without saving, as Escape does. "Cancel", unless you pass children. */
@@ -407,6 +419,63 @@ export function MessageRegenerateContent(props: MessageRegenerateContentProps) {
         </KindMenuContent>
       )}
     </message.RegenerateContent>
+  );
+}
+
+export type MessageMoreProps = Omit<ComponentProps<typeof message.More>, "children"> & {
+  /**
+   * The `KindToolbarButton` that opens the menu, as a function of the props it spreads:
+   * `{(props) => <KindToolbarButton aria-label="More actions" {...props} />}`.
+   */
+  children?: MessageRegenerateButton;
+};
+
+/**
+ * Shown while there's `markdown` or `onDownloadChat`: a menu of Copy as Markdown, Download as Markdown and Download
+ * chat, opened by the toolbar button you pass, rendered through UI SDK's `MenuTrigger` so it keeps its place in the
+ * toolbar's arrow-key order.
+ */
+export function MessageMore(props: MessageMoreProps) {
+  return (
+    <message.More {...omit(props, "children")}>
+      {(state) => (
+        <Show when={props.children}>
+          {(button) => (
+            <KindMenu onAction={state.onAction}>
+              <message.MoreTrigger>
+                <MenuTrigger render={(trigger: Record<string, unknown>) => button()(trigger)} />
+              </message.MoreTrigger>
+              <message.MoreContent>
+                {(content) => (
+                  // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+                  <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
+                    <For each={content.items} keyed={(item) => item.value}>
+                      {(item) => (
+                        <KindMenuItem value={item().value} label={item().label}>
+                          <KindMenuItemContent label={item().label} />
+                        </KindMenuItem>
+                      )}
+                    </For>
+                  </KindMenuContent>
+                )}
+              </message.MoreContent>
+            </KindMenu>
+          )}
+        </Show>
+      )}
+    </message.More>
+  );
+}
+
+/**
+ * Shown while there's `speech`: a toolbar button that reads the message out loud, then stops it, named "Read aloud" or
+ * "Stop reading" unless you pass children.
+ */
+export function MessageReadAloud(props: ComponentProps<typeof message.ReadAloud>) {
+  return (
+    <message.ReadAloud {...omit(props, "children")}>
+      {props.children ?? ((state) => <KindToolbarButton aria-label={state.label} />)}
+    </message.ReadAloud>
   );
 }
 

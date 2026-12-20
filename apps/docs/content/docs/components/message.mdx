@@ -34,6 +34,7 @@ Message
 ├── MessageContent
 ├── MessageEditor
 │   └── MessageEditActions
+│       ├── MessageEditNote
 │       ├── MessageEditCancel
 │       └── MessageEditSave
 ├── MessageDelivery
@@ -61,7 +62,9 @@ Message
         ├── MessageRegenerate
         │   └── MessageRegenerateContent
         │       └── MessageRegenerateRows
-        └── MessageEdit
+        ├── MessageEdit
+        ├── MessageReadAloud
+        └── MessageMore
 ```
 
 The avatar and header show who wrote the message and when. The content holds the message, rendered however you like, for example with Markdown. The delivery sits under a user message that isn't with the agent yet. The retrying line and the outcome sit after the content: one says a request is being tried again, the other that a response stopped or failed. The editor is a text area that takes the bubble's place while a user message is edited, with **Cancel** and **Save** after it in place of the toolbar: `MessageEditActions` by default, or the children you pass `MessageEditor`. `MessageCopy`, `MessageRegenerate` and `MessageEdit` each wrap a `KindToolbarButton` and give it its icon and action. The toolbar they sit in is one Tab stop, and the arrow keys move between its buttons. `MessageBranch` switches between responses, with a label like "2 of 3". While the message has `regenerateOptions`, `MessageRegenerate` turns its button into UI SDK's `MenuTrigger` and adds `MessageRegenerateContent`, UI SDK's `MenuContent`, with `MessageRegenerateRows` inside it.
@@ -70,7 +73,7 @@ The avatar and header show who wrote the message and when. The content holds the
 
 ### Role and Status
 
-Set `messageRole` to `user` or `assistant`. A user message sits at the end of the line in a bubble. Set `status` as a response arrives: the toolbar stays hidden while it's `submitted` or `streaming`, and fades in when the message settles. On a device with a pointer, a message that isn't the last one shows its actions only on hover or while focus is inside it; the last message, and every message on a touch screen, always shows them. A branch switcher always shows, since it says something. The last message is the last `ConversationRow`, or the last of sibling messages.
+Set `messageRole` to `user` or `assistant`. A user message sits at the end of the line in a bubble. Set `status` as a response arrives: the toolbar stays hidden while it's `submitted` or `streaming`, and fades in when the message settles. On a device with a pointer, a message that isn't the last one shows its actions only on hover or while focus is inside it; the last message, and every message on a touch screen, always shows them. A branch switcher always shows, since it says something. The last message is the last `ConversationRow`, or the last of sibling messages. Set `actionsVisibility` to `"hover"` to show the last message's actions only on hover too, or to `"always"` to always show them.
 
 ### Author and Time
 
@@ -134,9 +137,15 @@ When the attempts run out, set `status` to `error` and keep `retry`: the outcome
 
 Pass the message's `text`, which copy writes to the clipboard. The icon turns into a check for two seconds, and the message tells screen readers "Copied" politely, or "Copy failed". To copy something else, like Markdown converted to HTML, cancel `onCopy` and write it yourself.
 
+When `text` is the plain text of a message written in Markdown, pass the Markdown as `markdown`. `MessageMore`, wrapping a `KindToolbarButton` like the other actions, then opens a menu with **Copy as Markdown** and **Download as Markdown**, which saves `message.md`. Pass `onDownloadChat` to add **Download chat**, and save the conversation in it.
+
+### Read Aloud
+
+Pass `speech` to add **Read aloud**, `MessageReadAloud` in the toolbar, which reads `text` out loud and turns into **Stop reading** while it does. `createSpeechSynthesis()` from `@kind-ui/agent-ui/core` reads with the browser's voices; to read with a text to speech service instead, pass your own `speak(text, signal)`, which resolves once it has finished and stops when `signal` aborts. One message reads at a time: starting another stops the first.
+
 ### Regenerate and Edit
 
-Each action shows only when you handle it. Pass `onRegenerate` to show regenerate. Pass `onEdit` to show edit on a user message: pressing it swaps the bubble for the editor, filled with `text`, in the same place. **Save**, Enter or moving focus away saves, and **Cancel** or Escape cancels. Tab moves from the editor to **Cancel** and **Save**. `onEdit` gets the new text, and isn't called when the text didn't change.
+Each action shows only when you handle it. Pass `onRegenerate` to show regenerate. Pass `onEdit` to show edit on a user message: pressing it swaps the bubble for the editor, filled with `text`, in the same place. **Save**, Enter or moving focus away saves, and **Cancel** or Escape cancels. Tab moves from the editor to **Cancel** and **Save**. `onEdit` gets the new text, and isn't called when the text didn't change. Pass `editNote` to say what saving does to the messages after it, like "2 replies stay on the old branch": it shows beside **Cancel** and **Save**, and screen readers hear it as the editor's description.
 
 ### Regenerate With
 
@@ -188,7 +197,7 @@ The switcher shows only when `branchCount` is more than 1.
 
 An agent connected with `createAgent` reads each message's `status`, `branchIndex` and `branchCount`. It can run these actions, and press the buttons like a person would. Each one is offered only while the message shows it. `regenerate` takes a regenerate option's `id` or label, refuses an unknown one, and is **Try again** without one. `retry` and `continue` are offered on a failed or stopped response, `withdraw` and `resend` while the message shows **Withdraw** or **Retry**, and `retryNow` and `cancelRetry` while it's retrying, each while you handle it and nothing is pending:
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/message/message.ts" name="MessageAgentActions" type='Pick<MessageApi, "copy" | "regenerate" | "edit" | "setBranch" | "retry" | "continue" | "withdraw" | "resend" | "retryNow" | "cancelRetry">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/message/message.ts" name="MessageAgentActions" type='Pick<MessageApi, "copy" | "copyMarkdown" | "download" | "downloadChat" | "readAloud" | "stopReading" | "regenerate" | "edit" | "setBranch" | "retry" | "continue" | "withdraw" | "resend" | "retryNow" | "cancelRetry">' />
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-message>`, each prop is a kebab-case attribute, so `messageRole` is `message-role`, and each callback is a lowercase event, so `onBranchChange` fires `branchchange`. `onCopy` fires `messagecopy`, since `copy` is a native event. Add the `can-regenerate`, `can-edit`, `can-retry`, `can-continue`, `can-withdraw`, `can-resend`, `can-retry-now` and `can-cancel-retry` attributes to offer those actions, which then fire `regenerate`, `edit`, `retry`, `continue`, `withdraw`, `resend`, `retrynow` and `cancelretry`. Set `author` and `retry` as properties. An empty `<kind-message-delivery>` or `<kind-message-retrying>` fills itself with its parts too. An empty `<kind-message-header>` or `<kind-message-outcome>` fills itself with its parts, and the editor gets a `<kind-message-edit-actions>` with **Cancel** and **Save** after it unless you write one; write yours `hidden`, so its buttons don't show before the element upgrades. Set `regenerateOptions` as a property, and read the chosen option from the `regenerate` event's `detail.optionId`. With options, write Regenerate as a UI SDK Menu inside `<kind-message-regenerate>`: a `<kind-message-regenerate-trigger>` holding the `<ui-toolbar-button>`, with `<ui-menu-trigger>` and its `<button>` inside it, and a `<kind-message-regenerate-content>` holding an empty `<ui-menu-content data-agent-hidden>`, which the element fills with the rows.

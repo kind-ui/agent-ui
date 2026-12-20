@@ -6,6 +6,7 @@ import { isWebElements } from "../layer.js";
 
 type Fixture = {
   kindTool: {
+    retries: { reason: string; source: string; resolve(): void }[];
     set(id: string, next: Record<string, unknown>): void;
     setCall(id: string, next: Record<string, unknown>): void;
   };
@@ -148,6 +149,27 @@ test("an error shows its message and is announced once", async ({ page }) => {
   await expect(tool(page, "search")).toHaveAttribute("data-open", "");
   await expect(part(page, "search", "error")).toHaveText("The tool failed.");
   await expect.poll(() => announced(page)).toEqual(["Search docs failed"]);
+});
+
+test("Retry runs a failed call again, and stays unavailable while it does", async ({ page }) => {
+  await open(page);
+  await trigger(page, "retry").click();
+  const retry = part(page, "retry", "retry");
+  await expect(part(page, "failed", "retry")).toBeHidden();
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as Fixture).kindTool.retries.map(({ reason, source }) => ({ reason, source })),
+    ),
+  ).toEqual([{ reason: "retry-press", source: "keyboard" }]);
+  // Settled with the call still failed, as when the host writes a repeat failure: Retry is back.
+  await page.evaluate(() => (window as unknown as Fixture).kindTool.retries[0]?.resolve());
+  await expect(retry).not.toHaveAttribute("aria-disabled");
+  await setCall(page, "retry", { outcome: undefined, output: { state: "available", value: "Fetched." } });
+  await expect(retry).toBeHidden();
+  await expect(trigger(page, "retry")).toBeFocused();
 });
 
 test("a denial is announced apart from a cancellation", async ({ page }) => {

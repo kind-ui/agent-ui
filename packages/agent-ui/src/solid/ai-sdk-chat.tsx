@@ -4,6 +4,7 @@ import {
   type ChatActions,
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -30,12 +31,15 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   createNewSince,
   createSearchMessages,
   decide,
   EMPTY_TITLE,
+  editNote,
+  followUpsOf,
   isRunning,
   liveActions,
   messageText,
@@ -60,9 +64,14 @@ import {
   type AttachmentItem,
   type ConversationPosition,
   createConversationController,
+  createSpeechSynthesis,
   type DiffTarget,
+  downloadText,
   type FeedbackRating,
   type MarkdownExtension,
+  type MessageActionsVisibility,
+  type SpeechOutput,
+  searchText,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createSessionStorage } from "@ui-sdk/core";
@@ -131,7 +140,9 @@ import {
   MessageDelivery,
   MessageEdit,
   MessageEditor,
+  MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
@@ -155,6 +166,7 @@ import {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolRetry,
   ToolTitle,
   ToolTrigger,
 } from "./tool.js";
@@ -214,8 +226,15 @@ type Renderers = {
   data?: DataRenderers<UIMessage, JSX.Element> | undefined;
 };
 
-// A store's messages are proxies, which `structuredClone` refuses, so each is unwrapped first.
-const clone = <T,>(thing: T): T => structuredClone(snapshot(thing));
+// A store's messages are proxies, which `structuredClone` refuses, so each is unwrapped first. `snapshot` leaves a plain
+// object as it is, and an edit sends a new message holding the stored message's file parts, so it unwraps at any depth.
+const unwrap = (thing: unknown): unknown =>
+  Array.isArray(thing)
+    ? thing.map(unwrap)
+    : thing !== null && typeof thing === "object" && Object.getPrototypeOf(thing) === Object.prototype
+      ? Object.fromEntries(Object.entries(snapshot(thing)).map(([key, value]) => [key, unwrap(value)]))
+      : thing;
+const clone = <T,>(thing: T): T => structuredClone(unwrap(thing)) as T;
 
 class SolidChat<UI extends UIMessage> extends AbstractChat<UI> {
   constructor({ messages = [], ...init }: ChatInit<UI>) {
@@ -431,10 +450,22 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */
@@ -461,6 +492,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   emptyDescription?: JSX.Element;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 };
 
 /** Conversation Search's keys and name in `ChatConversation`. */
@@ -489,11 +525,29 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
     }),
   );
   const count = createMemo(() => view.messages.length);
+  const downloadChat = () => downloadText(chatMarkdown(view.messages), "chat.md", "text/markdown");
+  const speech = createMemo(() =>
+    props.readAloud === true ? createSpeechSynthesis() : props.readAloud || undefined,
+  );
   const title = createMemo(() => (props.emptyTitle === undefined ? EMPTY_TITLE : props.emptyTitle));
   const showTitle = () => title() !== false && title() !== "" && title() !== null;
   const description = createMemo(() => props.emptyDescription);
   const header = createMemo(() => props.header);
   const starters = () => (props.starters?.length ? props.starters : undefined);
+  const last = () => view.messages.at(-1);
+  const offered = createMemo(() => {
+    const message = last();
+    const list =
+      props.followUps &&
+      !view.running &&
+      // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+      !chatViewFor(props.chat).waiting(props.chat) &&
+      message?.role === "assistant" &&
+      message.status === "complete"
+        ? followUpsOf(message, props.followUps)
+        : undefined;
+    return list?.length ? list : undefined;
+  });
   const changes = createMemo(() => {
     const value = props.changes ?? true;
     return value === false ? undefined : value === true ? NO_CHANGES : (value as ChatChanges);
@@ -520,6 +574,12 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       message={row.message}
       index={row.index}
       since={row.index === newSince()}
+      editNote={
+        row.message.role === "user" && row.message.revisable
+          ? () => editNote(view.messages, row.message.id, branches() !== undefined)
+          : undefined
+      }
+      followUps={row.message === last() ? offered() : undefined}
       actions={view.actions}
       extensions={props.extensions}
       tools={props.tools as Renderers["tools"]}
@@ -528,6 +588,9 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       group={props.group}
       changes={changes()}
       copy={props.copy ?? true}
+      actionsVisibility={props.actionsVisibility}
+      speech={speech()}
+      downloadChat={downloadChat}
       onFeedback={props.onFeedback}
       messageActions={props.messageActions as RowExtras["messageActions"]}
       messageFooter={props.messageFooter as RowExtras["messageFooter"]}
@@ -567,6 +630,8 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "connection",
         "changes",
         "copy",
+        "actionsVisibility",
+        "readAloud",
         "onFeedback",
         "messageActions",
         "messageFooter",
@@ -575,6 +640,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "emptyTitle",
         "emptyDescription",
         "starters",
+        "followUps",
       )}
     >
       <Show when={header() !== undefined}>
@@ -625,18 +691,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
                     <ConversationEmptyDescription>{description()}</ConversationEmptyDescription>
                   </Show>
                   <Show when={starters()}>
-                    {(list) => (
-                      <Suggestion
-                        data-chat-starters=""
-                        label="Starters"
-                        layout="wrap"
-                        suggestions={starterItems(list())}
-                        onPick={(id) => {
-                          const text = starterPrompt(list(), id);
-                          if (text) void view.actions.submit({ text }).catch(() => {});
-                        }}
-                      />
-                    )}
+                    {(list) => <ChatStartersRow starters={list()} actions={view.actions} />}
                   </Show>
                 </ConversationEmpty>
               </Show>
@@ -665,10 +720,29 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
   );
 }
 
+/** Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer. */
+function ChatStartersRow(props: { starters: ChatStarters; actions: ChatActions; followUps?: boolean }) {
+  return (
+    <Suggestion
+      {...(props.followUps ? { "data-chat-follow-ups": "" } : { "data-chat-starters": "" })}
+      label={props.followUps ? "Follow-ups" : "Starters"}
+      layout="wrap"
+      suggestions={starterItems(props.starters)}
+      onPick={(id) => {
+        const text = starterPrompt(props.starters, id);
+        if (text) void props.actions.submit({ text }).catch(() => {});
+      }}
+    />
+  );
+}
+
 /** What every row takes beside its message: the defaults it shows and the host's additions. */
 type RowExtras = {
   changes: ChatChanges | undefined;
   copy: boolean;
+  actionsVisibility: MessageActionsVisibility | undefined;
+  speech: SpeechOutput | undefined;
+  downloadChat: () => void;
   onFeedback: ((messageId: string, rating: FeedbackRating) => void) | undefined;
   messageActions: ((message: ChatViewMessage) => JSX.Element) | undefined;
   messageFooter: ((message: ChatViewMessage) => JSX.Element) | undefined;
@@ -679,6 +753,9 @@ function ChatRow(
   props: {
     message: ChatViewMessage;
     index: number;
+    /** Read as an edit starts, so a new message doesn't update every row. */
+    editNote: (() => string | undefined) | undefined;
+    followUps: ChatStarters | undefined;
     actions: ChatActions;
     group?: ChatGroup | undefined;
     /** Whether the message is the first new since the reader's last visit. */
@@ -687,12 +764,17 @@ function ChatRow(
     RowExtras,
 ) {
   const user = () => props.message.role === "user";
+  const files = createMemo(() => (user() ? fileItems(props.message.parts as ChatViewPart[]) : []), {
+    equals: sameFiles,
+  });
   const live = createMemo(() => streams(props.message));
+  const markdown = createMemo(() => messageText(props.message));
+  // Copy writes an answer's plain text; More keeps the Markdown.
+  const text = createMemo(() => {
+    const value = markdown();
+    return value === undefined || user() ? value : searchText(value);
+  });
   const feedback = () => !user() && props.onFeedback;
-  // Actions show once the message settles, so a streamed chunk builds none of them. The host's are built inside the
-  // toolbar, whose context they need, so its presence counts rather than what it returns.
-  const hasTools = () =>
-    !live() && (props.message.revisable || props.copy || feedback() || props.messageActions !== undefined);
   const spent = () =>
     props.usage && !user() && !live() ? usageText(props.message.summary ?? {}) : undefined;
   return (
@@ -710,7 +792,12 @@ function ChatRow(
         onResend={
           props.message.delivery === "not-sent" ? () => props.actions.resend(props.message.id) : undefined
         }
-        text={messageText(props.message)}
+        text={text()}
+        markdown={markdown() || undefined}
+        onDownloadChat={props.downloadChat}
+        actionsVisibility={props.actionsVisibility}
+        speech={user() ? undefined : props.speech}
+        editNote={props.editNote}
         branchIndex={props.message.revisable ? props.message.branch?.index : undefined}
         branchCount={props.message.revisable ? props.message.branch?.count : undefined}
         branchDisabled={props.message.revisable ? props.message.branch?.disabled : undefined}
@@ -728,15 +815,23 @@ function ChatRow(
             : undefined
         }
       >
+        {/* A person's files sit above their bubble, so they stay in view while it's edited, and go with the edit. */}
+        <Show when={files().length > 0}>
+          <Attachments data-chat-files="" aria-label="Files" items={files()} />
+        </Show>
         <MessageContent>
-          <ChatMessageParts
-            message={props.message}
+          <ChatParts
+            parts={props.message.parts as ChatViewPart[]}
             actions={props.actions}
             extensions={props.extensions}
             tools={props.tools}
             dynamic={props.dynamic}
             data={props.data}
+            summary={props.group === false ? undefined : props.message.summary}
             group={props.group}
+            live={live()}
+            files={!user()}
+            artifacts
           />
         </MessageContent>
         <Show when={!user() && !live() && props.changes}>
@@ -756,7 +851,8 @@ function ChatRow(
           <MessageEditor />
         </Show>
         <Show when={spent()}>{(text) => <p data-chat-usage="">{text()}</p>}</Show>
-        <Show when={hasTools()}>
+        {/* Actions show once the message settles, so a streamed chunk builds none of them. More always has Download chat. */}
+        <Show when={!live()}>
           <MessageToolbar>
             <Show when={props.message.revisable}>
               <MessageBranch>
@@ -770,6 +866,9 @@ function ChatRow(
                 <MessageCopy>
                   <KindToolbarButton aria-label="Copy" />
                 </MessageCopy>
+              </Show>
+              <Show when={!user() && props.speech}>
+                <MessageReadAloud />
               </Show>
               <Show when={props.message.revisable}>
                 <Show
@@ -785,6 +884,7 @@ function ChatRow(
                   </MessageEdit>
                 </Show>
               </Show>
+              <MessageMore>{(more) => <KindToolbarButton aria-label="More actions" {...more} />}</MessageMore>
               {props.messageActions?.(props.message)}
             </KindToolbar>
             <Show when={feedback()}>
@@ -801,6 +901,9 @@ function ChatRow(
         <MessageDelivery />
         <MessageOutcome />
       </Message>
+      <Show when={props.followUps}>
+        {(list) => <ChatStartersRow starters={list()} actions={props.actions} followUps />}
+      </Show>
     </ConversationRow>
   );
 }
@@ -908,6 +1011,11 @@ export function ChatMessageParts<UI extends UIMessage>(props: ChatMessagePartsPr
   );
 }
 
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
 function ChatParts(
   props: {
     parts: ChatViewPart[];
@@ -915,19 +1023,12 @@ function ChatParts(
     summary?: TurnSummary | undefined;
     group?: ChatGroup | undefined;
     live?: boolean;
+    files?: boolean;
     artifacts?: boolean;
   } & Renderers,
 ) {
   const parts = createMemo(() => props.parts);
-  const files = createMemo(
-    () =>
-      parts().flatMap((part) =>
-        part.type === "file"
-          ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }]
-          : [],
-      ),
-    { equals: sameFiles },
-  );
+  const files = createMemo(() => (props.files === false ? [] : fileItems(parts())), { equals: sameFiles });
   const sources = createMemo(() => parts().flatMap((part) => (part.type === "source" ? [part.source] : [])), {
     equals: sameSources,
   });
@@ -1077,6 +1178,10 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
   const given = createMemo(() => toolRendererProps(props.step, props.actions), {
     equals: (a, b) => JSON.stringify([a.status, a.call]) === JSON.stringify([b.status, b.call]),
   });
+  const onRetry = createMemo(() => {
+    const retry = renderer()?.retry;
+    return retry && (() => retry(toolRendererProps(props.step, props.actions)));
+  });
   const shown = createMemo(() => toolDisplay(renderer(), props.step, props.actions));
   const of = <Kind extends ReturnType<typeof shown>["kind"]>(kind: Kind) => {
     const current = shown();
@@ -1113,7 +1218,9 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
     </ToolTrigger>
   );
   return (
-    <Switch fallback={<Tool call={props.step.call} error={props.step.error} {...decide} />}>
+    <Switch
+      fallback={<Tool call={props.step.call} error={props.step.error} onRetry={onRetry()} {...decide} />}
+    >
       <Match when={of("render")}>{renderer()?.render?.(given())}</Match>
       <Match when={of("terminal")}>
         {(shown) => (
@@ -1177,7 +1284,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
       </Match>
       <Match when={toolBody()}>
         {(shown) => (
-          <Tool call={props.step.call} error={props.step.error} {...decide}>
+          <Tool call={props.step.call} error={props.step.error} onRetry={onRetry()} {...decide}>
             {trigger()}
             <ToolContent>
               <Show when={shown().files} fallback={<ToolInput />}>
@@ -1189,6 +1296,7 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
                 )}
               </Show>
               <ToolError />
+              <ToolRetry />
             </ToolContent>
             <ToolApproval />
           </Tool>

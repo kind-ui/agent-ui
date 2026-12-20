@@ -19,6 +19,7 @@ import {
   KindMenuSubContent,
   KindMenuSubTrigger,
 } from "./internal/menu.js";
+import { KindToolbarButton } from "./internal/toolbar.js";
 
 const message = createParts(messagePrimitive, {
   root: "div",
@@ -26,13 +27,18 @@ const message = createParts(messagePrimitive, {
   content: "div",
   editor: "textarea",
   "edit-actions": "div",
+  "edit-note": "span",
   "edit-cancel": "button",
   "edit-save": "button",
   toolbar: "div",
   copy: "span",
+  "read-aloud": "span",
   regenerate: "span",
   "regenerate-trigger": "span",
   "regenerate-content": "span",
+  more: "span",
+  "more-trigger": "span",
+  "more-content": "span",
   edit: "span",
   branch: "div",
   "branch-previous": "button",
@@ -247,12 +253,17 @@ export function MessageEditor({ children = DEFAULT_EDIT_ACTIONS, ...props }: Mes
   );
 }
 
-/** Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
+/** The `editNote`, then Cancel and Save, shown while the message is edited. Enter and Escape do the same. */
 export function MessageEditActions({
   children = EDIT_ACTIONS,
   ...props
 }: ComponentProps<typeof message.EditActions>) {
   return <message.EditActions {...props}>{children}</message.EditActions>;
+}
+
+/** The `editNote`, before Cancel and Save, shown while it's set. */
+export function MessageEditNote(props: Omit<ComponentProps<typeof message.EditNote>, "children">) {
+  return <message.EditNote {...props}>{({ text }) => text}</message.EditNote>;
 }
 
 /** Ends the edit without saving, as Escape does. "Cancel", unless you pass children. */
@@ -270,6 +281,7 @@ export function MessageEditSave({ children = "Save", ...props }: ComponentProps<
 
 const EDIT_ACTIONS = (
   <>
+    <MessageEditNote />
     <MessageEditCancel />
     <MessageEditSave />
   </>
@@ -373,6 +385,57 @@ export function MessageRegenerateContent({
 const DEFAULT_ROWS = (state: MessageRegenerateContentState) => <MessageRegenerateRows {...state} />;
 // Shared, so an update doesn't render the default content's wrapper again.
 const DEFAULT_CONTENT = <MessageRegenerateContent />;
+
+export type MessageMoreProps = Omit<ComponentProps<typeof message.More>, "children"> & {
+  /** The `KindToolbarButton` that opens the menu, like `<KindToolbarButton aria-label="More actions" />`. */
+  children?: ReactNode;
+};
+
+/**
+ * Shown while there's `markdown` or `onDownloadChat`: a menu of Copy as Markdown, Download as Markdown and Download
+ * chat, opened by the toolbar button you pass, rendered through UI SDK's `MenuTrigger` so it keeps its place in the
+ * toolbar's arrow-key order.
+ */
+export function MessageMore({ children, ...props }: MessageMoreProps) {
+  return (
+    <message.More {...props}>
+      {({ onAction }) =>
+        isValidElement<Record<string, unknown>>(children) ? (
+          <KindMenu onAction={onAction}>
+            <message.MoreTrigger>
+              <MenuTrigger render={children} />
+            </message.MoreTrigger>
+            <message.MoreContent>
+              {({ items }) => (
+                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+                <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
+                  {items.map((item) => (
+                    <KindMenuItem key={item.value} value={item.value} label={item.label}>
+                      <KindMenuItemContent label={item.label} />
+                    </KindMenuItem>
+                  ))}
+                </KindMenuContent>
+              )}
+            </message.MoreContent>
+          </KindMenu>
+        ) : null
+      }
+    </message.More>
+  );
+}
+
+export type MessageReadAloudProps = ComponentProps<typeof message.ReadAloud>;
+
+/**
+ * Shown while there's `speech`: a toolbar button that reads the message out loud, then stops it, named "Read aloud" or
+ * "Stop reading" unless you pass children.
+ */
+export function MessageReadAloud({
+  children = ({ label }) => <KindToolbarButton aria-label={label} />,
+  ...props
+}: MessageReadAloudProps) {
+  return <message.ReadAloud {...props}>{children}</message.ReadAloud>;
+}
 
 export const MessageEdit = message.Edit;
 export const MessageBranch = message.Branch;

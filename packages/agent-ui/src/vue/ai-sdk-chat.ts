@@ -1,9 +1,10 @@
-import type { QueueItem, Source } from "@kind-ui/agent-ui";
+import type { QueueItem, Source, TokenUsage } from "@kind-ui/agent-ui";
 import {
   type ApprovalRules,
   type ChatActions,
   type ChatChanges,
   type ChatChangeTarget,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
@@ -30,12 +31,15 @@ import {
   artifactsOf,
   type ChatChangeDecisions,
   chatGroup,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   createNewSince,
   createSearchMessages,
   decide,
   EMPTY_TITLE,
+  editNote,
+  followUpsOf,
   isRunning,
   liveActions,
   messageText,
@@ -62,9 +66,14 @@ import {
   type ConversationController,
   type ConversationPosition,
   createConversationController,
+  createSpeechSynthesis,
   type DiffTarget,
+  downloadText,
   type FeedbackRating,
   type MarkdownExtension,
+  type MessageActionsVisibility,
+  type SpeechOutput,
+  searchText,
 } from "@kind-ui/agent-ui/core";
 import { createSessionStorage } from "@ui-sdk/core";
 import {
@@ -132,7 +141,9 @@ import {
   MessageDelivery,
   MessageEdit,
   MessageEditor,
+  MessageMore,
   MessageOutcome,
+  MessageReadAloud,
   MessageRegenerate,
   MessageToolbar,
 } from "./message.js";
@@ -156,6 +167,7 @@ import {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolRetry,
   ToolTitle,
   ToolTrigger,
 } from "./tool.js";
@@ -430,10 +442,22 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /**
@@ -454,6 +478,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   emptyDescription?: string;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 }
 
 type MessageSlot = (scope: { message: ChatViewMessage }) => VNodeChild;
@@ -476,6 +505,9 @@ const ChatRow = defineComponent({
   props: {
     message: { type: Object as PropType<ChatViewMessage>, required: true },
     index: { type: Number, required: true },
+    /** The edit note for a message by id, read as an edit starts, so a new message doesn't update every row. */
+    noteOf: { type: Function as PropType<(id: string) => string | undefined>, required: true },
+    followUps: { type: Array as PropType<ChatStarters>, default: undefined },
     actions: { type: Object as PropType<ChatActions>, required: true },
     extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
@@ -486,6 +518,9 @@ const ChatRow = defineComponent({
     copy: { type: Boolean, required: true },
     /** Whether the message is the first new since the reader's last visit. */
     since: Boolean,
+    actionsVisibility: { type: String as PropType<MessageActionsVisibility>, default: undefined },
+    speech: { type: Object as PropType<SpeechOutput>, default: undefined },
+    downloadChat: { type: Function as PropType<() => void>, required: true },
     onFeedback: {
       type: Function as PropType<(messageId: string, rating: FeedbackRating) => void>,
       default: undefined,
@@ -511,23 +546,34 @@ const ChatRow = defineComponent({
         ...(user ? { onEdit: edit } : { onRegenerate: regenerate }),
       };
     };
+    const texts = () => {
+      const markdown = messageText(props.message);
+      const user = props.message.role === "user";
+      return {
+        text: markdown === undefined || user ? markdown : searchText(markdown),
+        markdown: markdown || undefined,
+      };
+    };
+    const note = () => props.noteOf(props.message.id);
     const rate = (rating: FeedbackRating) => props.onFeedback?.(props.message.id, rating);
-    // Actions show once the message settles, so a streamed chunk renders none of them.
+    // Actions show once the message settles, so a streamed chunk renders none of them. More always has Download chat.
     const toolbar = () => {
       const { message } = props;
       const user = message.role === "user";
       const added = props.messageActions?.({ message });
       const feedback = !user && props.onFeedback;
-      if (streams(message) || !(message.revisable || props.copy || feedback || added != null)) return null;
+      if (streams(message)) return null;
       return h(MessageToolbar, null, () => [
         message.revisable ? branch() : null,
         h(KindToolbar, { "aria-label": "Message actions" }, () => [
           props.copy ? action(MessageCopy, "Copy") : null,
+          !user && props.speech ? h(MessageReadAloud) : null,
           message.revisable
             ? user
               ? action(MessageEdit, "Edit")
               : action(MessageRegenerate, "Regenerate")
             : null,
+          action(MessageMore, "More actions"),
           added,
         ]),
         feedback ? h(Feedback, { label: "Rate this answer", onRatingChange: rate }) : null,
@@ -559,43 +605,78 @@ const ChatRow = defineComponent({
               onRetry: retry,
               delivery: props.message.delivery,
               onResend: props.message.delivery === "not-sent" ? resend : undefined,
-              text: messageText(props.message),
+              ...texts(),
+              onDownloadChat: props.downloadChat,
+              actionsVisibility: props.actionsVisibility,
+              speech: props.message.role === "user" ? undefined : props.speech,
+              editNote: props.message.role === "user" && props.message.revisable ? note : undefined,
               ...(props.message.revisable && versions()),
             },
-            () => [
-              h(MessageContent, null, () =>
-                h(ChatMessageParts, {
-                  message: props.message,
-                  actions: props.actions,
-                  extensions: props.extensions,
-                  tools: props.tools,
-                  dynamic: props.dynamic,
-                  data: props.data,
-                  group: props.group,
-                }),
-              ),
-              props.message.role !== "user" && props.changes && !streams(props.message)
-                ? h(ChatTurnChanges, {
-                    // Keyed by the version, so another version of the answer doesn't take this one's decisions.
-                    key: props.message.id,
-                    message: props.message,
-                    tools: props.tools,
-                    dynamic: props.dynamic,
-                    changes: props.changes,
-                  })
-                : null,
-              props.message.role === "user" && props.message.revisable ? h(MessageEditor) : null,
-              spent(),
-              toolbar(),
-              props.messageFooter?.({ message: props.message }),
-              h(MessageDelivery),
-              h(MessageOutcome),
-            ],
+            () => {
+              const { message } = props;
+              const user = message.role === "user";
+              const files = user ? fileItems(message.parts as ChatViewPart[]) : [];
+              return [
+                // A person's files sit above their bubble, so they stay in view while it's edited, and go with the
+                // edit.
+                files.length > 0
+                  ? h(Attachments, { "data-chat-files": "", "aria-label": "Files", items: files })
+                  : null,
+                h(MessageContent, null, () =>
+                  chatParts(
+                    message.parts as ChatViewPart[],
+                    props.actions,
+                    {
+                      extensions: props.extensions,
+                      tools: props.tools,
+                      dynamic: props.dynamic,
+                      data: props.data,
+                    },
+                    props.group === false ? undefined : message.summary,
+                    props.group,
+                    streams(message),
+                    true,
+                    !user,
+                  ),
+                ),
+                !user && props.changes && !streams(message)
+                  ? h(ChatTurnChanges, {
+                      // Keyed by the version, so another version of the answer doesn't take this one's decisions.
+                      key: message.id,
+                      message,
+                      tools: props.tools,
+                      dynamic: props.dynamic,
+                      changes: props.changes,
+                    })
+                  : null,
+                user && message.revisable ? h(MessageEditor) : null,
+                spent(),
+                toolbar(),
+                props.messageFooter?.({ message }),
+                h(MessageDelivery),
+                h(MessageOutcome),
+              ];
+            },
           ),
+          props.followUps ? startersRow(props.followUps, props.actions, true) : null,
         ]),
       );
   },
 });
+
+/** Prompts a press sends: the starters while the chat is empty, or the follow-ups under the last answer. */
+function startersRow(starters: ChatStarters, actions: ChatActions, followUps?: boolean) {
+  return h(Suggestion, {
+    ...(followUps ? { "data-chat-follow-ups": "" } : { "data-chat-starters": "" }),
+    label: followUps ? "Follow-ups" : "Starters",
+    layout: "wrap",
+    suggestions: starterItems(starters),
+    onPick: (id: string) => {
+      const text = starterPrompt(starters, id);
+      if (text) void actions.submit({ text }).catch(() => {});
+    },
+  });
+}
 
 const NO_CHANGES: ChatChanges = {};
 
@@ -651,7 +732,10 @@ const branch = () =>
     null,
     stable(() => [h(MessageBranchPrevious), h(MessageBranchLabel), h(MessageBranchNext)]),
   );
-const action = (part: typeof MessageCopy | typeof MessageEdit | typeof MessageRegenerate, label: string) =>
+const action = (
+  part: typeof MessageCopy | typeof MessageEdit | typeof MessageRegenerate | typeof MessageMore,
+  label: string,
+) =>
   h(
     part,
     null,
@@ -705,13 +789,14 @@ export const ChatConversation = defineComponent(
   ) => {
     // A bare `branches` attribute is `""`, since the props are listed by name.
     const given = () => ((props.branches as unknown) === "" ? true : props.branches);
-    const { messages, actions, connection } = useChatView(
+    const versions = () => branchesOf(props.chat, given() ?? true);
+    const { messages, running, actions, connection } = useChatView(
       () => props.chat,
       () => ({
         tools: props.tools,
         dynamic: props.dynamic,
         approvals: props.approvals,
-        branches: branchesOf(props.chat, given() ?? true),
+        branches: versions(),
         connection: props.connection,
       }),
     );
@@ -770,6 +855,8 @@ export const ChatConversation = defineComponent(
     const turnStart = (index: number) => messages.value[index]?.role === "user";
     const newSinceOf = createNewSince();
     const newSince = () => newSinceOf(messages.value, { id: props.lastSeenId, at: props.lastSeenAt });
+    // Reads the newest messages when called, so the rows keep one function.
+    const downloadChat = () => downloadText(chatMarkdown(messages.value), "chat.md", "text/markdown");
     const emptyPart = (
       part: typeof ConversationEmptyTitle,
       slot: (() => VNodeChild) | undefined,
@@ -782,17 +869,33 @@ export const ChatConversation = defineComponent(
           : null;
     // Listed by name, so a bare `copy` or `usage` attribute is `""`.
     const copy = () => props.copy !== false;
-    const usage = () => props.usage !== undefined && props.usage !== false;
     const changes = () =>
       props.changes === false
         ? undefined
         : props.changes === undefined || props.changes === true || (props.changes as unknown) === ""
           ? NO_CHANGES
           : (props.changes as ChatChanges);
-    const pick = (id: string) => {
-      const text = props.starters && starterPrompt(props.starters, id);
-      if (text) void actions.submit({ text }).catch(() => {});
-    };
+    // Made once for `true`, or a bare `read-aloud` attribute.
+    const speech = computed(() =>
+      props.readAloud === true || (props.readAloud as unknown) === ""
+        ? createSpeechSynthesis()
+        : props.readAloud || undefined,
+    );
+    const noteOf = (id: string) => editNote(messages.value, id, versions() !== undefined);
+    const live = liveChat(() => props.chat);
+    // As the composer's Send: nothing is offered while the turn waits on the person, like for an approval.
+    const waiting = computed(() => chatViewFor(props.chat).waiting(live));
+    const offered = computed(() => {
+      const last = messages.value.at(-1);
+      return props.followUps &&
+        !running.value &&
+        !waiting.value &&
+        last?.role === "assistant" &&
+        last.status === "complete"
+        ? followUpsOf(last, props.followUps)
+        : undefined;
+    });
+    const usage = () => props.usage !== undefined && props.usage !== false;
     // Only the content reads the messages, so a chunk updates it and the last row, not the frame. Without the
     // caller's slots its slots are stable, so a new message count doesn't update the parts inside it.
     const content = (scope?: { state: { rows: readonly { index: number }[] } }) => {
@@ -825,6 +928,9 @@ export const ChatConversation = defineComponent(
             key,
             message: message as ChatViewMessage,
             index,
+            noteOf,
+            followUps:
+              index === messages.value.length - 1 && offered.value?.length ? offered.value : undefined,
             actions,
             extensions: props.extensions,
             tools: props.tools as Renderers["tools"],
@@ -834,6 +940,9 @@ export const ChatConversation = defineComponent(
             changes: changes(),
             copy: copy(),
             since: index === newSince(),
+            actionsVisibility: props.actionsVisibility,
+            speech: speech.value,
+            downloadChat,
             onFeedback: props.onFeedback,
             messageActions: slots["message-actions"],
             messageFooter: slots["message-footer"],
@@ -844,15 +953,7 @@ export const ChatConversation = defineComponent(
           ? h(ConversationEmpty, null, () => [
               emptyPart(ConversationEmptyTitle, title, emptyTitle),
               emptyPart(ConversationEmptyDescription, description, props.emptyDescription),
-              starters
-                ? h(Suggestion, {
-                    "data-chat-starters": "",
-                    label: "Starters",
-                    layout: "wrap",
-                    suggestions: starterItems(starters),
-                    onPick: pick,
-                  })
-                : null,
+              starters ? startersRow(starters, actions) : null,
             ])
           : null,
         h(ConversationSkeleton),
@@ -914,12 +1015,15 @@ export const ChatConversation = defineComponent(
       "branches",
       "changes",
       "copy",
+      "actionsVisibility",
+      "readAloud",
       "onFeedback",
       "usage",
       "connection",
       "emptyTitle",
       "emptyDescription",
       "starters",
+      "followUps",
     ],
     slots: Object as SlotsType<ChatConversationSlots>,
   },
@@ -959,6 +1063,8 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
     risk: renderer?.risk,
     riskText: renderer?.riskText,
   };
+  const retry = renderer?.retry;
+  const onRetry = retry && (() => retry(toolRendererProps(step, actions)));
   const shown = toolDisplay(renderer, step, actions);
   const trigger = () => h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]);
   switch (shown.kind) {
@@ -986,8 +1092,8 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
   }
   const { output } = renderer ?? {};
   const { files } = shown;
-  if (!files && !output) return h(Tool, { call, error, ...decide });
-  return h(Tool, { call, error, ...decide }, () => [
+  if (!files && !output) return h(Tool, { call, error, onRetry, ...decide });
+  return h(Tool, { call, error, onRetry, ...decide }, () => [
     trigger(),
     h(ToolContent, null, () => [
       files ? h(Diff, { files }) : h(ToolInput),
@@ -997,6 +1103,7 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
           ? null
           : h(ToolOutput),
       h(ToolError),
+      h(ToolRetry),
     ]),
     h(ToolApproval),
   ]);
@@ -1075,6 +1182,11 @@ export const ChatMessageParts = defineComponent(
   },
 );
 
+const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
+
 function chatParts(
   parts: ChatViewPart[],
   actions: ChatActions,
@@ -1083,14 +1195,10 @@ function chatParts(
   group?: ChatGroup,
   live?: boolean,
   artifacts?: boolean,
+  withFiles = true,
 ): VNodeChild {
-  const files: AttachmentItem[] = [];
-  const sources: Source[] = [];
-  for (const part of parts) {
-    if (part.type === "file")
-      files.push({ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url });
-    if (part.type === "source") sources.push(part.source);
-  }
+  const files = withFiles ? fileItems(parts) : [];
+  const sources = parts.flatMap((part) => (part.type === "source" ? [part.source] : []));
   const { work, after } = summary ? workParts(parts, live) : { work: [], after: parts };
   const shown = (each: ChatViewPart[]) =>
     each.map((part) => h(ChatPart, { key: part.id, part, actions, ...renderers }));

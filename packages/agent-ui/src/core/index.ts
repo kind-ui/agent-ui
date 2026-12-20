@@ -242,6 +242,7 @@ export {
   documentPrimitive,
   documentSize,
 } from "./document/index.js";
+export { downloadText } from "./download.js";
 export {
   type FeedbackApi,
   type FeedbackCommentCallback,
@@ -357,11 +358,14 @@ export {
 export {
   branchLabel,
   MESSAGE_TRY_AGAIN,
+  type MessageActionsVisibility,
   type MessageApi,
   type MessageAvatarState,
   type MessageBranchChangeReason,
   type MessageDelivery,
   type MessageDeliveryDetails,
+  type MessageMoreItem,
+  type MessageMoreState,
   type MessageOptions,
   type MessageOutcome,
   type MessageOutcomeDetails,
@@ -565,6 +569,7 @@ export {
   type SourcesState,
   sourcesPrimitive,
 } from "./sources/index.js";
+export { createSpeechSynthesis, type SpeechOutput, type SpeechSynthesisOptions } from "./speech.js";
 export { isLibraryFrame, parseStack } from "./stack.js";
 export {
   type StackTraceApi,
@@ -704,6 +709,7 @@ export {
   type ToolHeadingInput,
   type ToolOptions,
   type ToolPrimitive,
+  type ToolRetryDetails,
   type ToolState,
   toolCode,
   toolPrimitive,

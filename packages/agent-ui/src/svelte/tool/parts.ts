@@ -14,4 +14,5 @@ export const parts = createParts(toolPrimitive, {
   output: "div",
   "output-copy": "button",
   error: "p",
+  retry: "button",
 });

@@ -10,10 +10,13 @@ import MessageDeliveryText from "./MessageDeliveryText.svelte";
 import MessageDuration from "./MessageDuration.svelte";
 import MessageEditActions from "./MessageEditActions.svelte";
 import MessageEditCancel from "./MessageEditCancel.svelte";
+import MessageEditNote from "./MessageEditNote.svelte";
 import MessageEditor from "./MessageEditor.svelte";
 import MessageEditSave from "./MessageEditSave.svelte";
+import MessageMore from "./MessageMore.svelte";
 import MessageOutcome from "./MessageOutcome.svelte";
 import MessageOutcomeText from "./MessageOutcomeText.svelte";
+import MessageReadAloud from "./MessageReadAloud.svelte";
 import MessageRegenerate from "./MessageRegenerate.svelte";
 import MessageRegenerateContent from "./MessageRegenerateContent.svelte";
 import MessageRegenerateRows from "./MessageRegenerateRows.svelte";
@@ -71,10 +74,13 @@ export {
   MessageDuration,
   MessageEditActions,
   MessageEditCancel,
+  MessageEditNote,
   MessageEditor,
   MessageEditSave,
+  MessageMore,
   MessageOutcome,
   MessageOutcomeText,
+  MessageReadAloud,
   MessageRegenerate,
   MessageRegenerateContent,
   MessageRegenerateRows,
@@ -88,6 +94,8 @@ export {
   MessageWithdraw,
 };
 export type MessageAvatarProps = ComponentProps<typeof MessageAvatar>;
+export type MessageMoreProps = ComponentProps<typeof MessageMore>;
+export type MessageReadAloudProps = ComponentProps<typeof MessageReadAloud>;
 export type MessageEditorProps = ComponentProps<typeof MessageEditor>;
 export type MessageRegenerateProps = ComponentProps<typeof MessageRegenerate>;
 export type MessageRegenerateRowsProps = ComponentProps<typeof MessageRegenerateRows>;

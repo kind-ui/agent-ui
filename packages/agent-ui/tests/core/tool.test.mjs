@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalLabel, humanizeToolName, toolStatus, toolValue } from "@kind-ui/agent-ui/core";
+import {
+  approvalLabel,
+  humanizeToolName,
+  toolPrimitive,
+  toolStatus,
+  toolValue,
+} from "@kind-ui/agent-ui/core";
 
 const call = (fields) => ({
   toolCallId: "t1",
@@ -83,4 +89,24 @@ test("a tool's name reads as words when nothing titles it", () => {
   assert.equal(humanizeToolName("createReminder"), "Create reminder");
   assert.equal(humanizeToolName("github.list-issues"), "Github list issues");
   assert.equal(humanizeToolName("URL"), "Url");
+});
+
+test("Retry is offered on a failed call with `onRetry`, and locked while its promise is pending", async () => {
+  const asked = [];
+  let settle;
+  const onRetry = (details) => {
+    asked.push(details.reason);
+    return new Promise((resolve) => (settle = resolve));
+  };
+  const tool = toolPrimitive({ call: call({ outcome: "error" }), onRetry });
+  tool.api.retry();
+  assert.deepEqual(asked, ["imperative"]);
+  assert.equal(tool.api.retry, undefined);
+  settle();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(typeof tool.api.retry, "function", "a host may write a repeat failure that keeps the status");
+  tool.setOptions({ call: call({ input: { state: "ready", value: {} } }), onRetry });
+  assert.equal(tool.api.retry, undefined, "a running call has nothing to retry");
+  tool.setOptions({ call: call({ outcome: "error" }) });
+  assert.equal(tool.api.retry, undefined);
 });

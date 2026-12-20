@@ -19,6 +19,7 @@ const parts = createParts(toolPrimitive, {
   output: "div",
   "output-copy": "button",
   error: "p",
+  retry: "button",
 });
 
 export type ToolProps = ComponentProps<typeof parts.Root>;
@@ -185,6 +186,13 @@ export function ToolError(props: ToolErrorProps) {
   );
 }
 
+export type ToolRetryProps = ComponentProps<typeof parts.Retry>;
+
+/** Runs the failed call again: shown while the call failed and `onRetry` is set. "Retry", unless you pass children. */
+export function ToolRetry(props: ToolRetryProps) {
+  return <parts.Retry {...omit(props, "children")}>{props.children ?? "Retry"}</parts.Retry>;
+}
+
 function DefaultParts() {
   return (
     <>
@@ -197,6 +205,7 @@ function DefaultParts() {
         <ToolInput />
         <ToolOutput />
         <ToolError />
+        <ToolRetry />
       </ToolContent>
       <ToolApproval />
     </>

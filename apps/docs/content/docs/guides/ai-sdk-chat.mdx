@@ -97,14 +97,16 @@ return result.toUIMessageStreamResponse({ messageMetadata: usageMetadata({ price
 Pass the same chat to both components: `useChat()` in React and Vue, `new Chat()` from `@ai-sdk/svelte` in Svelte, and `createChat()` from the item in Solid and Web Components. They share one view of it, so a message the composer stopped shows as stopped.
 
 - **`ChatConversation`** renders each message's text as Markdown, its reasoning as Reasoning, tool calls as Tools, files as Attachments and sources as Sources. Name it with `aria-label`.
-- **`ChatComposer`** renders the prompt, **Attach**, **Send** and **Stop**. `controls` adds your own controls after Attach and `above` adds content over the prompt (slots in Vue, snippets in Svelte, a `div` with `data-chat-composer-controls` in Web Components). Its prompt takes focus as a chat opens, and takes a paste made outside any field (`focusOnOpen` and `focusOnPaste`).
+- **`ChatComposer`** renders the prompt, **Attach**, **Send** and **Stop**. `controls` adds your own controls after Attach and `above` adds content over the prompt (slots in Vue, snippets in Svelte, a `div` with `data-chat-composer-controls` in Web Components). Its prompt takes focus as a chat opens, and takes a paste made outside any field (`focusOnOpen` and `focusOnPaste`)..
 - **`ChatMessageParts`** renders one message's parts, and `useChatView(chat)` gives the mapped messages and their `actions`, for laying out messages yourself.
 
 Each default can be turned off or changed:
 
 | Default | Change it with |
 | --- | --- |
-| **Copy**, **Edit** and **Regenerate** on settled messages | `copy={false}`, `messageActions` |
+| **Copy**, **Edit** and **Regenerate** on settled messages, then **More**: Copy or Download as Markdown, and Download chat | `copy={false}`, `messageActions`, `actionsVisibility` |
+| **Read aloud** on answers | Shown once you pass `readAloud`: `true`, or your own `{ speak(text, signal) }` |
+| Follow-up prompts under the last answer once it's done | Shown once you pass `followUps`: a function of the answer, or a `data-*` part's name |
 | Each answer's tokens and cost under it | Off; `usage` turns it on |
 | Thumbs up and down on answers | Shown once you pass `onFeedback(messageId, rating)` |
 | Each turn's work folded into one [Step Group](../components/step-group.mdx) line | `group={false}`, or `group={{ minItems, maxClauses }}` |
@@ -135,6 +137,8 @@ Write the choices of your [Model Control](../components/model-control.mdx) and [
 ## Keep Every Version of a Message
 
 **Edit** calls `sendMessage({ text, messageId })` and **Regenerate** calls `regenerate({ messageId })`, and the conversation keeps what they replaced: a message with versions gets a "2 of 3" switcher, which calls `setMessages`. Switching waits until a turn ends. `branches={false}` turns versions off.
+
+While a message is edited, its files stay above it and are sent again, and the editor says what happens to the replies after it: "2 replies stay on the old branch", or "2 replies will be removed" without versions.
 
 The versions live in the page's memory. To keep them across reloads, make them with `createChatBranches(saved)`, start the chat from `branches.get().messages`, and in `onFinish` call `branches.record(messages)` and save `branches.snapshot()` beside your messages. Pass the same `branches` to `ChatConversation`.
 
@@ -189,6 +193,7 @@ A renderer takes any of these keys:
 - `heading`: the title, a string or a function of the call's `input` and `status`, with code in backticks.
 - `output`: your node in place of the output. `render`: your node in place of the whole Tool. `artifact`: a node under the answer, outside the folded work.
 - `risk: "danger"` and `riskText`: a danger Approve, without Always allow. `always`: offers Always allow. `hidden`: leaves the call out.
+- `retry`: offers **Retry** on a failed call. The AI SDK can't run a settled call again, so run the tool yourself and write its new output with the chat's `setMessages`.
 
 `terminalTool({ command, output, exitCode })` shows a call as a [Terminal](../components/terminal.mdx), and `diffTool({ path, patch })` (or `before` and `after`) as a [Diff](../components/diff.mdx) inside the Tool. `data` beside `tools` renders the AI SDK's `data-*` parts by name. Nodes are each framework's own: a `ReactNode`, a Vue render function's result, a Svelte snippet, a Solid `JSX.Element`, or a DOM node.
 

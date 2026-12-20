@@ -30,11 +30,12 @@ Tool
 │   │   └── ToolInputCopy
 │   ├── ToolOutput
 │   │   └── ToolOutputCopy
-│   └── ToolError
+│   ├── ToolError
+│   └── ToolRetry
 └── ToolApproval
 ```
 
-`Tool` renders these parts when you pass no children; any children you pass replace them. The trigger is a native button that shows or hides the content. `ToolTitle` shows the title and `ToolMeta` how long the call took, like "2 s", once you pass `durationSeconds`; `ToolInput` and `ToolOutput` the values as a [Code Block](./code-block.mdx) or [Markdown](./markdown.mdx), and `ToolError` the error. `ToolApproval` renders a [Confirmation](./confirmation.mdx) while the call has an approval, after the content, so it shows while the tool is closed. Each takes its own children instead.
+`Tool` renders these parts when you pass no children; any children you pass replace them. The trigger is a native button that shows or hides the content. `ToolTitle` shows the title and `ToolMeta` how long the call took, like "2 s", once you pass `durationSeconds`; `ToolInput` and `ToolOutput` the values as a [Code Block](./code-block.mdx) or [Markdown](./markdown.mdx), `ToolError` the error and `ToolRetry` its **Retry**. `ToolApproval` renders a [Confirmation](./confirmation.mdx) while the call has an approval, after the content, so it shows while the tool is closed. Each takes its own children instead.
 
 ## Usage
 
@@ -83,7 +84,7 @@ While the call has an approval, the tool shows a [Confirmation](./confirmation.m
 
 The tool's status stays `awaiting-input` until the decision is recorded, even when it wasn't sent.
 
-When the status is `error`, the content shows `error.message`, or "The tool failed." without one.
+When the status is `error`, the content shows `error.message`, or "The tool failed." without one. Pass `onRetry` to offer **Retry** under it. Return a promise to keep it unavailable while the call runs again. Focus moves to the trigger when it leaves.
 
 ### Opening and Closing
 
@@ -101,9 +102,9 @@ The content grows open and shut. Under `prefers-reduced-motion`, or with `motion
 
 ### Agent
 
-An agent connected with `createAgent` finds a tool by its name and reads its `open` and `status`. It can run these actions, and press the trigger like a person would. `copyInput` and `copyOutput` are listed only while there's a value to copy.
+An agent connected with `createAgent` finds a tool by its name and reads its `open` and `status`. It can run these actions, and press the trigger like a person would. `copyInput` and `copyOutput` are listed only while there's a value to copy, and `retry` only while Retry shows.
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/tool/tool.ts" name="ToolAgentActions" type='Pick<ToolApi, "expand" | "collapse" | "copyInput" | "copyOutput">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/tool/tool.ts" name="ToolAgentActions" type='Pick<ToolApi, "expand" | "collapse" | "copyInput" | "copyOutput" | "retry">' />
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-tool>`, `call`, `error` and `highlight` are properties only, other props are kebab-case attributes, and `onOpenChange` fires `openchange`. Approve and Deny need the `can-approve` and `can-deny` attributes and fire `approve` and `deny` on the tool, as Confirmation's do. The element fills in its parts when it has no children, and an empty `<kind-tool-input>` or `<kind-tool-output>` with its heading, copy button and code block, writes its title and error into those parts while they're empty, and writes the input and output into the `<kind-code-block>` and `<kind-markdown>` inside them.

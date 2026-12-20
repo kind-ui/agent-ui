@@ -17,9 +17,10 @@ import type { MessageAuthor, MessageStatus, RegenerateOption, RetryState, Role }
 import { actionSource } from "../action-source.js";
 import { avatarInitials } from "../avatar.js";
 import { createCopy } from "../clipboard.js";
-import { hearComposed } from "../composed-events.js";
+import { type ComposedHandler, hearComposed } from "../composed-events.js";
 import { createCountdown } from "../countdown.js";
 import { definePrimitive } from "../define-primitive.js";
+import { downloadText } from "../download.js";
 import { memo } from "../memo.js";
 import {
   type MenuBaseApi,
@@ -32,6 +33,7 @@ import {
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { failedAfterText, retryAnnouncement, retryReason, retryText } from "../retry.js";
+import type { SpeechOutput } from "../speech.js";
 import { nearestTabStop } from "../tab-stop.js";
 import { textTargetNearby } from "../text-target.js";
 import { durationLabel, timeLabel, todayKey } from "../time.js";
@@ -78,6 +80,29 @@ export type MessageDeliveryDetails = {
 /** The id of the regenerate menu's first row, "Try again", which regenerates with no option. */
 export const MESSAGE_TRY_AGAIN = "try-again";
 
+export type MessageActionsVisibility = "always" | "hover" | "last";
+
+/** A row of the More menu: its Menu `value` and its words. */
+export type MessageMoreItem = { value: "copy-markdown" | "download" | "download-chat"; label: string };
+
+/** What the more slot hands render functions: UI SDK Menu's `onAction`, and the rows to draw. */
+export type MessageMoreState = {
+  onAction: (value: string) => void;
+  items: readonly MessageMoreItem[];
+};
+
+const COPY_MARKDOWN: MessageMoreItem = { value: "copy-markdown", label: "Copy as Markdown" };
+const DOWNLOAD: MessageMoreItem = { value: "download", label: "Download as Markdown" };
+const DOWNLOAD_CHAT: MessageMoreItem = { value: "download-chat", label: "Download chat" };
+// One array per combination, so a sync that keeps both keeps the rows.
+const MORE_ITEMS: readonly (readonly MessageMoreItem[])[] = [
+  [],
+  [COPY_MARKDOWN, DOWNLOAD],
+  [DOWNLOAD_CHAT],
+  [COPY_MARKDOWN, DOWNLOAD, DOWNLOAD_CHAT],
+];
+const VISIBILITIES: ReadonlySet<string> = new Set(["always", "hover", "last"]);
+
 export type MessageOptions = {
   /**
    * Who wrote it. Not `role`, which is the element's ARIA role.
@@ -117,6 +142,19 @@ export type MessageOptions = {
   /** Called before `text` is copied. Cancel it to copy something else yourself. */
   onCopy?: (text: string, details: ChangeDetails<"copy-press" | "imperative">) => void;
   /**
+   * The message as Markdown, when `text` is its plain text. Adds Copy as Markdown and Download as Markdown to the
+   * More menu.
+   */
+  markdown?: string;
+  /** Called to download the whole chat, from the More menu's Download chat, which shows while it's set. */
+  onDownloadChat?: () => void;
+  /**
+   * When the toolbar's actions show on a pointer that hovers: `"last"` on the last message, and on the others while
+   * hovered or focused; `"hover"` only while hovered or focused; `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
+  /**
    * Called to ask for a new response. Shows the regenerate action while set. `details.optionId` is the
    * `regenerateOptions` row chosen, or `undefined` for a plain regenerate or "Try again".
    */
@@ -132,8 +170,19 @@ export type MessageOptions = {
    * @default "auto"
    */
   presentation?: MenuPresentation;
+  /**
+   * Reads `text` out loud: shows Read aloud once the message settles. `createSpeechSynthesis()` reads with the
+   * browser's voices. One message reads at a time on the page.
+   */
+  speech?: SpeechOutput;
   /** Called with the new text when someone saves an edit. Shows the edit action on user messages while set. */
   onEdit?: (text: string, details: ChangeDetails<InlineEditReason>) => void;
+  /**
+   * What saving an edit does to the messages after it, like "2 replies stay on the old branch": shown beside Cancel
+   * and Save, and read as the editor's description. A function is called as an edit starts, so a note that depends
+   * on what follows the message doesn't change the options each time something does.
+   */
+  editNote?: string | (() => string | undefined);
   /** Who wrote it. Fills the avatar part with their image or initials, and the author part with their name. */
   author?: MessageAuthor;
   /**
@@ -269,12 +318,35 @@ export type MessageState = MenuBaseState & {
   retryPending: boolean;
   /** `"message"` while the text is being edited, else `null`. */
   editing: string | null;
+  /** The `editNote`, or `""`. */
+  editNote: string;
+  /** Whether `speech` is set. */
+  canReadAloud: boolean;
+  /** Whether the message is being read out loud. */
+  speaking: boolean;
   copied: boolean;
+  /** The More menu's rows, from `markdown` and `onDownloadChat`. */
+  moreItems: readonly MessageMoreItem[];
+  actionsVisibility: MessageActionsVisibility;
 };
 
 export type MessageApi = {
   /** Copies `text` and resolves with whether it worked. */
   copy: (event?: Event) => Promise<boolean>;
+  /** Reads `text` out loud through `speech`. Offered once the message settles, while it's set and not reading. */
+  readonly readAloud: (() => void) | undefined;
+  /** Stops reading. Offered while it reads. */
+  readonly stopReading: (() => void) | undefined;
+  /** Copies `markdown`. Offered while it's set. Resolves with whether it worked. */
+  readonly copyMarkdown: (() => Promise<boolean>) | undefined;
+  /** Downloads `markdown` as `message.md`. Offered while it's set. */
+  readonly download: (() => void) | undefined;
+  /** Calls `onDownloadChat`. Offered while it's set. */
+  readonly downloadChat: (() => void) | undefined;
+  /** The more slot's state, memoized. */
+  moreState: (state: MessageState) => MessageMoreState;
+  /** UI SDK Menu's `action` on Web Components, heard by the more slot through `hearComposed`. */
+  moreEvents: Record<string, ComposedHandler>;
   /**
    * Calls `onRegenerate`, with a `regenerateOptions` id or none. Offered once the message settles, while
    * `onRegenerate` is set. Returns whether it ran: `false` for an unknown id, or one the owner cancelled.
@@ -387,6 +459,7 @@ export type MessagePrimitive = ReturnType<
       | "toolbar"
       | "copy"
       | "regenerate-trigger"
+      | "more-trigger"
       | "edit"
       | "branch"
       | "branch-previous"
@@ -410,16 +483,23 @@ export type MessagePrimitive = ReturnType<
       resend: MessageSlot<{ label: string }>;
       "retrying-reason": MessageSlot<{ reason: string }>;
       "retrying-text": MessageSlot<{ text: string }>;
+      "edit-note": MessageSlot<{ text: string }>;
+      "read-aloud": MessageSlot<{ label: string; speaking: boolean }>;
       "retry-now": MessageSlot<{ label: string }>;
       "cancel-retry": MessageSlot<{ label: string }>;
       "branch-label": MessageSlot<{ label: string }>;
       regenerate: MessageSlot<MessageRegenerateState>;
       "regenerate-content": MessageSlot<MessageRegenerateContentState>;
+      more: MessageSlot<MessageMoreState>;
+      "more-content": MessageSlot<{ items: readonly MessageMoreItem[] }>;
     }
   >
 >;
 
 const EDITING = "message";
+
+// Stops the message reading out loud on the page, so starting another stops it.
+let active: (() => void) | undefined;
 
 const settled = (status: MessageStatus) => status !== "submitted" && status !== "streaming";
 
@@ -594,6 +674,14 @@ const presentation = (options: MessageOptions) => {
     canRegenerate: options.onRegenerate !== undefined,
     regenerateOptions: options.regenerateOptions ?? NO_OPTIONS,
     canEdit: role === "user" && options.onEdit !== undefined,
+    ...(typeof options.editNote !== "function" && { editNote: options.editNote ?? "" }),
+    canReadAloud: options.speech !== undefined,
+    moreItems: MORE_ITEMS[(options.markdown === undefined ? 0 : 1) + (options.onDownloadChat ? 2 : 0)] ?? [],
+    // A web attribute can hold any string.
+    actionsVisibility:
+      options.actionsVisibility && VISIBILITIES.has(options.actionsVisibility)
+        ? options.actionsVisibility
+        : "last",
     motion: options.motion ?? "auto",
   };
 };
@@ -609,10 +697,15 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     branchDisabled: "boolean",
     onBranchChange: "callback",
     onCopy: "callback",
+    markdown: "string",
+    onDownloadChat: "callback",
+    actionsVisibility: "string",
     onRegenerate: "callback",
     regenerateOptions: "value",
     presentation: "string",
     onEdit: "callback",
+    editNote: "value",
+    speech: "value",
     author: "value",
     continued: "boolean",
     createdAt: "string",
@@ -633,6 +726,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
   },
   state: (options: MessageOptions): MessageState => ({
     ...menu.state(options),
+    editNote: "",
     ...presentation(options),
     now: options.now || undefined,
     outcomePending: false,
@@ -642,6 +736,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     retrySeconds: firstCount(options.retry?.retryAfter),
     editing: null,
     copied: false,
+    speaking: false,
   }),
   sync: (options) => ({ ...menu.sync(options), ...presentation(options) }),
   live: ["retrySeconds"],
@@ -788,7 +883,79 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       dispatch(context, "onBranchChange", index, event ? { reason, event } : { reason });
     };
 
+    let reading: AbortController | undefined;
+    const stopReading = () => {
+      reading?.abort();
+      reading = undefined;
+      if (active === stopReading) active = undefined;
+      store.set({ speaking: false });
+    };
+    const readAloud = () => {
+      const { speech } = context.options();
+      if (!speech) return;
+      active?.();
+      const controller = new AbortController();
+      reading = controller;
+      active = stopReading;
+      store.set({ speaking: true });
+      new Promise<void>((resolve) => resolve(speech.speak(text(), controller.signal))).then(
+        () => {
+          if (reading === controller) stopReading();
+        },
+        () => {
+          if (reading !== controller) return;
+          stopReading();
+          announce("Couldn't read aloud", { priority: "polite" });
+        },
+      );
+    };
+    context.onDestroy(() => {
+      reading?.abort();
+      if (active === stopReading) active = undefined;
+    });
+    context.onOptions((options) => {
+      if (!options.speech && reading) stopReading();
+    });
+
+    const markdown = () => context.options().markdown;
+    const copyMarkdown = () => copy(markdown() ?? "");
+    const download = () => downloadText(markdown() ?? "", "message.md", "text/markdown");
+    const downloadChat = () => context.options().onDownloadChat?.();
+    const runMore = (value: string) => {
+      if (value === COPY_MARKDOWN.value) void copyMarkdown();
+      else if (value === DOWNLOAD.value) download();
+      else if (value === DOWNLOAD_CHAT.value) downloadChat();
+    };
+    const moreState = memo(
+      (items: readonly MessageMoreItem[]): MessageMoreState => ({ onAction: runMore, items }),
+    );
+    const moreEvents: Record<string, ComposedHandler> = {
+      action: (detail, event) => {
+        if ((event.target as Element).localName !== "ui-menu") return;
+        runMore((detail as { value: string }).value);
+      },
+    };
+    const offered = (item: MessageMoreItem) => store.get().moreItems.includes(item);
+
     return {
+      get readAloud() {
+        const { canReadAloud, speaking, status } = store.get();
+        return canReadAloud && settled(status) && !speaking && text() ? readAloud : undefined;
+      },
+      get stopReading() {
+        return store.get().speaking ? stopReading : undefined;
+      },
+      get copyMarkdown() {
+        return offered(COPY_MARKDOWN) ? copyMarkdown : undefined;
+      },
+      get download() {
+        return offered(DOWNLOAD) ? download : undefined;
+      },
+      get downloadChat() {
+        return offered(DOWNLOAD_CHAT) ? downloadChat : undefined;
+      },
+      moreState: (state) => moreState(state.moreItems),
+      moreEvents,
       copy: async (event?: Event) => {
         const value = text();
         if (
@@ -816,8 +983,11 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       get edit() {
         const { canEdit, status } = store.get();
         if (!canEdit || !settled(status)) return undefined;
-        return (event?: Event) =>
+        return (event?: Event) => {
+          const { editNote } = context.options();
+          if (typeof editNote === "function") store.set({ editNote: editNote() ?? "" });
           void inlineEdit.start(EDITING, event ? { reason: "imperative", event } : undefined);
+        };
       },
       get setBranch() {
         const { branchCount, branchDisabled } = store.get();
@@ -952,6 +1122,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
         "data-editing": state.editing === null ? undefined : "",
         "data-continued": state.continued ? "" : undefined,
         "data-delivery": state.delivery,
+        "data-actions": state.actionsVisibility === "last" ? undefined : state.actionsVisibility,
         "aria-busy": state.outcomePending ? "true" : undefined,
         "aria-description": state.delivery && DELIVERY_DESCRIPTION[state.delivery],
       }),
@@ -991,7 +1162,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     }),
     editor: slot({
       present: (state) => state.editing !== null,
-      attrs: () => ({ "aria-label": "Edit message" }),
+      attrs: (state) => ({ "aria-label": "Edit message", "aria-description": state.editNote || undefined }),
       on: {
         keydown: (event, { api }) => {
           const key = event as KeyboardEvent;
@@ -1016,6 +1187,10 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
           api.cancelEdit();
         },
       },
+    }),
+    "edit-note": slot<BaseSlotProps, { text: string }>({
+      present: (state) => state.editNote !== "",
+      state: (state) => ({ text: state.editNote }),
     }),
     "edit-cancel": slot({
       role: "button",
@@ -1196,6 +1371,34 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       state: (state, { api }) => api.regenerateContentState(state),
       attrs: (state) => ({ "data-menu-part": "content", "data-motion": state.motion }),
     }),
+    // Holds UI SDK Menu, its trigger the host's toolbar button; a row's choice reaches `moreState`'s `onAction` (web:
+    // through `hearComposed`).
+    more: slot<BaseSlotProps, MessageMoreState>({
+      present: (state) => state.moreItems.length > 0,
+      state: (state, { api }) => api.moreState(state),
+      attrs: (state) => ({
+        "data-kind": "message-more",
+        "data-menu-part": "root",
+        "data-motion": state.motion,
+      }),
+      bind: (el, { api }) => hearComposed(el, api.moreEvents),
+    }),
+    "more-trigger": slot({
+      attrs: () => ({ "data-menu-part": "trigger" }),
+    }),
+    "more-content": slot<BaseSlotProps, { items: readonly MessageMoreItem[] }>({
+      state: (state, { api }) => api.moreState(state),
+      attrs: (state) => ({ "data-menu-part": "content", "data-motion": state.motion }),
+    }),
+    // Wraps a toolbar button, as Copy does; its words follow `speaking`.
+    "read-aloud": slot<BaseSlotProps, { label: string; speaking: boolean }>({
+      present: (state) => state.canReadAloud,
+      state: (state) => ({ label: state.speaking ? "Stop reading" : "Read aloud", speaking: state.speaking }),
+      attrs: (state) => ({ "data-speaking": state.speaking ? "" : undefined }),
+      on: {
+        click: (_event, { api }) => (api.stopReading ?? api.readAloud)?.(),
+      },
+    }),
     edit: slot({
       present: (state) => state.canEdit,
       on: { click: (event, { api }) => api.edit?.(event) },
@@ -1247,6 +1450,11 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
   agent: {
     actions: [
       "copy",
+      "copyMarkdown",
+      "download",
+      "downloadChat",
+      "readAloud",
+      "stopReading",
       "regenerate",
       "edit",
       "setBranch",

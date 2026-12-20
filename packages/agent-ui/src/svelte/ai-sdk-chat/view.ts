@@ -2,12 +2,14 @@ import {
   type ApprovalRules,
   type ChatActions,
   type ChatChanges,
+  type ChatFollowUps,
   type ChatGroup,
   type ChatLike,
   type ChatSendOptions,
   type ChatStarters,
   type ChatSteer,
   type ChatViewMessage,
+  type ChatViewPart,
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
@@ -18,7 +20,13 @@ import type { ChatBranches } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
 import type { ChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
 import { harnessTools as harnessRenderers } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
 import { chatViewFor, liveActions } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-import type { FeedbackRating, MarkdownExtension } from "@kind-ui/agent-ui/core";
+import type {
+  AttachmentItem,
+  FeedbackRating,
+  MarkdownExtension,
+  MessageActionsVisibility,
+  SpeechOutput,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
@@ -48,6 +56,11 @@ export function chatActions<UI extends UIMessage>(
 ): ChatActions {
   return liveActions(() => chatViewFor(current()).actions(current(), send?.()));
 }
+
+export const fileItems = (parts: ChatViewPart[]): AttachmentItem[] =>
+  parts.flatMap((part) =>
+    part.type === "file" ? [{ id: part.id, name: part.name, mediaType: part.mediaType, url: part.url }] : [],
+  );
 
 type ConversationProps = ComponentProps<typeof Conversation>;
 
@@ -145,10 +158,22 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    */
   changes?: boolean | ChatChanges<UI>;
   /**
-   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer.
+   * Copy on every message once it's settled, beside Edit on a person's and Regenerate on an answer. Copy writes the
+   * plain text; the More menu beside it copies or downloads the Markdown, or downloads the whole chat.
    * @default true
    */
   copy?: boolean;
+  /**
+   * When each message's actions show on a pointer that hovers: `"last"` on the last message and on the others while
+   * hovered or focused, `"hover"` only while hovered or focused, `"always"` always. Touch screens always show them.
+   * @default "last"
+   */
+  actionsVisibility?: MessageActionsVisibility;
+  /**
+   * Read aloud on each answer: `true` reads with the browser's voices (`createSpeechSynthesis()`), or pass your own
+   * `SpeechOutput`, like one that streams from a text to speech API.
+   */
+  readAloud?: boolean | SpeechOutput;
   /** Called when a person rates an answer: adds thumbs up and down to each answer's actions. */
   onFeedback?: (messageId: string, rating: FeedbackRating) => void;
   /** More actions for a message's toolbar, after the defaults, as `KindToolbarButton`s or components that wrap one. */
@@ -175,6 +200,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   emptyDescription?: string;
   /** Prompts offered while there are no messages: a press sends one. Strings, or `{ label, description, prompt }`. */
   starters?: ChatStarters;
+  /**
+   * Prompts offered under the last answer once it's done, as `starters` are: a function of that answer, or the name
+   * of a `data-*` part, without `data-`, whose data holds them. Make a function once, outside the component.
+   */
+  followUps?: ChatFollowUps<ChatViewMessage<UI>>;
 };
 
 export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {

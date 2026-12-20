@@ -76,6 +76,52 @@ const withOptions = `
     </kind-message-toolbar>
   </kind-message>`;
 
+// Copy writes the plain text, More the Markdown; its actions show only on hover.
+function moreCase(root: HTMLElement) {
+  define();
+  root.innerHTML = `<div class="m-4 w-[36rem]">
+    <kind-message aria-label="Assistant message" text="Retry with backoff." markdown="Retry with **backoff**." actions-visibility="hover" can-download-chat>
+      <kind-message-content><kind-markdown source="Retry with **backoff**."></kind-markdown></kind-message-content>
+      <kind-message-toolbar>${actions(`
+        <kind-message-more><kind-internal-menu><ui-menu>
+          <kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions"></button></ui-menu-trigger></ui-toolbar-button></kind-message-more-trigger>
+          <kind-message-more-content><ui-menu-content side-offset="6" align="start" data-agent-hidden></ui-menu-content></kind-message-more-content>
+        </ui-menu></kind-internal-menu></kind-message-more>`)}
+      </kind-message-toolbar>
+    </kind-message></div>`;
+  root.querySelector("kind-message")?.addEventListener("downloadchat", () => calls.push("download-chat"));
+}
+
+// Reads until the test ends or stops it, recording each text and whether its signal aborted.
+const reads: { text: string; stopped: boolean; end(): void }[] = [];
+const speech = {
+  speak: (text: string, signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const read = { text, stopped: false, end: resolve };
+      reads.push(read);
+      signal.onabort = () => {
+        read.stopped = true;
+        resolve();
+      };
+    }),
+};
+
+function readAloudCase(root: HTMLElement) {
+  define();
+  Object.assign(window, { kindSpeech: { reads } });
+  root.innerHTML = replies
+    .slice(0, 2)
+    .map(
+      (reply) => `
+    <kind-message aria-label="Assistant message" text="${reply}">
+      <kind-message-content>${reply}</kind-message-content>
+      <kind-message-toolbar>${actions("<kind-message-read-aloud></kind-message-read-aloud>")}</kind-message-toolbar>
+    </kind-message>`,
+    )
+    .join("");
+  for (const el of root.querySelectorAll("kind-message")) el.speech = speech;
+}
+
 const optionsCase =
   (refusing: boolean, empty = false) =>
   (root: HTMLElement) => {
@@ -253,6 +299,8 @@ export const cases = {
     root.innerHTML = `<div class="m-4 w-[36rem]">${assistant(false)}</div>`;
     wireAssistant(root.querySelector("kind-message") as HTMLElement, false);
   },
+  more: moreCase,
+  "read-aloud": readAloudCase,
   chat: (root: HTMLElement) => {
     define();
     defineConversation();

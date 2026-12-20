@@ -3,9 +3,11 @@
 export { type ChatChangeDecisions, decide, withDecisions } from "./changes.js";
 export {
   type ComposerSends,
+  chatMarkdown,
   chatViewFor,
   composerSends,
   createSearchMessages,
+  editNote,
   isRunning,
   liveActions,
   messageText,
@@ -20,5 +22,5 @@ export {
   toolDisplay,
   toolRendererProps,
 } from "./renderers.js";
-export { EMPTY_TITLE, starterItems, starterPrompt } from "./starters.js";
+export { EMPTY_TITLE, followUpsOf, starterItems, starterPrompt } from "./starters.js";
 export { chatGroup, createNewSince, rowEstimate, streams, usageText, workParts } from "./summary.js";
