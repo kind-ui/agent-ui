@@ -99,6 +99,13 @@
   };
   const estimateRow = (index: number) =>
     rowEstimate(view.messages[index], group !== false);
+  // The rows in view with their messages: a row whose message is gone leaves with it, rather than reading the message
+  // as it goes, while the virtualizer still counts it.
+  const inView = (rows: Pick<ConversationState, "rows">["rows"]) =>
+    rows.flatMap(({ index }) => {
+      const message = view.messages[index];
+      return message ? [{ index, message }] : [];
+    });
   const pick = (id: string) => {
     const text = starters && starterPrompt(starters, id);
     if (text) void view.actions.submit({ text }).catch(() => {});
@@ -141,10 +148,10 @@
     />{/if}<ConversationViewport>
     <ConversationContent>
       {#snippet children({ rows }: Pick<ConversationState, "rows">)}
-      {#if virtualize}{#each rows as shown (shown.index)}{@const message = view.messages[shown.index]}{#if message}{@render row(
-              message,
+      {#if virtualize}{#each inView(rows) as shown (shown.index)}{@render row(
+              shown.message,
               shown.index,
-            )}{/if}{/each}{:else}{#each view.messages as message, index (message.branch?.key ?? message.id)}{@render row(
+            )}{/each}{:else}{#each view.messages as message, index (message.branch?.key ?? message.id)}{@render row(
             message,
             index,
           )}{/each}{/if}{#if showTitle || emptyDescription !== undefined || starters?.length}
