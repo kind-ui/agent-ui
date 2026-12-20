@@ -830,7 +830,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       attrs: (state) => buttonAttrs("ghost", state.allWorking !== null),
       on: {
         keydown: (event, { api }) => {
-          if ((event as KeyboardEvent).key === "Escape") api.setConfirming(false);
+          if ((event as KeyboardEvent).key !== "Escape") return;
+          // Handled, so a component around the Diff, like a folded Change Review, leaves the key alone.
+          event.preventDefault();
+          api.setConfirming(false);
         },
       },
       bind: (el, part) => part.api.recovery.bind(el, part),
@@ -848,7 +851,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       }),
       on: {
         keydown: (event, { api }) => {
-          if ((event as KeyboardEvent).key === "Escape") api.setConfirming(false);
+          if ((event as KeyboardEvent).key !== "Escape") return;
+          // Handled, so a component around the Diff, like a folded Change Review, leaves the key alone.
+          event.preventDefault();
+          api.setConfirming(false);
         },
       },
       bind: (el, part) => part.api.recovery.bind(el, part),

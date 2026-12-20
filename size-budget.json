@@ -45,6 +45,7 @@
     "toolPrimitive": 14150,
     "stepGroupPrimitive": 14000,
     "diffPrimitive": 32550,
+    "changeReviewPrimitive": 17700,
     "checkpointPrimitive": 43600,
     "conversationPrimitive": 51600
   }

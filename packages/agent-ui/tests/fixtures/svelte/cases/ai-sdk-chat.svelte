@@ -104,6 +104,7 @@
     virtualize={view.virtualize}
     search={view.search}
     connection={view.connection}
+    changes={view.changes}
     aria-label="Chat"
     {...extras}
     class="min-h-0 flex-1"

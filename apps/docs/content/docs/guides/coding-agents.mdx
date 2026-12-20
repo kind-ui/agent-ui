@@ -44,6 +44,23 @@ Each turn's work sits under one [Step Group](../components/step-group.mdx) line,
 
 The line shows how long the turn took only when your route writes it: `messageMetadata: usageMetadata()` writes `createdAt`, each step's tokens and `finishedAt`. Give your own tools a `summary`, like `{ live: "Deploying", done: "Deployed", one: "site", many: "sites" }`, to be counted the same way. `summarizeTurn(message)` gives the same summary for any `UIMessage`, like a saved thread's last turn.
 
+## Review What a Turn Changed
+
+Under each answer that changed files, one line says what it changed, "3 files changed +12 −3", with **Review**, which opens a [Change Review](../components/change-review.mdx) of the turn's `edit`, `write` and `apply_patch` files. Pass `changes` to decide what Keep and Undo do, or to review your own files:
+
+```tsx
+<ChatConversation
+  chat={chat}
+  {...coding}
+  changes={{
+    onKeep: (target, message) => keep(message.id, target),
+    onUndo: (target, message) => revert(message.id, target),
+  }}
+/>
+```
+
+`target` is `{ path, change }`, `{ path }` or `{}` for every file not yet decided. `files(message)` replaces a turn's files, `onReview(files, message)` opens the review in your own panel, and `changes={false}` turns the row off.
+
 ## Add Your Own Tools
 
 Spread your renderers after the presets: `tools={{ ...coding.tools, ...myRenderers }}`. The presets are built with `terminalTool`, `diffTool`, `planTool`, `subagentTool`, `questionTool` and `rowTool`, which your own tools can use too.

@@ -14,6 +14,7 @@ import {
 } from "ai";
 import { createMockAgent, type FixtureMessage, SIGN_IN_PATCH } from "./ai-sdk.js";
 import { expose } from "./expose.js";
+import changes from "./harness-streams/changes.json?raw";
 import claudeCode from "./harness-streams/claude-code.json?raw";
 import codex from "./harness-streams/codex.json?raw";
 import opencode from "./harness-streams/opencode.json?raw";
@@ -28,13 +29,23 @@ const HARNESS_STREAMS: Record<string, string> = {
   "harness-claude-code": claudeCode,
   "harness-opencode": opencode,
   "harness-codex": codex,
+  // One turn that edits, writes and patches files, for the row of changes under it. `-host` passes the host's own
+  // files, `-off` turns the row off, and `-held` holds the turn's end until `kindAiChat.release()`.
+  "harness-changes": changes,
+  "harness-changes-host": changes,
+  "harness-changes-off": changes,
+  "harness-changes-held": changes,
 };
 
-const replay = (recorded: string): ChatTransport<FixtureMessage> => ({
+const replay = (recorded: string, held?: Promise<void>): ChatTransport<FixtureMessage> => ({
   sendMessages: async () =>
     new ReadableStream<UIMessageChunk>({
-      start(controller) {
-        for (const chunk of JSON.parse(recorded) as UIMessageChunk[]) controller.enqueue(chunk);
+      async start(controller) {
+        const chunks = JSON.parse(recorded) as UIMessageChunk[];
+        const end = held ? chunks.length - 2 : chunks.length;
+        for (const chunk of chunks.slice(0, end)) controller.enqueue(chunk);
+        await held;
+        for (const chunk of chunks.slice(end)) controller.enqueue(chunk);
         controller.close();
       },
     }),
@@ -378,8 +389,12 @@ export function fixtureChat(variant: string) {
   // `resume`, the durable run's `kindResume`, for a host that exposes the handle again (React's StrictMode).
   // What the `defaults` variant's thumbs reported, as `[messageId, rating]`.
   const feedback: [string, string | null][] = [];
+  let release = () => {};
+  const held =
+    variant === "harness-changes-held" ? new Promise<void>((resolve) => (release = resolve)) : undefined;
   const handle = {
     feedback,
+    release: () => release(),
     failNext: agent.failNext,
     push: agent.push,
     end: agent.end,
@@ -400,6 +415,17 @@ export function fixtureChat(variant: string) {
     ...(variant === "nosearch" && { search: false }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(variant === "usage" && { usage: true }),
+    ...(variant === "harness-changes-off" && { changes: false as const }),
+    ...(variant === "harness-changes-host" && {
+      changes: {
+        files: () => [
+          { path: "docs/host.md", before: "Old\n", after: "New\n" },
+          { path: "docs/notes.md", before: "A\n", after: "B\n" },
+        ],
+        onKeep: async () => {},
+        onUndo: async () => {},
+      },
+    }),
     ...(defaults && {
       starters: FIXTURE_STARTERS,
       onFeedback: (messageId: string, rating: string | null) => void feedback.push([messageId, rating]),
@@ -419,7 +445,7 @@ export function fixtureChat(variant: string) {
     transport:
       durable?.transport ??
       (recorded
-        ? replay(recorded)
+        ? replay(recorded, held)
         : composer
           ? {
               ...agent.transport,

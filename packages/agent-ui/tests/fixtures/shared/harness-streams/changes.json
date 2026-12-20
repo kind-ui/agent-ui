@@ -1,0 +1,117 @@
+[
+  {
+    "type": "start",
+    "messageId": "ch1"
+  },
+  {
+    "type": "start-step"
+  },
+  {
+    "type": "text-start",
+    "id": "t1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "I'll guard sign in and add a session helper."
+  },
+  {
+    "type": "text-end",
+    "id": "t1"
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "ch-edit",
+    "toolName": "edit",
+    "providerExecuted": true,
+    "providerMetadata": {
+      "claude-code": {
+        "nativeToolName": "Edit"
+      }
+    }
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "ch-edit",
+    "toolName": "edit",
+    "input": {
+      "file_path": "src/sign-in.ts",
+      "old_string": "  return session.create(user);",
+      "new_string": "  if (!user) throw new Error(\"No user\");\n  return session.create(user);"
+    },
+    "providerExecuted": true,
+    "providerMetadata": {
+      "claude-code": {
+        "nativeToolName": "Edit"
+      }
+    }
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "ch-edit",
+    "output": {
+      "filePath": "src/sign-in.ts"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "ch-write",
+    "toolName": "write",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "ch-write",
+    "toolName": "write",
+    "input": {
+      "file_path": "src/session.ts",
+      "content": "export function create(user) {\n  return { user, at: Date.now() };\n}\n"
+    },
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "ch-write",
+    "output": "Wrote src/session.ts",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-start",
+    "toolCallId": "ch-patch",
+    "toolName": "apply_patch",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-input-available",
+    "toolCallId": "ch-patch",
+    "toolName": "apply_patch",
+    "input": "*** Begin Patch\n*** Update File: src/sign-in.ts\n@@ export function signIn(user) {\n+  audit.log(\"sign-in\");\n   if (!user) throw new Error(\"No user\");\n*** Add File: src/errors.ts\n+export class SignInError extends Error {}\n*** End Patch",
+    "providerExecuted": true
+  },
+  {
+    "type": "tool-output-available",
+    "toolCallId": "ch-patch",
+    "output": "Done",
+    "providerExecuted": true
+  },
+  {
+    "type": "text-start",
+    "id": "t2"
+  },
+  {
+    "type": "text-delta",
+    "id": "t2",
+    "delta": "Sign in now refuses a missing user."
+  },
+  {
+    "type": "text-end",
+    "id": "t2"
+  },
+  {
+    "type": "finish-step"
+  },
+  {
+    "type": "finish"
+  }
+]

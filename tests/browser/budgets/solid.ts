@@ -43,4 +43,7 @@ export const budgets: Partial<Budgets> = {
   // changes: the rows in view keep their nodes, since the highlights are painted, not rendered.
   // Scrolling to the current match releases the stick to bottom, which finds the row in view to keep still (10 reads).
   conversationSearchType: { writes: 115, renders: 0, notified: 0, layoutReads: 14 },
+
+  changeReviewSelect: { writes: 14, renders: 0, notified: 0, layoutReads: 0 },
+  changeReviewKeepAll: { writes: 10, renders: 0, notified: 0 },
 };

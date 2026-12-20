@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diffTool, turnChanges } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { harnessTools } from "@kind-ui/agent-ui/adapters/ai-sdk/harness";
+import { decide, withDecisions } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import { diffPrimitive, diffRows } from "@kind-ui/agent-ui/core";
 
 const renderers = harnessTools();
@@ -194,4 +195,23 @@ test("a merged file's highlighting lands on its own lines, though its changes nu
     lines[tables["a.ts"][1].key].pieces.every((piece) => piece.color === "red"),
     "highlighted",
   );
+});
+
+test("a turn row's decisions show on its files: a file's, a change's, and every undecided one for all", () => {
+  const files = [
+    { path: "a.ts", before: "1\n", after: "2\n" },
+    { path: "b.ts", before: "1\n", after: "2\n", decision: "undone" },
+    { path: "c.ts", before: "1\n", after: "2\n" },
+  ];
+  assert.equal(withDecisions(files, {}), files);
+  let decided = decide({}, files, { path: "a.ts", change: 1 }, "kept");
+  assert.deepEqual(withDecisions(files, decided)[0].changes?.[1], { decision: "kept" });
+  decided = decide(decided, files, {}, "kept");
+  const shown = withDecisions(files, decided);
+  assert.deepEqual(
+    shown.map((file) => file.decision),
+    ["kept", "undone", "kept"],
+  );
+  // A file the host already decided keeps the host's decision.
+  assert.equal(withDecisions(files, { "b.ts": "kept" })[1].decision, "undone");
 });

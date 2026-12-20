@@ -264,6 +264,8 @@ Make a connection with `createChatConnection`, pass its `fetch` to the chat's tr
 
 With a resumable stream, the chat's `stop()` only disconnects. Pass `stop` to `createChatConnection` to call your stop route with the partial answer, so **Stop** cancels the run on your server. The example runs on the Workflow SDK's `WorkflowChatTransport`, whose routes the [WorkflowAgent guide](https://ai-sdk.dev/docs/agents/workflow-agent#resumable-streaming-with-workflowchattransport) shows. To resume after a reload, keep the run's id with the chat (from the `x-workflow-run-id` header), point `prepareReconnectToStreamRequest` at it, and pass `resume: true` to the chat. A `streamText` route works too, with the AI SDK's [resumable streams](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams) and `DefaultChatTransport`, which doesn't reconnect on its own while the page is open: a broken stream shows **Offline**, and **Retry** resumes it.
 
+A long run's steps reach the chat as they would without a workflow. To show progress of your own, like "Indexed 40 of 120 files", have a step write a data part with a fixed `id`, such as `{ type: "data-progress", id: "index", data: { done: 40, total: 120 } }`, and render it through `data`; each write replaces the last.
+
 ## Web Components and Angular
 
 `bindChat(chat, { conversation, composer })` draws a chat into a `kind-conversation` and wires a `kind-composer`, as each example's Web Components tab shows. It returns `{ update, destroy }`. Write `virtualize` on the `kind-conversation` so it draws only the rows in view. In Angular, pass the `Chat` from `@ai-sdk/angular` and call `update` from an `effect` that reads `chat.messages`, `chat.status` and `chat.error`.

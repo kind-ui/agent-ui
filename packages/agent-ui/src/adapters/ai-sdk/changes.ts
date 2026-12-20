@@ -1,6 +1,9 @@
-import type { DiffFile } from "../../types/index.js";
+// biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
+/** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
+import type { UIMessage } from "ai";
+import type { DiffDecision, DiffFile } from "../../types/index.js";
 import { diffFiles, rendererFor, type ToolRendererSets } from "./renderers.js";
-import type { ChatViewPart } from "./types.js";
+import type { ChatViewMessage, ChatViewPart } from "./types.js";
 
 type Step = Extract<Extract<ChatViewPart, { type: "step" }>["step"], { kind: "tool" }>;
 
@@ -143,4 +146,58 @@ export function turnChanges<Node>(
     if (calls.length > 0) return merged(path, calls);
     return status ? { path, status } : { path };
   });
+}
+
+/** What Keep or Undo acts on, as Diff's target: a file, one of its changes, or with no path every undecided file. */
+export type ChatChangeTarget = { path?: string; change?: number };
+
+/** `ChatConversation`'s `changes`: the row under each turn that changed files, and the Change Review it opens. */
+export interface ChatChanges<UI extends UIMessage = UIMessage> {
+  /**
+   * A turn's files, like your git diff of what it changed; return `undefined` for `turnChanges`' files. Report
+   * decisions you made elsewhere in each file's `decision`.
+   */
+  files?: (message: ChatViewMessage<UI>) => DiffFile[] | undefined;
+  /** Offers Keep. Once its promise resolves, the row shows the target kept. */
+  onKeep?: (target: ChatChangeTarget, message: ChatViewMessage<UI>) => unknown;
+  /** Offers Undo. Once its promise resolves, the row shows the target undone. */
+  onUndo?: (target: ChatChangeTarget, message: ChatViewMessage<UI>) => unknown;
+  /** Called with the turn's files when Review is pressed, in place of opening the review under the turn. */
+  onReview?: (files: DiffFile[], message: ChatViewMessage<UI>) => void;
+}
+
+/** The decisions a turn's row made, by file path, or `path#change` for one change. */
+export type ChatChangeDecisions = Readonly<Record<string, DiffDecision>>;
+
+const decisionKey = (path: string, change?: number) => (change === undefined ? path : `${path}#${change}`);
+
+/** The files with the row's own decisions over them, so Diff shows Kept or Undone once a call resolved. */
+export function withDecisions(files: DiffFile[], decided: ChatChangeDecisions): DiffFile[] {
+  if (Object.keys(decided).length === 0) return files;
+  return files.map((file) => {
+    const own = decided[file.path];
+    const changes = (file.changes ?? []).slice();
+    let changed = false;
+    for (const [key, decision] of Object.entries(decided)) {
+      const hash = key.lastIndexOf("#");
+      if (hash < 0 || key.slice(0, hash) !== file.path) continue;
+      changes[Number(key.slice(hash + 1))] = { decision };
+      changed = true;
+    }
+    if (!own && !changed) return file;
+    return { ...file, ...(own && !file.decision && { decision: own }), ...(changed && { changes }) };
+  });
+}
+
+/** The row's decisions after a call for `target` resolved: the target's, or every undecided file's for "all". */
+export function decide(
+  decided: ChatChangeDecisions,
+  files: DiffFile[],
+  target: ChatChangeTarget,
+  decision: DiffDecision,
+): ChatChangeDecisions {
+  if (target.path !== undefined) return { ...decided, [decisionKey(target.path, target.change)]: decision };
+  const next: Record<string, DiffDecision> = { ...decided };
+  for (const file of withDecisions(files, decided)) if (!file.decision) next[file.path] = decision;
+  return next;
 }
