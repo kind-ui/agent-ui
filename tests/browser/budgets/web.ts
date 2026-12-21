@@ -6,10 +6,10 @@ export const budgets: Budgets = {
   ...react,
   // `bindChat` re-reads the streamed message, its content and its Markdown.
   aiChatChunk: { ...react.aiChatChunk, writes: 11, notified: 40 },
-  // Rows carry their More menu since Wave 9, as on React.
-  aiChatScroll: { writes: 380, renders: 0, notified: 188, layoutReads: 160 },
+  // Rows carry their More menu's trigger and empty content since Wave 9, as on React.
+  aiChatScroll: { writes: 362, renders: 0, notified: 176, layoutReads: 160 },
   // `bindThreads` binds the chat again on a switch, which draws the rows around the reader's place anew.
-  aiChatSwitch: { frames: 2, writes: 3273, renders: 0, notified: 1316 },
+  aiChatSwitch: { frames: 2, writes: 3099, renders: 0, notified: 1209 },
   aiChatFind: { writes: 8, renders: 0, notified: 5, layoutReads: 0 },
   // UI SDK's stick to bottom reads layout 22 times on web for a new message, against 18 on React.
   conversationFollow: { layoutReads: 22 },

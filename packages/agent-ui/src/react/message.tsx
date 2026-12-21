@@ -399,21 +399,23 @@ export type MessageMoreProps = Omit<ComponentProps<typeof message.More>, "childr
 export function MessageMore({ children, ...props }: MessageMoreProps) {
   return (
     <message.More {...props}>
-      {({ onAction }) =>
+      {({ onAction, onOpenChange }) =>
         isValidElement<Record<string, unknown>>(children) ? (
-          <KindMenu onAction={onAction}>
+          <KindMenu onAction={onAction} onOpenChange={onOpenChange}>
             <message.MoreTrigger>
               <MenuTrigger render={children} />
             </message.MoreTrigger>
             <message.MoreContent>
-              {({ items }) => (
-                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+              {({ items, opened }) => (
+                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`. Kept
+                // in the page so the mark keeps Menu out of the snapshot, but empty until the menu first opens.
                 <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
-                  {items.map((item) => (
-                    <KindMenuItem key={item.value} value={item.value} label={item.label}>
-                      <KindMenuItemContent label={item.label} />
-                    </KindMenuItem>
-                  ))}
+                  {opened &&
+                    items.map((item) => (
+                      <KindMenuItem key={item.value} value={item.value} label={item.label}>
+                        <KindMenuItemContent label={item.label} />
+                      </KindMenuItem>
+                    ))}
                 </KindMenuContent>
               )}
             </message.MoreContent>
