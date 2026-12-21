@@ -1,5 +1,34 @@
 # @kind-ui/agent-ui-docs
 
+## 0.0.16
+
+### Patch Changes
+
+- Updated dependencies [5a6eea6]
+- Updated dependencies [18b9dab]
+- Updated dependencies [0282519]
+- Updated dependencies [e3044cd]
+- Updated dependencies [6c2adb1]
+- Updated dependencies [2f2ae65]
+- Updated dependencies [1c52859]
+- Updated dependencies [7326127]
+- Updated dependencies [d7ab356]
+- Updated dependencies [08ba242]
+- Updated dependencies [09692f5]
+- Updated dependencies [4d0f64b]
+- Updated dependencies [bf3a0fc]
+- Updated dependencies [e5b794d]
+- Updated dependencies [20f1519]
+- Updated dependencies [d34009f]
+- Updated dependencies [2f5d639]
+- Updated dependencies [ecf5abf]
+- Updated dependencies [4240df6]
+- Updated dependencies [3cbcbe4]
+- Updated dependencies [9e64a34]
+- Updated dependencies [1f5f38a]
+- Updated dependencies [909cff8]
+  - @kind-ui/agent-ui@0.11.0
+
 ## 0.0.15
 
 ### Patch Changes
