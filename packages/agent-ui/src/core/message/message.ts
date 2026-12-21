@@ -85,10 +85,15 @@ export type MessageActionsVisibility = "always" | "hover" | "last";
 /** A row of the More menu: its Menu `value` and its words. */
 export type MessageMoreItem = { value: "copy-markdown" | "download" | "download-chat"; label: string };
 
-/** What the more slot hands render functions: UI SDK Menu's `onAction`, and the rows to draw. */
+/**
+ * What the more slot hands render functions: UI SDK Menu's `onAction` and `onOpenChange`, the rows, and whether the
+ * menu has opened. Draw the rows only once it has, so a message that never opens it mounts none.
+ */
 export type MessageMoreState = {
   onAction: (value: string) => void;
+  onOpenChange: (open: boolean) => void;
   items: readonly MessageMoreItem[];
+  opened: boolean;
 };
 
 const COPY_MARKDOWN: MessageMoreItem = { value: "copy-markdown", label: "Copy as Markdown" };
@@ -327,6 +332,8 @@ export type MessageState = MenuBaseState & {
   copied: boolean;
   /** The More menu's rows, from `markdown` and `onDownloadChat`. */
   moreItems: readonly MessageMoreItem[];
+  /** Whether the More menu has opened. Its rows mount then and stay. */
+  moreOpened: boolean;
   actionsVisibility: MessageActionsVisibility;
 };
 
@@ -345,7 +352,7 @@ export type MessageApi = {
   readonly downloadChat: (() => void) | undefined;
   /** The more slot's state, memoized. */
   moreState: (state: MessageState) => MessageMoreState;
-  /** UI SDK Menu's `action` on Web Components, heard by the more slot through `hearComposed`. */
+  /** UI SDK Menu's `action` and `openchange` on Web Components, heard by the more slot through `hearComposed`. */
   moreEvents: Record<string, ComposedHandler>;
   /**
    * Calls `onRegenerate`, with a `regenerateOptions` id or none. Offered once the message settles, while
@@ -491,7 +498,7 @@ export type MessagePrimitive = ReturnType<
       regenerate: MessageSlot<MessageRegenerateState>;
       "regenerate-content": MessageSlot<MessageRegenerateContentState>;
       more: MessageSlot<MessageMoreState>;
-      "more-content": MessageSlot<{ items: readonly MessageMoreItem[] }>;
+      "more-content": MessageSlot<{ items: readonly MessageMoreItem[]; opened: boolean }>;
     }
   >
 >;
@@ -737,6 +744,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     editing: null,
     copied: false,
     speaking: false,
+    moreOpened: false,
   }),
   sync: (options) => ({ ...menu.sync(options), ...presentation(options) }),
   live: ["retrySeconds"],
@@ -926,13 +934,25 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       else if (value === DOWNLOAD.value) download();
       else if (value === DOWNLOAD_CHAT.value) downloadChat();
     };
+    const openMore = (open: boolean) => {
+      if (open && !store.get().moreOpened) store.set({ moreOpened: true });
+    };
     const moreState = memo(
-      (items: readonly MessageMoreItem[]): MessageMoreState => ({ onAction: runMore, items }),
+      (items: readonly MessageMoreItem[], opened: boolean): MessageMoreState => ({
+        onAction: runMore,
+        onOpenChange: openMore,
+        items,
+        opened,
+      }),
     );
     const moreEvents: Record<string, ComposedHandler> = {
       action: (detail, event) => {
         if ((event.target as Element).localName !== "ui-menu") return;
         runMore((detail as { value: string }).value);
+      },
+      openchange: (detail, event) => {
+        if ((event.target as Element).localName !== "ui-menu") return;
+        openMore((detail as { value: boolean }).value);
       },
     };
     const offered = (item: MessageMoreItem) => store.get().moreItems.includes(item);
@@ -954,7 +974,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       get downloadChat() {
         return offered(DOWNLOAD_CHAT) ? downloadChat : undefined;
       },
-      moreState: (state) => moreState(state.moreItems),
+      moreState: (state) => moreState(state.moreItems, state.moreOpened),
       moreEvents,
       copy: async (event?: Event) => {
         const value = text();
@@ -1386,7 +1406,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     "more-trigger": slot({
       attrs: () => ({ "data-menu-part": "trigger" }),
     }),
-    "more-content": slot<BaseSlotProps, { items: readonly MessageMoreItem[] }>({
+    "more-content": slot<BaseSlotProps, { items: readonly MessageMoreItem[]; opened: boolean }>({
       state: (state, { api }) => api.moreState(state),
       attrs: (state) => ({ "data-menu-part": "content", "data-motion": state.motion }),
     }),

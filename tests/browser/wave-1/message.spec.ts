@@ -183,6 +183,8 @@ test.describe("the More menu", () => {
     await allowClipboard(context, browserName);
     await open(page, "more");
     const more = assistant(page).getByRole("button", { name: "More actions" });
+    // The rows mount only once the menu first opens.
+    await expect(page.locator('[role="menuitem"]')).toHaveCount(0);
     await assistant(page).getByRole("button", { name: "Copy" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(more).toBeFocused();

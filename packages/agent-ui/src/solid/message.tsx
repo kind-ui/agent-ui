@@ -441,15 +441,16 @@ export function MessageMore(props: MessageMoreProps) {
       {(state) => (
         <Show when={props.children}>
           {(button) => (
-            <KindMenu onAction={state.onAction}>
+            <KindMenu onAction={state.onAction} onOpenChange={state.onOpenChange}>
               <message.MoreTrigger>
                 <MenuTrigger render={(trigger: Record<string, unknown>) => button()(trigger)} />
               </message.MoreTrigger>
               <message.MoreContent>
                 {(content) => (
                   // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+                  // Kept in the page so the mark keeps Menu out of the snapshot, but empty until the menu first opens.
                   <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
-                    <For each={content.items} keyed={(item) => item.value}>
+                    <For each={content.opened ? content.items : []} keyed={(item) => item.value}>
                       {(item) => (
                         <KindMenuItem value={item().value} label={item().label}>
                           <KindMenuItemContent label={item().label} />

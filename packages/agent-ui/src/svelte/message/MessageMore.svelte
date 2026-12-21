@@ -26,23 +26,26 @@
 </script>
 
 <parts.More {...props}>
-  {#snippet children({ onAction })}
+  {#snippet children({ onAction, onOpenChange })}
     {#if button}
-      <KindMenu {onAction}>
+      <KindMenu {onAction} {onOpenChange}>
         <parts.MoreTrigger>
           <MenuTrigger>
             {#snippet render({ props: trigger }: { props: Record<string, unknown> })}{@render button(trigger)}{/snippet}
           </MenuTrigger>
         </parts.MoreTrigger>
         <parts.MoreContent>
-          {#snippet children({ items })}
-            <!-- Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`. -->
+          {#snippet children({ items, opened })}
+            <!-- Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`. Kept in
+              the page so the mark keeps Menu out of the snapshot, but empty until the menu first opens. -->
             <KindMenuContent align="start" sideOffset={6} keepMounted data-agent-hidden="">
-              {#each items as item (item.value)}
-                <KindMenuItem value={item.value} label={item.label}>
-                  <KindMenuItemContent label={item.label} />
-                </KindMenuItem>
-              {/each}
+              {#if opened}
+                {#each items as item (item.value)}
+                  <KindMenuItem value={item.value} label={item.label}>
+                    <KindMenuItemContent label={item.label} />
+                  </KindMenuItem>
+                {/each}
+              {/if}
             </KindMenuContent>
           {/snippet}
         </parts.MoreContent>

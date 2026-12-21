@@ -197,7 +197,8 @@ const drawLevel = (parent: Element, options: RegenerateOption[], first?: Regener
  * With `markdown`, or `can-download-chat` (event `downloadchat`), write More the same way:
  * `<kind-message-more><kind-internal-menu><ui-menu>` holding
  * `<kind-message-more-trigger><ui-toolbar-button><ui-menu-trigger><button aria-label="More actions">` and
- * `<kind-message-more-content><ui-menu-content data-agent-hidden>`, which gets the rows while empty.
+ * `<kind-message-more-content><ui-menu-content data-agent-hidden>`, which gets the rows while empty, once the menu
+ * first opens.
  *
  * With `speech` (a property), an empty `<kind-message-read-aloud>` in the toolbar fills itself with a toolbar button
  * named "Read aloud", or "Stop reading" while it reads; a press toggles it.
@@ -262,11 +263,18 @@ export function defineMessage(): void {
               else content.replaceChildren();
             }
           }
-          for (const part of el.querySelectorAll("kind-message-more-content > ui-menu-content")) {
+          for (const part of el.querySelectorAll<HTMLElementTagNameMap["ui-menu-content"]>(
+            "kind-message-more-content > ui-menu-content",
+          )) {
             if (part.closest("kind-message") !== el) continue;
-            const { items } = api.moreState(state);
+            const { items, opened } = api.moreState(state);
             if (!part.firstChild) owned.add(part);
-            if (!owned.has(part) || drawn.get(part) === items) continue;
+            if (!owned.has(part)) continue;
+            // Rows are drawn once the menu first opens, so a message that never opens it holds none. Until then the
+            // content stays bound while closed, as React's `keepMounted` one does, so its mark keeps Menu out of the
+            // agent snapshot.
+            if (!part.keepMounted) part.keepMounted = true;
+            if (!opened || drawn.get(part) === items) continue;
             drawn.set(part, items);
             part.replaceChildren(
               ...items.map((item) => {

@@ -507,20 +507,25 @@ export const MessageMore = defineComponent({
         default: ({ state }: { state: MessageMoreState }) => {
           const button = firstElement(slots.default?.() ?? []);
           if (!button) return null;
-          return h(KindMenu, { onAction: state.onAction }, () => [
+          return h(KindMenu, { onAction: state.onAction, onOpenChange: state.onOpenChange }, () => [
             h(message.MoreTrigger, null, () =>
               h(MenuTrigger, null, {
                 render: ({ props }: { props: Record<string, unknown> }) => cloneVNode(button, props, true),
               }),
             ),
             h(message.MoreContent, null, {
-              default: ({ state: content }: { state: { items: readonly MessageMoreItem[] } }) =>
-                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`.
+              default: ({
+                state: content,
+              }: {
+                state: { items: readonly MessageMoreItem[]; opened: boolean };
+              }) =>
+                // Hidden from agents, which use the Message's own `copyMarkdown`, `download` and `downloadChat`. Kept
+                // in the page so the mark keeps Menu out of the snapshot, but empty until the menu first opens.
                 h(
                   KindMenuContent,
                   { align: "start", sideOffset: 6, keepMounted: true, "data-agent-hidden": "" },
                   () =>
-                    content.items.map((item) =>
+                    (content.opened ? content.items : []).map((item) =>
                       h(KindMenuItem, { key: item.value, value: item.value, label: item.label }, () =>
                         h(KindMenuItemContent, { label: item.label }),
                       ),
