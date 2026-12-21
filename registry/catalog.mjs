@@ -522,6 +522,15 @@ export const components = {
 
   // genui-g4b: Facts
 
+  facts: {
+    group: "output",
+    when: "an answer states key facts, like a product's specs or a record's fields, as labels beside their values.",
+    title: "Facts",
+    description:
+      "Labels beside their values as a description list, in one or two columns, each with an optional hint.",
+    uses: [],
+  },
+
   // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are
   // the npm packages a layer's file needs beyond the package and UI SDK.
   "ai-sdk-chat": {

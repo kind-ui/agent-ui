@@ -62,6 +62,7 @@
     "previewFramePrimitive": 7600,
     "toolFramePrimitive": 9850,
     "questionPrimitive": 47750,
-    "connectorsPrimitive": 9300
+    "connectorsPrimitive": 9300,
+    "factsPrimitive": 6150
   }
 }

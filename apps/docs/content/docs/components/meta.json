@@ -21,6 +21,7 @@
     "feedback",
     "notice",
     "guardrail-notice",
+    "facts",
     "sources",
     "inline-citation",
     "document",

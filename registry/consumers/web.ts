@@ -92,6 +92,8 @@ import { defineShareDialog } from "./components/ui/web/share-dialog.js";
 
 import { defineConversationSearch } from "./components/ui/web/conversation-search.js";
 
+import { defineFacts } from "./components/ui/web/facts.js";
+
 // SDK bindings: AI Chat
 
 import { bindChat, createChat } from "./components/ui/web/ai-sdk-chat.js";
@@ -195,6 +197,7 @@ for (const define of [
 
   defineConversationSearch,
   defineDataTable,
+  defineFacts,
 ]) {
   define();
 }
@@ -321,6 +324,8 @@ const items = {
   // wave-6-task-11: Conversation Search
 
   "conversation-search": `<kind-conversation-search default-open></kind-conversation-search>`,
+
+  facts: `<kind-facts></kind-facts>`,
 
   // SDK bindings: AI Chat
 
@@ -473,4 +478,7 @@ Object.assign(main.querySelector("kind-data-table") as HTMLElement, {
     { key: "tests", label: "Tests", type: "number" },
   ],
   rows: [{ name: "unit", tests: 128 }],
+});
+Object.assign(main.querySelector("kind-facts") as HTMLElement, {
+  items: [{ label: "Weight", value: "1.2 kg" }],
 });

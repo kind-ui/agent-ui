@@ -107,6 +107,8 @@ import { ShareDialog } from "./components/ui/share-dialog.js";
 import { ConversationSearch } from "./components/ui/conversation-search.js";
 
 import { DataTable } from "./components/ui/data-table.js";
+import { Facts } from "./components/ui/facts.js";
+
 import "./index.css";
 
 // A chat that never sends: the consumer only renders what the item draws.
@@ -461,6 +463,8 @@ const items = {
   // wave-6-task-11: Conversation Search
 
   "conversation-search": <ConversationSearch defaultOpen messages={[{ id: "1", text: "Hello." }]} />,
+
+  facts: <Facts items={[{ label: "Weight", value: "1.2 kg" }]} />,
 
   // SDK bindings: AI Chat
 

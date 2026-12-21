@@ -366,4 +366,9 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   ],
 
   // genui-g4b: Facts
+
+  facts: [
+    { c: "facts", case: "all" },
+    { c: "facts", case: "two" },
+  ],
 };

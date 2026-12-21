@@ -392,6 +392,11 @@ const cases = {
   },
 
   // genui-g4b: Facts
+
+  facts: {
+    options: { items: [{ label: "Weight", value: "1.24 kg", hint: "With the battery in" }], columns: 2 },
+    keys: { item: ["0"] },
+  },
 };
 
 const fromOf = (props) =>
