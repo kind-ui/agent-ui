@@ -1,7 +1,12 @@
-import type { A2uiRequestProcessor, ResponseStream, StreamPart } from "@a2ui/agent";
+import {
+  type A2uiRequestProcessor,
+  ExpressCompiler,
+  type ResponseStream,
+  type StreamPart,
+} from "@a2ui/agent";
 import type { ProviderMetadata, UIMessageChunk } from "ai";
 import type { SurfaceMessage } from "../surface.js";
-import { expandedSize } from "./expansion.js";
+import { compiledSize } from "./expansion.js";
 import type { SurfaceChunk } from "./types.js";
 
 type Chunk = UIMessageChunk;
@@ -12,8 +17,11 @@ const CLOSE = "</a2ui>";
 // The model's text is fed in slices no longer than this, so a block over its limit is cut off before the
 // validator reads the slice that crosses it.
 const SLICE = 4096;
-// While a block streams, a surface's part is written again no sooner than this after the last write.
+// While a block streams, its text is checked and fed at least this often, and its surfaces' parts are written
+// again no sooner than this after the last write.
 const INTERVAL = 150;
+// Or once this much of a block's text waits.
+const BATCH = 512;
 
 const encoder = new TextEncoder();
 const bytes = (text: string) => encoder.encode(text).byteLength;
@@ -165,10 +173,11 @@ class TextReader {
   private stream: ResponseStream<StreamPart>;
   private segment = 0;
   private open = false;
-  private blockBytes = 0;
-  // The open block's text, for the bound on what it compiles to.
-  private blockText = "";
-  // The end of the text fed so far, for a tag split across slices.
+  // The open block's text: what has been fed, then what waits to be.
+  private block = "";
+  private waiting = "";
+  private fedAt = Number.NEGATIVE_INFINITY;
+  // The end of the text read so far, for a tag split across slices.
   private recent = "";
   // While a rejected block is skipped: the text read since, up to its closing tag.
   private skipping: string | undefined;
@@ -185,9 +194,7 @@ class TextReader {
   }
 
   end(chunk: Extract<Chunk, { type: "text-end" }>, aborted: boolean) {
-    // Closing compiles the open block's last statement.
-    if (this.skipping === undefined && this.stream.isInBlock && this.overgrown())
-      this.reject(this.overgrownText(), "");
+    if (this.waiting) this.feedBlock(undefined);
     if (this.skipping === undefined) {
       let parts: StreamPart[];
       try {
@@ -214,7 +221,6 @@ class TextReader {
         return;
       }
       this.skipping = undefined;
-      this.blockBytes = 0;
       this.recent = "";
       this.stream = this.answer.openStream();
       const rest = text.slice(end + CLOSE.length);
@@ -222,7 +228,7 @@ class TextReader {
       return;
     }
     const inBlock = this.stream.isInBlock;
-    // A slice ends at the tag that opens or closes a block, so what a block holds is counted before it's fed.
+    // A slice ends at the tag that opens or closes a block, so a block's text is read apart from the text around it.
     const tag = inBlock ? CLOSE : OPEN;
     const window = this.recent + slice;
     const at = window.indexOf(tag, Math.max(0, this.recent.length - tag.length + 1));
@@ -232,50 +238,68 @@ class TextReader {
       this.read(slice.slice(cut), providerMetadata);
       return;
     }
+    this.recent = window.slice(1 - CLOSE.length);
     if (inBlock) {
-      this.blockBytes += bytes(at < 0 ? slice : slice.slice(0, Math.max(0, at - this.recent.length)));
-      if (this.blockBytes > this.answer.maxBlockBytes)
-        return this.reject(
-          `The block is longer than ${this.answer.maxBlockBytes} bytes, so it wasn't read.`,
-          slice,
-        );
-      // A statement compiles once its line or the block ends.
-      this.blockText += slice.endsWith(CLOSE) ? slice.slice(0, -CLOSE.length) : slice;
-      if ((slice.includes("\n") || slice.endsWith(CLOSE)) && this.overgrown())
-        return this.reject(this.overgrownText(), slice);
+      // A block's text waits, and is checked before it's fed: in batches, since checking parses the whole block.
+      this.block += slice;
+      this.waiting += slice;
+      if (bytes(this.block) - (at >= 0 ? CLOSE.length : 0) > this.answer.maxBlockBytes)
+        return this.reject(`The block is longer than ${this.answer.maxBlockBytes} bytes, so it wasn't read.`);
+      if (at >= 0 || this.waiting.length >= BATCH || Date.now() - this.fedAt >= INTERVAL)
+        this.feedBlock(providerMetadata);
+      return;
     }
     let parts: StreamPart[];
     try {
       parts = this.stream.feed(slice);
     } catch (error) {
       this.show(partialResults(error), providerMetadata);
-      return this.reject(errorText(error), inBlock || at >= 0 ? slice : undefined);
+      return this.reject(errorText(error), at >= 0 ? "" : undefined);
     }
     this.show(parts, providerMetadata);
-    this.recent = window.slice(1 - CLOSE.length);
-    if (!inBlock && this.stream.isInBlock) {
-      this.blockBytes = at >= 0 ? 0 : bytes(slice);
-      this.blockText = at >= 0 ? "" : slice;
+    if (this.stream.isInBlock) {
+      this.block = at >= 0 ? "" : slice;
+      this.waiting = "";
+      this.fedAt = Date.now();
     }
     this.answer.writeSurfaces(this.stream.isInBlock ? "stream" : "block");
   }
 
-  private overgrown() {
-    return expandedSize(this.blockText, this.answer.components) > this.answer.maxExpandedSize;
+  /** Feeds the block's waiting text, unless what the block would compile to is over its limit. */
+  private feedBlock(providerMetadata: ProviderMetadata | undefined) {
+    const text = this.block.endsWith(CLOSE) ? this.block.slice(0, -CLOSE.length) : this.block;
+    if (this.answer.compiledSize(text) > this.answer.maxCompiledSize)
+      return this.reject(
+        `The block names its values so often that it would compile to more than ${this.answer.maxCompiledSize} characters, so it wasn't read.`,
+      );
+    const waiting = this.waiting;
+    this.waiting = "";
+    this.fedAt = Date.now();
+    let parts: StreamPart[];
+    try {
+      parts = this.stream.feed(waiting);
+    } catch (error) {
+      this.show(partialResults(error), providerMetadata);
+      return this.reject(errorText(error));
+    }
+    this.show(parts, providerMetadata);
+    if (!this.stream.isInBlock) this.block = "";
+    this.answer.writeSurfaces(this.stream.isInBlock ? "stream" : "block");
   }
 
-  private overgrownText() {
-    return `The block names its values so often that it would compile to more than ${this.answer.maxExpandedSize} characters, so it wasn't read.`;
-  }
-
-  /** Shows the error in the block's place and skips the rest of the block, from `rest`, if it's still open. */
-  private reject(message: string, rest: string | undefined) {
-    this.blockText = "";
+  /**
+   * Shows the error in the block's place. The rest of the block, from what waits to be fed, is skipped to its
+   * closing tag, unless `rest` says the block has ended (`undefined`: none was open) or holds what follows.
+   */
+  private reject(message: string, rest = this.waiting) {
+    const open = this.block !== "" || this.waiting !== "" || this.stream.isInBlock;
+    this.block = "";
+    this.waiting = "";
     this.breakText();
     this.answer.emit({ type: "data-a2ui-error", data: { message } });
     this.answer.writeSurfaces("block");
     this.recent = "";
-    if (rest === undefined) this.stream = this.answer.openStream();
+    if (rest === undefined || !open) this.stream = this.answer.openStream();
     else {
       this.skipping = "";
       this.read(rest, undefined);
@@ -324,8 +348,9 @@ class Answer {
   private readonly readers = new Map<string, TextReader>();
   private readonly surfaces = new Map<string, SurfaceWriter>();
 
-  readonly components: ReadonlySet<string>;
-  readonly maxExpandedSize: number;
+  private readonly compiler: ExpressCompiler;
+  private readonly components: ReadonlySet<string>;
+  readonly maxCompiledSize: number;
 
   constructor(
     private readonly processor: A2uiRequestProcessor,
@@ -333,8 +358,13 @@ class Answer {
     readonly emit: Emit,
   ) {
     this.state = processor.createState();
+    this.compiler = new ExpressCompiler(processor.catalogs);
     this.components = new Set(processor.catalogs.flatMap((catalog) => [...catalog.components.keys()]));
-    this.maxExpandedSize = 8 * maxBlockBytes;
+    this.maxCompiledSize = 8 * maxBlockBytes;
+  }
+
+  compiledSize(text: string) {
+    return compiledSize(this.compiler, this.components, text);
   }
 
   openStream() {

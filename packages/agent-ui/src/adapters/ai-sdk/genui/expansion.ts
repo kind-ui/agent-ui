@@ -1,92 +1,49 @@
-// A bound on how far an Express block grows as it compiles, read before the compiler sees it. The compiler gives a
-// component variable an id where it's named, but inlines a value variable (a list, a map, a literal, a call) at
-// every reference, so a short block whose values name each other many times compiles to an envelope many orders
-// larger than its text. This counts what each statement compiles to the same way, in characters of the block.
+// A bound on what an Express block compiles to, read from `@a2ui/agent`'s own parse of it before the stream
+// compiles it. The compiler gives a component variable an id where it's named, but inlines a value variable (a
+// list, a map, a literal, a call) at every reference, so a short block whose values name each other compiles to an
+// envelope many orders larger than its text.
+import type { ExpressCompiler } from "@a2ui/agent";
 
-type Statement = { name: string | undefined; length: number; code: string };
+type Value = ReturnType<ExpressCompiler["parseStatements"]>[number][2];
 
-const NAME = /[A-Za-z_]\w*/y;
+const isNode = (value: unknown): value is { kind: string } & Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value;
 
-/** The block's statements: each top-level line, with strings and comments left out of its `code`. */
-function statements(block: string): Statement[] {
-  const found: Statement[] = [];
-  let code = "";
-  let start = 0;
-  let depth = 0;
-  const end = (at: number) => {
-    const assignment = /^\s*([A-Za-z_]\w*)\s*=(?!=)/.exec(code);
-    if (code.trim())
-      found.push({
-        name: assignment?.[1],
-        length: at - start,
-        code: assignment ? code.slice(assignment[0].length) : code,
-      });
-    code = "";
-    start = at;
-  };
-  for (let at = 0; at < block.length; ) {
-    const char = block[at] as string;
-    if (char === "#" || (char === "/" && block[at + 1] === "/")) {
-      const line = block.indexOf("\n", at);
-      at = line < 0 ? block.length : line;
-    } else if (
-      char === '"' ||
-      ((char === "r" || char === "R") && block[at + 1] === '"' && !/\w/.test(block[at - 1] ?? ""))
-    ) {
-      const quote = char === '"' ? at : at + 1;
-      const raw = quote !== at;
-      const triple = block.startsWith('"""', quote);
-      const close = triple ? '"""' : '"';
-      let next = quote + close.length;
-      while (next < block.length && !block.startsWith(close, next))
-        next += !raw && block[next] === "\\" ? 2 : 1;
-      at = Math.min(block.length, next + close.length);
-      code += '""';
-    } else if (char === "\n" && depth <= 0) {
-      end(at);
-      at += 1;
-    } else {
-      if ("([{".includes(char)) depth += 1;
-      else if (")]}".includes(char)) depth -= 1;
-      code += char;
-      at += 1;
+/** About how many characters `text`'s statements compile to, each value variable counted where it's named. */
+export function compiledSize(compiler: ExpressCompiler, components: ReadonlySet<string>, text: string) {
+  const statements = compiler.parseStatements(text, false, false);
+  const values = new Map<string, Value>();
+  for (const [kind, name, value] of statements)
+    if (kind === "ASSIGN" && !name.startsWith("$")) {
+      if (isNode(value) && value.kind === "call" && components.has(value.name as string)) values.delete(name);
+      else values.set(name, value);
     }
-  }
-  end(block.length);
-  return found;
-}
-
-/**
- * How many characters the block's statements add up to once each value variable they name is counted again
- * where it's named: an upper bound, give or take a constant factor, on what the block compiles to.
- */
-export function expandedSize(block: string, components: ReadonlySet<string>) {
-  const parts = statements(block);
-  const values = new Map<string, Statement>();
-  for (const statement of parts) {
-    const call = /^\s*([A-Za-z_]\w*)\s*\(/.exec(statement.code);
-    if (statement.name && !(call && components.has(call[1] as string))) values.set(statement.name, statement);
-  }
   const sizes = new Map<string, number>();
-  const sizeOf = (statement: Statement, resolving: Set<string>): number => {
-    let size = statement.length;
-    for (let at = 0; at < statement.code.length; at += 1) {
-      NAME.lastIndex = at;
-      const match = NAME.exec(statement.code);
-      if (!match || /[\w$/]/.test(statement.code[at - 1] ?? "")) continue;
-      at += match[0].length - 1;
-      const value = values.get(match[0]);
-      if (!value || resolving.has(match[0])) continue;
-      let known = sizes.get(match[0]);
-      if (known === undefined) {
-        resolving.add(match[0]);
-        known = sizeOf(value, resolving);
-        resolving.delete(match[0]);
-        sizes.set(match[0], known);
+  const resolving = new Set<string>();
+  const sizeOf = (value: unknown): number => {
+    if (Array.isArray(value)) return value.reduce((total: number, each) => total + sizeOf(each) + 1, 2);
+    if (!isNode(value)) return JSON.stringify(value ?? null).length;
+    if (value.kind === "variable") {
+      const name = value.name as string;
+      const assigned = values.get(name);
+      if (assigned === undefined || resolving.has(name)) return name.length;
+      let size = sizes.get(name);
+      if (size === undefined) {
+        resolving.add(name);
+        size = sizeOf(assigned);
+        resolving.delete(name);
+        sizes.set(name, size);
       }
-      size += known;
+      return size;
     }
+    let size = 2 + String(value.name ?? value.path ?? "").length;
+    for (const key of ["args", "entries", "kwargs"])
+      if (key in value) {
+        const children = value[key] as unknown[] | Record<string, unknown>;
+        for (const [entry, child] of Object.entries(children))
+          size += sizeOf(child) + (Array.isArray(children) ? 1 : entry.length + 2);
+      }
     return size;
   };
-  return parts.reduce((total, statement) => total + sizeOf(statement, new Set()), 0);
+  return statements.reduce((total, [, ...rest]) => total + sizeOf(rest.at(-1)) + 1, 0);
 }

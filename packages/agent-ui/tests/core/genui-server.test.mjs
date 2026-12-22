@@ -200,6 +200,39 @@ test("a block whose values name each other is rejected before it compiles", asyn
   assert.ok(!(await run(genui(), answer(fine))).some((chunk) => chunk.type === "data-a2ui-error"));
 });
 
+test("the bound reads the block as the compiler parses it: separators, comments, names and statement ends", async () => {
+  const L = `[${Array(10).fill('"xxxxxxxx"').join(", ")}]`;
+  const chain = (name, sep, inside = "") =>
+    Array.from(
+      { length: 6 },
+      (_, i) => `${name(i + 1)} =${sep}[${inside}${Array(10).fill(name(i)).join(", ")}${inside}]`,
+    );
+  const v = (i) => `v${i}`;
+  const ré = (i) => `ré${i}`;
+  const row = `{spec: "${"x".repeat(1000)}"}`;
+  const variants = {
+    semicolons: `surface("s"); root = Text("hi"); v0 = ${L}; ${chain(v, " ").join("; ")}; $/big = v6;`,
+    "next-line values": `surface("s")\nroot = Text("hi")\nv0 =\n${L}\n${chain(v, "\n").join("\n")}\n$/big = v6`,
+    "quotes in block comments": `surface("s")\nroot = Text("hi")\nv0 = ${L}\n${chain(v, " ", '/* " */ ').join("\n")}\n$/big = v6`,
+    "lines the parser drops": `surface("s")\nroot = Text("hi")\n-- "\nv0 = ${L}\n${chain(v, " ").join("\n")}\n$/big = v6\n-- "`,
+    "one line, no separators": `surface("s") root = Text("hi") v0 = ${L} ${chain(v, " ").join(" ")} $/big = v6`,
+    "unicode names": `surface("s")\nroot = Text("hi")\nré0 = ${L}\n${chain(ré, " ").join("\n")}\n$/big = ré6`,
+    "a row named 3000 times": `surface("s")\nr = ${row}\nroot = Table(_, [{key: "spec", label: "Spec"}], [${Array(3000).fill("r").join(",")}])`,
+  };
+  for (const [name, block] of Object.entries(variants)) {
+    const out = await run(genui(), answer(`<a2ui>${block}</a2ui>After.`, 8));
+    const largest = Math.max(
+      0,
+      ...out.filter((chunk) => chunk.type === "data-a2ui").map((chunk) => bytes(chunk.data)),
+    );
+    assert.ok(largest < 100_000, `${name}: a ${largest} B part was sent`);
+    assert.ok(
+      out.some((chunk) => chunk.type === "data-a2ui-error" && /would compile/.test(chunk.data.message)),
+      `${name}: not rejected`,
+    );
+  }
+});
+
 test("a small block right after a large one in the same delta isn't counted with it", async () => {
   const chunks = [
     { type: "text-start", id: "t" },
