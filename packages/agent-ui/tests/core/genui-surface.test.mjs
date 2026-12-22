@@ -386,3 +386,14 @@ test("a Button named by its Icon reads the Icon's new name", () => {
   });
   assert.notEqual(surface.get().nodes.root, before);
 });
+
+test("formatDate prints quoted text as written, as live-invitation-builder's date line does", () => {
+  const surface = surfacePrimitive({ data: { messages: example("live-invitation-builder") } });
+  const texts = Object.values(surface.get().nodes)
+    .filter((view) => view.type === "Text")
+    .map((view) => view.data.text);
+  assert.ok(
+    texts.some((text) => text.includes("Tuesday, July 15, 2025 at 7:00 PM")),
+    texts.join(" | "),
+  );
+});

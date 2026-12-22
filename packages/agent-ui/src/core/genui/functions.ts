@@ -125,7 +125,8 @@ const finite = (value: unknown) => {
 
 const WRITTEN = /^([+-]?\d{4,6})-(\d{2})-(\d{2})(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?/;
 const OFFSET = /([+-])(\d{2}):?(\d{2})$/;
-const DATE_TOKENS = /yyyy|yy|MMMM|MMM|MM|M|EEEE|E|dd|d|HH|H|hh|h|mm|ss|a/g;
+// Quoted text is literal, and `''` is an apostrophe, as in Unicode date patterns (UTS #35).
+const DATE_TOKENS = /'(?:[^']|'')*'?|yyyy|yy|MMMM|MMM|MM|M|EEEE|E|dd|d|HH|H|hh|h|mm|ss|a/g;
 
 const names = (options: Intl.DateTimeFormatOptions, count: number, at: (i: number) => Date) => {
   const format = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: "UTC" });
@@ -190,7 +191,11 @@ function formatDate(args: Record<string, unknown>): string {
     ss: () => two(date.getUTCSeconds()),
     a: () => (hours < 12 ? "AM" : "PM"),
   };
-  return pattern.replace(DATE_TOKENS, (token) => (tokens[token] as () => string)());
+  return pattern.replace(DATE_TOKENS, (token) => {
+    if (!token.startsWith("'")) return (tokens[token] as () => string)();
+    if (token === "''") return "'";
+    return token.slice(1, token.length > 1 && token.endsWith("'") ? -1 : undefined).replaceAll("''", "'");
+  });
 }
 
 const plurals = new Intl.PluralRules(LOCALE);

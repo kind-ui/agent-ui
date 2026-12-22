@@ -120,6 +120,24 @@ function ours(config) {
   };
 }
 
+// The oracle reads a quoted run in a `formatDate` pattern as tokens ("'at'" prints "'PMt'"), where Unicode date
+// patterns (UTS #35) print it as written. Its formatter runs on the unquoted runs only, so it still checks ours.
+const formatDate = basicCatalog.functions.get("formatDate");
+const formatRuns = formatDate.execute;
+formatDate.execute = (args) =>
+  !String(args.format ?? "").includes("'")
+    ? formatRuns(args)
+    : String(args.format)
+        .split(/('(?:[^']|'')*'?)/)
+        .map((run) =>
+          run === "''"
+            ? "'"
+            : run.startsWith("'")
+              ? run.slice(1, run.length > 1 && run.endsWith("'") ? -1 : undefined).replaceAll("''", "'")
+              : run && formatRuns({ ...args, format: run }),
+        )
+        .join("");
+
 function oracle(config) {
   const errors = [];
   const processor = new MessageProcessor([basicCatalog], undefined, {
