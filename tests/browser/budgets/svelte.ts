@@ -55,4 +55,7 @@ export const budgets: Partial<Budgets> = {
   // Writes over React's are the block anchors `@ui-sdk/svelte` keeps beside each part, removed and added with the file.
   changeReviewSelect: { writes: 22, renders: 0, notified: 45, layoutReads: 0 },
   changeReviewKeepAll: { writes: 14, renders: 0, notified: 7 },
+
+  // A streamed row adds its `tr` and renders only itself, at 10 rows as at 1,000.
+  dataTableRow: { writes: 1, renders: 0, notified: 2, layoutReads: 11 },
 };

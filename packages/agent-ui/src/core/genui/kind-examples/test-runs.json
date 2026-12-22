@@ -1,0 +1,51 @@
+{
+  "name": "Test runs",
+  "description": "Tabular results: each run's suite, test count, time and log, sortable and copyable.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "test_runs",
+        "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
+        "components": [
+          {
+            "id": "root",
+            "component": "Table",
+            "caption": "Test runs",
+            "columns": [
+              { "key": "suite", "label": "Suite" },
+              { "key": "tests", "label": "Tests", "type": "number" },
+              {
+                "key": "seconds",
+                "label": "Seconds",
+                "type": "number",
+                "format": { "maximumFractionDigits": 1 }
+              },
+              { "key": "finished", "label": "Finished", "type": "date" },
+              { "key": "log", "label": "Log", "type": "link" }
+            ],
+            "rows": { "@path": "/runs" }
+          }
+        ],
+        "dataModel": {
+          "runs": [
+            {
+              "suite": "unit",
+              "tests": 412,
+              "seconds": 18.4,
+              "finished": "2026-12-21T09:41:00Z",
+              "log": { "text": "unit log", "href": "https://ci.example.com/runs/412" }
+            },
+            {
+              "suite": "browser",
+              "tests": 96,
+              "seconds": 142.9,
+              "finished": "2026-12-21T09:44:00Z",
+              "log": { "text": "browser log", "href": "https://ci.example.com/runs/413" }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

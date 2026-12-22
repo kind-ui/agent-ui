@@ -52,6 +52,16 @@ for (const [, names, from] of read(coreIndex).matchAll(
     coreModules.set(name.replace(/^\s*type\s+/, "").trim(), resolveRelative(coreIndex, from));
 }
 
+// Generative UI's blocks have subpaths of their own (`@kind-ui/agent-ui/genui/data-table`), each led to its source.
+const genuiModules = new Map(
+  Object.entries(JSON.parse(read("packages/agent-ui/package.json")).exports)
+    .filter(([entry]) => entry.startsWith("./genui"))
+    .map(([entry, { default: built }]) => [
+      `@kind-ui/agent-ui${entry.slice(1)}`,
+      built.replace(/^\.\/dist\//, src).replace(/\.js$/, ".ts"),
+    ]),
+);
+
 // Vue and Svelte files import inside their `<script>` blocks.
 const scriptBlocks = (text) =>
   [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
@@ -69,6 +79,12 @@ export function importsOf(file) {
       if (!name || name.startsWith("type ")) continue;
       imports.push(entry ? (coreModules.get(name) ?? coreIndex) : `${src}index.ts`);
     }
+  }
+  for (const [, entry] of text.matchAll(
+    /import\s+(?!type\b)[^;]*?from\s*"(@kind-ui\/agent-ui\/genui[^"]*)"/g,
+  )) {
+    const module = genuiModules.get(entry);
+    if (module) imports.push(module);
   }
   // Component styles reach the page through agent-ui.css; credit each to its render files instead.
   const name = file

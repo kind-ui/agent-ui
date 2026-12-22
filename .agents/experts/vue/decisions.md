@@ -28,6 +28,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
+- Data Table (GenUI G4a): a re-sort that moves a row holding focus moves it with `insertBefore`, which blurs the focused link; React, Solid and Web keep it. `data-table.spec.ts` skips that test here.
 - Every thread `useChatThreads` makes runs its `useChat` in one detached scope, so a removed thread's `VueChatState` isn't disposed (its throttle timer stays) (AI SDK native Task 5).
 - `ai-sdk-chat`: `ChatComposer` owns `submit` and `stop`, so a host's `@submit`/`@stop` is replaced, not merged; `ChatConversation` can't type out Conversation's `virtualize` attrs, which it ignores.
 - **No spec covers a scroll area hydrated under the pointer** (the case the removed `KindScrollAreaViewport` workaround fixed, UI SDK 0.1.0-beta.17). Checked by hand: hold the client script back with `page.route`, hover the server markup, then load. A Vue test of that would catch a regression on a later upgrade.

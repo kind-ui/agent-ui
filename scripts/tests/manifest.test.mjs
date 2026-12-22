@@ -19,6 +19,8 @@ test("package manifest follows spec §3", () => {
     "./adapters/ai-sdk/usage",
     "./core",
     "./genui",
+    "./genui/data-table",
+    "./genui/facts",
     "./markdown/math",
     "./markdown/mermaid",
     "./styles.css",

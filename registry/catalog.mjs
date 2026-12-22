@@ -512,7 +512,24 @@ export const components = {
 
   // genui-g4a: Table
 
+  "data-table": {
+    group: "output",
+    when: "the agent returns rows of data or compares items: typed columns that sort, copy as text and take streamed rows.",
+    title: "Data Table",
+    description: "Rows of numbers, dates, links and text under sortable headings, with a copy button.",
+    uses: ["internal-scroll-area"],
+  },
+
   // genui-g4b: Facts
+
+  facts: {
+    group: "output",
+    when: "an answer states key facts, like a product's specs or a record's fields, as labels beside their values.",
+    title: "Facts",
+    description:
+      "Labels beside their values as a description list, in one or two columns, each with an optional hint.",
+    uses: [],
+  },
 
   // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are
   // the npm packages a layer's file needs beyond the package and UI SDK.

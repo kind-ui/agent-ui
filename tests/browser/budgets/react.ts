@@ -72,6 +72,11 @@ export const budgets = {
   // re-reads every mark); at 5,000 every 4px step holds a match whatever the search, so no mark moves.
   // Scrolling to the current match releases the stick to bottom, which finds the row in view to keep still (10 reads).
   conversationSearchType: { writes: 151, renders: 86, notified: 128, layoutReads: 14 },
+
+  // A streamed row adds its `tr` (one write) and renders the body and the new row, at 10 rows as at 1,000. The reads
+  // are the Scroll Area measuring the content it grew (11, or 16 under StrictMode, which binds it twice); Web re-reads
+  // the table's root and body.
+  dataTableRow: { writes: 1, renders: 5, notified: 2, layoutReads: 16 },
 };
 
 export type Budgets = typeof budgets;

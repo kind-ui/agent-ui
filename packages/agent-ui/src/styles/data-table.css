@@ -1,0 +1,180 @@
+/* Data Table, shared by every render layer. Its frame, header band, rows and Copy are Markdown Table's
+   (`markdown-table.css`); this adds the caption, the sort buttons, row headers and the cells' kinds. */
+@layer components {
+  [data-slot="kind-data-table"] {
+    /* Lucide "arrow-up" and "chevrons-up-down", see THIRD_PARTY_NOTICES.md. */
+    --kind-data-table-sorted-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7'/%3E%3Cpath d='M12 19V5'/%3E%3C/svg%3E");
+    --kind-data-table-sortable-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  }
+
+  /* With a caption, Copy sits at the caption's end rather than over the header band, so it needs no fade. */
+  [data-slot="kind-data-table-header"]:where([data-caption] > *) {
+    background-image: none;
+  }
+
+  [data-slot="kind-data-table-caption"] {
+    box-sizing: border-box;
+    min-height: var(--kind-markdown-table-head-height);
+    padding-block: 0.5rem;
+    padding-inline: 0.875rem calc(var(--kind-control-height-sm) + 0.75rem);
+    font-weight: var(--kind-font-weight-semibold);
+  }
+
+  /* The heading cell holds its sort button, which fills it so the whole heading is the target. Its band's corners
+     round at the row's ends, found through Web Components' wrapper around each heading too. */
+  [data-slot="kind-data-table-column"] {
+    padding: 0;
+    border-radius: 0;
+  }
+  [data-slot="kind-data-table-column"]:where(thead tr > :first-child, thead tr > :first-child > *) {
+    border-start-start-radius: var(--kind-radius-md);
+    border-end-start-radius: var(--kind-radius-md);
+  }
+  [data-slot="kind-data-table-column"]:where(thead tr > :last-child, thead tr > :last-child > *) {
+    border-start-end-radius: var(--kind-radius-md);
+    border-end-end-radius: var(--kind-radius-md);
+  }
+
+  /* A long heading wraps rather than hiding its words. */
+  [data-slot="kind-data-table-sort"] {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--kind-markdown-table-head-height);
+    margin: 0;
+    padding: 0.5rem 0.875rem;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    white-space: normal;
+    cursor: pointer;
+    transition: background-color var(--kind-duration-fast) var(--kind-ease-in-out);
+
+    /* The arrow sits after the words, or before them in a column whose values end-align, so the words line up with
+       the values under them. */
+    &::after {
+      content: "";
+      flex: none;
+      width: var(--kind-icon-size-sm);
+      height: var(--kind-icon-size-sm);
+      background-color: var(--kind-color-muted);
+      mask: var(--kind-data-table-sortable-icon) center / contain no-repeat;
+      opacity: 0;
+      transition: opacity var(--kind-duration-fast) var(--kind-ease-in-out);
+    }
+    /* Turning only between ascending and descending: the hint looks the same either way up. */
+    &:where([data-direction])::after {
+      background-color: currentColor;
+      mask-image: var(--kind-data-table-sorted-icon);
+      opacity: 1;
+      transition:
+        opacity var(--kind-duration-fast) var(--kind-ease-in-out),
+        rotate var(--kind-duration-fast) var(--kind-ease-in-out);
+    }
+    &:where([data-direction="descending"])::after {
+      rotate: 180deg;
+    }
+
+    &:where([data-slot="kind-data-table-column"][data-align="end"] *) {
+      flex-direction: row-reverse;
+      text-align: end;
+    }
+    &:where([data-slot="kind-data-table-column"][data-align="center"] *) {
+      justify-content: center;
+      text-align: center;
+
+      /* As wide as the arrow, so the words center over the values. */
+      &::before {
+        content: "";
+        flex: none;
+        width: var(--kind-icon-size-sm);
+      }
+    }
+    /* Without a caption, Copy's band sits over the last heading's end, so its words and arrow stay clear of it. */
+    &:where([data-slot="kind-data-table"]:not([data-caption]) thead tr > :last-child *) {
+      padding-inline-end: calc(var(--kind-control-height-sm) + 1.75rem);
+    }
+
+    &:hover {
+      background-color: var(--kind-color-hover);
+    }
+    &:is(:hover, :focus-visible)::after {
+      opacity: 1;
+    }
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset-inset);
+    }
+  }
+
+  /* The band takes no presses but Copy's, so the heading under it still sorts. */
+  [data-slot="kind-data-table-header"] {
+    pointer-events: none;
+  }
+  [data-slot="kind-data-table-copy"] {
+    pointer-events: auto;
+  }
+
+  /* Without hover, the hint shows always, as Copy does. */
+  @media (hover: none) {
+    [data-slot="kind-data-table-sort"]::after {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="kind-data-table-sort"]::after {
+      transition: none;
+    }
+  }
+
+  /* Forced colors replace a background, which is all a mask draws. */
+  @media (forced-colors: active) {
+    [data-slot="kind-data-table-sort"]::after {
+      forced-color-adjust: none;
+      background-color: ButtonText;
+    }
+  }
+
+  [data-slot="kind-data-table-table"] {
+    /* A row's heading reads as its first cell, wrapping, on the row's own fill. */
+    & :where(tbody th) {
+      height: auto;
+      overflow: visible;
+      white-space: normal;
+      font-weight: var(--kind-font-weight-medium);
+    }
+    /* Off the header band, and tinted with its row on hover by Markdown Table's rule. */
+    & :where(tbody tr:not(:hover) > th) {
+      background-color: transparent;
+    }
+    & :where([data-align="end"]) {
+      text-align: end;
+    }
+    & :where([data-align="center"]) {
+      text-align: center;
+    }
+    & :where(a[href]) {
+      color: inherit;
+      text-decoration: underline;
+      text-decoration-color: color-mix(in oklab, var(--kind-color-fg) 35%, transparent);
+      text-underline-offset: 0.2em;
+      overflow-wrap: anywhere;
+      transition: text-decoration-color var(--kind-duration-fast) var(--kind-ease-in-out);
+
+      &:hover {
+        text-decoration-color: currentColor;
+      }
+      &:focus-visible {
+        outline: var(--kind-focus-ring);
+        outline-offset: var(--kind-focus-offset);
+        border-radius: 2px;
+      }
+    }
+  }
+}

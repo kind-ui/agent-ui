@@ -57,6 +57,14 @@
       "types": "./dist/core/genui/index.d.ts",
       "default": "./dist/core/genui/index.js"
     },
+    "./genui/data-table": {
+      "types": "./dist/core/genui/blocks/data-table/index.d.ts",
+      "default": "./dist/core/genui/blocks/data-table/index.js"
+    },
+    "./genui/facts": {
+      "types": "./dist/core/genui/blocks/facts/index.d.ts",
+      "default": "./dist/core/genui/blocks/facts/index.js"
+    },
     "./adapters/ai-sdk": {
       "types": "./dist/adapters/ai-sdk/index.d.ts",
       "default": "./dist/adapters/ai-sdk/index.js"

@@ -55,4 +55,7 @@ export const budgets: Partial<Budgets> = {
   // writes 3 more nodes than React: Vue swaps a comment anchor for each part that leaves or enters (Undo, Keep, outcome).
   changeReviewSelect: { writes: 14, renders: 62, notified: 0, layoutReads: 0 },
   changeReviewKeepAll: { writes: 13, renders: 21, notified: 0 },
+
+  // A streamed row adds its `tr` and renders only itself, at 10 rows as at 1,000.
+  dataTableRow: { writes: 1, renders: 6, notified: 1, layoutReads: 11 },
 };

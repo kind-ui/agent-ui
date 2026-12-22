@@ -2,6 +2,8 @@
   ".": 245,
   "./core": 333350,
   "./genui": 20569,
+  "./genui/data-table": 15900,
+  "./genui/facts": 6110,
   "./adapters/ai-sdk": 12100,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,

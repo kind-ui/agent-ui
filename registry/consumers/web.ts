@@ -92,12 +92,15 @@ import { defineShareDialog } from "./components/ui/web/share-dialog.js";
 
 import { defineConversationSearch } from "./components/ui/web/conversation-search.js";
 
+import { defineFacts } from "./components/ui/web/facts.js";
+
 // SDK bindings: AI Chat
 
 import { bindChat, createChat } from "./components/ui/web/ai-sdk-chat.js";
 import type { KindComposerElement } from "./components/ui/web/composer.js";
 import type { KindConversationElement } from "./components/ui/web/conversation.js";
 
+import { defineDataTable } from "./components/ui/web/data-table.js";
 import "./index.css";
 
 for (const define of [
@@ -193,6 +196,8 @@ for (const define of [
   // wave-6-task-11: Conversation Search
 
   defineConversationSearch,
+  defineDataTable,
+  defineFacts,
 ]) {
   define();
 }
@@ -320,6 +325,8 @@ const items = {
 
   "conversation-search": `<kind-conversation-search default-open></kind-conversation-search>`,
 
+  facts: `<kind-facts></kind-facts>`,
+
   // SDK bindings: AI Chat
 
   "ai-sdk-chat": `<kind-conversation aria-label="Chat" virtualize class="h-40">
@@ -339,6 +346,7 @@ const items = {
         </ui-file-input>
       </form>
     </kind-composer>`,
+  "data-table": `<kind-data-table caption="Runs"></kind-data-table>`,
 };
 
 const main = document.createElement("main");
@@ -463,4 +471,14 @@ Object.assign(main.querySelector("kind-attachments") as HTMLElement, {
 });
 Object.assign(main.querySelector("kind-uploader") as HTMLElement, {
   items: [{ id: "report", name: "report.pdf", size: 2_400_000, progress: 42, status: "uploading" }],
+});
+Object.assign(main.querySelector("kind-data-table") as HTMLElement, {
+  columns: [
+    { key: "name", label: "Name" },
+    { key: "tests", label: "Tests", type: "number" },
+  ],
+  rows: [{ name: "unit", tests: 128 }],
+});
+Object.assign(main.querySelector("kind-facts") as HTMLElement, {
+  items: [{ label: "Weight", value: "1.2 kg" }],
 });

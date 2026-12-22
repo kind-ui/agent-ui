@@ -98,3 +98,8 @@ test("CI runs the smoke set when the affected specs hold too many tests", () =>
 
 test("CI runs nothing for root-level specs alone", () =>
   assert.equal(ciPlan(["tests/browser/parity.spec.ts"], () => 1).mode, "none"));
+
+test("a generative UI block reaches the specs of the render files that import its subpath", () => {
+  const specs = affectedSpecs(["packages/agent-ui/src/core/genui/blocks/data-table/data-table.ts"]);
+  assert.ok(specs.some((each) => each.endsWith("wave-10/data-table.spec.ts")));
+});

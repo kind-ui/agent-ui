@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as core from "@kind-ui/agent-ui/core";
+import agentUi from "../../../packages/agent-ui/package.json";
 import { manifests } from "../../../registry/layers/index.mjs";
 
 /** The tab labels of every layer; `<ExampleCode>` and `<Install>` share them, so one choice switches both. */
@@ -56,8 +57,17 @@ export function installCommands(name: string) {
 
 type Schema = Record<string, unknown>;
 
+// Generative UI blocks ship from their own `./genui/<name>` subpaths, not `./core`. Each is loaded as Node resolves it,
+// since a bundler can't follow an import whose path is built from the package's exports.
+const blocks = await Promise.all(
+  Object.keys(agentUi.exports)
+    .filter((entry) => entry.startsWith("./genui/"))
+    .map((entry) => import(/* webpackIgnore: true */ `${agentUi.name}${entry.slice(1)}`) as Promise<Schema>),
+);
+const primitives = [core, ...blocks].flatMap((entry) => Object.values(entry));
+
 const optionsOf = (name: string): Schema => {
-  for (const each of Object.values(core)) {
+  for (const each of primitives) {
     if (typeof each === "function" && each.name === `kind-${name}` && "options" in each) {
       return (each.options ?? {}) as Schema;
     }

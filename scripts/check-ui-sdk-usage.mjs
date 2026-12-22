@@ -143,7 +143,7 @@ const GENUI_SERVER = "src/adapters/ai-sdk/genui/";
 const WEB_CORE_LEAVES = ["@a2ui/web_core/state", "@a2ui/web_core/expressions"];
 // `./state`'s surface models validate with zod; its data model doesn't.
 const STATE_NAMES = new Set(["DataModel", "DataSubscription", "MAX_ARRAY_INDEX"]);
-const GENUI_ENTRIES = /^@kind-ui\/agent-ui\/(genui|adapters\/ai-sdk\/genui\/server)$/;
+const GENUI_ENTRIES = /^@kind-ui\/agent-ui\/(genui(\/[\w-]+)?|adapters\/ai-sdk\/genui\/server)$/;
 const RENDER_FILE = /^src\/(react|web|vue|svelte|solid)\//;
 
 /** Names a file takes from `@a2ui/web_core/state`, with `*` for a namespace, `export *` or a dynamic import. */
@@ -268,24 +268,33 @@ export function checkUiSdkUsage(root, exceptions) {
   const rel = (path) => relative(root, path).split(sep).join("/");
   const coreDir = join(root, "src/core");
 
-  // Rule 1: one definePrimitive per core component.
-  if (existsSync(coreDir)) {
-    for (const name of readdirSync(coreDir)) {
-      if (CORE_EXEMPT_DIRS.has(name) || !statSync(join(coreDir, name)).isDirectory()) continue;
-      const file = `src/core/${name}/${name}.ts`;
-      const path = join(root, file);
-      const source = existsSync(path) ? stripComments(readFileSync(path, "utf8")) : "";
-      const calls = source.match(/\bdefinePrimitive\s*(<[^>]*>)?\s*\(/g) ?? [];
-      const exported = new RegExp(
-        `export\\s+const\\s+${camelCase(name)}Primitive\\b[^=]*=\\s*definePrimitive\\b`,
-      ).test(source);
-      // `core/define-primitive.ts` is UI SDK's, for actions offered only while available.
-      const imported =
-        importsFrom(source, "definePrimitive", "@ui-sdk/core") ||
-        importsFrom(source, "definePrimitive", "\\.\\./define-primitive\\.js");
-      if (!imported || calls.length !== 1 || !exported) {
-        errors.push(`${file}: component must be defined with definePrimitive`);
-      }
+  // Rule 1: one definePrimitive per core component, and per generative UI block (`core/genui/blocks/<name>/`).
+  const blocksDir = join(coreDir, "genui", "blocks");
+  const folders = [
+    ...(existsSync(coreDir) ? readdirSync(coreDir) : [])
+      .filter((name) => !CORE_EXEMPT_DIRS.has(name))
+      .map((name) => ({ name, folder: `src/core/${name}`, up: "\\.\\." })),
+    ...(existsSync(blocksDir) ? readdirSync(blocksDir) : []).map((name) => ({
+      name,
+      folder: `src/core/genui/blocks/${name}`,
+      up: "\\.\\./\\.\\./\\.\\.",
+    })),
+  ];
+  for (const { name, folder, up } of folders) {
+    if (!statSync(join(root, folder)).isDirectory()) continue;
+    const file = `${folder}/${name}.ts`;
+    const path = join(root, file);
+    const source = existsSync(path) ? stripComments(readFileSync(path, "utf8")) : "";
+    const calls = source.match(/\bdefinePrimitive\s*(<[^>]*>)?\s*\(/g) ?? [];
+    const exported = new RegExp(
+      `export\\s+const\\s+${camelCase(name)}Primitive\\b[^=]*=\\s*definePrimitive\\b`,
+    ).test(source);
+    // `core/define-primitive.ts` is UI SDK's, for actions offered only while available.
+    const imported =
+      importsFrom(source, "definePrimitive", "@ui-sdk/core") ||
+      importsFrom(source, "definePrimitive", `${up}/define-primitive\\.js`);
+    if (!imported || calls.length !== 1 || !exported) {
+      errors.push(`${file}: component must be defined with definePrimitive`);
     }
   }
 

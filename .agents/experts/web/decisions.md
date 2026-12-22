@@ -6,6 +6,7 @@ Last reviewed: f76e4d5b
 
 ## Settled
 
+- Data Table (GenUI G4a): `<kind-data-table>` has no controlled `sort`; `sort` sets it and `preventDefault()` on `sortchange` refuses a press, as `input.value` works. Web shares React's `dataTableRow` budget, whose `renders` is React's.
 - `ai-sdk-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
 - **The Vue, Svelte and Solid layers follow React's structure, not Web's (framework layers plan, 2026-11-20):** the Web layer's `draw` hooks, `can-*` attributes and renamed events are Web Components needs that the component frameworks don't share. `wave-1/light-dom.spec.ts` stays Web-only.
 - **`kind-connection-status` fires `connectionretry`, not `retry`** (Wave 6 Task 7): it sits inside a `kind-conversation`, which fires its own `retry` for its error state, and a capture listener on the conversation hears both (UI SDK events don't bubble, but capture still passes ancestors). A distinct name, as `uploadretry` is, keeps them apart without checking `event.target`.

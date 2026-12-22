@@ -11,6 +11,10 @@ test("conforming tree passes", () => assert.deepEqual(checkUiSdkUsage(fx("ok"), 
 test("bypassing UI SDK fails", () => {
   const errors = checkUiSdkUsage(fx("bad"), { "src/core/x.ts": "Not in spec" }).join("\n");
   assert.match(errors, /src\/core\/widget\/widget.ts: component must be defined with definePrimitive/);
+  assert.match(
+    errors,
+    /src\/core\/genui\/blocks\/badge\/badge.ts: component must be defined with definePrimitive/,
+  );
   assert.match(errors, /render file must use createParts/);
   assert.match(errors, /typed\.tsx: render file must use createParts/);
   assert.match(errors, /onKeyDown belongs in the primitive/);

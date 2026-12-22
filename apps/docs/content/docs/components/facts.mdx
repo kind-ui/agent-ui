@@ -1,0 +1,67 @@
+---
+title: Facts
+description: Show key facts as labels beside their values, like a product's specs or a record's fields.
+---
+
+import FactsExample from "../../../examples/facts/basic";
+
+Use facts when an answer states a handful of values that each have a name: a laptop's weight and battery life, an order's status and total, a repository's license and language. They read as a description list, so screen readers announce each label with its value.
+
+<Example caption="Each label sits beside its value. Two columns fall back to one when the list is narrower than 28rem.">
+  <FactsExample />
+
+  <ExampleCode example="facts/basic" />
+</Example>
+
+## Installation
+
+<Install name="facts" />
+
+## Composition
+
+```text
+Facts
+└── FactsItem
+    ├── FactsLabel
+    ├── FactsValue
+    └── FactsHint
+```
+
+`Facts` renders a `<dl>` with a `FactsItem` for each of the `items`, keyed by its index. `FactsItem` is a `<div>` holding `FactsLabel`, a `<dt>` with the label, `FactsValue`, a `<dd>` with the value, and `FactsHint`, a second `<dd>` with the hint, rendered only when there is one. To arrange the parts yourself, pass a `FactsItem` with its `value` set to an index as children of `Facts`.
+
+## Usage
+
+### Items
+
+Pass `items`, each with a `label` and a `value` as text, and an optional `hint`, a short line under the value like where it comes from. Values use tabular numbers, so digits line up from row to row.
+
+```tsx
+<Facts
+  items={[
+    { label: "License", value: "MIT" },
+    { label: "Stars", value: "12,480", hint: "As of today" },
+  ]}
+/>
+```
+
+### Streaming Facts
+
+Append facts as the agent finds them, and keep each fact's object while it doesn't change. A new fact adds its row at the end, and a changed fact redraws only its own row's elements, so nothing above it moves. Facts have no state of their own, so React, Vue, Svelte and Solid hydrate server markup without a change.
+
+### Columns
+
+`columns` is 1 or 2, and 1 by default. With 2, facts fill rows of two, each column at least 14rem wide, so a list narrower than 28rem shows one column. Each label takes two fifths of its column and wraps rather than truncating.
+
+## API Reference
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/genui/blocks/facts/facts.ts" name="FactsOptions" />
+
+<FrameworkNames name="facts" />
+
+### Agent
+
+Facts are content, so they offer an agent connected with `createAgent` no actions. An agent reads them from the page's text.
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. Call `defineFacts()`, then set `items` as a property on `<kind-facts>`; `columns` is an attribute. The element renders its own `<dl>`, since a description list holds only its terms and definitions.
+</Caption>

@@ -17,6 +17,8 @@ export default defineConfig({
   server: { hmr: false },
   resolve: {
     alias: {
+      "@kind-ui/agent-ui/genui/data-table": here("../../../src/core/genui/blocks/data-table/index.ts"),
+      "@kind-ui/agent-ui/genui/facts": here("../../../src/core/genui/blocks/facts/index.ts"),
       "@kind-ui/agent-ui/core": here("../../../src/core/index.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/harness": here("../../../src/adapters/ai-sdk/harness.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/branches": here("../../../src/adapters/ai-sdk/branches.ts"),
