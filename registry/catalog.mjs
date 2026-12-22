@@ -601,6 +601,11 @@ const internals = [
   "resizable",
 
   // genui-g2: Surface and basic blocks, React and Web Components
+
+  "dialog",
+  "select",
+  "tabs",
+  "time-input",
 ];
 
 const layers = { react: { suffix: "", extension: ".tsx" }, web: { suffix: "-web", extension: ".ts" } };

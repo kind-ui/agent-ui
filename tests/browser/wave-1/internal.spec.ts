@@ -18,6 +18,10 @@ const rootSlots = {
   slider: "slider",
   switch: "switch",
   "menu-data": "menu-trigger",
+  tabs: "tabs-list",
+  select: "select-trigger",
+  dialog: "dialog-trigger",
+  "time-input": "time-input",
 };
 
 const open = async (page: Page, name: string) => {
@@ -195,4 +199,54 @@ test("menu data: open, the rows pass axe, a radio item checks and a submenu open
   await expect(move).toHaveCSS("border-top-width", "0px");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("menuitem", { name: "Inbox" })).toBeFocused();
+});
+
+test("tabs: arrow keys move the selection", async ({ page }) => {
+  await open(page, "tabs");
+  const preview = page.getByRole("tab", { name: "Preview" });
+  await expect(preview).toHaveAttribute("aria-selected", "true");
+  await preview.focus();
+  await page.keyboard.press("ArrowRight");
+  const source = page.getByRole("tab", { name: "Source" });
+  await expect(source).toBeFocused();
+  await expect(source).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Source" })).toHaveText("The markup behind it.");
+  await page.keyboard.press("ArrowLeft");
+  await expect(preview).toHaveAttribute("aria-selected", "true");
+});
+
+test("select: the keyboard opens it and picks an option", async ({ page }) => {
+  await open(page, "select");
+  const trigger = page.getByRole("combobox", { name: "Role" });
+  await expect(trigger).toHaveText("Choose a role");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: "Viewer" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(trigger).toHaveText("Editor");
+  await expect(trigger).toBeFocused();
+});
+
+test("dialog: opens from its trigger, Escape closes it and returns focus", async ({ page }) => {
+  await open(page, "dialog");
+  const trigger = page.getByRole("button", { name: "Rename chat" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Rename chat" });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("time input: typed hours and minutes fill its segments", async ({ page }) => {
+  await open(page, "time-input");
+  const hour = page.getByRole("spinbutton", { name: /hour/i });
+  const minute = page.getByRole("spinbutton", { name: /minute/i });
+  await hour.focus();
+  await page.keyboard.type("1430");
+  await expect(hour).toHaveAttribute("aria-valuenow", "14");
+  await expect(minute).toHaveAttribute("aria-valuenow", "30");
 });
