@@ -31,6 +31,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
+- `kind-surface` (GenUI G2): taken out of the page and put back after a task, it gets a new instance, so typed input resets and the first messages' errors fire `surfaceerror` again. Same `createParts` carry-over cause as Step and Plan; a move within the task or `moveBefore` keeps it.
 - `bindThreads` draws every thread into one `kind-conversation`, so a thread switched back to starts at its end rather than where it was read, and focus inside the conversation drops as the rows are drawn again (AI SDK native Task 5).
 - `bindChat` (AI SDK native Task 3, not reproduced): a Diff call whose files go from `[]` while streaming to none once whole swaps its `kind-tool` (key `custom:true` to `tool`), losing its open state and focus.
 - `bindChat`'s path that finds a host-written `kind-queue` or `kind-composer-send-menu` has no fixture, and a host that also listens to `composersteer` would get both handlers (AI SDK native Task 2).

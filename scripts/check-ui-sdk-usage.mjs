@@ -92,7 +92,8 @@ const OWN_PACKAGES = {
 const RENDER_EXEMPT = new Set(["src/vue/internal/kind-class.ts", "src/svelte/internal/kind-class.ts"]);
 // Composition files render Kind components only, so they call no `createParts` and wrap no UI SDK component, but
 // every forbidden pattern still applies (AI SDK bindings spec D2). They may import `ai` types; only the files that
-// build a chat on `AbstractChat` import `ai` at runtime. Svelte's is its folder.
+// build a chat on `AbstractChat` import `ai` at runtime. Svelte's is its folder. A surface's Kind block maps load
+// Data Table and Facts the same way.
 const COMPOSITION = new Set([
   "src/react/genui/blocks.kind.tsx",
   "src/web/genui/blocks.kind.ts",

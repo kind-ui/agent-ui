@@ -2,6 +2,7 @@ import { GenuiError } from "./errors.js";
 import { isObject, type Json, own, put } from "./evaluate.js";
 import { Binding, Node } from "./nodes.js";
 import type { Surface } from "./processor.js";
+import type { UrlCheck } from "./url-policy.js";
 
 // Views are keyed by `instanceId`, which is stable across updates, so a block never mounts twice, and a node that
 // changes replaces only its own view.
@@ -34,7 +35,10 @@ export type NodeView = {
  * a message for the person, when the props can't render: the block shows an error in its place and the surface
  * reports it.
  */
-export type BlockReader = (props: Json) => unknown;
+export type BlockReader = (props: Json, context: BlockReaderContext) => unknown;
+
+/** What a reader checks props with: `urlCheck` is the surface's URL policy, for a URL the catalog doesn't mark. */
+export type BlockReaderContext = { urlCheck: UrlCheck };
 
 const refs = new WeakMap<Node, NodeRef>();
 const refOf = (node: Node): NodeRef => {
@@ -65,6 +69,8 @@ export class SurfaceTree {
   onChange: (removed: readonly string[]) => void = () => {};
   private readonly live = new Map<string, Node>();
   private readonly dirty = new Set<string>();
+  // A Button holding only an Icon is named by it, so the Icon's change reads the Button again.
+  private readonly named = new Map<string, string>();
   private rootDirty = true;
   private touched = false;
   private batching = 0;
@@ -163,6 +169,8 @@ export class SurfaceTree {
     this.dirty.add(key);
     const unsubscribe = node.subscribe(() => {
       this.dirty.add(key);
+      const button = this.named.get(key);
+      if (button) this.dirty.add(button);
       this.changed();
     });
     const forget = node.onDestroyed(() => {
@@ -205,7 +213,7 @@ export class SurfaceTree {
     const read = own(this.readers, node.type);
     if (read) {
       try {
-        data = read(props);
+        data = read(props, this.surface);
       } catch (caught) {
         error = caught instanceof Error ? caught.message : String(caught);
         data = undefined;
@@ -214,6 +222,9 @@ export class SurfaceTree {
         );
       }
     }
+    const child = node.props.child;
+    if (node.type === "Button" && child instanceof Node && child.type === "Icon")
+      this.named.set(child.instanceId, node.instanceId);
     return {
       key: node.instanceId,
       type: node.type,

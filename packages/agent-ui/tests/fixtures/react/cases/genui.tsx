@@ -111,11 +111,8 @@ function Turns() {
 }
 
 function Messages() {
-  const [record] = useState(() => {
-    const record = messagesRecord();
-    expose({ kindRecord: record });
-    return record;
-  });
+  const [record] = useState(messagesRecord);
+  expose({ kindRecord: record });
   return (
     <div className={page}>
       <Surface

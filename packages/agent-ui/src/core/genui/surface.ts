@@ -178,8 +178,11 @@ class Runtime {
 }
 
 export type SurfaceState = {
+  /** The processor and resolved tree behind the surface. */
   runtime: Runtime;
+  /** The node the surface renders first, once it's resolved. */
   root: NodeRef | undefined;
+  /** Every resolved node's view, by its key. */
   nodes: Readonly<Record<string, NodeView>>;
   /** Fields a person changed, which show their checks' messages. */
   touched: readonly string[];
@@ -197,6 +200,7 @@ export type SurfaceState = {
   pressed: string | undefined;
   /** The icon glyphs, once loaded. */
   glyphs: Readonly<Record<string, string>> | undefined;
+  /** The `readOnly`, `streaming`, `label`, `agentConfirm` and `motion` options. */
   readOnly: boolean;
   streaming: boolean;
   label: string;
@@ -543,11 +547,18 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       Record<"value" | "date" | "time" | "filter", (value: unknown) => void>
     >();
     const fieldStates = new WeakMap<NodeView, Map<string, unknown>>();
+    // A date and time's half entered before the other, kept while the value is still the one it was entered over.
+    const drafts = new Map<string, { at: string; date: string | null; time: string | null }>();
+    const dateTimeOf = (key: string, at: string) => {
+      const draft = drafts.get(key);
+      return draft?.at === at ? draft : { at, date: dateOf(at), time: timeOf(at) };
+    };
     const pending = createPendingAction(context, { state: "pending" });
     const entering = new Set<Element>();
     // Nodes that arrived after the surface mounted, which fade in once; a block that only loaded late doesn't.
     const arrived = new Set<string>();
     let source: ActionDetails["source"] = "programmatic";
+    let destroyed = false;
 
     // Writes each field's value into its control, unless the control shows it already or isn't attached yet.
     // A controller's `setValue` reports through `onValueChange` as typing does, which `change` ignores meanwhile.
@@ -588,11 +599,11 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             break;
           }
           case "date-time": {
-            const at = value as string;
+            const parts = dateTimeOf(key, value as string);
             const date = control.date?.getValue();
-            if (date !== undefined && date !== dateOf(at)) control.date?.setValue(dateOf(at));
+            if (date !== undefined && date !== parts.date) control.date?.setValue(parts.date);
             const time = control.time?.getValue();
-            if (time !== undefined && time !== timeOf(at)) control.time?.setValue(timeOf(at));
+            if (time !== undefined && time !== parts.time) control.time?.setValue(parts.time);
             break;
           }
         }
@@ -603,6 +614,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       for (const key of removed) {
         controls.delete(key);
         handlers.delete(key);
+        drafts.delete(key);
         arrived.delete(key);
       }
       const before = store.get().nodes;
@@ -636,6 +648,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     const replace = () => {
       controls.clear();
       handlers.clear();
+      drafts.clear();
       follow();
       pending.release();
       const { generation } = store.get();
@@ -651,6 +664,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     // Messages that waited for the graph checks apply once they load.
     const settle = () =>
       void runtime.processor.ready.then(() => {
+        if (destroyed) return;
         if (runtime.attach()) replace();
         publish([]);
       });
@@ -787,13 +801,14 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             );
           case "DateTimeInput": {
             const { date, time } = view.data as DateTimeInputBlock;
-            const current = fieldValue(store.get(), view) as string;
-            const day = part === "date" ? (value as string | null) : dateOf(current);
-            const hour = part === "time" ? (value as string | null) : timeOf(current);
-            return write(
-              key,
-              date && time ? (day && hour ? `${day}T${hour}:00` : "") : ((date ? day : hour) ?? ""),
-            );
+            const before = dateTimeOf(key, fieldValue(store.get(), view) as string);
+            const entered = value as string | null;
+            const parts = part === "date" ? { ...before, date: entered } : { ...before, time: entered };
+            if (!(date && time)) return write(key, (date ? parts.date : parts.time) ?? "");
+            const next = parts.date && parts.time ? `${parts.date}T${parts.time}:00` : "";
+            if (next) drafts.delete(key);
+            else drafts.set(key, { ...parts, at: next });
+            return write(key, next);
           }
         }
       },
@@ -929,13 +944,13 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 (current) =>
                   (current.date !== undefined) === data.date && (current.time !== undefined) === data.time,
               );
-              const at = fieldValue(state, view) as string;
+              const parts = dateTimeOf(key, fieldValue(state, view) as string);
               return {
                 ...field,
                 date: control.date,
                 time: control.time,
-                defaultDate: dateOf(at),
-                defaultTime: timeOf(at),
+                defaultDate: parts.date,
+                defaultTime: parts.time,
                 dateMin: (data.min && dateOf(data.min)) ?? undefined,
                 dateMax: (data.max && dateOf(data.max)) ?? undefined,
                 timeMin: (data.min && timeOf(data.min)) ?? undefined,
@@ -969,10 +984,17 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       loadGlyphs: () => {
         if (store.get().glyphs) return;
         glyphs ??= import("./icons.js").then((module) => module.icons);
-        void glyphs.then((loaded) => store.set({ glyphs: loaded }));
+        glyphs.then(
+          (loaded) => destroyed || store.set({ glyphs: loaded }),
+          // A chunk that failed to load is asked for again by the next icon.
+          () => (glyphs = undefined),
+        );
       },
     };
-    context.onDestroy(() => runtime.dispose());
+    context.onDestroy(() => {
+      destroyed = true;
+      runtime.dispose();
+    });
     return api;
   },
   slots: (slot) => {
@@ -1169,9 +1191,11 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         on: { click: (event, { key, el, api }) => el && api.pressModal(key, event, el) },
         bind: (el, { key, api }) => {
           api.enterBlock(el, key);
-          // Web reports the dialog's close only as a composed event; React's gets `onOpenChange`.
+          // Web reports the dialog's close only as a composed event; React's gets `onOpenChange`. A Select in the
+          // dialog fires its own `openchange`, which isn't the dialog closing.
           return hearComposed(el, {
-            openchange: (detail) => {
+            openchange: (detail, event) => {
+              if ((event.target as Element).localName !== "ui-dialog") return;
               if ((detail as { value?: unknown }).value === false) api.closeModal(key);
             },
           });
@@ -1257,4 +1281,4 @@ export type {
   TextFieldBlock,
   VideoBlock,
 } from "./blocks.js";
-export type { BlockReader, NodeAccessibility, NodeRef, NodeView } from "./tree.js";
+export type { BlockReader, BlockReaderContext, NodeAccessibility, NodeRef, NodeView } from "./tree.js";

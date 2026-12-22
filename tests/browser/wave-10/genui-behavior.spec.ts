@@ -326,3 +326,42 @@ test("an agent's press reports its source, and needs the person while agentConfi
   expect(result.error).toBeUndefined();
   expect((await host(page)).sources).toEqual(["book:agent"]);
 });
+
+test("choosing in a Select inside a Modal keeps the Modal open", async ({ page }) => {
+  const cities = Array.from({ length: 9 }, (_, index) => ({
+    label: `City ${index + 1}`,
+    value: `c${index + 1}`,
+  }));
+  await page.addInitScript(
+    (value) => Object.assign(window, { kindMessages: value }),
+    [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: "s",
+          catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          components: [
+            { id: "root", component: "Modal", trigger: "open", content: "city" },
+            { id: "open", component: "Button", child: "openText", action: { event: { name: "open" } } },
+            { id: "openText", component: "Text", text: "Choose a city" },
+            {
+              id: "city",
+              component: "ChoicePicker",
+              label: "City",
+              options: cities,
+              value: { "@path": "/city" },
+            },
+          ],
+          dataModel: { city: [] },
+        },
+      },
+    ],
+  );
+  await page.goto("/?c=genui&case=messages");
+  await page.getByRole("button", { name: "Choose a city" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: "City 3" }).click();
+  await expect(dialog.getByRole("combobox")).toContainText("City 3");
+  await expect(dialog).toBeVisible();
+});

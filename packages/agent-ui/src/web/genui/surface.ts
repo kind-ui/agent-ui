@@ -292,5 +292,27 @@ export interface KindSurfaceElement
 declare global {
   interface HTMLElementTagNameMap {
     "kind-surface": KindSurfaceElement;
+    "kind-surface-audio-player": HTMLElement;
+    "kind-surface-block": HTMLElement;
+    "kind-surface-button": HTMLElement;
+    "kind-surface-card": HTMLElement;
+    "kind-surface-check-box": HTMLElement;
+    "kind-surface-choice-picker": HTMLElement;
+    "kind-surface-column": HTMLElement;
+    "kind-surface-date-time-input": HTMLElement;
+    "kind-surface-divider": HTMLElement;
+    "kind-surface-error": HTMLElement;
+    "kind-surface-icon": HTMLElement;
+    "kind-surface-image": HTMLElement;
+    "kind-surface-list": HTMLElement;
+    "kind-surface-list-item": HTMLElement;
+    "kind-surface-modal": HTMLElement;
+    "kind-surface-pending": HTMLElement;
+    "kind-surface-row": HTMLElement;
+    "kind-surface-slider": HTMLElement;
+    "kind-surface-tabs": HTMLElement;
+    "kind-surface-text": HTMLElement;
+    "kind-surface-text-field": HTMLElement;
+    "kind-surface-video": HTMLElement;
   }
 }

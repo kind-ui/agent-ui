@@ -1,4 +1,5 @@
 import { kindCatalog } from "./kind-catalog.js";
+import type { BlockReaderContext } from "./tree.js";
 
 // The agent's data is checked against the Kind catalog's schema before it reaches Table or Facts, so a malformed
 // item is that block's error, never a throw inside it. Only types come from the blocks, which load when one shows.
@@ -58,8 +59,15 @@ function cell(value: unknown, at: string): KindTableBlock["rows"][number][string
   throw new Error(`${at} must be text, a number, a link or null`);
 }
 
+// A link the URL policy blocks keeps its text; an empty `href` is one Table doesn't link.
+function link(value: KindTableBlock["rows"][number][string], urlCheck: BlockReaderContext["urlCheck"]) {
+  if (typeof value === "string") return urlCheck(value, "navigation") ? value : { text: value, href: "" };
+  if (value === null || typeof value === "number") return value;
+  return { text: value.text, href: urlCheck(value.href, "navigation") ?? "" };
+}
+
 export const kindReaders = {
-  Table: (props: Json): KindTableBlock => {
+  Table: (props: Json, { urlCheck }: BlockReaderContext): KindTableBlock => {
     const columns = list(props.columns, "columns").map((column, index) => {
       if (!isObject(column) || typeof column.key !== "string" || typeof column.label !== "string")
         throw new Error(`Column ${index + 1} needs a key and a label`);
@@ -72,8 +80,10 @@ export const kindReaders = {
     const rows = list(props.rows, "rows").map((row, index) => {
       if (!isObject(row)) throw new Error(`Row ${index + 1} must be an object`);
       const out: KindTableBlock["rows"][number] = {};
-      for (const key of keys)
-        out[key] = cell(Object.hasOwn(row, key) ? row[key] : null, `Row ${index + 1}'s ${key}`);
+      for (const { key, type } of columns) {
+        const value = cell(Object.hasOwn(row, key) ? row[key] : null, `Row ${index + 1}'s ${key}`);
+        out[key] = type === "link" ? link(value, urlCheck) : value;
+      }
       return out;
     });
     return {

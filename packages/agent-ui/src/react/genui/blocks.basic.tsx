@@ -14,7 +14,7 @@ import type { PasswordInputController } from "@ui-sdk/core/password-input";
 import type { RadioGroupController } from "@ui-sdk/core/radio";
 import { Input } from "@ui-sdk/react/input";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
-import { lazy, type ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "../internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "../internal/radio.js";
 import { KindTextarea } from "../internal/textarea.js";
@@ -189,7 +189,12 @@ function CheckBox({ value }: BlockProps) {
 }
 
 function choices(field: SurfaceChoicePickerState) {
-  if (field.kind === "select") return <SelectChoices field={field} />;
+  if (field.kind === "select")
+    return (
+      <Suspense fallback={null}>
+        <SelectChoices field={field} />
+      </Suspense>
+    );
   const shown = new Set(field.shown);
   const options = field.options.map((option) => (
     // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.

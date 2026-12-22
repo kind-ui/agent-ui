@@ -304,3 +304,62 @@ test("a Modal opened inside another keeps the outer one open, and closing the ou
   surface.api.closeModal(modals[0]);
   assert.deepEqual(open(), [false, false]);
 });
+
+test("a date and time keeps the half entered first, and writes the value once both are in", () => {
+  const surface = surfacePrimitive({
+    data: {
+      messages: [
+        create(
+          [
+            {
+              id: "root",
+              component: "DateTimeInput",
+              label: "When",
+              enableDate: true,
+              enableTime: true,
+              value: { "@path": "/at" },
+            },
+          ],
+          { at: "" },
+        ),
+      ],
+    },
+  });
+  surface.api.change("root", "2026-03-04", "date");
+  assert.equal(surface.get().nodes.root.data.value, "");
+  assert.equal(surface.api.blockState("root", "DateTimeInput", surface.get()).defaultDate, "2026-03-04");
+  surface.api.change("root", "10:30", "time");
+  assert.equal(surface.get().nodes.root.data.value, "2026-03-04T10:30:00");
+});
+
+test("a Button named by its Icon reads the Icon's new name", () => {
+  const surface = surfacePrimitive({
+    data: {
+      messages: [
+        create(
+          [
+            { id: "root", component: "Button", child: "icon", action: { event: { name: "next" } } },
+            { id: "icon", component: "Icon", name: { "@path": "/icon" } },
+          ],
+          { icon: "add" },
+        ),
+      ],
+    },
+  });
+  const before = surface.get().nodes.root;
+  surface.setOptions({
+    data: {
+      messages: [
+        create(
+          [
+            { id: "root", component: "Button", child: "icon", action: { event: { name: "next" } } },
+            { id: "icon", component: "Icon", name: { "@path": "/icon" } },
+          ],
+          { icon: "add" },
+        ),
+        data("/icon", "skipNext"),
+      ],
+    },
+  });
+  assert.notEqual(surface.get().nodes.root, before);
+});

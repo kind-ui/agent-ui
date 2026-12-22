@@ -4,6 +4,7 @@ import * as core from "@kind-ui/agent-ui/core";
 import * as genui from "@kind-ui/agent-ui/genui";
 import * as dataTable from "@kind-ui/agent-ui/genui/data-table";
 import * as facts from "@kind-ui/agent-ui/genui/facts";
+import * as genuiKind from "@kind-ui/agent-ui/genui/kind";
 import * as genuiSurface from "@kind-ui/agent-ui/genui/surface";
 import { checkServer } from "@ui-sdk/core/testing";
 
@@ -408,6 +409,8 @@ const cases = {
                     "choice",
                     "slider",
                     "date",
+                    "facts",
+                    "broken",
                   ],
                 },
                 { id: "text", component: "Text", text: "Hello" },
@@ -438,11 +441,20 @@ const cases = {
                 },
                 { id: "slider", component: "Slider", label: "Level", value: 1, max: 10 },
                 { id: "date", component: "DateTimeInput", label: "When", value: "2026-01-01" },
+                {
+                  id: "facts",
+                  "@catalogId": genuiKind.kindCatalog.id,
+                  component: "Facts",
+                  items: [{ label: "Weight", value: "1 kg" }],
+                },
+                { id: "broken", "@catalogId": genuiKind.kindCatalog.id, component: "Facts", items: [null] },
               ],
             },
           },
         ],
       },
+      catalogs: [genui.basicCatalog, genuiKind.kindCatalog],
+      readers: genuiKind.kindReaders,
       onAction: noop,
       streaming: true,
     },
@@ -466,8 +478,8 @@ const cases = {
       "choice-picker": ["root/children/choice#0"],
       slider: ["root/children/slider#0"],
       "date-time-input": ["root/children/date#0"],
-      block: ["root/children/text#0"],
-      error: ["root/children/text#0"],
+      block: ["root/children/facts#0"],
+      error: ["root/children/broken#0"],
     },
   },
 
