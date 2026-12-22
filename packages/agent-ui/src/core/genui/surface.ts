@@ -209,7 +209,10 @@ type DialogController = ReturnType<typeof createDialogController>;
 
 /** A field's label and checks, with the ids that tie them to its control. */
 export type SurfaceField = {
+  /** The visible label; may be empty. */
   label: string;
+  /** What names the control without a visible label. */
+  name: string;
   labelId: string;
   errorId: string;
   /** The messages of the checks that fail, once a person changed the field. */
@@ -303,12 +306,10 @@ export interface SurfaceApi {
   blockState: (key: string, type: string, state: SurfaceState) => unknown;
   /** Hears a field's changes on Web Components, whose UI SDK controls fire them as composed events. */
   bindField: (el: HTMLElement, key: string) => () => void;
-  /** Fades in a block added after the first frame, unless a block around it is fading in. */
-  enterBlock: (el: HTMLElement) => void;
+  /** Fades in a block whose node arrived after the surface mounted, unless a block around it is fading in. */
+  enterBlock: (el: HTMLElement, key: string) => void;
   /** Loads the icon glyphs on first use. Called by the icon slot. */
   loadGlyphs: () => void;
-  /** Starts counting blocks as new after the first frame. Called by the root slot. */
-  bindRoot: () => () => void;
 }
 
 type NodeProps = { value: string } & BaseSlotProps;
@@ -354,6 +355,13 @@ export type SurfacePrimitive = ReturnType<
 /** Over this many options, a single choice is a Select rather than radios. */
 const SELECT_OVER = 7;
 const PLAIN_TEXT = [plainText];
+const FIELD_NAMES: Record<string, string> = {
+  TextField: "Text",
+  CheckBox: "Check box",
+  ChoicePicker: "Options",
+  Slider: "Value",
+  DateTimeInput: "Date and time",
+};
 const NO_STATE = {};
 const NO_ROOT = { root: undefined };
 const ERROR_STATE = { label: "This part couldn't be shown." };
@@ -451,6 +459,18 @@ const sameValue = (a: unknown, b: unknown) =>
 const dateOf = (value: string) => /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0] ?? null;
 const timeOf = (value: string) => /(?:^|T)(\d{2}:\d{2})/.exec(value)?.[1] ?? null;
 
+// A button that holds only an icon is named by the icon, as "skipNext" reads "Skip next".
+const iconName = (state: SurfaceState, child: NodeRef | null | undefined) => {
+  const name =
+    child?.type === "Icon" ? (viewOf(state, child.key)?.data as IconBlock | undefined)?.name : undefined;
+  return (
+    name &&
+    name
+      .replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
+      .replace(/^./, (first) => first.toUpperCase())
+  );
+};
+
 const isModalTrigger = (state: SurfaceState, key: string) =>
   Object.values(state.nodes).some(
     (view) => view.type === "Modal" && (view.data as ModalBlock | undefined)?.trigger?.key === key,
@@ -514,7 +534,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     const fieldStates = new WeakMap<NodeView, Map<string, unknown>>();
     const pending = createPendingAction(context, { state: "pending" });
     const entering = new Set<Element>();
-    let mounting = true;
+    // Nodes that arrived after the surface mounted, which fade in once; a block that only loaded late doesn't.
+    const arrived = new Set<string>();
     let source: ActionDetails["source"] = "programmatic";
 
     // Writes each field's value into its control, unless the control shows it already or isn't attached yet.
@@ -578,8 +599,12 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       for (const key of removed) {
         controls.delete(key);
         handlers.delete(key);
+        arrived.delete(key);
       }
-      store.set({ root: runtime.tree?.root, nodes: runtime.tree?.nodes ?? {} });
+      const before = store.get().nodes;
+      const nodes = runtime.tree?.nodes ?? {};
+      if (nodes !== before) for (const key in nodes) if (!Object.hasOwn(before, key)) arrived.add(key);
+      store.set({ root: runtime.tree?.root, nodes });
       syncControls();
     };
     const follow = () => {
@@ -691,6 +716,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       const data = view.data as Data;
       const value = build(data, {
         label: view.accessibility.label ?? data.label,
+        name: view.accessibility.label || data.label || (FIELD_NAMES[view.type] ?? "Value"),
         labelId: partId(context.id, view.key, "label"),
         errorId: partId(context.id, view.key, "error"),
         errors: touched ? data.errors : [],
@@ -905,8 +931,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           },
           checkedchange: (detail) => api.change(key, (detail as { value?: unknown }).value),
         }),
-      enterBlock: (el) => {
-        if (mounting) return;
+      enterBlock: (el, key) => {
+        if (!arrived.delete(key)) return;
         for (let node = el.parentElement; node; node = node.parentElement) if (entering.has(node)) return;
         entering.add(el);
         requestAnimationFrame(() => entering.delete(el));
@@ -916,12 +942,6 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         if (store.get().glyphs) return;
         glyphs ??= import("./icons.js").then((module) => module.icons);
         void glyphs.then((loaded) => store.set({ glyphs: loaded }));
-      },
-      bindRoot: () => {
-        const frame = requestAnimationFrame(() => {
-          mounting = false;
-        });
-        return () => cancelAnimationFrame(frame);
       },
     };
     context.onDestroy(() => runtime.dispose());
@@ -943,7 +963,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           ...accessible(viewOf(state, key), true),
           ...more(dataOf<Public>(state, key)),
         }),
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       });
 
     const field = <Public extends object>(type: string) =>
@@ -963,7 +983,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           };
         },
         bind: (el, { key, api }) => {
-          api.enterBlock(el);
+          api.enterBlock(el, key);
           return api.bindField(el, key);
         },
       });
@@ -983,7 +1003,6 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           "data-agent-confirm":
             state.agentConfirm && !state.readOnly ? "Sends your input to the agent" : undefined,
         }),
-        bind: (_el, { api }) => api.bindRoot(),
       }),
       pending: slot({ selects: outsideNodes, present: (state) => state.streaming }),
       text: slot<NodeProps, SurfaceTextState>({
@@ -995,7 +1014,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           ...accessible(viewOf(state, key)),
           "data-variant": dataOf<TextBlock>(state, key)?.variant,
         }),
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       image: slot({
         props: { value: "string" },
@@ -1009,14 +1028,14 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             ...accessible(view),
             src: data?.url,
             alt: view?.accessibility.label ?? data?.description ?? "",
-            referrerpolicy: "no-referrer",
+            referrerPolicy: "no-referrer",
             loading: "lazy",
             decoding: "async",
             "data-fit": data?.fit,
             "data-variant": data?.variant,
           };
         },
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       icon: slot({
         role: (state, { key }) => (viewOf(state, key)?.accessibility.label ? "img" : undefined),
@@ -1040,9 +1059,9 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             "data-filled": data?.svgPath === undefined ? undefined : "",
           };
         },
-        bind: (el, { api }) => {
+        bind: (el, { key, api }) => {
           api.loadGlyphs();
-          api.enterBlock(el);
+          api.enterBlock(el, key);
         },
       }),
       video: slot({
@@ -1061,7 +1080,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             preload: "metadata",
           };
         },
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       "audio-player": slot({
         props: { value: "string" },
@@ -1079,7 +1098,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             preload: "metadata",
           };
         },
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       row: container<RowBlock>("Row", flex),
       column: container<RowBlock>("Column", flex),
@@ -1097,7 +1116,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             "data-align": data?.align,
           };
         },
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       "list-item": slot({ role: "listitem", props: { value: "string" }, selects: ownNode }),
       card: container<CardBlock>("Card"),
@@ -1107,7 +1126,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         present: isBlock("Tabs"),
         state: (state, { key, api }) => api.blockState(key, "Tabs", state) as SurfaceTabsState,
         attrs: (state, { key }) => accessible(viewOf(state, key)),
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       modal: slot<NodeProps, SurfaceModalState>({
         props: { value: "string" },
@@ -1116,7 +1135,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         state: (state, { key, api }) => api.blockState(key, "Modal", state) as SurfaceModalState,
         attrs: (state, { key }) => accessible(viewOf(state, key)),
         on: { click: (event, { key, el, api }) => el && api.openModal(key, event, el) },
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       divider: slot({
         role: "separator",
@@ -1142,7 +1161,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const blocked = state.readOnly || state.pending || !data?.valid || !data.hasAction;
           return {
             ...accessible(view),
-            "aria-label": view?.accessibility.label,
+            "aria-label": view?.accessibility.label ?? iconName(state, data?.child),
             type: "button",
             "data-kind-button":
               data?.variant === "primary" ? "primary" : data?.variant === "borderless" ? "" : "secondary",
@@ -1150,7 +1169,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             "data-pending": state.pressed === key ? "" : undefined,
           };
         },
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       "text-field": field<SurfaceTextFieldState>("TextField"),
       "check-box": field<SurfaceCheckBoxState>("CheckBox"),
@@ -1166,7 +1185,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         },
         state: (state, { key, api }) => api.blockState(key, "", state) as { data: unknown },
         attrs: (state, { key }) => accessible(viewOf(state, key), true),
-        bind: (el, { api }) => api.enterBlock(el),
+        bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       error: slot<NodeProps, { label: string }>({
         props: { value: "string" },
