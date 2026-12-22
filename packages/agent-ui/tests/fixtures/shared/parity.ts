@@ -353,4 +353,12 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   ],
   "typing-indicator": [indicators],
   uploader: [{ c: "uploader", case: "mixed" }],
+
+  // Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its pages right below its own line.
+
+  // genui-g2: Surface and basic blocks, React and Web Components
+
+  // genui-g4a: Table
+
+  // genui-g4b: Facts
 };

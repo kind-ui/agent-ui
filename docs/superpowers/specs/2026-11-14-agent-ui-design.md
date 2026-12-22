@@ -51,7 +51,9 @@ flowchart TD
 | --- | --- | --- |
 | `types` | nothing | any runtime module |
 | `core` | `types`, `@ui-sdk/core`, `motion`, the markdown libraries (§6) | React, other UI frameworks, `ai`, Tailwind |
+| `genui` (core subpath: `src/core/genui/`) | `core`, and from `@a2ui/web_core` (exact, optional peer) only `DataModel` from `./state` and `ExpressionParser` from `./expressions`, which bring in neither zod nor Lit (`./state`'s surface models do) | `lit`, zod, `@a2ui/web_core`'s other entries, `@a2ui/agent`, React, other UI frameworks, `ai`, Tailwind |
 | `adapters/ai-sdk` | `types`, `ai` types | `core`, React, `@ui-sdk/*` |
+| `adapters/ai-sdk/genui/server` | `types`, `ai` and `@a2ui/agent` (both optional peers; Node only) | `core`, React, `@ui-sdk/*` |
 | `react` | `@kind-ui/agent-ui/core`, `@ui-sdk/react` | `ai`, `web` |
 | `web` | `@kind-ui/agent-ui/core`, `@ui-sdk/web` | React, `ai` |
 | `vue` (0.7) | `@kind-ui/agent-ui/core`, `@ui-sdk/vue`, `vue` | React, `ai`, other layers |
@@ -63,6 +65,7 @@ Rules:
 - Each AI component is one `definePrimitive` definition in `packages/agent-ui/src/core/<component>/`. It owns state, slots, ARIA attributes, keyboard handling, `agent` actions, and `controlled` snapshot keys.
 - Render layers are thin: a `createParts(primitive, tagMap)` call, Tailwind classes, and framework-specific children rendering. They contain no behavior logic. A behavior bug is fixed once, in `core`.
 - Render-layer files import `core` through the public specifier `@kind-ui/agent-ui/core`, never a relative path, so the registry can copy them byte-for-byte.
+- Generative UI stays opt-in. Only the `genui` subpath imports `@a2ui/web_core`, and only its two leaves; only `adapters/ai-sdk/genui/server` imports `@a2ui/agent` or zod; nothing else imports either subpath's modules; and nothing imports `lit`. `scripts/check-ui-sdk-usage.mjs` fails otherwise, and `check:size` fails a client entry whose bundle holds zod or Lit.
 - Styling uses Tailwind v4 utilities keyed on UI SDK `data-*` state attributes (for example `data-[status=running]:`, `data-open:`). Data-dependent values (progress width, token ratios) use CSS variables set by the primitive. No runtime CSS-in-JS, apart from the search highlight rules (exception "Conversation search highlights").
 - Web Components render into light DOM so Tailwind utilities and consumer styles apply. Custom element tags use the `kind-` prefix (for example `<kind-composer>`).
 - Vue, Svelte and Solid layers (0.7) render the same primitives with the same part names, options, state, classes and default children as the React layer, in each framework's idiom: Vue `v-model:<key>`, scoped slots and a `#render` slot; Svelte `bind:<key>`, snippets and a `render` snippet; Solid props, function children and a `render` prop. File shapes: Vue `src/vue/<name>.ts` (render functions), Svelte `src/svelte/<name>/` (`index.ts` and `.svelte` parts, runes only), Solid `src/solid/<name>.tsx` (Solid 2). The floors are UI SDK's: Vue 3.5, Svelte 5.33, Solid 2.
@@ -87,6 +90,7 @@ Components are built on UI SDK, not around it.
 | Conversation search highlights | Conversation Search paints its matches with the CSS Custom Highlight API (`CSS.highlights`, `Highlight` and `Range`s over the text of the rows in view), which changes no DOM and no focus, and which no UI SDK behavior covers. Its `::highlight(kind-search)` and `::highlight(kind-search-current)` rules join the document as one constructed stylesheet in `@layer components` the first time it paints, the one runtime stylesheet, since Lightning CSS 1.32 (Tailwind before 4.3.5) warns on any `::highlight()` in an app's CSS. Finding the matches uses `matchRanges`. Moving to one goes through the Conversation controller: `createVirtualizer`'s `scrollToIndex` when virtualized, else the row's `scrollIntoView`, since an unvirtualized conversation has no UI SDK behavior that scrolls to a row. |
 | Conversation position restore | `createVirtualizer`'s `scrollToIndex` brings a saved row to the top but takes no offset within it. `core/conversation/position.ts` sets the viewport's `scrollTop` once, only to bring back a saved `{ key, offset }` within that row, when the conversation's `positionKey` changes, it mounts with a saved position, or the host calls `restore`; it also reads `scrollTop` for `position()`. Nothing else in the conversation writes the scroll position. Remove it once UI SDK's `scrollToIndex` takes an offset. |
 | Sandboxed frames and their message bridge | Preview Frame and Tool Frame load untrusted pages and HTML into an `iframe` and talk to MCP Apps over `postMessage`, which no UI SDK behavior covers. `core/sandbox.ts` sets the `sandbox` flags and the Content Security Policy before each navigation, listens to the frame's `load` and to `message` on its window, takes a message only from the frame's own window and origin, and stops posting once the frame navigates away. |
+| A2UI surface URL policy | A generated surface loads media, opens links and embeds pages from URLs a model wrote, which no UI SDK behavior checks. `core/genui/` passes each one through `sanitizeUrl` and A2UI's URL policy for its context (`media`, `navigation`, `embed`) before it reaches an element: A2UI's baseline, then the host's policy. A blocked URL never reaches the page. |
 | Composer page paste | A paste outside every text field, dialog and menu has no element of the composer's to land on, so with `focusOnPaste` `core/composer/page-focus.ts` listens for `paste` on the document and takes its text into the prompt and its files through a File Input controller's `addFiles`, which checks them as a drop. Focus moves through the Token Input controller. |
 | Conversation new-message counter | Counts messages added while not following. Following itself uses `createStickToBottom`. |
 | Streaming Text append diff and Composer draft settlement | Pure data rules. |
@@ -222,6 +226,8 @@ Every new check script joins `npm run check`.
 | `@kind-ui/agent-ui` | Neutral types and type guards | none |
 | `@kind-ui/agent-ui/core` | Every public primitive definition (`stepPrimitive`, `composerPrimitive`, …), their option and state types, the markdown engine, the motion helper, the ANSI and stack trace helpers, the dictation source (`createSpeechDictation`), the date and time labels (`core/time.ts`) | `@ui-sdk/core`, `motion`, the markdown libraries (§6), `ansi-sequence-parser`, `stacktrace-parser` |
 | `@kind-ui/agent-ui/adapters/ai-sdk` | `fromUIMessages`, `fromUIMessagePart`, `toApprovalResponse`, `fromChatStatus` | none (`ai` types only) |
+| `@kind-ui/agent-ui/genui` | Generative UI: A2UI v1.0 surfaces rendered with Agent UI blocks | `@a2ui/web_core` (exact, optional peer: `./state` and `./expressions` only) |
+| `@kind-ui/agent-ui/adapters/ai-sdk/genui/server` | Generative UI on an AI SDK route: the prompt, and the stream that checks the model's A2UI (Node only) | `@a2ui/agent` and `ai` (optional peers) |
 | `@kind-ui/agent-ui/styles.css` | Tailwind v4 source registration and theme tokens | none |
 
 Dependency policy:
@@ -231,6 +237,7 @@ Dependency policy:
 - `motion` is a dependency pinned exactly. Only its framework-agnostic API (`animate`, spring options) is used.
 - The markdown libraries are dependencies pinned exactly (reason: §6): `mdast-util-from-markdown`, `mdast-util-gfm`, `micromark-extension-gfm`, `mdast-util-definitions`, `micromark-util-sanitize-uri`, `marked` (block lexer only), and `remend`.
 - `ansi-sequence-parser` (Terminal's SGR styles, §7) and `stacktrace-parser` (Stack Trace's `stack` text, §7) are dependencies pinned exactly, each behind one core module (`core/ansi.ts`, `core/stack.ts`).
+- `@a2ui/web_core` and `@a2ui/agent` are optional peer dependencies pinned exactly, and move together, since the server validates with the `web_core` the client's `DataModel` and `ExpressionParser` come from (0.18.0 with 0.4.0; the next pair rejects A2UI's own basic examples). Only `./genui` imports `@a2ui/web_core`, through its two zod-free leaves; only `adapters/ai-sdk/genui/server` imports `@a2ui/agent`. A consumer installs them only to use those entries, and `.`, `./core` and the other entries import and type-check without them. Every bump of the pair must pass the server-validator test over A2UI's basic examples.
 - `ai` is an optional peer dependency used only for adapter types. A consumer without `ai` must install, typecheck, and run every entry, including the adapter's other exports.
 - No React, Vue, Svelte or Solid peer dependency on the npm package.
 

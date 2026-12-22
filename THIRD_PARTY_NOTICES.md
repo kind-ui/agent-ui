@@ -61,6 +61,27 @@
 - Changes: ported to a framework-free incremental splitter that re-lexes only the text after final blocks; HTML-tag and math merging removed.
 - Copyright 2023 Vercel, Inc. Licensed under the Apache License, Version 2.0.
 
+## google/A2UI
+
+- Source: https://github.com/google/A2UI, commit `1ff5fdafe9b0d2d8ea310ef5e7ebc7742e12bd9d`: from `conformance/core/`, the v1.0 suites `message_processor_v1_0`, `data_model`, `data_model_pointers`, `data_context`, `data_deletion`, `node_resolution`, `functions`, `expressions`, `index_function`, `actions`, `multi_catalog`, `composition_constraints`, `reserved_keys`, `error_responses`, `validator_v1_0`, `accessibility`, `url_security_policy` and `adapter_conformance` (`.yaml`); the two test catalogs they load (`conformance/test_data/catalogs/custom_catalog_v1_0.json`, `allowed_callers_catalog_v1_0.json`) and their node fixtures (`conformance/test_data/node/`); `catalogs/basic/v1/catalog.json` and its 43 `examples/`; the v0.9 and v0.9.1 basic catalogs (`catalogs/basic/v0_9/`, `v0_9_1/`), which v1.0 cases load as a catalog of another protocol version; and `specification/v1_0/json/common_types.json`, which the catalog references.
+- Used in: `packages/agent-ui/tests/fixtures/a2ui/`, at the same paths, as the oracle generative UI is tested against: the conformance suites, and the server-validator test over the basic examples. Not shipped in the package.
+- Changes: none.
+- Copyright 2024 Google LLC. Licensed under the Apache License, Version 2.0.
+
+<!-- Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its line, or its own entry, for material it copies right below its own line. -->
+
+<!-- genui-g1: Processor and functions -->
+
+<!-- genui-g2: Surface and basic blocks, React and Web Components -->
+
+<!-- genui-g4a: Table -->
+
+<!-- genui-g4b: Facts -->
+
+<!-- genui-g5: Server and wiring -->
+
+<!-- genui-g6: Eval -->
+
 ## Lucide
 
 - Source: https://github.com/lucide-icons/lucide, the `check`, `x`, `minus`, `arrow-down`, `copy`, `wrap-text`, `refresh-cw`, `pencil`, `chevron-left`, `chevron-right`, `arrow-up`, `paperclip`, `at-sign`, `square-slash`, `file`, `circle-alert`, `upload`, `thumbs-up`, `file-text`, `download`, `chevron-down`, `maximize-2`, `image-off`, `folder`, `folder-open`, `git-branch`, `plus`, `git-pull-request`, `book-open`, `settings-2`, `shield`, `mic`, `square`, `grip-vertical`, `link`, `circle-slash`, `clock`, `undo-2`, `chevrons-up-down`, `git-compare-arrows`, `code-xml`, `ellipsis` and `volume-2` icon paths.
@@ -110,6 +131,14 @@
 - Lucide (ISC, as above): `chevron-left` and `chevron-right` inline in `packages/agent-ui/src/solid/suggestion.tsx` and `check` inline in `packages/agent-ui/src/solid/question.tsx`, unchanged, as in the React layer.
 
 - `packages/agent-ui/src/styles/preview-frame.css` (Preview Frame's toolbar): `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link`, unchanged; `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link` derive from Feather.
+
+<!-- Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its line for the Lucide glyphs it adds right below its own line. -->
+
+<!-- genui-g2: Surface and basic blocks, React and Web Components -->
+
+<!-- genui-g4a: Table -->
+
+<!-- genui-g4b: Facts -->
 
 ## svg-logos
 

@@ -12,6 +12,18 @@
         "notes": "No patched picomatch yet; dev tooling only. Remove once a fix ships.",
         "expiry": "2027-02-17"
       }
+    },
+    // zod exhausting memory on oversized constrained collections: https://github.com/advisories/GHSA-mrhx-c7xc-m3w5
+    // Allowed on this one path only: zod reaches us through `@a2ui/agent`, the optional peer of the generative UI
+    // server subpath, and the guard and `check:size` keep zod out of every client entry. The fix needs zod 4, which
+    // only `@a2ui/web_core` 0.19 uses, and that with `@a2ui/agent` 0.4.1 rejects 42 of A2UI's 43 basic examples
+    // (`packages/agent-ui/tests/core/genui-server-validator.test.mjs`). Revisit on the next `@a2ui` release.
+    {
+      "GHSA-mrhx-c7xc-m3w5|@a2ui/agent>@a2ui/web_core>zod": {
+        "active": true,
+        "notes": "Server-only optional peer; the zod 4 fix ships only in the broken web_core 0.19 pair. Revisit on the next @a2ui release.",
+        "expiry": "2027-02-21"
+      }
     }
   ]
 }

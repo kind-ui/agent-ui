@@ -1,6 +1,7 @@
 {
   ".": 245,
   "./core": 333350,
+  "./genui": 14000,
   "./adapters/ai-sdk": 12100,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -8,6 +9,7 @@
   "./adapters/ai-sdk/threads": 4850,
   "./adapters/ai-sdk/usage": 955,
   "./adapters/ai-sdk/internal": 11200,
+  "./adapters/ai-sdk/genui/server": 20,
   "./markdown/math": 87150,
   "./markdown/mermaid": 1728800,
   "imports": {

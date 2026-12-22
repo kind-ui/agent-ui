@@ -53,6 +53,10 @@
       "types": "./dist/core/index.d.ts",
       "default": "./dist/core/index.js"
     },
+    "./genui": {
+      "types": "./dist/core/genui/index.d.ts",
+      "default": "./dist/core/genui/index.js"
+    },
     "./adapters/ai-sdk": {
       "types": "./dist/adapters/ai-sdk/index.d.ts",
       "default": "./dist/adapters/ai-sdk/index.js"
@@ -80,6 +84,10 @@
     "./adapters/ai-sdk/internal": {
       "types": "./dist/adapters/ai-sdk/internal.d.ts",
       "default": "./dist/adapters/ai-sdk/internal.js"
+    },
+    "./adapters/ai-sdk/genui/server": {
+      "types": "./dist/adapters/ai-sdk/genui/server.d.ts",
+      "default": "./dist/adapters/ai-sdk/genui/server.js"
     },
     "./markdown/math": {
       "types": "./dist/core/markdown/math.d.ts",
@@ -115,10 +123,18 @@
     "stacktrace-parser": "0.1.11"
   },
   "peerDependencies": {
+    "@a2ui/agent": "0.4.0",
+    "@a2ui/web_core": "0.18.0",
     "ai": ">=7.0.173 <8",
     "mermaid": "^12.0.0"
   },
   "peerDependenciesMeta": {
+    "@a2ui/agent": {
+      "optional": true
+    },
+    "@a2ui/web_core": {
+      "optional": true
+    },
     "ai": {
       "optional": true
     },
@@ -127,6 +143,8 @@
     }
   },
   "devDependencies": {
+    "@a2ui/agent": "0.4.0",
+    "@a2ui/web_core": "0.18.0",
     "@ai-sdk/harness": "1.0.209",
     "@ai-sdk/harness-claude-code": "1.0.213",
     "@ai-sdk/mcp": "2.0.115",

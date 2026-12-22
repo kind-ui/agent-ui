@@ -12,11 +12,13 @@ test("package manifest follows spec §3", () => {
     "./adapters/ai-sdk",
     "./adapters/ai-sdk/branches",
     "./adapters/ai-sdk/connection",
+    "./adapters/ai-sdk/genui/server",
     "./adapters/ai-sdk/harness",
     "./adapters/ai-sdk/internal",
     "./adapters/ai-sdk/threads",
     "./adapters/ai-sdk/usage",
     "./core",
+    "./genui",
     "./markdown/math",
     "./markdown/mermaid",
     "./styles.css",
@@ -25,5 +27,15 @@ test("package manifest follows spec §3", () => {
   for (const layer of ["react", "web", "vue", "svelte", "solid"])
     assert.equal(pkg.devDependencies[`@ui-sdk/${layer}`], pkg.dependencies["@ui-sdk/core"], layer);
   assert.equal(pkg.peerDependenciesMeta.ai.optional, true);
+  // Generative UI's A2UI libraries are exact, optional peers, never dependencies (spec §3).
+  for (const name of ["@a2ui/web_core", "@a2ui/agent"]) {
+    assert.equal(pkg.peerDependenciesMeta[name].optional, true, name);
+    assert.match(pkg.peerDependencies[name], /^\d+\.\d+\.\d+$/, name);
+    assert.equal(pkg.devDependencies[name], pkg.peerDependencies[name], name);
+  }
+  assert.deepEqual(
+    Object.keys(pkg.dependencies).filter((name) => name.startsWith("@a2ui/")),
+    [],
+  );
   assert.equal(pkg.peerDependencies.react, undefined);
 });

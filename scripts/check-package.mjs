@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -24,6 +24,16 @@ const tsc = join(root, "node_modules/typescript/bin/tsc");
 
 const FORBIDDEN_IMPORTS = ["react", "react-dom", "ai"];
 const REQUIRED_FILES = ["dist/styles/agent-ui.css", "LICENSE", "THIRD_PARTY_NOTICES.md"];
+// Entries that need optional peers, which a consumer installs only to use them. Every other entry is imported and
+// type-checked where none of them is installed.
+const PEER_ENTRIES = {
+  "./genui": ["@a2ui/web_core"],
+  "./adapters/ai-sdk/genui/server": ["@a2ui/agent", "ai"],
+};
+const A2UI_ALLOWED = [
+  ["core/genui/", /^@a2ui\/web_core\/(state|expressions)$/],
+  ["adapters/ai-sdk/genui/", /^@a2ui\/agent$/],
+];
 
 /** Packages from FORBIDDEN_IMPORTS that the given JavaScript files import, in the order found. */
 export function findForbiddenImports(files) {
@@ -36,6 +46,20 @@ export function findForbiddenImports(files) {
     }
   }
   return [...found];
+}
+
+/** `file: specifier` for each `@a2ui/*` import in `dist` (JavaScript or declarations) outside generative UI's subpaths. */
+export function findA2uiImports(dist, files) {
+  const found = [];
+  for (const file of files) {
+    const path = relative(dist, file).split(sep).join("/");
+    const allowed = A2UI_ALLOWED.find(([folder]) => path.startsWith(folder))?.[1];
+    const { importedFiles } = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
+    for (const { fileName } of importedFiles) {
+      if (fileName.startsWith("@a2ui/") && !allowed?.test(fileName)) found.push(`${path}: ${fileName}`);
+    }
+  }
+  return found;
 }
 
 function run(command, args, cwd = root, name = `${command} ${args[0]}`) {
@@ -69,9 +93,11 @@ function typecheck(consumer, name, options, files) {
 
 function check() {
   const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
-  const entries = Object.keys(pkg.exports)
-    .filter((entry) => !entry.endsWith(".css"))
-    .map((entry) => pkg.name + entry.slice(1));
+  const specifier = (entry) => pkg.name + entry.slice(1);
+  const exported = Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"));
+  const entries = exported.filter((entry) => !PEER_ENTRIES[entry]).map(specifier);
+  const peerEntries = exported.filter((entry) => PEER_ENTRIES[entry]).map(specifier);
+  const peers = [...new Set(exported.flatMap((entry) => PEER_ENTRIES[entry] ?? []))];
 
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
@@ -95,13 +121,28 @@ function check() {
     );
     run("npm", ["install", tarball, "--no-audit", "--no-fund", "--no-package-lock"], consumer);
     if (existsSync(join(consumer, "node_modules/ai"))) throw new Error("installing the package installed ai");
+    if (existsSync(join(consumer, "node_modules/@a2ui")))
+      throw new Error("installing the package installed @a2ui/*");
 
     const installed = join(consumer, "node_modules", pkg.name);
-    const scripts = readdirSync(join(installed, "dist"), { recursive: true })
+    const dist = join(installed, "dist");
+    const scripts = readdirSync(dist, { recursive: true })
       .filter((file) => file.endsWith(".js"))
-      .map((file) => join(installed, "dist", file));
-    const forbidden = findForbiddenImports(scripts);
+      .map((file) => join(dist, file));
+    // The generative UI server subpath imports `ai`, its optional peer, at runtime; nothing else may.
+    const server = (file) => relative(dist, file).split(sep).join("/").startsWith("adapters/ai-sdk/genui/");
+    const forbidden = [
+      ...findForbiddenImports(scripts.filter((file) => !server(file))),
+      ...findForbiddenImports(scripts.filter(server)).filter((name) => name !== "ai"),
+    ];
     if (forbidden.length) throw new Error(`dist imports ${forbidden.join(", ")} at runtime`);
+    const a2ui = findA2uiImports(
+      dist,
+      readdirSync(dist, { recursive: true })
+        .filter((file) => file.endsWith(".js") || file.endsWith(".d.ts"))
+        .map((file) => join(dist, file)),
+    );
+    if (a2ui.length) throw new Error(`dist names @a2ui/* outside generative UI: ${a2ui.join(", ")}`);
 
     writeFileSync(
       join(consumer, "import.mjs"),
@@ -126,6 +167,37 @@ if (!existsSync(new URL(import.meta.resolve("${pkg.name}/styles.css")))) throw n
       // `@ui-sdk/core`'s declarations fail under exactOptionalPropertyTypes.
       typecheck(consumer, `${name}-entries`, { ...resolution, exactOptionalPropertyTypes: false }, [
         "entries.ts",
+      ]);
+    }
+
+    run(
+      "npm",
+      [
+        "install",
+        ...peers.map((name) => `${name}@${pkg.peerDependencies[name]}`),
+        "--no-audit",
+        "--no-fund",
+        "--no-package-lock",
+      ],
+      consumer,
+    );
+    writeFileSync(
+      join(consumer, "peer-import.mjs"),
+      peerEntries.map((entry) => `await import(${JSON.stringify(entry)});`).join("\n"),
+    );
+    run("node", ["peer-import.mjs"], consumer);
+    writeFileSync(
+      join(consumer, "peer-entries.ts"),
+      peerEntries
+        .map((entry, index) => `export * as entry${index} from ${JSON.stringify(entry)};`)
+        .join("\n"),
+    );
+    for (const [name, resolution] of [
+      ["nodenext", { module: "NodeNext", moduleResolution: "NodeNext" }],
+      ["bundler", { module: "ESNext", moduleResolution: "Bundler" }],
+    ]) {
+      typecheck(consumer, `${name}-peer-entries`, { ...resolution, exactOptionalPropertyTypes: false }, [
+        "peer-entries.ts",
       ]);
     }
 

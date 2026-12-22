@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as core from "@kind-ui/agent-ui/core";
+import * as genui from "@kind-ui/agent-ui/genui";
 import { checkServer } from "@ui-sdk/core/testing";
 
 // UI SDK's `checkServer` over every component primitive: creating it and rendering each part reads no browser
@@ -368,6 +369,14 @@ const cases = {
   conversationSearch: {
     options: { messages: [{ id: "m1", text: "Hello **there**" }], defaultQuery: "there", defaultOpen: true },
   },
+
+  // Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its block's case right below its own line.
+
+  // genui-g2: Surface and basic blocks, React and Web Components
+
+  // genui-g4a: Table
+
+  // genui-g4b: Facts
 };
 
 const fromOf = (props) =>
@@ -397,7 +406,15 @@ function markupOf(primitive, keys = {}) {
   return `<root>${childrenOf("root").map(render).join("")}</root>`;
 }
 
-const primitives = Object.keys(core).filter((name) => name.endsWith("Primitive"));
+// Generative UI's blocks are primitives too, exported from `./genui` rather than `./core`.
+const entries = { ...core, ...genui };
+const primitives = Object.keys(entries).filter((name) => name.endsWith("Primitive"));
+
+test("no generative UI primitive shares a name with one in ./core", () =>
+  assert.deepEqual(
+    Object.keys(genui).filter((name) => name.endsWith("Primitive") && name in core),
+    [],
+  ));
 
 test("every component primitive has a server case", () => {
   assert.deepEqual(
@@ -409,7 +426,7 @@ test("every component primitive has a server case", () => {
 test("every keyed slot has keys, so the server markup holds it", () => {
   const missing = primitives.flatMap((name) => {
     const { keys = {} } = cases[name.slice(0, -"Primitive".length)] ?? {};
-    return Object.entries(core[name].slots ?? {})
+    return Object.entries(entries[name].slots ?? {})
       .filter(([slot, definition]) => keyOf(definition.props ?? {}) && !keys[slot]?.length)
       .map(([slot]) => `${name}.${slot}`);
   });
@@ -421,7 +438,7 @@ for (const name of primitives) {
   test(`${name} renders on a server`, () => {
     let html;
     try {
-      html = checkServer(core[name], options, markupOf(core[name], keys));
+      html = checkServer(entries[name], options, markupOf(entries[name], keys));
     } catch (error) {
       const problems = String(error.message).split("\n- ").slice(1);
       if (problems.length === 0 || !problems.every((problem) => known.includes(problem))) throw error;
