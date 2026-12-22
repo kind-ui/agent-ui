@@ -181,14 +181,14 @@ export const basicReaders: Readonly<Record<string, BlockReader>> = {
   Slider: (props): SliderBlock => {
     const min = number(props.min) ?? 0;
     const max = Math.max(number(props.max) ?? 100, min);
-    const steps = number(props.steps);
+    const steps = Math.round(number(props.steps) ?? 0);
     const value = number(props.value) ?? min;
     return {
       ...checked(props),
       label: text(props.label),
       min,
       max,
-      step: steps !== undefined && steps > 0 && max > min ? (max - min) / Math.round(steps) : 1,
+      step: steps >= 1 && max > min ? (max - min) / steps : 1,
       value: Math.min(Math.max(value, min), max),
     };
   },

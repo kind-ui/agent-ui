@@ -119,18 +119,23 @@ class Runtime {
   openUrl: (url: string) => void = () => {};
   private fed = 0;
   private last = "";
+  private surfaceId: string | undefined;
 
   constructor(private readonly options: SurfaceOptions) {
     this.restart();
   }
 
-  /** Applies the messages it hasn't yet. Returns the keys whose views left, and whether the tree was replaced. */
+  /**
+   * Applies the messages it hasn't yet. Returns the keys whose views left, and whether the tree was replaced. A
+   * message that waits for the processor's graph checks to load applies when `processor.ready` settles; call
+   * `attach` then.
+   */
   feed(data: SurfaceData | undefined): { replaced: boolean; removed: readonly string[] } {
     const messages = data?.messages ?? [];
     const continues =
       messages.length >= this.fed && (this.fed === 0 || JSON.stringify(messages[this.fed - 1]) === this.last);
     if (!continues) this.restart();
-    const tree = this.tree;
+    this.surfaceId = data?.surfaceId;
     const apply = () => {
       for (; this.fed < messages.length; this.fed++) {
         try {
@@ -141,15 +146,20 @@ class Runtime {
       }
     };
     let removed: readonly string[] = [];
-    if (tree) removed = tree.batch(apply);
+    if (this.tree) removed = this.tree.batch(apply);
     else apply();
     if (messages.length > 0) this.last = JSON.stringify(messages[messages.length - 1]);
-    const surfaceId = data?.surfaceId ?? this.processor.surfaces.keys().next().value;
-    const surface = surfaceId === undefined ? undefined : this.processor.surfaces.get(surfaceId);
-    if (surface === tree?.surface) return { replaced: !continues, removed };
-    tree?.dispose();
+    return { replaced: this.attach() || !continues, removed };
+  }
+
+  /** Follows the surface the messages name, or the first one; returns whether the tree was replaced. */
+  attach() {
+    const id = this.surfaceId ?? this.processor.surfaces.keys().next().value;
+    const surface = id === undefined ? undefined : this.processor.surfaces.get(id);
+    if (surface === this.tree?.surface) return false;
+    this.tree?.dispose();
     this.tree = surface && new SurfaceTree(surface, { ...basicReaders, ...this.options.readers });
-    return { replaced: true, removed };
+    return true;
   }
 
   dispose() {
@@ -256,6 +266,11 @@ export type SurfaceDateTimeState = SurfaceField & {
   time: TimeInputController | undefined;
   defaultDate: string | null;
   defaultTime: string | null;
+  /** `min` and `max`, as the Date Input and Time Input each take them. */
+  dateMin: string | undefined;
+  dateMax: string | undefined;
+  timeMin: string | undefined;
+  timeMax: string | undefined;
   onDateChange: (value: unknown) => void;
   onTimeChange: (value: unknown) => void;
 };
@@ -503,7 +518,17 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     let source: ActionDetails["source"] = "programmatic";
 
     // Writes each field's value into its control, unless the control shows it already or isn't attached yet.
+    // A controller's `setValue` reports through `onValueChange` as typing does, which `change` ignores meanwhile.
+    let syncing = false;
     const syncControls = () => {
+      syncing = true;
+      try {
+        syncEach();
+      } finally {
+        syncing = false;
+      }
+    };
+    const syncEach = () => {
       const { nodes } = store.get();
       for (const [key, control] of controls) {
         const data = Object.hasOwn(nodes, key) ? nodes[key]?.data : undefined;
@@ -578,17 +603,30 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       else window.open(url, "_blank", "noopener,noreferrer");
     };
 
+    // A surface started over keeps none of the last one's input, though its keys may repeat.
+    const replace = () => {
+      controls.clear();
+      handlers.clear();
+      follow();
+      pending.release();
+      store.set({ touched: [], queries: {}, pressed: undefined });
+    };
+    // Messages that waited for the graph checks apply once they load.
+    const settle = () =>
+      void runtime.processor.ready.then(() => {
+        if (runtime.attach()) replace();
+        publish([]);
+      });
+    settle();
+
     let { data, readOnly = false } = context.options();
     context.onOptions((options) => {
       if (options.data !== data) {
         data = options.data;
         const { replaced, removed } = runtime.feed(data);
-        if (replaced) {
-          controls.clear();
-          handlers.clear();
-          follow();
-        }
+        if (replaced) replace();
         publish(removed);
+        settle();
       }
       if ((options.readOnly ?? false) !== readOnly) {
         readOnly = options.readOnly ?? false;
@@ -603,9 +641,9 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     const write = (key: string, value: unknown) => {
       const state = store.get();
       const binding = nodeOf(key)?.props.value;
-      if (state.readOnly || !(binding instanceof Binding) || !binding.set) return;
+      if (state.readOnly || !(binding instanceof Binding) || !binding.set || sameValue(binding.value, value))
+        return;
       if (!state.touched.includes(key)) store.set({ touched: [...state.touched, key] });
-      if (sameValue(binding.value, value)) return;
       const tree = runtime.tree;
       if (tree) publish(tree.batch(() => binding.set?.(value)));
     };
@@ -678,6 +716,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         if (!store.get().pending) store.set({ pressed: undefined });
       },
       change: (key, value, part) => {
+        if (syncing) return;
         const view = viewOf(store.get(), key);
         switch (view?.type) {
           case "TextField":
@@ -685,7 +724,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           case "CheckBox":
             return write(key, value === true);
           case "Slider":
-            return typeof value === "number" ? write(key, value) : undefined;
+            return Number.isFinite(value) ? write(key, value) : undefined;
           case "ChoicePicker":
             return write(
               key,
@@ -846,6 +885,10 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 time: control.time,
                 defaultDate: dateOf(data.value),
                 defaultTime: timeOf(data.value),
+                dateMin: (data.min && dateOf(data.min)) ?? undefined,
+                dateMax: (data.max && dateOf(data.max)) ?? undefined,
+                timeMin: (data.min && timeOf(data.min)) ?? undefined,
+                timeMax: (data.max && timeOf(data.max)) ?? undefined,
                 onDateChange: handlersOf(key).date,
                 onTimeChange: handlersOf(key).time,
               };
@@ -913,7 +956,11 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const view = viewOf(state, key);
           const invalid =
             state.touched.includes(key) && (view?.data as { valid?: boolean } | undefined)?.valid === false;
-          return { ...accessible(view), "data-invalid": invalid ? "" : undefined };
+          return {
+            ...accessible(view),
+            "data-invalid": invalid ? "" : undefined,
+            "data-display": (view?.data as { chips?: boolean } | undefined)?.chips ? "chips" : undefined,
+          };
         },
         bind: (el, { key, api }) => {
           api.enterBlock(el);
@@ -1098,7 +1145,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             "aria-label": view?.accessibility.label,
             type: "button",
             "data-kind-button":
-              data?.variant === "primary" ? "primary" : data?.variant === "borderless" ? "ghost" : "",
+              data?.variant === "primary" ? "primary" : data?.variant === "borderless" ? "" : "secondary",
             "aria-disabled": blocked ? "true" : undefined,
             "data-pending": state.pressed === key ? "" : undefined,
           };

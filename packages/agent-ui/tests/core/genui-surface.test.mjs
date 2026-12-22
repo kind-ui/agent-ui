@@ -220,7 +220,7 @@ test("props of the wrong type read as their defaults", () => {
             options: [null, { label: "A", value: "a" }, { label: 2 }],
             value: ["a", "zzz"],
           },
-          { id: "slide", component: "Slider", value: 50, max: 10, steps: 0 },
+          { id: "slide", component: "Slider", value: 50, max: 10, steps: 0.4 },
         ]),
       ],
     },
@@ -240,4 +240,15 @@ test("a payload that doesn't continue the last one starts the surface over", () 
   const before = surface.get().root;
   surface.setOptions({ data: { messages: example("coffee-order") } });
   assert.notEqual(surface.get().root, before);
+});
+
+test("a surface started over keeps none of the last one's input", () => {
+  const field = (label) =>
+    create([{ id: "root", component: "TextField", label, value: { "@path": "/name" } }], { name: "" });
+  const surface = surfacePrimitive({ data: { messages: [field("Name")] } });
+  surface.api.change("root", "Ada");
+  assert.deepEqual(surface.get().touched, ["root"]);
+  surface.setOptions({ data: { messages: [field("Full name")] } });
+  assert.deepEqual(surface.get().touched, []);
+  assert.equal(surface.get().nodes.root.data.value, "");
 });
