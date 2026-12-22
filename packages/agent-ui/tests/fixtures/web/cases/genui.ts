@@ -16,7 +16,6 @@ import {
   updateRow,
 } from "../../shared/genui.js";
 
-// The agent conformance helpers read `kindAgent`; an agent's action needs the person unless `permit` says so.
 const host = actionHost();
 export const allow = (step: AgentAction) => !step.confirm || host.agent.permit;
 
@@ -105,7 +104,6 @@ const action = (readOnly: boolean) => (root: HTMLElement) => {
   });
 };
 
-// Two answers, each with a surface: only the one in the latest answer on the shown branch takes input.
 const turns = (root: HTMLElement) => {
   const el = page();
   const surfaces = [0, 1].map((index) => {
@@ -126,7 +124,6 @@ const turns = (root: HTMLElement) => {
   });
 };
 
-// Messages a spec hands the page before it loads, as `window.kindMessages`, with what the surface reports.
 const messages = (root: HTMLElement) => {
   const record = messagesRecord();
   Object.assign(window, { kindRecord: record });

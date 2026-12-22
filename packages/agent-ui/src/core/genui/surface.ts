@@ -371,7 +371,6 @@ let glyphs: Promise<Record<string, string>> | undefined;
 
 const viewOf = (state: SurfaceState, key: string) =>
   Object.hasOwn(state.nodes, key) ? state.nodes[key] : undefined;
-// A field's value: what a person chose in it when its value has no data path, else its data's.
 const fieldValue = (state: SurfaceState, view: NodeView) =>
   Object.hasOwn(state.locals, view.key) ? state.locals[view.key] : (view.data as { value: unknown }).value;
 const dataOf = <Data>(state: SurfaceState, key: string) => viewOf(state, key)?.data as Data | undefined;
@@ -385,7 +384,6 @@ const partId = (id: string, key: string, part: string) => `${id}-${part}-${encod
 
 type Reads = Parameters<typeof selects<SurfaceState, SurfaceApi, NodeProps>>[0];
 
-// A block hears only about its own view and entries, and the settings every block reads.
 const nodeReads: Reads = {
   nodes: ({ key }) => [key],
   touched: ({ key }) => [key],
@@ -469,7 +467,6 @@ const sameValue = (a: unknown, b: unknown) =>
     ? a.length === b.length && a.every((each, index) => each === b[index])
     : Object.is(a ?? null, b ?? null);
 
-// A DateTimeInput keeps one ISO 8601 value, which its Date Input and Time Input show in parts.
 const dateOf = (value: string) => /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0] ?? null;
 const timeOf = (value: string) => /(?:^|T)(\d{2}:\d{2})/.exec(value)?.[1] ?? null;
 
@@ -734,8 +731,6 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       return built;
     };
 
-    // A field's state is built again only when its view, the read-only flag, its filter text or whether a person
-    // changed it does.
     const fieldState = <Data extends { label: string; errors: string[] }, Public>(
       view: NodeView,
       state: SurfaceState,

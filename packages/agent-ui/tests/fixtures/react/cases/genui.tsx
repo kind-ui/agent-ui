@@ -70,7 +70,6 @@ function Rows({ count }: { count: number }) {
   );
 }
 
-// The agent conformance helpers read `kindAgent`; an agent's action needs the person unless `permit` says so.
 const host = actionHost();
 export const allow = (step: AgentAction) => !step.confirm || host.agent.permit;
 
@@ -85,7 +84,6 @@ function Action({ readOnly: startReadOnly = false }: { readOnly?: boolean }) {
   );
 }
 
-// Two answers, each with a surface: only the one in the latest answer on the shown branch takes input.
 function Turns() {
   const [{ onAction, handle }] = useState(actionHost);
   const [live, setLive] = useState(1);
@@ -112,7 +110,6 @@ function Turns() {
   );
 }
 
-// Messages a spec hands the page before it loads, as `window.kindMessages`, with what the surface reports.
 function Messages() {
   const [record] = useState(() => {
     const record = messagesRecord();

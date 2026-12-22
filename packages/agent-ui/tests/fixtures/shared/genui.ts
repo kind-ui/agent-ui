@@ -1,13 +1,10 @@
 import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/genui/surface";
 
-// Generative UI fixtures: A2UI's 43 basic examples, and the surfaces the specs drive through `window.kindGenui`.
-
 const files = import.meta.glob<{ messages: unknown[] }>("../a2ui/catalogs/basic/v1/examples/*.json", {
   eager: true,
   import: "default",
 });
 
-/** Each basic example's messages, by file name. */
 export const examples: Record<string, readonly unknown[]> = Object.fromEntries(
   Object.entries(files).map(([path, file]) => [
     path.slice(path.lastIndexOf("/") + 1, -".json".length),
@@ -18,10 +15,6 @@ export const exampleNames = Object.keys(examples).sort();
 
 type Envelope = Record<string, Record<string, unknown> & { surfaceId: string }>;
 
-/**
- * An example's messages as a stream delivers them: the surface first, then one component per `updateComponents`,
- * then its data, so every step adds one node at most and bound values start empty.
- */
 export function streamOf(messages: readonly unknown[]): unknown[] {
   return (messages as Envelope[]).flatMap((message): unknown[] => {
     const create = message.createSurface;
@@ -66,7 +59,6 @@ const create = (surfaceId: string, components: unknown[], dataModel?: unknown) =
   createSurface: { surfaceId, catalogId: BASIC, components, ...(dataModel !== undefined && { dataModel }) },
 });
 
-/** A template list of `count` rows, each a Text bound to its item, as a long result list streams. */
 export const rows = (count: number): SurfaceData => ({
   surfaceId: "rows",
   messages: [
@@ -95,7 +87,6 @@ export const updateRow = (data: SurfaceData, index: number, name: string): Surfa
   ],
 });
 
-/** A booking form with every field block and a button whose event carries the fields' values. */
 export const booking: SurfaceData = {
   surfaceId: "booking",
   messages: [
@@ -188,10 +179,6 @@ export const booking: SurfaceData = {
   ],
 };
 
-/**
- * Records each action, and settles or fails the call it's waiting on when a spec says so. `agent` is the host the
- * agent conformance helpers read (`tests/browser/agent-conformance.ts`).
- */
 export function actionHost() {
   const actions: { action: SurfaceAction; source: string }[] = [];
   const agent = {
@@ -222,7 +209,6 @@ export function actionHost() {
   };
 }
 
-/** What a surface reported, for the conformance specs. */
 export const messagesRecord = () => ({
   actions: [] as SurfaceAction[],
   errors: [] as { code: string; message: string }[],
@@ -231,10 +217,6 @@ export const messagesRecord = () => ({
 
 const KIND = "https://kindui.dev/a2ui/v1/catalog.json";
 
-/**
- * A basic surface holding Kind blocks: a Facts, a Table bound to data, and a Facts whose second item is null, which
- * shows its error in its place while the blocks around it render.
- */
 export const mixed: SurfaceData = {
   surfaceId: "mixed",
   messages: [

@@ -1,8 +1,7 @@
 import { kindCatalog } from "./kind-catalog.js";
 
-// The Kind catalog's blocks, read from their resolved props: the agent's data checked against the catalog's schema
-// before it reaches Table or Facts, so a malformed item is the block's error, never a throw inside it. Types only
-// from the blocks, so a surface loads their code when one shows.
+// The agent's data is checked against the Kind catalog's schema before it reaches Table or Facts, so a malformed
+// item is that block's error, never a throw inside it. Only types come from the blocks, which load when one shows.
 
 /** A Kind block's props, as its block takes them. */
 export type KindTableBlock = {

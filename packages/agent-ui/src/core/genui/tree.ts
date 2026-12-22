@@ -3,9 +3,8 @@ import { isObject, type Json, own, put } from "./evaluate.js";
 import { Binding, Node } from "./nodes.js";
 import type { Surface } from "./processor.js";
 
-// A surface's resolved tree as plain views a render layer reads by key: one view per resolved node, keyed by its
-// `instanceId` (stable across updates, so a block never mounts twice), holding its props with bindings read and
-// child nodes as references. A node that changes replaces only its own view.
+// Views are keyed by `instanceId`, which is stable across updates, so a block never mounts twice, and a node that
+// changes replaces only its own view.
 
 /** A child a block renders: its view's key, and its type, which picks the block. */
 export type NodeRef = { readonly key: string; readonly type: string };
@@ -176,7 +175,7 @@ export class SurfaceTree {
     });
   }
 
-  // Bindings read, nodes as references to the views they get; a child that isn't resolved takes no place.
+  // A child that isn't resolved yet takes no place.
   private plain(value: unknown): unknown {
     if (value instanceof Binding) return value.value;
     if (value instanceof Node) {

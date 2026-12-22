@@ -294,7 +294,6 @@ const ChoicePicker: SurfaceBlock = (key, drawing) => {
       options = field.options;
       control?.remove();
       if (field.kind === "select") {
-        // The Select loads on first use; the field draws again once it has.
         control = undefined;
         void loadLazy().then((module) => {
           // Options may have changed, or the node gone, while the Select loaded: build from the field as it is.
