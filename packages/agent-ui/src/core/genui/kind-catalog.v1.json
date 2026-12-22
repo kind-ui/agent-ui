@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kindui.dev/a2ui/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "title": "Kind Catalog",
+  "description": "Agent UI's blocks for A2UI v1.0 that the basic catalog has no counterpart for. Immutable once published: a change ships under a new catalog ID.",
+  "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
+  "instructions": "Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text.",
+  "components": {
+    "Table": {
+      "type": "object",
+      "description": "Rows of values under typed columns. A person can sort by any column and copy the table. The first column's cells head their rows.",
+      "properties": {
+        "component": {
+          "const": "Table"
+        },
+        "caption": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Names the table, shown above it."
+        },
+        "columns": {
+          "type": "array",
+          "description": "The columns, in order.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The key each row holds this column's value under."
+              },
+              "label": {
+                "type": "string",
+                "description": "The column's heading."
+              },
+              "type": {
+                "type": "string",
+                "description": "How the values read and sort: `number` takes numbers and lines them up at the end, `date` takes ISO 8601 dates or date-times, and `link` takes absolute https URLs or `{ \"text\", \"href\" }`.",
+                "enum": ["text", "number", "date", "link"],
+                "default": "text"
+              },
+              "format": {
+                "type": "object",
+                "description": "How a `number` column writes its numbers.",
+                "properties": {
+                  "style": {
+                    "type": "string",
+                    "enum": ["decimal", "percent", "currency"],
+                    "default": "decimal"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "An ISO 4217 code, like USD, with `style: currency`."
+                  },
+                  "maximumFractionDigits": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 20
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": ["key", "label"],
+            "additionalProperties": false
+          }
+        },
+        "rows": {
+          "description": "The rows, each an object of the columns' keys to their values: a string, a number, `{ \"text\", \"href\" }` in a link column, or null for an empty cell. Or a path to such a list in the data model.",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "href": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["text", "href"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            }
+          ]
+        }
+      },
+      "required": ["component", "columns", "rows"]
+    }
+  },
+  "functions": {},
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Table"
+        }
+      ]
+    }
+  }
+}

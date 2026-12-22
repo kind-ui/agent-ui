@@ -1,0 +1,36 @@
+{
+  "name": "Plan comparison",
+  "description": "A comparison: each plan is a column, and each thing the plans are compared on is a row.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "plans",
+        "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
+        "components": [
+          {
+            "id": "root",
+            "component": "Table",
+            "caption": "Plans",
+            "columns": [
+              { "key": "feature", "label": "Feature" },
+              { "key": "starter", "label": "Starter" },
+              { "key": "team", "label": "Team" },
+              { "key": "enterprise", "label": "Enterprise" }
+            ],
+            "rows": [
+              { "feature": "Seats", "starter": "1", "team": "Up to 20", "enterprise": "Unlimited" },
+              {
+                "feature": "Price per seat",
+                "starter": "Free",
+                "team": "$24 a month",
+                "enterprise": "Custom"
+              },
+              { "feature": "Single sign-on", "starter": "No", "team": "No", "enterprise": "Yes" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
