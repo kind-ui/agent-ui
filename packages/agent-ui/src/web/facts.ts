@@ -1,4 +1,4 @@
-import { type Fact, type FactsState, factsPrimitive } from "@kind-ui/agent-ui/core";
+import { type Fact, type FactsState, factsPrimitive } from "@kind-ui/agent-ui/genui";
 import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 

@@ -18,7 +18,6 @@ function Page({ columns }: { columns?: number }) {
   );
 }
 
-// Server markup, then the same markup once hydrated, so a spec can compare them.
 function Hydrated() {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {

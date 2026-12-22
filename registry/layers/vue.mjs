@@ -211,6 +211,6 @@ export default {
     "wave-1/forced-colors.spec.ts",
     "hydration.spec.ts",
     "wave-10/data-table.spec.ts",
-    "wave-4/facts.spec.ts",
+    "wave-10/facts.spec.ts",
   ],
 };

@@ -1,7 +1,7 @@
 import { type SlotDefinition, selects } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { definePrimitive } from "../define-primitive.js";
-import { cached } from "../memo.js";
+import { definePrimitive } from "../../../define-primitive.js";
+import { cached } from "../../../memo.js";
 
 /** One fact: what it is and its value, like "Weight" and "1.2 kg". */
 export type Fact = {
@@ -23,7 +23,7 @@ export type FactsOptions = {
 };
 
 export type FactsState = {
-  /** The `items` option. */
+  /** The `items` option, `[]` without one. */
   items: Fact[];
   /** Each fact by its index, so a row hears only about its own fact. */
   facts: Record<string, Fact>;

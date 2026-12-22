@@ -244,13 +244,6 @@ export {
 } from "./document/index.js";
 export { downloadText } from "./download.js";
 export {
-  type Fact,
-  type FactsOptions,
-  type FactsPrimitive,
-  type FactsState,
-  factsPrimitive,
-} from "./facts/index.js";
-export {
   type FeedbackApi,
   type FeedbackCommentCallback,
   type FeedbackCommentTextState,
