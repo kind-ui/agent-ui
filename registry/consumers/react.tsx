@@ -106,6 +106,7 @@ import { ShareDialog } from "./components/ui/share-dialog.js";
 
 import { ConversationSearch } from "./components/ui/conversation-search.js";
 
+import { DataTable } from "./components/ui/data-table.js";
 import "./index.css";
 
 // A chat that never sends: the consumer only renders what the item draws.
@@ -468,6 +469,16 @@ const items = {
       <ChatConversation chat={chat} aria-label="Chat" className="h-40" />
       <ChatComposer chat={chat} aria-label="Message" placeholder="Ask anything" />
     </>
+  ),
+  "data-table": (
+    <DataTable
+      caption="Runs"
+      columns={[
+        { key: "name", label: "Name" },
+        { key: "tests", label: "Tests", type: "number" },
+      ]}
+      rows={[{ name: "unit", tests: 128 }]}
+    />
   ),
 };
 

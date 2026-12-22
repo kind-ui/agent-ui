@@ -512,6 +512,14 @@ export const components = {
 
   // genui-g4a: Table
 
+  "data-table": {
+    group: "output",
+    when: "the agent returns rows of data or compares items: typed columns that sort, copy as text and take streamed rows.",
+    title: "Data Table",
+    description: "Rows of numbers, dates, links and text under sortable headings, with a copy button.",
+    uses: ["internal-scroll-area"],
+  },
+
   // genui-g4b: Facts
 
   // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are

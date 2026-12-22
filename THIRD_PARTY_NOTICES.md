@@ -140,6 +140,8 @@
 
 <!-- genui-g4a: Table -->
 
+- `packages/agent-ui/src/styles/data-table.css` (Data Table's sort arrow and its unsorted hint): `arrow-up` and `chevrons-up-down`, unchanged; `arrow-up` derives from Feather.
+
 <!-- genui-g4b: Facts -->
 
 ## svg-logos

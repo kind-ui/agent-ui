@@ -257,6 +257,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Transcript](https://kindui.dev/docs/agent-ui/components/transcript/) | Speaker-labelled, timed segments with search and playback seeking. |
 | [Selection](https://kindui.dev/docs/agent-ui/components/selection/) | A small toolbar of actions above text a person selects in a reply. |
 | [Action](https://kindui.dev/docs/agent-ui/components/action/) | An action run on selected text, shown as a step. |
+| [Data Table](https://kindui.dev/docs/agent-ui/components/data-table/) | Rows an agent returned, or items it compared, under headings that sort, with numbers, dates and links typed. |
 
 ### Composer controls
 

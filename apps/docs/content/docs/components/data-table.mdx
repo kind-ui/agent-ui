@@ -1,0 +1,92 @@
+---
+title: Data Table
+description: Show rows an agent returned, or items it compared, under headings that sort, with numbers, dates and links that read as what they are.
+---
+
+import DataTableExample from "../../../examples/data-table/basic";
+import DataTableComparisonExample from "../../../examples/data-table/comparison";
+
+Data Table is generative UI's `Table` block, which a model writes in the Kind catalog, and a component you can render yourself. Use it when an agent returns rows of data, like query results or a list of runs, or compares a few items side by side. For a table the model writes in Markdown, [Markdown](./markdown.mdx) draws a [Markdown Table](./markdown-table.mdx).
+
+<Example caption="Press a heading to sort by it: ascending, then descending, then back to the agent's order.">
+  <DataTableExample />
+
+  <ExampleCode example="data-table/basic" />
+</Example>
+
+## Installation
+
+<Install name="data-table" />
+
+## Usage
+
+### Columns
+
+Each column names the `key` its values sit under in each row, its heading and its `type`:
+
+- `"text"`, the default, shows the value as it is.
+- `"number"` formats a number in the page's language and lines the column up at its end, in figures of one width. Pass `format` for a currency or a percent, as `Intl.NumberFormat` takes it.
+- `"date"` reads an ISO date, like `"2026-12-18"`, as "Dec 18, 2026", and a date-time with its time of day in the browser's time zone.
+- `"link"` takes a URL, or `{ text, href }`, and links it in a new tab when it's an absolute `http`, `https` or `mailto` URL. Anything else shows as text.
+
+```tsx
+<DataTable
+  caption="Deployments"
+  columns={[
+    { key: "service", label: "Service" },
+    { key: "cost", label: "Cost", type: "number", format: { style: "currency", currency: "USD" } },
+    { key: "deployed", label: "Deployed", type: "date" },
+  ]}
+  rows={rows}
+/>
+```
+
+The first column's cells head their rows. The `caption` names the table; without one, it's named "Table".
+
+### Streaming rows
+
+Pass the whole list on each update, as rows arrive. A row whose values didn't change keeps what it drew, even as a new object from JSON parsed again, so each new row draws only itself, and the columns keep their widths as rows fill in. A table wider than its container scrolls sideways.
+
+### Sorting
+
+A heading sorts by its column: ascending, then descending, then back to the rows' own order. Rows without a value sort last either way. The headings are one Tab stop; the arrow keys move between them.
+
+To own the sort, pass `sort` and set it in `onSortChange`. `null` keeps the rows' own order.
+
+```tsx
+const [sort, setSort] = useState<DataTableSort | null>({ key: "cost", direction: "descending" });
+
+<DataTable columns={columns} rows={rows} sort={sort} onSortChange={setSort} />;
+```
+
+### Comparing items
+
+To compare items, make each item a column and each thing they're compared on a row.
+
+<Example>
+  <DataTableComparisonExample />
+
+  <ExampleCode example="data-table/comparison" />
+</Example>
+
+### Copying
+
+**Copy table** copies the table as it shows, sorted, with its headings, as tab-separated text that pastes into a spreadsheet.
+
+## API Reference
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/genui/blocks/data-table/data-table.ts" name="DataTableOptions" />
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/genui/blocks/data-table/data-table.ts" name="DataTableColumn" />
+
+<FrameworkNames name="data-table" />
+
+### Agent
+
+An agent connected with `createAgent` finds the table by its `caption` and sees its `sort`. It can sort by a column's key, put the rows back in their order while they're sorted, and copy the table. None of them asks a person first.
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/genui/blocks/data-table/data-table.ts" name="DataTableAgentActions" type='Pick<DataTableApi, "sortBy" | "clearSort" | "copy">' />
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-data-table>`, `caption`, `locale` and `time-zone` are attributes, and `columns`, `rows` and `sort` are properties. The element fills in its parts when it has no children. A sort fires `sortchange`, with the new sort as `detail.value`; call `preventDefault()` to refuse it.
+</Caption>
