@@ -129,7 +129,10 @@ test("a surface's wire bytes stay within 3 times its final part, on the recorded
   let worst = 0;
   for (const [name, chunks] of answers) {
     const out = await run(ui, chunks);
-    assert.ok(!out.some((chunk) => chunk.type === "data-a2ui-error"), `${name} was rejected`);
+    assert.ok(
+      !out.some((chunk) => chunk.type === "data-a2ui-error"),
+      `${name} was rejected: ${out.find((chunk) => chunk.type === "data-a2ui-error")?.data.message}`,
+    );
     for (const [id, { sent, final }] of wire(out)) {
       const ratio = sent / final;
       worst = Math.max(worst, ratio);
@@ -217,10 +220,34 @@ test("the bound reads the block as the compiler parses it: separators, comments,
     "lines the parser drops": `surface("s")\nroot = Text("hi")\n-- "\nv0 = ${L}\n${chain(v, " ").join("\n")}\n$/big = v6\n-- "`,
     "one line, no separators": `surface("s") root = Text("hi") v0 = ${L} ${chain(v, " ").join(" ")} $/big = v6`,
     "unicode names": `surface("s")\nroot = Text("hi")\nré0 = ${L}\n${chain(ré, " ").join("\n")}\n$/big = ré6`,
+    "a name a later surface reuses": `surface("a")\nroot = Table(_, [{key: "spec", label: "Spec"}], [${Array(3000).fill("r").join(",")}])\nr = ${row}\nsurface("b")\nr = Text("y")\nroot = Column([r])`,
     "a row named 3000 times": `surface("s")\nr = ${row}\nroot = Table(_, [{key: "spec", label: "Spec"}], [${Array(3000).fill("r").join(",")}])`,
   };
-  for (const [name, block] of Object.entries(variants)) {
-    const out = await run(genui(), answer(`<a2ui>${block}</a2ui>After.`, 8));
+  const tags = {
+    "an upper-case tag": ["<A2UI>", "</A2UI>"],
+    "a tag with attributes": ['<a2ui v="1">', "</a2ui >"],
+  };
+  const lines = (count) =>
+    Array.from({ length: count }, (_, i) => `v${i + 1} = [${Array(10).fill(`v${i}`).join(", ")}]`);
+  const unfinished = `surface("s")\nroot = Text("hi")\nv0 = ${L}; ${lines(5).join("; ")}; $/big = v5; z = [${Array(1500).fill("1").join(", ")}]`;
+  const deep = `surface("s")\nroot = Text("hi")\nv0 = ${L}\n${lines(5).join("\n")}\n$/big = v5\nz = ${"[".repeat(6000)}`;
+  const cases = [
+    ...Object.entries(variants).map(([name, block]) => [name, `<a2ui>${block}</a2ui>After.`, 8]),
+    ...Object.entries(tags).map(([name, [open, close]]) => [
+      name,
+      `Hi.\n${open}${variants.semicolons}${close}After.`,
+      4,
+    ]),
+    ["statements before an unfinished one on their line", `<a2ui>${unfinished}</a2ui>After.`, 8],
+    [
+      "references in a statement the stream heals",
+      `<a2ui>surface("s")\nr = ${row}\nroot = Text("hi")\nt = Text(variant=[${Array(3000).fill("r").join(",")}], text="Hello there")\n</a2ui>After.`,
+      8,
+    ],
+    ["a block too deep to parse", `<a2ui>${deep}</a2ui>After.`, 100_000],
+  ];
+  for (const [name, text, size] of cases) {
+    const out = await run(genui(), answer(text, size));
     const largest = Math.max(
       0,
       ...out.filter((chunk) => chunk.type === "data-a2ui").map((chunk) => bytes(chunk.data)),
@@ -230,6 +257,8 @@ test("the bound reads the block as the compiler parses it: separators, comments,
       out.some((chunk) => chunk.type === "data-a2ui-error" && /would compile/.test(chunk.data.message)),
       `${name}: not rejected`,
     );
+    const { parts } = await message(out);
+    assert.equal(parts.at(-1).text, "After.", `${name}: the text after it was lost`);
   }
 });
 

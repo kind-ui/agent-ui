@@ -12,10 +12,10 @@ import type { SurfaceChunk } from "./types.js";
 type Chunk = UIMessageChunk;
 type Emit = (chunk: Chunk | SurfaceChunk) => void;
 
-const OPEN = "<a2ui>";
-const CLOSE = "</a2ui>";
-// The model's text is fed in slices no longer than this, so a block over its limit is cut off before the
-// validator reads the slice that crosses it.
+// The closing tag as `@a2ui/agent` reads it. Its opening tag, `<a2ui …>`, likewise ends at a `>`.
+const CLOSE = /<\/a2ui\s*>/i;
+const CLOSES = /<\/a2ui\s*>$/i;
+// The model's text is read in slices no longer than this.
 const SLICE = 4096;
 // While a block streams, its text is checked and fed at least this often, and its surfaces' parts are written
 // again no sooner than this after the last write.
@@ -177,8 +177,6 @@ class TextReader {
   private block = "";
   private waiting = "";
   private fedAt = Number.NEGATIVE_INFINITY;
-  // The end of the text read so far, for a tag split across slices.
-  private recent = "";
   // While a rejected block is skipped: the text read since, up to its closing tag.
   private skipping: string | undefined;
 
@@ -213,40 +211,38 @@ class TextReader {
   }
 
   private read(slice: string, providerMetadata: ProviderMetadata | undefined) {
+    // A slice ends at its first `>`, so a tag only ever ends a slice, and nothing after one is fed with it.
+    const gt = slice.indexOf(">");
+    if (gt >= 0 && gt < slice.length - 1) {
+      this.read(slice.slice(0, gt + 1), providerMetadata);
+      this.read(slice.slice(gt + 1), providerMetadata);
+      return;
+    }
     if (this.skipping !== undefined) {
       const text = this.skipping + slice;
-      const end = text.indexOf(CLOSE);
-      if (end < 0) {
-        this.skipping = text.slice(-(CLOSE.length - 1));
+      const close = CLOSE.exec(text);
+      if (!close) {
+        this.skipping = text.slice(-64);
         return;
       }
       this.skipping = undefined;
-      this.recent = "";
       this.stream = this.answer.openStream();
-      const rest = text.slice(end + CLOSE.length);
+      const rest = text.slice(close.index + close[0].length);
       if (rest) this.read(rest, providerMetadata);
       return;
     }
-    const inBlock = this.stream.isInBlock;
-    // A slice ends at the tag that opens or closes a block, so a block's text is read apart from the text around it.
-    const tag = inBlock ? CLOSE : OPEN;
-    const window = this.recent + slice;
-    const at = window.indexOf(tag, Math.max(0, this.recent.length - tag.length + 1));
-    const cut = at + tag.length - this.recent.length;
-    if (at >= 0 && cut < slice.length) {
-      this.read(slice.slice(0, cut), providerMetadata);
-      this.read(slice.slice(cut), providerMetadata);
-      return;
-    }
-    this.recent = window.slice(1 - CLOSE.length);
-    if (inBlock) {
+    if (this.stream.isInBlock) {
       // A block's text waits, and is checked before it's fed: in batches, since checking parses the whole block.
       this.block += slice;
       this.waiting += slice;
-      if (bytes(this.block) - (at >= 0 ? CLOSE.length : 0) > this.answer.maxBlockBytes)
+      const closes = CLOSES.test(this.block);
+      if (bytes(this.block.replace(CLOSES, "")) > this.answer.maxBlockBytes)
         return this.reject(`The block is longer than ${this.answer.maxBlockBytes} bytes, so it wasn't read.`);
-      if (at >= 0 || this.waiting.length >= BATCH || Date.now() - this.fedAt >= INTERVAL)
-        this.feedBlock(providerMetadata);
+      // The time trigger also waits for an eighth of the block, so the parses of a long block stay few.
+      const due =
+        this.waiting.length >= BATCH ||
+        (Date.now() - this.fedAt >= INTERVAL && this.waiting.length >= this.block.length / 8);
+      if (closes || due) this.feedBlock(providerMetadata);
       return;
     }
     let parts: StreamPart[];
@@ -254,11 +250,11 @@ class TextReader {
       parts = this.stream.feed(slice);
     } catch (error) {
       this.show(partialResults(error), providerMetadata);
-      return this.reject(errorText(error), at >= 0 ? "" : undefined);
+      return this.reject(errorText(error), this.stream.isInBlock ? "" : undefined);
     }
     this.show(parts, providerMetadata);
     if (this.stream.isInBlock) {
-      this.block = at >= 0 ? "" : slice;
+      this.block = "";
       this.waiting = "";
       this.fedAt = Date.now();
     }
@@ -267,8 +263,7 @@ class TextReader {
 
   /** Feeds the block's waiting text, unless what the block would compile to is over its limit. */
   private feedBlock(providerMetadata: ProviderMetadata | undefined) {
-    const text = this.block.endsWith(CLOSE) ? this.block.slice(0, -CLOSE.length) : this.block;
-    if (this.answer.compiledSize(text) > this.answer.maxCompiledSize)
+    if (this.answer.compiledSize(this.block.replace(CLOSES, "")) > this.answer.maxCompiledSize)
       return this.reject(
         `The block names its values so often that it would compile to more than ${this.answer.maxCompiledSize} characters, so it wasn't read.`,
       );
@@ -298,7 +293,6 @@ class TextReader {
     this.breakText();
     this.answer.emit({ type: "data-a2ui-error", data: { message } });
     this.answer.writeSurfaces("block");
-    this.recent = "";
     if (rest === undefined || !open) this.stream = this.answer.openStream();
     else {
       this.skipping = "";
