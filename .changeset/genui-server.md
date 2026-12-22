@@ -1,0 +1,5 @@
+---
+"@kind-ui/agent-ui": minor
+---
+
+Add generative UI on an AI SDK route, from `@kind-ui/agent-ui/adapters/ai-sdk/genui/server` (Node only, with `@a2ui/agent` 0.4.0 and `@a2ui/web_core` 0.18.0 installed). `genui()` returns the system prompt for A2UI's compact notation over A2UI's basic catalog and the Kind catalog; `transform`, which takes each A2UI block out of the answer's text and checks it, writing one `data-a2ui` part per surface as it streams, or a `data-a2ui-error` part in place of a block it rejects; and `convertDataPart(messages)`, which gives the model a surface back as the A2UI it holds, and a person's action as its A2UI message, unless the action came from a surface that's no longer live. A block longer than `maxBlockBytes` (32 KB) is rejected before it's checked. From `@kind-ui/agent-ui/adapters/ai-sdk`, `surfaceAction(action, messageId)` is what a client sends for a surface's action, and `surfaceState(chat, id)` gives a `data-a2ui` part's `Surface` its `readOnly`, `streaming` and `onAction`: only the newest answer's surface takes input. The package also ships the `a2ui-kind-catalog` skill, for a model that writes A2UI JSON for the Kind catalog.

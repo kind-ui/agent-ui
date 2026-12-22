@@ -24,6 +24,7 @@ export default defineConfig({
       "@kind-ui/agent-ui/adapters/ai-sdk/connection": here("../../../src/adapters/ai-sdk/connection.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/threads": here("../../../src/adapters/ai-sdk/threads.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/internal": here("../../../src/adapters/ai-sdk/internal.ts"),
+      "@kind-ui/agent-ui/adapters/ai-sdk/genui/server": here("../../../src/adapters/ai-sdk/genui/server.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk": here("../../../src/adapters/ai-sdk/index.ts"),
     },
   },

@@ -3,6 +3,7 @@ import {
   createApprovalRules,
   createTurnSettings,
   diffTool,
+  type SurfaceActionSend,
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
@@ -434,7 +435,11 @@ export function fixtureChat(variant: string) {
   let release = () => {};
   const held =
     variant === "harness-changes-held" ? new Promise<void>((resolve) => (release = resolve)) : undefined;
+  // `genui`: what the model read of each request, and the chat's `sendMessage`, which the case sets.
+  const heard: string[] = [];
   const handle = {
+    heard,
+    send: undefined as ((message: SurfaceActionSend) => unknown) | undefined,
     feedback,
     retried,
     release: () => release(),
@@ -493,8 +498,18 @@ export function fixtureChat(variant: string) {
         ? { contextSize: 128_000 }
         : {};
   const recorded = HARNESS_STREAMS[variant.replace(/^grouped-/, "")];
+  // Loaded only for `genui`, so the other variants never load `@a2ui/agent`.
+  let genui: Promise<ChatTransport<FixtureMessage>> | undefined;
+  const genuiTransport: ChatTransport<FixtureMessage> = {
+    sendMessages: async (options) => {
+      genui ??= import("./genui-chat.js").then((module) => module.genuiTransport(heard));
+      return (await genui).sendMessages(options);
+    },
+    reconnectToStream: async () => null,
+  };
   return {
     transport:
+      (variant === "genui" ? genuiTransport : undefined) ??
       durable?.transport ??
       (recorded
         ? replay(recorded, held)
@@ -533,6 +548,7 @@ export const FIXTURE_STARTERS = [
 
 export const AI_CHAT_VARIANTS = [
   "chat",
+  "genui",
   "composer",
   "usage",
   "math",

@@ -1,0 +1,2079 @@
+[
+  {
+    "type": "start",
+    "messageId": "answer-1"
+  },
+  {
+    "type": "start-step"
+  },
+  {
+    "type": "text-start",
+    "id": "t1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Here"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " are"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " the"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " three"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " laptop"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "s"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " side"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " by"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " side"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " with"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " my"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " pick"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " below"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "."
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\n\n<"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "a"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "2"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "ui"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ">"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\nsurfac"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "e"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "laptop"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "s"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\nroot"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Column"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(["
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "headin"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "g"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " compar"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "e"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " pick"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " notify"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "])"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\nheadin"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "g"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Text"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "##"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Laptop"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "s"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " under"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " $"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "500"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\ncompar"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "e"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Table"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Compar"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "ed"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " on"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " what"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " matter"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "s"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " most"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " [{"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "key"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "spec"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " label"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Spec"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "key"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " label"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 13"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "key"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "xps"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " label"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "XPS"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 13"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "key"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "zen"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " label"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Zenboo"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "k"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 14"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "],"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " $/"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "rows"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\n$/"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "rows"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " [{"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "spec"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Weight"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "."
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "24"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " kg"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " xps"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "."
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "19"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " kg"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " zen"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "."
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "28"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " kg"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "spec"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Batter"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "y"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "18"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " h"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " xps"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "14"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " h"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " zen"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "15"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " h"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "spec"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Memory"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "16"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " GB"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " xps"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "16"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " GB"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " zen"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "32"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " GB"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "spec"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Price"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \"$"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "099"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " xps"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \"$"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "299"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " zen"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \"$"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "1"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "199"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "]"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\npick"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Card"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "("
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "pickFa"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "cts"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\npickFa"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "cts"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Facts"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(["
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "{"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "label"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Pick"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " value"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 13"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " hint"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Longes"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "t"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " batter"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "y"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " for"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " the"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " price"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "label"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Runner"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "-"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "up"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " value"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Zenboo"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "k"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 14"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " hint"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "If"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " you"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " need"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 32"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " GB"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"}"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "],"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " 2"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\nnotify"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Row"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(["
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " watch"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "],"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "start"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "end"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\nemail"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " TextFi"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "eld"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " me"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " when"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " prices"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " drop"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " $/"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "shortT"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "ext"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " checks"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "=["
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "?"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Enter"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " a"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " valid"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " addres"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "s"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "])"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\n$/"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \"\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\nwatch"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " ="
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Button"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "("
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Text"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Watch"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " prices"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "primar"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "y"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " Event"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "(\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "watch"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "_"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "prices"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " {"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " $/"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "email"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " models"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ":"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " [\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "air"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "xps"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\","
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " \""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "zen"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\"]"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "},"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " userMe"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "ssage"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "=\""
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "Watch"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " these"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " prices"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " for"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " me"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ")"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\n</"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "a"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "2"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "ui"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": ">"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\n\nWant"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " me"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " to"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " look"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " at"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " refurb"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "ished"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " models"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": " too"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "?"
+  },
+  {
+    "type": "text-delta",
+    "id": "t1",
+    "delta": "\n"
+  },
+  {
+    "type": "text-end",
+    "id": "t1"
+  },
+  {
+    "type": "finish-step"
+  },
+  {
+    "type": "finish",
+    "finishReason": "stop"
+  }
+]
