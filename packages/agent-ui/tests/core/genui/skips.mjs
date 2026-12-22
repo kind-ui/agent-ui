@@ -70,8 +70,9 @@ export const SKIPS = [
     suite: "multi_catalog",
     cases: ["test_multi_catalog_version_mismatch_error"],
     reason:
-      "Checks a surface configured with catalogs of two protocol versions; the renderer offers only v1.0 catalogs, " +
-      "so a v0.9 catalog is never available to name, which test_v10_call_naming_catalog_of_other_protocol_version_errors checks",
+      "Expects the error as soon as a surface is configured with catalogs of two protocol versions, before anything " +
+      "names the other one; this renderer raises it when a surface, component or call names that catalog, which " +
+      "test_v10_call_naming_catalog_of_other_protocol_version_errors checks",
   },
   {
     suite: "error_responses",

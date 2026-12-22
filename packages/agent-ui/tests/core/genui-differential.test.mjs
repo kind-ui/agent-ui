@@ -165,8 +165,10 @@ function step(engines, messages, label, calls) {
       return `rejected: ${error.category ?? error.name}`;
     }
   };
+  for (const engine of engines) engine.errors.length = 0;
   const [mine, theirs] = engines.map(outcome);
   assert.equal(mine.split(":")[0], theirs.split(":")[0], `${label}: ${mine} here, ${theirs} in the oracle`);
+  assert.deepEqual(engines[0].errors, engines[1].errors, `${label}: reported errors differ`);
   assert.deepEqual(engines[0].snapshot(calls), engines[1].snapshot(calls), `${label}: surfaces differ`);
 }
 

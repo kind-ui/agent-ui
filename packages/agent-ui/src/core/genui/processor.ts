@@ -11,10 +11,11 @@ import {
   isObject,
   type Json,
   keysOnly,
+  own,
   put,
 } from "./evaluate.js";
 import { basicFunctions, type GenuiFunction } from "./functions.js";
-import { type ActionEvent, type Component, Node, type Tree } from "./nodes.js";
+import { type ActionEvent, type Component, MAX_NODES, Node, type Tree } from "./nodes.js";
 import { createUrlCheck, redactUrl, type UrlCheck } from "./url-policy.js";
 
 // Reads A2UI v1.0 (`specification/v1_0/docs/a2ui_protocol.md`): each message's structure is checked against the
@@ -61,7 +62,6 @@ export type ProcessorOptions = {
 };
 
 const MAX_DEPTH = 50;
-const MAX_NODES = 10_000;
 const ACTIONS = new Set([
   "createSurface",
   "updateComponents",
@@ -97,8 +97,16 @@ function childList(value: unknown, at: string) {
   pointer(value.path, `${at}/path`);
 }
 
-const depthOf = (value: unknown): number =>
-  typeof value === "object" && value !== null ? 1 + Math.max(0, ...Object.values(value).map(depthOf)) : 0;
+// How deep a value nests, counted up to one past MAX_DEPTH.
+function depthOf(value: unknown, level = 0): number {
+  if (typeof value !== "object" || value === null || level > MAX_DEPTH) return level;
+  let deepest = level + 1;
+  for (const each of Object.values(value)) {
+    deepest = Math.max(deepest, depthOf(each, level + 1));
+    if (deepest > MAX_DEPTH) break;
+  }
+  return deepest;
+}
 
 type Reference = {
   id: string;
@@ -140,7 +148,7 @@ function* references(
 
 const referencesOf = (component: Component) =>
   Object.entries(component.props).flatMap(([key, value]) => [
-    ...references(value, component.catalog.components[component.type]?.props[key], [key]),
+    ...references(value, own(own(component.catalog.components, component.type)?.props, key), [key]),
   ]);
 
 /** One surface: its components, data model and resolved tree. */
@@ -157,6 +165,9 @@ export class Surface implements Tree, Host {
   private readonly mounted = new Map<string, Set<Node>>();
   private flushing = false;
   private scheduled = false;
+  private disposed = false;
+  private nodes = 0;
+  private full = false;
 
   constructor(
     readonly processor: Processor,
@@ -234,9 +245,28 @@ export class Surface implements Tree, Host {
     }
     if (mounted) nodes.add(node);
     else nodes.delete(node);
+    if (!mounted) this.nodes--;
+  }
+
+  admit() {
+    if (this.nodes < MAX_NODES) {
+      this.nodes++;
+      this.full = false;
+      return true;
+    }
+    if (!this.full)
+      this.report(
+        fail(
+          "RecursionError",
+          `Expanded component tree limit exceeded: the tree expands past ${MAX_NODES} nodes`,
+        ),
+      );
+    this.full = true;
+    return false;
   }
 
   invalidate(node: Node) {
+    if (this.disposed) return;
     this.dirty.add(node);
     if (this.scheduled || this.flushing) return;
     this.scheduled = true;
@@ -246,13 +276,14 @@ export class Surface implements Tree, Host {
   /** Resolves every node that changed since the last flush, parents first. */
   flush() {
     this.scheduled = false;
-    if (this.flushing) return;
+    if (this.flushing || this.disposed) return;
     this.flushing = true;
     try {
       const component = this.components.get("root");
       if (!this.root?.fits(component, "/")) {
         this.root?.dispose();
-        this.root = component ? new Node(this, "root", "/", undefined, [], "root") : undefined;
+        this.root =
+          component && this.admit() ? new Node(this, "root", "/", undefined, [], "root") : undefined;
         for (const listener of this.listeners) listener();
       }
       while (this.dirty.size > 0) {
@@ -287,8 +318,11 @@ export class Surface implements Tree, Host {
   }
 
   dispose() {
+    this.disposed = true;
     this.root?.dispose();
     this.root = undefined;
+    this.components.clear();
+    this.dirty.clear();
     this.data.dispose();
     for (const listener of this.listeners) listener();
   }
@@ -457,10 +491,16 @@ export class Processor {
       metadata as Json,
     );
     const batch = body.components === undefined ? [] : this.check(surface, body.components, config);
-    this.surfaces.set(id, surface);
     // The data model first, one top-level key at a time, so components bind against it on their first resolution.
-    for (const [key, value] of Object.entries(dataModel ?? {}))
-      surface.data.set(`/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, value);
+    // The surface joins only once its data is in, so data the model refuses leaves no surface behind.
+    try {
+      for (const [key, value] of Object.entries(dataModel ?? {}))
+        surface.data.set(`/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, value);
+    } catch (error) {
+      surface.dispose();
+      throw error;
+    }
+    this.surfaces.set(id, surface);
     surface.apply(batch);
     return id;
   }
@@ -514,7 +554,7 @@ export class Processor {
       }
     };
     const fallback = surface.catalogId === undefined ? undefined : this.catalogs.get(surface.catalogId);
-    legacy("catalogId", fallback?.components[type]);
+    legacy("catalogId", own(fallback?.components, type));
     const named = envelope.catalogId;
     if ("catalogId" in envelope && typeof named !== "string")
       throw invalid(`@catalogId of component '${id}' must be a string`, `${at}/@catalogId`);
@@ -525,7 +565,7 @@ export class Processor {
       (error as GenuiError).path = at;
       throw error;
     }
-    const spec = catalog.components[type];
+    const spec = own(catalog.components, type);
     if (!spec && config && !config.allowUnknownElements)
       throw invalid(`Unknown component type '${type}' in catalog '${catalog.id}'`, `${at}/component`);
     for (const key of ["metadata", "accessibility", "checks"]) legacy(key, spec);
@@ -602,7 +642,7 @@ export class Processor {
         surface.catalogId,
         `Function call '${name}'`,
       );
-      const spec = catalog.functions[name as string];
+      const spec = own(catalog.functions, name as string);
       if (!spec) {
         if (config && !config.allowUnknownElements)
           throw invalid(`Unrecognized function '${name}' in catalog '${catalog.id}'`, at);
@@ -638,7 +678,7 @@ export class Processor {
       child: Component,
       field?: string,
     ) => {
-      const childSpec = child.catalog.components[child.type];
+      const childSpec = own(child.catalog.components, child.type);
       if (!allows(childSpec?.parents, parent.type))
         throw invalid(
           `Component '${child.id}' (${child.type}) cannot be placed under parent '${parent.id}' (${parent.type}). Allowed parents: ${quoted(childSpec?.parents ?? [])}.`,
@@ -655,7 +695,7 @@ export class Processor {
     const root = graph.get("root");
     if (root && where.has("root")) check({ id: "Surface", type: "Surface" }, root);
     for (const parent of graph.values()) {
-      const allowed = parent.catalog.components[parent.type]?.children;
+      const allowed = own(parent.catalog.components, parent.type)?.children;
       for (const { id, pointer } of referencesOf(parent)) {
         const child = graph.get(id);
         if (child && (where.has(parent.id) || where.has(id)))

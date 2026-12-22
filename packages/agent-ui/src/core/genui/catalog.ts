@@ -195,7 +195,7 @@ export function compileCatalog(document: Schema): CatalogSpec {
   }
   return {
     id: String(document.catalogId ?? document.$id ?? ""),
-    version: String(document.protocolVersion ?? "1.0"),
+    version: String(document.protocolVersion ?? "0.9"),
     components,
     functions,
   };

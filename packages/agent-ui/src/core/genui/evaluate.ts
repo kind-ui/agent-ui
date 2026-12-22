@@ -12,6 +12,10 @@ export const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Sets a data property, so a key named `__proto__` stays a key. */
+/** A record's own entry, so a key such as `constructor` or `__proto__` never reads the prototype. */
+export const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+  record && Object.hasOwn(record, key) ? record[key] : undefined;
+
 export function put(target: Json, key: string, value: unknown) {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 }
@@ -137,8 +141,8 @@ function call(value: Json, scope: Scope): unknown {
   const catalog = name.startsWith("@")
     ? undefined
     : host.catalog(value.catalogId as string | undefined, scope.catalogId, `Function call '${name}'`);
-  const spec = catalog?.functions[name];
-  const run = host.functions[name];
+  const spec = own(catalog?.functions, name);
+  const run = own(host.functions, name);
   if (spec?.callers === "agentOnly")
     throw new GenuiError(
       "ExpressionError",

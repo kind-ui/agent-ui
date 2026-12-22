@@ -7,6 +7,7 @@ import {
   type Host,
   isObject,
   type Json,
+  own,
   put,
   read,
   resolvePath,
@@ -57,6 +58,8 @@ export interface Tree extends Host {
   dispatch(event: ActionEvent): void;
   write(path: string, value: unknown): void;
   track(node: Node, mounted: boolean): void;
+  /** Takes a place for one more node, under the surface's limit; reports it once when there's none. */
+  admit(): boolean;
 }
 
 /** A dynamic property's current value; `set` exists when it's bound to a data path, and writes there. */
@@ -77,6 +80,8 @@ export type NodeAction = (options?: { metadata?: Json }) => void;
 
 const ACCESSIBILITY: PropKind = { props: { label: "string", description: "string", hidden: "boolean" } };
 const MAX_TREE_DEPTH = 200;
+/** How many nodes a surface mounts at most, whatever its components repeat or its templates expand to. */
+export const MAX_NODES = 10_000;
 
 let created = 0;
 
@@ -196,7 +201,7 @@ export class Node {
     } else {
       this.type = component.type;
       this.metadata = component.metadata;
-      this.state = component.catalog.components[component.type] ? "resolved" : "unknown-type";
+      this.state = own(component.catalog.components, component.type) ? "resolved" : "unknown-type";
       if (this.state === "unknown-type")
         tree.report(
           new GenuiError(
@@ -253,7 +258,7 @@ export class Node {
   resolve() {
     const component = this.tree.components.get(this.componentId);
     if (this.state !== "resolved" || !component || this.disposed) return;
-    const spec = component.catalog.components[component.type] as ComponentSpec;
+    const spec = own(component.catalog.components, component.type) as ComponentSpec;
     const reads = new Set<string>();
     const scope: Scope = {
       host: this.tree,
@@ -265,7 +270,7 @@ export class Node {
     const mounted = new Map<string, Node>();
     const props: Json = {};
     for (const [key, raw] of Object.entries(component.props))
-      put(props, key, this.prop(raw, spec.props[key], spec.urls?.props?.[key], scope, mounted, key));
+      put(props, key, this.prop(raw, own(spec.props, key), own(spec.urls?.props, key), scope, mounted, key));
     if (component.accessibility !== undefined)
       props["@accessibility"] = this.prop(
         component.accessibility,
@@ -330,19 +335,22 @@ export class Node {
     if (typeof kind === "object") {
       const inner = "items" in kind ? kind.items : kind.props;
       const nested = "items" in kind ? plan?.items : plan;
+      // A value that isn't the structure, and a key the structure doesn't declare, still meet the URL plan: a
+      // schema may take a URL or an object, and mark `additionalProperties`.
       const each = (item: unknown, at: string) => {
-        if (!isObject(item)) return item;
+        if (!isObject(item)) return nested ? this.checkUrls(item, nested) : item;
         const out: Json = {};
-        for (const [name, value] of Object.entries(item))
-          put(
-            out,
-            name,
-            this.prop(value, inner[name], nested?.props?.[name], scope, mounted, `${at}.${name}`),
-          );
+        for (const [name, value] of Object.entries(item)) {
+          const urls = Object.hasOwn(nested?.props ?? {}, name)
+            ? own(nested?.props, name)
+            : nested?.additional;
+          put(out, name, this.prop(value, own(inner, name), urls, scope, mounted, `${at}.${name}`));
+        }
         return out;
       };
       if (!("items" in kind)) return each(raw, key);
-      return Array.isArray(raw) ? raw.map((item, i) => each(item, `${key}[${i}]`)) : raw;
+      if (!Array.isArray(raw)) return plan ? this.checkUrls(raw, plan) : raw;
+      return raw.map((item, i) => each(item, `${key}[${i}]`));
     }
     let value: unknown;
     try {
@@ -378,8 +386,11 @@ export class Node {
   ) {
     const existing = this.children.get(key);
     let node = existing;
-    if (!node?.fits(this.tree.components.get(id), dataPath) || node.componentId !== id)
+    if (!node?.fits(this.tree.components.get(id), dataPath) || node.componentId !== id) {
+      // Past the limit a position stays empty, so repeated children and templates can't grow the tree without end.
+      if (!this.tree.admit()) return null;
       node = new Node(this.tree, id, dataPath, this, indexes, `${this.instanceId}/${key}`);
+    }
     mounted.set(key, node);
     return node;
   }
