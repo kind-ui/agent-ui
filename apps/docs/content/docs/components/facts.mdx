@@ -46,7 +46,7 @@ Pass `items`, each with a `label` and a `value` as text, and an optional `hint`,
 
 ### Streaming Facts
 
-Append facts as the agent finds them, and keep each fact's object while it doesn't change. A new fact adds its row at the end, and a changed fact draws only its own row, so nothing above it moves. Facts have no state of their own, so server markup is exactly what the browser renders.
+Append facts as the agent finds them, and keep each fact's object while it doesn't change. A new fact adds its row at the end, and a changed fact redraws only its own row's elements, so nothing above it moves. Facts have no state of their own, so React, Vue, Svelte and Solid hydrate server markup without a change.
 
 ### Columns
 

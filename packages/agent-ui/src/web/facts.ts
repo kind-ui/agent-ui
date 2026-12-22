@@ -2,9 +2,9 @@ import { type Fact, type FactsState, factsPrimitive } from "@kind-ui/agent-ui/ge
 import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 
-// The rows drawn into each element, by index, as React keys the items: a fact that changes is drawn again in place.
+// The rows drawn into each list, by index, as React keys the items: a fact that changes is drawn again in place.
 // Kept across `render` calls and instances, which UI SDK makes again as options change and the element moves.
-const rows = new WeakMap<HTMLElement, { fact: Fact; item: HTMLElement }[]>();
+const rows = new WeakMap<HTMLDListElement, { fact: Fact; item: HTMLElement }[]>();
 
 const ownList = (el: HTMLElement): HTMLDListElement =>
   el.querySelector<HTMLDListElement>(":scope > dl") ?? el.appendChild(el.ownerDocument.createElement("dl"));
@@ -31,7 +31,7 @@ const drawItem = (document: Document, { label, value, hint }: Fact) => {
 
 /**
  * `<kind-facts>` renders a `dl` of its `items`, set as a property: each a `div` holding the fact's label as a `dt`, its
- * value as a `dd`, and its hint as a second `dd`.
+ * value as a `dd`, and its hint as a second `dd`. A `dl` written inside it is drawn again from `items`.
  */
 export function defineFacts(): void {
   if (customElements.get("kind-facts")) return;
@@ -41,10 +41,15 @@ export function defineFacts(): void {
       target: ownList,
       display: "contents",
       render: (el, instance) => {
-        const list = ownList(el);
-        const drawn = rows.get(el) ?? [];
-        rows.set(el, drawn);
         const draw = () => {
+          const list = ownList(el);
+          const kept = rows.get(list);
+          // A list this element didn't draw, or one whose rows someone moved or removed, is drawn again whole.
+          const drawn = kept?.every(({ item }) => item.parentNode === list) ? kept : [];
+          if (drawn !== kept) {
+            rows.set(list, drawn);
+            list.replaceChildren();
+          }
           const { items } = instance.get() as FactsState;
           items.forEach((fact, index) => {
             const previous = drawn[index];
@@ -60,10 +65,6 @@ export function defineFacts(): void {
         return instance.subscribe(draw);
       },
     },
-    item: "kind-facts-item",
-    label: "kind-facts-label",
-    value: "kind-facts-value",
-    hint: "kind-facts-hint",
   });
 }
 

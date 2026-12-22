@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { layerOf } from "../layer.js";
+import { isWebElements, layerOf } from "../layer.js";
 
 type Fixture = {
   kindHost: { add: () => void; edit: () => void };
@@ -51,7 +51,7 @@ test("two columns sit side by side, and fall back to one on a narrow screen", as
   expect(violations).toEqual([]);
 });
 
-test("a fact added or changed draws only its own row", async ({ page }) => {
+test("a fact added or changed keeps the other rows' elements", async ({ page }) => {
   await page.goto("/?c=facts&case=all");
   await rows(page)
     .first()
@@ -83,4 +83,24 @@ test("server markup equals the markup once hydrated", async ({ page }, testInfo)
   expect(kindServerMarkup).toContain("1.24 kg");
   expect(kindClientMarkup).toBe(kindServerMarkup);
   expect(kindHydrationErrors).toEqual([]);
+});
+
+test("a list written inside the element, or one cleared, is drawn again from items", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isWebElements(testInfo), "web elements draw their own list");
+  await page.goto("/?c=facts&case=all");
+  const written = await page.evaluate(() => {
+    const element = document.createElement("kind-facts") as HTMLElement & { items: unknown };
+    element.innerHTML = '<dl><div><dt data-slot="kind-facts-label">A</dt><dd>1</dd></div></dl>';
+    element.items = [{ label: "A", value: "1" }];
+    document.body.append(element);
+    return element.querySelectorAll("dt").length;
+  });
+  expect(written).toBe(1);
+  await facts(page)
+    .first()
+    .evaluate((list) => list.replaceChildren());
+  await page.evaluate(() => (window as unknown as Fixture).kindHost.edit());
+  await expect(page.locator("#facts dt")).toHaveText(["Weight", "Battery life", "Display", "Ports", "Price"]);
 });

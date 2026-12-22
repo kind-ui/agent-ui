@@ -1,18 +1,22 @@
 import { type SlotDefinition, selects } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { definePrimitive } from "../../../define-primitive.js";
-import { cached } from "../../../memo.js";
 
 /** One fact: what it is and its value, like "Weight" and "1.2 kg". */
 export type Fact = {
+  /** What the fact is, like "Weight". */
   label: string;
+  /** Its value as text, like "1.2 kg". Numbers use tabular digits, so they line up from row to row. */
   value: string;
   /** A short line under the value, like where it comes from or what it's measured against. */
   hint?: string;
 };
 
 export type FactsOptions = {
-  /** The facts, in order. Keep each one's object while it doesn't change, so its row doesn't render again. */
+  /**
+   * The facts, in order. A fact whose object is kept keeps its row's elements; a new object redraws only its row.
+   * @default []
+   */
   items?: Fact[];
   /**
    * How many columns the facts flow into: 1 or 2. Two fall back to one where the list is narrower than 28rem.
@@ -23,9 +27,9 @@ export type FactsOptions = {
 };
 
 export type FactsState = {
-  /** The `items` option, `[]` without one. */
+  /** A copy of the `items` option, `[]` without one, so an array edited in place still updates. */
   items: Fact[];
-  /** Each fact by its index, so a row hears only about its own fact. */
+  /** Each fact by its index, so a row's parts hear only about their own fact. */
   facts: Record<string, Fact>;
   /** 1 or 2. */
   columns: 1 | 2;
@@ -60,16 +64,16 @@ const noFact: Fact = { label: "", value: "" };
 const factAt = ({ facts }: FactsState, key: string) =>
   Object.hasOwn(facts, key) ? (facts[key] as Fact) : noFact;
 const fromItem = { value: { kind: "string", from: "item" } } as const;
-const byIndex = new WeakMap<Fact[], Record<string, Fact>>();
 
 const own = selects<FactsState, FactsApi, ItemPartProps>({
   facts: ({ key }) => [key],
   items: [],
+  columns: [],
 });
 
 const presentation = ({ items = noItems, columns }: FactsOptions): FactsState => ({
-  items,
-  facts: cached(byIndex, items, () => Object.fromEntries(items.map((fact, index) => [String(index), fact]))),
+  items: [...items],
+  facts: Object.fromEntries(items.map((fact, index) => [String(index), fact])),
   columns: columns === 2 ? 2 : 1,
 });
 
