@@ -506,6 +506,14 @@ export const components = {
     uses: [],
   },
 
+  // Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its item right below its own line.
+
+  // genui-g2: Surface and basic blocks, React and Web Components
+
+  // genui-g4a: Table
+
+  // genui-g4b: Facts
+
   // AI SDK bindings: a composition of the components above with a guide, not a component page. `packages` are
   // the npm packages a layer's file needs beyond the package and UI SDK.
   "ai-sdk-chat": {
@@ -538,6 +546,8 @@ export const components = {
       "suggestion",
       "context-meter",
       "status",
+
+      // genui-g5: Server and wiring
     ],
     guide: "guides/ai-sdk-chat",
     packages: { react: [], vue: [], svelte: [], solid: [`ai@${aiRange}`], web: [`ai@${aiRange}`] },
@@ -572,6 +582,8 @@ const internals = [
 
   "drawer",
   "resizable",
+
+  // genui-g2: Surface and basic blocks, React and Web Components
 ];
 
 const layers = { react: { suffix: "", extension: ".tsx" }, web: { suffix: "-web", extension: ".ts" } };

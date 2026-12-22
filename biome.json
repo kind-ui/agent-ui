@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.md"]
+    "includes": ["**", "!**/*.md", "!packages/agent-ui/tests/fixtures/a2ui"]
   },
   "formatter": {
     "enabled": true,

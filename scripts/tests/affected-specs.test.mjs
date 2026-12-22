@@ -88,6 +88,9 @@ test("CI runs the affected wave specs, on two shards past 150 tests", () => {
     },
   );
   assert.equal(ciPlan(affected, () => 200).shards, 2);
+  assert.deepEqual(ciPlan(["tests/browser/wave-10/surface.spec.ts"], () => 1).specs, [
+    "tests/browser/wave-10/surface.spec.ts",
+  ]);
 });
 
 test("CI runs the smoke set when the affected specs hold too many tests", () =>

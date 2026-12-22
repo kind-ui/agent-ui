@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fails when a component bypasses UI SDK (spec §2 "Building on UI SDK").
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,7 +17,7 @@ const matches = (source, pattern) =>
         ? /\bscrollTop\b/.test(source)
         : source.includes(pattern);
 
-const CORE_EXEMPT_DIRS = new Set(["motion", "markdown"]);
+const CORE_EXEMPT_DIRS = new Set(["motion", "markdown", "genui"]);
 const RENDER_FORBIDDEN = [
   "addEventListener",
   "onKeyDown",
@@ -137,6 +137,35 @@ const COMPOSITION_LISTENER = new RegExp(
   `addEventListener\\((?!\\s*["'\`](?:${COMPONENT_EVENTS.join("|")})["'\`])`,
 );
 const KIND_CLASS = "/internal/kind-class.ts";
+// Generative UI's subpaths (spec §2 "Layers"), which `.` and `./core` never reach.
+const GENUI = "src/core/genui/";
+const GENUI_SERVER = "src/adapters/ai-sdk/genui/";
+const WEB_CORE_LEAVES = ["@a2ui/web_core/state", "@a2ui/web_core/expressions"];
+// `./state`'s surface models validate with zod; its data model doesn't.
+const STATE_NAMES = new Set(["DataModel", "DataSubscription", "MAX_ARRAY_INDEX"]);
+const GENUI_ENTRIES = /^@kind-ui\/agent-ui\/(genui|adapters\/ai-sdk\/genui\/server)$/;
+const RENDER_FILE = /^src\/(react|web|vue|svelte|solid)\//;
+
+/** Names a file takes from `@a2ui/web_core/state`, with `*` for a namespace, `export *` or a dynamic import. */
+function stateImports(source) {
+  const names = [];
+  const clauses = source.matchAll(
+    /(?:import|export)\s+(?:type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s*from\s*["']@a2ui\/web_core\/state["']|import\s*\(\s*["']@a2ui\/web_core\/state["']/g,
+  );
+  for (const [, clause = "*"] of clauses) {
+    if (!clause.startsWith("{")) names.push("*");
+    else
+      for (const binding of clause.slice(1, -1).split(",")) {
+        const name = binding
+          .replace(/^\s*type\s+/, "")
+          .split(/\s+as\s+/)[0]
+          .trim();
+        if (name) names.push(name);
+      }
+  }
+  return names;
+}
+const SOURCE_FILES = /\.(ts|tsx|svelte|vue|mjs|js)$/;
 const CORE_FORBIDDEN = [
   "addEventListener",
   ".focus(",
@@ -371,6 +400,46 @@ export function checkUiSdkUsage(root, exceptions) {
         errors.push(
           `${file}: ${property} on ${mark} belongs in status-mark.css; set --kind-status-mark-size`,
         );
+    }
+  }
+
+  // Rule 7: no Lit anywhere, no zod on the client, and A2UI's libraries stay inside generative UI's subpaths.
+  const specifiersOf = (source) =>
+    [...source.matchAll(/(?:from|import|require)\s*\(?\s*["'`]([^"'`$]+)["'`]/g)].map((m) => m[1]);
+  for (const path of walk(join(root, "src")).filter((f) => SOURCE_FILES.test(f))) {
+    const file = rel(path);
+    const server = file.startsWith(GENUI_SERVER);
+    const source = stripComments(readFileSync(path, "utf8"));
+    for (const name of stateImports(source).filter((name) => !STATE_NAMES.has(name))) {
+      errors.push(
+        `${file}: imports ${name} from @a2ui/web_core/state; only ${[...STATE_NAMES].join(", ")} leave out zod`,
+      );
+    }
+    for (const specifier of specifiersOf(source)) {
+      if (/^(lit|lit-html|lit-element|@lit\/[\w.-]+)(\/|$)/.test(specifier)) {
+        errors.push(`${file}: imports ${specifier}; nothing in the package imports Lit`);
+      } else if (/^zod(\/|$)/.test(specifier)) {
+        if (!server) errors.push(`${file}: imports ${specifier}; no client entry bundles zod`);
+      } else if (/^@a2ui\/web_core(\/|$)/.test(specifier)) {
+        if (!WEB_CORE_LEAVES.includes(specifier)) {
+          errors.push(`${file}: imports ${specifier}; use only ${WEB_CORE_LEAVES.join(" and ")}`);
+        } else if (!file.startsWith(GENUI)) {
+          errors.push(`${file}: imports ${specifier}; only ${GENUI} imports it`);
+        }
+      } else if (/^@a2ui\/agent(\/|$)/.test(specifier)) {
+        if (!server) errors.push(`${file}: imports ${specifier}; only ${GENUI_SERVER} imports it`);
+      } else if (/^@a2ui\//.test(specifier)) {
+        errors.push(`${file}: imports ${specifier}; only @a2ui/web_core and @a2ui/agent are peers`);
+      } else if (GENUI_ENTRIES.test(specifier)) {
+        if (!RENDER_FILE.test(file) && !file.startsWith(GENUI) && !server)
+          errors.push(`${file}: imports ${specifier}; only render layers import generative UI's entries`);
+      } else if (specifier.startsWith(".")) {
+        const target = `${rel(resolve(dirname(path), specifier))}/`;
+        for (const subpath of [GENUI, GENUI_SERVER]) {
+          if (target.startsWith(subpath) && !file.startsWith(subpath))
+            errors.push(`${file}: imports ${specifier}, inside ${subpath}, which only its own entry exports`);
+        }
+      }
     }
   }
 

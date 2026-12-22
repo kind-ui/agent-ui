@@ -162,7 +162,7 @@ const smoke = (reason) => ({ mode: "smoke", reason, specs: SMOKE, parity: SMOKE_
 /** CI's browser plan for `affected` (from `affectedSpecs`); `countTests` counts the tests a list of specs holds. */
 export function ciPlan(affected, countTests) {
   if (affected === "all") return smoke("a change of unknown reach");
-  const specs = affected.filter((spec) => /^tests\/browser\/wave-\d\//.test(spec));
+  const specs = affected.filter((spec) => /^tests\/browser\/wave-\d+\//.test(spec));
   if (!specs.length) return { mode: "none", specs: [], parity: "", shards: 0 };
   const tests = countTests(specs);
   if (tests > MAX_TESTS)

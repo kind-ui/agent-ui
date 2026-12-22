@@ -84,6 +84,21 @@ Wave 6 Tasks 2 to 11 branch from Task 1 and land in any order (plan D21), so the
 
 Find yours with `git grep -n "wave-6-task-<n>:"`. Keep your marker line and the blank line under it, add your lines after that blank line, and end them with one blank line, so two tasks' lines never touch and git merges them cleanly. Biome's `organizeImports` sorts exports only between comments that a blank line separates, so exports under a marker stay there, sorted among themselves. Never edit or move another task's marker. JSON files (`size-budget.json`, `apps/docs/content/docs/components/meta.json`) can't hold markers: a task that lands after another rebases and keeps both, as it does for entries appended to a section of `.agents/experts/*/decisions.md`. Tasks 2 to 11 leave each `decisions.md`'s `Last reviewed:` line alone, since all of them would change it, and name the reviewed commit in their PR; Task 12 moves it. Remove the markers once Tasks 2 to 11 have landed.
 
+## Generative UI shared-file markers
+
+Generative UI lands lane by lane: G1 the processor, G2 the React and Web surface, then G4a Table and G4b Facts beside G5 the server, then G3 Vue, Svelte and Solid beside G7 the docs. The lanes that run side by side share a few files, which carry one marker per lane, `genui-<lane>: <name>`: `g1` Processor and functions, `g2` Surface and basic blocks in React and Web Components, `g3-vue`, `g3-svelte` and `g3-solid`, `g4a` Table, `g4b` Facts, `g5` Server and wiring, `g6` Eval, `g7` Docs and skill.
+
+| File | What goes under a lane's marker |
+| --- | --- |
+| `registry/catalog.mjs` | the lane's `components` item (`g2`, `g4a`, `g4b`), its internal wrappers (`g2`), and `ai-sdk-chat`'s `uses` (`g5`) |
+| `packages/agent-ui/src/styles/agent-ui.css` | the lane's stylesheet `@import` (`g2`, `g4a`, `g4b`) |
+| `packages/agent-ui/tests/fixtures/shared/parity.ts` | the lane's parity pages (`g2`, `g4a`, `g4b`) |
+| `packages/agent-ui/tests/core/ui-sdk-testing.test.mjs` | its block's server case (`g2`, `g4a`, `g4b`) |
+| `THIRD_PARTY_NOTICES.md` | material the lane copies (`g1`, `g2`, `g4a`, `g4b`, `g5`, `g6`) and the Lucide glyphs it adds (`g2`, `g4a`, `g4b`) |
+| `AGENTS.md` | the lane's "UI SDK API notes" bullet (every lane) |
+
+Find yours with `git grep -n "genui-<lane>:"`, and follow the Wave 6 rules above: add your lines after your marker and the blank line under it, end them with one blank line, and never edit or move another lane's marker. A file one lane edits at a time has no marker: each layer's manifest belongs to its G3 session, and G2, which creates the generative UI registry items and block maps, adds `g4a` and `g4b` markers to them. JSON files (`size-budget.json`, `packages/agent-ui/package.json`) can't hold markers: a lane that lands after another rebases and keeps both. Remove the markers once G7 has landed.
+
 ## Framework layers: shared interfaces
 
 The Vue, Svelte and Solid tracks (framework layers plan, Tasks *Layer*-1 to *Layer*-8) run in parallel on what Task 1 froze below. A track changes none of it inside its own PR: a core fix or a change to a shared file (`tests/fixtures/shared/`, a spec, `agent-conformance.ts`, `tree.ts`, the harness files below) is a small PR of its own against the plan's base branch, which every track merges before it continues (plan D10).
@@ -405,6 +420,30 @@ Differences between the plan's named APIs and the pinned UI SDK version. Tasks 2
 - **Question typed answers and MCP elicitation (Wave 9 L3):** a `field` part draws every typed answer with UI SDK's own field and a controller the primitive owns, as the choice groups are: Input (`email`, `uri`, `date-time` as `datetime-local`, and a number that needn't be whole, with `inputMode="decimal"`, since Number Input snaps a committed value to its step), Date Input, Number Input for an `integer` (clamped to `min`/`max`), the internal Switch, and Password Input, whose own toggle reveals the text. Answers stay strings (`"42"`, `"true"`), so `Answers` is unchanged, and the adapter turns them into JSON. The field hears the native `input` and `change` that UI SDK's fields fire and reads its controller. Checks are core's `answerError` (lengths in code points, as JSON Schema counts them): an answer that doesn't fit shows `item-error`, and the fieldset's `aria-describedby` names its `item-description` and `item-error` (UI SDK keeps a control's own `aria-describedby`, so it can't go on the input). A secret's text lives only in its Password Input and a map in the api, never the store: `value`, `onValueChange`, `setValue`, the agent snapshot and the summary ("Provided") never hold it, a host's `value` or `defaultValue` has it stripped, and `secretLengths` stands in for it in the checks. `onCancel` runs on an Escape no control inside used. `elicitationForm`/`elicitationContent` (`adapters/ai-sdk/elicitation.ts`, in the main adapter entry, since it imports only types) follow the 2026-07-28 form schema and give `undefined` for anything outside it, a default that isn't an option is dropped, and an unset boolean is `false`, as Claude sends it; `@ai-sdk/mcp`'s `ElicitationRequestSchema` and `ElicitResultSchema` check the unit tests' shapes. `@ui-sdk/svelte` renders Number Input's hidden input beside its root rather than inside, so the parity tree leaves out every `input[type=hidden]`, which a person never sees or hears.
 - **Connectors (Wave 9 L3):** `connectorsPrimitive` spreads `menuBase` as Settings Menu does; Picker isn't used. A connected server with tools is a submenu of switches ("All tools", then each tool, the Settings Menu switch), and every other server a plain item showing its status in words and a status mark (`running`, `warning`, `error`), which runs `onSignIn` for `needs-auth` and is disabled otherwise. The host owns each tool's `enabled`: `onToolsChange({ connector, tools, enabled }, details)` (one tool, or every tool "All tools" changes) is a `callback` through `dispatch`, and the checkbox change is cancelled whenever the owner cancels it, so a switch moves only when new `connectors` arrive. UI SDK Menu has no mixed checkbox, so "All tools" is on only while every tool is, and the row says "2 of 3" (named "2 of 3 tools on"). Menu values encode `[kind, connector, tool]` as JSON, since ids are host data and web values are attributes. The trigger shows the count and is named "Connectors, 4 tools on"; `enabledTools` is in `controlled`, so agents see it. The bridge adds its generic `press`, so a closed menu lists `open`, `setTool`, `setConnector`, `signIn` and `press`. Web: `can-toggle` and `can-sign-in`, events `toolschange` and `signin`.
 
+- **Generative UI groundwork (G0):** `./genui` (`src/core/genui/`) and `./adapters/ai-sdk/genui/server` are empty entries for now. `@a2ui/web_core` 0.18.0 and `@a2ui/agent` 0.4.0 are exact, optional peers (and dev dependencies), never dependencies, and move together: that pair's validator accepts 42 of A2UI's 43 basic examples, while the next (0.19.0 with 0.4.1) rejects 42. `./genui` reads A2UI with only web_core's `./state` (`DataModel`) and `./expressions` (`ExpressionParser`), which bring in no zod or Lit; its processor, validation and functions are ours, since web_core's pull in zod (89 to 183 KB gzip). Rule 7 of `scripts/check-ui-sdk-usage.mjs` fails any other web_core entry, any name from `./state` but `DataModel`, `DataSubscription` and `MAX_ARRAY_INDEX` (its `SurfaceModel` brings in zod), web_core outside `src/core/genui/`, `@a2ui/agent` or zod outside `src/adapters/ai-sdk/genui/`, Lit anywhere, a relative import into either subpath from outside it, and either entry imported by name from anywhere but the render layers, so `.` and `./core` never reach them. `check:size` fails a client entry whose bundle holds zod or Lit, and `./genui` without blocks has a 14,000 B budget. `check:package` imports `.`, `./core` and the other entries where no `@a2ui/*` is installed, then installs the exact peers and imports and type-checks `./genui` and the server entry; it fails when a `dist` file outside the two subpaths names `@a2ui/*`. web_core's `./processing` declarations reach v0.8 files whose extensionless relative imports fail NodeNext with `skipLibCheck` off, which the two leaves' don't, so no public declaration may name a `./processing` type. `core/genui/` is exempt from rule 1 (one primitive per folder), as `markdown/` is. A2UI's conformance data at commit 1ff5fdaf sits unchanged, outside Biome, in `packages/agent-ui/tests/fixtures/a2ui/` at A2UI's own paths: 18 v1.0 suites, the test catalogs and node fixtures they load (the v0.9 and v0.9.1 basic catalogs too, which some v1.0 cases load as another protocol version's), and the v1 basic catalog with its 43 examples and `common_types.json`. `tests/core/genui-server-validator.test.mjs` runs `@a2ui/agent`'s `validatePayload` over the 43 examples; `incremental-dashboard` is the named exception (its loading placeholders aren't reachable from `root` until they're swapped in), and the test fails once it passes. Specs go in `tests/browser/wave-10/`, run by the `wave-10-<layer>` projects, which CI's `wave-*-react` pattern and the affected-specs plan already pick up.
+
+<!-- Generative UI markers ("Generative UI shared-file markers"): each lane adds its bullet right below its own line. -->
+
+<!-- genui-g1: Processor and functions -->
+
+<!-- genui-g2: Surface and basic blocks, React and Web Components -->
+
+<!-- genui-g3-vue: Surface and blocks, Vue -->
+
+<!-- genui-g3-svelte: Surface and blocks, Svelte -->
+
+<!-- genui-g3-solid: Surface and blocks, Solid -->
+
+<!-- genui-g4a: Table -->
+
+<!-- genui-g4b: Facts -->
+
+<!-- genui-g5: Server and wiring -->
+
+<!-- genui-g6: Eval -->
+
+<!-- genui-g7: Docs and skill -->
+
 ## Root scripts
 
 | Script | Runs |
@@ -429,7 +468,7 @@ Composite scripts go through `scripts/run-checks.mjs`, and every stage is requir
 
 ## Dependency audit
 
-`npm run audit` fails on any high or critical advisory. `audit-ci.jsonc` allows exactly one: GHSA-fc5q-39xc-vjpf, a picomatch ReDoS through repeated extglobs with no patched release (it covers `picomatch <= 4.0.7`, the latest). It reaches only dev tooling (`@changesets/*`, `@manypkg/get-packages`, `fdir`, `tinyglobby`, Vite and the docs site's Fumadocs packages); the published package's runtime dependencies don't include picomatch, and their audit has no allowlist, so a shipped vulnerability always fails. `npm audit fix --force` would downgrade `fumadocs-mdx` to 13, so don't run it. Once picomatch ships a fix, update the lockfile and delete the entry; it expires on 2027-02-17 regardless, which fails the audit until someone reviews it again. Add an entry only by advisory ID, with `notes` and an `expiry`.
+`npm run audit` fails on any high or critical advisory. `audit-ci.jsonc` allows exactly two. The first is GHSA-fc5q-39xc-vjpf, a picomatch ReDoS through repeated extglobs with no patched release (it covers `picomatch <= 4.0.7`, the latest). It reaches only dev tooling (`@changesets/*`, `@manypkg/get-packages`, `fdir`, `tinyglobby`, Vite and the docs site's Fumadocs packages); the published package's runtime dependencies don't include picomatch, and their audit has no allowlist, so a shipped vulnerability always fails. `npm audit fix --force` would downgrade `fumadocs-mdx` to 13, so don't run it. Once picomatch ships a fix, update the lockfile and delete the entry; it expires on 2027-02-17 regardless, which fails the audit until someone reviews it again. The second is GHSA-mrhx-c7xc-m3w5, zod exhausting memory on oversized constrained collections, allowed on the one path `@a2ui/agent>@a2ui/web_core>zod` (an entry keyed `<advisory>|<path>` matches that path only, so any other route still fails). zod reaches only the generative UI server subpath's optional peer, and rule 7 and `check:size` keep it out of client entries; the fix needs zod 4, which only `@a2ui/web_core` 0.19 uses, and that with `@a2ui/agent` 0.4.1 rejects 42 of A2UI's 43 basic examples. Revisit it on the next `@a2ui` release; it expires on 2027-02-21. Add an entry only by advisory ID (and path, where one route is the exception), with `notes` and an `expiry`.
 
 ## UI SDK updates
 
@@ -441,7 +480,9 @@ Dependabot proposes `@ui-sdk/*` minor and patch updates weekly as their own grou
 | --- | --- | --- | --- |
 | `types` | `packages/agent-ui/src/types/` | nothing | any runtime module |
 | `core` | `packages/agent-ui/src/core/` | `types`, `@ui-sdk/core`, `motion`, the markdown libraries (spec §6) | React, other UI frameworks, `ai`, Tailwind |
+| `genui` (core subpath) | `packages/agent-ui/src/core/genui/` | `core`, `@a2ui/web_core/state` and `@a2ui/web_core/expressions` (optional peer) | `lit`, zod, `@a2ui/web_core`'s other entries, `@a2ui/agent`, React, other UI frameworks, `ai`, Tailwind |
 | `adapters/ai-sdk` | `packages/agent-ui/src/adapters/ai-sdk/` | `types`, `ai` types | `core`, React, `@ui-sdk/*` |
+| `adapters/ai-sdk/genui/server` | `packages/agent-ui/src/adapters/ai-sdk/genui/` | `types`, `ai` and `@a2ui/agent` (optional peers) | `core`, React, `@ui-sdk/*` |
 | `react` | `packages/agent-ui/src/react/` | `@kind-ui/agent-ui/core`, `@ui-sdk/react` | `ai`, `web` |
 | `web` | `packages/agent-ui/src/web/` | `@kind-ui/agent-ui/core`, `@ui-sdk/web` | React, `ai` |
 | `vue` (framework layers plan) | `packages/agent-ui/src/vue/` | `@kind-ui/agent-ui/core`, `@ui-sdk/vue`, `vue` | React, `ai`, other layers |

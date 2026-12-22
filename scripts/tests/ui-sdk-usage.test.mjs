@@ -47,3 +47,22 @@ test("composition files compose Kind components under the same rules", () => {
   assert.match(errors, /src\/react\/chat\.tsx: imports ai;/);
   assert.doesNotMatch(errors, /ai-sdk-chat(\.tsx?)?: render file must use createParts/);
 });
+
+test("no Lit, no client zod, and A2UI's libraries only inside generative UI's subpaths", () => {
+  const errors = checkUiSdkUsage(fx("bad"), {}).join("\n");
+  const has = (line) => assert.ok(errors.includes(line), line);
+  has("src/core/genui/engine.ts: imports @a2ui/web_core/processing; use only @a2ui/web_core/state and");
+  has("src/core/genui/engine.ts: imports lit; nothing in the package imports Lit");
+  has("src/core/genui/engine.ts: imports @lit/context; nothing in the package imports Lit");
+  has("src/core/genui/engine.ts: imports zod; no client entry bundles zod");
+  has("src/core/index.ts: imports ./genui, inside src/core/genui/");
+  has("src/core/index.ts: imports ../adapters/ai-sdk/genui/server.js, inside src/adapters/ai-sdk/genui/");
+  has("src/adapters/ai-sdk/chat.ts: imports @a2ui/agent; only src/adapters/ai-sdk/genui/ imports it");
+  has("src/adapters/ai-sdk/chat.ts: imports @a2ui/web_core/state; only src/core/genui/ imports it");
+  has("src/react/a2ui.tsx: imports @a2ui/renderer; only @a2ui/web_core and @a2ui/agent are peers");
+  has("src/core/genui/models.ts: imports SurfaceModel from @a2ui/web_core/state; only DataModel");
+  has("src/core/genui/models.ts: imports * from @a2ui/web_core/state; only DataModel");
+  has("src/adapters/ai-sdk/chat.ts: imports @kind-ui/agent-ui/genui; only render layers import");
+  has("src/adapters/ai-sdk/chat.ts: imports zod; no client entry bundles zod");
+  has("src/adapters/ai-sdk/chat.ts: imports lit; nothing in the package imports Lit");
+});
