@@ -1,5 +1,5 @@
 import { kindCatalog } from "./kind-catalog.js";
-import type { BlockReaderContext } from "./tree.js";
+import type { UrlCheck } from "./url-policy.js";
 
 // The agent's data is checked against the Kind catalog's schema before it reaches Table or Facts, so a malformed
 // item is that block's error, never a throw inside it. Only types come from the blocks, which load when one shows.
@@ -60,7 +60,7 @@ function cell(value: unknown, at: string): KindTableBlock["rows"][number][string
 }
 
 // A link the URL policy blocks keeps its text; an empty `href` is one Table doesn't link.
-function link(value: KindTableBlock["rows"][number][string], urlCheck: BlockReaderContext["urlCheck"]) {
+function link(value: KindTableBlock["rows"][number][string], urlCheck: UrlCheck) {
   if (typeof value === "string") {
     const href = urlCheck(value, "navigation");
     return href === value ? value : { text: value, href: href ?? "" };
@@ -70,7 +70,7 @@ function link(value: KindTableBlock["rows"][number][string], urlCheck: BlockRead
 }
 
 export const kindReaders = {
-  Table: (props: Json, { urlCheck }: BlockReaderContext): KindTableBlock => {
+  Table: (props: Json, { urlCheck }: { urlCheck: UrlCheck }): KindTableBlock => {
     const columns = list(props.columns, "columns").map((column, index) => {
       if (!isObject(column) || typeof column.key !== "string" || typeof column.label !== "string")
         throw new Error(`Column ${index + 1} needs a key and a label`);
