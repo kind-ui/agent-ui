@@ -2,8 +2,8 @@
 // compiles it. The compiler gives a component variable an id where it's named, but inlines a value variable (a
 // list, a map, a literal, a call) at every reference, so a short block whose values name each other compiles to an
 // envelope many orders larger than its text.
-import { type ExpressCompiler, ExpressSyntaxError } from "@a2ui/agent";
-import { closeOpenString, splitCompleteStatements } from "./split.js";
+import type { ExpressCompiler } from "@a2ui/agent";
+import { cleanExpressPayload, closeOpenString, splitCompleteStatements } from "./split.js";
 
 type Value = ReturnType<ExpressCompiler["parseStatements"]>[number][2];
 
@@ -14,31 +14,27 @@ type Statement = ReturnType<ExpressCompiler["parseStatements"]>[number];
 
 /**
  * About how many characters `text`'s statements compile to, each value variable counted where it's named, or
- * `Infinity` when the parser can't read it for a reason other than a statement still being written.
+ * `Infinity` when its complete statements don't parse.
  */
 export function compiledSize(compiler: ExpressCompiler, components: ReadonlySet<string>, text: string) {
-  // What the stream compiles: its complete statements, then the fragment after them with an open string closed
-  // (`Text("Hel` as `Text("Hel")`), which it heals in a text slot. The parser drops a line from its first error on,
-  // so the whole text alone would miss complete statements on an unfinished line.
-  const [complete, fragment] = splitCompleteStatements(text);
-  const parts = new Set([text, complete]);
-  const healed = closeOpenString(fragment);
-  if (healed !== undefined) parts.add(`${complete}\n${healed}`);
+  // What the stream compiles: the block without its fence, cut after its complete statements, then the fragment
+  // after them with an open string closed (`Text("Hel` as `Text("Hel")`), which it heals in a text slot. The parser
+  // drops a line from its first error on, so the whole text alone would miss complete statements on an unfinished
+  // line.
+  const cleaned = cleanExpressPayload(text) ?? "";
+  const [complete, fragment] = splitCompleteStatements(cleaned);
   let size = 0;
-  for (const part of parts) {
-    const statements = compiler.parseStatements(part, false, false);
-    if (statements.length === 0 && part.trim())
-      try {
-        compiler.parseStatements(part, true, false);
-      } catch (error) {
-        // A syntax error comes as is from the lexer and wrapped from the parser; anything else (a stack overflow on
-        // deep nesting) means the parser can't read the block at all.
-        const syntax =
-          error instanceof ExpressSyntaxError || (error as Error).cause instanceof ExpressSyntaxError;
-        if (!syntax) return Number.POSITIVE_INFINITY;
-      }
-    size = Math.max(size, statementsSize(components, statements));
-  }
+  if (complete.trim())
+    try {
+      size = statementsSize(components, compiler.parseStatements(complete, true));
+    } catch {
+      // The stream rejects a block whose complete statements don't parse once it ends, so rejecting it now costs a
+      // valid block nothing, and no reading of the text that differs from the parser's can hide a statement.
+      return Number.POSITIVE_INFINITY;
+    }
+  const healed = closeOpenString(fragment);
+  for (const part of [cleaned, ...(healed === undefined ? [] : [`${complete}\n${healed}`])])
+    size = Math.max(size, statementsSize(components, compiler.parseStatements(part, false)));
   return size;
 }
 

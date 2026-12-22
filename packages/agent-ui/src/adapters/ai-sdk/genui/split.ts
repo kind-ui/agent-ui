@@ -14,9 +14,21 @@
  * limitations under the License.
  */
 
-// `splitCompleteStatements`, the Express stream's cut between the statements it compiles and the one still being
-// written, ported from `@a2ui/agent` 0.4.0 (`src/inference-formats/express/response-stream.js`), which doesn't
-// export it. `tests/core/genui-server.test.mjs` checks this copy against the library's own.
+// What the Express stream compiles of a block, ported from `@a2ui/agent` 0.4.0
+// (`src/inference-formats/express/response-stream.js`), which doesn't export it: `cleanExpressPayload`, which strips a
+// Markdown fence around the block, and `splitCompleteStatements`, the cut between the statements it compiles and the
+// one still being written. `tests/core/genui-server.test.mjs` checks this copy against the library's own.
+
+const LEADING_FENCE = /^\s*(?:```[a-zA-Z0-9_-]*[ \t]*\r?\n|`+\s*)/;
+const TRAILING_FENCE = /(?:\r?\n?[ \t]*```[a-zA-Z0-9_-]*|`+)\s*$/;
+
+/** The block's text without a fence around it, or `undefined` while it may still be the start of one. */
+export function cleanExpressPayload(text: string) {
+  const stripped = text.trimStart();
+  if (stripped.length > 0 && stripped.length <= 3 && "```".startsWith(stripped)) return undefined;
+  if (stripped.startsWith("```") && !stripped.includes("\n")) return undefined;
+  return text.replace(LEADING_FENCE, "").replace(TRAILING_FENCE, "");
+}
 
 const TRAILING_IDENT_CHAR = /\p{XID_Continue}$/u;
 

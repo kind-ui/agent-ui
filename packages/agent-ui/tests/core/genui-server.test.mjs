@@ -249,6 +249,13 @@ test("the bound reads the block as the compiler parses it: separators, comments,
       `<a2ui>surface("s")\nroot = Text("hi")\nv0 = ${L}; ${lines(5).join("; ")}; $/big = v5; z = ${open.replace("ab", "ab; ".repeat(600))}${open.startsWith("/*") ? " */ 1" : open.startsWith('"""') ? '"""' : '"'}\n</a2ui>After.`,
       4,
     ]),
+    ["a backtick before the first statement", `<a2ui>\`${variants.semicolons}\n</a2ui>After.`, 4],
+    ["a fence before the first statement", `<a2ui>\`\`\`${variants.semicolons}\n</a2ui>After.`, 4000],
+    [
+      "a second opening tag inside the block",
+      `<a2ui>\n<a2ui>\n${variants["next-line values"]}\n</a2ui>After.`,
+      4,
+    ],
     ["a block too deep to parse", `<a2ui>${deep}</a2ui>After.`, 100_000],
   ];
   for (const [name, text, size] of cases) {
@@ -268,15 +275,16 @@ test("the bound reads the block as the compiler parses it: separators, comments,
   }
 });
 
-test("the cut between complete statements and the rest is the one @a2ui/agent's stream makes", async () => {
+test("the fence stripping and the cut between complete statements are the ones @a2ui/agent's stream makes", async () => {
   // The library doesn't export it, so its own copy is loaded by path, here only.
-  const { splitCompleteStatements: library } = await import(
+  const { splitCompleteStatements: library, cleanExpressPayload: libraryClean } = await import(
     new URL(
       "../../../../node_modules/@a2ui/agent/src/inference-formats/express/response-stream.js",
       import.meta.url,
     ).href
   );
-  const { splitCompleteStatements: ours } = await import("../../dist/adapters/ai-sdk/genui/split.js");
+  const split = await import("../../dist/adapters/ai-sdk/genui/split.js");
+  const ours = split.splitCompleteStatements;
   const pieces = [
     "v = [a, b]",
     'x = "a; b"',
@@ -308,6 +316,13 @@ test("the cut between complete statements and the rest is the one @a2ui/agent's 
       () => pieces[Math.floor(random() * pieces.length)],
     ).join("");
     assert.deepEqual(ours(text), library(text, false), JSON.stringify(text));
+    const fenced =
+      ["", "`", "```", "```a2ui\n", " ``"][round % 5] + text + ["", "\n```", "`", " ```"][round % 4];
+    assert.equal(
+      split.cleanExpressPayload(fenced),
+      libraryClean(fenced, fenced.length),
+      JSON.stringify(fenced),
+    );
   }
 });
 
