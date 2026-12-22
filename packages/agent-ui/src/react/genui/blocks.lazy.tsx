@@ -5,6 +5,7 @@ import type {
   SurfaceDateTimeState,
   SurfaceModalState,
   SurfaceSliderState,
+  TabsBlock,
 } from "@kind-ui/agent-ui/genui/surface";
 import { DateInput } from "@ui-sdk/react/date-input";
 import { KindDialog, KindDialogBackdrop, KindDialogClose, KindDialogContent } from "../internal/dialog.js";
@@ -24,6 +25,7 @@ import {
   KindSliderTrack,
   KindSliderValue,
 } from "../internal/slider.js";
+import { KindTabs, KindTabsList, KindTabsPanel, KindTabsTab } from "../internal/tabs.js";
 import { KindTimeInput } from "../internal/time-input.js";
 import { parts, SurfaceNode } from "./surface.js";
 
@@ -181,5 +183,29 @@ export function SelectChoices({ field }: { field: SurfaceChoicePickerState }) {
         ))}
       </KindSelectContent>
     </KindSelect>
+  );
+}
+
+export function Tabs({ value }: BlockProps) {
+  return (
+    <parts.Tabs value={value}>
+      {({ tabs }: TabsBlock) => (
+        <KindTabs defaultValue="0">
+          {/* Tabs have no identity but their place, so each is keyed by its index. */}
+          <KindTabsList>
+            {tabs.map((tab, index) => (
+              <KindTabsTab key={index} value={String(index)}>
+                {tab.title}
+              </KindTabsTab>
+            ))}
+          </KindTabsList>
+          {tabs.map((tab, index) => (
+            <KindTabsPanel key={index} value={String(index)}>
+              {tab.child ? <SurfaceNode node={tab.child} /> : null}
+            </KindTabsPanel>
+          ))}
+        </KindTabs>
+      )}
+    </parts.Tabs>
   );
 }

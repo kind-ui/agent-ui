@@ -1,4 +1,4 @@
-import { type ActionDetails, announce, css, type SlotDefinition, selects } from "@ui-sdk/core";
+import { type ActionDetails, animateIn, announce, css, type SlotDefinition, selects } from "@ui-sdk/core";
 import {
   type CheckboxController,
   type CheckboxGroupController,
@@ -16,7 +16,7 @@ import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import type { MarkdownExtension } from "../markdown/index.js";
 import { cached } from "../memo.js";
-import { enter, type MotionMode } from "../motion/index.js";
+import type { MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { basicCatalog } from "./basic-catalog.js";
 import {
@@ -463,12 +463,9 @@ const timeOf = (value: string) => /(?:^|T)(\d{2}:\d{2})/.exec(value)?.[1] ?? nul
 const iconName = (state: SurfaceState, child: NodeRef | null | undefined) => {
   const name =
     child?.type === "Icon" ? (viewOf(state, child.key)?.data as IconBlock | undefined)?.name : undefined;
-  return (
-    name &&
-    name
-      .replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
-      .replace(/^./, (first) => first.toUpperCase())
-  );
+  return name
+    ?.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
+    .replace(/^./, (first) => first.toUpperCase());
 };
 
 const isModalTrigger = (state: SurfaceState, key: string) =>
@@ -938,7 +935,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         for (let node = el.parentElement; node; node = node.parentElement) if (entering.has(node)) return;
         entering.add(el);
         requestAnimationFrame(() => entering.delete(el));
-        void enter(el, "fade-up", { motion: store.get().motion });
+        // CSS on `data-starting-style` (genui.css), not the motion helper, which would double the surface's bundle.
+        animateIn(el);
       },
       loadGlyphs: () => {
         if (store.get().glyphs) return;

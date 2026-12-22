@@ -8,7 +8,6 @@ import type {
   SurfaceChoicePickerState,
   SurfaceField,
   SurfaceTextFieldState,
-  TabsBlock,
 } from "@kind-ui/agent-ui/genui/surface";
 import type { CheckboxGroupController } from "@ui-sdk/core/checkbox";
 import type { PasswordInputController } from "@ui-sdk/core/password-input";
@@ -18,7 +17,6 @@ import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sd
 import { lazy, type ReactNode } from "react";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "../internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "../internal/radio.js";
-import { KindTabs, KindTabsList, KindTabsPanel, KindTabsTab } from "../internal/tabs.js";
 import { KindTextarea } from "../internal/textarea.js";
 import { Markdown } from "../markdown.js";
 import { parts, type SurfaceBlocks, SurfaceNode, SurfaceNodes } from "./surface.js";
@@ -80,30 +78,6 @@ function List({ value }: BlockProps) {
         ))
       }
     </parts.List>
-  );
-}
-
-function Tabs({ value }: BlockProps) {
-  return (
-    <parts.Tabs value={value}>
-      {({ tabs }: TabsBlock) => (
-        <KindTabs defaultValue="0">
-          {/* Tabs have no identity but their place, so each is keyed by its index. */}
-          <KindTabsList>
-            {tabs.map((tab, index) => (
-              <KindTabsTab key={index} value={String(index)}>
-                {tab.title}
-              </KindTabsTab>
-            ))}
-          </KindTabsList>
-          {tabs.map((tab, index) => (
-            <KindTabsPanel key={index} value={String(index)}>
-              {tab.child ? <SurfaceNode node={tab.child} /> : null}
-            </KindTabsPanel>
-          ))}
-        </KindTabs>
-      )}
-    </parts.Tabs>
   );
 }
 
@@ -276,13 +250,13 @@ function ChoicePicker({ value }: BlockProps) {
   );
 }
 
-const lazyPart = <Name extends "Modal" | "DateTimeInput" | "Slider" | "SelectChoices">(name: Name) =>
+const lazyPart = <Name extends "Tabs" | "Modal" | "DateTimeInput" | "Slider" | "SelectChoices">(name: Name) =>
   lazy(() => import("./blocks.lazy.js").then((module) => ({ default: module[name] })));
 const SelectChoices = lazyPart("SelectChoices");
 
 /**
- * The basic catalog's 18 blocks. Modal, DateTimeInput, Slider and a ChoicePicker's Select load on first use, since a
- * chat bundles their dialog, fields and list nowhere else.
+ * The basic catalog's 18 blocks. Tabs, Modal, DateTimeInput, Slider and a ChoicePicker's Select load on first use,
+ * since a chat bundles their tabs, dialog, fields and list nowhere else.
  */
 export const basicBlocks: SurfaceBlocks = {
   Text,
@@ -294,7 +268,7 @@ export const basicBlocks: SurfaceBlocks = {
   Column,
   List,
   Card,
-  Tabs,
+  Tabs: lazyPart("Tabs"),
   Modal: lazyPart("Modal"),
   Divider,
   Button,
