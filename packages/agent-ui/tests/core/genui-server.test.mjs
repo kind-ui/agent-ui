@@ -256,6 +256,11 @@ test("the bound reads the block as the compiler parses it: separators, comments,
       `<a2ui>\n<a2ui>\n${variants["next-line values"]}\n</a2ui>After.`,
       4,
     ],
+    [
+      "an inner tag after a comment that ends at a carriage return",
+      `<a2ui>\nsurface("s")\nq = [1, # c\r"""\n<a2ui></a2ui>\n# """\n]\n${variants["next-line values"].replace('surface("s")\n', "")}\n</a2ui>After.`,
+      4,
+    ],
     ["a block too deep to parse", `<a2ui>${deep}</a2ui>After.`, 100_000],
   ];
   for (const [name, text, size] of cases) {
@@ -271,7 +276,8 @@ test("the bound reads the block as the compiler parses it: separators, comments,
       `${name}: not rejected`,
     );
     const { parts } = await message(out);
-    assert.equal(parts.at(-1).text, "After.", `${name}: the text after it was lost`);
+    // A block with an inner closing tag is skipped to that tag, so what follows it reads as text.
+    assert.ok(parts.at(-1).text.endsWith("After."), `${name}: the text after it was lost`);
   }
 });
 
