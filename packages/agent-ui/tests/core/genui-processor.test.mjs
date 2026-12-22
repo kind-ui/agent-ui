@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basicCatalog, Processor } from "@kind-ui/agent-ui/genui";
+import { basicCatalog, Processor, preloadChecks } from "@kind-ui/agent-ui/genui";
 import { compileCatalog } from "../../dist/core/genui/catalog.js";
+
+await preloadChecks();
 
 const create = (components, extra = {}) => ({
   version: "1.0",

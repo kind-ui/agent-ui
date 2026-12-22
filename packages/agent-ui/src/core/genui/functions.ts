@@ -1,6 +1,5 @@
 import { ExpressionParser } from "@a2ui/web_core/expressions";
 import { GenuiError } from "./errors.js";
-import { compileRegex, MAX_VALUE, RegexError } from "./regex.js";
 
 // The basic catalog's 14 functions and the system `@index` (A2UI v1.0 "Basic Component Catalog", "Functions"),
 // following `catalogs/basic/v1/basic_catalog_implementation_guide.md`. Arguments arrive resolved; the coercion
@@ -24,6 +23,25 @@ export interface FunctionScope {
   /** Opens a URL that passed the URL policy, for `openUrl`. */
   openUrl?(url: string): void;
 }
+
+/** Thrown by a function whose code is still loading; whatever evaluated it waits for `loading` and runs again. */
+export class Pending {
+  constructor(readonly loading: Promise<void>) {}
+}
+
+let dialect: typeof import("./regex.js") | undefined;
+let dialectLoad: Promise<void> | undefined;
+/** Loads the regex dialect `regex` checks patterns with. A failed load is tried again on the next use. */
+export const loadRegex = () =>
+  (dialectLoad ??= import("./regex.js").then(
+    (module) => {
+      dialect = module;
+    },
+    (error) => {
+      dialectLoad = undefined;
+      throw error;
+    },
+  ));
 
 export type GenuiFunction = (args: Record<string, unknown>, scope: FunctionScope) => unknown;
 
@@ -203,15 +221,16 @@ export const basicFunctions: Record<string, GenuiFunction> = {
       "This field is required.",
     ),
   regex: (args) => {
+    if (!dialect) throw new Pending(loadRegex());
     let pattern: RegExp;
     try {
-      pattern = compileRegex(toText(args.pattern));
+      pattern = dialect.compileRegex(toText(args.pattern));
     } catch (error) {
-      if (error instanceof RegexError) throw failed(`Invalid regex pattern (${error.reason})`);
+      if (error instanceof dialect.RegexError) throw failed(`Invalid regex pattern (${error.reason})`);
       throw error;
     }
     const value = toText(args.value);
-    if (Array.from(value).length > MAX_VALUE) return result(false, "Value is too long to match.");
+    if (Array.from(value).length > dialect.MAX_VALUE) return result(false, "Value is too long to match.");
     return result(pattern.test(value), "Value does not match required pattern.");
   },
   length: (args) => {

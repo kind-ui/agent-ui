@@ -13,7 +13,7 @@ import {
   resolvePath,
   type Scope,
 } from "./evaluate.js";
-import { toBoolean, toText, type ValidationResult } from "./functions.js";
+import { Pending, toBoolean, toText, type ValidationResult } from "./functions.js";
 import { applyUrlPlan, type UrlPlan } from "./url-marks.js";
 import { redactUrl, type UrlCheck } from "./url-policy.js";
 
@@ -45,6 +45,9 @@ export type ActionEvent = {
   catalogId?: string;
   metadata?: Json;
 };
+
+const loadFailed = (failure: unknown) =>
+  new GenuiError("ExpressionError", `A function's code didn't load: ${String(failure)}`);
 
 /** What a node needs from its surface. */
 export interface Tree extends Host {
@@ -82,6 +85,8 @@ const ACCESSIBILITY: PropKind = { props: { label: "string", description: "string
 const MAX_TREE_DEPTH = 200;
 /** How many nodes a surface mounts at most, whatever its components repeat or its templates expand to. */
 export const MAX_NODES = 10_000;
+/** How deep a message nests, and how many levels below the root a component graph reaches by default. */
+export const MAX_DEPTH = 50;
 
 let created = 0;
 
@@ -357,9 +362,11 @@ export class Node {
       value = coerce(evaluate(raw, scope), kind);
     } catch (error) {
       // A binding that fails resolves to null; the node and its siblings stay mounted.
-      this.tree.report(
-        error instanceof GenuiError ? error : new GenuiError("ExpressionError", String(error)),
-      );
+      if (error instanceof Pending) this.wait(error);
+      else
+        this.tree.report(
+          error instanceof GenuiError ? error : new GenuiError("ExpressionError", String(error)),
+        );
       value = null;
     }
     if (plan) value = this.checkUrls(value, plan);
@@ -404,6 +411,14 @@ export class Node {
         try {
           runAction(this.tree, raw, this, options?.metadata);
         } catch (error) {
+          // A function still loading runs the action once it's in, with what the data holds then.
+          if (error instanceof Pending) {
+            error.loading.then(
+              () => action?.(options),
+              (failure) => this.tree.report(loadFailed(failure)),
+            );
+            return;
+          }
           // A failed action stops; the surface stays mounted and reports it.
           this.tree.report(
             error instanceof GenuiError
@@ -421,6 +436,7 @@ export class Node {
   // `validationResults`.
   private check(rules: unknown, scope: Scope) {
     const results: ValidationResult[] = [];
+    let pending = false;
     for (const rule of Array.isArray(rules) ? rules : []) {
       if (!isObject(rule)) continue;
       const message = typeof rule.message === "string" ? rule.message : undefined;
@@ -428,6 +444,12 @@ export class Node {
       try {
         outcome = evaluate(rule.condition, scope);
       } catch (error) {
+        // Not valid until a function still loading can say, and with nothing to say yet.
+        if (error instanceof Pending) {
+          this.wait(error);
+          pending = true;
+          continue;
+        }
         this.tree.report(error as GenuiError);
         outcome = { valid: false, message: message ?? (error as Error).message };
       }
@@ -445,10 +467,18 @@ export class Node {
     }
     const errors = results.filter((result) => result.severity === "error");
     return {
-      isValid: errors.length === 0,
+      isValid: errors.length === 0 && !pending,
       validationErrors: errors.map((result) => result.message),
       validationResults: results,
     };
+  }
+
+  // Resolves again once a function's code has loaded; a failed load is reported, and the next resolution tries again.
+  private wait({ loading }: Pending) {
+    loading.then(
+      () => this.tree.invalidate(this),
+      (failure) => this.tree.report(loadFailed(failure)),
+    );
   }
 
   // Follows exactly the data paths the last resolution read.

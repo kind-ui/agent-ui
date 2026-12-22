@@ -13,6 +13,7 @@ export {
   type ActionMessage,
   Processor,
   type ProcessorOptions,
+  preloadChecks,
   type RendererError,
   Surface,
   type ValidationConfig,

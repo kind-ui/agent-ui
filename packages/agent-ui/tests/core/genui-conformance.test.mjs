@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { preloadChecks } from "../../dist/core/genui/processor.js";
 import { handlers } from "./genui/handlers.mjs";
 import { runSuite } from "./genui/harness.mjs";
 import { skipper, unused } from "./genui/skips.mjs";
+
+// The suites expect every check to run as a message arrives; `genui-lazy.test.mjs` covers the first load.
+await preloadChecks();
 
 // A2UI v1.0 conformance (design §11): each suite of `conformance/core/` the profile covers, every case run or
 // skipped by name with its reason (`genui/skips.mjs`).

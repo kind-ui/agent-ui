@@ -10,10 +10,13 @@ import {
   STRICT_VALIDATION,
 } from "@a2ui/web_core/v1_0";
 import { Binding, Node } from "../../dist/core/genui/nodes.js";
-import { Processor } from "../../dist/core/genui/processor.js";
+import { Processor, preloadChecks } from "../../dist/core/genui/processor.js";
 import { createUrlCheck } from "../../dist/core/genui/url-policy.js";
 import { basic } from "./genui/handlers.mjs";
 import { repoPath } from "./genui/harness.mjs";
+
+// Both engines resolve every check as a message arrives.
+await preloadChecks();
 
 // The differential test (design §11): the basic catalog's 43 examples, whole and streamed in 20-character slices,
 // through this processor and through `@a2ui/web_core` 0.18.0's `MessageProcessor`, the version the server
