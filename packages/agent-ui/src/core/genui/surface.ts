@@ -551,7 +551,10 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     const drafts = new Map<string, { at: string; date: string | null; time: string | null }>();
     const dateTimeOf = (key: string, at: string) => {
       const draft = drafts.get(key);
-      return draft?.at === at ? draft : { at, date: dateOf(at), time: timeOf(at) };
+      if (draft?.at === at) return draft;
+      // A draft covers only the value it was entered over; any other value replaces it.
+      drafts.delete(key);
+      return { at, date: dateOf(at), time: timeOf(at) };
     };
     const pending = createPendingAction(context, { state: "pending" });
     const entering = new Set<Element>();

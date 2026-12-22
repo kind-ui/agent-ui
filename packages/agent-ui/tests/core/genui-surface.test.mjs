@@ -332,6 +332,29 @@ test("a date and time keeps the half entered first, and writes the value once bo
   assert.equal(surface.get().nodes.root.data.value, "2026-03-04T10:30:00");
 });
 
+test("a date entered alone is dropped once the value changes, and doesn't come back when it's cleared", () => {
+  const field = create(
+    [
+      {
+        id: "root",
+        component: "DateTimeInput",
+        label: "When",
+        enableDate: true,
+        enableTime: true,
+        value: { "@path": "/at" },
+      },
+    ],
+    { at: "" },
+  );
+  const surface = surfacePrimitive({ data: { messages: [field] } });
+  surface.api.change("root", "2026-03-04", "date");
+  const later = [field, data("/at", "2026-05-06T08:00:00")];
+  surface.setOptions({ data: { messages: later } });
+  surface.api.blockState("root", "DateTimeInput", surface.get());
+  surface.setOptions({ data: { messages: [...later, data("/at", "")] } });
+  assert.equal(surface.api.blockState("root", "DateTimeInput", surface.get()).defaultDate, null);
+});
+
 test("a Button named by its Icon reads the Icon's new name", () => {
   const surface = surfacePrimitive({
     data: {

@@ -82,3 +82,14 @@ test("a Table link the surface's URL policy blocks keeps its text and loses its 
     ],
   );
 });
+
+test("a Table link the URL policy rewrites links to the rewritten URL", () => {
+  const table = kindReaders.Table(
+    { columns: [{ key: "l", label: "Link", type: "link" }], rows: [{ l: "https://docs.example/a" }] },
+    { urlCheck: (url) => `https://go.example/?to=${encodeURIComponent(url)}` },
+  );
+  assert.deepEqual(table.rows[0].l, {
+    text: "https://docs.example/a",
+    href: "https://go.example/?to=https%3A%2F%2Fdocs.example%2Fa",
+  });
+});

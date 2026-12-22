@@ -69,8 +69,10 @@ export class SurfaceTree {
   onChange: (removed: readonly string[]) => void = () => {};
   private readonly live = new Map<string, Node>();
   private readonly dirty = new Set<string>();
-  // A Button holding only an Icon is named by it, so the Icon's change reads the Button again.
+  // A Button holding only an Icon is named by it, so the Icon's change reads the Button again: each Icon's
+  // Button, and each Button's Icon.
   private readonly named = new Map<string, string>();
+  private readonly icons = new Map<string, string>();
   private rootDirty = true;
   private touched = false;
   private batching = 0;
@@ -111,6 +113,8 @@ export class SurfaceTree {
   dispose() {
     this.stop();
     this.live.clear();
+    this.named.clear();
+    this.icons.clear();
   }
 
   private changed() {
@@ -178,9 +182,23 @@ export class SurfaceTree {
       forget();
       if (this.live.get(key) !== node) return;
       this.live.delete(key);
+      this.name(key, undefined);
+      const button = this.named.get(key);
+      if (button) this.name(button, undefined);
       this.dirty.add(key);
       this.changed();
     });
+  }
+
+  private name(button: string, icon: string | undefined) {
+    const before = this.icons.get(button);
+    if (before === icon) return;
+    if (before !== undefined) this.named.delete(before);
+    if (icon === undefined) this.icons.delete(button);
+    else {
+      this.icons.set(button, icon);
+      this.named.set(icon, button);
+    }
   }
 
   // A child that isn't resolved yet takes no place.
@@ -223,8 +241,10 @@ export class SurfaceTree {
       }
     }
     const child = node.props.child;
-    if (node.type === "Button" && child instanceof Node && child.type === "Icon")
-      this.named.set(child.instanceId, node.instanceId);
+    this.name(
+      node.instanceId,
+      node.type === "Button" && child instanceof Node && child.type === "Icon" ? child.instanceId : undefined,
+    );
     return {
       key: node.instanceId,
       type: node.type,

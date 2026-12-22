@@ -61,7 +61,10 @@ function cell(value: unknown, at: string): KindTableBlock["rows"][number][string
 
 // A link the URL policy blocks keeps its text; an empty `href` is one Table doesn't link.
 function link(value: KindTableBlock["rows"][number][string], urlCheck: BlockReaderContext["urlCheck"]) {
-  if (typeof value === "string") return urlCheck(value, "navigation") ? value : { text: value, href: "" };
+  if (typeof value === "string") {
+    const href = urlCheck(value, "navigation");
+    return href === value ? value : { text: value, href: href ?? "" };
+  }
   if (value === null || typeof value === "number") return value;
   return { text: value.text, href: urlCheck(value.href, "navigation") ?? "" };
 }
