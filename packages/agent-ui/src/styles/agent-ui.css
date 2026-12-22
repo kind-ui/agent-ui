@@ -102,6 +102,8 @@
 
 /* genui-g4a: Table */
 
+@import "./data-table.css";
+
 /* genui-g4b: Facts */
 
 /* Theme tokens (spec §3). `default` lets a consumer's own `@theme` or `:root` values win. Colors follow
