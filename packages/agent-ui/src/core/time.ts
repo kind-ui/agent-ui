@@ -146,6 +146,24 @@ export function timeLabel(iso: string, options: RelativeTimeOptions = {}): strin
   return formatter(locale(options.locale), options.timeZone, format).format(date).replace(THIN_SPACES, " ");
 }
 
+/**
+ * A date in a table cell: "Dec 20, 2026", or "Dec 20, 2026, 9:41 AM" for a date-time in `timeZone`. Empty for a
+ * string that isn't a date.
+ */
+export function dateLabel(iso: string, options: TimeOptions = {}): string {
+  if (instant(iso)) return timeLabel(iso, options);
+  const day = dayKey(iso);
+  return day
+    ? formatDate(day, locale(options.locale), { year: "numeric", month: "short", day: "numeric" })
+    : "";
+}
+
+/** When an ISO date (its start in UTC) or date-time falls, in milliseconds, for ordering. `undefined` for anything else. */
+export function timestamp(iso: string): number | undefined {
+  if (ISO_DATE.test(iso)) return dateParts(iso) ? Date.parse(`${iso}T00:00Z`) : undefined;
+  return instant(iso)?.getTime();
+}
+
 const unitFormats = new Map<string, Intl.NumberFormat>();
 const unitLists = new Map<string, Intl.ListFormat>();
 const unit = (
