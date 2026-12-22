@@ -668,3 +668,21 @@ for (const rows of [10, 1000]) {
     expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
   });
 }
+
+// Generative UI: an `updateDataModel` reaches only the nodes bound to the path it changed.
+for (const size of SIZES) {
+  test(`a data update among ${size} generated rows`, async ({ page }) => {
+    const limit = BUDGETS.genuiDataUpdate;
+    await page.goto(`/?c=genui&case=rows&n=${size}`);
+    await expect(page.locator('[data-slot="kind-surface-text"]')).toHaveCount(size * 2);
+    const counts = await most(
+      page,
+      10,
+      'kindGenui.update(3, `Changed ${(window.kindStep = (window.kindStep ?? 0) + 1)}`)',
+    );
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
+  });
+}

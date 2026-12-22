@@ -155,12 +155,12 @@ export const booking: SurfaceData = {
           value: { "@path": "/extras" },
         },
         { id: "terms", component: "CheckBox", label: "Text me a reminder", value: { "@path": "/remind" } },
-        { id: "book-label", component: "Text", text: "Book" },
+        { id: "book_label", component: "Text", text: "Book" },
         {
           id: "book",
           component: "Button",
           variant: "primary",
-          child: "book-label",
+          child: "book_label",
           "@checks": [
             {
               condition: { "@call": "required", args: { value: { "@path": "/name" } } },
@@ -188,18 +188,32 @@ export const booking: SurfaceData = {
   ],
 };
 
-/** Records each action, and settles or fails the call it's waiting on when a spec says so. */
+/**
+ * Records each action, and settles or fails the call it's waiting on when a spec says so. `agent` is the host the
+ * agent conformance helpers read (`tests/browser/agent-conformance.ts`).
+ */
 export function actionHost() {
   const actions: { action: SurfaceAction; source: string }[] = [];
+  const agent = {
+    permit: true,
+    refuse: false,
+    confirm: (_on: boolean) => {},
+    changes: [] as string[],
+    calls: [] as string[],
+    sources: [] as string[],
+  };
   let settle: { resolve(): void; reject(error: Error): void } | undefined;
   const onAction = (action: SurfaceAction, details: { source: string }) => {
     actions.push({ action, source: details.source });
+    agent.calls.push(`${action.name}:${JSON.stringify(action.context)}`);
+    agent.sources.push(`${action.name}:${details.source}`);
     return new Promise<void>((resolve, reject) => {
       settle = { resolve, reject };
     });
   };
   return {
     onAction,
+    agent,
     handle: {
       actions,
       resolve: () => settle?.resolve(),
@@ -207,3 +221,10 @@ export function actionHost() {
     },
   };
 }
+
+/** What a surface reported, for the conformance specs. */
+export const messagesRecord = () => ({
+  actions: [] as SurfaceAction[],
+  errors: [] as { code: string; message: string }[],
+  opened: [] as string[],
+});

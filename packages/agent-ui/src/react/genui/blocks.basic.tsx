@@ -47,11 +47,7 @@ const child = ({ child }: { child: NodeRef | null }) => (child ? <SurfaceNode no
 function FieldParts({ field, children }: { field: SurfaceField; children: ReactNode }) {
   return (
     <>
-      {field.label ? (
-        <span id={field.labelId} data-genui-label="">
-          {field.label}
-        </span>
-      ) : null}
+      {field.label ? <span data-genui-label="">{field.label}</span> : null}
       {children}
       {field.errors.length > 0 ? (
         <span id={field.errorId} data-genui-errors="">
@@ -63,8 +59,8 @@ function FieldParts({ field, children }: { field: SurfaceField; children: ReactN
 }
 
 const described = (field: SurfaceField) => ({
-  "aria-labelledby": field.label ? field.labelId : undefined,
-  "aria-label": field.label ? undefined : field.name,
+  "aria-label": field.name,
+  "aria-description": field.description,
   "aria-describedby": field.errors.length > 0 ? field.errorId : undefined,
   "aria-invalid": field.errors.length > 0 ? true : undefined,
 });
@@ -216,9 +212,7 @@ function CheckBox({ value }: BlockProps) {
               defaultChecked={field.defaultChecked}
               readOnly={field.readOnly}
               onCheckedChange={field.onCheckedChange}
-              aria-label={field.label ? undefined : field.name}
-              aria-describedby={field.errors.length > 0 ? field.errorId : undefined}
-              aria-invalid={field.errors.length > 0 ? true : undefined}
+              {...described(field)}
             >
               <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
             </KindCheckbox>

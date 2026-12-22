@@ -77,6 +77,10 @@ export const budgets = {
   // are the Scroll Area measuring the content it grew (11, or 16 under StrictMode, which binds it twice); Web re-reads
   // the table's root and body.
   dataTableRow: { writes: 1, renders: 5, notified: 2, layoutReads: 16 },
+
+  // Generative UI: a data update renders the one Text bound to the changed path, its Markdown and the fixture's host
+  // (9 renders, 2 writes), at 10 rows as at 500.
+  genuiDataUpdate: { writes: 2, renders: 9, notified: 0, layoutReads: 0 },
 };
 
 export type Budgets = typeof budgets;

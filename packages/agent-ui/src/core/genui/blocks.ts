@@ -102,7 +102,7 @@ export const basicReaders: Readonly<Record<string, BlockReader>> = {
   Image: (props): ImageBlock => ({
     url: optional(props.url),
     description: optional(props.description),
-    fit: FIT[oneOf(props.fit, ["contain", "cover", "fill", "none", "scaleDown"], "contain")],
+    fit: FIT[oneOf(props.fit, ["contain", "cover", "fill", "none", "scaleDown"], "fill")],
     variant: oneOf(
       props.variant,
       ["icon", "avatar", "smallFeature", "mediumFeature", "largeFeature", "header"],

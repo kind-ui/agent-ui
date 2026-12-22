@@ -211,9 +211,10 @@ type DialogController = ReturnType<typeof createDialogController>;
 export type SurfaceField = {
   /** The visible label; may be empty. */
   label: string;
-  /** What names the control without a visible label. */
+  /** The control's name: `@accessibility`'s label, else the visible one, else what the control is. */
   name: string;
-  labelId: string;
+  /** `@accessibility`'s description, for the control. */
+  description: string | undefined;
   errorId: string;
   /** The messages of the checks that fail, once a person changed the field. */
   errors: string[];
@@ -301,7 +302,7 @@ export interface SurfaceApi {
   /** Takes a choice picker's filter text. */
   filter: (key: string, query: unknown) => void;
   /** Opens a Modal when a press lands on its trigger. Called by the modal slot. */
-  openModal: (key: string, event: Event, el: HTMLElement) => void;
+  pressModal: (key: string, event: Event, el: HTMLElement) => void;
   /** Hands a block its props; a field gets its controller and change handlers. */
   blockState: (key: string, type: string, state: SurfaceState) => unknown;
   /** Hears a field's changes on Web Components, whose UI SDK controls fire them as composed events. */
@@ -715,9 +716,9 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       if (built.has(memoKey)) return built.get(memoKey) as Public;
       const data = view.data as Data;
       const value = build(data, {
-        label: view.accessibility.label ?? data.label,
+        label: data.label,
         name: view.accessibility.label || data.label || (FIELD_NAMES[view.type] ?? "Value"),
-        labelId: partId(context.id, view.key, "label"),
+        description: view.accessibility.description,
         errorId: partId(context.id, view.key, "error"),
         errors: touched ? data.errors : [],
         readOnly: state.readOnly,
@@ -773,7 +774,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         if ((Object.hasOwn(queries, key) ? queries[key] : "") !== text)
           store.set({ queries: { ...queries, [key]: text } });
       },
-      openModal: (key, event, el) => {
+      pressModal: (key, event, el) => {
         const trigger = (event.target as Element).closest("[data-genui-trigger]");
         if (trigger?.closest("[data-slot=kind-surface-modal]") !== el) return;
         const control = controls.get(key);
@@ -978,6 +979,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             state.touched.includes(key) && (view?.data as { valid?: boolean } | undefined)?.valid === false;
           return {
             ...accessible(view),
+            // The control carries the field's description, with its name.
+            "aria-description": undefined,
             "data-invalid": invalid ? "" : undefined,
             "data-display": (view?.data as { chips?: boolean } | undefined)?.chips ? "chips" : undefined,
           };
@@ -1006,12 +1009,14 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       }),
       pending: slot({ selects: outsideNodes, present: (state) => state.streaming }),
       text: slot<NodeProps, SurfaceTextState>({
+        role: (state, { key }) => (viewOf(state, key)?.accessibility.label ? "group" : undefined),
+        roles: ["group"],
         props: { value: "string" },
         selects: ownNode,
         present: isBlock("Text"),
         state: (state, { key, api }) => api.blockState(key, "Text", state) as SurfaceTextState,
         attrs: (state, { key }) => ({
-          ...accessible(viewOf(state, key)),
+          ...accessible(viewOf(state, key), true),
           "data-variant": dataOf<TextBlock>(state, key)?.variant,
         }),
         bind: (el, { key, api }) => api.enterBlock(el, key),
@@ -1134,7 +1139,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         present: isBlock("Modal"),
         state: (state, { key, api }) => api.blockState(key, "Modal", state) as SurfaceModalState,
         attrs: (state, { key }) => accessible(viewOf(state, key)),
-        on: { click: (event, { key, el, api }) => el && api.openModal(key, event, el) },
+        on: { click: (event, { key, el, api }) => el && api.pressModal(key, event, el) },
         bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       divider: slot({

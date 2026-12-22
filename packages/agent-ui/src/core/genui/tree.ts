@@ -200,6 +200,9 @@ export class SurfaceTree {
     const weight = raw?.weight;
     let data: unknown = props;
     let error: string | undefined;
+    // A v1.0 component may still carry the bare `accessibility` key its schema doesn't declare (A2UI's transition).
+    const declared = this.surface.components.get(node.componentId)?.catalog.components[node.type]?.own;
+    const legacy = declared?.includes("accessibility") ? undefined : raw?.accessibility;
     const read = own(this.readers, node.type);
     if (read) {
       try {
@@ -216,7 +219,7 @@ export class SurfaceTree {
       key: node.instanceId,
       type: node.type,
       data,
-      accessibility: accessibility(props["@accessibility"]),
+      accessibility: accessibility(props["@accessibility"] ?? legacy),
       weight: typeof weight === "number" && weight > 0 ? weight : undefined,
       error,
     };

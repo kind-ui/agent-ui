@@ -1,9 +1,18 @@
 import type { SurfaceData } from "@kind-ui/agent-ui/genui";
+import type { AgentAction } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { Surface } from "../../../../src/react/genui/surface.js";
 import { expose } from "../../shared/expose.js";
-import { actionHost, booking, examples, rows, streamOf, updateRow } from "../../shared/genui.js";
+import {
+  actionHost,
+  booking,
+  examples,
+  messagesRecord,
+  rows,
+  streamOf,
+  updateRow,
+} from "../../shared/genui.js";
 
 const page = "flex w-full max-w-[40rem] flex-col gap-4 p-6";
 
@@ -23,6 +32,7 @@ function Stream({ name }: { name: string }) {
   expose({
     kindGenui: {
       steps: steps.length,
+      kinds: steps.map((message) => Object.keys(message as object).find((key) => key !== "version")),
       step: () => flushSync(() => setCount((count) => Math.min(count + 1, steps.length))),
       finish: () => flushSync(() => setStreaming(false)),
     },
@@ -55,10 +65,14 @@ function Rows({ count }: { count: number }) {
   );
 }
 
+// The agent conformance helpers read `kindAgent`; an agent's action needs the person unless `permit` says so.
+const host = actionHost();
+export const allow = (step: AgentAction) => !step.confirm || host.agent.permit;
+
 function Action({ readOnly: startReadOnly = false }: { readOnly?: boolean }) {
-  const [{ onAction, handle }] = useState(actionHost);
+  const [{ onAction, handle, agent }] = useState(() => host);
   const [readOnly, setReadOnly] = useState(startReadOnly);
-  expose({ kindGenui: { ...handle, reply: () => flushSync(() => setReadOnly(true)) } });
+  expose({ kindAgent: agent, kindGenui: { ...handle, reply: () => flushSync(() => setReadOnly(true)) } });
   return (
     <div className={page}>
       <Surface id="surface" data={booking} onAction={onAction} readOnly={readOnly} />
@@ -93,6 +107,28 @@ function Turns() {
   );
 }
 
+// Messages a spec hands the page before it loads, as `window.kindMessages`, with what the surface reports.
+function Messages() {
+  const [record] = useState(() => {
+    const record = messagesRecord();
+    expose({ kindRecord: record });
+    return record;
+  });
+  return (
+    <div className={page}>
+      <Surface
+        id="surface"
+        data={{ messages: (window as { kindMessages?: unknown[] }).kindMessages ?? [] }}
+        onAction={(action) => {
+          record.actions.push(action);
+        }}
+        onError={(error) => record.errors.push(error)}
+        openUrl={(url) => record.opened.push(url)}
+      />
+    </div>
+  );
+}
+
 export const cases = {
   example: (params: URLSearchParams) => <Example name={params.get("name") ?? ""} />,
   stream: (params: URLSearchParams) => <Stream name={params.get("name") ?? ""} />,
@@ -100,4 +136,5 @@ export const cases = {
   action: () => <Action />,
   "read-only": () => <Action readOnly />,
   turns: () => <Turns />,
+  messages: () => <Messages />,
 };

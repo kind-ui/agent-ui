@@ -35,16 +35,13 @@ export function DateTimeInput({ value }: BlockProps) {
     <parts.DateTimeInput value={value}>
       {(field: SurfaceDateTimeState) => {
         const described = {
+          "aria-description": field.description,
           "aria-describedby": field.errors.length > 0 ? field.errorId : undefined,
           "aria-invalid": field.errors.length > 0 ? true : undefined,
         };
         return (
           <>
-            {field.label ? (
-              <span id={field.labelId} data-genui-label="">
-                {field.label}
-              </span>
-            ) : null}
+            {field.label ? <span data-genui-label="">{field.label}</span> : null}
             <span data-genui-inputs="">
               {field.date ? (
                 <DateInput
