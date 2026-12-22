@@ -28,6 +28,7 @@ const REQUIRED_FILES = ["dist/styles/agent-ui.css", "LICENSE", "THIRD_PARTY_NOTI
 // type-checked where none of them is installed.
 const PEER_ENTRIES = {
   "./genui": ["@a2ui/web_core"],
+  "./genui/surface": ["@a2ui/web_core"],
   "./adapters/ai-sdk/genui/server": ["@a2ui/agent", "ai"],
 };
 const A2UI_ALLOWED = [

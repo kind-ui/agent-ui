@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { basicCatalog, surfacePrimitive } from "@kind-ui/agent-ui/genui";
+import { basicCatalog } from "@kind-ui/agent-ui/genui";
+import { surfacePrimitive } from "@kind-ui/agent-ui/genui/surface";
 
 const example = (name) =>
   JSON.parse(

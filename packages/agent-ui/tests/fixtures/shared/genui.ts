@@ -1,4 +1,4 @@
-import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/genui";
+import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/genui/surface";
 
 // Generative UI fixtures: A2UI's 43 basic examples, and the surfaces the specs drive through `window.kindGenui`.
 

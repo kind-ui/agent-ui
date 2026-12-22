@@ -1,4 +1,4 @@
-import type { SurfaceData } from "@kind-ui/agent-ui/genui";
+import type { SurfaceData } from "@kind-ui/agent-ui/genui/surface";
 import type { AgentAction } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { flushSync } from "react-dom";

@@ -180,6 +180,8 @@ test("rule 6: a data update changes a block in place", async ({ page }) => {
 const open = (path: string) => async (page: Page) => {
   await page.goto(path);
   await expect(page.locator("[data-slot=kind-surface-button]")).toBeVisible();
+  // The Slider loads on first use.
+  await expect(page.getByRole("slider")).toBeVisible();
 };
 const book = (page: Page) => page.getByRole("button", { name: "Book" });
 

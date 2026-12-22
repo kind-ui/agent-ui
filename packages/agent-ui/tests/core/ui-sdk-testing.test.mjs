@@ -4,6 +4,7 @@ import * as core from "@kind-ui/agent-ui/core";
 import * as genui from "@kind-ui/agent-ui/genui";
 import * as dataTable from "@kind-ui/agent-ui/genui/data-table";
 import * as facts from "@kind-ui/agent-ui/genui/facts";
+import * as genuiSurface from "@kind-ui/agent-ui/genui/surface";
 import { checkServer } from "@ui-sdk/core/testing";
 
 // UI SDK's `checkServer` over every component primitive: creating it and rendering each part reads no browser
@@ -522,12 +523,12 @@ function markupOf(primitive, keys = {}) {
 }
 
 // Generative UI's blocks are primitives too, exported from `./genui` rather than `./core`.
-const entries = { ...core, ...genui, ...dataTable, ...facts };
+const entries = { ...core, ...genui, ...dataTable, ...facts, ...genuiSurface };
 const primitives = Object.keys(entries).filter((name) => name.endsWith("Primitive"));
 
 test("no generative UI primitive shares a name with one in ./core", () =>
   assert.deepEqual(
-    [...Object.keys(genui), ...Object.keys(dataTable), ...Object.keys(facts)].filter(
+    [...Object.keys(genui), ...Object.keys(dataTable), ...Object.keys(facts), ...Object.keys(genuiSurface)].filter(
       (name) => name.endsWith("Primitive") && name in core,
     ),
     [],

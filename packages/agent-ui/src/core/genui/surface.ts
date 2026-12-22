@@ -6,14 +6,10 @@ import {
   createCheckboxGroupController,
 } from "@ui-sdk/core/checkbox";
 import { createDateInputController, type DateInputController } from "@ui-sdk/core/date-input";
-import { createDialogController } from "@ui-sdk/core/dialog";
 import { createInputController, type InputController } from "@ui-sdk/core/input";
 import { createPasswordInputController, type PasswordInputController } from "@ui-sdk/core/password-input";
 import { createRadioGroupController, type RadioGroupController } from "@ui-sdk/core/radio";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { createSelectController } from "@ui-sdk/core/select";
-import { createSliderController } from "@ui-sdk/core/slider";
-import { createTabsController } from "@ui-sdk/core/tabs";
 import { createTimeInputController, type TimeInputController } from "@ui-sdk/core/time-input";
 import { actionSource } from "../action-source.js";
 import { hearComposed } from "../composed-events.js";
@@ -189,6 +185,10 @@ export type SurfaceState = {
   touched: readonly string[];
   /** Each filterable choice's filter text, by key. */
   queries: Readonly<Record<string, string>>;
+  /** What a person chose in a controlled field with no data path to write to, by key. */
+  locals: Readonly<Record<string, unknown>>;
+  /** The Modal whose dialog is open. */
+  opened: string | undefined;
   /** Whether a button's call is pending. */
   pending: boolean;
   /** The pressed button, while its call is pending. */
@@ -201,11 +201,6 @@ export type SurfaceState = {
   agentConfirm: boolean;
   motion: MotionMode;
 };
-
-type SelectController = ReturnType<typeof createSelectController<string>>;
-type SliderController = ReturnType<typeof createSliderController<number>>;
-type TabsController = ReturnType<typeof createTabsController<string>>;
-type DialogController = ReturnType<typeof createDialogController>;
 
 /** A field's label and checks, with the ids that tie them to its control. */
 export type SurfaceField = {
@@ -222,9 +217,10 @@ export type SurfaceField = {
 };
 
 export type SurfaceTextState = TextBlock & { extensions: MarkdownExtension[] };
-export type SurfaceTabsState = TabsBlock & { controller: TabsController };
 export type SurfaceModalState = ModalBlock & {
-  controller: DialogController;
+  /** Whether its dialog is open: a press on its trigger opens it. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** The trigger's id, which names the dialog when `@accessibility` doesn't. */
   triggerId: string;
   label: string | undefined;
@@ -245,7 +241,8 @@ export type SurfaceCheckBoxState = SurfaceField & {
 };
 export type SurfaceChoicePickerState = SurfaceField & {
   kind: "radio" | "checkbox" | "select";
-  controller: RadioGroupController | CheckboxGroupController | SelectController;
+  /** The radio or checkbox group's controller; a Select is controlled by `defaultValue` and `onValueChange`. */
+  controller: RadioGroupController | CheckboxGroupController | undefined;
   /** One value for radios and a Select, every chosen one for checkboxes. */
   defaultValue: string | string[] | null;
   options: ChoiceOption[];
@@ -257,9 +254,10 @@ export type SurfaceChoicePickerState = SurfaceField & {
   onValueChange: (value: unknown) => void;
   onFilterChange: (query: unknown) => void;
 };
+// The Slider and a Select load only where a surface has one, so they're controlled rather than given a controller
+// whose code every surface would bundle.
 export type SurfaceSliderState = SurfaceField & {
-  controller: SliderController;
-  defaultValue: number;
+  value: number;
   min: number;
   max: number;
   step: number;
@@ -286,13 +284,10 @@ type Control =
   | {
       kind: "choice";
       variant: SurfaceChoicePickerState["kind"];
-      controller: SurfaceChoicePickerState["controller"];
+      controller: RadioGroupController | CheckboxGroupController;
       filter: InputController | undefined;
     }
-  | { kind: "slider"; controller: SliderController }
-  | { kind: "date-time"; date: DateInputController | undefined; time: TimeInputController | undefined }
-  | { kind: "tabs"; controller: TabsController }
-  | { kind: "modal"; controller: DialogController };
+  | { kind: "date-time"; date: DateInputController | undefined; time: TimeInputController | undefined };
 
 export interface SurfaceApi {
   /** Runs a button's action. Called by the button slot. */
@@ -335,7 +330,7 @@ type SurfaceSlots = {
   list: Slot<NodeProps, Children>;
   "list-item": Slot;
   card: Slot<NodeProps, CardBlock>;
-  tabs: Slot<NodeProps, SurfaceTabsState>;
+  tabs: Slot<NodeProps, TabsBlock>;
   modal: Slot<NodeProps, SurfaceModalState>;
   divider: Slot;
   button: Slot<NodeProps, SurfaceButtonState>;
@@ -388,6 +383,8 @@ const nodeReads: Reads = {
   nodes: ({ key }) => [key],
   touched: ({ key }) => [key],
   queries: ({ key }) => [key],
+  locals: ({ key }) => [key],
+  opened: ({ key }) => [key],
   pressed: [],
   root: [],
   streaming: [],
@@ -405,6 +402,8 @@ const outsideNodes = selects<SurfaceState, SurfaceApi, BaseSlotProps>({
   nodes: [],
   touched: [],
   queries: [],
+  locals: [],
+  opened: [],
   pressed: [],
   glyphs: [],
 });
@@ -507,6 +506,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       nodes: runtime.tree?.nodes ?? {},
       touched: [],
       queries: {},
+      locals: {},
+      opened: undefined,
       pending: false,
       pressed: undefined,
       glyphs: undefined,
@@ -578,12 +579,6 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
             if (shown !== undefined && !sameValue(shown, next)) choices.setValue(next);
             break;
           }
-          case "slider": {
-            const { value } = data as SliderBlock;
-            const shown = control.controller.getValue();
-            if (shown !== undefined && shown !== value) control.controller.setValue(value);
-            break;
-          }
           case "date-time": {
             const { value } = data as DateTimeInputBlock;
             const date = control.date?.getValue();
@@ -635,7 +630,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       handlers.clear();
       follow();
       pending.release();
-      store.set({ touched: [], queries: {}, pressed: undefined });
+      store.set({ touched: [], queries: {}, locals: {}, opened: undefined, pressed: undefined });
     };
     // Messages that waited for the graph checks apply once they load.
     const settle = () =>
@@ -667,9 +662,12 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     const write = (key: string, value: unknown) => {
       const state = store.get();
       const binding = nodeOf(key)?.props.value;
-      if (state.readOnly || !(binding instanceof Binding) || !binding.set || sameValue(binding.value, value))
-        return;
+      if (state.readOnly || !(binding instanceof Binding)) return;
+      const current = Object.hasOwn(state.locals, key) ? state.locals[key] : binding.value;
+      if (sameValue(current, value)) return;
       if (!state.touched.includes(key)) store.set({ touched: [...state.touched, key] });
+      // A literal value has no path to write to: the field keeps the person's choice itself.
+      if (!binding.set) return store.set({ locals: { ...state.locals, [key]: value } });
       const tree = runtime.tree;
       if (tree) publish(tree.batch(() => binding.set?.(value)));
     };
@@ -702,6 +700,21 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       return each;
     };
 
+    const modalStates = new WeakMap<NodeView, Map<boolean, SurfaceModalState>>();
+    const modalState = (view: NodeView, open: boolean) => {
+      const built: SurfaceModalState = {
+        ...(view.data as ModalBlock),
+        open,
+        onOpenChange: (next) => {
+          if (!next && store.get().opened === view.key) store.set({ opened: undefined });
+        },
+        triggerId: partId(context.id, view.key, "trigger"),
+        label: view.accessibility.label,
+      };
+      cached(modalStates, view, () => new Map<boolean, SurfaceModalState>()).set(open, built);
+      return built;
+    };
+
     // A field's state is built again only when its view, the read-only flag, its filter text or whether a person
     // changed it does.
     const fieldState = <Data extends { label: string; errors: string[] }, Public>(
@@ -711,7 +724,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     ): Public => {
       const touched = state.touched.includes(view.key);
       const query = Object.hasOwn(state.queries, view.key) ? state.queries[view.key] : "";
-      const memoKey = `${state.readOnly}:${touched}:${query}`;
+      const local = Object.hasOwn(state.locals, view.key) ? JSON.stringify(state.locals[view.key]) : "";
+      const memoKey = `${state.readOnly}:${touched}:${query}:${local}`;
       const built = cached(fieldStates, view, () => new Map<string, unknown>());
       if (built.has(memoKey)) return built.get(memoKey) as Public;
       const data = view.data as Data;
@@ -777,8 +791,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       pressModal: (key, event, el) => {
         const trigger = (event.target as Element).closest("[data-genui-trigger]");
         if (trigger?.closest("[data-slot=kind-surface-modal]") !== el) return;
-        const control = controls.get(key);
-        if (control?.kind === "modal") void control.controller.open();
+        store.set({ opened: key });
       },
       blockState: (key, type, state) => {
         const view = viewOf(state, key);
@@ -792,23 +805,13 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
               return { child, variant };
             });
           case "Tabs":
-            return {
-              ...(view.data as TabsBlock),
-              controller: controlOf(key, "tabs", () => ({
-                kind: "tabs",
-                controller: createTabsController<string>(),
-              })).controller,
-            };
+            return view.data;
           case "Modal":
-            return {
-              ...(view.data as ModalBlock),
-              controller: controlOf(key, "modal", () => ({
-                kind: "modal",
-                controller: createDialogController(),
-              })).controller,
-              triggerId: partId(context.id, key, "trigger"),
-              label: view.accessibility.label,
-            };
+            return (
+              cached(modalStates, view, () => new Map<boolean, SurfaceModalState>()).get(
+                state.opened === key,
+              ) ?? modalState(view, state.opened === key)
+            );
           case "TextField":
             return fieldState<TextFieldBlock, SurfaceTextFieldState>(view, state, (data, field) => {
               const kind =
@@ -845,37 +848,39 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 : data.options.length > SELECT_OVER && !data.chips && !data.filterable
                   ? "select"
                   : "radio";
-              const control = controlOf(
-                key,
-                "choice",
-                () => ({
-                  kind: "choice",
-                  variant,
-                  controller:
-                    variant === "checkbox"
-                      ? createCheckboxGroupController()
-                      : variant === "select"
-                        ? createSelectController<string>()
-                        : createRadioGroupController<string>(),
-                  filter: data.filterable ? createInputController() : undefined,
-                }),
-                (current) =>
-                  current.variant === variant && (current.filter !== undefined) === data.filterable,
-              );
+              const control =
+                variant === "select"
+                  ? undefined
+                  : controlOf(
+                      key,
+                      "choice",
+                      () => ({
+                        kind: "choice",
+                        variant,
+                        controller:
+                          variant === "checkbox"
+                            ? createCheckboxGroupController()
+                            : createRadioGroupController<string>(),
+                        filter: data.filterable ? createInputController() : undefined,
+                      }),
+                      (current) =>
+                        current.variant === variant && (current.filter !== undefined) === data.filterable,
+                    );
+              const value = Object.hasOwn(state.locals, key) ? (state.locals[key] as string[]) : data.value;
               const query = (Object.hasOwn(state.queries, key) ? (state.queries[key] ?? "") : "")
                 .trim()
                 .toLocaleLowerCase();
               return {
                 ...field,
                 kind: variant,
-                controller: control.controller,
-                defaultValue: variant === "checkbox" ? data.value : (data.value[0] ?? null),
+                controller: control?.controller,
+                defaultValue: variant === "checkbox" ? value : (value[0] ?? null),
                 options: data.options,
                 shown: query
                   ? data.options.filter((option) => option.label.toLocaleLowerCase().includes(query))
                   : data.options,
                 chips: data.chips,
-                filter: control.filter,
+                filter: control?.filter,
                 onValueChange: handlersOf(key).value,
                 onFilterChange: handlersOf(key).filter,
               };
@@ -883,11 +888,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           case "Slider":
             return fieldState<SliderBlock, SurfaceSliderState>(view, state, (data, field) => ({
               ...field,
-              controller: controlOf(key, "slider", () => ({
-                kind: "slider",
-                controller: createSliderController<number>(),
-              })).controller,
-              defaultValue: data.value,
+              value: Object.hasOwn(state.locals, key) ? (state.locals[key] as number) : data.value,
               min: data.min,
               max: data.max,
               step: data.step,
@@ -1125,11 +1126,11 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       }),
       "list-item": slot({ role: "listitem", props: { value: "string" }, selects: ownNode }),
       card: container<CardBlock>("Card"),
-      tabs: slot<NodeProps, SurfaceTabsState>({
+      tabs: slot<NodeProps, TabsBlock>({
         props: { value: "string" },
         selects: ownNode,
         present: isBlock("Tabs"),
-        state: (state, { key, api }) => api.blockState(key, "Tabs", state) as SurfaceTabsState,
+        state: (state, { key, api }) => api.blockState(key, "Tabs", state) as TabsBlock,
         attrs: (state, { key }) => accessible(viewOf(state, key)),
         bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
@@ -1201,3 +1202,25 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     };
   },
 });
+
+export type {
+  AudioPlayerBlock,
+  ButtonBlock,
+  CardBlock,
+  CheckBoxBlock,
+  ChoiceOption,
+  ChoicePickerBlock,
+  DateTimeInputBlock,
+  DividerBlock,
+  IconBlock,
+  ImageBlock,
+  ListBlock,
+  ModalBlock,
+  RowBlock,
+  SliderBlock,
+  TabsBlock,
+  TextBlock,
+  TextFieldBlock,
+  VideoBlock,
+} from "./blocks.js";
+export type { BlockReader, NodeAccessibility, NodeRef, NodeView } from "./tree.js";

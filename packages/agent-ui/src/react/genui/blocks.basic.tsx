@@ -7,32 +7,17 @@ import type {
   SurfaceCheckBoxState,
   SurfaceChoicePickerState,
   SurfaceField,
-  SurfaceSliderState,
-  SurfaceTabsState,
   SurfaceTextFieldState,
-} from "@kind-ui/agent-ui/genui";
+  TabsBlock,
+} from "@kind-ui/agent-ui/genui/surface";
+import type { CheckboxGroupController } from "@ui-sdk/core/checkbox";
 import type { PasswordInputController } from "@ui-sdk/core/password-input";
+import type { RadioGroupController } from "@ui-sdk/core/radio";
 import { Input } from "@ui-sdk/react/input";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
 import { lazy, type ReactNode } from "react";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "../internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "../internal/radio.js";
-import {
-  KindSelect,
-  KindSelectContent,
-  KindSelectItem,
-  KindSelectItemIndicator,
-  KindSelectTrigger,
-  KindSelectValue,
-} from "../internal/select.js";
-import {
-  KindSlider,
-  KindSliderControl,
-  KindSliderIndicator,
-  KindSliderThumb,
-  KindSliderTrack,
-  KindSliderValue,
-} from "../internal/slider.js";
 import { KindTabs, KindTabsList, KindTabsPanel, KindTabsTab } from "../internal/tabs.js";
 import { KindTextarea } from "../internal/textarea.js";
 import { Markdown } from "../markdown.js";
@@ -101,8 +86,8 @@ function List({ value }: BlockProps) {
 function Tabs({ value }: BlockProps) {
   return (
     <parts.Tabs value={value}>
-      {({ tabs, controller }: SurfaceTabsState) => (
-        <KindTabs controller={controller} defaultValue="0">
+      {({ tabs }: TabsBlock) => (
+        <KindTabs defaultValue="0">
           {/* Tabs have no identity but their place, so each is keyed by its index. */}
           <KindTabsList>
             {tabs.map((tab, index) => (
@@ -230,28 +215,7 @@ function CheckBox({ value }: BlockProps) {
 }
 
 function choices(field: SurfaceChoicePickerState) {
-  if (field.kind === "select")
-    return (
-      <KindSelect
-        controller={field.controller as never}
-        defaultValue={field.defaultValue as string | null}
-        readOnly={field.readOnly}
-        onValueChange={field.onValueChange}
-        placeholder="Choose one"
-      >
-        <KindSelectTrigger {...described(field)}>
-          <KindSelectValue />
-        </KindSelectTrigger>
-        <KindSelectContent>
-          {field.options.map((option) => (
-            <KindSelectItem key={option.value} value={option.value}>
-              {option.label}
-              <KindSelectItemIndicator>{CHECK}</KindSelectItemIndicator>
-            </KindSelectItem>
-          ))}
-        </KindSelectContent>
-      </KindSelect>
-    );
+  if (field.kind === "select") return <SelectChoices field={field} />;
   const shown = new Set(field.shown);
   const options = field.options.map((option) => (
     // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
@@ -270,7 +234,7 @@ function choices(field: SurfaceChoicePickerState) {
   ));
   return field.kind === "radio" ? (
     <KindRadioGroup
-      controller={field.controller as never}
+      controller={field.controller as RadioGroupController}
       defaultValue={field.defaultValue as string | null}
       readOnly={field.readOnly}
       onValueChange={field.onValueChange}
@@ -280,7 +244,7 @@ function choices(field: SurfaceChoicePickerState) {
     </KindRadioGroup>
   ) : (
     <KindCheckboxGroup
-      controller={field.controller as never}
+      controller={field.controller as CheckboxGroupController}
       defaultValue={field.defaultValue as string[]}
       readOnly={field.readOnly}
       onValueChange={field.onValueChange}
@@ -312,40 +276,13 @@ function ChoicePicker({ value }: BlockProps) {
   );
 }
 
-function Slider({ value }: BlockProps) {
-  return (
-    <parts.Slider value={value}>
-      {(field: SurfaceSliderState) => (
-        <FieldParts field={field}>
-          <KindSlider
-            controller={field.controller}
-            defaultValue={field.defaultValue}
-            min={field.min}
-            max={field.max}
-            step={field.step}
-            readOnly={field.readOnly}
-            onValueChange={field.onValueChange}
-          >
-            <KindSliderValue />
-            <KindSliderControl>
-              <KindSliderTrack>
-                <KindSliderIndicator />
-                <KindSliderThumb {...described(field)} />
-              </KindSliderTrack>
-            </KindSliderControl>
-          </KindSlider>
-        </FieldParts>
-      )}
-    </parts.Slider>
-  );
-}
-
-const lazyBlock = (name: "Modal" | "DateTimeInput") =>
+const lazyPart = <Name extends "Modal" | "DateTimeInput" | "Slider" | "SelectChoices">(name: Name) =>
   lazy(() => import("./blocks.lazy.js").then((module) => ({ default: module[name] })));
+const SelectChoices = lazyPart("SelectChoices");
 
 /**
- * The basic catalog's 18 blocks. Modal and DateTimeInput load on first use, since their dialog and date and time
- * fields are bundled nowhere else in a chat.
+ * The basic catalog's 18 blocks. Modal, DateTimeInput, Slider and a ChoicePicker's Select load on first use, since a
+ * chat bundles their dialog, fields and list nowhere else.
  */
 export const basicBlocks: SurfaceBlocks = {
   Text,
@@ -358,12 +295,12 @@ export const basicBlocks: SurfaceBlocks = {
   List,
   Card,
   Tabs,
-  Modal: lazyBlock("Modal"),
+  Modal: lazyPart("Modal"),
   Divider,
   Button,
   TextField,
   CheckBox,
   ChoicePicker,
-  Slider,
-  DateTimeInput: lazyBlock("DateTimeInput"),
+  Slider: lazyPart("Slider"),
+  DateTimeInput: lazyPart("DateTimeInput"),
 };
