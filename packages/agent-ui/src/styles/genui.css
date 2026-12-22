@@ -1,0 +1,453 @@
+/* Generative UI (A2UI surfaces): the basic blocks' layout and look, keyed on each block's `data-slot` and the
+   attributes its core slot writes, with every value from `--kind-*` tokens. Fields take Question's field look. */
+@layer components {
+  [data-slot="kind-surface"] {
+    --kind-genui-gap: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kind-genui-gap);
+    min-width: 0;
+    font-size: var(--kind-text-md);
+    line-height: var(--kind-text-md-leading);
+    letter-spacing: var(--kind-text-md-tracking);
+    color: var(--kind-color-fg);
+  }
+
+  /* Rows and Columns: a flex line whose children take their `weight`. */
+  :is([data-slot="kind-surface-row"], [data-slot="kind-surface-column"], [data-slot="kind-surface-list"]) {
+    display: flex;
+    gap: var(--kind-genui-gap);
+    min-width: 0;
+
+    /* A child block's element, or on Web Components the element inside its part's layout-free wrapper. */
+    & > *,
+    & > :not([data-slot]) > * {
+      min-width: 0;
+    }
+    & > [style*="--kind-genui-weight"],
+    & > :not([data-slot]) > [style*="--kind-genui-weight"] {
+      flex: var(--kind-genui-weight) 1 0;
+    }
+  }
+  [data-slot="kind-surface-row"],
+  [data-slot="kind-surface-list"][data-direction="horizontal"] {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  :is([data-slot="kind-surface-column"], [data-slot="kind-surface-list"]:not([data-direction="horizontal"])) {
+    flex-direction: column;
+  }
+  [data-slot="kind-surface-list"][data-direction="horizontal"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* The scroller clips, so focus rings inside it sit inside their control. */
+    --kind-focus-offset: var(--kind-focus-offset-inset);
+  }
+  :is([data-slot="kind-surface-row"], [data-slot="kind-surface-column"], [data-slot="kind-surface-list"]) {
+    &[data-justify="center"] {
+      justify-content: center;
+    }
+    &[data-justify="end"] {
+      justify-content: flex-end;
+    }
+    &[data-justify="spaceBetween"] {
+      justify-content: space-between;
+    }
+    &[data-justify="spaceAround"] {
+      justify-content: space-around;
+    }
+    &[data-justify="spaceEvenly"] {
+      justify-content: space-evenly;
+    }
+    &[data-align="start"] {
+      align-items: flex-start;
+    }
+    &[data-align="center"] {
+      align-items: center;
+    }
+    &[data-align="end"] {
+      align-items: flex-end;
+    }
+    &[data-align="stretch"] {
+      align-items: stretch;
+    }
+  }
+  [data-slot="kind-surface-list-item"] {
+    display: block;
+    min-width: 0;
+  }
+
+  [data-slot="kind-surface-card"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kind-genui-gap);
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--kind-color-hairline);
+    border-radius: var(--kind-radius-lg);
+    background-color: var(--kind-color-raised);
+  }
+
+  [data-slot="kind-surface-divider"] {
+    flex: none;
+    align-self: stretch;
+    border: 0;
+    background-color: var(--kind-color-hairline);
+
+    &[data-axis="horizontal"] {
+      height: 1px;
+    }
+    &[data-axis="vertical"] {
+      width: 1px;
+      min-height: 1lh;
+    }
+  }
+
+  /* Text: Markdown without links, images or headings, a heading's words strong. */
+  [data-slot="kind-surface-text"] {
+    min-width: 0;
+    --kind-markdown-font-size: var(--kind-text-md);
+    --kind-markdown-line-height: var(--kind-text-md-leading);
+
+    & > [data-slot="kind-markdown"] > :first-child {
+      margin-top: 0;
+    }
+    & > [data-slot="kind-markdown"] > :last-child {
+      margin-bottom: 0;
+    }
+    &[data-variant="caption"] {
+      --kind-markdown-font-size: var(--kind-text-xs);
+      --kind-markdown-line-height: var(--kind-text-xs-leading);
+      --kind-markdown-color: var(--kind-color-muted);
+      font-size: var(--kind-text-xs);
+      line-height: var(--kind-text-xs-leading);
+      color: var(--kind-color-muted);
+    }
+  }
+  /* A button's label is its Text, read on one line in the button's own color. */
+  :where([data-slot="kind-surface-button"]) [data-slot="kind-surface-text"] {
+    --kind-markdown-color: currentColor;
+    color: inherit;
+
+    & > [data-slot="kind-markdown"] > div > p {
+      margin: 0;
+    }
+  }
+
+  /* An Image takes its variant's box before it loads, so nothing below it moves when it does. */
+  [data-slot="kind-surface-image"] {
+    display: block;
+    flex: none;
+    width: min(100%, 240px);
+    max-width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--kind-radius-md);
+    background-color: var(--kind-color-hover);
+    object-fit: fill;
+
+    &[data-fit="contain"] {
+      object-fit: contain;
+    }
+    &[data-fit="cover"] {
+      object-fit: cover;
+    }
+    &[data-fit="none"] {
+      object-fit: none;
+    }
+    &[data-fit="scale-down"] {
+      object-fit: scale-down;
+    }
+    &[data-variant="icon"] {
+      width: 24px;
+      aspect-ratio: 1;
+    }
+    &[data-variant="avatar"] {
+      width: 40px;
+      aspect-ratio: 1;
+      border-radius: var(--kind-radius-full);
+    }
+    &[data-variant="smallFeature"] {
+      width: 96px;
+      aspect-ratio: 1;
+    }
+    &[data-variant="largeFeature"] {
+      width: min(100%, 400px);
+      aspect-ratio: 16 / 9;
+    }
+    &[data-variant="header"] {
+      width: 100%;
+      aspect-ratio: 3 / 1;
+    }
+  }
+
+  /* An Icon's glyph is a CSS mask, as the status mark's are, so it takes the text's color. */
+  [data-slot="kind-surface-icon"] {
+    display: inline-block;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    background-color: currentColor;
+    mask: var(--kind-genui-icon, none) center / contain no-repeat;
+  }
+
+  :is([data-slot="kind-surface-video"], [data-slot="kind-surface-audio-player"]) {
+    display: block;
+    max-width: 100%;
+    border-radius: var(--kind-radius-md);
+  }
+  [data-slot="kind-surface-audio-player"] {
+    width: 100%;
+  }
+
+  [data-slot="kind-surface-button"] {
+    align-self: flex-start;
+
+    & > [data-slot="kind-surface-row"],
+    & > :not([data-slot]) > [data-slot="kind-surface-row"] {
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+  }
+
+  /* Fields: a label over its control and the checks that fail under it. */
+  :where(
+    [data-slot="kind-surface-text-field"],
+    [data-slot="kind-surface-check-box"],
+    [data-slot="kind-surface-choice-picker"],
+    [data-slot="kind-surface-slider"],
+    [data-slot="kind-surface-date-time-input"]
+  ) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+
+    & [data-genui-label] {
+      font-weight: var(--kind-font-weight-medium);
+    }
+    & [data-genui-errors] {
+      font-size: var(--kind-text-xs);
+      line-height: var(--kind-text-xs-leading);
+      letter-spacing: var(--kind-text-xs-tracking);
+      color: var(--kind-color-danger);
+    }
+    & :where(ui-input) {
+      display: contents;
+    }
+    &
+      :is(
+        input[data-slot="input"],
+        textarea[data-slot="textarea"],
+        [data-slot="date-input"],
+        [data-slot="password-input"]
+      ) {
+      display: flex;
+      align-items: center;
+      box-sizing: border-box;
+      width: 100%;
+      min-height: var(--kind-control-height-lg);
+      margin: 0;
+      padding-inline: 12px;
+      border: 1px solid var(--kind-color-border);
+      border-radius: var(--kind-radius-lg);
+      background-color: var(--kind-color-surface);
+      color: var(--kind-color-fg);
+      font: inherit;
+      transition: border-color var(--kind-duration-fast);
+
+      &:focus-within {
+        border-color: var(--kind-color-ring);
+      }
+      &[aria-invalid="true"],
+      &:has([aria-invalid="true"]) {
+        border-color: var(--kind-color-danger);
+      }
+    }
+    & textarea[data-slot="textarea"] {
+      padding-block: 8px;
+      resize: vertical;
+    }
+    & [data-slot="password-input-control"] {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    & :is(input, textarea)::placeholder {
+      color: var(--kind-color-muted);
+    }
+    & [data-slot="date-input-segment"] {
+      padding-inline: 1px;
+      border-radius: var(--kind-radius-sm);
+      font-variant-numeric: tabular-nums;
+
+      &:is([data-empty], [data-type="literal"]) {
+        color: var(--kind-color-muted);
+      }
+      &:focus {
+        background-color: var(--kind-color-selected);
+      }
+    }
+    & [data-slot="password-input-toggle"] {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      margin-inline-end: -6px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--kind-radius-sm);
+      background-color: var(--kind-color-muted);
+      cursor: pointer;
+      mask: var(--kind-genui-icon-eye) center / 16px no-repeat;
+
+      &[data-visible] {
+        mask-image: var(--kind-genui-icon-eye-off);
+      }
+      &:hover {
+        background-color: var(--kind-color-fg);
+      }
+      &:focus-visible {
+        outline: var(--kind-focus-ring);
+        outline-offset: var(--kind-focus-offset);
+      }
+    }
+  }
+
+  [data-genui-inputs] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    & > *,
+    & > :not([data-slot]) > * {
+      flex: 1 1 10rem;
+    }
+  }
+
+  [data-genui-option] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  [data-genui-filter] {
+    margin-bottom: 4px;
+  }
+
+  /* Chips: each option a pill, the chosen ones filled. */
+  :where([data-slot="kind-surface-choice-picker"][data-display="chips"]) {
+    & :is([data-slot="radio-group"], [data-slot="checkbox-group"]) {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    & [data-genui-option] {
+      padding: 4px 12px;
+      border: 1px solid var(--kind-color-border);
+      border-radius: var(--kind-radius-full);
+
+      &:where(:has([data-checked])) {
+        border-color: transparent;
+        background-color: var(--kind-color-selected);
+      }
+      & :is([data-slot="radio"], [data-slot="checkbox"]) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      &:has(:focus-visible) {
+        outline: var(--kind-focus-ring);
+        outline-offset: var(--kind-focus-offset);
+      }
+    }
+  }
+
+  /* Read-only: values stay readable, nothing takes input. */
+  :where([data-slot="kind-surface"][data-read-only]) {
+    & [data-genui-option],
+    & [data-slot="kind-surface-button"] {
+      cursor: default;
+    }
+  }
+
+  [data-slot="kind-surface-modal"] {
+    display: contents;
+  }
+  [data-slot="kind-surface-modal"] [data-slot="dialog-content"] {
+    gap: var(--kind-genui-gap);
+  }
+
+  [data-slot="kind-surface-error"] {
+    margin: 0;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    color: var(--kind-color-muted);
+  }
+
+  [data-slot="kind-surface-pending"] {
+    display: flex;
+    align-items: center;
+    min-height: var(--kind-control-height-sm);
+  }
+
+  [data-slot="kind-surface"] {
+    --kind-genui-icon-eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+    --kind-genui-icon-eye-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49'/%3E%3Cpath d='M14.084 14.158a3 3 0 0 1-4.242-4.242'/%3E%3Cpath d='M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143'/%3E%3Cpath d='m2 2 20 20'/%3E%3C/svg%3E");
+  }
+
+  /* A block that arrives after the surface mounted fades up once (spec §7's mount-only entrance); reduced motion
+     only fades, and `motion="none"` doesn't move. */
+  @media (prefers-reduced-motion: no-preference) {
+    :where([data-slot="kind-surface"][data-motion="auto"]) {
+      --kind-genui-enter:
+        opacity var(--kind-duration-base) var(--kind-ease-out),
+        translate var(--kind-duration-base) var(--kind-ease-enter);
+      --kind-genui-enter-y: 4px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where([data-slot="kind-surface"][data-motion="auto"]) {
+      --kind-genui-enter: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+    }
+  }
+  :where([data-slot="kind-surface"][data-motion="reduced"]) {
+    --kind-genui-enter: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+  }
+  /* A button keeps its own transitions (controls.css) and fades in only with a block around it, as a Modal does,
+     which draws no box. */
+  :where([data-slot="kind-surface"] [data-slot^="kind-surface-"]:not([data-slot="kind-surface-button"])) {
+    transition: var(--kind-genui-enter, opacity 0s);
+  }
+  :where([data-slot="kind-surface"]:not([data-motion="none"]))
+    :where([data-slot^="kind-surface-"]:not([data-slot="kind-surface-button"])[data-starting-style]) {
+    opacity: 0;
+    translate: 0 var(--kind-genui-enter-y, 0px);
+  }
+
+  @media (forced-colors: active) {
+    [data-slot="kind-surface-icon"] {
+      background-color: CanvasText;
+      forced-color-adjust: none;
+    }
+    :is(
+      [data-slot="kind-surface-button"] [data-slot="kind-surface-icon"],
+      [data-slot="password-input-toggle"]
+    ) {
+      background-color: ButtonText;
+      forced-color-adjust: none;
+    }
+  }
+}

@@ -358,6 +358,11 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
 
   // genui-g2: Surface and basic blocks, React and Web Components
 
+  "internal-dialog": internal("dialog", press('[data-slot="dialog-trigger"]')),
+  "internal-select": internal("select", press('[data-slot="select-trigger"]')),
+  "internal-tabs": internal("tabs", press('[role="tab"][aria-selected="false"]')),
+  "internal-time-input": internal("time-input"),
+
   // genui-g4a: Table
 
   "data-table": [

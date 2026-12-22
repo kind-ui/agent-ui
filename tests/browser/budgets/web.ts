@@ -22,4 +22,6 @@ export const budgets: Budgets = {
   terminalLine: { ...react.terminalLine, layoutReads: 29 },
   transcriptSegment: { ...react.transcriptSegment, layoutReads: 10 },
   transcriptSearch: { ...react.transcriptSearch, writes: 22 },
+  // A Text's `kind-markdown` reflects its new `source` into an attribute, and re-reads its parts with the Text's.
+  genuiDataUpdate: { ...react.genuiDataUpdate, writes: 3, notified: 3 },
 };

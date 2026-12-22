@@ -18,6 +18,15 @@ import {
   KindCommandList,
 } from "../../../../src/react/internal/command.js";
 import {
+  KindDialog,
+  KindDialogBackdrop,
+  KindDialogClose,
+  KindDialogContent,
+  KindDialogDescription,
+  KindDialogTitle,
+  KindDialogTrigger,
+} from "../../../../src/react/internal/dialog.js";
+import {
   KindFileInput,
   KindFileInputDropzone,
   KindFileInputItem,
@@ -57,6 +66,15 @@ import {
   KindScrollAreaViewport,
 } from "../../../../src/react/internal/scroll-area.js";
 import {
+  KindSelect,
+  KindSelectContent,
+  KindSelectItem,
+  KindSelectItemIndicator,
+  KindSelectLabel,
+  KindSelectTrigger,
+  KindSelectValue,
+} from "../../../../src/react/internal/select.js";
+import {
   KindSlider,
   KindSliderControl,
   KindSliderIndicator,
@@ -65,6 +83,8 @@ import {
   KindSliderValue,
 } from "../../../../src/react/internal/slider.js";
 import { KindSwitch, KindSwitchThumb } from "../../../../src/react/internal/switch.js";
+import { KindTabs, KindTabsList, KindTabsPanel, KindTabsTab } from "../../../../src/react/internal/tabs.js";
+import { KindTimeInput } from "../../../../src/react/internal/time-input.js";
 import { KindToggle } from "../../../../src/react/internal/toggle.js";
 import {
   KindTokenInput,
@@ -298,4 +318,46 @@ export const cases = {
       </KindMenuContent>
     </KindMenu>
   ),
+  tabs: () => (
+    <KindTabs defaultValue="preview">
+      <KindTabsList aria-label="View">
+        <KindTabsTab value="preview">Preview</KindTabsTab>
+        <KindTabsTab value="source">Source</KindTabsTab>
+        <KindTabsTab value="history">History</KindTabsTab>
+      </KindTabsList>
+      <KindTabsPanel value="preview">The rendered page.</KindTabsPanel>
+      <KindTabsPanel value="source">The markup behind it.</KindTabsPanel>
+      <KindTabsPanel value="history">Three earlier versions.</KindTabsPanel>
+    </KindTabs>
+  ),
+  select: () => (
+    <div className="flex flex-col items-start gap-1.5">
+      <KindSelect placeholder="Choose a role">
+        <KindSelectLabel>Role</KindSelectLabel>
+        <KindSelectTrigger>
+          <KindSelectValue />
+        </KindSelectTrigger>
+        <KindSelectContent>
+          {["Viewer", "Editor", "Owner"].map((role) => (
+            <KindSelectItem key={role} value={role.toLowerCase()}>
+              {role}
+              <KindSelectItemIndicator>✓</KindSelectItemIndicator>
+            </KindSelectItem>
+          ))}
+        </KindSelectContent>
+      </KindSelect>
+    </div>
+  ),
+  dialog: () => (
+    <KindDialog>
+      <KindDialogTrigger>Rename chat</KindDialogTrigger>
+      <KindDialogBackdrop />
+      <KindDialogContent>
+        <KindDialogTitle>Rename chat</KindDialogTitle>
+        <KindDialogDescription>The new name shows in the sidebar.</KindDialogDescription>
+        <KindDialogClose>Done</KindDialogClose>
+      </KindDialogContent>
+    </KindDialog>
+  ),
+  "time-input": () => <KindTimeInput aria-label="Meeting time" hourCycle={24} locale="en-US" />,
 };

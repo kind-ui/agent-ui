@@ -2,12 +2,16 @@ import { defineInternalAvatar } from "../../../../src/web/internal/avatar.js";
 import { defineInternalButton } from "../../../../src/web/internal/button.js";
 import { defineInternalCollapsible } from "../../../../src/web/internal/collapsible.js";
 import { defineInternalCommand } from "../../../../src/web/internal/command.js";
+import { defineInternalDialog } from "../../../../src/web/internal/dialog.js";
 import { defineInternalFileInput } from "../../../../src/web/internal/file-input.js";
 import { defineInternalMenu } from "../../../../src/web/internal/menu.js";
 import { defineInternalProgress } from "../../../../src/web/internal/progress.js";
 import { defineInternalScrollArea } from "../../../../src/web/internal/scroll-area.js";
+import { defineInternalSelect } from "../../../../src/web/internal/select.js";
 import { defineInternalSlider } from "../../../../src/web/internal/slider.js";
 import { defineInternalSwitch } from "../../../../src/web/internal/switch.js";
+import { defineInternalTabs } from "../../../../src/web/internal/tabs.js";
+import { defineInternalTimeInput } from "../../../../src/web/internal/time-input.js";
 import { defineInternalToggle } from "../../../../src/web/internal/toggle.js";
 import { defineInternalTokenInput } from "../../../../src/web/internal/token-input.js";
 import { defineInternalToolbar } from "../../../../src/web/internal/toolbar.js";
@@ -241,6 +245,67 @@ export const cases = {
           </ui-menu-content>
         </ui-menu>
       </kind-internal-menu>
+    `;
+  },
+  tabs: (root: HTMLElement) => {
+    defineInternalTabs();
+    root.innerHTML = `
+      <kind-internal-tabs>
+        <ui-tabs default-value="preview">
+          <ui-tabs-list aria-label="View">
+            <ui-tabs-tab value="preview"><button type="button">Preview</button></ui-tabs-tab>
+            <ui-tabs-tab value="source"><button type="button">Source</button></ui-tabs-tab>
+            <ui-tabs-tab value="history"><button type="button">History</button></ui-tabs-tab>
+          </ui-tabs-list>
+          <ui-tabs-panel value="preview">The rendered page.</ui-tabs-panel>
+          <ui-tabs-panel value="source">The markup behind it.</ui-tabs-panel>
+          <ui-tabs-panel value="history">Three earlier versions.</ui-tabs-panel>
+        </ui-tabs>
+      </kind-internal-tabs>
+    `;
+  },
+  select: (root: HTMLElement) => {
+    defineInternalSelect();
+    const items = ["Viewer", "Editor", "Owner"]
+      .map(
+        (role) =>
+          `<ui-select-item value="${role.toLowerCase()}">${role}<ui-select-item-indicator>✓</ui-select-item-indicator></ui-select-item>`,
+      )
+      .join("");
+    root.innerHTML = `
+      <div class="flex flex-col items-start gap-1.5">
+        <kind-internal-select>
+          <ui-select placeholder="Choose a role">
+            <ui-select-label>Role</ui-select-label>
+            <ui-select-trigger><button><ui-select-value></ui-select-value></button></ui-select-trigger>
+            <ui-select-content>${items}</ui-select-content>
+          </ui-select>
+        </kind-internal-select>
+      </div>
+    `;
+  },
+  dialog: (root: HTMLElement) => {
+    defineInternalDialog();
+    root.innerHTML = `
+      <kind-internal-dialog>
+        <ui-dialog>
+          <ui-dialog-trigger><button>Rename chat</button></ui-dialog-trigger>
+          <ui-dialog-backdrop hidden></ui-dialog-backdrop>
+          <ui-dialog-content hidden>
+            <ui-dialog-title>Rename chat</ui-dialog-title>
+            <ui-dialog-description>The new name shows in the sidebar.</ui-dialog-description>
+            <ui-dialog-close><button>Done</button></ui-dialog-close>
+          </ui-dialog-content>
+        </ui-dialog>
+      </kind-internal-dialog>
+    `;
+  },
+  "time-input": (root: HTMLElement) => {
+    defineInternalTimeInput();
+    root.innerHTML = `
+      <kind-internal-time-input>
+        <ui-time-input aria-label="Meeting time" hour-cycle="24" locale="en-US"></ui-time-input>
+      </kind-internal-time-input>
     `;
   },
 };

@@ -43,6 +43,7 @@ Last reviewed: 296662ed
 
 ## Known and open (don't report again, check whether fixed)
 
+- Surface entrance (GenUI G2): `enterBlock` forgets an entering block after one frame, so a child that arrives inside its 200 ms fade fades on top of it. A surface Button keeps `controls.css`'s transitions, so one that arrives alone, outside a block, appears at once.
 - **A Terminal that never ran toggles an empty panel** (Wave 7 layer 3): denied or expired with no output, its screen is hidden, so the chevron opens nothing; the mockup draws it open. Decide in core whether such a row opens by default or stops being a toggle.
 
 - Wave 7 layer 2: Confirmation's meta row ("Decide in 4 min", "Sending decision") appears after bind or on a press; inside a Tool, whose title is hidden, it adds a row above the choices. Server markup can't count the deadline.
@@ -147,4 +148,4 @@ Last reviewed: 296662ed
 
 ## Revisit
 
-Nothing yet.
+- A text field "changes nothing else on focus, not even its border" here, but `styles.test.mjs` allows a border shift and Question (and the surface's fields, which copy it) shift theirs to `--kind-color-ring`. Make the decision and the test agree.

@@ -4,6 +4,8 @@
   "./genui": 20569,
   "./genui/data-table": 15900,
   "./genui/facts": 6110,
+  "./genui/kind": 1166,
+  "./genui/surface": 37820,
   "./adapters/ai-sdk": 12100,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
@@ -16,7 +18,10 @@
   "./markdown/mermaid": 1728800,
   "lazy": {
     "./genui structure": 1606,
-    "./genui regex": 4074
+    "./genui regex": 4074,
+    "./genui/surface structure": 1606,
+    "./genui/surface regex": 4074,
+    "./genui/surface icons": 2870
   },
   "imports": {
     "stepBase": 8000,

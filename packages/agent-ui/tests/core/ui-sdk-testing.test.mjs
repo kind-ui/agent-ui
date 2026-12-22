@@ -4,6 +4,8 @@ import * as core from "@kind-ui/agent-ui/core";
 import * as genui from "@kind-ui/agent-ui/genui";
 import * as dataTable from "@kind-ui/agent-ui/genui/data-table";
 import * as facts from "@kind-ui/agent-ui/genui/facts";
+import * as genuiKind from "@kind-ui/agent-ui/genui/kind";
+import * as genuiSurface from "@kind-ui/agent-ui/genui/surface";
 import { checkServer } from "@ui-sdk/core/testing";
 
 // UI SDK's `checkServer` over every component primitive: creating it and rendering each part reads no browser
@@ -376,6 +378,111 @@ const cases = {
 
   // genui-g2: Surface and basic blocks, React and Web Components
 
+  surface: {
+    options: {
+      data: {
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "s",
+              catalogId: genui.basicCatalog.id,
+              components: [
+                {
+                  id: "root",
+                  component: "Column",
+                  children: [
+                    "text",
+                    "image",
+                    "icon",
+                    "video",
+                    "audio",
+                    "row",
+                    "list",
+                    "card",
+                    "tabs",
+                    "modal",
+                    "divider",
+                    "button",
+                    "field",
+                    "check",
+                    "choice",
+                    "slider",
+                    "date",
+                    "facts",
+                    "broken",
+                  ],
+                },
+                { id: "text", component: "Text", text: "Hello" },
+                { id: "image", component: "Image", url: "https://example.com/a.png", description: "A" },
+                { id: "icon", component: "Icon", name: "check" },
+                { id: "video", component: "Video", url: "https://example.com/a.mp4" },
+                {
+                  id: "audio",
+                  component: "AudioPlayer",
+                  url: "https://example.com/a.mp3",
+                  description: "Clip",
+                },
+                { id: "row", component: "Row", children: ["text"] },
+                { id: "list", component: "List", children: ["text"] },
+                { id: "card", component: "Card", child: "text" },
+                { id: "tabs", component: "Tabs", tabs: [{ title: "One", child: "text" }] },
+                { id: "modal", component: "Modal", trigger: "button", content: "text" },
+                { id: "divider", component: "Divider" },
+                { id: "button", component: "Button", child: "text", action: { event: { name: "go" } } },
+                { id: "field", component: "TextField", label: "Name", value: "" },
+                { id: "check", component: "CheckBox", label: "Agree", value: false },
+                {
+                  id: "choice",
+                  component: "ChoicePicker",
+                  label: "Pick",
+                  options: [{ label: "A", value: "a" }],
+                  value: [],
+                },
+                { id: "slider", component: "Slider", label: "Level", value: 1, max: 10 },
+                { id: "date", component: "DateTimeInput", label: "When", value: "2026-01-01" },
+                {
+                  id: "facts",
+                  "@catalogId": genuiKind.kindCatalog.id,
+                  component: "Facts",
+                  items: [{ label: "Weight", value: "1 kg" }],
+                },
+                { id: "broken", "@catalogId": genuiKind.kindCatalog.id, component: "Facts", items: [null] },
+              ],
+            },
+          },
+        ],
+      },
+      catalogs: [genui.basicCatalog, genuiKind.kindCatalog],
+      readers: genuiKind.kindReaders,
+      onAction: noop,
+      streaming: true,
+    },
+    keys: {
+      text: ["root/children/text#0"],
+      image: ["root/children/image#0"],
+      icon: ["root/children/icon#0"],
+      video: ["root/children/video#0"],
+      "audio-player": ["root/children/audio#0"],
+      row: ["root/children/row#0"],
+      column: ["root"],
+      list: ["root/children/list#0"],
+      "list-item": ["root/children/list#0/children/text#0"],
+      card: ["root/children/card#0"],
+      tabs: ["root/children/tabs#0"],
+      modal: ["root/children/modal#0"],
+      divider: ["root/children/divider#0"],
+      button: ["root/children/button#0"],
+      "text-field": ["root/children/field#0"],
+      "check-box": ["root/children/check#0"],
+      "choice-picker": ["root/children/choice#0"],
+      slider: ["root/children/slider#0"],
+      "date-time-input": ["root/children/date#0"],
+      block: ["root/children/facts#0"],
+      error: ["root/children/broken#0"],
+    },
+  },
+
   // genui-g4a: Table
 
   dataTable: {
@@ -428,14 +535,17 @@ function markupOf(primitive, keys = {}) {
 }
 
 // Generative UI's blocks are primitives too, exported from `./genui` rather than `./core`.
-const entries = { ...core, ...genui, ...dataTable, ...facts };
+const entries = { ...core, ...genui, ...dataTable, ...facts, ...genuiSurface };
 const primitives = Object.keys(entries).filter((name) => name.endsWith("Primitive"));
 
 test("no generative UI primitive shares a name with one in ./core", () =>
   assert.deepEqual(
-    [...Object.keys(genui), ...Object.keys(dataTable), ...Object.keys(facts)].filter(
-      (name) => name.endsWith("Primitive") && name in core,
-    ),
+    [
+      ...Object.keys(genui),
+      ...Object.keys(dataTable),
+      ...Object.keys(facts),
+      ...Object.keys(genuiSurface),
+    ].filter((name) => name.endsWith("Primitive") && name in core),
     [],
   ));
 

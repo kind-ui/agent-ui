@@ -21,6 +21,8 @@ test("package manifest follows spec §3", () => {
     "./genui",
     "./genui/data-table",
     "./genui/facts",
+    "./genui/kind",
+    "./genui/surface",
     "./markdown/math",
     "./markdown/mermaid",
     "./styles.css",

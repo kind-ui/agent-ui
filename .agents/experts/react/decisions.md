@@ -6,6 +6,7 @@ Last reviewed: f76e4d5b
 
 ## Settled
 
+- The internal Tabs, Select, Dialog and Time Input wrappers (GenUI G2) wrap every UI SDK part, used or not, so a registry install matches the component's docs.
 - `useChatThreads` reads its options once, on the first render, and says so: the threads and their chats outlive a store or factory made later (AI SDK native Task 5).
 - `ai-sdk-chat` rows take `tools` and `data` as props, so `memo` sees a new renderer: hosts define them outside the component or in `useMemo` (the guide says so), rather than rows reading a ref during render (Task 4).
 - `ai-sdk-chat` is a composition file (`COMPOSITION` in `scripts/check-ui-sdk-usage.mjs`): it imports `@kind-ui/agent-ui/adapters/ai-sdk` and types from `@kind-ui/agent-ui`, beside `@kind-ui/agent-ui/core`.
@@ -22,6 +23,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
+- `Surface` (GenUI G2): Tabs, Modal, Slider, Date Time Input and a Select render nothing in `renderToString` markup, since they're `lazy`, so content below moves once they load after hydration; streaming server rendering waits for them.
 - `ChatTool` (AI SDK native Task 3): a preset whose fallback flips once the input is whole (Terminal while streaming, a plain Tool after) remounts the call; harmless while those parts keep no state.
 - No browser spec reaches a "Not sent" steer and its Retry (`onResend`): the mock agent always reads a pending steer before its turn ends. `ai-sdk-queue.test.mjs` covers it in the view (AI SDK native Task 2).
 - `ai-sdk-chat`: a message with `role: "system"` is labelled "Assistant message" (every layer). The last message's parts all render per chunk; `ChatPart` isn't memoized because core maps the last message's parts afresh.
