@@ -3,6 +3,7 @@
 // list, a map, a literal, a call) at every reference, so a short block whose values name each other compiles to an
 // envelope many orders larger than its text.
 import { type ExpressCompiler, ExpressSyntaxError } from "@a2ui/agent";
+import { closeOpenString, splitCompleteStatements } from "./split.js";
 
 type Value = ReturnType<ExpressCompiler["parseStatements"]>[number][2];
 
@@ -16,23 +17,13 @@ type Statement = ReturnType<ExpressCompiler["parseStatements"]>[number];
  * `Infinity` when the parser can't read it for a reason other than a statement still being written.
  */
 export function compiledSize(compiler: ExpressCompiler, components: ReadonlySet<string>, text: string) {
-  // The parser drops a line from its first error on, and a block's last line is usually unfinished, so the text
-  // up to the last separator is read as well: the stream compiles the statements before it.
-  const cut = Math.max(text.lastIndexOf("\n"), text.lastIndexOf(";")) + 1;
-  const parts = new Set([text, text.slice(0, cut)]);
-  // The stream also compiles an unfinished last statement with its string closed (`Text("Hel` as `Text("Hel")`),
-  // so the tail is read that way too: its string closed, then its brackets.
-  const tail = text.slice(cut);
-  if ((tail.match(/(?<!\\)"/g)?.length ?? 0) % 2 === 1) {
-    let closers = "";
-    for (const char of tail.replace(/"(?:\\.|[^"\\])*"/g, "")) {
-      if (char === "(") closers = `)${closers}`;
-      else if (char === "[") closers = `]${closers}`;
-      else if (char === "{") closers = `}${closers}`;
-      else if (")]}".includes(char)) closers = closers.slice(1);
-    }
-    parts.add(`${text}"${closers}`);
-  }
+  // What the stream compiles: its complete statements, then the fragment after them with an open string closed
+  // (`Text("Hel` as `Text("Hel")`), which it heals in a text slot. The parser drops a line from its first error on,
+  // so the whole text alone would miss complete statements on an unfinished line.
+  const [complete, fragment] = splitCompleteStatements(text);
+  const parts = new Set([text, complete]);
+  const healed = closeOpenString(fragment);
+  if (healed !== undefined) parts.add(`${complete}\n${healed}`);
   let size = 0;
   for (const part of parts) {
     const statements = compiler.parseStatements(part, false, false);

@@ -244,10 +244,16 @@ test("the bound reads the block as the compiler parses it: separators, comments,
       `<a2ui>surface("s")\nr = ${row}\nroot = Text("hi")\nt = Text(variant=[${Array(3000).fill("r").join(",")}], text="Hello there")\n</a2ui>After.`,
       8,
     ],
+    ...['"ab; ab; ab', "/* ab; ab; ab", '"""ab\nab\nab'].map((open) => [
+      `a separator inside an unclosed ${open.slice(0, 3)}`,
+      `<a2ui>surface("s")\nroot = Text("hi")\nv0 = ${L}; ${lines(5).join("; ")}; $/big = v5; z = ${open.replace("ab", "ab; ".repeat(600))}${open.startsWith("/*") ? " */ 1" : open.startsWith('"""') ? '"""' : '"'}\n</a2ui>After.`,
+      4,
+    ]),
     ["a block too deep to parse", `<a2ui>${deep}</a2ui>After.`, 100_000],
   ];
   for (const [name, text, size] of cases) {
-    const out = await run(genui(), answer(text, size));
+    // No time passes, so batches are cut by size alone, as for a fast model.
+    const out = await run(genui(), answer(text, size), 0);
     const largest = Math.max(
       0,
       ...out.filter((chunk) => chunk.type === "data-a2ui").map((chunk) => bytes(chunk.data)),
@@ -259,6 +265,49 @@ test("the bound reads the block as the compiler parses it: separators, comments,
     );
     const { parts } = await message(out);
     assert.equal(parts.at(-1).text, "After.", `${name}: the text after it was lost`);
+  }
+});
+
+test("the cut between complete statements and the rest is the one @a2ui/agent's stream makes", async () => {
+  // The library doesn't export it, so its own copy is loaded by path, here only.
+  const { splitCompleteStatements: library } = await import(
+    new URL(
+      "../../../../node_modules/@a2ui/agent/src/inference-formats/express/response-stream.js",
+      import.meta.url,
+    ).href
+  );
+  const { splitCompleteStatements: ours } = await import("../../dist/adapters/ai-sdk/genui/split.js");
+  const pieces = [
+    "v = [a, b]",
+    'x = "a; b"',
+    "/* c; */",
+    "# c\n",
+    "-- c\n",
+    "\n",
+    "; ",
+    'r"q"',
+    '"""t\nu"""',
+    "y = Text(",
+    ")",
+    "{k: 1}",
+    "z == 1",
+    "[",
+    "]",
+    " w",
+    '"',
+    "=",
+  ];
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let round = 0; round < 2000; round += 1) {
+    const text = Array.from(
+      { length: 1 + Math.floor(random() * 12) },
+      () => pieces[Math.floor(random() * pieces.length)],
+    ).join("");
+    assert.deepEqual(ours(text), library(text, false), JSON.stringify(text));
   }
 });
 

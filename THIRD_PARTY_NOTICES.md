@@ -83,6 +83,7 @@
 <!-- genui-g5: Server and wiring -->
 
 - google/A2UI, the same commit: `catalogs/basic/v1/catalog.json`, shipped in the package as `basicCatalogDocument` in `packages/agent-ui/src/adapters/ai-sdk/genui/catalogs.ts`, which `scripts/build-genui-server.mjs` writes from the copy in `packages/agent-ui/tests/fixtures/a2ui/`, so the server prompts with it and checks the model's A2UI against it. Changes: none to its content; written as a module.
+- google/A2UI's `@a2ui/agent` 0.4.0, `src/inference-formats/express/response-stream.js`: `splitCompleteStatements` and the string and comment scanning under it, ported to TypeScript in `packages/agent-ui/src/adapters/ai-sdk/genui/split.ts` (its Apache-2.0 header kept), since the package doesn't export it; `closeOpenString` there is ours. Changes: a cursor object folded into local variables; behavior unchanged, which `packages/agent-ui/tests/core/genui-server.test.mjs` checks against the library's copy. Copyright 2024 Google LLC. Licensed under the Apache License, Version 2.0.
 
 <!-- genui-g6: Eval -->
 

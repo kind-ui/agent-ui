@@ -13,7 +13,7 @@
   "./adapters/ai-sdk/threads": 4850,
   "./adapters/ai-sdk/usage": 955,
   "./adapters/ai-sdk/internal": 11200,
-  "./adapters/ai-sdk/genui/server": 230716,
+  "./adapters/ai-sdk/genui/server": 231319,
   "./markdown/math": 87150,
   "./markdown/mermaid": 1728800,
   "lazy": {
