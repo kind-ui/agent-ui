@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Catalog } from "@a2ui/web_core/catalog";
 import { dataTablePrimitive } from "@kind-ui/agent-ui/genui/data-table";
+import { factsPrimitive } from "@kind-ui/agent-ui/genui/facts";
 
 // The Kind catalog against A2UI's catalog rules (conformance/core/catalog.yaml), loaded with web_core's own
 // `fromJson` as A2UI's harnesses load every published catalog.
 const document = JSON.parse(
   readFileSync(new URL("../../src/core/genui/kind-catalog.v1.json", import.meta.url), "utf8"),
 );
-const blocks = { Table: dataTablePrimitive };
+const blocks = { Table: dataTablePrimitive, Facts: factsPrimitive };
 
 /** A copy with `enum` and `required` sorted, which the rules compare as sets. */
 const normalized = (value) =>

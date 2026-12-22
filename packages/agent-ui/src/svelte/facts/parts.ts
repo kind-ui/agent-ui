@@ -1,4 +1,4 @@
-import { factsPrimitive } from "@kind-ui/agent-ui/genui";
+import { factsPrimitive } from "@kind-ui/agent-ui/genui/facts";
 import { createParts } from "@ui-sdk/svelte/primitive";
 
 export const parts = createParts(factsPrimitive, {

@@ -1,6 +1,6 @@
 ---
 name: "a2ui-kind-catalog"
-description: "Author A2UI v1.0 JSON for Agent UI's Kind catalog: a Table a person can sort and copy, for tabular results and comparisons."
+description: "Author A2UI v1.0 JSON for Agent UI's Kind catalog: a Table a person can sort and copy, for tabular results and comparisons, and Facts, labels beside their values, for a summary of key facts."
 metadata:
   "catalog_id": "https://kindui.dev/a2ui/v1/catalog.json"
   "protocol_version": "1.0"
@@ -13,7 +13,7 @@ Use this skill at development time to author new A2UI JSON payloads conforming t
 
 - **Catalog ID:** `https://kindui.dev/a2ui/v1/catalog.json`
 - **Protocol version:** `1.0` (wire `version` field: `"1.0"`)
-- **Catalog contents:** 1 component(s), 0 function(s), 0 shared definition(s)
+- **Catalog contents:** 2 component(s), 0 function(s), 0 shared definition(s)
 - **Description:** Agent UI's blocks for A2UI v1.0 that the basic catalog has no counterpart for. Immutable once published: a change ships under a new catalog ID.
 - **Output format:** Standard A2UI JSON only (a JSON array of A2UI agent-to-renderer message objects, or a single message object when requested). Do not emit A2UI Express, Elemental, Atom, or other DSL formats. Do not wrap JSON in `<a2ui-json>` runtime tags unless the user explicitly asks for runtime streaming tags.
 - **Freestanding:** All required JSON Schemas (agent-to-renderer envelope, pruned common types, and full catalog schema) are inlined at the end of this document.
@@ -71,7 +71,7 @@ When given A2UI JSON authored against an older protocol version (v0.8, v0.9, v0.
 
 ### Catalog guidelines
 
-Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text.
+Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text. Use Facts for a few named values a person scans, like a product's specs or a record's fields: each a label and its value, with an optional hint.
 
 ### Components
 
@@ -80,10 +80,119 @@ Each component object uses `id`, `component`, the properties declared below, and
 | Component | Required | Optional properties and types |
 | --- | --- | --- |
 | `Table` | `columns` ([{key*, label*, type, format}]), `rows` ([object] \| DataBinding) | `caption` (DynamicString) |
+| `Facts` | `items` ([{label*, value*, hint}] \| DataBinding) | `columns` (1\|2) |
 
 ### Validated JSON examples
 
-#### Example 1: Test runs
+#### Example 1: Laptop specs
+
+```json
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "specs",
+      "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
+      "components": [
+        {
+          "id": "root",
+          "component": "Facts",
+          "columns": 2,
+          "items": [
+            {
+              "label": "Weight",
+              "value": "1.24 kg",
+              "hint": "With the battery in"
+            },
+            {
+              "label": "Battery life",
+              "value": "Up to 18 hours"
+            },
+            {
+              "label": "Display",
+              "value": "13.6 in, 2560 \u00d7 1664"
+            },
+            {
+              "label": "Memory",
+              "value": "16 GB"
+            },
+            {
+              "label": "Ports",
+              "value": "2 \u00d7 Thunderbolt 4, MagSafe 3"
+            },
+            {
+              "label": "Price",
+              "value": "$1,099",
+              "hint": "Before tax"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
+```
+
+#### Example 2: Plan comparison
+
+```json
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "plans",
+      "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
+      "components": [
+        {
+          "id": "root",
+          "component": "Table",
+          "caption": "Plans",
+          "columns": [
+            {
+              "key": "feature",
+              "label": "Feature"
+            },
+            {
+              "key": "starter",
+              "label": "Starter"
+            },
+            {
+              "key": "team",
+              "label": "Team"
+            },
+            {
+              "key": "enterprise",
+              "label": "Enterprise"
+            }
+          ],
+          "rows": [
+            {
+              "feature": "Seats",
+              "starter": "1",
+              "team": "Up to 20",
+              "enterprise": "Unlimited"
+            },
+            {
+              "feature": "Price per seat",
+              "starter": "Free",
+              "team": "$24 a month",
+              "enterprise": "Custom"
+            },
+            {
+              "feature": "Single sign-on",
+              "starter": "No",
+              "team": "No",
+              "enterprise": "Yes"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
+```
+
+#### Example 3: Test runs
 
 ```json
 [
@@ -155,65 +264,6 @@ Each component object uses `id`, `component`, the properties declared below, and
           }
         ]
       }
-    }
-  }
-]
-```
-
-#### Example 2: Plan comparison
-
-```json
-[
-  {
-    "version": "1.0",
-    "createSurface": {
-      "surfaceId": "plans",
-      "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
-      "components": [
-        {
-          "id": "root",
-          "component": "Table",
-          "caption": "Plans",
-          "columns": [
-            {
-              "key": "feature",
-              "label": "Feature"
-            },
-            {
-              "key": "starter",
-              "label": "Starter"
-            },
-            {
-              "key": "team",
-              "label": "Team"
-            },
-            {
-              "key": "enterprise",
-              "label": "Enterprise"
-            }
-          ],
-          "rows": [
-            {
-              "feature": "Seats",
-              "starter": "1",
-              "team": "Up to 20",
-              "enterprise": "Unlimited"
-            },
-            {
-              "feature": "Price per seat",
-              "starter": "Free",
-              "team": "$24 a month",
-              "enterprise": "Custom"
-            },
-            {
-              "feature": "Single sign-on",
-              "starter": "No",
-              "team": "No",
-              "enterprise": "Yes"
-            }
-          ]
-        }
-      ]
     }
   }
 ]
@@ -303,7 +353,7 @@ The exact protocol envelope schema, pruned common types schema, and catalog sche
 {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://a2ui.org/specification/v1_0/common_types.json","title":"A2UI Common Types","description":"Common type definitions used across A2UI schemas.","$defs":{"ComponentId":{"type":"string","description":"The unique identifier for a component, used for both definitions and references within the same surface.","pattern":"^[\\p{XID_Start}_][\\p{XID_Continue}]*$"},"CallId":{"type":"string","description":"The unique identifier for a function call."},"AccessibilityAttributes":{"type":"object","description":"Attributes to enhance accessibility when using assistive technologies like screen readers or model understanding.","properties":{"label":{"$ref":"#/$defs/DynamicString","description":"A short string, typically 1 to 3 words, used by assistive technologies to convey the purpose or intent of an element. For example, an input field might have an accessible label of 'User ID' or a button might be labeled 'Submit'."},"description":{"$ref":"#/$defs/DynamicString","description":"Additional information provided by assistive technologies about an element such as instructions, format requirements, or result of an action. For example, a mute button might have a label of 'Mute' and a description of 'Silences notifications about this conversation'."},"live":{"type":"string","description":"Controls screen reader announcements for dynamic updates (WAI-ARIA aria-live). 'polite' waits for user pause; 'assertive' interrupts immediately for alerts.","enum":["off","polite","assertive"],"default":"off"},"hidden":{"$ref":"#/$defs/DynamicBoolean","description":"Hides the element and its children from assistive technologies when true. Default is false."}},"additionalProperties":false},"Extensions":{"type":"object","description":"Optional extension metadata. Keys MUST be Unicode identifiers (UAX #31). Keys starting with 'a2ui_' are reserved for official extensions.","patternProperties":{"^[\\p{XID_Start}_][\\p{XID_Continue}]*$":{}},"additionalProperties":false},"ComponentCommon":{"type":"object","properties":{"id":{"$ref":"#/$defs/ComponentId"},"@catalogId":{"type":"string","description":"The catalog ID for this component, overriding any surface-level default catalogId."},"@accessibility":{"$ref":"#/$defs/AccessibilityAttributes"},"@metadata":{"type":"object","description":"Optional component-level metadata for vendor extensions.","properties":{"extensions":{"$ref":"#/$defs/Extensions"}},"additionalProperties":false}},"required":["id"]},"DataBinding":{"type":"object","properties":{"@path":{"type":"string","description":"A JSON Pointer path to a value in the data model."}},"required":["@path"],"additionalProperties":false},"DynamicString":{"description":"Represents a string","oneOf":[{"type":"string"},{"$ref":"#/$defs/DataBinding"},{"$ref":"#/$defs/FunctionCall"}]},"DynamicNumber":{"description":"Represents a value that can be either a literal number, a path to a number in the data model, or a function call returning a number.","oneOf":[{"type":"number"},{"$ref":"#/$defs/DataBinding"},{"$ref":"#/$defs/FunctionCall"}]},"DynamicBoolean":{"description":"A boolean value that can be a literal, a path, or a function call returning a boolean or a validation result object (coerced to its 'valid' boolean).","oneOf":[{"type":"boolean"},{"$ref":"#/$defs/DataBinding"},{"$ref":"#/$defs/FunctionCall"}]},"FunctionCommon":{"type":"object","description":"Baseline envelope properties common to all function calls. Function-specific argument schemas ('args') are defined individually by each function in the active catalog.","properties":{"@call":{"type":"string","description":"The name of the function to call."},"catalogId":{"type":"string","description":"The catalog ID for this function, overriding any surface-level default catalogId."}},"required":["@call"]},"IndexSystemFunction":{"type":"object","description":"Returns the 0-based index of the current item when rendering a dynamic list from a template. This function MUST ONLY be available when evaluating template items within a list context.","properties":{"@call":{"const":"@index"},"args":{"type":"object","properties":{"offset":{"$ref":"#/$defs/DynamicNumber","description":"Optional. An offset to add to the 0-based index (e.g., 1 for 1-based indexing). Defaults to 0.","default":0}},"unevaluatedProperties":false}},"required":["@call"],"unevaluatedProperties":false,"returnType":"number"},"FunctionCall":{"type":"object","description":"Invokes a named function, either a reserved system function (such as @index) or a catalog/agent function validated against its resolved catalog.","allOf":[{"$ref":"#/$defs/FunctionCommon"},{"oneOf":[{"$ref":"#/$defs/IndexSystemFunction"},{"type":"object","properties":{"@call":{"type":"string","pattern":"^[^@]"},"catalogId":{"type":"string"},"args":{"type":"object","description":"Arguments passed to the function, validated against the resolved catalog's function schema when declared.","additionalProperties":true}},"required":["@call"],"additionalProperties":false}]}]},"FunctionResponse":{"type":"object","description":"The return response matching a callAgentFunction or callRendererFunction invocation.","properties":{"functionCallId":{"$ref":"#/$defs/CallId","description":"The unique ID matching the initiating function call."},"value":{"description":"The return value of the function. For functions with returnType 'void', set value to null."},"error":{"type":"object","description":"An error object indicating failure of the function execution.","properties":{"code":{"type":"string"},"message":{"type":"string"}},"required":["code","message"],"additionalProperties":false}},"required":["functionCallId"],"oneOf":[{"required":["value"]},{"required":["error"]}],"additionalProperties":false}}}
 
 ### Catalog Schema:
-{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://kindui.dev/a2ui/v1/catalog.json","protocolVersion":"1.0","title":"Kind Catalog","description":"Agent UI's blocks for A2UI v1.0 that the basic catalog has no counterpart for. Immutable once published: a change ships under a new catalog ID.","catalogId":"https://kindui.dev/a2ui/v1/catalog.json","instructions":"Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text.","components":{"Table":{"type":"object","description":"Rows of values under typed columns. A person can sort by any column and copy the table. The first column's cells head their rows.","properties":{"component":{"const":"Table"},"caption":{"$ref":"common_types.json#/$defs/DynamicString","description":"Names the table, shown above it."},"columns":{"type":"array","description":"The columns, in order.","items":{"type":"object","properties":{"key":{"type":"string","description":"The key each row holds this column's value under."},"label":{"type":"string","description":"The column's heading."},"type":{"type":"string","description":"How the values read and sort: `number` takes numbers and lines them up at the end, `date` takes ISO 8601 dates or date-times, and `link` takes absolute https URLs or `{ \"text\", \"href\" }`.","enum":["text","number","date","link"],"default":"text"},"format":{"type":"object","description":"How a `number` column writes its numbers.","properties":{"style":{"type":"string","enum":["decimal","percent","currency"],"default":"decimal"},"currency":{"type":"string","description":"An ISO 4217 code, like USD, with `style: currency`."},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":20}},"additionalProperties":false}},"required":["key","label"],"additionalProperties":false}},"rows":{"description":"The rows, each an object of the columns' keys to their values: a string, a number, `{ \"text\", \"href\" }` in a link column, or null for an empty cell. Or a path to such a list in the data model.","oneOf":[{"type":"array","items":{"type":"object","additionalProperties":{"oneOf":[{"type":"string"},{"type":"number"},{"type":"null"},{"type":"object","properties":{"text":{"type":"string"},"href":{"type":"string"}},"required":["text","href"],"additionalProperties":false}]}}},{"$ref":"common_types.json#/$defs/DataBinding"}]}},"required":["component","columns","rows"]}},"functions":{},"$defs":{"anyComponent":{"oneOf":[{"$ref":"#/components/Table"}]}}}
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://kindui.dev/a2ui/v1/catalog.json","protocolVersion":"1.0","title":"Kind Catalog","description":"Agent UI's blocks for A2UI v1.0 that the basic catalog has no counterpart for. Immutable once published: a change ships under a new catalog ID.","catalogId":"https://kindui.dev/a2ui/v1/catalog.json","instructions":"Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text. Use Facts for a few named values a person scans, like a product's specs or a record's fields: each a label and its value, with an optional hint.","components":{"Table":{"type":"object","description":"Rows of values under typed columns. A person can sort by any column and copy the table. The first column's cells head their rows.","properties":{"component":{"const":"Table"},"caption":{"$ref":"common_types.json#/$defs/DynamicString","description":"Names the table, shown above it."},"columns":{"type":"array","description":"The columns, in order.","items":{"type":"object","properties":{"key":{"type":"string","description":"The key each row holds this column's value under."},"label":{"type":"string","description":"The column's heading."},"type":{"type":"string","description":"How the values read and sort: `number` takes numbers and lines them up at the end, `date` takes ISO 8601 dates or date-times, and `link` takes absolute https URLs or `{ \"text\", \"href\" }`.","enum":["text","number","date","link"],"default":"text"},"format":{"type":"object","description":"How a `number` column writes its numbers.","properties":{"style":{"type":"string","enum":["decimal","percent","currency"],"default":"decimal"},"currency":{"type":"string","description":"An ISO 4217 code, like USD, with `style: currency`."},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":20}},"additionalProperties":false}},"required":["key","label"],"additionalProperties":false}},"rows":{"description":"The rows, each an object of the columns' keys to their values: a string, a number, `{ \"text\", \"href\" }` in a link column, or null for an empty cell. Or a path to such a list in the data model.","oneOf":[{"type":"array","items":{"type":"object","additionalProperties":{"oneOf":[{"type":"string"},{"type":"number"},{"type":"null"},{"type":"object","properties":{"text":{"type":"string"},"href":{"type":"string"}},"required":["text","href"],"additionalProperties":false}]}}},{"$ref":"common_types.json#/$defs/DataBinding"}]}},"required":["component","columns","rows"]},"Facts":{"type":"object","description":"Labels beside their values, as a description list, in one or two columns. Each value can have a short hint under it.","properties":{"component":{"const":"Facts"},"items":{"description":"The facts, in order: each a label, its value as text, and an optional hint like where it comes from. Or a path to such a list in the data model.","oneOf":[{"type":"array","items":{"type":"object","properties":{"label":{"type":"string","description":"What the fact is, like \"Weight\"."},"value":{"type":"string","description":"Its value as text, like \"1.24 kg\"."},"hint":{"type":"string","description":"A short line under the value, like \"With the battery in\"."}},"required":["label","value"],"additionalProperties":false}},{"$ref":"common_types.json#/$defs/DataBinding"}]},"columns":{"type":"integer","description":"How many columns the facts flow into. Two suit six or more short facts; a narrow screen shows one.","enum":[1,2],"default":1}},"required":["component","items"]}},"functions":{},"$defs":{"anyComponent":{"oneOf":[{"$ref":"#/components/Table"},{"$ref":"#/components/Facts"}]}}}
 
 ---END A2UI JSON SCHEMA---
 <!-- prettier-ignore-end -->

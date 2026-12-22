@@ -5,7 +5,7 @@
   "title": "Kind Catalog",
   "description": "Agent UI's blocks for A2UI v1.0 that the basic catalog has no counterpart for. Immutable once published: a change ships under a new catalog ID.",
   "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
-  "instructions": "Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text.",
+  "instructions": "Use Table for rows of data a person scans, sorts or copies: query results, a list of runs, prices. To compare a few items, make each item a column and each thing they're compared on a row. Keep an answer that's read once as text. Use Facts for a few named values a person scans, like a product's specs or a record's fields: each a label and its value, with an optional hint.",
   "components": {
     "Table": {
       "type": "object",
@@ -106,6 +106,52 @@
         }
       },
       "required": ["component", "columns", "rows"]
+    },
+    "Facts": {
+      "type": "object",
+      "description": "Labels beside their values, as a description list, in one or two columns. Each value can have a short hint under it.",
+      "properties": {
+        "component": {
+          "const": "Facts"
+        },
+        "items": {
+          "description": "The facts, in order: each a label, its value as text, and an optional hint like where it comes from. Or a path to such a list in the data model.",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "What the fact is, like \"Weight\"."
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "Its value as text, like \"1.24 kg\"."
+                  },
+                  "hint": {
+                    "type": "string",
+                    "description": "A short line under the value, like \"With the battery in\"."
+                  }
+                },
+                "required": ["label", "value"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            }
+          ]
+        },
+        "columns": {
+          "type": "integer",
+          "description": "How many columns the facts flow into. Two suit six or more short facts; a narrow screen shows one.",
+          "enum": [1, 2],
+          "default": 1
+        }
+      },
+      "required": ["component", "items"]
     }
   },
   "functions": {},
@@ -114,6 +160,9 @@
       "oneOf": [
         {
           "$ref": "#/components/Table"
+        },
+        {
+          "$ref": "#/components/Facts"
         }
       ]
     }

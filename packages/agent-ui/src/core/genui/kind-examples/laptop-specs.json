@@ -1,0 +1,48 @@
+{
+  "name": "Laptop specs",
+  "description": "A facts summary: a product's key specs as labels beside their values, in two columns, with hints where a value needs context.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "specs",
+        "catalogId": "https://kindui.dev/a2ui/v1/catalog.json",
+        "components": [
+          {
+            "id": "root",
+            "component": "Facts",
+            "columns": 2,
+            "items": [
+              {
+                "label": "Weight",
+                "value": "1.24 kg",
+                "hint": "With the battery in"
+              },
+              {
+                "label": "Battery life",
+                "value": "Up to 18 hours"
+              },
+              {
+                "label": "Display",
+                "value": "13.6 in, 2560 × 1664"
+              },
+              {
+                "label": "Memory",
+                "value": "16 GB"
+              },
+              {
+                "label": "Ports",
+                "value": "2 × Thunderbolt 4, MagSafe 3"
+              },
+              {
+                "label": "Price",
+                "value": "$1,099",
+                "hint": "Before tax"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

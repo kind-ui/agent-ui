@@ -1,4 +1,4 @@
-import { factsPrimitive } from "@kind-ui/agent-ui/genui";
+import { factsPrimitive } from "@kind-ui/agent-ui/genui/facts";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit } from "solid-js";
