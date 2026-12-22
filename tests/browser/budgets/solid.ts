@@ -47,4 +47,7 @@ export const budgets: Partial<Budgets> = {
 
   changeReviewSelect: { writes: 14, renders: 0, notified: 0, layoutReads: 0 },
   changeReviewKeepAll: { writes: 10, renders: 0, notified: 0 },
+
+  // A streamed row adds its `tr` and renders only itself, at 10 rows as at 1,000.
+  dataTableRow: { writes: 1, renders: 0, notified: 1, layoutReads: 11 },
 };

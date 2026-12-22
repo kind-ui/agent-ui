@@ -74,6 +74,7 @@ export default {
     "conversation-search",
 
     "ai-sdk-chat",
+    "data-table",
   ],
   // Internal wrapper names, without the `internal-` prefix.
   internals: [
@@ -208,5 +209,6 @@ export default {
     "wave-1/status-mark.spec.ts",
     "wave-1/forced-colors.spec.ts",
     "hydration.spec.ts",
+    "wave-10/data-table.spec.ts",
   ],
 };

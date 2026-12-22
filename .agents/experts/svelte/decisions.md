@@ -26,6 +26,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
+- Data Table (GenUI G4a): a re-sort that moves a row holding focus moves it with `insertBefore`, which blurs the focused link; React, Solid and Web keep it. `data-table.spec.ts` skips that test here.
 - `ai-sdk-chat`: `emptyTitle` and `emptyDescription` take strings only, not snippets.
 - Send's menu leaves while the Composer stays; `composer-steer.spec.ts` checks a `running` change after that and passes on beta.17, so `ComposerSendMenu` passes part state straight through (Wave 7 layer 4).
 - **`ComposerTriggerMenu` mounts its Trigger Menu with the editor again** (0.1.0-beta.25): UI SDK writes the editor's `aria-autocomplete` and `aria-haspopup` as soon as the editor is in the page since 0.1.0-beta.18, so the one-effect delay is gone.

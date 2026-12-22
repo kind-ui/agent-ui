@@ -4,6 +4,9 @@ import { build } from "vite";
 
 const entry = fileURLToPath(new URL("./ui-sdk-testing-entry.ts", import.meta.url));
 const core = fileURLToPath(new URL("../../packages/agent-ui/src/core/index.ts", import.meta.url));
+const dataTable = fileURLToPath(
+  new URL("../../packages/agent-ui/src/core/genui/blocks/data-table/index.ts", import.meta.url),
+);
 
 let bundle: Promise<string> | undefined;
 
@@ -15,7 +18,7 @@ const bundled = () =>
     configFile: false,
     logLevel: "silent",
     define: { "process.env.NODE_ENV": JSON.stringify("development") },
-    resolve: { alias: { "@kind-ui/agent-ui/core": core } },
+    resolve: { alias: { "@kind-ui/agent-ui/genui/data-table": dataTable, "@kind-ui/agent-ui/core": core } },
     build: {
       write: false,
       minify: false,

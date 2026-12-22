@@ -360,5 +360,10 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
 
   // genui-g4a: Table
 
+  "data-table": [
+    { c: "data-table", case: "all", interaction: press('[data-slot="kind-data-table-sort"]') },
+    { c: "data-table", case: "owned" },
+  ],
+
   // genui-g4b: Facts
 };
