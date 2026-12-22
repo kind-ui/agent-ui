@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { A2uiRequestProcessor, Catalog, RendererState, validatePayload } from "@a2ui/agent";
-import { surfaceAction } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { surfaceAction, surfaceState } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
 import { convertToModelMessages, readUIMessageStream, validateUIMessages } from "ai";
 import { basicCatalogDocument, kindCatalogDocument } from "../../dist/adapters/ai-sdk/genui/catalogs.js";
@@ -412,15 +412,12 @@ async function chat(...later) {
 const watch = (messageId, sourceComponentId = "watch") =>
   surfaceAction(
     {
-      version: "1.0",
-      action: {
-        name: "watch_prices",
-        surfaceId: "laptops",
-        sourceComponentId,
-        timestamp: "2026-12-21T10:00:00.000Z",
-        context: { email: "ada@example.com", models: ["air", "xps", "zen"] },
-        userMessage: "Watch these prices for me",
-      },
+      name: "watch_prices",
+      surfaceId: "laptops",
+      sourceComponentId,
+      timestamp: "2026-12-21T10:00:00.000Z",
+      context: { email: "ada@example.com", models: ["air", "xps", "zen"] },
+      userMessage: "Watch these prices for me",
     },
     messageId,
   );
@@ -535,4 +532,34 @@ test("a surface sent back over its byte limit is left out before it's checked", 
   } finally {
     apply.mock.restore();
   }
+});
+
+test("surfaceState: only the newest answer's surface takes input, and streams while that answer does", () => {
+  const sent = [];
+  const chat = {
+    status: "streaming",
+    messages: [
+      { id: "u1", role: "user" },
+      { id: "a1", role: "assistant" },
+      { id: "u2", role: "user" },
+      { id: "a2", role: "assistant" },
+    ],
+    sendMessage: (message) => sent.push(message),
+  };
+  assert.deepEqual(
+    [surfaceState(chat, "a1:2"), surfaceState(chat, "a2:1")].map(({ readOnly, streaming }) => [
+      readOnly,
+      streaming,
+    ]),
+    [
+      [true, false],
+      [false, true],
+    ],
+  );
+  // A piece of an answer split around a steer acts for the answer itself.
+  const piece = surfaceState(chat, "a2:after:s1:0");
+  assert.equal(piece.messageId, "a2");
+  piece.onAction({ name: "go", surfaceId: "s", sourceComponentId: "b", timestamp: "", context: {} });
+  assert.equal(sent[0].parts.at(-1).data.messageId, "a2");
+  assert.equal(surfaceState({ ...chat, status: "ready" }, "a2:1").streaming, false);
 });

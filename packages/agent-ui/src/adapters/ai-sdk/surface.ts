@@ -47,16 +47,49 @@ export type SurfaceDataTypes = {
   "a2ui-action": SurfaceAction;
 };
 
+/** The message `surfaceAction` makes, as `sendMessage` takes it. */
+export interface SurfaceActionSend {
+  parts: ({ type: "text"; text: string } | { type: "data-a2ui-action"; data: SurfaceAction })[];
+}
+
 /**
- * What to send for a person's action on a surface: `chat.sendMessage(surfaceAction(message, messageId))`.
- * The action's `userMessage`, when it has one, is the message's text, so the person sees what they sent.
+ * What to send for a person's action on a surface, given the event a `Surface` hands its `onAction` and the id of the
+ * assistant message the surface is in: `chat.sendMessage(surfaceAction(action, messageId))`. The action's
+ * `userMessage`, when it has one, is the message's text, so the person sees what they sent.
  */
-export function surfaceAction(message: SurfaceActionMessage, messageId: string) {
-  const { userMessage } = message.action;
+export function surfaceAction(action: SurfaceActionMessage["action"], messageId: string): SurfaceActionSend {
   return {
     parts: [
-      ...(userMessage ? [{ type: "text" as const, text: userMessage }] : []),
-      { type: "data-a2ui-action" as const, data: { messageId, message } satisfies SurfaceAction },
+      ...(action.userMessage ? [{ type: "text" as const, text: action.userMessage }] : []),
+      { type: "data-a2ui-action" as const, data: { messageId, message: { version: "1.0", action } } },
     ],
+  };
+}
+
+/** A chat, as far as `surfaceState` reads it: `useChat()`'s return or an AI SDK `Chat`. */
+export interface SurfaceChat {
+  messages: readonly { id: string; role: string }[];
+  status: string;
+  sendMessage(message: SurfaceActionSend): unknown;
+}
+
+/**
+ * What a `data-a2ui` part's `Surface` takes from the chat, given the part's `id` (`<message id>:<index>`, as a data
+ * renderer gets it). Only a surface in the newest assistant message takes input: one in an earlier answer is
+ * `readOnly`, which the server checks too. It's `streaming` while that answer streams, and `onAction` sends an action
+ * as `surfaceAction` makes it, resolving once the reply ends, so the surface's buttons wait until then.
+ */
+export function surfaceState(chat: SurfaceChat, id: string) {
+  const piece = id.slice(0, id.lastIndexOf(":"));
+  // An answer the AI SDK split around a steer renders its pieces as `<message id>:<piece>`.
+  const message = chat.messages.find((each) => piece === each.id || piece.startsWith(`${each.id}:`));
+  const messageId = message?.id ?? piece;
+  const newest = chat.messages.findLast((each) => each.role === "assistant");
+  const live = newest !== undefined && newest.id === messageId;
+  return {
+    messageId,
+    readOnly: !live,
+    streaming: live && chat.status === "streaming" && chat.messages.at(-1)?.id === messageId,
+    onAction: (action: SurfaceActionMessage["action"]) => chat.sendMessage(surfaceAction(action, messageId)),
   };
 }

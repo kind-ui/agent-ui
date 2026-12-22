@@ -9,6 +9,7 @@ import {
   fromUIMessages,
   type SurfaceDataTypes,
   surfaceAction,
+  surfaceState,
   toApprovalResponse,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
@@ -107,15 +108,13 @@ void toModel(genuiMessages, {
     each.type === "data-weather" ? { type: "text" as const, text: JSON.stringify(each.data) } : undefined,
   ),
 });
-declare const sendMessage: AbstractChat<GenuiMessage>["sendMessage"];
+declare const genuiChat: AbstractChat<GenuiMessage>;
+// A data renderer's Surface: an AI SDK chat is a `SurfaceChat`.
+const surface = surfaceState(genuiChat, "m1:2");
+void [surface.readOnly, surface.streaming, surface.onAction];
+const sendMessage = genuiChat.sendMessage.bind(genuiChat);
 void sendMessage(
-  surfaceAction(
-    {
-      version: "1.0",
-      action: { name: "buy", surfaceId: "s", sourceComponentId: "b", timestamp: "", context: {} },
-    },
-    "m1",
-  ),
+  surfaceAction({ name: "buy", surfaceId: "s", sourceComponentId: "b", timestamp: "", context: {} }, "m1"),
 );
 
 export { mapped, messageStatus, neutral, part, plain, typedPart };

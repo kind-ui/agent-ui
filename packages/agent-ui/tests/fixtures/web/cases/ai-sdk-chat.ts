@@ -1,4 +1,6 @@
-import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { type ChatViewMessage, type SurfaceData, surfaceState } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { basicCatalog } from "@kind-ui/agent-ui/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import {
   bindChat,
@@ -11,7 +13,11 @@ import { defineApprovalMode } from "../../../../src/web/approval-mode.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
 import { defineContextBar } from "../../../../src/web/context-bar.js";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
+import { basicBlocks } from "../../../../src/web/genui/blocks.basic.js";
+import { kindBlocks } from "../../../../src/web/genui/blocks.kind.js";
+import { defineSurface, type KindSurfaceElement } from "../../../../src/web/genui/surface.js";
 import { defineModelControl } from "../../../../src/web/model-control.js";
+import { defineNotice } from "../../../../src/web/notice.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-sdk-chat.js";
 
@@ -56,9 +62,52 @@ const shareAction = () => {
 const footer = (message: ChatViewMessage) =>
   message.role === "assistant" ? paragraph("data-message-footer", `Footer of ${message.id}`) : undefined;
 
-const data: DataRenderers<FixtureMessage, Element | Text> = {
-  forecast: ({ data }) => paragraph("data-forecast", `${data.city}, ${data.temperature} °C`),
-};
+const forecast: DataRenderers<FixtureMessage, Element | Text>["forecast"] = ({ data }) =>
+  paragraph("data-forecast", `${data.city}, ${data.temperature} °C`);
+
+/**
+ * Generative UI: a `data-a2ui` part is a `kind-surface`, kept by the part's id so each write of the part feeds the same
+ * element, and given `readOnly` and `streaming` again as the chat changes.
+ */
+function surfaceRenderers(chat: ReturnType<typeof createChat<FixtureMessage>>) {
+  defineSurface();
+  defineNotice();
+  const surfaces = new Map<string, KindSurfaceElement>();
+  const refresh = () => {
+    for (const [id, surface] of surfaces) {
+      const { readOnly, streaming } = surfaceState(chat, id);
+      surface.readOnly = readOnly;
+      surface.streaming = streaming;
+    }
+  };
+  chat.subscribe(refresh);
+  const a2ui = ({ id, data }: { id: string; data: SurfaceData }) => {
+    let surface = surfaces.get(id);
+    if (!surface) {
+      surface = document.createElement("kind-surface");
+      // Read once as it connects.
+      surface.catalogs = [basicCatalog, kindCatalog];
+      surface.readers = kindReaders;
+      surface.blocks = { ...basicBlocks, ...kindBlocks };
+      surface.addEventListener("surfaceaction", (event) =>
+        event.detail.waitUntil(Promise.resolve(surfaceState(chat, id).onAction(event.detail.value))),
+      );
+      surfaces.set(id, surface);
+    }
+    surface.data = data;
+    const { readOnly, streaming } = surfaceState(chat, id);
+    surface.readOnly = readOnly;
+    surface.streaming = streaming;
+    return surface;
+  };
+  const error = () => {
+    const notice = document.createElement("kind-notice");
+    notice.variant = "error";
+    notice.label = "Part of this answer couldn't be shown.";
+    return notice;
+  };
+  return { a2ui, "a2ui-error": error };
+}
 
 function chat(root: HTMLElement, variant: string) {
   defineConversation();
@@ -128,23 +177,23 @@ function chat(root: HTMLElement, variant: string) {
     conversation.canLoadEarlier = true;
     conversation.hasEarlier = false;
   }
-  bindChat<FixtureMessage>(
-    createChat<FixtureMessage>({
-      ...init,
-      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    }),
-    {
-      conversation,
-      composer: root.querySelector("kind-composer") as KindComposerElement,
-      ...view,
-      ...(view.starters
-        ? { messageActions: shareAction, messageFooter: footer }
-        : { emptyTitle: "Ask anything" }),
-      ...send,
-      ...(coding ? harnessTools() : { tools }),
-      data,
-    },
-  );
+  const created = createChat<FixtureMessage>({
+    ...init,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+  });
+  init.handle.send = (message) => created.sendMessage(message);
+  const data: DataRenderers<FixtureMessage, Element | Text> = { forecast, ...surfaceRenderers(created) };
+  bindChat<FixtureMessage>(created, {
+    conversation,
+    composer: root.querySelector("kind-composer") as KindComposerElement,
+    ...view,
+    ...(view.starters
+      ? { messageActions: shareAction, messageFooter: footer }
+      : { emptyTitle: "Ask anything" }),
+    ...send,
+    ...(coding ? harnessTools() : { tools }),
+    data,
+  });
 }
 
 export const cases = Object.fromEntries(

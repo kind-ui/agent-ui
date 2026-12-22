@@ -1,4 +1,4 @@
-import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { type SurfaceDataTypes, toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import {
   AbstractChat,
   type ChatInit,
@@ -238,7 +238,7 @@ export type FixtureMessage = UIMessage<
   {
     forecast: { city: string; temperature: number };
     "follow-ups": (string | { label: string; prompt: string })[];
-  },
+  } & SurfaceDataTypes,
   InferUITools<typeof tools>
 >;
 
