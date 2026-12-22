@@ -1,7 +1,7 @@
 {
   ".": 245,
   "./core": 333350,
-  "./genui": 14000,
+  "./genui": 20569,
   "./adapters/ai-sdk": 12100,
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
