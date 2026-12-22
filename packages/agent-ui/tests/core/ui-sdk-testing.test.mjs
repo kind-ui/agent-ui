@@ -376,6 +376,100 @@ const cases = {
 
   // genui-g2: Surface and basic blocks, React and Web Components
 
+  surface: {
+    options: {
+      data: {
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "s",
+              catalogId: genui.basicCatalog.id,
+              components: [
+                {
+                  id: "root",
+                  component: "Column",
+                  children: [
+                    "text",
+                    "image",
+                    "icon",
+                    "video",
+                    "audio",
+                    "row",
+                    "list",
+                    "card",
+                    "tabs",
+                    "modal",
+                    "divider",
+                    "button",
+                    "field",
+                    "check",
+                    "choice",
+                    "slider",
+                    "date",
+                  ],
+                },
+                { id: "text", component: "Text", text: "Hello" },
+                { id: "image", component: "Image", url: "https://example.com/a.png", description: "A" },
+                { id: "icon", component: "Icon", name: "check" },
+                { id: "video", component: "Video", url: "https://example.com/a.mp4" },
+                {
+                  id: "audio",
+                  component: "AudioPlayer",
+                  url: "https://example.com/a.mp3",
+                  description: "Clip",
+                },
+                { id: "row", component: "Row", children: ["text"] },
+                { id: "list", component: "List", children: ["text"] },
+                { id: "card", component: "Card", child: "text" },
+                { id: "tabs", component: "Tabs", tabs: [{ title: "One", child: "text" }] },
+                { id: "modal", component: "Modal", trigger: "button", content: "text" },
+                { id: "divider", component: "Divider" },
+                { id: "button", component: "Button", child: "text", action: { event: { name: "go" } } },
+                { id: "field", component: "TextField", label: "Name", value: "" },
+                { id: "check", component: "CheckBox", label: "Agree", value: false },
+                {
+                  id: "choice",
+                  component: "ChoicePicker",
+                  label: "Pick",
+                  options: [{ label: "A", value: "a" }],
+                  value: [],
+                },
+                { id: "slider", component: "Slider", label: "Level", value: 1, max: 10 },
+                { id: "date", component: "DateTimeInput", label: "When", value: "2026-01-01" },
+              ],
+            },
+          },
+        ],
+      },
+      onAction: noop,
+      streaming: true,
+    },
+    keys: {
+      text: ["root/children/text#0"],
+      image: ["root/children/image#0"],
+      icon: ["root/children/icon#0"],
+      video: ["root/children/video#0"],
+      "audio-player": ["root/children/audio#0"],
+      row: ["root/children/row#0"],
+      column: ["root"],
+      list: ["root/children/list#0"],
+      "list-item": ["root/children/list#0/children/text#0"],
+      card: ["root/children/card#0"],
+      tabs: ["root/children/tabs#0"],
+      modal: ["root/children/modal#0"],
+      divider: ["root/children/divider#0"],
+      button: ["root/children/button#0"],
+      "text-field": ["root/children/field#0"],
+      "check-box": ["root/children/check#0"],
+      "choice-picker": ["root/children/choice#0"],
+      slider: ["root/children/slider#0"],
+      "date-time-input": ["root/children/date#0"],
+      block: ["root/children/text#0"],
+      error: ["root/children/text#0"],
+    },
+  },
+
   // genui-g4a: Table
 
   dataTable: {
