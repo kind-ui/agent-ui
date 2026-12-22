@@ -298,6 +298,8 @@ export interface SurfaceApi {
   filter: (key: string, query: unknown) => void;
   /** Opens a Modal when a press lands on its trigger. Called by the modal slot. */
   pressModal: (key: string, event: Event, el: HTMLElement) => void;
+  /** Takes a Modal's dialog closing. */
+  closeModal: (key: string) => void;
   /** Hands a block its props; a field gets its controller and change handlers. */
   blockState: (key: string, type: string, state: SurfaceState) => unknown;
   /** Hears a field's changes on Web Components, whose UI SDK controls fire them as composed events. */
@@ -703,7 +705,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         ...(view.data as ModalBlock),
         open,
         onOpenChange: (next) => {
-          if (!next && store.get().opened === view.key) store.set({ opened: undefined });
+          if (!next) api.closeModal(view.key);
         },
         triggerId: partId(context.id, view.key, "trigger"),
         label: view.accessibility.label,
@@ -784,6 +786,9 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         const { queries } = store.get();
         if ((Object.hasOwn(queries, key) ? queries[key] : "") !== text)
           store.set({ queries: { ...queries, [key]: text } });
+      },
+      closeModal: (key) => {
+        if (store.get().opened === key) store.set({ opened: undefined });
       },
       pressModal: (key, event, el) => {
         const trigger = (event.target as Element).closest("[data-genui-trigger]");
@@ -1141,7 +1146,15 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         state: (state, { key, api }) => api.blockState(key, "Modal", state) as SurfaceModalState,
         attrs: (state, { key }) => accessible(viewOf(state, key)),
         on: { click: (event, { key, el, api }) => el && api.pressModal(key, event, el) },
-        bind: (el, { key, api }) => api.enterBlock(el, key),
+        bind: (el, { key, api }) => {
+          api.enterBlock(el, key);
+          // Web reports the dialog's close only as a composed event; React's gets `onOpenChange`.
+          return hearComposed(el, {
+            openchange: (detail) => {
+              if ((detail as { value?: unknown }).value === false) api.closeModal(key);
+            },
+          });
+        },
       }),
       divider: slot({
         role: "separator",
