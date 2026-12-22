@@ -82,6 +82,8 @@
 
 <!-- genui-g5: Server and wiring -->
 
+- google/A2UI, the same commit: `catalogs/basic/v1/catalog.json`, shipped in the package as `basicCatalogDocument` in `packages/agent-ui/src/adapters/ai-sdk/genui/catalogs.ts`, which `scripts/build-genui-server.mjs` writes from the copy in `packages/agent-ui/tests/fixtures/a2ui/`, so the server prompts with it and checks the model's A2UI against it. Changes: none to its content; written as a module.
+
 <!-- genui-g6: Eval -->
 
 ## Lucide

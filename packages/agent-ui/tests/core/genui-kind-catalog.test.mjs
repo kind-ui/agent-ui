@@ -69,10 +69,7 @@ test("each block's properties are options its primitive takes", () => {
 });
 
 test("the authoring skill embeds this catalog, so it's regenerated when the catalog changes", () => {
-  const skill = readFileSync(
-    new URL("../../src/core/genui/skills/a2ui-kind-catalog/SKILL.md", import.meta.url),
-    "utf8",
-  );
+  const skill = readFileSync(new URL("../../skills/a2ui-kind-catalog/SKILL.md", import.meta.url), "utf8");
   const embedded = skill.split("### Catalog Schema:\n")[1]?.split("\n")[0];
   assert.ok(embedded, "the skill has no catalog schema");
   assert.deepEqual(JSON.parse(embedded), document);

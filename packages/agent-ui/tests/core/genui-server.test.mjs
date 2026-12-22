@@ -1,0 +1,350 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { mock, test } from "node:test";
+import { A2uiRequestProcessor, Catalog, RendererState, validatePayload } from "@a2ui/agent";
+import { surfaceAction } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
+import { convertToModelMessages, readUIMessageStream } from "ai";
+import { basicCatalogDocument, kindCatalogDocument } from "../../dist/adapters/ai-sdk/genui/catalogs.js";
+
+const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const basicDocument = json("../fixtures/a2ui/catalogs/basic/v1/catalog.json");
+const kindDocument = json("../../src/core/genui/kind-catalog.v1.json");
+const catalogs = [Catalog.fromJson(basicDocument), Catalog.fromJson(kindDocument)];
+const recorded = json("../fixtures/shared/genui-streams/laptops.json");
+const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
+
+/** The chunks a transform writes, a model token arriving every `ms` of a mocked clock. */
+async function run(ui, chunks, ms = 25) {
+  mock.timers.enable({ apis: ["Date"], now: 0 });
+  try {
+    let next = 0;
+    const input = new ReadableStream({
+      pull(controller) {
+        mock.timers.tick(ms);
+        if (next < chunks.length) controller.enqueue(chunks[next++]);
+        else controller.close();
+      },
+    });
+    const out = [];
+    for await (const chunk of ui.transform(input)) out.push(chunk);
+    return out;
+  } finally {
+    mock.timers.reset();
+  }
+}
+
+/** A one-step answer whose text arrives in pieces of a few characters. */
+const answer = (text, size = 4) => {
+  const deltas = text.match(new RegExp(`.{1,${size}}`, "gs")) ?? [];
+  return [
+    { type: "start", messageId: "answer-1" },
+    { type: "text-start", id: "t1" },
+    ...deltas.map((delta) => ({ type: "text-delta", id: "t1", delta })),
+    { type: "text-end", id: "t1" },
+    { type: "finish", finishReason: "stop" },
+  ];
+};
+
+const message = async (chunks) => {
+  let last;
+  for await (const snapshot of readUIMessageStream({ stream: ReadableStream.from(chunks) })) last = snapshot;
+  return last;
+};
+
+const wire = (chunks) => {
+  const surfaces = new Map();
+  for (const chunk of chunks.filter((each) => each.type === "data-a2ui")) {
+    const surface = surfaces.get(chunk.id) ?? { sent: 0, writes: 0 };
+    surface.sent += bytes(chunk.data);
+    surface.writes += 1;
+    surface.final = bytes(chunk.data);
+    surfaces.set(chunk.id, surface);
+  }
+  return surfaces;
+};
+
+test("the server's catalogs are A2UI's basic catalog and the Kind catalog: run npm run build:genui-server", () => {
+  assert.deepEqual(basicCatalogDocument, basicDocument);
+  assert.deepEqual(kindCatalogDocument, kindDocument);
+});
+
+test("the prompt teaches Express over both catalogs, or only the components asked for", () => {
+  const { prompt } = genui();
+  assert.match(prompt, /<a2ui>/);
+  for (const signature of ["Column(", "Button(", "Table(", "Facts("])
+    assert.ok(prompt.includes(`• ${signature}`));
+  const pruned = genui({ components: ["Column", "Text", "Table"] }).prompt;
+  assert.ok(pruned.includes("• Table(") && !pruned.includes("• Facts(") && !pruned.includes("• Button("));
+  const basic = genui({ catalogs: ["basic"] }).prompt;
+  assert.ok(!basic.includes("kindui.dev"));
+  assert.throws(() => genui({ maxBlockBytes: 100 }), RangeError);
+});
+
+test("a recorded answer becomes its text and one surface, in order, which the server validator accepts", async () => {
+  const out = await run(genui(), recorded);
+  const { parts } = await message(out);
+  const shown = parts.filter((part) => part.type !== "step-start");
+  assert.deepEqual(
+    shown.map((part) => part.type),
+    ["text", "data-a2ui", "text"],
+  );
+  assert.equal(shown[0].text, "Here are the three laptops side by side, with my pick below.");
+  assert.equal(shown[2].text, "Want me to look at refurbished models too?");
+  assert.equal(shown[1].id, "laptops");
+  validatePayload(catalogs, shown[1].data.messages);
+  const textIds = out.filter((chunk) => chunk.type === "text-start").map((chunk) => chunk.id);
+  assert.deepEqual(textIds, ["t1", "t1:1"]);
+  assert.ok(!out.some((chunk) => chunk.type === "data-a2ui-error"));
+});
+
+test("each write keeps the earlier messages and sends no component twice unchanged", async () => {
+  const writes = (await run(genui(), recorded)).filter((chunk) => chunk.type === "data-a2ui");
+  assert.ok(writes.length > 2, `${writes.length} writes`);
+  for (const [index, write] of writes.entries()) {
+    const earlier = writes[index - 1]?.data.messages ?? [];
+    assert.deepEqual(write.data.messages.slice(0, earlier.length), earlier);
+  }
+  const sent = writes
+    .at(-1)
+    .data.messages.flatMap((each) => (each.createSurface ?? each.updateComponents)?.components ?? []);
+  const seen = new Set();
+  for (const component of sent) {
+    const key = JSON.stringify(component);
+    assert.ok(!seen.has(key), `${component.id} sent twice unchanged`);
+    seen.add(key);
+  }
+});
+
+test("a surface's wire bytes stay within 3 times its final part, on the recorded answer and every basic example", async (t) => {
+  const ui = genui();
+  const parser = new A2uiRequestProcessor(catalogs).parser;
+  const dir = new URL("../fixtures/a2ui/catalogs/basic/v1/examples/", import.meta.url);
+  const answers = [["laptops", recorded]];
+  for (const name of readdirSync(dir).sort()) {
+    if (name === "incremental-dashboard.json") continue; // The validator rejects it (genui-server-validator).
+    const { messages } = JSON.parse(readFileSync(new URL(name, dir), "utf8"));
+    answers.push([name, answer(`Here it is.\n<a2ui>\n${parser.decompile(messages)}\n</a2ui>\nDone.`)]);
+  }
+  let worst = 0;
+  for (const [name, chunks] of answers) {
+    const out = await run(ui, chunks);
+    assert.ok(!out.some((chunk) => chunk.type === "data-a2ui-error"), `${name} was rejected`);
+    for (const [id, { sent, final }] of wire(out)) {
+      const ratio = sent / final;
+      worst = Math.max(worst, ratio);
+      assert.ok(ratio <= 3, `${name} ${id}: ${sent} B sent for a ${final} B part (${ratio.toFixed(2)}×)`);
+    }
+  }
+  t.diagnostic(`worst: ${worst.toFixed(2)}× over ${answers.length} answers`);
+});
+
+test("a rejected block becomes an error part in its place, and the answer reads on", async () => {
+  const text =
+    'One.\n<a2ui>\nsurface("a")\nroot = Text("ok")\n</a2ui>\nTwo.\n<a2ui>\nsurface("b")\nroot = Widget("x")\n</a2ui>\nThree.';
+  const { parts } = await message(await run(genui(), answer(text)));
+  assert.deepEqual(
+    parts.map((part) => part.type),
+    ["text", "data-a2ui", "text", "data-a2ui-error", "text"],
+  );
+  assert.match(parts[3].data.message, /Widget/);
+  assert.equal(parts.at(-1).text, "Three.");
+});
+
+test("a block over the limit is rejected before the validator reads past it", async () => {
+  const fed = [];
+  const openStream = A2uiRequestProcessor.prototype.openStream;
+  const spy = mock.method(A2uiRequestProcessor.prototype, "openStream", function (options) {
+    const stream = openStream.call(this, options);
+    const feed = stream.feed.bind(stream);
+    stream.feed = (chunk) => {
+      fed.push(chunk);
+      return feed(chunk);
+    };
+    return stream;
+  });
+  try {
+    const rows = Array.from({ length: 400 }, (_, i) => `{spec: "Row ${i}"}`).join(", ");
+    const text = `Before.\n<a2ui>\nsurface("big")\nroot = Table(_, [{key: "spec", label: "Spec"}], [${rows}])\nnope = Widget()\n</a2ui>\nAfter.`;
+    const { parts } = await message(await run(genui({ maxBlockBytes: 2048 }), answer(text, 4096)));
+    assert.deepEqual(
+      parts.map((part) => part.type),
+      ["text", "data-a2ui-error", "text"],
+    );
+    assert.match(parts[1].data.message, /longer than 2048 bytes/);
+    assert.equal(parts[2].text, "After.");
+    const read = fed.join("");
+    assert.ok(!read.includes("Widget"), "the validator read past the limit");
+    assert.ok(Buffer.byteLength(read) < 2048 + "Before.\n<a2ui>\n".length);
+  } finally {
+    spy.mock.restore();
+  }
+});
+
+test("an aborted answer keeps what it showed, and its open block isn't an error", async () => {
+  const chunks = answer('Hi.\n<a2ui>\nsurface("s")\nroot = Column([a, b])\na = Text("one")\nb = Te').slice(
+    0,
+    -2,
+  );
+  chunks.push({ type: "abort" });
+  const out = await run(genui(), chunks);
+  assert.ok(!out.some((chunk) => chunk.type === "data-a2ui-error"));
+  assert.equal(out.at(-1).type, "abort");
+  const last = out.filter((chunk) => chunk.type === "data-a2ui").at(-1);
+  assert.deepEqual(
+    last.data.messages.flatMap((each) =>
+      (each.createSurface ?? each.updateComponents).components.map((c) => c.id),
+    ),
+    ["root", "a"],
+  );
+});
+
+test("text parts in later steps are read too, against the same surfaces", async () => {
+  const chunks = [
+    { type: "start" },
+    { type: "text-start", id: "s1" },
+    { type: "text-delta", id: "s1", delta: '<a2ui>\nsurface("s")\nroot = Text("first")\n</a2ui>' },
+    { type: "text-end", id: "s1" },
+    { type: "tool-input-available", toolCallId: "c1", toolName: "search", input: {} },
+    { type: "text-start", id: "s2" },
+    {
+      type: "text-delta",
+      id: "s2",
+      delta: 'Updated.\n<a2ui>\nsurface("s", update=true)\nroot = Text("second")\n</a2ui>',
+    },
+    { type: "text-end", id: "s2" },
+    { type: "finish" },
+  ];
+  const { parts } = await message(await run(genui(), chunks));
+  const surface = parts.find((part) => part.type === "data-a2ui");
+  assert.equal(parts.filter((part) => part.type === "data-a2ui").length, 1);
+  const texts = surface.data.messages.flatMap((each) =>
+    (each.createSurface ?? each.updateComponents).components.map((c) => c.text),
+  );
+  assert.equal(texts.at(-1), "second");
+});
+
+/** A chat: the person asks, the recorded answer, then each later message. */
+async function chat(...later) {
+  const answered = await message(await run(genui(), recorded));
+  return [
+    { id: "ask-1", role: "user", parts: [{ type: "text", text: "Compare laptops" }] },
+    answered,
+    ...later,
+  ];
+}
+const watch = (messageId, sourceComponentId = "watch") =>
+  surfaceAction(
+    {
+      version: "1.0",
+      action: {
+        name: "watch_prices",
+        surfaceId: "laptops",
+        sourceComponentId,
+        timestamp: "2026-12-21T10:00:00.000Z",
+        context: { email: "ada@example.com", models: ["air", "xps", "zen"] },
+        userMessage: "Watch these prices for me",
+      },
+    },
+    messageId,
+  );
+const modelText = (model) =>
+  model.content.map((part) => (typeof part === "string" ? part : (part.text ?? ""))).join("");
+
+test("an action goes back to the model as its A2UI message, and the surface as the A2UI it holds", async () => {
+  const ui = genui();
+  const messages = await chat({ id: "act-1", role: "user", ...watch("answer-1") });
+  assert.deepEqual(
+    messages.at(-1).parts.map((part) => part.type),
+    ["text", "data-a2ui-action"],
+  );
+  const model = await convertToModelMessages(messages, { convertDataPart: ui.convertDataPart(messages) });
+  const surface = modelText(model[1]);
+  assert.match(
+    surface,
+    /^Here are the three laptops[\s\S]*<a2ui>\nsurface\("laptops"\)[\s\S]*<\/a2ui>[\s\S]*refurbished/,
+  );
+  assert.ok(surface.includes('compare = Table("Compared on what matters most"'));
+  const action = modelText(model[2]);
+  assert.match(action, /^Watch these prices for me/);
+  assert.ok(action.includes(JSON.stringify(messages.at(-1).parts[1].data.message)));
+});
+
+test("an action from an earlier answer, or naming what that answer didn't show, is dropped and the model told", async () => {
+  const ui = genui();
+  const later = { id: "answer-2", role: "assistant", parts: [{ type: "text", text: "Sure." }] };
+  for (const messages of [
+    await chat({ id: "u2", role: "user", parts: [{ type: "text", text: "And tablets?" }] }, later, {
+      id: "act-1",
+      role: "user",
+      ...watch("answer-1"),
+    }),
+    await chat({ id: "act-1", role: "user", ...watch("answer-1", "not-a-component") }),
+    await chat({ id: "act-1", role: "user", ...watch("someone-else") }),
+  ]) {
+    const model = await convertToModelMessages(messages, { convertDataPart: ui.convertDataPart(messages) });
+    const text = modelText(model.at(-1));
+    assert.match(text, /was dropped: that surface is from an earlier answer/);
+    assert.ok(!text.includes("ada@example.com"));
+  }
+});
+
+test("other data parts go to the fallback; a rejected block's part tells the model why", async () => {
+  const ui = genui();
+  const messages = [
+    {
+      id: "a",
+      role: "assistant",
+      parts: [
+        { type: "data-a2ui-error", data: { message: "Function 'Widget' is not defined" } },
+        { type: "data-weather", data: { city: "Oslo" } },
+      ],
+    },
+  ];
+  const convert = ui.convertDataPart(messages, (part) => ({
+    type: "text",
+    text: `weather ${part.data.city}`,
+  }));
+  const model = await convertToModelMessages(messages, { convertDataPart: convert });
+  assert.equal(
+    modelText(model[0]),
+    "(An A2UI block here was rejected and not shown: Function 'Widget' is not defined)weather Oslo",
+  );
+});
+
+test("a surface sent back over its byte limit is left out before it's checked", async () => {
+  const ui = genui({ maxBlockBytes: 1024 });
+  const apply = mock.method(RendererState.prototype, "apply");
+  try {
+    const text = (size) => ({
+      version: "1.0",
+      createSurface: {
+        surfaceId: "s",
+        components: [{ id: "root", component: "Text", "@catalogId": catalogs[0].id, text: "x".repeat(size) }],
+      },
+    });
+    const part = (size) => ({ type: "data-a2ui", id: "s", data: { surfaceId: "s", messages: [text(size)] } });
+    const convert = ui.convertDataPart([]);
+    assert.match(convert(part(100)).text, /^<a2ui>/);
+    assert.equal(apply.mock.callCount(), 1);
+    assert.equal(convert(part(9000)), undefined);
+    assert.equal(apply.mock.callCount(), 1);
+    const many = {
+      ...part(10),
+      data: { surfaceId: "s", messages: Array.from({ length: 20 }, () => text(900)) },
+    };
+    assert.equal(convert(many), undefined);
+    assert.equal(apply.mock.callCount(), 1);
+    // Messages that aren't the surface's, or don't check, are left out too.
+    assert.equal(convert({ ...part(10), data: { surfaceId: "t", messages: [text(10)] } }), undefined);
+    assert.equal(
+      convert({ ...part(10), data: { surfaceId: "s", messages: [{ ...text(10), version: "0.9" }] } }),
+      undefined,
+    );
+    const unknown = text(10);
+    unknown.createSurface.components[0].component = "Widget";
+    assert.equal(convert({ ...part(10), data: { surfaceId: "s", messages: [unknown] } }), undefined);
+  } finally {
+    apply.mock.restore();
+  }
+});

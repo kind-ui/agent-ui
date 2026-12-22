@@ -29,7 +29,7 @@ const REQUIRED_FILES = ["dist/styles/agent-ui.css", "LICENSE", "THIRD_PARTY_NOTI
 const PEER_ENTRIES = {
   "./genui": ["@a2ui/web_core"],
   "./genui/surface": ["@a2ui/web_core"],
-  "./adapters/ai-sdk/genui/server": ["@a2ui/agent", "ai"],
+  "./adapters/ai-sdk/genui/server": ["@a2ui/agent", "@a2ui/web_core", "ai"],
 };
 const A2UI_ALLOWED = [
   ["core/genui/", /^@a2ui\/web_core\/(state|expressions)$/],
@@ -182,9 +182,20 @@ if (!existsSync(new URL(import.meta.resolve("${pkg.name}/styles.css")))) throw n
       ],
       consumer,
     );
+    // `@a2ui/agent` asks for `@a2ui/web_core` ^0.18.0, which must resolve to the exact pin, not a copy of its own.
+    if (existsSync(join(consumer, "node_modules/@a2ui/agent/node_modules/@a2ui/web_core")))
+      throw new Error("@a2ui/agent installed its own @a2ui/web_core");
+    const webCore = JSON.parse(
+      readFileSync(join(consumer, "node_modules/@a2ui/web_core/package.json"), "utf8"),
+    );
+    if (webCore.version !== pkg.peerDependencies["@a2ui/web_core"])
+      throw new Error(`@a2ui/web_core resolved to ${webCore.version}`);
     writeFileSync(
       join(consumer, "peer-import.mjs"),
-      peerEntries.map((entry) => `await import(${JSON.stringify(entry)});`).join("\n"),
+      `${peerEntries.map((entry) => `await import(${JSON.stringify(entry)});`).join("\n")}
+const { genui } = await import("${pkg.name}/adapters/ai-sdk/genui/server");
+if (!genui().prompt.includes("Facts(")) throw new Error("the server prompt has no Kind catalog");
+`,
     );
     run("node", ["peer-import.mjs"], consumer);
     writeFileSync(
