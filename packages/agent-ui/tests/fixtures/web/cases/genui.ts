@@ -1,11 +1,16 @@
+import { basicCatalog } from "@kind-ui/agent-ui/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
 import type { SurfaceData } from "@kind-ui/agent-ui/genui/surface";
 import type { AgentAction } from "@ui-sdk/web/agent";
+import { basicBlocks } from "../../../../src/web/genui/blocks.basic.js";
+import { kindBlocks } from "../../../../src/web/genui/blocks.kind.js";
 import { defineSurface } from "../../../../src/web/genui/surface.js";
 import {
   actionHost,
   booking,
   examples,
   messagesRecord,
+  mixed,
   rows,
   streamOf,
   updateRow,
@@ -138,7 +143,18 @@ const messages = (root: HTMLElement) => {
   root.append(el);
 };
 
+const mixedCase = (root: HTMLElement) => {
+  const el = page();
+  const shown = surface("surface", mixed);
+  shown.catalogs = [basicCatalog, kindCatalog];
+  shown.readers = kindReaders;
+  shown.blocks = { ...basicBlocks, ...kindBlocks };
+  el.append(shown);
+  root.append(el);
+};
+
 export const cases = {
+  mixed: mixedCase,
   example,
   stream,
   rows: rowsCase,

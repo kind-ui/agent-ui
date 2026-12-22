@@ -528,9 +528,12 @@ const primitives = Object.keys(entries).filter((name) => name.endsWith("Primitiv
 
 test("no generative UI primitive shares a name with one in ./core", () =>
   assert.deepEqual(
-    [...Object.keys(genui), ...Object.keys(dataTable), ...Object.keys(facts), ...Object.keys(genuiSurface)].filter(
-      (name) => name.endsWith("Primitive") && name in core,
-    ),
+    [
+      ...Object.keys(genui),
+      ...Object.keys(dataTable),
+      ...Object.keys(facts),
+      ...Object.keys(genuiSurface),
+    ].filter((name) => name.endsWith("Primitive") && name in core),
     [],
   ));
 

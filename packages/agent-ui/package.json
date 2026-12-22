@@ -65,6 +65,10 @@
       "types": "./dist/core/genui/blocks/facts/index.d.ts",
       "default": "./dist/core/genui/blocks/facts/index.js"
     },
+    "./genui/kind": {
+      "types": "./dist/core/genui/kind.d.ts",
+      "default": "./dist/core/genui/kind.js"
+    },
     "./genui/surface": {
       "types": "./dist/core/genui/surface.d.ts",
       "default": "./dist/core/genui/surface.js"

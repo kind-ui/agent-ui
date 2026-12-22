@@ -228,3 +228,56 @@ export const messagesRecord = () => ({
   errors: [] as { code: string; message: string }[],
   opened: [] as string[],
 });
+
+const KIND = "https://kindui.dev/a2ui/v1/catalog.json";
+
+/**
+ * A basic surface holding Kind blocks: a Facts, a Table bound to data, and a Facts whose second item is null, which
+ * shows its error in its place while the blocks around it render.
+ */
+export const mixed: SurfaceData = {
+  surfaceId: "mixed",
+  messages: [
+    create(
+      "mixed",
+      [
+        { id: "root", component: "Column", children: ["title", "specs", "runs", "broken", "after"] },
+        { id: "title", component: "Text", text: "## Laptop and test runs" },
+        {
+          id: "specs",
+          "@catalogId": KIND,
+          component: "Facts",
+          columns: 2,
+          items: [
+            { label: "Weight", value: "1.24 kg", hint: "With the battery in" },
+            { label: "Memory", value: "16 GB" },
+          ],
+        },
+        {
+          id: "runs",
+          "@catalogId": KIND,
+          component: "Table",
+          caption: "Test runs",
+          columns: [
+            { key: "suite", label: "Suite" },
+            { key: "tests", label: "Tests", type: "number" },
+          ],
+          rows: { "@path": "/runs" },
+        },
+        {
+          id: "broken",
+          "@catalogId": KIND,
+          component: "Facts",
+          items: [{ label: "Fine", value: "Yes" }, null],
+        },
+        { id: "after", component: "Text", text: "Still here", variant: "caption" },
+      ],
+      {
+        runs: [
+          { suite: "unit", tests: 412 },
+          { suite: "browser", tests: 96 },
+        ],
+      },
+    ),
+  ],
+};

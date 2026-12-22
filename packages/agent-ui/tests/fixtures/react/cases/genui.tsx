@@ -1,7 +1,11 @@
+import { basicCatalog } from "@kind-ui/agent-ui/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
 import type { SurfaceData } from "@kind-ui/agent-ui/genui/surface";
 import type { AgentAction } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { flushSync } from "react-dom";
+import { basicBlocks } from "../../../../src/react/genui/blocks.basic.js";
+import { kindBlocks } from "../../../../src/react/genui/blocks.kind.js";
 import { Surface } from "../../../../src/react/genui/surface.js";
 import { expose } from "../../shared/expose.js";
 import {
@@ -9,6 +13,7 @@ import {
   booking,
   examples,
   messagesRecord,
+  mixed,
   rows,
   streamOf,
   updateRow,
@@ -129,6 +134,17 @@ function Messages() {
   );
 }
 
+const blocks = { ...basicBlocks, ...kindBlocks };
+const catalogs = [basicCatalog, kindCatalog];
+
+function Mixed() {
+  return (
+    <div className={page}>
+      <Surface id="surface" data={mixed} catalogs={catalogs} readers={kindReaders} blocks={blocks} />
+    </div>
+  );
+}
+
 export const cases = {
   example: (params: URLSearchParams) => <Example name={params.get("name") ?? ""} />,
   stream: (params: URLSearchParams) => <Stream name={params.get("name") ?? ""} />,
@@ -137,4 +153,5 @@ export const cases = {
   "read-only": () => <Action readOnly />,
   turns: () => <Turns />,
   messages: () => <Messages />,
+  mixed: () => <Mixed />,
 };

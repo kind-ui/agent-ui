@@ -94,6 +94,8 @@ const RENDER_EXEMPT = new Set(["src/vue/internal/kind-class.ts", "src/svelte/int
 // every forbidden pattern still applies (AI SDK bindings spec D2). They may import `ai` types; only the files that
 // build a chat on `AbstractChat` import `ai` at runtime. Svelte's is its folder.
 const COMPOSITION = new Set([
+  "src/react/genui/blocks.kind.tsx",
+  "src/web/genui/blocks.kind.ts",
   "src/react/ai-sdk-chat.tsx",
   "src/vue/ai-sdk-chat.ts",
   "src/svelte/ai-sdk-chat",

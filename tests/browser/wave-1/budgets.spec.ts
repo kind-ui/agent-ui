@@ -678,7 +678,7 @@ for (const size of SIZES) {
     const counts = await most(
       page,
       10,
-      'kindGenui.update(3, `Changed ${(window.kindStep = (window.kindStep ?? 0) + 1)}`)',
+      "kindGenui.update(3, `Changed ${(window.kindStep = (window.kindStep ?? 0) + 1)}`)",
     );
     expect(counts.writes).toBeLessThanOrEqual(limit.writes);
     expect(counts.renders).toBeLessThanOrEqual(limit.renders);
