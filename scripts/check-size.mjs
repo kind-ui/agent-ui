@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Fails when a public entry, bundled with its dependencies, minified and gzipped, grows past its limit in
 // size-budget.json, or when an app importing one export of `./core` (`imports`) does: those prove the entry
-// tree-shakes, so one component doesn't bring in every other, or when a client entry bundles zod or Lit. Reads the
-// built dist, so run it after `npm run build`.
+// tree-shakes, so one component doesn't bring in every other, or when a client entry bundles zod or Lit. An entry
+// with a `lazy` budget for one of its dynamic chunks (`"./genui regex"`) counts only what loads with it, and each such
+// chunk, with what it alone brings, against its own; any other entry counts every chunk. Reads the built dist, so
+// run it after `npm run build`.
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build } from "vite";
@@ -20,7 +22,33 @@ const ENTRY = join(root, "size-entry.js");
 const SERVER_ONLY = /\/node_modules\/(zod|zod-to-json-schema|lit|lit-html|lit-element|@lit\/[^/]+)\//;
 const SERVER_ENTRIES = new Set(["./adapters/ai-sdk/genui/server"]);
 
-/** Bundles `code` as an app's only module would be, and returns its gzipped size and the modules it holds. */
+const gzipped = (chunks) =>
+  chunks.reduce((total, chunk) => total + gzipSync(chunk.code ?? chunk.source).length, 0);
+
+/**
+ * Splits a build's output into what loads with the entry (its chunk and every chunk it imports statically) and
+ * each dynamic chunk with the chunks only it brings, named by the module it loads (`regex` for `regex.js`).
+ */
+export function splitChunks(output) {
+  const byName = new Map(output.map((chunk) => [chunk.fileName, chunk]));
+  const closure = (chunk, seen = new Set()) => {
+    if (seen.has(chunk)) return seen;
+    seen.add(chunk);
+    for (const name of chunk.imports ?? []) closure(byName.get(name), seen);
+    return seen;
+  };
+  const eager = new Set(output.filter((chunk) => chunk.isEntry).flatMap((chunk) => [...closure(chunk)]));
+  const lazy = new Map();
+  for (const chunk of output.filter((each) => each.isDynamicEntry && !eager.has(each)))
+    lazy.set(
+      basename(chunk.facadeModuleId).replace(/\.[^.]+$/, ""),
+      [...closure(chunk)].filter((each) => !eager.has(each)),
+    );
+  const assets = output.filter((chunk) => chunk.type === "asset");
+  return { eager: [...eager, ...assets], lazy };
+}
+
+/** Bundles `code` as an app's only module would be, and returns its chunks and the modules it holds. */
 async function bundle(code) {
   const [output] = await build({
     configFile: false,
@@ -34,34 +62,55 @@ async function bundle(code) {
     ],
     build: { write: false, minify: true, lib: { entry: ENTRY, formats: ["es"], fileName: "entry" } },
   });
-  return {
-    size: output.output.reduce((total, chunk) => total + gzipSync(chunk.code ?? chunk.source).length, 0),
-    modules: output.output.flatMap((chunk) => chunk.moduleIds ?? []),
+  return { output: output.output, modules: output.output.flatMap((chunk) => chunk.moduleIds ?? []) };
+}
+
+async function main() {
+  let over = false;
+  const check = (name, size, limit) => {
+    over ||= size > limit;
+    console.log(`${size > limit ? "over" : "ok"}: ${name} ${size} B gzip (limit ${limit} B)`);
   };
+
+  for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
+    const limit = budget[entry];
+    if (limit === undefined) {
+      console.log(`missing: ${entry} has no limit in size-budget.json`);
+      over = true;
+      continue;
+    }
+    const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
+    const lazyBudgets = Object.keys(budget.lazy ?? {}).filter((name) => name.startsWith(`${entry} `));
+    if (lazyBudgets.length === 0) check(entry, gzipped(output), limit);
+    else {
+      const { eager, lazy } = splitChunks(output);
+      check(entry, gzipped(eager), limit);
+      for (const [name, chunks] of lazy) {
+        const key = `${entry} ${name}`;
+        if (budget.lazy[key] === undefined) {
+          console.log(`missing: ${key} has no limit in size-budget.json's lazy`);
+          over = true;
+        } else check(key, gzipped(chunks), budget.lazy[key]);
+      }
+      for (const key of lazyBudgets.filter((key) => !lazy.has(key.slice(entry.length + 1)))) {
+        console.log(`unused: ${key} names no lazy chunk of ${entry}`);
+        over = true;
+      }
+    }
+    const serverOnly = SERVER_ENTRIES.has(entry) ? [] : modules.filter((id) => SERVER_ONLY.test(id));
+    if (serverOnly.length) {
+      over = true;
+      console.log(`server-only: ${entry} bundles ${serverOnly[0]}`);
+    }
+  }
+  for (const [name, limit] of Object.entries(budget.imports)) {
+    check(
+      `./core ${name}`,
+      gzipped((await bundle(`export { ${name} } from "${pkg.name}/core";`)).output),
+      limit,
+    );
+  }
+  if (over) process.exit(1);
 }
 
-let over = false;
-const check = (name, size, limit) => {
-  over ||= size > limit;
-  console.log(`${size > limit ? "over" : "ok"}: ${name} ${size} B gzip (limit ${limit} B)`);
-};
-
-for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
-  const limit = budget[entry];
-  if (limit === undefined) {
-    console.log(`missing: ${entry} has no limit in size-budget.json`);
-    over = true;
-    continue;
-  }
-  const { size, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
-  check(entry, size, limit);
-  const serverOnly = SERVER_ENTRIES.has(entry) ? [] : modules.filter((id) => SERVER_ONLY.test(id));
-  if (serverOnly.length) {
-    over = true;
-    console.log(`server-only: ${entry} bundles ${serverOnly[0]}`);
-  }
-}
-for (const [name, limit] of Object.entries(budget.imports)) {
-  check(`./core ${name}`, (await bundle(`export { ${name} } from "${pkg.name}/core";`)).size, limit);
-}
-if (over) process.exit(1);
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

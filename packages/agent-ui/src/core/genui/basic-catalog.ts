@@ -1,0 +1,120 @@
+// Written by scripts/build-genui-basic.mjs from A2UI's basic catalog (catalogs/basic/v1/catalog.json); don't edit.
+import type { CatalogSpec } from "./catalog.js";
+
+export const basicCatalog: CatalogSpec = {
+  id: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+  version: "1.0",
+  components: {
+    Text: { props: { text: "string" } },
+    Image: {
+      props: { url: "string", description: "string" },
+      urls: { props: { url: { context: "media" } } },
+    },
+    Icon: { props: { name: "value" } },
+    Video: {
+      props: { url: "string", posterUrl: "string" },
+      urls: { props: { url: { context: "media" }, posterUrl: { context: "media" } } },
+    },
+    AudioPlayer: {
+      props: { url: "string", description: "string" },
+      urls: { props: { url: { context: "media" } } },
+    },
+    Row: { props: { children: "children" } },
+    Column: { props: { children: "children" } },
+    List: { props: { children: "children" } },
+    Card: { props: { child: "child" } },
+    Tabs: { props: { tabs: { items: { title: "string", child: "child" } } } },
+    Modal: { props: { trigger: "child", content: "child" } },
+    Divider: { props: {} },
+    Button: { props: { child: "child", action: "action" }, checks: true },
+    TextField: { props: { label: "string", value: "string", placeholder: "string" }, checks: true },
+    CheckBox: { props: { label: "string", value: "boolean" }, checks: true },
+    ChoicePicker: {
+      props: { label: "string", options: { items: { label: "string" } }, value: "list" },
+      checks: true,
+    },
+    Slider: { props: { label: "string", value: "number" }, checks: true },
+    DateTimeInput: {
+      props: { value: "string", min: "string", max: "string", label: "string" },
+      checks: true,
+    },
+  },
+  functions: {
+    required: { args: { value: "value" }, required: ["value"], closed: true },
+    regex: {
+      args: { value: "string", pattern: "value" },
+      types: { value: "string", pattern: "string" },
+      required: ["value", "pattern"],
+      closed: true,
+    },
+    length: {
+      args: { value: "value", min: "value", max: "value" },
+      types: { min: "integer", max: "integer" },
+      required: ["value"],
+      closed: true,
+    },
+    numeric: {
+      args: { value: "number", min: "value", max: "value" },
+      types: { value: "number", min: "number", max: "number" },
+      required: ["value"],
+      closed: true,
+    },
+    email: { args: { value: "string" }, types: { value: "string" }, required: ["value"], closed: true },
+    formatString: {
+      args: { value: "string" },
+      types: { value: "string" },
+      required: ["value"],
+      closed: true,
+    },
+    formatNumber: {
+      args: { value: "number", decimals: "number", grouping: "boolean" },
+      types: { value: "number", decimals: "number" },
+      required: ["value"],
+      closed: true,
+    },
+    formatCurrency: {
+      args: { value: "number", currency: "string", decimals: "number", grouping: "boolean" },
+      types: { value: "number", currency: "string", decimals: "number" },
+      required: ["currency", "value"],
+      closed: true,
+    },
+    formatDate: {
+      args: { value: "value", format: "string" },
+      types: { format: "string" },
+      required: ["format", "value"],
+      closed: true,
+    },
+    pluralize: {
+      args: {
+        value: "number",
+        zero: "string",
+        one: "string",
+        two: "string",
+        few: "string",
+        many: "string",
+        other: "string",
+      },
+      types: {
+        value: "number",
+        zero: "string",
+        one: "string",
+        two: "string",
+        few: "string",
+        many: "string",
+        other: "string",
+      },
+      required: ["value", "other"],
+      closed: true,
+    },
+    openUrl: {
+      args: { url: "string" },
+      types: { url: "string" },
+      required: ["url"],
+      closed: true,
+      activation: true,
+    },
+    and: { args: { values: "value" }, types: { values: "array" }, required: ["values"], closed: true },
+    or: { args: { values: "value" }, types: { values: "array" }, required: ["values"], closed: true },
+    not: { args: { value: "boolean" }, required: ["value"], closed: true },
+  },
+};
