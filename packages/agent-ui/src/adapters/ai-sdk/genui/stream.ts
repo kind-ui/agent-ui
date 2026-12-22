@@ -1,10 +1,8 @@
 import type { A2uiRequestProcessor, ResponseStream, StreamPart } from "@a2ui/agent";
 import type { ProviderMetadata, UIMessageChunk } from "ai";
-import type { SurfaceData, SurfaceError, SurfaceMessage } from "../surface.js";
-
-/** A chunk the transform adds: a surface, written again as it streams, or a block it rejected. */
-export type SurfaceChunk =
-  { type: "data-a2ui"; id: string; data: SurfaceData } | { type: "data-a2ui-error"; data: SurfaceError };
+import type { SurfaceMessage } from "../surface.js";
+import { expandedSize } from "./expansion.js";
+import type { SurfaceChunk } from "./types.js";
 
 type Chunk = UIMessageChunk;
 type Emit = (chunk: Chunk | SurfaceChunk) => void;
@@ -14,8 +12,7 @@ const CLOSE = "</a2ui>";
 // The model's text is fed in slices no longer than this, so a block over its limit is cut off before the
 // validator reads the slice that crosses it.
 const SLICE = 4096;
-// A surface's part is written again at most this often, and only once it has doubled since the last write
-// (or at the end of its block), so what crosses the wire stays under 3 times the surface's final part.
+// While a block streams, a surface's part is written again no sooner than this after the last write.
 const INTERVAL = 150;
 
 const encoder = new TextEncoder();
@@ -54,14 +51,26 @@ const componentsOf = (message: SurfaceMessage) =>
   ((message.createSurface ?? message.updateComponents) as { components?: Component[] } | undefined)
     ?.components;
 
-/** One surface's part: what has been written, and what waits for the next write. */
+/** When a surface's part is written: as the stream goes, as a block ends, or as the answer ends. */
+type Moment = "stream" | "block" | "end";
+
+/**
+ * One surface's part: what has been written, and what waits for the next write. The part is written as soon as
+ * the surface is created and at the end of the block that created it; otherwise only once it has doubled since the
+ * last write (and, while its block streams, no sooner than `INTERVAL` after it), and at the end of the answer. So
+ * every write but those two and the last is at least twice the one before, and what crosses the wire stays near 3
+ * times the final part however many blocks update the surface.
+ */
 class SurfaceWriter {
   readonly messages: SurfaceMessage[] = [];
   private pending: SurfaceMessage[] = [];
+  // An upper bound on what `pending` adds to the part, since compacting only drops messages.
+  private pendingSize = 0;
   // Each component as last queued, so a component the stream emits again unchanged isn't sent twice.
   private readonly queued = new Map<string, string>();
   private written = 0;
   private writtenAt = Number.NEGATIVE_INFINITY;
+  private settled = false;
   private readonly frame: number;
 
   constructor(
@@ -88,21 +97,31 @@ class SurfaceWriter {
     for (const component of componentsOf(message) ?? [])
       this.queued.set(component.id, JSON.stringify(component));
     this.pending.push(message);
+    this.pendingSize += JSON.stringify(message).length + 1;
   }
 
-  /** Writes the part, unless it was written less than `INTERVAL` ago or hasn't doubled since. */
-  write(force: boolean) {
+  write(moment: Moment) {
+    const settling = moment === "block" && !this.settled;
+    if (moment === "block") this.settled = true;
     if (this.pending.length === 0) return;
+    const force = this.written === 0 || moment === "end" || settling;
+    const base = this.written || this.frame;
+    if (
+      !force &&
+      (base + this.pendingSize < 2 * this.written ||
+        (moment === "stream" && Date.now() - this.writtenAt < INTERVAL))
+    )
+      return;
     const pending = compact(this.pending);
-    let size = this.written || this.frame;
+    let size = base;
     let count = this.messages.length;
     for (const message of pending) size += JSON.stringify(message).length + (count++ > 0 ? 1 : 0);
-    const now = Date.now();
-    if (!force && (now - this.writtenAt < INTERVAL || size < 2 * this.written)) return;
+    if (!force && size < 2 * this.written) return;
     this.messages.push(...pending);
     this.pending = [];
+    this.pendingSize = 0;
     this.written = size;
-    this.writtenAt = now;
+    this.writtenAt = Date.now();
     this.emit({
       type: "data-a2ui",
       id: this.surfaceId,
@@ -147,7 +166,9 @@ class TextReader {
   private segment = 0;
   private open = false;
   private blockBytes = 0;
-  // The end of the text fed outside a block, for an opening tag split across slices.
+  // The open block's text, for the bound on what it compiles to.
+  private blockText = "";
+  // The end of the text fed so far, for a tag split across slices.
   private recent = "";
   // While a rejected block is skipped: the text read since, up to its closing tag.
   private skipping: string | undefined;
@@ -164,6 +185,9 @@ class TextReader {
   }
 
   end(chunk: Extract<Chunk, { type: "text-end" }>, aborted: boolean) {
+    // Closing compiles the open block's last statement.
+    if (this.skipping === undefined && this.stream.isInBlock && this.overgrown())
+      this.reject(this.overgrownText(), "");
     if (this.skipping === undefined) {
       let parts: StreamPart[];
       try {
@@ -174,7 +198,7 @@ class TextReader {
       this.show(aborted ? parts.filter((part) => part.type !== "error") : parts, undefined);
     }
     if (this.open) this.answer.emit({ ...chunk, id: this.id });
-    this.answer.writeSurfaces(true);
+    this.answer.writeSurfaces("end");
   }
 
   private get id() {
@@ -198,45 +222,58 @@ class TextReader {
       return;
     }
     const inBlock = this.stream.isInBlock;
-    if (!inBlock) {
-      // Feed up to the end of an opening tag on its own, so what follows it is counted before it's fed.
-      const at = (this.recent + slice).indexOf(OPEN);
-      const cut = at + OPEN.length - this.recent.length;
-      if (at >= 0 && cut < slice.length) {
-        this.read(slice.slice(0, cut), providerMetadata);
-        this.read(slice.slice(cut), providerMetadata);
-        return;
-      }
-    } else {
-      const end = slice.indexOf(CLOSE);
-      this.blockBytes += bytes(end < 0 ? slice : slice.slice(0, end));
+    // A slice ends at the tag that opens or closes a block, so what a block holds is counted before it's fed.
+    const tag = inBlock ? CLOSE : OPEN;
+    const window = this.recent + slice;
+    const at = window.indexOf(tag, Math.max(0, this.recent.length - tag.length + 1));
+    const cut = at + tag.length - this.recent.length;
+    if (at >= 0 && cut < slice.length) {
+      this.read(slice.slice(0, cut), providerMetadata);
+      this.read(slice.slice(cut), providerMetadata);
+      return;
+    }
+    if (inBlock) {
+      this.blockBytes += bytes(at < 0 ? slice : slice.slice(0, Math.max(0, at - this.recent.length)));
       if (this.blockBytes > this.answer.maxBlockBytes)
         return this.reject(
           `The block is longer than ${this.answer.maxBlockBytes} bytes, so it wasn't read.`,
           slice,
         );
+      // A statement compiles once its line or the block ends.
+      this.blockText += slice.endsWith(CLOSE) ? slice.slice(0, -CLOSE.length) : slice;
+      if ((slice.includes("\n") || slice.endsWith(CLOSE)) && this.overgrown())
+        return this.reject(this.overgrownText(), slice);
     }
     let parts: StreamPart[];
     try {
       parts = this.stream.feed(slice);
     } catch (error) {
       this.show(partialResults(error), providerMetadata);
-      return this.reject(errorText(error), inBlock || slice.includes(OPEN) ? slice : undefined);
+      return this.reject(errorText(error), inBlock || at >= 0 ? slice : undefined);
     }
     this.show(parts, providerMetadata);
-    if (!inBlock) {
-      const fed = this.recent + slice;
-      this.recent = fed.slice(1 - OPEN.length);
-      if (this.stream.isInBlock) this.blockBytes = fed.endsWith(OPEN) ? 0 : bytes(slice);
-    } else if (!this.stream.isInBlock) this.recent = slice.slice(1 - OPEN.length);
-    this.answer.writeSurfaces(!this.stream.isInBlock);
+    this.recent = window.slice(1 - CLOSE.length);
+    if (!inBlock && this.stream.isInBlock) {
+      this.blockBytes = at >= 0 ? 0 : bytes(slice);
+      this.blockText = at >= 0 ? "" : slice;
+    }
+    this.answer.writeSurfaces(this.stream.isInBlock ? "stream" : "block");
+  }
+
+  private overgrown() {
+    return expandedSize(this.blockText, this.answer.components) > this.answer.maxExpandedSize;
+  }
+
+  private overgrownText() {
+    return `The block names its values so often that it would compile to more than ${this.answer.maxExpandedSize} characters, so it wasn't read.`;
   }
 
   /** Shows the error in the block's place and skips the rest of the block, from `rest`, if it's still open. */
   private reject(message: string, rest: string | undefined) {
+    this.blockText = "";
     this.breakText();
     this.answer.emit({ type: "data-a2ui-error", data: { message } });
-    this.answer.writeSurfaces(true);
+    this.answer.writeSurfaces("block");
     this.recent = "";
     if (rest === undefined) this.stream = this.answer.openStream();
     else {
@@ -287,12 +324,17 @@ class Answer {
   private readonly readers = new Map<string, TextReader>();
   private readonly surfaces = new Map<string, SurfaceWriter>();
 
+  readonly components: ReadonlySet<string>;
+  readonly maxExpandedSize: number;
+
   constructor(
     private readonly processor: A2uiRequestProcessor,
     readonly maxBlockBytes: number,
     readonly emit: Emit,
   ) {
     this.state = processor.createState();
+    this.components = new Set(processor.catalogs.flatMap((catalog) => [...catalog.components.keys()]));
+    this.maxExpandedSize = 8 * maxBlockBytes;
   }
 
   openStream() {
@@ -309,11 +351,11 @@ class Answer {
     }
     surface.add(message);
     // A new surface takes its place in the answer at once.
-    if (surface.messages.length === 0) surface.write(true);
+    if (surface.messages.length === 0) surface.write("stream");
   }
 
-  writeSurfaces(force: boolean) {
-    for (const surface of this.surfaces.values()) surface.write(force);
+  writeSurfaces(moment: Moment) {
+    for (const surface of this.surfaces.values()) surface.write(moment);
   }
 
   read(chunk: Chunk) {
@@ -350,11 +392,11 @@ class Answer {
   end(aborted: boolean) {
     for (const [id, reader] of this.readers) reader.end({ type: "text-end", id }, aborted);
     this.readers.clear();
-    this.writeSurfaces(true);
+    this.writeSurfaces("end");
   }
 }
 
-export function transformStream<Input extends Chunk>(
+export function transformStream<Input extends { type: string }>(
   processor: A2uiRequestProcessor,
   maxBlockBytes: number,
   stream: ReadableStream<Input>,
@@ -368,7 +410,8 @@ export function transformStream<Input extends Chunk>(
         );
       },
       transform(chunk) {
-        answer.read(chunk);
+        // A UI message stream's chunks; the ones the transform doesn't read pass through as they are.
+        answer.read(chunk as unknown as Chunk);
       },
       flush() {
         answer.end(false);

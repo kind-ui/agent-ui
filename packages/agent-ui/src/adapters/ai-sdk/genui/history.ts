@@ -1,21 +1,13 @@
 import { type A2uiRequestProcessor, type AgentToRendererMessage, RendererState } from "@a2ui/agent";
-import type { FilePart, TextPart } from "ai";
 import type { SurfaceAction, SurfaceActionMessage, SurfaceData, SurfaceMessage } from "../surface.js";
-
-/** A data part as `convertToModelMessages` hands it over. */
-export type DataPart = { type: string; id?: string; data: unknown };
-/** A chat message, as far as the converter reads it. */
-export type HistoryMessage = { id: string; role: string; parts: readonly { type: string }[] };
-export type DataPartConverter<Part extends DataPart = DataPart> = (
-  part: Part,
-) => TextPart | FilePart | undefined;
+import type { DataPart, HistoryMessage, SurfaceText } from "./types.js";
 
 type Limits = { envelope: number; payload: number };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const isString = (value: unknown): value is string => typeof value === "string";
-const text = (value: string): TextPart => ({ type: "text", text: value });
+const text = (value: string): SurfaceText => ({ type: "text", text: value });
 
 const encoder = new TextEncoder();
 const MAX_ERROR = 1000;
@@ -35,7 +27,13 @@ function capped(messages: readonly unknown[], limits: Limits) {
   const envelopes: string[] = [];
   let total = 0;
   for (const message of messages) {
-    const json = JSON.stringify(message) ?? "";
+    let json: string;
+    try {
+      json = JSON.stringify(message) ?? "";
+    } catch {
+      // Nested too deeply to write.
+      return undefined;
+    }
     const size = encoder.encode(json).byteLength;
     total += size;
     if (size > limits.envelope || total > limits.payload) return undefined;
@@ -92,22 +90,20 @@ function isAction(data: unknown): data is SurfaceAction {
   );
 }
 
-/** Whether an action came from a surface in `answer`, the assistant message just before the person's. */
-function isLive(action: SurfaceAction, answer: HistoryMessage | undefined) {
-  if (!answer || action.messageId !== answer.id) return false;
-  const { surfaceId, sourceComponentId } = action.message.action;
-  return answer.parts.some((part) => {
-    if (part.type !== "data-a2ui") return false;
-    const data = (part as DataPart).data as Partial<SurfaceData> | undefined;
-    if (data?.surfaceId !== surfaceId || !Array.isArray(data.messages)) return false;
-    return data.messages.some((message) => {
+/** Each `surfaceId` and component id an assistant message's surfaces hold, joined by a line break. */
+function rendered(answer: HistoryMessage) {
+  const found = new Set<string>();
+  for (const part of answer.parts) {
+    const data = part.type === "data-a2ui" ? ((part as DataPart).data as Partial<SurfaceData>) : undefined;
+    if (!isString(data?.surfaceId) || !Array.isArray(data.messages)) continue;
+    for (const message of data.messages) {
       const body = isObject(message) ? Object.values(message).find(isObject) : undefined;
-      return (
-        Array.isArray(body?.components) &&
-        body.components.some((c) => isObject(c) && c.id === sourceComponentId)
-      );
-    });
-  });
+      if (Array.isArray(body?.components))
+        for (const component of body.components)
+          if (isObject(component) && isString(component.id)) found.add(`${data.surfaceId}\n${component.id}`);
+    }
+  }
+  return found;
 }
 
 /**
@@ -115,20 +111,32 @@ function isLive(action: SurfaceAction, answer: HistoryMessage | undefined) {
  * writes it; a rejected block says why; an action becomes its A2UI message, unless it came from a surface that
  * is no longer live, which the model is told and the action dropped.
  */
-export function dataPartConverter<Part extends DataPart>(
+export function dataPartConverter<Result>(
   processor: A2uiRequestProcessor,
   limits: Limits,
   messages: readonly HistoryMessage[],
-  fallback: DataPartConverter<Part> | undefined,
-): DataPartConverter<Part> {
-  const live = new WeakMap<object, boolean>();
+  fallback: ((part: DataPart) => Result | undefined) | undefined,
+): (part: DataPart) => SurfaceText | Result | undefined {
+  // Whether each action is live, by its JSON: `convertToModelMessages` may hand over copies of the parts.
+  const live = new Map<string, boolean>();
   let answer: HistoryMessage | undefined;
+  let shown: Set<string> | undefined;
   for (const message of messages) {
-    if (message.role === "assistant") answer = message;
-    else if (message.role === "user")
+    if (message.role === "assistant") {
+      answer = message;
+      shown = undefined;
+    } else if (message.role === "user")
       for (const part of message.parts) {
         const { data } = part as DataPart;
-        if (part.type === "data-a2ui-action" && isAction(data)) live.set(part, isLive(data, answer));
+        if (part.type !== "data-a2ui-action" || !isAction(data)) continue;
+        const key = capped([data], limits)?.[0];
+        if (key === undefined) continue;
+        const { surfaceId, sourceComponentId } = data.message.action;
+        if (answer && data.messageId === answer.id) shown ??= rendered(answer);
+        const isLive =
+          !!shown && data.messageId === answer?.id && shown.has(`${surfaceId}\n${sourceComponentId}`);
+        // The same action sent twice is live only if both are.
+        live.set(key, (live.get(key) ?? true) && isLive);
       }
   }
 
@@ -157,8 +165,9 @@ export function dataPartConverter<Part extends DataPart>(
         return text(`(An A2UI block here was rejected and not shown: ${message.slice(0, MAX_ERROR)})`);
       }
       case "data-a2ui-action": {
-        const isLiveAction = live.get(part);
-        if (isLiveAction === undefined || !capped([part.data], limits)) return undefined;
+        const key = isAction(part.data) ? capped([part.data], limits)?.[0] : undefined;
+        const isLiveAction = key === undefined ? undefined : live.get(key);
+        if (isLiveAction === undefined) return undefined;
         const action = part.data as SurfaceAction;
         return isLiveAction
           ? text(`A2UI action:\n${JSON.stringify(action.message)}`)

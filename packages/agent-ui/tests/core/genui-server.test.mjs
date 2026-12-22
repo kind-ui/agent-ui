@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { A2uiRequestProcessor, Catalog, RendererState, validatePayload } from "@a2ui/agent";
 import { surfaceAction } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
-import { convertToModelMessages, readUIMessageStream } from "ai";
+import { convertToModelMessages, readUIMessageStream, validateUIMessages } from "ai";
 import { basicCatalogDocument, kindCatalogDocument } from "../../dist/adapters/ai-sdk/genui/catalogs.js";
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -181,6 +181,56 @@ test("a block over the limit is rejected before the validator reads past it", as
   }
 });
 
+test("a block whose values name each other is rejected before it compiles", async () => {
+  // Each list names the one before ten times: 400 characters that would compile to a million strings.
+  const lists = Array.from({ length: 6 }, (_, i) => `v${i + 1} = [${Array(10).fill(`v${i}`).join(", ")}]`);
+  const text = `<a2ui>\nsurface("s")\nroot = Text("hi")\nv0 = ["xxxxxxxx"]\n${lists.join("\n")}\n$/big = v6\n</a2ui>\nAfter.`;
+  const started = performance.now();
+  const out = await run(genui(), answer(text));
+  assert.ok(performance.now() - started < 1000);
+  const { parts } = await message(out);
+  assert.deepEqual(
+    parts.map((part) => part.type),
+    ["data-a2ui", "data-a2ui-error", "text"],
+  );
+  assert.match(parts[1].data.message, /would compile to more than/);
+  assert.ok(bytes(parts[0].data) < 1000);
+  // A list named a few times, and a deep tree of components, are fine.
+  const fine = `<a2ui>\nsurface("t")\nroot = Column([a, Row([b, Card(c)])])\nhello = "Hello there"\na = Text(hello)\nb = Text(hello)\nc = Text(hello)\n</a2ui>`;
+  assert.ok(!(await run(genui(), answer(fine))).some((chunk) => chunk.type === "data-a2ui-error"));
+});
+
+test("a small block right after a large one in the same delta isn't counted with it", async () => {
+  const chunks = [
+    { type: "text-start", id: "t" },
+    { type: "text-delta", id: "t", delta: `<a2ui>\nsurface("a")\nroot = Text("${"x".repeat(900)}")\n` },
+    { type: "text-delta", id: "t", delta: '</a2ui>\n<a2ui>\nsurface("b")\n' },
+    { type: "text-delta", id: "t", delta: `root = Text("${"y".repeat(200)}")\n</a2ui> End.` },
+    { type: "text-end", id: "t" },
+  ];
+  const out = await run(genui({ maxBlockBytes: 1024 }), chunks);
+  assert.ok(!out.some((chunk) => chunk.type === "data-a2ui-error"));
+  assert.deepEqual([...wire(out).keys()], ["a", "b"]);
+});
+
+test("a surface updated by many blocks stays within 3 times its final part on the wire", async () => {
+  const updates = Array.from(
+    { length: 19 },
+    (_, i) => `<a2ui>\nsurface("s", update=true)\nroot = Text("v${i}")\n</a2ui>`,
+  );
+  const out = await run(
+    genui(),
+    answer(`<a2ui>\nsurface("s")\nroot = Text("v")\n</a2ui>\n${updates.join("\n")}`),
+  );
+  const { sent, final } = wire(out).get("s");
+  assert.ok(sent / final <= 3, `${(sent / final).toFixed(2)}×`);
+  const last = out
+    .filter((chunk) => chunk.type === "data-a2ui")
+    .at(-1)
+    .data.messages.at(-1);
+  assert.equal(last.updateComponents.components[0].text, "v18");
+});
+
 test("an aborted answer keeps what it showed, and its open block isn't an error", async () => {
   const chunks = answer('Hi.\n<a2ui>\nsurface("s")\nroot = Column([a, b])\na = Text("one")\nb = Te').slice(
     0,
@@ -289,6 +339,15 @@ test("an action from an earlier answer, or naming what that answer didn't show, 
   }
 });
 
+test("an action still converts when the parts are copies, as validateUIMessages and createAgentUIStream make", async () => {
+  const ui = genui();
+  const messages = await chat({ id: "act-1", role: "user", ...watch("answer-1") });
+  const copies = await validateUIMessages({ messages });
+  assert.notEqual(copies.at(-1).parts[1], messages.at(-1).parts[1]);
+  const model = await convertToModelMessages(copies, { convertDataPart: ui.convertDataPart(messages) });
+  assert.match(modelText(model.at(-1)), /A2UI action:/);
+});
+
 test("other data parts go to the fallback; a rejected block's part tells the model why", async () => {
   const ui = genui();
   const messages = [
@@ -341,6 +400,9 @@ test("a surface sent back over its byte limit is left out before it's checked", 
       convert({ ...part(10), data: { surfaceId: "s", messages: [{ ...text(10), version: "0.9" }] } }),
       undefined,
     );
+    let deep = {};
+    for (let i = 0; i < 100_000; i += 1) deep = { deep };
+    assert.equal(convert({ ...part(10), data: { surfaceId: "s", messages: [deep] } }), undefined);
     const unknown = text(10);
     unknown.createSurface.components[0].component = "Widget";
     assert.equal(convert({ ...part(10), data: { surfaceId: "s", messages: [unknown] } }), undefined);

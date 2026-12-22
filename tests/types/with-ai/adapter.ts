@@ -7,13 +7,18 @@ import {
   fromChatStatus,
   fromUIMessagePart,
   fromUIMessages,
+  type SurfaceDataTypes,
+  surfaceAction,
   toApprovalResponse,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
 import { pricesFromGateway, usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
 import type {
   AbstractChat,
   ChatAddToolApproveResponseFunction,
   ChatStatus,
+  convertToModelMessages,
+  createUIMessageStreamResponse,
   gateway,
   InferUITools,
   streamText,
@@ -88,5 +93,29 @@ declare const models: Awaited<ReturnType<typeof gateway.getAvailableModels>>["mo
 void route.toUIMessageStreamResponse({
   messageMetadata: usageMetadata({ prices: pricesFromGateway(models) }),
 });
+
+// Generative UI on a route: the transform's output is a UI message stream, and the converter fits
+// `convertToModelMessages`, beside an app's own data parts.
+type GenuiMessage = UIMessage<unknown, SurfaceDataTypes & Data>;
+declare const genuiMessages: GenuiMessage[];
+const ui = genui();
+declare const respond: typeof createUIMessageStreamResponse;
+declare const toModel: typeof convertToModelMessages<GenuiMessage>;
+void respond({ stream: ui.transform(route.toUIMessageStream()) });
+void toModel(genuiMessages, {
+  convertDataPart: ui.convertDataPart(genuiMessages, (each) =>
+    each.type === "data-weather" ? { type: "text" as const, text: JSON.stringify(each.data) } : undefined,
+  ),
+});
+declare const sendMessage: AbstractChat<GenuiMessage>["sendMessage"];
+void sendMessage(
+  surfaceAction(
+    {
+      version: "1.0",
+      action: { name: "buy", surfaceId: "s", sourceComponentId: "b", timestamp: "", context: {} },
+    },
+    "m1",
+  ),
+);
 
 export { mapped, messageStatus, neutral, part, plain, typedPart };
