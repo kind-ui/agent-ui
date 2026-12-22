@@ -925,8 +925,10 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       bindField: (el, key) =>
         hearComposed(el, {
           valuechange: (detail, event) => {
-            const part = (event.target as Element).localName === "ui-time-input" ? "time" : "date";
-            api.change(key, (detail as { value?: unknown }).value, part);
+            const target = event.target as Element;
+            const value = (detail as { value?: unknown }).value;
+            if (target.querySelector("[data-genui-filter]")) return api.filter(key, value);
+            api.change(key, value, target.localName === "ui-time-input" ? "time" : "date");
           },
           checkedchange: (detail) => api.change(key, (detail as { value?: unknown }).value),
         }),

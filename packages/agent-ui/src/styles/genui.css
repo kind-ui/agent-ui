@@ -406,6 +406,38 @@
     --kind-genui-icon-eye-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49'/%3E%3Cpath d='M14.084 14.158a3 3 0 0 1-4.242-4.242'/%3E%3Cpath d='M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143'/%3E%3Cpath d='m2 2 20 20'/%3E%3C/svg%3E");
   }
 
+  /* A block that arrives after the surface mounted fades up once (spec §7's mount-only entrance); reduced motion
+     only fades, and `motion="none"` doesn't move. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="kind-surface"]:where([data-motion="auto"]) [data-slot^="kind-surface-"] {
+      transition:
+        opacity var(--kind-duration-base) var(--kind-ease-out),
+        translate var(--kind-duration-base) var(--kind-ease-enter);
+
+      &:where([data-starting-style]) {
+        opacity: 0;
+        translate: 0 4px;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="kind-surface"]:where([data-motion="auto"], [data-motion="reduced"])
+      [data-slot^="kind-surface-"] {
+      transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+
+      &:where([data-starting-style]) {
+        opacity: 0;
+      }
+    }
+  }
+  [data-slot="kind-surface"]:where([data-motion="reduced"]) [data-slot^="kind-surface-"] {
+    transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+
+    &:where([data-starting-style]) {
+      opacity: 0;
+    }
+  }
+
   @media (forced-colors: active) {
     [data-slot="kind-surface-icon"],
     [data-slot="kind-surface"] [data-slot="password-input-toggle"] {
