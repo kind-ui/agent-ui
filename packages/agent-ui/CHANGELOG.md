@@ -1,5 +1,78 @@
 # @kind-ui/agent-ui
 
+## 0.11.0
+
+### Upgrade notes
+
+- **Breaking, `view.usage(chat)`** returns `{ context, thread, cost?, currency }` (`ChatUsage`) instead of the newest answer's `TokenUsage`. Read `.context` for the old value.
+- **Wider unions.** A `switch` over these that must be exhaustive needs the new cases: `Question.kind` gains `"number"`, `"boolean"` and `"secret"`; `AttachmentItem.error` and `ComposerAttachment.error` gain `"upload"`; `MdNode.type` gains `"math"`; `QuestionState.pressed` gains `"cancel"`; `ComposerValueChangeReason` gains `"upload"`; `MotionPreset` gains `"pop"`. Composer's `mentions` can now hold categories (`ComposerMentionCategory`), so code that reads `state.mentions` should check for `items`.
+- **`ChatConversation` renders only the messages in view** by default. Pass `virtualize={false}` to render every message. On Web Components, write `virtualize` on the `kind-conversation` to get the same.
+- **New `ChatConversation` defaults**, each with an opt-out:
+  - A person's message rises to the top of the view as its answer streams in below (`anchorTurns={false}`).
+  - `mod+f` opens a search over the chat (`search={false}` leaves it to the browser).
+  - Each chat reopens where the reader left it (`positionKey={false}`).
+  - A turn that changed files ends with a Changes row (`changes={false}`).
+- **`ChatConversation`'s Copy** writes an answer's plain text, and a new More menu on every settled message copies or downloads the Markdown, or downloads the whole chat. The menu shows even with `copy={false}`.
+- **Message's toolbar** keeps 0.10's behavior by default (`actionsVisibility="last"`): on a pointer that hovers, it shows on the last message and on the others while hovered or focused. On Web Components, earlier messages' toolbars now hide as they do in the other layers. Pass `actionsVisibility="always"` to always show it.
+- **`ChatComposer`** focuses the prompt as it opens and takes a paste made anywhere on the page (`focusOnOpen` and `focusOnPaste`, off by default on Composer itself).
+- **New subpaths:** `@kind-ui/agent-ui/adapters/ai-sdk/usage` (server only), `@kind-ui/agent-ui/markdown/math` and `@kind-ui/agent-ui/markdown/mermaid`. Neither Markdown subpath is in `./core`, so an app that doesn't import them doesn't bundle them.
+- **New optional peer:** `mermaid` `^12.0.0`, needed only for `@kind-ui/agent-ui/markdown/mermaid`. Math brings `katex` 0.18.10 as a dependency.
+- **`./core` is 28.5 KB gzip larger** (303.2 to 331.7 KB) with everything in it, mostly from the new components.
+- New registry items: `change-review`, `connectors`, `preview-frame` and `tool-frame`, in every layer. Add your installed items again to pick up the changes below.
+
+### Usage and cost
+
+- **`usageMetadata({ prices })`** (`@kind-ui/agent-ui/adapters/ai-sdk/usage`) writes each step's usage, each request's total and cost, `createdAt` and `finishedAt` into an answer's metadata. `pricesFromGateway(models)` reads AI Gateway's prices.
+- `ChatComposer`'s Context Meter fills from the last step's tokens and lists the chat's tokens and cost. Pass `contextSize` for the chosen model's window.
+- `ChatConversation usage` shows each answer's tokens and cost under it ("12.3K tokens · $0.04"); `harnessTools()` turns it on. `summarizeTurn` sums every request and gains `cost`, and `useChatThreads` rows carry `usage` and `cost`.
+
+### Long threads
+
+- A chat of 1,000 messages mounts and scrolls like one of 50. Rows start at an estimate and are measured as they mount; Conversation gains `estimateRow(index)`, and server markup holds the newest rows.
+- Conversation keeps the focused row, the streaming row and the current search match rendered. `controller.position()` and `controller.restore(position)`, or `positionKey` with a `positions` map, bring the reader back before the next paint, React StrictMode's second mount included.
+- `onLoadEarlier` loads older messages as the reader nears the top and holds their place, with `ConversationEarlier` reading "Loading earlier messages" and "Beginning of conversation".
+- `newSince` marks the first message since the reader's last visit; `ChatConversation` places it from `lastSeenId` or `lastSeenAt`.
+- `turnStart(index)` anchors each turn at the top of the view.
+- `controller.scrollToIndex` now jumps to a row that isn't rendered instead of scrolling smoothly to its estimate, so a search lands on a match 900 rows up. Conversation Search takes the messages' Markdown `extensions`, so highlights line up after a formula.
+
+### Changes
+
+- **Change Review** (new): a run's changed files in a list beside the selected file's Diff, with the run's counts, Keep all and Undo all. `]` and `[` move file to file, and only the selected file's lines render. `collapsible` folds it into one line.
+- Under an answer that changed files, `ChatConversation` shows "3 files changed +12 −3" with Review, opening a Change Review of `turnChanges`. `changes={{ onKeep, onUndo, files, onReview }}` wires it to your own.
+- `DiffSummary` renders its default parts when you pass no children.
+
+### Markdown
+
+- `math()` typesets `$…$` and `$$…$$` as MathML with KaTeX, with no stylesheet or fonts to add. Prices like `$5` stay text.
+- `mermaid()` draws closed ` ```mermaid ` fences as diagrams in Code Block, with Show code, in the page's colors.
+- Pass either as `extensions` to Markdown, Reasoning or `ChatConversation`. Each loads its library at the first formula or diagram.
+
+### Sandbox frames
+
+- **Preview Frame** (new): a page on another origin, or HTML an agent wrote, in a sandboxed frame with Reload, Open in new tab, Copy URL and phone and tablet widths. HTML runs in an opaque origin behind a strict content security policy.
+- **Tool Frame** (new): an MCP Apps view (`ui://`) for a tool call. It hears the call's input and result, grows to the height it reports, and asks a person before the view calls a tool, sends a message or opens a link.
+
+### MCP
+
+- **Question** asks for typed answers: numbers, yes or no, email, URL, dates and secrets, each checked before Submit. A secret reaches only `onSubmit`. `onCancel` runs on Escape, and `description` shows above the questions.
+- `elicitationForm(params)` and `elicitationContent(questions, answers)` turn an MCP elicitation request into Question's props and its answers into the result.
+- **Connectors** (new): a composer button showing how many tools are on, opening a menu of MCP servers with a switch per tool, their status, and Sign in.
+
+### Composer
+
+- `ComposerControls` keeps your controls in one row and moves the ones that don't fit into "More controls".
+- Mentions take categories (like Files) and `group` headings, and commands take `arguments` and `send`.
+- `upload(file, { signal, onProgress })` uploads each file as it attaches, with progress on its chip, and Retry when it fails. Attachments gain `progress` and `onRetry`.
+- The prompt eases its height as lines come and go, and Send grows back in where Stop was.
+
+### Messages
+
+- **More menu:** with `markdown`, Message offers Copy as Markdown and Download as Markdown, and `onDownloadChat` adds Download chat. Its rows are drawn the first time it opens.
+- **Read aloud:** `speech` (`createSpeechSynthesis()` for the browser's voices) adds Read aloud; `ChatConversation` takes `readAloud`.
+- **Follow-ups:** `ChatConversation followUps` shows suggested prompts under the last answer.
+- **Editing** keeps a person's files and says what happens to the replies after it (`editNote`).
+- **Tool** takes `onRetry`, offered under a failed call's error.
+
 ## 0.10.0
 
 ### Upgrade notes
