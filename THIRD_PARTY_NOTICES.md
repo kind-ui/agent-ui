@@ -138,6 +138,10 @@
 
 <!-- genui-g2: Surface and basic blocks, React and Web Components -->
 
+- `packages/agent-ui/src/core/genui/icons.ts` (the basic catalog's Icon names, loaded on first use): `arrow-left`, `arrow-right`, `bell`, `bell-off`, `calendar`, `calendar-days`, `camera`, `check`, `circle-exclamation-point`, `circle-question-mark`, `circle-user`, `credit-card`, `download`, `ellipsis`, `ellipsis-vertical`, `eye`, `eye-off`, `fast-forward`, `folder`, `heart`, `heart-off`, `house`, `image`, `info`, `lock`, `lock-open`, `mail`, `map-pin`, `menu`, `paperclip`, `pause`, `pencil`, `phone`, `phone-call`, `play`, `plus`, `printer`, `refresh-cw`, `rewind`, `search`, `send`, `settings`, `share-2`, `shopping-cart`, `skip-back`, `skip-forward`, `square`, `star`, `star-half`, `star-off`, `trash`, `triangle-exclamation-point`, `upload`, `user`, `volume`, `volume-1`, `volume-2`, `volume-x` and `x`, from Lucide 1.94.0, unchanged.
+
+- `packages/agent-ui/src/styles/genui.css` (a password field's reveal toggle): `eye` and `eye-off`, unchanged.
+
 <!-- genui-g4a: Table -->
 
 - `packages/agent-ui/src/styles/data-table.css` (Data Table's sort arrow and its unsorted hint): `arrow-up` and `chevrons-up-down`, unchanged; `arrow-up` derives from Feather.

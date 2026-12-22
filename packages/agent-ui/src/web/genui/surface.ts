@@ -107,7 +107,7 @@ const inputsOf = (state: SurfaceState, key: string) => [
   state.touched.includes(key),
   hasOwn(state.queries, key),
   hasOwn(state.locals, key),
-  state.opened === key,
+  state.opened.includes(key),
   state.readOnly,
 ];
 const kindOf = (state: SurfaceState, key: string) => {
@@ -161,8 +161,15 @@ function createDrawing(host: KindSurfaceElement, root: HTMLElement, instance: In
     },
   };
 
+  let generation = state.generation;
   const draw = () => {
     state = instance.get() as SurfaceState;
+    // A surface that started over draws every block again, so none keeps what the last one's held.
+    if (state.generation !== generation) {
+      generation = state.generation;
+      clear();
+      entries.clear();
+    }
     for (const [key, entry] of entries) {
       if (!Object.hasOwn(state.nodes, key)) {
         entry.drawn.element.remove();

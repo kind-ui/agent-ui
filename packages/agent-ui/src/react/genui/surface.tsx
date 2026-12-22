@@ -57,9 +57,9 @@ export function Surface({ blocks = basicBlocks, ...props }: SurfaceProps) {
   return (
     <Blocks.Provider value={blocks}>
       <parts.Root {...props}>
-        {({ root }) => (
+        {({ root, generation }) => (
           <>
-            {root ? <SurfaceNode node={root} /> : null}
+            {root ? <SurfaceNode key={generation} node={root} /> : null}
             <parts.Pending>
               <TypingIndicator label="Generating" />
             </parts.Pending>

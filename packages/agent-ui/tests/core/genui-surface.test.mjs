@@ -252,4 +252,55 @@ test("a surface started over keeps none of the last one's input", () => {
   surface.setOptions({ data: { messages: [field("Full name")] } });
   assert.deepEqual(surface.get().touched, []);
   assert.equal(surface.get().nodes.root.data.value, "");
+  assert.equal(surface.get().generation, 1, "blocks drop what they kept, like a chosen tab");
+});
+
+test("a field with a literal value keeps the person's input through later updates", () => {
+  const messages = [
+    create(
+      [
+        { id: "root", component: "Column", children: ["note", "name"] },
+        { id: "note", component: "TextField", label: "Note", value: "Draft" },
+        { id: "name", component: "TextField", label: "Name", value: { "@path": "/name" } },
+      ],
+      { name: "" },
+    ),
+  ];
+  const surface = surfacePrimitive({ data: { messages } });
+  const keyOf = (label) => Object.values(surface.get().nodes).find((view) => view.data.label === label).key;
+  surface.api.change(keyOf("Note"), "Typed");
+  surface.api.change(keyOf("Name"), "Ada");
+  surface.setOptions({ data: { messages: [...messages, data("/name", "Grace")] } });
+  const note = surface.api.blockState(keyOf("Note"), "TextField", surface.get());
+  assert.equal(note.defaultValue, "Typed");
+});
+
+test("a Modal opened inside another keeps the outer one open, and closing the outer closes both", () => {
+  const surface = surfacePrimitive({
+    data: {
+      messages: [
+        create([
+          { id: "root", component: "Modal", trigger: "open", content: "inner" },
+          { id: "open", component: "Button", child: "openText", action: { event: { name: "x" } } },
+          { id: "openText", component: "Text", text: "Open" },
+          { id: "inner", component: "Modal", trigger: "more", content: "body" },
+          { id: "more", component: "Button", child: "moreText", action: { event: { name: "y" } } },
+          { id: "moreText", component: "Text", text: "More" },
+          { id: "body", component: "Text", text: "Body" },
+        ]),
+      ],
+    },
+  });
+  const modals = Object.values(surface.get().nodes)
+    .filter((view) => view.type === "Modal")
+    .map((view) => view.key);
+  // The press lands on the trigger inside the Modal's own part.
+  for (const key of modals) {
+    const el = {};
+    surface.api.pressModal(key, { target: { closest: () => ({ closest: () => el }) } }, el);
+  }
+  const open = () => modals.map((key) => surface.api.blockState(key, "Modal", surface.get()).open);
+  assert.deepEqual(open(), [true, true]);
+  surface.api.closeModal(modals[0]);
+  assert.deepEqual(open(), [false, false]);
 });

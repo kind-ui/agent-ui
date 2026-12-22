@@ -9,8 +9,9 @@ const kindBlock =
     const el = part("kind-surface-block", key);
     let inner: HTMLElement | undefined;
     const update = () => {
-      const view = drawing.state().nodes[key];
-      if (!inner || !view) return;
+      const { nodes } = drawing.state();
+      const view = Object.hasOwn(nodes, key) ? nodes[key] : undefined;
+      if (!inner || !view || view.error !== undefined) return;
       for (const [name, value] of Object.entries(view.data as KindTableBlock | KindFactsBlock))
         write(inner, name, value);
     };

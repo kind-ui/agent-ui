@@ -187,8 +187,10 @@ export type SurfaceState = {
   queries: Readonly<Record<string, string>>;
   /** What a person chose in a controlled field with no data path to write to, by key. */
   locals: Readonly<Record<string, unknown>>;
-  /** The Modal whose dialog is open. */
-  opened: string | undefined;
+  /** The Modals whose dialogs are open, outermost first. */
+  opened: readonly string[];
+  /** How many times the surface started over, which drops what its blocks kept, like a chosen tab. */
+  generation: number;
   /** Whether a button's call is pending. */
   pending: boolean;
   /** The pressed button, while its call is pending. */
@@ -320,7 +322,7 @@ type Slot<Props = NodeProps, Public = Record<never, never>> = SlotDefinition<
 type Children = { children: NodeRef[] };
 
 type SurfaceSlots = {
-  root: Slot<BaseSlotProps, { root: NodeRef | undefined }>;
+  root: Slot<BaseSlotProps, { root: NodeRef | undefined; generation: number }>;
   pending: Slot<BaseSlotProps>;
   text: Slot<NodeProps, SurfaceTextState>;
   image: Slot;
@@ -361,7 +363,7 @@ const FIELD_NAMES: Record<string, string> = {
   DateTimeInput: "Date and time",
 };
 const NO_STATE = {};
-const NO_ROOT = { root: undefined };
+const NO_ROOT = { root: undefined, generation: 0 };
 const ERROR_STATE = { label: "This part couldn't be shown." };
 const SVG_PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+$/;
 
@@ -369,6 +371,9 @@ let glyphs: Promise<Record<string, string>> | undefined;
 
 const viewOf = (state: SurfaceState, key: string) =>
   Object.hasOwn(state.nodes, key) ? state.nodes[key] : undefined;
+// A field's value: what a person chose in it when its value has no data path, else its data's.
+const fieldValue = (state: SurfaceState, view: NodeView) =>
+  Object.hasOwn(state.locals, view.key) ? state.locals[view.key] : (view.data as { value: unknown }).value;
 const dataOf = <Data>(state: SurfaceState, key: string) => viewOf(state, key)?.data as Data | undefined;
 const isBlock =
   (type: string) =>
@@ -392,6 +397,7 @@ const nodeReads: Reads = {
   streaming: [],
   label: [],
   agentConfirm: [],
+  generation: [],
 };
 const ownNode = selects<SurfaceState, SurfaceApi, NodeProps>({ ...nodeReads, glyphs: [] });
 const ownIcon = selects<SurfaceState, SurfaceApi, NodeProps>(nodeReads);
@@ -410,9 +416,15 @@ const outsideNodes = selects<SurfaceState, SurfaceApi, BaseSlotProps>({
   glyphs: [],
 });
 
-const rootStates = new WeakMap<NodeRef, { root: NodeRef }>();
-const rootState = (root: NodeRef | undefined) =>
-  root ? cached(rootStates, root, () => ({ root })) : NO_ROOT;
+const rootStates = new WeakMap<NodeRef, { root: NodeRef; generation: number }>();
+const rootState = ({ root, generation }: SurfaceState) => {
+  if (!root) return NO_ROOT;
+  const last = rootStates.get(root);
+  if (last?.generation === generation) return last;
+  const built = { root, generation };
+  rootStates.set(root, built);
+  return built;
+};
 const textStates = new WeakMap<NodeView, SurfaceTextState>();
 const blockStates = new WeakMap<NodeView, { data: unknown }>();
 const buttonStates = new WeakMap<NodeView, SurfaceButtonState>();
@@ -506,7 +518,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       touched: [],
       queries: {},
       locals: {},
-      opened: undefined,
+      opened: [],
+      generation: 0,
       pending: false,
       pressed: undefined,
       glyphs: undefined,
@@ -551,39 +564,38 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       }
     };
     const syncEach = () => {
-      const { nodes } = store.get();
+      const state = store.get();
       for (const [key, control] of controls) {
-        const data = Object.hasOwn(nodes, key) ? nodes[key]?.data : undefined;
-        if (data === undefined) continue;
+        const view = viewOf(state, key);
+        if (view?.data === undefined || view.error !== undefined) continue;
+        const value = fieldValue(state, view);
         switch (control.kind) {
           case "input":
           case "textarea":
           case "password": {
-            const { value } = data as TextFieldBlock;
             const shown = control.controller.getValue();
-            if (shown !== undefined && shown !== value) control.controller.setValue(value);
+            if (shown !== undefined && shown !== value) control.controller.setValue(value as string);
             break;
           }
           case "checkbox": {
-            const { value } = data as CheckBoxBlock;
             const shown = control.controller.getChecked();
-            if (shown !== undefined && shown !== value) control.controller.setChecked(value);
+            if (shown !== undefined && shown !== value) control.controller.setChecked(value as boolean);
             break;
           }
           case "choice": {
-            const { value } = data as ChoicePickerBlock;
-            const next = control.variant === "checkbox" ? value : (value[0] ?? null);
+            const chosen = value as string[];
+            const next = control.variant === "checkbox" ? chosen : (chosen[0] ?? null);
             const choices = control.controller as { getValue(): unknown; setValue(value: unknown): boolean };
             const shown = choices.getValue();
             if (shown !== undefined && !sameValue(shown, next)) choices.setValue(next);
             break;
           }
           case "date-time": {
-            const { value } = data as DateTimeInputBlock;
+            const at = value as string;
             const date = control.date?.getValue();
-            if (date !== undefined && date !== dateOf(value)) control.date?.setValue(dateOf(value));
+            if (date !== undefined && date !== dateOf(at)) control.date?.setValue(dateOf(at));
             const time = control.time?.getValue();
-            if (time !== undefined && time !== timeOf(value)) control.time?.setValue(timeOf(value));
+            if (time !== undefined && time !== timeOf(at)) control.time?.setValue(timeOf(at));
             break;
           }
         }
@@ -629,7 +641,15 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       handlers.clear();
       follow();
       pending.release();
-      store.set({ touched: [], queries: {}, locals: {}, opened: undefined, pressed: undefined });
+      const { generation } = store.get();
+      store.set({
+        touched: [],
+        queries: {},
+        locals: {},
+        opened: [],
+        pressed: undefined,
+        generation: generation + 1,
+      });
     };
     // Messages that waited for the graph checks apply once they load.
     const settle = () =>
@@ -771,7 +791,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
               Array.isArray(value) ? value : value === null || value === undefined ? [] : [String(value)],
             );
           case "DateTimeInput": {
-            const { value: current, date, time } = view.data as DateTimeInputBlock;
+            const { date, time } = view.data as DateTimeInputBlock;
+            const current = fieldValue(store.get(), view) as string;
             const day = part === "date" ? (value as string | null) : dateOf(current);
             const hour = part === "time" ? (value as string | null) : timeOf(current);
             return write(
@@ -788,12 +809,16 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           store.set({ queries: { ...queries, [key]: text } });
       },
       closeModal: (key) => {
-        if (store.get().opened === key) store.set({ opened: undefined });
+        // Closing a Modal closes the Modals opened inside it.
+        const { opened } = store.get();
+        const at = opened.indexOf(key);
+        if (at !== -1) store.set({ opened: opened.slice(0, at) });
       },
       pressModal: (key, event, el) => {
         const trigger = (event.target as Element).closest("[data-genui-trigger]");
         if (trigger?.closest("[data-slot=kind-surface-modal]") !== el) return;
-        store.set({ opened: key });
+        const { opened } = store.get();
+        if (!opened.includes(key)) store.set({ opened: [...opened, key] });
       },
       blockState: (key, type, state) => {
         const view = viewOf(state, key);
@@ -811,8 +836,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           case "Modal":
             return (
               cached(modalStates, view, () => new Map<boolean, SurfaceModalState>()).get(
-                state.opened === key,
-              ) ?? modalState(view, state.opened === key)
+                state.opened.includes(key),
+              ) ?? modalState(view, state.opened.includes(key))
             );
           case "TextField":
             return fieldState<TextFieldBlock, SurfaceTextFieldState>(view, state, (data, field) => {
@@ -827,7 +852,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 ...field,
                 kind,
                 controller,
-                defaultValue: data.value,
+                defaultValue: fieldValue(state, view) as string,
                 placeholder: data.placeholder,
                 inputMode: data.variant === "number" ? "decimal" : undefined,
                 onValueChange: handlersOf(key).value,
@@ -840,7 +865,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 kind: "checkbox",
                 controller: createCheckboxController(),
               })).controller,
-              defaultChecked: data.value,
+              defaultChecked: fieldValue(state, view) as boolean,
               onCheckedChange: handlersOf(key).value,
             }));
           case "ChoicePicker":
@@ -868,7 +893,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                       (current) =>
                         current.variant === variant && (current.filter !== undefined) === data.filterable,
                     );
-              const value = Object.hasOwn(state.locals, key) ? (state.locals[key] as string[]) : data.value;
+              const value = fieldValue(state, view) as string[];
               const query = (Object.hasOwn(state.queries, key) ? (state.queries[key] ?? "") : "")
                 .trim()
                 .toLocaleLowerCase();
@@ -890,7 +915,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           case "Slider":
             return fieldState<SliderBlock, SurfaceSliderState>(view, state, (data, field) => ({
               ...field,
-              value: Object.hasOwn(state.locals, key) ? (state.locals[key] as number) : data.value,
+              value: fieldValue(state, view) as number,
               min: data.min,
               max: data.max,
               step: data.step,
@@ -909,12 +934,13 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 (current) =>
                   (current.date !== undefined) === data.date && (current.time !== undefined) === data.time,
               );
+              const at = fieldValue(state, view) as string;
               return {
                 ...field,
                 date: control.date,
                 time: control.time,
-                defaultDate: dateOf(data.value),
-                defaultTime: timeOf(data.value),
+                defaultDate: dateOf(at),
+                defaultTime: timeOf(at),
                 dateMin: (data.min && dateOf(data.min)) ?? undefined,
                 dateMax: (data.max && dateOf(data.max)) ?? undefined,
                 timeMin: (data.min && timeOf(data.min)) ?? undefined,
@@ -998,10 +1024,10 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       });
 
     return {
-      root: slot<BaseSlotProps, { root: NodeRef | undefined }>({
+      root: slot<BaseSlotProps, { root: NodeRef | undefined; generation: number }>({
         role: "group",
         selects: outsideNodes,
-        state: (state) => rootState(state.root),
+        state: rootState,
         attrs: (state) => ({
           "aria-label": state.label,
           "aria-busy": state.streaming ? "true" : undefined,

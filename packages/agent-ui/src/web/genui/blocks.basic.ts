@@ -297,8 +297,14 @@ const ChoicePicker: SurfaceBlock = (key, drawing) => {
         // The Select loads on first use; the field draws again once it has.
         control = undefined;
         void loadLazy().then((module) => {
-          if (control || controller !== field.controller) return;
-          control = module.selectChoices(field);
+          // Options may have changed, or the node gone, while the Select loaded: build from the field as it is.
+          const now = drawing.api.blockState(
+            key,
+            "ChoicePicker",
+            drawing.state(),
+          ) as SurfaceChoicePickerState;
+          if (control || now.kind !== "select" || now.options !== options) return;
+          control = module.selectChoices(now);
           update(drawing.state());
         });
       } else control = choices(field);
@@ -330,12 +336,18 @@ const lazyBlock =
   (name: "Tabs" | "Modal" | "DateTimeInput" | "Slider", tag: string): SurfaceBlock =>
   (key, drawing) => {
     const el = part(tag, key);
+    // The node may have left, or become an error, while its block loaded.
+    const shown = (state: SurfaceState) => {
+      const view = Object.hasOwn(state.nodes, key) ? state.nodes[key] : undefined;
+      return view?.type === name && view.error === undefined;
+    };
     let update: ((state: SurfaceState) => void) | undefined;
     void loadLazy().then((module) => {
+      if (!shown(drawing.state())) return;
       update = module[name](el, key, drawing);
       update(drawing.state());
     });
-    return { element: el, update: (state) => update?.(state) } satisfies SurfaceDrawn;
+    return { element: el, update: (state) => shown(state) && update?.(state) } satisfies SurfaceDrawn;
   };
 
 /**
