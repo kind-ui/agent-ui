@@ -10,10 +10,8 @@ import { parse } from "yaml";
 // case, step and expect level, and every case is passed, failed or skipped by name with a reason.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FIXTURES = resolve(here, "../../fixtures/a2ui");
-
-/** The A2UI tree the suites read: the copied fixtures, else a checkout named by `A2UI_ROOT`. */
-export const A2UI_ROOT = process.env.A2UI_ROOT ?? (existsSync(FIXTURES) ? FIXTURES : "/private/tmp/a2ui-src");
+/** The A2UI tree the suites read: the fixtures copied at the pinned commit. */
+export const A2UI_ROOT = resolve(here, "../../fixtures/a2ui");
 
 export const repoPath = (path) => join(A2UI_ROOT, path);
 export const conformancePath = (path) => join(A2UI_ROOT, "conformance", path);

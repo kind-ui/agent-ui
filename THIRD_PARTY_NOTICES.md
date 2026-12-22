@@ -72,6 +72,8 @@
 
 <!-- genui-g1: Processor and functions -->
 
+- google/A2UI, the same commit: `conformance/test_data/catalogs/event_property_catalog_v1_0.json` and `direct_dynamic_catalog_v1_0.json`, which `node_resolution` cases load, in `packages/agent-ui/tests/fixtures/a2ui/` at the same paths. Changes: none.
+
 <!-- genui-g2: Surface and basic blocks, React and Web Components -->
 
 <!-- genui-g4a: Table -->
