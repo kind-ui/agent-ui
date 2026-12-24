@@ -135,7 +135,8 @@
   [data-slot="kind-surface-row"][data-flow="columns"] {
     gap: var(--kind-genui-space-4);
   }
-  [data-slot="kind-surface-row"] [data-slot="kind-surface-button"] {
+  [data-slot="kind-surface-row"] > [data-slot="kind-surface-button"],
+  [data-slot="kind-surface-row"] > :not([data-slot]) > [data-slot="kind-surface-button"] {
     align-self: auto;
 
     &[data-end] {
@@ -203,7 +204,10 @@
     display: grid;
     grid-template-columns: var(--kind-genui-columns);
     column-gap: var(--kind-genui-space-2);
-    overflow-x: auto;
+    overflow: auto hidden;
+    /* Room for a button's hairline at the scroller's edges. */
+    margin-inline: -1px;
+    padding-inline: 1px;
     --kind-focus-offset: var(--kind-focus-offset-inset);
 
     & :is([data-flow="subgrid"], [data-slot="kind-surface-list-item"]) {
@@ -596,6 +600,9 @@
   }
 
   /* The value reads at the end of the label's line. */
+  [data-slot="kind-surface-slider"] > [data-genui-label] {
+    padding-inline-end: 5rem;
+  }
   [data-slot="kind-surface-slider"] [data-slot="slider-value"] {
     align-self: flex-end;
   }
@@ -658,6 +665,14 @@
       &:has(:focus-visible) {
         outline: var(--kind-focus-ring);
         outline-offset: var(--kind-focus-offset);
+      }
+    }
+    @media (pointer: coarse) {
+      & :is([data-slot="radio-group"], [data-slot="checkbox-group"]) {
+        row-gap: var(--kind-genui-space-4);
+      }
+      & :is([data-slot="radio"], [data-slot="checkbox"]) {
+        inset-block: calc((var(--kind-control-height-sm) - var(--kind-hit-area)) / 2);
       }
     }
   }

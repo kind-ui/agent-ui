@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { isWebElements } from "../layer.js";
 
 const example = (page: Page, name: string) => page.goto(`/?c=genui&case=example&name=${name}`);
 const design = (page: Page, name: string) => page.goto(`/?c=genui&case=design&name=${name}`);
@@ -96,6 +97,60 @@ test("headings start at the surface's level and step down in size by their #s", 
     "font-size",
     "14px",
   );
+});
+
+const BASIC = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+const show = async (page: Page, components: unknown[]) => {
+  await page.addInitScript(
+    (value) => Object.assign(window, { kindMessages: value }),
+    [{ version: "1.0", createSurface: { surfaceId: "s", catalogId: BASIC, components } }],
+  );
+  await page.goto("/?c=genui&case=messages");
+};
+
+test("a heading in a quote or a list stays under the surface's level", async ({ page }) => {
+  await show(page, [{ id: "root", component: "Text", text: "> # Quoted\n\n- # Item" }]);
+  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(2);
+});
+
+test("on a phone, a row of checkboxes wraps, and a button in a row's column keeps its width", async ({
+  page,
+}) => {
+  await phone(page);
+  const boxes = ["Email notifications", "Text message alerts", "Push notifications"];
+  await show(page, [
+    { id: "root", component: "Column", children: ["boxes", "sides"] },
+    { id: "boxes", component: "Row", children: ["b0", "b1", "b2"] },
+    ...boxes.map((label, index) => ({ id: `b${index}`, component: "CheckBox", label })),
+    { id: "sides", component: "Row", children: ["side"] },
+    { id: "side", component: "Column", weight: 1, children: ["words", "go"] },
+    { id: "words", component: "Text", text: "Ready" },
+    { id: "label", component: "Text", text: "Go" },
+    { id: "go", component: "Button", child: "label", action: { event: { name: "go" } } },
+  ]);
+  expect((await box(button(page, "Go"))).width).toBeLessThan(80);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("options that turn from chips to a list draw their radios", async ({ page }, testInfo) => {
+  test.skip(!isWebElements(testInfo), "the page updates a `kind-surface` in place");
+  const picker = {
+    id: "root",
+    component: "ChoicePicker",
+    label: "Size",
+    options: ["S", "M"].map((label) => ({ label, value: label })),
+    value: ["M"],
+  };
+  await show(page, [{ ...picker, displayStyle: "chips" }]);
+  const chosen = page.getByRole("radio", { name: "M" });
+  expect((await box(chosen)).height).toBe(28);
+  await page.locator("kind-surface").evaluate((el, component) => {
+    const surface = el as HTMLElement & { data: { messages: unknown[] } };
+    const update = { version: "1.0", updateComponents: { surfaceId: "s", components: [component] } };
+    surface.data = { messages: [...surface.data.messages, update] };
+  }, picker);
+  await expect(chosen).toBeChecked();
+  expect(await box(chosen)).toMatchObject({ width: 16, height: 16 });
 });
 
 for (const name of ["multi-step", "comparison-table", "facts-card", "wrapped-buttons"])

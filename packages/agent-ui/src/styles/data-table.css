@@ -13,6 +13,10 @@
     margin-inline: calc(-1 * min(0.875rem, var(--kind-genui-pad, 0.875rem)));
     max-width: none;
   }
+  /* Beside another block it stays in its box, so two tables never overlap. */
+  [data-slot="kind-surface-row"] [data-slot="kind-surface-block"] > [data-slot="kind-data-table"] {
+    margin-inline: 0;
+  }
 
   /* With a caption, Copy sits at the caption's end rather than over the header band, so it needs no fade. */
   [data-slot="kind-data-table-header"]:where([data-caption] > *) {

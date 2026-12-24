@@ -2,6 +2,7 @@ import type {
   ButtonBlock,
   CardBlock,
   ImageBlock,
+  ListBlock,
   ModalBlock,
   RowBlock,
   TabsBlock,
@@ -12,7 +13,7 @@ import type { NodeRef, NodeView, SurfaceTree } from "./tree.js";
 
 // The agent sends structure, never spacing or emphasis, so both are read from the tree. A Column's gap belongs to
 // the child under it and depends only on the two it separates: a child that streams in later never moves what's
-// above it.
+// above it. A grid is the exception: a child that isn't one of its rows ends it, so its columns lay out again.
 
 /** What a node's slot writes for `genui.css`, from where the node sits in the tree. */
 export type NodeLayout = {
@@ -60,6 +61,7 @@ export function layoutOf(
     });
   const isText = (ref: NodeRef) => ref.type === "Text";
   const isField = (ref: NodeRef) => FIELDS.includes(ref.type);
+  const hasWords = (button: NodeRef) => dataOf<ButtonBlock>(button)?.child?.type !== "Icon";
   const isStack = (ref: NodeRef) => isText(ref) || (ref.type === "Column" && childrenOf(ref).every(isText));
   const isImage = (ref: NodeRef, ...variants: ImageBlock["variant"][]) =>
     ref.type === "Image" && variants.includes(dataOf<ImageBlock>(ref)?.variant);
@@ -84,9 +86,10 @@ export function layoutOf(
         ? weights.join(" ")
         : undefined;
     }
-    if (ref.type !== "Column" && ref.type !== "List") return undefined;
-    const cells = children[0] && cellsOf(children[0]);
-    return cells && children.every((child) => cellsOf(child) === cells) ? cells : undefined;
+    if (ref.type !== "Column" && (ref.type !== "List" || dataOf<ListBlock>(ref)?.direction === "horizontal"))
+      return undefined;
+    const cells = new Set(children.map(cellsOf));
+    return cells.size === 1 ? [...cells][0] : undefined;
   };
 
   const placeColumn = (children: NodeRef[], { sections, opensCard, promotes, grid }: Place) => {
@@ -101,25 +104,29 @@ export function layoutOf(
       }
       const opens = opensCard && !above;
       if (opens && isFeature(child)) attrs["data-bleed"] = "";
-      if (form && child.type === "Button" && dataOf<ButtonBlock>(child)?.variant !== "borderless") {
+      if (
+        form &&
+        child.type === "Button" &&
+        hasWords(child) &&
+        dataOf<ButtonBlock>(child)?.variant !== "borderless"
+      ) {
         attrs["data-kind-size"] = "lg";
         submit ??= child;
       }
-      form ||= isField(child);
+      form ||= isField(child) || childrenOf(child).some(isField);
       place(child, attrs, { opensCard: opens, promotes, grid });
     });
     if (promotes && submit) promoted = submit.key;
   };
 
   /** Places a Row's children and returns what the Row holds, which `genui.css` aligns and wraps by. */
-  const placeRow = (children: NodeRef[], { justify }: RowBlock, { promotes }: Place) => {
+  const placeRow = (children: NodeRef[], { justify }: RowBlock, { promotes }: Place, waiting: boolean) => {
     const buttons = children.filter((child) => child.type === "Button");
     const texts = children.filter(isText);
-    const hasWords = (button: NodeRef) => dataOf<ButtonBlock>(button)?.child?.type !== "Icon";
     const links = buttons.filter((button) => {
       const variant = dataOf<ButtonBlock>(button)?.variant;
       // A lone plain button in a line of text is a text action, like "Sign up" after a question.
-      const inline = buttons.length === 1 && texts.length > 0 && hasWords(button);
+      const inline = !waiting && buttons.length === 1 && texts.length > 0 && hasWords(button);
       return variant === "borderless" || (variant === "default" && inline);
     });
     const pills = buttons.filter((button) => !links.includes(button));
@@ -138,7 +145,7 @@ export function layoutOf(
         attrs["data-kind-button"] = "link";
         if (captions) attrs["data-kind-size"] = "sm";
       } else if (pills.includes(child)) {
-        if (texts.length > 0 && pills.length > 1) attrs["data-kind-size"] = "sm";
+        if (texts.length > 0 && (waiting || pills.length > 1)) attrs["data-kind-size"] = "sm";
         if (pillsEnd && child === pills[0]) attrs["data-end"] = "";
       } else if (isText(child) && spread && child === children.at(-1)) {
         if (dataOf<TextBlock>(child)?.text.length <= FIGURE_LENGTH) attrs["data-figure"] = "";
@@ -147,9 +154,12 @@ export function layoutOf(
     }
     if (children.length > 0 && laysOutBlocks(children)) return "layout";
     if (texts.length > 0 && pills.length > 1) return "actions";
-    const lead = children.find((child) => !isText(child));
-    if (lead && (lead.type === "Icon" || lead.type === "Image" || lead.type === "CheckBox")) return "lead";
-    if (children.filter((child) => child.type === "Column").length > 1) return "columns";
+    const marks = children.filter(({ type }) => type === "Icon" || type === "Image" || type === "CheckBox");
+    const columns = children.filter((child) => child.type === "Column").length;
+    // One mark beside words, or one on each side of a column of them; more wrap, since marks can't shrink.
+    const fits = marks.length === 1 || (marks.length === 2 && columns === 1);
+    if (fits && children.length > marks.length && pills.length < 2) return "lead";
+    if (columns > 1) return "columns";
     return children.every((child) => isStack(child) || links.includes(child)) ? "text" : "center";
   };
 
@@ -159,7 +169,8 @@ export function layoutOf(
     const view = nodes[ref.key];
     if (!view?.data) return;
     // One primary per surface, so a template's repeated buttons take none.
-    const template = isObject(surface.components.get(tree.node(ref.key)?.componentId ?? "")?.props.children);
+    const declared = surface.components.get(tree.node(ref.key)?.componentId ?? "")?.props.children;
+    const template = isObject(declared);
     const promotes = template ? undefined : at.promotes;
     const cells = at.grid || ref.type === "Row" ? undefined : cellsOf(ref);
     const grid = at.grid || cells !== undefined;
@@ -169,7 +180,13 @@ export function layoutOf(
         placeColumn(childrenOf(ref), { ...at, promotes, grid });
         break;
       case "Row":
-        flow = placeRow(childrenOf(ref), view.data as RowBlock, { promotes });
+        flow = placeRow(
+          childrenOf(ref),
+          view.data as RowBlock,
+          { promotes },
+          // A child still on its way may be a second button, so a first one isn't a lone text action yet.
+          Array.isArray(declared) && declared.length > (view.data as RowBlock).children.length,
+        );
         break;
       case "List":
         for (const child of childrenOf(ref)) place(child, {}, { grid });
@@ -207,9 +224,14 @@ export function layoutOf(
   // Delete this line and `promotes` to render only what the agent marked.
   if (settled && !marked && promoted) (layout[promoted] as NodeLayout).attrs["data-kind-button"] = "primary";
 
-  for (const key in layout) {
+  // A node whose place didn't change keeps its object, so only the parts that moved render.
+  const same = (a: NodeLayout, b: NodeLayout) =>
+    a.columns === b.columns &&
+    Object.keys(a.attrs).length === Object.keys(b.attrs).length &&
+    Object.entries(b.attrs).every(([name, value]) => a.attrs[name] === value);
+  for (const [key, next] of Object.entries(layout)) {
     const last = Object.hasOwn(before, key) ? before[key] : undefined;
-    if (last && JSON.stringify(last) === JSON.stringify(layout[key])) layout[key] = last;
+    if (last && same(last, next)) layout[key] = last;
     else changed = true;
   }
   return changed || Object.keys(before).length !== Object.keys(layout).length ? layout : before;

@@ -41,7 +41,7 @@ const button = (id, more) => [
 ];
 const card = (...components) => [{ id: "root", component: "Card", child: "column" }, ...components];
 
-test("a surface that marks no primary button gets at most one, and never one that turns down or only shows an icon", () => {
+test("the basic examples that mark no primary button get at most one", () => {
   const promoted = {};
   for (const file of readdirSync(examples).sort()) {
     const name = file.slice(0, -".json".length);
@@ -156,4 +156,69 @@ test("an update that moves nothing keeps every node's layout", () => {
     },
   });
   assert.equal(instance.get().layout, before);
+});
+
+test("deeply nested Columns over a weighted Row lay out in linear time", () => {
+  const depth = 40;
+  const columns = Array.from({ length: depth }, (_, index) => ({
+    id: index === 0 ? "root" : `c${index}`,
+    component: "Column",
+    children: [index === depth - 1 ? "row" : `c${index + 1}`],
+  }));
+  const started = performance.now();
+  const layout = surface([
+    ...columns,
+    { id: "row", component: "Row", children: ["a", "b"] },
+    text("a", { weight: 1 }),
+    text("b", { weight: 1 }),
+  ]);
+  assert.equal(layout.root["data-flow"], "grid");
+  assert.ok(performance.now() - started < 5000);
+});
+
+test("a form's fields may sit in a Row above its submit, and an icon alone is never the submit", () => {
+  const fields = [
+    { id: "names", component: "Row", children: ["first", "last"] },
+    { id: "first", component: "TextField", label: "First" },
+    { id: "last", component: "TextField", label: "Last" },
+  ];
+  const column = { id: "column", component: "Column", children: ["names", "go"] };
+  const words = surface(card(column, ...fields, ...button("go")));
+  assert.deepEqual(words.go, { "data-gap": "4", "data-kind-size": "lg", "data-kind-button": "primary" });
+  const icon = surface(
+    card(
+      column,
+      ...fields,
+      { id: "arrow", component: "Icon", name: "send" },
+      ...button("go", { child: "arrow" }),
+    ),
+  );
+  assert.deepEqual(icon.go, { "data-gap": "4", "data-kind-button": "secondary" });
+});
+
+test("a mark beside words, or one on each side of a column, keeps to one line, more wrap, and a horizontal List is no grid", () => {
+  const box = (id) => ({ id, component: "CheckBox", label: id });
+  const row = (...children) => ({ id: "root", component: "Row", children });
+  assert.equal(surface([row("a", "words"), box("a"), text("words")]).root["data-flow"], "lead");
+  assert.equal(surface([row("a", "b", "c"), box("a"), box("b"), box("c")]).root["data-flow"], "center");
+  const column = { id: "words", component: "Column", children: ["t"] };
+  assert.equal(
+    surface([row("a", "words", "b"), box("a"), box("b"), column, text("t")]).root["data-flow"],
+    "lead",
+  );
+  const list = surface([
+    { id: "root", component: "List", direction: "horizontal", children: ["pair"] },
+    { id: "pair", component: "Row", children: ["a", "b"] },
+    text("a", { weight: 1 }),
+    text("b", { weight: 1 }),
+  ]);
+  assert.equal(list.root["data-flow"], undefined);
+});
+
+test("the first of two buttons beside text is a small pill before the second arrives", () => {
+  const row = { id: "root", component: "Row", children: ["ask", "undo", "details"] };
+  const first = surface([row, text("ask"), ...button("undo")]);
+  const both = surface([row, text("ask"), ...button("undo"), ...button("details")]);
+  assert.deepEqual(first.undo, { "data-kind-size": "sm", "data-kind-button": "secondary" });
+  assert.deepEqual(both.undo, first.undo);
 });

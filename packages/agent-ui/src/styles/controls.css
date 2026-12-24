@@ -232,7 +232,7 @@
       line-height: var(--kind-text-sm-leading);
       letter-spacing: var(--kind-text-sm-tracking);
     }
-    &:where(:hover:not(:disabled, [data-disabled], [aria-disabled="true"]), :active, :focus-visible) {
+    &:where(:is(:hover, :active):not(:disabled, [data-disabled], [aria-disabled="true"]), :focus-visible) {
       background-color: transparent;
       text-decoration-color: currentColor;
     }

@@ -278,6 +278,7 @@ const ChoicePicker: SurfaceBlock = (key, drawing) => {
   const frame = fieldFrame(el);
   let controller: unknown;
   let options: SurfaceChoicePickerState["options"] = [];
+  let chips = false;
   let filter: Element | undefined;
   let control: Element | undefined;
   const update = (state: SurfaceState) => {
@@ -292,7 +293,13 @@ const ChoicePicker: SurfaceBlock = (key, drawing) => {
           )
         : undefined;
     }
-    if (!control || field.controller !== controller || !sameOptions(field.options, options)) {
+    if (
+      !control ||
+      field.controller !== controller ||
+      field.chips !== chips ||
+      !sameOptions(field.options, options)
+    ) {
+      chips = field.chips;
       controller = field.controller;
       options = field.options;
       control?.remove();
