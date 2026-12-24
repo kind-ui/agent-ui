@@ -2,7 +2,7 @@ import {
   type DataTableColumnView,
   type DataTableRowView,
   dataTablePrimitive,
-} from "@kind-ui/agent-ui/genui/data-table";
+} from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h, type PropType, type Slot } from "vue";
 import {

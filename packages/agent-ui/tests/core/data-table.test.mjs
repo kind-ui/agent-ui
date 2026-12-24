@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dataTablePrimitive } from "@kind-ui/agent-ui/genui/data-table";
+import { dataTablePrimitive } from "@kind-ui/agent-ui/experimental/genui/data-table";
 
 const columns = [
   { key: "name", label: "Name" },

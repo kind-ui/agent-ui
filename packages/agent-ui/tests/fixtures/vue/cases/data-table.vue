@@ -3,7 +3,7 @@ export const variants = ["all", "owned", "stream-10", "stream-1000"] as const;
 </script>
 
 <script setup lang="ts">
-import type { DataTableOptions, DataTableSort, DataTableSortChangeReason } from "@kind-ui/agent-ui/genui/data-table";
+import type { DataTableOptions, DataTableSort, DataTableSortChangeReason } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { onMounted, shallowRef } from "vue";
 import { DataTable } from "../../../../src/vue/data-table.js";
 import { expose } from "../../shared/expose.js";

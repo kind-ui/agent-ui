@@ -1,4 +1,4 @@
-import type { KindFactsBlock, KindTableBlock } from "@kind-ui/agent-ui/genui/kind";
+import type { KindFactsBlock, KindTableBlock } from "@kind-ui/agent-ui/experimental/genui/kind";
 import { part, type SurfaceBlock, type SurfaceBlocks, type SurfaceDrawn, write } from "./surface.js";
 
 // Each Kind block loads its element on first use, so a surface without one bundles neither. The block's element
@@ -26,7 +26,7 @@ const kindBlock =
 
 /**
  * The Kind catalog's blocks, beside `basicBlocks`: `Table` (`kind-data-table`) and `Facts` (`kind-facts`). Set
- * `kindCatalog` and `kindReaders` from `@kind-ui/agent-ui/genui/kind` on the surface with them.
+ * `kindCatalog` and `kindReaders` from `@kind-ui/agent-ui/experimental/genui/kind` on the surface with them.
  */
 export const kindBlocks: SurfaceBlocks = {
   Table: kindBlock("kind-data-table", () =>

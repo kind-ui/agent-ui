@@ -1,4 +1,4 @@
-import type { DataTableOptions, DataTableSort } from "@kind-ui/agent-ui/genui/data-table";
+import type { DataTableOptions, DataTableSort } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { useEffect, useState } from "react";
 import { DataTable } from "../../../../src/react/data-table.js";
 import {

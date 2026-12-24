@@ -5,6 +5,10 @@ description: Show key facts as labels beside their values, like a product's spec
 
 import FactsExample from "../../../examples/facts/basic";
 
+<Callout type="warn" title="Experimental">
+  Facts is generative UI, which ships from `experimental` subpaths. They're outside semver: they may change or be removed in a minor release.
+</Callout>
+
 Use facts when an answer states a handful of values that each have a name: a laptop's weight and battery life, an order's status and total, a repository's license and language. They read as a description list, so screen readers announce each label with its value.
 
 <Example caption="Each label sits beside its value. Two columns fall back to one when the list is narrower than 28rem.">

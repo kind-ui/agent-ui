@@ -2,7 +2,7 @@
 // messages are converted for the model with `convertDataPart`, which `heard` keeps, and the answer streams through
 // `genui().transform`: "laptops" replays the recorded answer, "broken" writes a block the server rejects, and an
 // action is answered in text.
-import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
+import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui/server";
 import { type ChatTransport, convertToModelMessages, type UIMessageChunk } from "ai";
 import type { FixtureMessage } from "./ai-sdk.js";
 import laptops from "./genui-streams/laptops.json?raw";

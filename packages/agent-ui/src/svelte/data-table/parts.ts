@@ -1,4 +1,4 @@
-import { dataTablePrimitive } from "@kind-ui/agent-ui/genui/data-table";
+import { dataTablePrimitive } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { createParts } from "@ui-sdk/svelte/primitive";
 
 export const parts = createParts(dataTablePrimitive, {

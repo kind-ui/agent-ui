@@ -11,7 +11,14 @@ const examples = new URL("examples/", docs);
 const components = catalog.items
   .filter((item) => item.layer === "react" && !item.hidden && !catalogComponents[item.name]?.guide)
   .map((item) => item.name);
-const page = (name) => readFileSync(new URL(`components/${name}.mdx`, content), "utf8");
+// Components built on an experimental subpath have their pages in the Experimental group.
+const experimental = components.filter((name) =>
+  readFileSync(new URL(`../../packages/agent-ui/src/react/${name}.tsx`, import.meta.url), "utf8").includes(
+    "@kind-ui/agent-ui/experimental/",
+  ),
+);
+const folder = (name) => (experimental.includes(name) ? "experimental" : "components");
+const page = (name) => readFileSync(new URL(`${folder(name)}/${name}.mdx`, content), "utf8");
 
 for (const name of components) {
   test(`${name} has a component page with every section`, () => {
@@ -73,10 +80,20 @@ test("the Agents page creates the bridge from each layer's agent entry", () => {
   }
 });
 
-test("the sidebar lists every component page", () => {
-  const meta = JSON.parse(readFileSync(new URL("components/meta.json", content), "utf8"));
-  assert.deepEqual([...meta.pages].sort(), [...components].sort());
+test("the sidebar lists every component page, experimental ones in their own group", () => {
+  for (const group of ["components", "experimental"]) {
+    const meta = JSON.parse(readFileSync(new URL(`${group}/meta.json`, content), "utf8"));
+    const pages = components.filter((name) => folder(name) === group);
+    assert.deepEqual([...meta.pages].sort(), pages.sort());
+  }
+  const root = JSON.parse(readFileSync(new URL("meta.json", content), "utf8"));
+  assert.ok(root.pages.includes("...experimental"), "meta.json doesn't list the Experimental group");
 });
+
+for (const name of experimental) {
+  test(`${name}'s page opens with the experimental notice`, () =>
+    assert.match(page(name), /\n<Callout type="warn" title="Experimental">\n/));
+}
 
 const indexed = {
   "composer control": [
@@ -176,7 +193,7 @@ test("examples import only the frameworks, the package, ui components and other 
     for (const [, specifier] of source.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)) {
       const allowed = specifier.startsWith(".")
         ? new URL(specifier, url).href.startsWith(examples.href)
-        : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte|workflow\/client)|@kind-ui\/agent-ui(?:\/(?:core|genui\/data-table|adapters\/ai-sdk(?:\/usage)?|markdown\/(?:math|mermaid)|styles\.css))?|@\/components\/ui\/.+)$/.test(
+        : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte|workflow\/client)|@kind-ui\/agent-ui(?:\/(?:core|experimental\/genui\/data-table|adapters\/ai-sdk(?:\/usage)?|markdown\/(?:math|mermaid)|styles\.css))?|@\/components\/ui\/.+)$/.test(
             specifier,
           );
       assert.ok(allowed, `${file}: ${specifier}`);

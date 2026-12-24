@@ -21,7 +21,6 @@
     "feedback",
     "notice",
     "guardrail-notice",
-    "facts",
     "sources",
     "inline-citation",
     "document",
@@ -63,7 +62,6 @@
     "loader",
     "thinking-indicator",
     "typing-indicator",
-    "streaming-text",
-    "data-table"
+    "streaming-text"
   ]
 }

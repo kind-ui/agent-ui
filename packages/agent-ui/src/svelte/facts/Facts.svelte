@@ -1,6 +1,6 @@
 <!-- Facts as a description list: each label beside its value. Any `children` replace the default items. -->
 <script lang="ts">
-  import type { FactsState } from "@kind-ui/agent-ui/genui/facts";
+  import type { FactsState } from "@kind-ui/agent-ui/experimental/genui/facts";
   import type { ComponentProps } from "svelte";
   import FactsItem from "./FactsItem.svelte";
   import { parts } from "./parts.js";

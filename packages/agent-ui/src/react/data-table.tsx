@@ -1,6 +1,6 @@
 "use client";
 
-import { type DataTableRowView, dataTablePrimitive } from "@kind-ui/agent-ui/genui/data-table";
+import { type DataTableRowView, dataTablePrimitive } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, memo } from "react";
 import {

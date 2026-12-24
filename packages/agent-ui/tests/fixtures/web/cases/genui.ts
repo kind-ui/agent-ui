@@ -1,6 +1,6 @@
-import { basicCatalog } from "@kind-ui/agent-ui/genui";
-import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
-import type { SurfaceData } from "@kind-ui/agent-ui/genui/surface";
+import { basicCatalog } from "@kind-ui/agent-ui/experimental/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/experimental/genui/kind";
+import type { SurfaceData } from "@kind-ui/agent-ui/experimental/genui/surface";
 import type { AgentAction } from "@ui-sdk/web/agent";
 import { basicBlocks } from "../../../../src/web/genui/blocks.basic.js";
 import { kindBlocks } from "../../../../src/web/genui/blocks.kind.js";

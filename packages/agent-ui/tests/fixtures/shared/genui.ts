@@ -1,4 +1,4 @@
-import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/genui/surface";
+import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/experimental/genui/surface";
 
 const files = import.meta.glob<{ messages: unknown[] }>("../a2ui/catalogs/basic/v1/examples/*.json", {
   eager: true,
