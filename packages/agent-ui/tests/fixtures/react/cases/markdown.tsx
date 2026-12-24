@@ -1,4 +1,4 @@
-import type { MarkdownExtension } from "@kind-ui/agent-ui/core";
+import type { Highlight, MarkdownExtension } from "@kind-ui/agent-ui/core";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { CodeBlock } from "../../../../src/react/code-block.js";
@@ -10,6 +10,7 @@ import {
   longAnswer,
   mathAndDiagrams,
   recordedEngine,
+  shikiHighlight,
   unsafe,
   wideTable,
 } from "../../shared/markdown.js";
@@ -52,14 +53,24 @@ function Highlighted() {
   return <CodeBlock aria-label="Code" className={frame} code={code} language="ts" highlight={highlight} />;
 }
 
-function Streaming() {
+function Streaming({ highlight }: { highlight?: Highlight }) {
   const [code, setCode] = useState("");
   useEffect(() => {
     Object.assign(window, {
       kindCode: { append: (chunk: string) => flushSync(() => setCode((current) => current + chunk)) },
     });
   }, []);
-  return <CodeBlock aria-label="Code" className={frame} code={code} language="ts" streaming lineNumbers />;
+  return (
+    <CodeBlock
+      aria-label="Code"
+      className={frame}
+      code={code}
+      language="ts"
+      highlight={highlight}
+      streaming
+      lineNumbers
+    />
+  );
 }
 
 export const cases = {
@@ -70,4 +81,5 @@ export const cases = {
   table: () => <Markdown className="m-4 w-80" source={wideTable} />,
   highlight: () => <Highlighted />,
   "code-stream": () => <Streaming />,
+  shiki: () => <Streaming highlight={shikiHighlight} />,
 };
