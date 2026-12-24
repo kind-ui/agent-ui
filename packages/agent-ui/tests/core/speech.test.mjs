@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createSpeechSynthesis, messagePrimitive } from "@kind-ui/agent-ui/core";
+import { createAudioSpeech, createSpeechSynthesis, messagePrimitive } from "@kind-ui/agent-ui/core";
 
 // A browser's speech synthesis: `spoken` holds each utterance, which ends when the test calls `onend`.
 const install = () => {
@@ -40,7 +40,7 @@ test("speech synthesis reads in the page's language, resolves at the end, and st
   await stopped;
 });
 
-test("long text is read a few sentences at a time, and ends with its last piece", async () => {
+test("long text is read a few sentences at a time, one after another, and ends with its last piece", async () => {
   const { spoken } = install();
   const sentence = `${"word ".repeat(23)}ends.`;
   const long = `${"x".repeat(250)} tail.`;
@@ -48,17 +48,89 @@ test("long text is read a few sentences at a time, and ends with its last piece"
   const reading = createSpeechSynthesis()
     .speak(`${sentence} ${sentence} ${sentence} ${long}`, new AbortController().signal)
     .then(() => (done = true));
+  assert.equal(spoken.length, 1, "the next piece waits for the one before");
+  while (!done && spoken.length < 20) {
+    spoken.at(-1).onend();
+    await Promise.resolve();
+  }
+  await reading;
   assert.ok(spoken.length > 3, "four long sentences can't share a piece");
   assert.ok(spoken.every((utterance) => utterance.text.length <= 201));
   assert.equal(
     spoken.map((utterance) => utterance.text).join(""),
     `${sentence} ${sentence} ${sentence} ${long}`,
   );
-  spoken[0].onend?.();
-  await Promise.resolve();
-  assert.equal(done, false);
-  spoken.at(-1).onend();
-  await reading;
+});
+
+test("a new speed reaches the next piece, and pause and resume reach the browser", () => {
+  const { spoken } = install();
+  const calls = [];
+  globalThis.speechSynthesis.pause = () => calls.push("pause");
+  globalThis.speechSynthesis.resume = () => calls.push("resume");
+  const speech = createSpeechSynthesis();
+  speech.setRate(1.5);
+  void speech.speak("One. ".repeat(60), new AbortController().signal);
+  assert.equal(spoken[0].rate, 1.5);
+  speech.setRate(2);
+  speech.pause();
+  speech.resume();
+  spoken[0].onend();
+  assert.equal(spoken[1].rate, 2);
+  assert.deepEqual(calls, ["pause", "resume"]);
+});
+
+test("audio speech plays what load makes at the speed it's given, and stops when aborted", async () => {
+  const played = [];
+  const { createObjectURL, revokeObjectURL } = URL;
+  globalThis.URL.createObjectURL = (blob) => `blob:${blob.type}`;
+  const revoked = [];
+  globalThis.URL.revokeObjectURL = (url) => revoked.push(url);
+  globalThis.Audio = class {
+    paused = true;
+    constructor(src) {
+      this.src = src;
+      played.push(this);
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  };
+  const loads = [];
+  const speech = createAudioSpeech(
+    async (text, signal) => {
+      loads.push({ text, signal });
+      return new Uint8Array([1, 2]);
+    },
+    { mediaType: "audio/mpeg" },
+  );
+  speech.setRate(1.25);
+  const done = speech.speak("Hi", new AbortController().signal);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(loads[0].text, "Hi");
+  assert.equal(played[0].src, "blob:audio/mpeg");
+  assert.equal(played[0].playbackRate, 1.25);
+  speech.setRate(2);
+  assert.equal(played[0].playbackRate, 2);
+  speech.pause();
+  assert.equal(played[0].paused, true);
+  speech.resume();
+  assert.equal(played[0].paused, false);
+  played[0].onended();
+  await done;
+  assert.deepEqual(revoked, ["blob:audio/mpeg"]);
+
+  const controller = new AbortController();
+  const stopped = speech.speak("Bye", controller.signal);
+  await new Promise((resolve) => setTimeout(resolve));
+  controller.abort();
+  await stopped;
+  assert.equal(played[1].paused, true);
+  delete globalThis.Audio;
+  Object.assign(URL, { createObjectURL, revokeObjectURL });
 });
 
 test("speech synthesis rejects without a browser voice, and on a real error", async () => {

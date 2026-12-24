@@ -72,6 +72,9 @@ export default {
     "connection-status",
     "share-dialog",
     "conversation-search",
+    "kbd",
+    "shortcuts-sheet",
+    "read-aloud",
 
     "ai-sdk-chat",
     "data-table",
@@ -180,6 +183,7 @@ export default {
     "wave-6/day-separator.spec.ts",
     "wave-6/connection-status.spec.ts",
     "wave-6/share-dialog.spec.ts",
+    "wave-6/shell-keys.spec.ts",
     "wave-6/conversation-search.spec.ts",
     "wave-6/change-review.spec.ts",
     "wave-6/ai-sdk-chat.spec.ts",

@@ -1,0 +1,98 @@
+---
+title: Read Aloud
+description: Read text out loud through the browser's voices or a server voice, with Pause and a speed.
+---
+
+import ReadAloudExample from "../../../examples/read-aloud/basic";
+
+Use Read Aloud to let someone listen to an answer instead of reading it. It's a **Read aloud** button, and while it reads, a small bar with **Pause** and the speed.
+
+<Example caption="Press Read aloud to hear the text. Press Pause to stop for a moment and Resume to go on, press 1× to step through the speeds, and press Stop reading to end.">
+  <ReadAloudExample />
+
+  <ExampleCode example="read-aloud/basic" />
+</Example>
+
+## Installation
+
+<Install name="read-aloud" />
+
+## Composition
+
+```text
+ReadAloud
+├── ReadAloudToggle
+└── ReadAloudBar
+    ├── ReadAloudPause
+    └── ReadAloudSpeed
+```
+
+`ReadAloudToggle` is **Read aloud**, which reads **Stop reading** and is pressed while it reads. `ReadAloudBar` shows only while it reads or is paused, holding `ReadAloudPause` (**Pause**, then **Resume**) and `ReadAloudSpeed`, the speed, like **1.5×**. To arrange the parts yourself, pass them as children of `ReadAloud`.
+
+## Usage
+
+### The Browser's Voices
+
+Pass `text` and a `speech` to read it with. `createSpeechSynthesis()` from `@kind-ui/agent-ui/core` reads with the browser's own voices, in the page's language or the `lang` you pass, as the example does. It reads a few sentences at a time, so long answers don't stop partway in Chrome. Without a `speech`, or with no text, the button is disabled.
+
+Only one thing reads on the page at a time: starting Read Aloud stops any other Read Aloud, or a [message's](./message.mdx) Read aloud, that's reading. If the voice fails, the button goes back to **Read aloud** and screen readers hear "Couldn't read aloud".
+
+### A Server Voice
+
+For a voice of your own, make the audio on your server with the AI SDK's `experimental_generateSpeech` and play it with `createAudioSpeech`. The route turns the text into audio:
+
+```ts
+import { openai } from "@ai-sdk/openai";
+import { experimental_generateSpeech as generateSpeech } from "ai";
+
+export async function POST(request: Request) {
+  const { text } = await request.json();
+  const { audio } = await generateSpeech({
+    model: openai.speech("gpt-4o-mini-tts"),
+    text,
+    abortSignal: request.signal,
+  });
+  return new Response(audio.uint8Array, { headers: { "Content-Type": audio.mediaType } });
+}
+```
+
+and the page fetches it when someone presses **Read aloud**:
+
+```tsx
+import { createAudioSpeech } from "@kind-ui/agent-ui/core";
+
+const speech = createAudioSpeech(async (text, signal) => {
+  const response = await fetch("/api/speech", { method: "POST", body: JSON.stringify({ text }), signal });
+  return response.blob();
+});
+
+<ReadAloud speech={speech} text={answer} />;
+```
+
+`load` gets a signal that aborts when reading stops, so a stop cancels the request too. It can return a `Blob`, bytes (pass `mediaType` for those) or a URL.
+
+### Pause and Speed
+
+**Pause** shows only when the `speech` can pause and resume, and the speed only when it can change speed; both of the built-in ones can. Each press of the speed moves to the next of `rates` (1×, 1.25×, 1.5× and 2× by default), and after the last back to the first. The browser's voices take a new speed from the next sentence, and a server voice at once. Pass `defaultRate`, or `rate` with `onRateChange`, to keep the speed yourself, for example to remember it.
+
+When Pause or the speed leaves as reading stops, focus moves to **Read aloud**.
+
+### Motion
+
+The bar slides in once, as reading starts. Under `prefers-reduced-motion`, or with `motion="reduced"`, it only fades, over 120 ms, and with `motion="none"` it appears at once.
+
+## API Reference
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/read-aloud/read-aloud.ts" name="ReadAloudOptions" />
+
+<FrameworkNames name="read-aloud" />
+
+### Agent
+
+An agent connected with `createAgent` finds Read Aloud by its `label` and reads `phase` (`idle`, `reading` or `paused`) and `rate`. `read()` is offered while it can read and isn't reading, `stop()` while it reads or is paused, `pause()` and `resume()` while they apply, and `setRate(rate)` while the speech can change speed.
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/read-aloud/read-aloud.ts" name="ReadAloudAgentActions" type='Pick<ReadAloudApi, "read" | "stop" | "pause" | "resume" | "setRate">' />
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-read-aloud>`, `text` and `label` are attributes, and `speech` and `rates` are properties. `rate` is a live property, and `onRateChange` is `ratechange`. The element fills in its button and bar when it has no children.
+</Caption>

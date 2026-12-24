@@ -137,6 +137,8 @@
 
 - `packages/agent-ui/src/styles/preview-frame.css` (Preview Frame's toolbar): `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link`, unchanged; `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link` derive from Feather.
 
+- `packages/agent-ui/src/styles/read-aloud.css` (Read Aloud's button): `volume-2` and `square`, unchanged; `volume-2` and `square` derive from Feather.
+
 <!-- Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its line for the Lucide glyphs it adds right below its own line. -->
 
 <!-- genui-g2: Surface and basic blocks, React and Web Components -->
