@@ -891,9 +891,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const lines = tokenLines(result);
         rows.slice(at - from).forEach((row, i) => {
           const tokens = lines[at - from + i];
-          const known = status.lines.get(row.key);
           // Late, for text the file no longer has: a guess for a line without colors, never in place of any.
-          if (version !== status.version && (!tokens || (known?.text === row.text && known.tokens))) return;
+          if (version !== status.version && (!tokens || status.lines.get(row.key)?.tokens)) return;
           status.lines.set(row.key, { text: row.text, version, tokens });
         });
         show();

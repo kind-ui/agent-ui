@@ -156,6 +156,24 @@ test("a file whose earlier text changed is highlighted again, and keeps its colo
   instance.destroy();
 });
 
+test("a line put back as it was keeps its colors when the request for its other text answers", async () => {
+  const settle = [];
+  const highlight = (code) =>
+    new Promise((resolve) => settle.push(() => resolve([{ content: code, color: code }])));
+  const files = (text) => [{ path: "a.ts", before: "", after: `${text}\n` }];
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const instance = diffPrimitive({ files: files("alpha"), highlight });
+  instance.api.bindViewport({}, "a.ts");
+  settle.shift()();
+  await tick();
+  instance.setOptions({ files: files("beta"), highlight });
+  instance.setOptions({ files: files("alpha"), highlight });
+  settle.shift()();
+  await tick();
+  assert.equal(instance.get().lines["a.ts#0.0"].pieces[0].color, "alpha");
+  instance.destroy();
+});
+
 test("a view the host was given and writes to changes no other Diff's", () => {
   const files = [{ path: "a.ts", before: "", after: "x\n" }];
   let given;

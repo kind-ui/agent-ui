@@ -505,12 +505,12 @@ function hunksBetween(before: string, after: string): { hunks: StructuredPatchHu
   const whole = { from: 0, to: 0, before: before.split("\n"), after: after.split("\n"), isLast: true };
   const { start, end } = sharedEnds(whole.before, whole.after);
   const limit = editLimit(whole.before.length - start, whole.after.length - start);
-  // Lines only added or only removed in one place are one change, however it's searched for.
+  // Lines only added or only removed in one place need no search, though a host's may find several changes there.
   if (
     limit.maxEditLength === MAX_EDITS &&
     Math.min(whole.before.length, whole.after.length) === start + end
   ) {
-    return { hunks: sectionHunks(whole) ?? [], approximate: false };
+    return { hunks: sectionHunks(whole) ?? [], approximate: true };
   }
   // Uncut, so its changes are numbered as a host comparing the files itself numbers them.
   const patch = structuredPatch("", "", before, after, "", "", { context: CONTEXT, ...limit });
