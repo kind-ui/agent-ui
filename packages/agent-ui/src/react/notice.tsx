@@ -11,6 +11,7 @@ const parts = createParts(noticePrimitive, {
   description: "div",
   reset: "p",
   actions: "div",
+  copy: "button",
   dismiss: "button",
 });
 
@@ -34,6 +35,7 @@ export function Notice({ children, actions, ...props }: NoticeProps) {
       <NoticeReset />
       <NoticeDescription>{children}</NoticeDescription>
       <NoticeActions>{actions}</NoticeActions>
+      <NoticeCopy>Copy error</NoticeCopy>
       <NoticeDismiss />
     </parts.Root>
   );
@@ -44,6 +46,7 @@ export const NoticeRoot = parts.Root;
 export const NoticeIcon = parts.Icon;
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;
+export const NoticeCopy = parts.Copy;
 export const NoticeDismiss = parts.Dismiss;
 
 export type NoticeTitleProps = ComponentProps<typeof parts.Title>;

@@ -102,7 +102,7 @@ async function loadOlder() {
 
 ### Marks Beside the Scrollbar
 
-Pass `marks` the indexes of messages to point out, like the ones a search matched, and render `ConversationMarks` inside the Conversation. It draws a mark for each beside the scrollbar, at the message's place in the conversation, and marks closer than 4px merge into one, so a thousand matches stay readable. The track is decorative and hidden from screen readers. [Conversation Search](./conversation-search.mdx) hands you its matches through `onMarksChange`.
+Pass `marks` the indexes of messages to point out, like the ones a search matched, and render `ConversationMarks` inside the Conversation. It draws a decorative mark for each beside the scrollbar, at the message's place in the conversation, and marks closer than 4px merge into one. [Conversation Search](./conversation-search.mdx) hands you its matches through `onMarksChange`.
 
 ```tsx
 <Conversation messageCount={messages.length} marks={[2, 7]}>
@@ -110,6 +110,8 @@ Pass `marks` the indexes of messages to point out, like the ones a search matche
   <ConversationMarks />
 </Conversation>
 ```
+
+Pass `turnMarks` a list of distinct message indexes in conversation order to add a jump rail for turns. Tab reaches the rail once. Use Up Arrow, Down Arrow, Home, or End to move between turns, Enter or Space to jump, and Escape to return focus to the conversation. In Web Components, set `turnMarks` as a property and add an empty `<kind-conversation-marks>`.
 
 ### Long Conversations
 
@@ -132,7 +134,7 @@ Pass `virtualize` to render only the rows in view. Render rows from the content'
 </Conversation>
 ```
 
-`virtualize` is read once, when the conversation mounts. Until a row is measured, it's `estimateRowHeight` tall, or what `estimateRow(index)` returns for it, like a short height for the person's messages and a taller one for answers. The row holding focus and the newest row stay rendered wherever the reader scrolls.
+`virtualize` is read once, when the conversation mounts. Until a row is measured, it's `estimateRowHeight` tall, or what `estimateRow(index)` returns for it, like a short height for the person's messages and a taller one for answers. The row holding focus, the newest row, and rows covered by a text selection stay rendered wherever the reader scrolls. Keep the DOM nodes for retained rows in place so the browser preserves the selection.
 
 ### Loading Earlier Messages
 

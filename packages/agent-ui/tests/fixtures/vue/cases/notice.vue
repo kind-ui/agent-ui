@@ -77,6 +77,7 @@ onMounted(() =>
       :variant="item.variant"
       :label="item.label"
       :motion="motion"
+      :copy-text="item.copyText"
       :on-dismiss="dismiss(item)"
       :dismissible="item.dismissible"
       :focus-fallback="focusFallback"

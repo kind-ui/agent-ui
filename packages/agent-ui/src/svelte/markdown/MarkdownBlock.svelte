@@ -88,4 +88,4 @@
     >{:else if node.type === "thematicBreak"}<hr />{:else if node.type === "break"}<br />{/if}
 {/snippet}
 
-<div data-block-key={block.key}>{@render nodes((block.node as Row).children, highlight, streaming)}</div>
+<div data-block-key={block.key} dir="auto">{@render nodes((block.node as Row).children, highlight, streaming)}</div>

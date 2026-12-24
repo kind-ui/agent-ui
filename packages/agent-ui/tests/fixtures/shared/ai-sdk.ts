@@ -42,6 +42,7 @@ export type ScriptName =
   | "hidden"
   | "client"
   | "endless"
+  | "waiting"
   | "thinking"
   | "fail";
 
@@ -99,7 +100,7 @@ const object = <T>(properties: Record<keyof T, { type: string }>) =>
   jsonSchema<T>({ type: "object", properties });
 
 const scripts: Record<
-  Exclude<ScriptName, "fail" | "endless" | "thinking">,
+  Exclude<ScriptName, "fail" | "endless" | "waiting" | "thinking">,
   LanguageModelV4StreamPart[] | (() => LanguageModelV4StreamPart[])
 > = {
   text: [...textChunks("Here is a short answer in a few words. ")],
@@ -287,6 +288,16 @@ export function createMockAgent({ body }: { body?: () => { approvalRules?: unkno
   const model = new MockLanguageModelV4({
     doStream: async ({ prompt, abortSignal }) => {
       const script = scriptOf(prompt as Prompt);
+      if (script === "waiting")
+        return {
+          stream: new ReadableStream<LanguageModelV4StreamPart>({
+            start(controller) {
+              abortSignal?.addEventListener("abort", () => controller.error(abortSignal.reason), {
+                once: true,
+              });
+            },
+          }),
+        };
       if (failure !== undefined || script === "fail") {
         const message = failure ?? "Rate limited";
         failure = undefined;

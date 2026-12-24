@@ -131,7 +131,11 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
 // when they ask for tokens, so a new function each render doesn't render them again either.
 const Block = memo(
   function Block({ block, ...context }: { block: MarkdownBlock } & Context) {
-    return <div data-block-key={block.key}>{children(block.node as { children: MdNode[] }, context)}</div>;
+    return (
+      <div data-block-key={block.key} dir="auto">
+        {children(block.node as { children: MdNode[] }, context)}
+      </div>
+    );
   },
   (before, after) => before.block === after.block && before.streaming === after.streaming,
 );

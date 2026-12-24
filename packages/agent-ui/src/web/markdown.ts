@@ -194,6 +194,7 @@ export function defineMarkdown(): void {
             if (block === drawn[index]) return;
             const wrapper = el.children[index] ?? el.appendChild(document.createElement("div"));
             attribute(wrapper, "data-block-key", block.key);
+            attribute(wrapper, "dir", "auto");
             const context = {
               highlight,
               streaming: streaming && !block.final,

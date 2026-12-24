@@ -26,6 +26,35 @@ test("a sent prompt streams its answer as Markdown", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("opt-in activity narration announces a response once, not on streamed chunks", async ({ page }) => {
+  await page.addInitScript(() => {
+    const events: string[] = [];
+    Object.assign(window, { narration: events });
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof Element) || !target.closest("[data-ui-sdk-announcer]")) continue;
+        const text = target.textContent;
+        if (text && ["Responding", "Response stopped", "Response complete", "Response failed"].includes(text))
+          events.push(text);
+      }
+    }).observe(document, { subtree: true, childList: true });
+  });
+  const narration = () => page.evaluate(() => (window as Window & { narration?: string[] }).narration);
+  await open(page, "activity");
+  expect(await narration()).toEqual([]);
+  await send(page, "endless");
+  await expect.poll(narration).toEqual(["Responding"]);
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.push("A streamed chunk"));
+  await expect(assistant(page)).toContainText("A streamed chunk");
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  await expect.poll(narration).toEqual(["Responding", "Response stopped"]);
+  await send(page, "waiting");
+  await expect.poll(narration).toEqual(["Responding", "Response stopped", "Responding"]);
+  await expect(assistant(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  await expect.poll(narration).toEqual(["Responding", "Response stopped", "Responding", "Response stopped"]);
+});
+
 test("a sent message rises to the top of the chat and its answer streams below it", async ({ page }) => {
   await open(page, "history-10");
   await send(page, "text");

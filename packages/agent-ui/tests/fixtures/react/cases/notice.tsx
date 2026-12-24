@@ -38,6 +38,7 @@ function Page({ motion, fallback }: { motion?: MotionMode; fallback?: boolean })
           id={`notice-${item.id}`}
           variant={item.variant}
           label={item.label}
+          copyText={item.copyText}
           motion={motion}
           {...(item.dismissible && { onDismiss: dismiss(item), dismissible: true })}
           {...(fallback && { focusFallback: () => document.getElementById("above") })}

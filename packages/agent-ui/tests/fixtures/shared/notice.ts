@@ -7,6 +7,7 @@ export type NoticeData = {
   text: string;
   dismissible?: boolean;
   action?: string;
+  copyText?: string;
 };
 
 export const notices: NoticeData[] = [
@@ -36,6 +37,7 @@ export const notices: NoticeData[] = [
     text: "Check your connection and try again.",
     dismissible: true,
     action: "Retry",
+    copyText: "Model request failed (reference E42).",
   },
 ];
 

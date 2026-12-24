@@ -330,7 +330,10 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "positions"
   | "turnStart"
   | "newSince"
+  | "activity"
 > & {
+  /** Announces when the assistant starts, finishes, stops, or fails. */
+  announceActivity?: boolean;
   /** `useChat()`'s return. */
   chat: ChatLike<UI>;
   /**
@@ -492,6 +495,8 @@ export function ChatConversation<UI extends UIMessage>({
   search = true,
   positionKey,
   anchorTurns = true,
+  announceActivity = false,
+  turnMarks,
   lastSeenAt,
   lastSeenId,
   controller: hostController,
@@ -606,6 +611,15 @@ export function ChatConversation<UI extends UIMessage>({
       rowKey={rowKey}
       estimateRow={estimateRow}
       {...(anchorTurns && { turnStart })}
+      turnMarks={turnMarks}
+      activity={
+        announceActivity
+          ? {
+              thread: chat.id,
+              status: view.activityStatus,
+            }
+          : undefined
+      }
       {...(newSince !== undefined && { newSince })}
       controller={controller}
       {...(searchBar && { marks })}
@@ -638,7 +652,7 @@ export function ChatConversation<UI extends UIMessage>({
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
-      {searchBar ? MARKS : null}
+      {searchBar || turnMarks?.length ? MARKS : null}
       {connection && view.connection ? (
         <ChatConnectionStatus {...view.connection} connection={connection} resume={chat.resumeStream} />
       ) : null}

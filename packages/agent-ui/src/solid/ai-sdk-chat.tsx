@@ -351,6 +351,9 @@ function chatView<UI extends UIMessage>(
     get messages() {
       return view().messages;
     },
+    get activityStatus() {
+      return view().activityStatus;
+    },
     get status() {
       return status();
     },
@@ -380,7 +383,10 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "positions"
   | "turnStart"
   | "newSince"
+  | "activity"
 > & {
+  /** Announces when the assistant starts, finishes, stops, or fails. */
+  announceActivity?: boolean;
   /** `createChat()`'s chat, or any chat whose fields are reactive. */
   chat: ChatLike<UI>;
   /**
@@ -604,6 +610,14 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       rowKey={rowKey}
       estimateRow={estimateRow}
       turnStart={props.anchorTurns === false ? undefined : turnStart}
+      activity={
+        props.announceActivity
+          ? {
+              thread: props.chat.id,
+              status: view.activityStatus,
+            }
+          : undefined
+      }
       newSince={newSince()}
       controller={controller}
       marks={finder() ? marks() : undefined}
@@ -616,6 +630,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "virtualize",
         "search",
         "positionKey",
+        "announceActivity",
         "anchorTurns",
         "lastSeenAt",
         "lastSeenId",
@@ -703,7 +718,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
-      <Show when={finder()}>
+      <Show when={finder() || props.turnMarks?.length}>
         <ConversationMarks />
       </Show>
       <Show when={view.connection}>

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { allowClipboard, readClipboard } from "../clipboard.js";
 import { isWebElements } from "../layer.js";
 import { watchAnimations } from "../leaving.js";
 
@@ -61,6 +62,33 @@ test("each variant shows its mark, named for the variant, beside its title and t
   }
   await expect(dismissButton(page, "Indexing your files")).toHaveCount(0);
   await expect(dismissButton(page, "Rate limited")).toBeVisible();
+});
+
+test("Copy error writes the host's shareable details rather than the notice's contents", async ({
+  browserName,
+  context,
+  page,
+}, testInfo) => {
+  await allowClipboard(context, browserName);
+  await open(page);
+  const copy = page.getByRole("button", { name: "Copy error" });
+  await expect(copy).toHaveCount(1);
+  if (isWebElements(testInfo)) {
+    await copy.evaluate((el) => {
+      const actions = document.createElement("kind-notice-actions");
+      const button = document.createElement("button");
+      button.textContent = "Details";
+      actions.append(button);
+      el.closest("kind-notice")?.append(actions);
+    });
+    const details = page.getByRole("button", { name: "Details" });
+    await details.focus();
+    await details.press("Tab");
+    await expect(copy).toBeFocused();
+  }
+  await copy.press("Enter");
+  await expect.poll(() => readClipboard(page, browserName)).toBe("Model request failed (reference E42).");
+  await expect.poll(() => announced(page)).toContain("Copied");
 });
 
 test("a notice on the page as it loads isn't announced; one added later is, once, and so is a new variant", async ({

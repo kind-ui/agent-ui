@@ -19,6 +19,7 @@ const page =
       notice.id = `notice-${item.id}`;
       notice.variant = item.variant;
       notice.label = item.label;
+      if (item.copyText) notice.copyText = item.copyText;
       if (motion) notice.motion = motion;
       if (fallback) notice.focusFallback = () => above;
       const description = document.createElement("kind-notice-description");

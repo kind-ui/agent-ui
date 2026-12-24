@@ -11,6 +11,7 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -128,6 +129,7 @@ const Chat = defineComponent({
           rowKey: (index: number) => all.value[index]?.id ?? String(index),
           controller,
           ...(props.turns && { turnStart: (index: number) => all.value[index]?.role === "user" }),
+          ...(props.turns && props.virtualize && { turnMarks: [0, 500, 998] }),
           class: "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]",
         },
         () => [
@@ -146,6 +148,7 @@ const Chat = defineComponent({
             }),
           ),
           h(ConversationJump),
+          props.turns && props.virtualize ? h(ConversationMarks) : null,
         ],
       );
   },
