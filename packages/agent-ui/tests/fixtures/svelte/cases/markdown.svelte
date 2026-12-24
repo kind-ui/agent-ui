@@ -1,5 +1,15 @@
 <script module lang="ts">
-  export const variants = ["stream", "extensions", "answer", "unsafe", "table", "highlight", "code-stream"];
+  export const variants = [
+    "stream",
+    "extensions",
+    "answer",
+    "unsafe",
+    "table",
+    "details",
+    "components",
+    "highlight",
+    "code-stream",
+  ];
 </script>
 
 <script lang="ts">
@@ -10,13 +20,21 @@
   import {
     answer,
     deferredHighlight,
+    details,
     extensions,
     longAnswer,
     mathAndDiagrams,
     recordedEngine,
+    references,
     unsafe,
     wideTable,
   } from "../../shared/markdown.js";
+
+  import HostCode from "./markdown/HostCode.svelte";
+  import HostImage from "./markdown/HostImage.svelte";
+  import HostInlineCode from "./markdown/HostInlineCode.svelte";
+  import HostLink from "./markdown/HostLink.svelte";
+  import { renders } from "./markdown/renders.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
@@ -25,15 +43,22 @@
   const added = variant === "extensions" ? extensions : undefined;
   const { engine, records } = recordedEngine(added);
   const { highlight, requests } = deferredHighlight();
-  let source = $state("");
-  let streaming = $state(true);
+  // svelte-ignore state_referenced_locally
+  let source = $state(variant === "components" ? references : "");
+  // svelte-ignore state_referenced_locally
+  let streaming = $state(variant !== "components");
   let code = $derived(variant === "highlight" ? "const a = 1;" : "");
 
   expose({
     kindMarkdown: {
       source: added ? mathAndDiagrams : longAnswer,
       records,
-      append: (chunk: string) => flushSync(() => (source += chunk)),
+      renders,
+      append: (chunk: string) =>
+        flushSync(() => {
+          source += chunk;
+          streaming = true;
+        }),
       finish: () => flushSync(() => (streaming = false)),
     },
     kindCode: {
@@ -52,6 +77,15 @@
   <Markdown class={frame} source={unsafe} />
 {:else if variant === "table"}
   <Markdown class="m-4 w-80" source={wideTable} />
+{:else if variant === "details"}
+  <Markdown class={frame} source={details} />
+{:else if variant === "components"}
+  <Markdown
+    class={frame}
+    {source}
+    {streaming}
+    components={{ link: HostLink, image: HostImage, inlineCode: HostInlineCode, code: HostCode }}
+  />
 {:else if variant === "highlight"}
   <CodeBlock aria-label="Code" class={frame} {code} language="ts" {highlight} />
 {:else}

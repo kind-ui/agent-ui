@@ -6,9 +6,9 @@ export type PaintedRow = {
 };
 
 // Text the Markdown view renders beside a message's own: Code Block's and the table's headers and buttons, and the
-// typeset markup of a formula or diagram, which the search reads as no text.
+// typeset markup of a formula or diagram, which the search reads as no text. A details' trigger holds its summary.
 const CHROME =
-  "button, [data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [data-slot='kind-markdown-math'], [data-slot='kind-code-block-diagram'], [aria-hidden='true']";
+  "button:not([data-slot='kind-markdown-details-trigger']), [data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [data-slot='kind-markdown-math'], [data-slot='kind-code-block-diagram'], [aria-hidden='true']";
 
 const MARKDOWN = "[data-slot='kind-markdown']";
 
@@ -88,13 +88,15 @@ let owner: object | undefined;
  * Paints `rows` with the CSS Custom Highlight API (spec §2 "Conversation search highlights"): `kind-search` for every
  * match and `kind-search-current` for the current one, over the rendered text nodes, writing no DOM. `by` names the
  * search that paints, so one search's `clear` leaves another's paint alone. A browser without the API paints nothing.
+ * Returns the text the current match starts in, once it's rendered.
  */
-export function paintMatches(by: object, rows: readonly PaintedRow[]): void {
-  if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
+export function paintMatches(by: object, rows: readonly PaintedRow[]): Text | undefined {
+  if (typeof CSS === "undefined" || !("highlights" in CSS)) return undefined;
   adoptStyles();
   const all = new Highlight();
   const current = new Highlight();
   current.priority = 1;
+  let shown: Text | undefined;
   for (const { row, text, matches } of rows) {
     const spans = spansOf(row, text);
     for (const match of matches) {
@@ -105,12 +107,22 @@ export function paintMatches(by: object, rows: readonly PaintedRow[]): void {
       range.setStart(from.node, match.start - from.start);
       range.setEnd(to.node, match.end - to.start);
       all.add(range);
-      if (match.current) current.add(range);
+      if (match.current) {
+        current.add(range);
+        shown = from.node;
+      }
     }
   }
   owner = by;
   CSS.highlights.set("kind-search", all);
   CSS.highlights.set("kind-search-current", current);
+  return shown;
+}
+
+/** Opens the closed details around `text`, as the browser's own find in page does. */
+export function revealText(text: Text): void {
+  const hidden = text.parentElement?.closest("[hidden='until-found']");
+  hidden?.dispatchEvent(new Event("beforematch", { bubbles: true }));
 }
 
 /** Removes the paint `by` left, if it's still the last search that painted. */

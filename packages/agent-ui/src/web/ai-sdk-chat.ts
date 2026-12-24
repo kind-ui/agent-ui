@@ -81,7 +81,7 @@ import { defineConversationSearch } from "./conversation-search.js";
 import { defineDiff } from "./diff.js";
 import { defineFeedback } from "./feedback.js";
 import { defineInternalToolbar } from "./internal/toolbar.js";
-import { defineMarkdown } from "./markdown.js";
+import { defineMarkdown, type MarkdownComponents } from "./markdown.js";
 import { defineMessage } from "./message.js";
 import { definePlan } from "./plan.js";
 import { defineQuestion, type KindQuestionEvents } from "./question.js";
@@ -233,6 +233,11 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * the search reads the messages with them too.
    */
   extensions?: MarkdownExtension[];
+  /**
+   * What renders links, images, inline code and code blocks in the messages' text, as Markdown's `components`. Define
+   * each one outside the component that passes it.
+   */
+  markdownComponents?: MarkdownComponents;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a `kind-tool`. */
   tools?: ToolRenderers<UI, RenderedNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -514,6 +519,7 @@ export function bindChat<UI extends UIMessage>(
     conversation,
     composer,
     extensions,
+    markdownComponents,
     data,
     queue,
     steer,
@@ -765,6 +771,7 @@ export function bindChat<UI extends UIMessage>(
         content = document.createElement("kind-tool-content");
         const markdown = document.createElement("kind-markdown");
         if (extensions) markdown.extensions = extensions;
+        if (markdownComponents) markdown.components = markdownComponents;
         content.append(markdown);
         tool.append(content);
       } else if (!detail) content?.remove();
@@ -868,6 +875,8 @@ export function bindChat<UI extends UIMessage>(
         const markdown = element(entry, part.id, "kind-markdown");
         // Read as it connects, so it's set before the element goes in.
         if (extensions && markdown.extensions !== extensions) markdown.extensions = extensions;
+        if (markdownComponents && markdown.components !== markdownComponents)
+          markdown.components = markdownComponents;
         if (markdown.source !== part.text) markdown.source = part.text;
         markdown.streaming = part.state === "streaming";
         order_.push(markdown);
@@ -875,6 +884,8 @@ export function bindChat<UI extends UIMessage>(
         const reasoning = element(entry, part.id, "kind-reasoning");
         // Read as its Markdown connects, so it's set before the element goes in.
         if (extensions && reasoning.extensions !== extensions) reasoning.extensions = extensions;
+        if (markdownComponents && reasoning.components !== markdownComponents)
+          reasoning.components = markdownComponents;
         reasoning.status = part.state === "streaming" ? "running" : "complete";
         if (reasoning.text !== part.text) reasoning.text = part.text;
         order_.push(reasoning);

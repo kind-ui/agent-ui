@@ -7,6 +7,8 @@ Last reviewed: `7269a46` (Wave 6 Task 12 agent conformance)
 ## Settled
 
 - Everything in AGENTS.md "UI SDK API notes".
+- **Details follow GitHub's block rules (Wave 13):** a `<details>` needs a blank line after its summary for a list, table or fence to read as one, since both lexers end the HTML block there. Text left inside the HTML block is parsed as Markdown, which GitHub shows raw. Formatting tags in a summary are dropped and its links keep only their words, since it renders in a button.
+- **Tests compare streamed details with a one-shot parse at every length.**
 
 ## Known and open (don't report again, check whether fixed)
 

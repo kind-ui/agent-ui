@@ -17,6 +17,7 @@ import { basicBlocks } from "../../../../src/react/genui/blocks.basic.js";
 import { kindBlocks } from "../../../../src/react/genui/blocks.kind.js";
 import { Surface } from "../../../../src/react/genui/surface.js";
 import { KindToolbarButton } from "../../../../src/react/internal/toolbar.js";
+import type { MarkdownComponents } from "../../../../src/react/markdown.js";
 import { ModelControl } from "../../../../src/react/model-control.js";
 import { Notice } from "../../../../src/react/notice.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
@@ -49,6 +50,7 @@ const tools = defineToolRenderers<FixtureMessage>()({
 });
 
 const harness = harnessTools();
+const hostComponents: MarkdownComponents = { inlineCode: ({ code }) => <kbd>{code}</kbd> };
 
 // The `defaults` variant's additions, made once so rows keep them.
 const shareAction = () => <KindToolbarButton aria-label="Share" />;
@@ -114,6 +116,7 @@ function Chat({ variant }: { variant: string }) {
           search={view.search}
           usage={coding ? harness.usage : view.usage}
           extensions={view.extensions}
+          markdownComponents={view.extensions && hostComponents}
           connection={view.connection}
           lastSeenId={view.lastSeenId}
           {...(view.beginning && { onLoadEarlier: () => {}, hasEarlier: false })}

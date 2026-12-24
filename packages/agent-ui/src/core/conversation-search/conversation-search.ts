@@ -17,7 +17,7 @@ import { definePrimitive } from "../define-primitive.js";
 import { createMarkdownEngine, type MarkdownEngine, type MarkdownExtension } from "../markdown/index.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
-import { clearMatches, paintMatches } from "./highlights.js";
+import { clearMatches, paintMatches, revealText } from "./highlights.js";
 import { type ConversationSearchMatch, rangesOf, searchText } from "./text.js";
 
 /** A message the search reads: its `text` is Markdown, searched as the text it renders. */
@@ -329,6 +329,8 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       unobserve = undefined;
     };
 
+    // Only a match just moved to opens the details around it, so a reader can close them again.
+    let revealing = false;
     const paint = () => {
       painting = false;
       // A server has nothing to paint, and no frames to wait for.
@@ -363,7 +365,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         }
         list.push({ start: match.start, end: match.end, current: at === current });
       });
-      paintMatches(
+      const shown = paintMatches(
         paintedBy,
         [...rows].flatMap(([index, list]) => {
           const row = conversation?.rowElement(index);
@@ -371,6 +373,10 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
           return row && message ? [{ row, text: textOf(message).text, matches: list }] : [];
         }),
       );
+      if (revealing && shown) {
+        revealing = false;
+        revealText(shown);
+      }
     };
     function schedulePaint() {
       if (painting) return;
@@ -420,6 +426,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       store.set({ matches, current, counted: true, ...(sameNumbers(marks, state.marks) ? {} : { marks }) });
       if (!sameNumbers(marks, state.marks)) reportMarks();
       if (scroll && moved) scrollToCurrent();
+      if (scroll) revealing = true;
       schedulePaint();
     };
 
@@ -428,6 +435,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       if (matches.length === 0) return;
       store.set({ current: (current + by + matches.length) % matches.length });
       scrollToCurrent();
+      revealing = true;
       schedulePaint();
     };
     const next = () => move(1);

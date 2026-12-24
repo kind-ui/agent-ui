@@ -371,8 +371,8 @@ export const components = {
     group: "chat",
     when: "you show a table outside Markdown that has to scroll sideways and copy.",
     title: "Markdown Table",
-    description: "A table that scrolls sideways, with a copy button.",
-    uses: ["internal-scroll-area"],
+    description: "A table that scrolls sideways and copies as text, Markdown, CSV or HTML.",
+    uses: ["internal-menu", "internal-scroll-area"],
   },
   composer: {
     group: "chat",

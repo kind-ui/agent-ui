@@ -11,6 +11,7 @@ const BLOCKS = new Set([
   "paragraph",
   "heading",
   "blockquote",
+  "details",
   "code",
   "list",
   "listItem",
@@ -35,6 +36,8 @@ function textOf(node: MdNode): string {
     // A formula renders typeset markup, not its TeX.
     case "math":
       return "";
+    case "details":
+      return [node.summary.map(textOf).join(""), ...node.children.map(textOf)].join(BREAK);
     default:
       return node.children
         .map(textOf)

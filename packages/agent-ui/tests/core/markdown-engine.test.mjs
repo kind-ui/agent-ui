@@ -146,3 +146,87 @@ test("math: a `$$` fence holds blank lines as one block, and stays text until it
   ]);
   assert.deepEqual(withMath("a $x^", true)[0][0].children, [{ type: "text", value: "a $x^" }]);
 });
+
+const details = [
+  "Before\n\n<details>\n<summary>Why **this** works</summary>\n\nBody with `code`.\n\n- a\n- b\n\n```html\n</details>\n```\n\n</details>\n\nAfter\n\nB\n\nC\n\nD",
+  "<details open><summary><b>Outer</b></summary>\n\n<details>\n<summary>Inner</summary>\n\nin\n\n</details>\n\nout\n\n</details>\nafter *it*\n\nmore",
+  "<details>\n<summary>S</summary>\ninside *x*\n</details>\n\nafter",
+  "- item\n\n  <details>\n  <summary>S</summary>\n\n  body\n\n  </details>\n- next\n\n> <details>\n>\n> quoted\n>\n> </details>\n\nend",
+  "</details>\n\nstray\n\n<details>\n\nnever closed\n\nstill inside",
+];
+
+test("details hold the blocks up to their close, nested, in lists and quotes, and without blank lines", () => {
+  const nodes = (source) =>
+    createMarkdownEngine()
+      .set(source, false)
+      .flatMap((block) => block.node.children);
+  const [before, first, after] = nodes(details[0]);
+  assert.equal(text(before), "Before");
+  assert.equal(first.open, false);
+  assert.equal(first.summary.map(text).join(""), "Why this works");
+  assert.equal(first.summary[1].type, "strong");
+  assert.deepEqual(
+    first.children.map((node) => node.type),
+    ["paragraph", "list", "code"],
+  );
+  assert.equal(first.children[2].value, "</details>");
+  assert.equal(text(after), "After");
+
+  const [outer, rest] = nodes(details[1]);
+  assert.equal(outer.open, true);
+  assert.equal(outer.summary.map(text).join(""), "Outer");
+  assert.deepEqual(
+    outer.children.map((node) => node.type),
+    ["details", "paragraph"],
+  );
+  assert.equal(text(rest), "after it");
+
+  assert.ok(find(nodes(details[2])[0], "emphasis"));
+  const [list, quote] = nodes(details[3]);
+  assert.equal(text(find(list, "details")), "body");
+  assert.equal(text(find(quote, "details")), "quoted");
+  const [stray, , open] = nodes(details[4]);
+  assert.deepEqual(stray, { type: "text", value: "</details>" });
+  assert.equal(text(open), "never closedstill inside");
+});
+
+test("streamed details match a one-shot parse at every length, and stay one block", () => {
+  for (const source of details) {
+    const engine = createMarkdownEngine();
+    for (let end = 1; end <= source.length; end += 1) {
+      const shown = source.slice(0, end);
+      const streamed = engine.set(shown, true).map((block) => block.node);
+      const oneShot = createMarkdownEngine().set(shown, true);
+      assert.deepEqual(
+        streamed,
+        oneShot.map((block) => block.node),
+      );
+    }
+  }
+  assert.equal(createMarkdownEngine().set("<details>\n\na\n\nb\n\nc\n\nd\n\ne", true).length, 1);
+});
+
+test("details carry no attributes, and other html inside stays text", () => {
+  const node = parseOne(
+    '<details onclick="x()" style="y">\n<summary onclick="x()">A <a href="javascript:x">[b](https://c.d)</a></summary>\n\n<img src=x onerror=alert(1)>\n\n</details>',
+  ).children[0];
+  assert.deepEqual(Object.keys(node).sort(), ["children", "open", "summary", "type"]);
+  assert.equal(find({ children: node.summary }, "link"), undefined);
+  assert.equal(text(node), "<img src=x onerror=alert(1)>");
+});
+
+test("links and images keep their target as written, title and place beside the checked url", () => {
+  const link = find(parseOne('[`a.ts` **now**](a.ts:12 "Line 12")'), "link");
+  assert.deepEqual(
+    { ...link, children: [] },
+    { type: "link", url: null, source: "a.ts:12", title: "Line 12", text: "a.ts now", children: [] },
+  );
+  assert.equal(find(parseOne("[![alt](/a.png)](/b)"), "image").linked, true);
+  assert.equal("linked" in find(parseOne("![alt](/a.png)"), "image"), false);
+  assert.equal(find(parseOne("```ts title=a.ts\nx\n```"), "code").meta, "title=a.ts");
+});
+
+test("a table keeps its rows' Markdown, without the markers of a list or quote around it", () => {
+  const source = "> | a | b |\n> | :-- | --: |\n> | `x\\|y` | **2** |";
+  assert.equal(find(parseOne(source), "table").markdown, "| a | b |\n| :--- | ---: |\n| `x\\|y` | **2** |");
+});

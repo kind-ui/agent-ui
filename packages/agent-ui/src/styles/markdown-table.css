@@ -53,7 +53,13 @@
     }
   }
 
-  :where(:is([data-slot="kind-markdown-table"], [data-slot="kind-data-table"]):is(:hover, :focus-within))
+  :where(
+      :is([data-slot="kind-markdown-table"], [data-slot="kind-data-table"]):is(
+        :hover,
+        :focus-within,
+        [data-menu-open]
+      )
+    )
     > :is([data-slot="kind-markdown-table-header"], [data-slot="kind-data-table-header"]) {
     opacity: 1;
   }
@@ -79,6 +85,18 @@
       &[data-copied]::after {
         animation: kind-markdown-table-copied var(--kind-duration-spring) var(--kind-ease-spring);
       }
+    }
+  }
+
+  /* The formats menu's chevron, beside Copy: the two read as one control. */
+  [data-slot="kind-markdown-table-formats"] {
+    --kind-menu-trigger-icon: var(--kind-menu-icon-chevron);
+    margin-inline-start: -4px;
+
+    & [data-menu-trigger-icon] {
+      width: 14px;
+      height: 14px;
+      rotate: 90deg;
     }
   }
 

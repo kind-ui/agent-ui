@@ -269,3 +269,85 @@ test("Mermaid loads only once a diagram shows", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible();
   expect(loaded()).toBe(true);
 });
+
+test("copies a table as Markdown, CSV and HTML from its menu, by keyboard", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await allowClipboard(context, browserName);
+  await open(page, "answer");
+  const trigger = page.getByRole("button", { name: "Copy as", exact: true });
+  const copyAs = async (item: string) => {
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem")).toHaveText(["Copy as Markdown", "Copy as CSV", "Copy as HTML"]);
+    await page.getByRole("menuitem", { name: item }).press("Enter");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole("button", { name: "Copy table", exact: true })).toHaveAttribute(
+      "data-copied",
+      "",
+    );
+  };
+  await copyAs("Copy as Markdown");
+  await expect.poll(() => readClipboard(page, browserName)).toMatch(/^\| Attempt .*\n\| ---: \| ---: \|/);
+  await copyAs("Copy as CSV");
+  await expect.poll(() => readClipboard(page, browserName)).toMatch(/^Attempt,.*\r?\n1,250 ms,/);
+  await copyAs("Copy as HTML");
+  await expect
+    .poll(() => readClipboard(page, browserName))
+    .toMatch(/^<table><thead><tr><th align="right">Attempt<\/th>/);
+});
+
+test("details open from their summary, and nest", async ({ page }) => {
+  await open(page, "details");
+  const outer = page.getByRole("button", { name: "Why four, not five?" });
+  const body = page.getByText("A fifth attempt waits");
+  await expect(outer).toHaveAttribute("aria-expanded", "false");
+  await expect(body).toBeHidden();
+  await outer.focus();
+  await page.keyboard.press("Enter");
+  await expect(outer).toHaveAttribute("aria-expanded", "true");
+  await expect(body).toBeVisible();
+  await expect(page.getByRole("button", { name: "Timings" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
+  expect(violations).toEqual([]);
+  await outer.click();
+  await expect(body).toBeHidden();
+  await expectAgentActions(page, "Why four, not five?", ["expand"]);
+});
+
+test("components render links, images and code, and finished blocks keep theirs as text streams", async ({
+  page,
+}) => {
+  await open(page, "components");
+  const view = page.locator('[data-slot="kind-markdown"]');
+  const link = (name: string) => view.getByRole("link", { name });
+  await expect(link("retry.ts line 12")).toHaveAttribute("href", "/files/src/retry.ts:12");
+  await expect(link("retry.ts line 12")).toHaveAttribute("data-text", "retry.ts line 12");
+  await expect(link("the earlier chat")).toHaveAttribute("href", "/threads/42");
+  await expect(view.locator("s")).toHaveText("a bad one");
+  await expect(link("src/auth.ts")).toHaveAttribute("href", "/files/src/auth.ts");
+  await expect(view.getByRole("button", { name: "A graph of retries" })).toBeVisible();
+  await expect(link("A badge").locator("button")).toHaveCount(0);
+  await expect(view.locator("figcaption")).toHaveText("title=retry.ts");
+
+  const finished = await view.locator("[data-block-key] :is(a, button, figure)").elementHandles();
+  await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as {
+      kindMarkdown: { renders: string[]; append(text: string): void };
+    };
+    kindMarkdown.append("\nOne.\n\nTwo.\n\n");
+    kindMarkdown.renders.length = 0;
+    for (const word of ["Three ", "[four](thread:4) ", "five ", "six"]) kindMarkdown.append(word);
+  });
+  await expect(link("four")).toHaveAttribute("href", "/threads/4");
+  const renders = await page.evaluate(
+    () => (window as unknown as { kindMarkdown: { renders: string[] } }).kindMarkdown.renders,
+  );
+  expect([...new Set(renders)]).toEqual(["thread:4"]);
+  for (const el of finished) expect(await el.evaluate((node) => node.isConnected)).toBe(true);
+});

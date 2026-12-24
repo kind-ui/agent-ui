@@ -67,7 +67,7 @@ test("a returning reader sees what's new since their last visit, and where the c
   );
 });
 
-test("extensions reach an answer's text and its reasoning", async ({ page }) => {
+test("extensions and components reach an answer's text and its reasoning", async ({ page }) => {
   await open(page, "math");
   const answer = assistant(page);
   await expect(
@@ -75,6 +75,7 @@ test("extensions reach an answer's text and its reasoning", async ({ page }) => 
   ).toBeVisible();
   await answer.getByRole("button", { name: /^Thought/ }).click();
   await expect(answer.locator('[data-slot="kind-reasoning-content"] math')).toBeVisible();
+  await expect(answer.locator('[data-slot="kind-markdown"] kbd')).toHaveText(Array(2).fill("integrate(x^2)"));
 });
 
 test("Stop ends the answer, which reads Stopped until the next send", async ({ page }) => {

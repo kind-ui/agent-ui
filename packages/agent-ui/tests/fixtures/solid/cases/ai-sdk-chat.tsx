@@ -13,6 +13,7 @@ import {
 import { ApprovalMode } from "../../../../src/solid/approval-mode.js";
 import { ContextBar } from "../../../../src/solid/context-bar.js";
 import { KindToolbarButton } from "../../../../src/solid/internal/toolbar.js";
+import type { MarkdownComponents } from "../../../../src/solid/markdown.js";
 import { ModelControl } from "../../../../src/solid/model-control.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-sdk-chat.js";
@@ -60,6 +61,7 @@ function chat(variant: string) {
 }
 
 const harness = harnessTools();
+const hostComponents: MarkdownComponents = { inlineCode: (props) => <kbd>{props.code}</kbd> };
 
 // The `defaults` variant's additions.
 const shareAction = () => <KindToolbarButton aria-label="Share" />;
@@ -88,6 +90,7 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             search={view.search}
             usage={coding ? harness.usage : view.usage}
             extensions={view.extensions}
+            markdownComponents={view.extensions && hostComponents}
             connection={view.connection}
             lastSeenId={view.lastSeenId}
             onLoadEarlier={view.beginning ? () => {} : undefined}

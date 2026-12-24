@@ -1,6 +1,20 @@
-import { markdownTablePrimitive } from "@kind-ui/agent-ui/core";
+import {
+  MARKDOWN_TABLE_FORMATS,
+  type MenuPartState,
+  type MenuTriggerState,
+  markdownTablePrimitive,
+} from "@kind-ui/agent-ui/core";
+import { MenuTrigger } from "@ui-sdk/vue/menu";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
+import {
+  KindMenu,
+  KindMenuContent,
+  KindMenuItem,
+  KindMenuItemContent,
+  menuProps,
+  menuTriggerProps,
+} from "./internal/menu.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -13,11 +27,37 @@ const parts = createParts(markdownTablePrimitive, {
   root: "div",
   header: "div",
   copy: "button",
+  formats: "span",
+  "formats-trigger": "span",
+  "formats-content": "span",
   table: "table",
 });
 
+// Hidden from agents, which use the table's own `copy`.
+const formats = () =>
+  h(parts.Formats, null, {
+    default: ({ state }: { state: MenuPartState }) =>
+      h(KindMenu, menuProps(state), () => [
+        h(parts.FormatsTrigger, null, {
+          default: ({ state }: { state: MenuTriggerState }) =>
+            h(
+              MenuTrigger,
+              { ...menuTriggerProps(state), "data-kind-size": "sm", "data-agent-hidden": "" },
+              () => h("span", { "data-menu-trigger-icon": "", "aria-hidden": "true" }),
+            ),
+        }),
+        h(parts.FormatsContent, null, () =>
+          h(KindMenuContent, { align: "end", sideOffset: 6, "data-agent-hidden": "" }, () =>
+            MARKDOWN_TABLE_FORMATS.map(({ value, label }) =>
+              h(KindMenuItem, { key: value, value, label }, () => h(KindMenuItemContent, { label })),
+            ),
+          ),
+        ),
+      ]),
+  });
+
 /**
- * A table with a copy button; its default slot holds the `thead` and `tbody`. Name it with `aria-label`. Set
+ * A table with a copy button, and a menu that copies it as Markdown, CSV or HTML; its default slot holds the `thead` and `tbody`. Name it with `aria-label`. Set
  * `--kind-markdown-table-columns` to the column count so it scrolls sideways rather than squeezing its columns.
  */
 export const MarkdownTable = defineComponent({
@@ -28,7 +68,7 @@ export const MarkdownTable = defineComponent({
       h(parts.Root, attrs, {
         ...slots,
         default: () => [
-          h(parts.Header, null, () => h(parts.Copy)),
+          h(parts.Header, null, () => [h(parts.Copy), formats()]),
           h(KindScrollArea, null, () => [
             h(KindScrollAreaViewport, null, () =>
               h(KindScrollAreaContent, null, () => h(parts.Table, null, () => slots.default?.())),

@@ -8,7 +8,7 @@
   import ChatParts from "./ChatParts.svelte";
   import type { ChatMessagePartsProps, UIMessage } from "./view.js";
 
-  let { message, actions, extensions, tools, dynamic, data, group }: ChatMessagePartsProps<UI> = $props();
+  let { message, actions, extensions, markdownComponents, tools, dynamic, data, group }: ChatMessagePartsProps<UI> = $props();
 </script>
 
 <ChatParts

@@ -198,11 +198,27 @@ test("a bar that mounts with a search counts, paints and marks it", async ({ pag
 test("every match in a Markdown message lines up with the text it renders", async ({ page }) => {
   await open(page, "markdown");
   await field(page).fill("rollout");
-  // The first message's, then bold, link text, inline code, a list item, a table cell twice and the code block's
-  // code; not the link's URL or the image's alt.
+  // The first message's, then bold, link text, inline code, a list item, a table cell twice, a details' summary and
+  // text, and the code block's code; not the link's URL or the image's alt.
   // A new search starts at the newest message's first match.
-  await expect(count(page)).toHaveText("2 of 8");
-  await expect.poll(() => painted(page, "kind-search")).toEqual(Array(8).fill("rollout"));
+  await expect(count(page)).toHaveText("2 of 10");
+  await expect
+    .poll(async () => (await painted(page, "kind-search"))?.map((text) => text.toLowerCase()))
+    .toEqual(Array(10).fill("rollout"));
+});
+
+test("moving to a match inside closed details opens them, and the reader can close them again", async ({
+  page,
+}) => {
+  await open(page, "markdown");
+  const details = page.getByRole("button", { name: "Rollout notes" });
+  await field(page).fill("hidden rollout");
+  await expect(count(page)).toHaveText("1 of 1");
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("A hidden rollout.")).toBeVisible();
+  await details.click();
+  await expect(page.getByText("A hidden rollout.")).toBeHidden();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
 });
 
 test("a typeset formula holds no match, and the text after it still lines up", async ({ page }) => {

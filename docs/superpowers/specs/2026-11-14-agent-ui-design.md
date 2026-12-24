@@ -26,7 +26,7 @@
 - Vue, Svelte, and Solid render layers at launch. They are scheduled for 0.7, after Wave 6 (§7 "Framework layers").
 - A TanStack AI adapter at launch. It is scheduled after Wave 4.
 - An LLM backend, agent runtime, agent bridge, model provider, transport, store, or universal chat schema.
-- Math (KaTeX), Mermaid, and raw HTML rendering in Markdown.
+- Raw HTML rendering in Markdown.
 
 ## 2. Architecture
 
@@ -94,7 +94,7 @@ Components are built on UI SDK, not around it.
 | Composer page paste | A paste outside every text field, dialog and menu has no element of the composer's to land on, so with `focusOnPaste` `core/composer/page-focus.ts` listens for `paste` on the document and takes its text into the prompt and its files through a File Input controller's `addFiles`, which checks them as a drop. Focus moves through the Token Input controller. |
 | Conversation new-message counter | Counts messages added while not following. Following itself uses `createStickToBottom`. |
 | Streaming Text append diff and Composer draft settlement | Pure data rules. |
-| Clipboard writes for copy actions | `navigator.clipboard.writeText`, used only if the pinned UI SDK has no clipboard utility. |
+| Clipboard writes for copy actions | `navigator.clipboard.writeText`, and `navigator.clipboard.write` for a table copied as HTML (`text/html` beside `text/plain`), used only if the pinned UI SDK has no clipboard utility. |
 
   A new exception requires a spec change that adds a row to this table.
 - Contributors and agents read the installed UI SDK docs before building a component: `node_modules/@ui-sdk/<framework>/docs/llms.txt`, plus `docs/core.md` and `docs/rendering.md` in the same package. They also use the official `ui-sdk` skill (`npx skills add vercel-labs/ui --skill ui-sdk`; a matching copy ships at `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md`). `AGENTS.md` states this.
@@ -235,7 +235,7 @@ Dependency policy:
 - `@ui-sdk/core` is a dependency pinned to an exact version (no range). The latest at spec time is `0.1.0-beta.1`; Wave 1 pins the exact version it is built and tested against.
 - `@ui-sdk/react`, `@ui-sdk/web`, `@ui-sdk/vue`, `@ui-sdk/svelte` and `@ui-sdk/solid` are not dependencies of the npm package. Registry items declare them at the same exact version as `@ui-sdk/core`.
 - `motion` is a dependency pinned exactly. Only its framework-agnostic API (`animate`, spring options) is used.
-- The markdown libraries are dependencies pinned exactly (reason: §6): `mdast-util-from-markdown`, `mdast-util-gfm`, `micromark-extension-gfm`, `mdast-util-definitions`, `micromark-util-sanitize-uri`, `marked` (block lexer only), and `remend`.
+- The markdown libraries are dependencies pinned exactly (reason: §6): `mdast-util-from-markdown`, `mdast-util-gfm`, `micromark-extension-gfm`, `mdast-util-definitions`, `mdast-util-to-string` (a link's plain text; already part of `mdast-util-from-markdown`), `micromark-util-sanitize-uri`, `marked` (block lexer only), and `remend`.
 - `ansi-sequence-parser` (Terminal's SGR styles, §7) and `stacktrace-parser` (Stack Trace's `stack` text, §7) are dependencies pinned exactly, each behind one core module (`core/ansi.ts`, `core/stack.ts`).
 - `@a2ui/web_core` and `@a2ui/agent` are optional peer dependencies pinned exactly, and move together, since the server validates with the `web_core` the client's `DataModel` and `ExpressionParser` come from (0.18.0 with 0.4.0; the next pair rejects A2UI's own basic examples). Only `./genui` imports `@a2ui/web_core`, through its two zod-free leaves; only `adapters/ai-sdk/genui/server` imports `@a2ui/agent`. A consumer installs them only to use those entries, and `.`, `./core` and the other entries import and type-check without them. Every bump of the pair must pass the server-validator test over A2UI's basic examples.
 - `ai` is an optional peer dependency used only for adapter types. A consumer without `ai` must install, typecheck, and run every entry, including the adapter's other exports.
@@ -449,11 +449,11 @@ Built on Step: Reasoning, Chain of Thought, Tool, Task, Plan, Subagent, Action, 
 
 This is the hardest piece. `core` owns a framework-agnostic engine built from framework-agnostic open-source parts, so Kind UI writes only the glue:
 
-1. **Block splitting.** The `marked` block lexer splits source into top-level blocks, and only the text after the final blocks is lexed again on append. A block is final once it ends with a blank line and is followed by two more blocks: final blocks are immutable, keyed by `index:hash`, and never re-parsed. A document with link reference definitions outside code stays one block. Footnotes split like any other block, a definition together with its indented continuation: a footnote reference renders as its own text whether or not its definition shares the parse (a reference directly followed by `(url)` renders as a link when split).
+1. **Block splitting.** The `marked` block lexer splits source into top-level blocks, and only the text after the final blocks is lexed again on append. A block is final once it ends with a blank line and is followed by two more blocks: final blocks are immutable, keyed by `index:hash`, and never re-parsed. A document with link reference definitions outside code stays one block. Footnotes split like any other block, a definition together with its indented continuation: a footnote reference renders as its own text whether or not its definition shares the parse (a reference directly followed by `(url)` renders as a link when split). A `<details>` stays one block until its `</details>`.
 2. **Tail parsing.** On each append, only the open (non-final) blocks are parsed, with `mdast-util-from-markdown`, `micromark-extension-gfm`, and `mdast-util-gfm`. These are framework-agnostic and CommonMark/GFM compliant, so Kind UI does not maintain a parser.
 3. **Repair.** While streaming, the last block is repaired with `remend` (self-healing markdown) before parsing: unterminated emphasis, inline code, and strikethrough are closed and an unfinished link shows its text, so partial syntax does not flash as raw text. An open code fence needs no repair: CommonMark runs it to the end of the block. Repair never applies to final blocks.
-4. **Sanitize.** Raw HTML renders as text. Link and image URLs allow `http:`, `https:`, `mailto:`, and relative URLs, checked with micromark's `sanitizeUri`; any other URL renders its label as plain text. Generated code is never evaluated.
-5. **Render.** The engine emits a neutral AST. The React layer maps it to elements keyed by block key. The Web Components layer maps it to DOM nodes and patches only the tail block.
+4. **Sanitize.** Raw HTML renders as text, except `<details>` and `<summary>`: the pair becomes a node of its own holding the summary and the blocks between, with no attribute kept but `open`. Link and image URLs allow `http:`, `https:`, `mailto:`, and relative URLs, checked with micromark's `sanitizeUri`; any other URL renders its label as plain text. Link and image nodes also carry the target as written (`source`), which only a host's own component reads. Generated code is never evaluated.
+5. **Render.** The engine emits a neutral AST. The React layer maps it to elements keyed by block key. The Web Components layer maps it to DOM nodes and patches only the tail block. A host's `components` render links, images, inline code and code blocks in place of the defaults; core keeps the earlier map while a new one holds the same components, so final blocks render again only for a new component.
 
 Code highlighting is pluggable through `highlight?: (code, lang) => Promise<Token[]>`. No highlighter ships by default. Code Block renders plain text until tokens resolve and discards results for outdated code.
 

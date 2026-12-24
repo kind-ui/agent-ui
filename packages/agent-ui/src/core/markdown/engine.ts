@@ -60,6 +60,7 @@ export function createMarkdownEngine({
       ...extensions.flatMap((extension) => (extension.fromMarkdown ? [extension.fromMarkdown] : [])),
     ],
   };
+  const read = (text: string) => fromMarkdown(text, parse);
   let parses = 0;
   let split: Split | undefined;
   let nodes = new Map<string, MdNode>();
@@ -87,7 +88,7 @@ export function createMarkdownEngine({
         let node = nodes.get(text) ?? next.get(text);
         if (!node) {
           parses += 1;
-          node = toMdNode(fromMarkdown(text, parse), text);
+          node = toMdNode(text, read);
         }
         next.set(text, node);
         return previous?.key === key && previous.final === final && previous.node === node

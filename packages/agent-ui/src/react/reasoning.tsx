@@ -3,7 +3,7 @@
 import { reasoningPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
-import { Markdown } from "./markdown.js";
+import { Markdown, type MarkdownComponents } from "./markdown.js";
 
 const parts = createParts(reasoningPrimitive, {
   root: "div",
@@ -13,7 +13,9 @@ const parts = createParts(reasoningPrimitive, {
   content: "div",
 });
 
-export type ReasoningProps = ComponentProps<typeof parts.Root>;
+export type ReasoningProps = Omit<ComponentProps<typeof parts.Root>, "components"> & {
+  components?: MarkdownComponents | undefined;
+};
 
 /**
  * The model's thinking as a step: "Thinking" while it runs, "Thought for N s" once done, and its `text` as streamed
@@ -37,8 +39,13 @@ export type ReasoningContentProps = ComponentProps<typeof parts.Content>;
 
 /** The `text` as markdown, streaming while the step runs, unless you pass children. */
 export function ReasoningContent({
-  children = ({ text, streaming, extensions }) => (
-    <Markdown source={text} streaming={streaming} extensions={extensions} />
+  children = ({ text, streaming, extensions, components }) => (
+    <Markdown
+      source={text}
+      streaming={streaming}
+      extensions={extensions}
+      components={components as MarkdownComponents}
+    />
   ),
   ...props
 }: ReasoningContentProps) {

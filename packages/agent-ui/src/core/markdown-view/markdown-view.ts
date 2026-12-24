@@ -9,6 +9,7 @@ import {
   type MarkdownExtension,
 } from "../markdown/index.js";
 import type { Typeset } from "../markdown-math/markdown-math.js";
+import type { MarkdownComponentMap } from "./components.js";
 
 export type MarkdownOptions = {
   /** The markdown to show, so far. Appending parses only the blocks that changed. */
@@ -26,6 +27,12 @@ export type MarkdownOptions = {
    * renderer when its first block shows. Pass the same list to an `engine` of your own.
    */
   extensions?: MarkdownExtension[];
+  /**
+   * What renders a link, an image, inline code or a code block instead of the default, by `link`, `image`,
+   * `inlineCode` and `code`. Define each one outside the component that passes it: a new one renders every block
+   * again, a new object with the same ones renders none.
+   */
+  components?: MarkdownComponentMap;
   /**
    * Parses `source`, read once when the view mounts; pass your own to read its `stats()`.
    * @default createMarkdownEngine({ extensions })
@@ -46,9 +53,11 @@ export type MarkdownState = {
   typeset: Typeset | undefined;
   /** Draws code in these languages, from the extensions. */
   diagrams: Record<string, Diagram>;
+  /** The `components` option. A new object holding the same components keeps the earlier one. */
+  components: MarkdownComponentMap;
 };
 
-type MarkdownPublic = Pick<MarkdownState, "blocks" | "streaming" | "highlight" | "typeset" | "diagrams">;
+type MarkdownPublic = Omit<MarkdownState, "engine">;
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type MarkdownViewPrimitive = ReturnType<
@@ -60,6 +69,10 @@ export type MarkdownViewPrimitive = ReturnType<
   >
 >;
 
+const NO_COMPONENTS: MarkdownComponentMap = {};
+const sameComponents = (a: MarkdownComponentMap, b: MarkdownComponentMap) =>
+  a.link === b.link && a.image === b.image && a.inlineCode === b.inlineCode && a.code === b.code;
+
 export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
   name: "kind-markdown",
   options: {
@@ -68,6 +81,7 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
     highlight: "value",
     extensions: "value",
     engine: "value",
+    components: "value",
   },
   state: (options: MarkdownOptions): MarkdownState => {
     const extensions = options.extensions ?? [];
@@ -80,6 +94,7 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
       typeset: extensions.find((extension) => extension.typeset)?.typeset,
       // No prototype, so a code block's language can't name one of `Object`'s methods.
       diagrams: Object.assign(Object.create(null), ...extensions.map((extension) => extension.diagrams)),
+      components: options.components ?? NO_COMPONENTS,
     };
   },
   sync: (options: MarkdownOptions) => ({
@@ -90,6 +105,8 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
     const { engine } = context.store.get();
     let { source = "", streaming = false } = context.options();
     context.onOptions((options) => {
+      const { components = NO_COMPONENTS } = options;
+      if (!sameComponents(components, context.store.get().components)) context.store.set({ components });
       const next = { source: options.source ?? "", streaming: options.streaming ?? false };
       if (next.source === source && next.streaming === streaming) return;
       ({ source, streaming } = next);
@@ -105,6 +122,7 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
         highlight: state.highlight,
         typeset: state.typeset,
         diagrams: state.diagrams,
+        components: state.components,
       }),
       attrs: (state) => ({ "data-streaming": state.streaming ? "" : undefined }),
     }),

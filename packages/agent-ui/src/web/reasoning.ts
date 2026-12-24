@@ -6,7 +6,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
-import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
+import { defineMarkdown, type KindMarkdownElement, type MarkdownComponents } from "./markdown.js";
 
 const DEFAULT_PARTS = `<kind-reasoning-trigger><button><kind-reasoning-icon></kind-reasoning-icon><kind-reasoning-title></kind-reasoning-title></button></kind-reasoning-trigger><kind-reasoning-content></kind-reasoning-content>`;
 
@@ -42,7 +42,7 @@ export function defineReasoning(): void {
           el.querySelector("kind-reasoning-content")?.append(markdown);
         }
         const draw = () => {
-          const { title, text, status } = instance.get();
+          const { title, text, status, components } = instance.get();
           const titlePart = el.querySelector("kind-reasoning-title");
           if (titlePart && (owned.has(titlePart) || !titlePart.textContent)) {
             owned.add(titlePart);
@@ -52,6 +52,7 @@ export function defineReasoning(): void {
             ":scope > kind-reasoning-content > kind-markdown",
           );
           if (markdown) {
+            if (markdown.components !== components) markdown.components = components as MarkdownComponents;
             if (markdown.source !== text) markdown.source = text;
             const streaming = status === "running";
             if (markdown.streaming !== streaming) markdown.streaming = streaming;
@@ -86,9 +87,10 @@ export type KindReasoningEvents = { openchange: UiChangeEvent<boolean, StepOpenC
 
 export interface KindReasoningElement
   extends UiElement<KindReasoningEvents>,
-    AttributeProperties<typeof reasoningPrimitive, "api" | "open" | "extensions"> {
+    AttributeProperties<typeof reasoningPrimitive, "api" | "open" | "extensions" | "components"> {
   open: boolean;
   extensions?: ReasoningOptions["extensions"];
+  components?: MarkdownComponents;
   api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
 }
 

@@ -7,13 +7,13 @@ Read [`../README.md`](../README.md) first; it says how every expert works. Spec 
 - `split.ts` splits with `marked`'s `Lexer#blockTokens`, folds `space` tokens into the block before, and marks a block final once it ends in `\n\n` with two blocks after it. Only text after the final blocks is lexed again.
 - Documents with link definitions outside code stay one block so references resolve. Footnotes split like other blocks.
 - `remend` repairs only the streaming last block (`katex: false`, `linkMode: "text-only"`). Open code fences need no repair: micromark runs them to the end.
-- URLs pass `sanitizeUri(url, /^(https?|mailto)$/i)` and fail closed. Raw HTML renders as text. No math, no highlighter.
+- URLs pass `sanitizeUri(url, /^(https?|mailto)$/i)` and fail closed; `source` keeps the target as written for a host's component. Raw HTML renders as text but `<details>`/`<summary>`, which `details.ts` reads for both `split.ts` (one block until the close) and `ast.ts` (a `details` node). Math is an extension; no highlighter ships.
 - Parse results are cached by block text without trailing newlines.
 
 ## Review checklist
 
 1. Same output as parsing the whole document at once, at every chunk boundary.
 2. Final blocks are never parsed again; the cache can't grow without bound across documents.
-3. Every URL and image source is sanitized; nothing becomes raw HTML.
+3. Every URL and image source is sanitized, and `source` is never rendered; nothing becomes raw HTML.
 4. Behavior matches the pinned libraries' documented behavior; deliberate differences are listed in AGENTS.md.
 5. Public surface stays `createMarkdownEngine`, `MarkdownBlock`, `MarkdownEngine`, `MdNode`.

@@ -1,9 +1,10 @@
 ---
 title: Markdown
-description: Render the agent's markdown as it streams in, with code blocks and tables.
+description: Render the agent's markdown as it streams in, with code blocks, tables and your own links and images.
 ---
 
 import MarkdownExample from "../../../examples/markdown/basic";
+import MarkdownComponentsExample from "../../../examples/markdown/components";
 import MarkdownMathExample from "../../../examples/markdown/math";
 
 Use Markdown for the text of an assistant's reply. Pass the text so far as `source`, and it parses only the blocks that changed, so a long answer costs no more per chunk than a short one.
@@ -34,11 +35,62 @@ While it streams, the last block is repaired before it renders, so an unclosed `
 
 Markdown follows GitHub Flavored Markdown: headings, paragraphs, emphasis, strikethrough, quotes, lists, task lists, links, images, rules, tables and fenced code. Fenced code renders in a [Code Block](./code-block.mdx) labeled "Code", and tables in a [Markdown Table](./markdown-table.mdx) labeled "Table", each with its own buttons.
 
-Raw HTML shows as text. Links and images keep relative, `http`, `https` and `mailto` URLs; any other URL renders as its text, with no link.
+`<details>` with a `<summary>` renders as a button that shows and hides what's inside, closed unless it says `<details open>`. Find in page opens it when the match is inside. Any other raw HTML shows as text, and the tags' attributes are dropped. As on GitHub, leave a blank line after the summary when the content has a list, a table or fenced code.
+
+Links and images keep relative, `http`, `https` and `mailto` URLs; any other URL renders as its text, with no link.
 
 ### Highlighting
 
 No highlighter ships with Markdown. Pass a `highlight` function and every code block uses it to color its code; [Code Block](./code-block.mdx#highlighting) explains what it returns.
+
+### Your Own Links, Images and Code
+
+Pass `components` to render links, images, inline code or code blocks yourself. This one turns the agent's file paths into links to the repository:
+
+<Example caption="Both the link and the path in code go to the file on GitHub.">
+  <MarkdownComponentsExample />
+
+  <ExampleCode example="markdown/components" />
+</Example>
+
+| Key | Gets |
+| --- | --- |
+| `link` | `href`, `source`, `title`, `text` and its children |
+| `image` | `src`, `source`, `alt`, `title` and `linked` |
+| `inlineCode` | `code` |
+| `code` | [Code Block](./code-block.mdx)'s `code`, `language`, `highlight`, `streaming` and `diagram`, and the fence's other words as `meta` |
+
+`href` and `src` are left out when the URL isn't relative, `http`, `https` or `mailto`. `source` is the target as the agent wrote it, unchecked, like `src/auth.ts:42` or `thread:42`. Match it to something you know, and never use it as a URL as is.
+
+To open images in a viewer, pass an `image` component that wraps the image in a button. When `linked` is true the image sits inside a link or a details summary, so show it without the button.
+
+Define each component outside the one that renders Markdown, as the example does. A component that's new on each render builds every block again, while finished blocks keep the ones they have as the text streams. In Svelte, each is its own file:
+
+```svelte title="FileLink.svelte"
+<script lang="ts">
+  import type { MarkdownLinkProps } from "@/components/ui/svelte/markdown/index.js";
+  import { fileUrl } from "./file-url.js";
+
+  let { href, source, children }: MarkdownLinkProps = $props();
+</script>
+
+<a href={fileUrl(source) ?? href}>{@render children()}</a>
+```
+
+In Web Components, each is a function that returns an element. It runs again only when what it gets changes, with the element it returned last, which it can update and return:
+
+```ts
+markdown.components = {
+  image: ({ src, alt }, current) => {
+    const image = (current as HTMLImageElement) ?? document.createElement("img");
+    if (src) image.src = src;
+    image.alt = alt;
+    return image;
+  },
+};
+```
+
+[Reasoning](./reasoning.mdx) takes the same `components`, and `ChatConversation` takes them as `markdownComponents`.
 
 ### Math and Diagrams
 
@@ -60,8 +112,8 @@ Math and Mermaid diagrams are extensions, so an app that doesn't pass them doesn
 
 ### Agent
 
-Markdown has no role, name or actions, so an agent connected with `createAgent` doesn't list it. The code blocks and tables inside it show up as their own components, with their actions.
+Markdown has no role, name or actions, so an agent connected with `createAgent` doesn't list it. The code blocks, tables and details inside it show up as their own components, with their actions.
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-markdown>`, `source` and `streaming` are attributes, and `highlight`, `extensions` and `engine` are properties you set from script, `extensions` before the element joins the page.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-markdown>`, `source` and `streaming` are attributes, and `highlight`, `components`, `extensions` and `engine` are properties you set from script, `extensions` before the element joins the page.
 </Caption>
