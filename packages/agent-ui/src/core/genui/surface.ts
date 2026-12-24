@@ -41,6 +41,7 @@ import {
   type VideoBlock,
 } from "./blocks.js";
 import type { CatalogSpec } from "./catalog.js";
+import { layoutOf, type NodeLayout } from "./layout.js";
 import { Binding } from "./nodes.js";
 import { type ActionMessage, Processor, type RendererError } from "./processor.js";
 import { plainText } from "./text.js";
@@ -98,6 +99,12 @@ export type SurfaceOptions = {
    * @default true
    */
   agentConfirm?: boolean;
+  /**
+   * The level of a `#` heading in its text, from 1 to 6, one under the heading the surface sits below; each `#` more
+   * is one level deeper. Read once when it mounts.
+   * @default 3
+   */
+  headingLevel?: number;
   /**
    * `"auto"` follows the person's reduced-motion setting.
    * @default "auto"
@@ -184,6 +191,8 @@ export type SurfaceState = {
   root: NodeRef | undefined;
   /** Every resolved node's view, by its key. */
   nodes: Readonly<Record<string, NodeView>>;
+  /** Where each node sits among its neighbors, by key. */
+  layout: Readonly<Record<string, NodeLayout>>;
   /** Fields a person changed, which show their checks' messages. */
   touched: readonly string[];
   /** Each filterable choice's filter text, by key. */
@@ -200,6 +209,8 @@ export type SurfaceState = {
   pressed: string | undefined;
   /** The icon glyphs, once loaded. */
   glyphs: Readonly<Record<string, string>> | undefined;
+  /** The level of a `#` heading. */
+  headingLevel: number;
   /** The `readOnly`, `streaming`, `label`, `agentConfirm` and `motion` options. */
   readOnly: boolean;
   streaming: boolean;
@@ -214,6 +225,10 @@ export type SurfaceField = {
   label: string;
   /** The control's name: `@accessibility`'s label, else the visible one, else what the control is. */
   name: string;
+  /** A text field's id, for its `<label>`; the other controls are named through `labelId`. */
+  controlId: string | undefined;
+  /** The visible label's id, when it names the control. */
+  labelId: string | undefined;
   /** `@accessibility`'s description, for the control. */
   description: string | undefined;
   errorId: string;
@@ -358,7 +373,6 @@ export type SurfacePrimitive = ReturnType<
 
 /** Over this many options, a single choice is a Select rather than radios. */
 const SELECT_OVER = 7;
-const PLAIN_TEXT = [plainText];
 const FIELD_NAMES: Record<string, string> = {
   TextField: "Text",
   CheckBox: "Check box",
@@ -390,6 +404,7 @@ type Reads = Parameters<typeof selects<SurfaceState, SurfaceApi, NodeProps>>[0];
 
 const nodeReads: Reads = {
   nodes: ({ key }) => [key],
+  layout: ({ key }) => [key],
   touched: ({ key }) => [key],
   queries: ({ key }) => [key],
   locals: ({ key }) => [key],
@@ -410,6 +425,7 @@ const ownButton = selects<SurfaceState, SurfaceApi, NodeProps>({
 });
 const outsideNodes = selects<SurfaceState, SurfaceApi, BaseSlotProps>({
   nodes: [],
+  layout: [],
   touched: [],
   queries: [],
   locals: [],
@@ -431,14 +447,19 @@ const textStates = new WeakMap<NodeView, SurfaceTextState>();
 const blockStates = new WeakMap<NodeView, { data: unknown }>();
 const buttonStates = new WeakMap<NodeView, SurfaceButtonState>();
 
-// `@accessibility` on a block's element; a container with a label becomes a group, as A2UI's own blocks do.
-function accessible(
-  view: NodeView | undefined,
+// What every block's element carries: its place in the layout, and `@accessibility`; a container with a label becomes
+// a group, as A2UI's own blocks do.
+function common(
+  state: SurfaceState,
+  key: string,
   container = false,
   style: Record<string, string | undefined> = {},
 ) {
+  const view = viewOf(state, key);
   const a11y = view?.accessibility;
+  const layout = Object.hasOwn(state.layout, key) ? state.layout[key] : undefined;
   return {
+    ...layout?.attrs,
     "aria-label": container ? a11y?.label : undefined,
     "aria-description": a11y?.description,
     "aria-live": a11y?.live,
@@ -447,6 +468,7 @@ function accessible(
     style:
       css({
         "--kind-genui-weight": view?.weight === undefined ? undefined : String(view.weight),
+        "--kind-genui-columns": layout?.columns,
         ...style,
       }) || undefined,
   };
@@ -507,6 +529,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
     streaming: "boolean",
     label: "string",
     agentConfirm: "boolean",
+    headingLevel: "number",
     motion: "string",
   },
   state: (options) => {
@@ -516,6 +539,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       runtime,
       root: runtime.tree?.root,
       nodes: runtime.tree?.nodes ?? {},
+      layout: runtime.tree ? layoutOf(runtime.tree, {}, !options.streaming) : {},
+      headingLevel: Math.min(Math.max(Math.round(options.headingLevel ?? 3), 1), 6),
       touched: [],
       queries: {},
       locals: {},
@@ -540,7 +565,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
   }),
   api: (context) => {
     const { store } = context;
-    const { runtime } = store.get();
+    const { runtime, headingLevel } = store.get();
+    const extensions = [plainText(headingLevel)];
     const controls = new Map<string, Control>();
     const handlers = new Map<
       string,
@@ -620,10 +646,15 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         drafts.delete(key);
         arrived.delete(key);
       }
-      const before = store.get().nodes;
-      const nodes = runtime.tree?.nodes ?? {};
+      const { nodes: before, layout } = store.get();
+      const { tree } = runtime;
+      const nodes = tree?.nodes ?? {};
       if (nodes !== before) for (const key in nodes) if (!Object.hasOwn(before, key)) arrived.add(key);
-      store.set({ root: runtime.tree?.root, nodes });
+      store.set({
+        root: tree?.root,
+        nodes,
+        layout: tree ? layoutOf(tree, layout, !context.options().streaming) : {},
+      });
       syncControls();
     };
     const follow = () => {
@@ -673,7 +704,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       });
     settle();
 
-    let { data, readOnly = false } = context.options();
+    let { data, readOnly = false, streaming = false } = context.options();
     context.onOptions((options) => {
       if (options.data !== data) {
         data = options.data;
@@ -681,6 +712,11 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         if (replaced) replace();
         publish(removed);
         settle();
+      }
+      if ((options.streaming ?? false) !== streaming) {
+        // The surface's primary button is chosen once every button has arrived.
+        streaming = options.streaming ?? false;
+        publish([]);
       }
       if ((options.readOnly ?? false) !== readOnly) {
         readOnly = options.readOnly ?? false;
@@ -763,6 +799,8 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
       const value = build(data, {
         label: data.label,
         name: view.accessibility.label || data.label || (FIELD_NAMES[view.type] ?? "Value"),
+        controlId: view.type === "TextField" ? partId(context.id, view.key, "control") : undefined,
+        labelId: data.label && !view.accessibility.label ? partId(context.id, view.key, "label") : undefined,
         description: view.accessibility.description,
         errorId: partId(context.id, view.key, "error"),
         errors: touched ? data.errors : [],
@@ -838,7 +876,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         if (!view || view.error !== undefined) return NO_STATE;
         switch (type) {
           case "Text":
-            return cached(textStates, view, () => ({ ...(view.data as TextBlock), extensions: PLAIN_TEXT }));
+            return cached(textStates, view, () => ({ ...(view.data as TextBlock), extensions }));
           case "Button":
             return cached(buttonStates, view, () => {
               const { child, variant } = view.data as ButtonBlock;
@@ -1013,7 +1051,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         present: isBlock(type),
         state: (state, { key }) => dataOf<Public>(state, key) as Public,
         attrs: (state, { key }) => ({
-          ...accessible(viewOf(state, key), true),
+          ...common(state, key, true),
           ...more(dataOf<Public>(state, key)),
         }),
         bind: (el, { key, api }) => api.enterBlock(el, key),
@@ -1030,7 +1068,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const invalid =
             state.touched.includes(key) && (view?.data as { valid?: boolean } | undefined)?.valid === false;
           return {
-            ...accessible(view),
+            ...common(state, key),
             // The control carries the field's description, with its name.
             "aria-description": undefined,
             "data-invalid": invalid ? "" : undefined,
@@ -1053,6 +1091,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           "aria-busy": state.streaming ? "true" : undefined,
           "data-streaming": state.streaming ? "" : undefined,
           "data-read-only": state.readOnly ? "" : undefined,
+          "data-heading-level": String(state.headingLevel),
           "data-motion": state.motion,
           // An agent's press sends a message as the person, so it needs the person unless the host says otherwise.
           "data-agent-confirm":
@@ -1068,7 +1107,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         present: isBlock("Text"),
         state: (state, { key, api }) => api.blockState(key, "Text", state) as SurfaceTextState,
         attrs: (state, { key }) => ({
-          ...accessible(viewOf(state, key), true),
+          ...common(state, key, true),
           "data-variant": dataOf<TextBlock>(state, key)?.variant,
         }),
         bind: (el, { key, api }) => api.enterBlock(el, key),
@@ -1082,7 +1121,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const view = viewOf(state, key);
           const data = view?.data as ImageBlock | undefined;
           return {
-            ...accessible(view),
+            ...common(state, key),
             src: data?.url,
             alt: view?.accessibility.label ?? data?.description ?? "",
             referrerPolicy: "no-referrer",
@@ -1110,7 +1149,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
                 ? strokeGlyph(state.glyphs[data.name] as string)
                 : undefined;
           return {
-            ...accessible(view, true, { "--kind-genui-icon": glyph }),
+            ...common(state, key, true, { "--kind-genui-icon": glyph }),
             "aria-hidden": view?.accessibility.label && !view.accessibility.hidden ? undefined : "true",
             "data-name": data?.name,
             "data-filled": data?.svgPath === undefined ? undefined : "",
@@ -1130,10 +1169,10 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const view = viewOf(state, key);
           const data = view?.data as VideoBlock | undefined;
           return {
-            ...accessible(view, true),
+            ...common(state, key, true),
             src: data?.url,
             poster: data?.posterUrl,
-            controls: "",
+            controls: "controls",
             preload: "metadata",
           };
         },
@@ -1148,10 +1187,10 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const view = viewOf(state, key);
           const data = view?.data as AudioPlayerBlock | undefined;
           return {
-            ...accessible(view),
+            ...common(state, key),
             "aria-label": view?.accessibility.label ?? data?.description,
             src: data?.url,
-            controls: "",
+            controls: "controls",
             preload: "metadata",
           };
         },
@@ -1168,7 +1207,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         attrs: (state, { key }) => {
           const data = dataOf<ListBlock>(state, key);
           return {
-            ...accessible(viewOf(state, key), true),
+            ...common(state, key, true),
             "data-direction": data?.direction,
             "data-align": data?.align,
           };
@@ -1182,7 +1221,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         selects: ownNode,
         present: isBlock("Tabs"),
         state: (state, { key, api }) => api.blockState(key, "Tabs", state) as TabsBlock,
-        attrs: (state, { key }) => accessible(viewOf(state, key)),
+        attrs: (state, { key }) => common(state, key),
         bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       modal: slot<NodeProps, SurfaceModalState>({
@@ -1190,7 +1229,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         selects: ownNode,
         present: isBlock("Modal"),
         state: (state, { key, api }) => api.blockState(key, "Modal", state) as SurfaceModalState,
-        attrs: (state, { key }) => accessible(viewOf(state, key)),
+        attrs: (state, { key }) => common(state, key),
         on: { click: (event, { key, el, api }) => el && api.pressModal(key, event, el) },
         bind: (el, { key, api }) => {
           api.enterBlock(el, key);
@@ -1211,7 +1250,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         present: isBlock("Divider"),
         attrs: (state, { key }) => {
           const axis = dataOf<DividerBlock>(state, key)?.axis;
-          return { ...accessible(viewOf(state, key)), "aria-orientation": axis, "data-axis": axis };
+          return { ...common(state, key), "aria-orientation": axis, "data-axis": axis };
         },
       }),
       button: slot<NodeProps, SurfaceButtonState>({
@@ -1227,11 +1266,9 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           const data = view?.data as ButtonBlock | undefined;
           const blocked = state.readOnly || state.pending || !data?.valid || !data.hasAction;
           return {
-            ...accessible(view),
+            ...common(state, key),
             "aria-label": view?.accessibility.label ?? iconName(state, data?.child),
             type: "button",
-            "data-kind-button":
-              data?.variant === "primary" ? "primary" : data?.variant === "borderless" ? "" : "secondary",
             "aria-disabled": blocked ? "true" : undefined,
             "data-pending": state.pressed === key ? "" : undefined,
           };
@@ -1251,7 +1288,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
           return view !== undefined && view.error === undefined;
         },
         state: (state, { key, api }) => api.blockState(key, "", state) as { data: unknown },
-        attrs: (state, { key }) => accessible(viewOf(state, key), true),
+        attrs: (state, { key }) => common(state, key, true),
         bind: (el, { key, api }) => api.enterBlock(el, key),
       }),
       error: slot<NodeProps, { label: string }>({
@@ -1259,6 +1296,7 @@ export const surfacePrimitive: SurfacePrimitive = definePrimitive<
         selects: ownNode,
         present: (state, { key }) => viewOf(state, key)?.error !== undefined,
         state: () => ERROR_STATE,
+        attrs: (state, { key }) => common(state, key),
       }),
     };
   },
