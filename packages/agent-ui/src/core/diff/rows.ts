@@ -411,7 +411,7 @@ function sectionHunks(section: Section, replace = false): StructuredPatchHunk[] 
   const text = (lines: readonly string[]) => lines.join("\n") + (isLast && tail === end ? "" : "\n");
   const limit = editLimit(before.length - start - end, after.length - start - end);
   const hunks = replace
-    ? [replacing(old, next, lead, tail)]
+    ? [replacing(old, next, lead, tail, isLast && tail === end)]
     : structuredPatch("", "", text(old), text(next), "", "", { context: CONTEXT, ...limit })?.hunks;
   return hunks?.map((hunk) => ({
     ...hunk,
@@ -425,12 +425,14 @@ function replacing(
   before: readonly string[],
   after: readonly string[],
   lead: number,
-  tail: number,
+  shared: number,
+  isEnd: boolean,
 ): StructuredPatchHunk {
   // The text after a file's last line break isn't a line.
-  const lines = (list: readonly string[]) => (tail === 0 && list.at(-1) === "" ? list.slice(0, -1) : list);
+  const lines = (list: readonly string[]) => (isEnd && list.at(-1) === "" ? list.slice(0, -1) : list);
   const old = lines(before);
   const next = lines(after);
+  const tail = shared > 0 && old.length < before.length ? shared - 1 : shared;
   const signed = (list: readonly string[], sign: string) => list.map((line) => `${sign}${line}`);
   return {
     oldStart: 1,
@@ -502,7 +504,14 @@ function divided(section: Section, [size, ...smaller]: readonly number[]): Struc
 function hunksBetween(before: string, after: string): { hunks: StructuredPatchHunk[]; approximate: boolean } {
   const whole = { from: 0, to: 0, before: before.split("\n"), after: after.split("\n"), isLast: true };
   const { start, end } = sharedEnds(whole.before, whole.after);
-  const limit = editLimit(whole.before.length - start - end, whole.after.length - start - end);
+  const limit = editLimit(whole.before.length - start, whole.after.length - start);
+  // Lines only added or only removed in one place are one change, however it's searched for.
+  if (
+    limit.maxEditLength === MAX_EDITS &&
+    Math.min(whole.before.length, whole.after.length) === start + end
+  ) {
+    return { hunks: sectionHunks(whole) ?? [], approximate: false };
+  }
   // Uncut, so its changes are numbered as a host comparing the files itself numbers them.
   const patch = structuredPatch("", "", before, after, "", "", { context: CONTEXT, ...limit });
   if (patch) return { hunks: patch.hunks, approximate: false };

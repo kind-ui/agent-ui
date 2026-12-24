@@ -146,18 +146,27 @@ const outcomeText = (decision: DiffDecision | undefined, working: DiffAction | u
   return "";
 };
 
+/** A change's decision, or its file's. A file whose changes are numbered another way than the host's has only its own. */
+export const changeDecision = (
+  file: DiffFile,
+  rows: DiffRows | undefined,
+  change: number,
+): DiffDecision | undefined =>
+  file.decision ?? (rows?.approximate ? undefined : file.changes?.[change]?.decision);
+
 /** Whether a file is decided: by its own decision, or every change of it. */
-export const fileDecision = (file: DiffFile, changeCount: number): DiffDecision | undefined => {
+export const fileDecision = (file: DiffFile, rows: DiffRows | undefined): DiffDecision | undefined => {
   if (file.decision) return file.decision;
-  if (changeCount === 0) return undefined;
-  const decisions = Array.from({ length: changeCount }, (_, i) => file.changes?.[i]?.decision);
+  if (!rows?.hunks.length) return undefined;
+  const decisions = rows.hunks.map((_, i) => changeDecision(file, rows, i));
   if (decisions.some((decision) => decision === undefined)) return undefined;
   // A file with any change kept still holds edits.
   return decisions.includes("kept") ? "kept" : "undone";
 };
 
-export const changeDecision = (file: DiffFile, change: number): DiffDecision | undefined =>
-  file.decision ?? file.changes?.[change]?.decision;
+/** A record's own value: a file can be named `constructor`, which every object has. */
+export const ownValue = <Value>(record: Readonly<Record<string, Value>>, key: string): Value | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined;
 
 const noteOf = (file: DiffFile, rows: DiffRows | undefined, status: DiffFileView["status"]) => {
   if (!rows || rows.hunks.length > 0 || file.streaming) return "";
@@ -226,8 +235,8 @@ export function diffContents(input: DiffContentsInput): DiffContents {
     const hunks = rows?.hunks ?? [];
     const status = file.status ?? rows?.file.status ?? (file.oldPath ? "renamed" : "modified");
     const oldPath = file.oldPath ?? rows?.file.oldPath;
-    const decision = fileDecision(file, hunks.length);
-    const fileWorking = working[path];
+    const decision = fileDecision(file, rows);
+    const fileWorking = ownValue(working, path);
     const canDecide = !streaming && (input.canKeep || input.canUndo);
     const numbers = file.lineNumbers !== false;
     const fileAdded = rows?.added ?? 0;
@@ -243,7 +252,7 @@ export function diffContents(input: DiffContentsInput): DiffContents {
     if (hunks.length > 1) {
       hunks.forEach((hunk, index) => {
         const changeWorking = working[targetKey(path, index)] ?? fileWorking;
-        const changeOwn = file.decision ? undefined : file.changes?.[index]?.decision;
+        const changeOwn = file.decision ? undefined : changeDecision(file, rows, index);
         const shownWorking = file.decision || changeOwn ? undefined : changeWorking;
         const title = [
           `Change ${index + 1} of ${hunks.length}`,
@@ -284,7 +293,7 @@ export function diffContents(input: DiffContentsInput): DiffContents {
       decision,
       working: decision ? undefined : fileWorking,
       outcome: outcomeText(decision, decision ? undefined : fileWorking),
-      error: errors[path] ?? "",
+      error: ownValue(errors, path) ?? "",
       actionable: canDecide && !decision && !fileWorking,
       lineNumbers: numbers,
       digits: rows ? digitsOf(rows) : 1,

@@ -143,7 +143,16 @@ test("a file whose earlier text changed is highlighted again, and keeps its colo
   settle.shift()();
   await tick();
   assert.equal(color(), "rgb(2)");
-  assert.deepEqual(asked, ["/*\nx", "//\nx"]);
+  // Colors asked for text the file no longer has never replace the ones it shows.
+  instance.setOptions({ files: [file("a")], highlight });
+  instance.setOptions({ files: [file("b")], highlight });
+  settle.shift()();
+  await tick();
+  assert.equal(color(), "rgb(2)");
+  settle.shift()();
+  await tick();
+  assert.equal(color(), "rgb(4)");
+  assert.deepEqual(asked, ["/*\nx", "//\nx", "a\nx", "b\nx"]);
   instance.destroy();
 });
 
@@ -155,6 +164,8 @@ test("a view the host was given and writes to changes no other Diff's", () => {
   given.wrap = false;
   const second = diffPrimitive({ files });
   second.api.setView({ wrap: true });
+  assert.equal(second.get().view.wrap, true);
+  second.api.getView().wrap = false;
   assert.equal(second.get().view.wrap, true);
   for (const instance of [first, second]) instance.destroy();
 });
@@ -169,9 +180,15 @@ test("expandAll opens every run that shows, spacing ones too, and no later file'
   instance.destroy();
 });
 
-test("a file named after an object's own method shows its lines", () => {
-  const instance = diffPrimitive({ files: [{ path: "constructor", before: "", after: "x\n" }] });
+test("a file named after an object's own method shows its lines and can be undone", () => {
+  const undone = [];
+  const instance = diffPrimitive({
+    files: [{ path: "constructor", before: "", after: "x\n" }],
+    onUndo: (target) => undone.push(target),
+  });
   assert.equal(instance.get().tables.constructor.length, 1);
+  instance.api.undo("constructor");
+  assert.deepEqual(undone, [{ path: "constructor" }]);
   instance.destroy();
 });
 
@@ -230,12 +247,20 @@ test("changes compared in sections can't be kept or undone one by one, since a h
   assert.equal(files["a.ts"].actionable, true);
   assert.ok(Object.values(changes).every((change) => !change.actionable));
   instance.destroy();
+  // One change here, many in the host's comparison: its first decision isn't the file's.
+  const file = { path: "a.ts", before: "old\n".repeat(1000), after: "new\n".repeat(1000) };
+  const swapped = diffPrimitive({ files: [{ ...file, changes: [{ decision: "kept" }] }], onUndo() {} });
+  assert.equal(swapped.get().files["a.ts"].decision, undefined);
+  swapped.destroy();
 });
 
 test("a file rewritten throughout shows as one replacing the other, without a long search", () => {
   const file = (name) => Array.from({ length: 3000 }, (_, i) => `${name} ${i}`).join("\n");
   const { hunks, added, removed } = diffRows({ before: file("old"), after: file("new") });
   assert.deepEqual([hunks.length, added, removed], [1, 3000, 3000]);
+  // The text after the last line break is no line of either file.
+  const { hunks: ended } = diffRows({ before: "old\n".repeat(1000), after: "new\n".repeat(1000) });
+  assert.equal(ended[0].rows.length, 2000);
 });
 
 test("counts leave out the zero side and use a real minus sign", () => {

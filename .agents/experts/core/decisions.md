@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: f76e4d5b
+Last reviewed: b077e9af
 
 ## Settled
 
+- Find in page on a folded run in a windowed Diff opens the run at its first line, not at the match: UI SDK's virtualizer gives a run one stand-in and says only which row matched. The next find lands on the line (Wave 13).
 - Diff at scale (Wave 13, over Wave 7's 2,000-row cap and Wave 8 D9): a streamed patch is still laid out whole on each update (about 8 ms at 5,000 lines, 100 ms at 50,000), since agents don't stream files that long; DOM work per line stays flat. Selecting text across a windowed file gets only the drawn rows; `copy` gets the patch.
 - Diff's split layout pairs a block's lines by position, not by the word marks' similarity, so both sides stay in file order without extra gaps.
 - Data Table (GenUI G4a): the sort buttons are one roving Tab stop (`createListFocus`), not the APG sortable-table example's Tab stop per heading, so a keyboard reaches the rows' links in one Tab. The caption names both the root `group` (the agent bridge names a component by its root) and the `table`. Date columns read ISO dates and date-times only, not SQL's space-separated form. Without a `timeZone`, a date-time reads in UTC in server markup and in the browser's zone once bound.

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { layerOf } from "../layer.js";
 
 // Wave 8 spec §2.2, D6, D7 and D9: a run's files beside the selected file's Diff.
 
@@ -225,4 +226,17 @@ test("a view a person picks holds from one file to the next", async ({ page }) =
   await expect(shown(page)).toHaveText(SESSION);
   await expect(split).toHaveAttribute("aria-pressed", "true");
   await expect(review(page).locator('[data-slot="kind-diff-pair"]').first()).toBeVisible();
+});
+
+test("on Web Components, a view change its listener refuses leaves the Diff's lines as they were", async ({
+  page,
+}, testInfo) => {
+  test.skip(layerOf(testInfo) !== "web", "other layers control the Diff's view");
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await open(page);
+  await review(page).evaluate((el) => el.addEventListener("viewchange", (event) => event.preventDefault()));
+  const split = review(page).getByRole("button", { name: "Split view" });
+  await split.click();
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await expect(review(page).locator('[data-slot="kind-diff-pair"]')).toHaveCount(0);
 });

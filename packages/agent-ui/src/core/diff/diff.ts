@@ -49,6 +49,7 @@ import {
   diffError,
   fileDecision,
   keepSame,
+  ownValue,
   targetKey,
 } from "./view.js";
 
@@ -346,10 +347,6 @@ const SPLIT_WIDTH = 640;
 /** Lines the highlighter gets at once, and those before them that give it context. */
 const CHUNK = 500;
 const LEAD = 100;
-
-/** A long file's window. A file can be named `constructor`, which every object has. */
-const windowOf = ({ windows }: DiffState, path: string) =>
-  Object.hasOwn(windows, path) ? windows[path] : undefined;
 
 const layoutOf = (state: DiffState) => (state.wide ? state.view.layout : "unified");
 
@@ -653,7 +650,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           for (const [key, view] of entryLines(entry, {
             numbers: file.lineNumbers !== false,
             ignoreWhitespace: state.view.ignoreWhitespace,
-            isUndone: (index) => changeDecision(file, index) === "undone",
+            isUndone: (index) => changeDecision(file, parsed.get(path), index) === "undone",
             tokens: (row) => tokensOf(path, row),
           })) {
             lines[key] = view;
@@ -729,8 +726,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       if (!file) return true;
       const hash = key.lastIndexOf("#");
       const isChange = hash > -1 && key.slice(0, hash) === file.path;
-      if (isChange) return changeDecision(file, Number(key.slice(hash + 1))) !== undefined;
-      return fileDecision(file, parsed.get(file.path)?.hunks.length ?? 0) !== undefined;
+      if (isChange)
+        return changeDecision(file, parsed.get(file.path), Number(key.slice(hash + 1))) !== undefined;
+      return fileDecision(file, parsed.get(file.path)) !== undefined;
     };
     const sameContent = (a: DiffFile, b: DiffFile) =>
       a.patch === b.patch && a.before === b.before && a.after === b.after;
@@ -892,7 +890,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         status.busy = false;
         const lines = tokenLines(result);
         rows.slice(at - from).forEach((row, i) => {
-          status.lines.set(row.key, { text: row.text, version, tokens: lines[at - from + i] });
+          const tokens = lines[at - from + i];
+          const known = status.lines.get(row.key);
+          // Late, for text the file no longer has: a guess for a line without colors, never in place of any.
+          if (version !== status.version && (!tokens || (known?.text === row.text && known.tokens))) return;
+          status.lines.set(row.key, { text: row.text, version, tokens });
         });
         show();
       };
@@ -1009,7 +1011,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const line = store.get().lines[key];
         if (line?.kind === "collapsed") expandRun(lineKey(key), line.row);
       },
-      getView: () => store.get().view,
+      getView: () => ({ ...store.get().view }),
       setView,
       setConfirming: (confirming) => {
         const state = store.get();
@@ -1062,7 +1064,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       bindViewport: (el, path) => {
         // Follows the end only while the file streams, so opening a run near the end doesn't jump to it.
         const stick = createStickToBottom();
-        const isWindow = () => windowOf(store.get(), path) !== undefined;
+        const isWindow = () => ownValue(store.get().windows, path) !== undefined;
         const entryAt = (index: number) => tableOf(path).entries[index];
         const virtual = createVirtualizer({
           count: () => (isWindow() ? tableOf(path).entries.length : 0),
@@ -1089,7 +1091,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
             requestAnimationFrame(unstick);
             unstick = undefined;
           }
-          const window = windowOf(store.get(), path);
+          const window = ownValue(store.get().windows, path);
           const findable = window !== undefined && !streaming && window.rows <= FINDABLE_LIMIT;
           if (connected && (!window || connected.findable !== findable)) {
             connected.disconnect();
@@ -1530,7 +1532,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         columns: diffColumns(key, state),
       }),
       attrs: (state, { key }) => {
-        const window = windowOf(state, key);
+        const window = ownValue(state.windows, key);
         return {
           "aria-label": key,
           "aria-rowcount": window && String(window.rows + 1),

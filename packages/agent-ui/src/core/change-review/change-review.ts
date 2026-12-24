@@ -416,8 +416,10 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       if (store.get().view === given) store.set({ view: next });
       return accepted;
     };
-    const onViewChange: ChangeReviewDiffState["onViewChange"] = (view, { reason, event }) => {
+    // The Diff shows the review's view, so it keeps no change the review's owner refused or hasn't taken.
+    const onViewChange: ChangeReviewDiffState["onViewChange"] = (view, { reason, event, cancel }) => {
       setView(view, event ? { reason, event } : { reason });
+      if (diffView(store.get().view) !== diffView(view)) cancel();
     };
     // The Diff calls the host's own handlers, so it locks, settles and announces as it does on its own.
     const onKeep: NonNullable<ChangeReviewDiffState["onKeep"]> = (target, details) =>
@@ -462,7 +464,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
 
     return {
       getSelected: () => store.get().current,
-      getView: () => store.get().view,
+      getView: () => ({ ...store.get().view }),
       setView: (view) => setView(view, { reason: "imperative" }),
       getPaths: () => store.get().paths,
       select: (path) => select(path, "imperative"),
