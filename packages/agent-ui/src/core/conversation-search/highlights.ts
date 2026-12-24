@@ -57,7 +57,7 @@ function spansOf({ row, text, blocks }: PaintedRow): Span[] {
       // Markup between elements, which renders nothing.
       if (!data.trim()) continue;
       const end = text.indexOf("\n", at);
-      const further = missed ? text.slice(at, end < 0 ? undefined : end).indexOf(data) : -1;
+      const further: number = missed ? text.slice(at, end < 0 ? undefined : end).indexOf(data) : -1;
       missed = further < 0;
       if (missed) continue;
       at += further;
