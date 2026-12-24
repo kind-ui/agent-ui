@@ -5,6 +5,7 @@ description: Show what an agent changed, one file or a whole run, and keep or un
 
 import DiffExample from "../../../examples/diff/basic";
 import DiffSingleExample from "../../../examples/diff/single";
+import DiffSplitExample from "../../../examples/diff/split";
 import DiffStreamingExample from "../../../examples/diff/streaming";
 
 Use a diff when an agent has edited files and the person decides what stays. The edits are already applied: **Keep** leaves an edit as it is, and **Undo** reverts it. With several files, a summary sits above them with **Keep all** and **Undo all**.
@@ -29,6 +30,10 @@ Diff
 │   ├── DiffSummaryProgress
 │   ├── DiffSummaryOutcome
 │   ├── DiffSummaryMark
+│   ├── DiffTools
+│   │   ├── DiffSplitToggle
+│   │   ├── DiffWrapToggle
+│   │   └── DiffWhitespaceToggle
 │   ├── DiffSummaryActions
 │   │   ├── DiffUndoAllQuestion
 │   │   ├── DiffUndoAll
@@ -52,22 +57,23 @@ Diff
         └── DiffFileContent
             ├── DiffFileNote
             └── DiffViewport
-                ├── DiffTable
-                │   ├── DiffHead
-                │   │   └── DiffColumn
-                │   ├── DiffChange
-                │   │   └── DiffChangeTitle
-                │   └── DiffLine
-                │       ├── DiffOldNumber
-                │       ├── DiffNewNumber
-                │       ├── DiffSign
-                │       └── DiffCode
-                │           ├── DiffCollapsed
-                │           └── DiffCollapsedText
-                └── DiffShowAll
+                └── DiffTable
+                    ├── DiffHead
+                    │   └── DiffColumn
+                    ├── DiffChange
+                    │   └── DiffChangeTitle
+                    ├── DiffPair
+                    │   └── DiffLine
+                    └── DiffLine
+                        ├── DiffOldNumber
+                        ├── DiffNewNumber
+                        ├── DiffSign
+                        └── DiffCode
+                            ├── DiffCollapsed
+                            └── DiffCollapsedText
 ```
 
-`Diff` renders all of these. The root is a region named "Changes", or by the path of a one-file diff. Each file's trigger is a native button that opens its lines, named by the path, its status and its counts, like "src/lib/auth/session.ts Added 38 additions". The lines are a table with column headers for screen readers; added and removed lines are `ins` and `del`, with hidden words before them. Line numbers and signs are drawn from attributes, so copying lines copies only code.
+`Diff` renders all of these. `DiffPair` is a row of the split layout. With one file, `DiffTools` sits in its row, since there's no summary. The root is a region named "Changes", or by the path of a one-file diff. Each file's trigger is a native button that opens its lines, named by the path, its status and its counts, like "src/lib/auth/session.ts Added 38 additions". The lines are a table with column headers for screen readers; added and removed lines are `ins` and `del`, with hidden words before them. Line numbers and signs are drawn from attributes, so copying lines copies only code.
 
 ## Usage
 
@@ -75,9 +81,33 @@ Diff
 
 Pass `files`, one `DiffFile` each. Give each a unified `patch`, as `git diff` writes it, or `before` and `after`, which the diff compares itself. A patch's headers fill in the file's `status` and a rename's `oldPath`; you can pass them yourself too. A file row says Added, Deleted or Renamed (a modified file says nothing), and a rename shows "from" its old path. Counts read like `+4 −2`, leaving out a side that's zero. Long paths lose their start, so the file name stays. Set a file's `lineNumbers` to `false` when its numbers aren't the file's, like an edit of a few lines: the number columns go.
 
-Runs of more than 6 unchanged lines keep 3 on each side and fold into **Show N lines**, which opens them in place. Find in page opens them too. A file past 2,000 rows stops there with **Show full diff**. A binary file says "Binary file, not shown", and a rename without changes says "Renamed, no changes".
+Runs of more than 6 unchanged lines keep 3 on each side and fold into **Show N lines**, which opens them in place. Find in page opens them too. A binary file says "Binary file, not shown", and a rename without changes says "Renamed, no changes".
 
-Pass `highlight`, the same function [Code Block](./code-block.mdx) takes, to color each side; lines show plain until it resolves. Changed words inside a line that reads as an edit of another get a stronger tint.
+### Split, Wrap and Whitespace
+
+Three toggles change how the lines show. **Split view** sets the old file beside the new one. **Wrap lines** wraps long lines instead of scrolling them sideways. **Ignore whitespace** shows lines that changed only in spacing as unchanged, so a block moved into an `if` leaves just the `if`.
+
+<Example caption="Press Ignore whitespace to see the moved lines come back, and Split view to read the change in one column.">
+  <DiffSplitExample />
+
+  <ExampleCode example="diff/split" />
+</Example>
+
+Pass `defaultView` to start with any of them on, or `view` with `onViewChange` to keep a person's choice, like `{ layout: "split", wrap: false, ignoreWhitespace: true }`. The split layout always wraps, so its wrap toggle goes. It needs room for both sides: a diff narrower than `--kind-diff-split-width` (`640px`) stays unified and hides the toggle, whatever `view` says.
+
+With whitespace ignored, the counts stay the whole change's, since that's what Keep keeps. A change of only spacing folds with the lines around it, or keeps its header, "Change 2 of 3 · line 40 · only spacing", while it can be kept or undone on its own.
+
+### Highlighting
+
+Pass `highlight`, the same function [Code Block](./code-block.mdx) takes, to color the lines; they show plain until it resolves. It's called with the lines in view of open files, up to 600 at a time, so a long file never waits on its end. If your highlighter is slow, run it in a worker and return the promise. Changed words inside a line that reads as an edit of another get a stronger tint. Lines over 1,000 characters, like a minified file's, get neither.
+
+### Long Files
+
+A file past 400 rows draws only the rows in view, and its table still says how many there are. Scrolling, keyboard and a focused button work as in a short one, and changing the view keeps the line you're reading at the top. Find in page reaches every line up to 5,000 rows, where it scrolls to the line and tints it; past that it finds only the lines in view, and so does selecting across the file. An agent's `copy`, or your own button, gets the whole patch.
+
+Once the files together pass 2,000 rows, closed files draw nothing until they open, so find in page misses them.
+
+When you have a `patch`, pass it: comparing `before` and `after` takes time that grows with the file. Two versions with more than 1,000 changed lines in one stretch show as one replacing the other.
 
 ### One File
 
@@ -128,5 +158,5 @@ An agent connected with `createAgent` finds the diff by its name and can run the
 <auto-type-table path="../../../../../packages/agent-ui/src/core/diff/diff.ts" name="DiffAgentActions" type='Pick<DiffApi, "keep" | "undo" | "open" | "expandAll" | "copy">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-diff>`, `files` is a property; the `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value` (call `event.detail.waitUntil(promise)` to show Keeping… until it settles), and `onOpenChange` fires `openchange`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-diff>`, `files` is a property; the `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value` (call `event.detail.waitUntil(promise)` to show Keeping… until it settles), and `onOpenChange` fires `openchange`. `view` and `defaultView` are properties too, and `onViewChange` fires `viewchange`.
 </Caption>

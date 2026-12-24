@@ -9,8 +9,9 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { DiffFile, FileTreeEntry } from "../../types/index.js";
 import type { Highlight } from "../code-block/code-block.js";
 import { definePrimitive } from "../define-primitive.js";
-import type { DiffActionDetails, DiffOpenReason, DiffTarget } from "../diff/diff.js";
-import { diffRows } from "../diff/rows.js";
+import type { DiffActionDetails, DiffOpenReason, DiffTarget, DiffViewReason } from "../diff/diff.js";
+import { fileRows } from "../diff/rows.js";
+import { type DiffView, diffView } from "../diff/table.js";
 import { diffCountsName } from "../diff/view.js";
 import type { FileTreeExpandedChangeReason, FileTreeValueChangeReason } from "../file-tree/file-tree.js";
 import { cached, memo } from "../memo.js";
@@ -68,7 +69,12 @@ export type ChangeReviewOptions = {
    * @default true
    */
   perChange?: boolean;
-  /** Resolves colored tokens for each side of the selected file, as Diff's does. */
+  /** How the Diff shows its lines: split or unified, wrapped, whitespace ignored. Save it to keep a person's choice. */
+  view?: DiffView;
+  /** @default { layout: "unified", wrap: false, ignoreWhitespace: false } */
+  defaultView?: DiffView;
+  onViewChange?: (view: Required<DiffView>, details: ChangeDetails<DiffViewReason>) => void;
+  /** Resolves colored tokens for the lines in view of the selected file, as Diff's does. */
   highlight?: Highlight;
   /** @default "Keep" */
   keepLabel?: string;
@@ -114,6 +120,8 @@ export type ChangeReviewState = {
   title: string;
   /** "+12 −3", the header's counts, and "12 additions, 3 deletions" for screen readers. */
   counts: { added: string; removed: string; name: string };
+  /** How the Diff shows its lines, which outlasts a fold. */
+  view: Required<DiffView>;
   /** The files a person closed in the Diff. */
   closed: readonly string[];
   canKeep: boolean;
@@ -142,6 +150,8 @@ export type ChangeReviewDiffState = {
   onOpenChange: (open: string[], details: ChangeDetails<DiffOpenReason>) => void;
   onKeep: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
   onUndo: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
+  view: Required<DiffView>;
+  onViewChange: (view: DiffView, details: ChangeDetails<DiffViewReason>) => void;
   perChange: boolean;
   highlight: Highlight | undefined;
   keepLabel: string | undefined;
@@ -218,7 +228,7 @@ export type ChangeReviewPrimitive = ReturnType<
 const noFiles: DiffFile[] = [];
 
 const entryOf = (file: DiffFile): FileTreeEntry => {
-  const rows = diffRows(file);
+  const rows = fileRows(file);
   const change = file.status ?? rows.file.status ?? (file.oldPath ? "renamed" : "modified");
   // A streaming file's counts are still growing, as Diff leaves them out.
   return file.streaming
@@ -303,6 +313,9 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
     onKeep: "action",
     onUndo: "action",
     perChange: "boolean",
+    view: "value",
+    defaultView: "value",
+    onViewChange: "callback",
     highlight: "value",
     keepLabel: "string",
     undoLabel: "string",
@@ -318,6 +331,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       current: currentOf(shown.paths, selected),
       folders: foldersOf(shown.paths),
       expanded: options.expanded ?? options.defaultExpanded ?? false,
+      view: diffView(options.view ?? options.defaultView),
       closed: [],
     };
   },
@@ -325,8 +339,9 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
     ...presentation(options),
     ...(options.selected !== undefined && { selected: options.selected }),
     ...(options.expanded !== undefined && { expanded: options.expanded }),
+    ...(options.view !== undefined && { view: diffView(options.view) }),
   }),
-  controlled: ["selected", "expanded"],
+  controlled: ["selected", "expanded", "view"],
   api: (context) => {
     const { store } = context;
     const change = createChange(context);
@@ -390,6 +405,9 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
 
     const onOpenChange: ChangeReviewDiffState["onOpenChange"] = (open) =>
       store.set({ closed: store.get().paths.filter((path) => !open.includes(path)) });
+    const onViewChange: ChangeReviewDiffState["onViewChange"] = (view, { reason, event }) => {
+      change("view", diffView(view), event ? { reason, event } : { reason });
+    };
     // The Diff calls the host's own handlers, so it locks, settles and announces as it does on its own.
     const onKeep: NonNullable<ChangeReviewDiffState["onKeep"]> = (target, details) =>
       context.options().onKeep?.(target, details);
@@ -406,6 +424,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
         canKeep: boolean,
         canUndo: boolean,
         perChange: boolean,
+        view: Required<DiffView>,
         highlight: Highlight | undefined,
         keepLabel: string | undefined,
         undoLabel: string | undefined,
@@ -420,6 +439,8 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
         onKeep: canKeep ? onKeep : undefined,
         onUndo: canUndo ? onUndo : undefined,
         perChange,
+        view,
+        onViewChange,
         highlight,
         keepLabel,
         undoLabel,
@@ -471,6 +492,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
           state.canKeep,
           state.canUndo,
           state.perChange,
+          state.view,
           state.highlight,
           state.keepLabel,
           state.undoLabel,

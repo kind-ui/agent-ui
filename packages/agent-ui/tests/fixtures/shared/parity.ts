@@ -307,6 +307,8 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },
     { c: "diff", case: "single" },
     { c: "diff", case: "no-line-numbers" },
+    { c: "diff", case: "split", interaction: press('[data-slot="kind-diff-whitespace-toggle"]') },
+    { c: "diff", case: "long", interaction: press('[data-slot="kind-diff-wrap-toggle"]') },
   ],
   "step-group": [
     { c: "step-group", case: "all", interaction: press('#done [data-slot="kind-step-group-trigger"]') },

@@ -6,10 +6,13 @@ import {
   createChange,
   createFocusRecovery,
   createStickToBottom,
+  createVirtualizer,
   css,
   hiddenAttrs,
   type SlotDefinition,
   selects,
+  type VirtualItem,
+  type Virtualizer,
 } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createTwoFilesPatch } from "diff";
@@ -22,18 +25,27 @@ import { createListFocus, type ListFocus } from "../list-focus.js";
 import type { MotionMode } from "../motion/index.js";
 import { bindStepPanel } from "../step/base.js";
 import { plainText, WORDS } from "../words.js";
-import { type DiffRow, type DiffRows, diffRows, tokenLines } from "./rows.js";
+import { type DiffRow, type DiffRows, fileRows, LONG_LINE, tokenLines, unfolded } from "./rows.js";
+import {
+  type DiffLineView,
+  type DiffTableRow,
+  type DiffView,
+  diffView,
+  entryLines,
+  entryText,
+  type FileTable,
+  fileTable,
+  type TableEntry,
+} from "./table.js";
 import {
   changeDecision,
   type DiffAction,
   type DiffChangeView,
   type DiffFileView,
-  type DiffLineView,
   type DiffSummaryView,
-  type DiffTableRow,
   diffAnnouncement,
+  diffContents,
   diffError,
-  diffView,
   fileDecision,
   keepSame,
   targetKey,
@@ -49,6 +61,9 @@ export type DiffActionDetails = ActionDetails & {
 
 /** What opened or closed a file. */
 export type DiffOpenReason = "trigger-press" | "find-in-page" | "imperative";
+
+/** What changed the view. */
+export type DiffViewReason = "view-press" | "imperative";
 
 export type DiffOptions = {
   /** One file, or a run's changes. With several, a summary with Keep all and Undo all sits above them. */
@@ -76,7 +91,15 @@ export type DiffOptions = {
   /** @default the only file's path, else none */
   defaultOpen?: string[];
   onOpenChange?: (open: string[], details: ChangeDetails<DiffOpenReason>) => void;
-  /** Resolves colored tokens for each side of a file, as Code Block's does; lines show plain until it does. */
+  /** Side by side or unified, wrapped or not, and whether spacing counts. Save it to keep a person's choice. */
+  view?: DiffView;
+  /** @default { layout: "unified", wrap: false, ignoreWhitespace: false } */
+  defaultView?: DiffView;
+  onViewChange?: (view: Required<DiffView>, details: ChangeDetails<DiffViewReason>) => void;
+  /**
+   * Resolves colored tokens for a file's lines, as Code Block's does; they show plain until it does. It's called
+   * for the lines in view, up to 500 at a time.
+   */
   highlight?: Highlight;
   /** @default "Keep" */
   keepLabel?: string;
@@ -104,14 +127,23 @@ export type DiffState = {
   paths: readonly string[];
   files: Readonly<Record<string, DiffFileView>>;
   changes: Readonly<Record<string, DiffChangeView>>;
+  /** The lines in the page, by key. */
   lines: Readonly<Record<string, DiffLineView>>;
+  /** Each file's rows in the page: all of them, or those in view once it's long. */
   tables: Readonly<Record<string, readonly DiffTableRow[]>>;
+  /** Files long enough to draw only the rows in view. */
+  windows: Readonly<Record<string, DiffWindow>>;
+  /** Where the rows of those files sit. */
+  places: Readonly<Record<string, DiffPlace>>;
   summary: DiffSummaryView;
   /** Whether any file's patch is still arriving: no file can be kept or undone yet. */
   streaming: boolean;
   open: readonly string[];
   /** Files still closing, shown until their exit ends. */
   closing: readonly string[];
+  view: Required<DiffView>;
+  /** Whether there's room for the split layout. */
+  wide: boolean;
   canKeep: boolean;
   canUndo: boolean;
   keepLabel: string;
@@ -132,6 +164,23 @@ export type DiffState = {
   copied: boolean;
 };
 
+/** A long file's rows together. */
+export type DiffWindow = {
+  /** In pixels. */
+  height: number;
+  rows: number;
+  /** The longest line's characters. */
+  columns: number;
+};
+
+export type DiffPlace = {
+  /** Pixels from the first row. */
+  start: number;
+  index: number;
+  /** Whether find in page matched it last. */
+  found: boolean;
+};
+
 export type DiffApi = {
   /** Keeps a file, a change, or with no path every undecided file. Offered while `onKeep` is set and nothing streams. */
   readonly keep: ((path?: string, change?: number, event?: Event) => void) | undefined;
@@ -139,7 +188,7 @@ export type DiffApi = {
   readonly undo: ((path?: string, change?: number, event?: Event) => void) | undefined;
   /** Opens a file. Offered while one is closed. */
   readonly open: ((path: string) => boolean) | undefined;
-  /** Shows every collapsed run of unchanged lines and every cut-off file. Offered while there's one. */
+  /** Shows every collapsed run of unchanged lines. Offered while there's one. */
   readonly expandAll: (() => void) | undefined;
   /** Copies a file's patch, and resolves with whether the clipboard write went through. */
   readonly copy: ((path: string) => Promise<boolean>) | undefined;
@@ -150,14 +199,23 @@ export type DiffApi = {
   ) => boolean;
   /** Shows a collapsed run, by its line's key. */
   expand: (key: string) => void;
-  /** Shows the rest of a cut-off file. */
-  showAll: (path: string) => void;
+  /** Changes how the lines show, keeping what `view` leaves out. */
+  setView: (view: DiffView, event?: Event) => boolean;
   /** Asks to confirm Undo all, or stops asking. */
   setConfirming: (confirming: boolean) => void;
   list: ListFocus<DiffState, FileProps>;
   recovery: ReturnType<typeof createFocusRecovery>;
+  /** From a run's button to its file's lines, once they show. */
+  runRecovery: ReturnType<typeof createFocusRecovery>;
+  /** From a view toggle that leaves to one that stays. */
+  toggleRecovery: ReturnType<typeof createFocusRecovery>;
   bindContent: (el: HTMLElement, path: string) => () => void;
+  bindRoot: (el: HTMLElement) => () => void;
   bindViewport: (el: HTMLElement, path: string) => () => void;
+  /** Measures a long file's row. */
+  bindRow: (el: HTMLElement, key: string) => () => void;
+  /** Keeps the row with focus in the page while the rest scroll away. */
+  holdRow: (key: string | undefined) => void;
   /** The files' paths, for the agent's items. */
   getPaths: () => readonly string[];
   /** Whether `node` sits in a file's lines, where a change's header takes K and U. */
@@ -193,8 +251,12 @@ type DiffSlots = {
   "undo-all-cancel": DiffSlot<BaseSlotProps, Text>;
   "undo-all-confirm": DiffSlot<BaseSlotProps, Text>;
   "summary-error": DiffSlot<BaseSlotProps, Text>;
+  tools: DiffSlot;
+  "split-toggle": DiffSlot;
+  "wrap-toggle": DiffSlot;
+  "whitespace-toggle": DiffSlot;
   list: DiffSlot<BaseSlotProps, { paths: readonly string[] }>;
-  file: DiffSlot<FromFile, { file: DiffFileView | undefined }>;
+  file: DiffSlot<FromFile, { file: DiffFileView | undefined; single: boolean }>;
   "file-trigger": DiffSlot<FromFile>;
   "file-path": DiffSlot<FromFile, Text>;
   "file-old-path": DiffSlot<FromFile, Text>;
@@ -209,7 +271,7 @@ type DiffSlots = {
   "file-content": DiffSlot<FromFile>;
   "file-note": DiffSlot<FromFile, Text>;
   viewport: DiffSlot<FromFile>;
-  table: DiffSlot<FromFile, { rows: readonly DiffTableRow[]; columns: readonly string[] }>;
+  table: DiffSlot<FromFile, { rows: readonly DiffTableRow[]; columns: readonly DiffColumn[] }>;
   head: DiffSlot<FromFile>;
   column: DiffSlot<{ value?: string } & BaseSlotProps, Text>;
   change: DiffSlot<FromLine>;
@@ -218,14 +280,14 @@ type DiffSlots = {
   "change-keep": DiffSlot<FromLine, Text>;
   "change-outcome": DiffSlot<FromLine, { text: string; working: boolean }>;
   "change-error": DiffSlot<FromLine, Text>;
-  line: DiffSlot<FromLine, { kind: DiffLineView["kind"] }>;
+  pair: DiffSlot<FromLine, { old: string; new: string }>;
+  line: DiffSlot<FromLine, { kind: DiffLineView["kind"]; side: DiffLineView["side"] }>;
   "old-number": DiffSlot<FromLine, Text>;
   "new-number": DiffSlot<FromLine, Text>;
   sign: DiffSlot<FromLine, Text>;
   code: DiffSlot<FromLine, { line: DiffLineView | undefined }>;
   collapsed: DiffSlot<FromLine, Text>;
   "collapsed-text": DiffSlot<FromLine, Text>;
-  "show-all": DiffSlot<FromFile, Text>;
 };
 
 type FromLine = { value?: string } & BaseSlotProps;
@@ -238,20 +300,72 @@ const COLUMNS: Record<string, string> = {
   new: "New line",
   sign: "Change",
   code: "Code",
+  "old-code": "Old code",
+  "new-code": "New code",
+};
+const LAYOUT_COLUMNS = {
+  unified: ["old", "new", "sign", "code"],
+  split: ["old", "old-code", "new", "new-code"],
 };
 
-// Each file's column header keys, `<path>#old` and so on, since a part's key is unique in the component.
-const columnKeys = new Map<string, readonly string[]>();
-const columnsOf = (path: string) => {
-  let keys = columnKeys.get(path);
-  if (!keys) {
-    keys = Object.keys(COLUMNS).map((column) => `${path}#${column}`);
-    columnKeys.set(path, keys);
+export type DiffColumn = { key: string; name: string };
+
+// Each file's column headers, keyed `<path>#old` and so on, since a part's key is unique in the component.
+const columnHeaders = new Map<string, readonly DiffColumn[]>();
+/** A file's column headers in the layout it shows. */
+export const diffColumns = (path: string, state: DiffState): readonly DiffColumn[] => {
+  const layout = layoutOf(state);
+  const id = `${layout}\n${path}`;
+  let columns = columnHeaders.get(id);
+  if (!columns) {
+    columns = LAYOUT_COLUMNS[layout].map((column) => ({
+      key: `${path}#${column}`,
+      name: COLUMNS[column] as string,
+    }));
+    columnHeaders.set(id, columns);
   }
-  return keys;
+  return columns;
 };
 
 const SIGNS: Partial<Record<DiffLineView["kind"], string>> = { add: "+", remove: "\u2212" };
+
+/** A file longer than this draws only the rows in view, or than `SHARED_LIMIT` once the files together are long. */
+const WINDOW_LIMIT = 400;
+const SHARED_LIMIT = 60;
+/** Past this many rows in every file together, closed files draw none and long ones share `SHARED_LIMIT`. */
+const TOTAL_LIMIT = 2000;
+/** Find in page sees the rows that aren't drawn up to this many: past it, its stand-ins slow scrolling down. */
+const FINDABLE_LIMIT = 5000;
+/** Rows drawn until the viewport is measured, enough to fill it. */
+const FIRST_ROWS = 40;
+const ROW_HEIGHTS = { line: 20, change: 38, run: 28 };
+const OVERSCAN = 8;
+/** Lines the highlighter gets at once, and those before them that give it context. */
+const CHUNK = 500;
+const LEAD = 100;
+
+const layoutOf = (state: DiffState) => (state.wide ? state.view.layout : "unified");
+
+const heightOf = (entry: TableEntry | undefined) =>
+  entry?.kind === "change" ? ROW_HEIGHTS.change : entry?.row?.lines ? ROW_HEIGHTS.run : ROW_HEIGHTS.line;
+
+const firstItems = (entries: readonly TableEntry[]): VirtualItem[] => {
+  let start = 0;
+  return entries.slice(0, FIRST_ROWS).map((entry, index) => {
+    const size = heightOf(entry);
+    const item = { index, key: entry.key, start, size };
+    start += size;
+    return item;
+  });
+};
+
+const rowCount = ({ hunks, end }: DiffRows) =>
+  hunks.reduce((count, hunk) => count + hunk.gap.length + hunk.rows.length + 1, end.length);
+
+const hasRuns = ({ hunks, end }: DiffRows, isExpanded: (row: string) => boolean) => {
+  const hides = (row: DiffRow) => row.lines !== undefined && !isExpanded(row.key);
+  return end.some(hides) || hunks.some((hunk) => hunk.gap.some(hides) || hunk.rows.some(hides));
+};
 
 const flags = (options: DiffOptions) => ({
   canKeep: options.onKeep !== undefined,
@@ -270,20 +384,20 @@ const labelOf = (options: DiffOptions, paths: readonly string[]) =>
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
-const inputOf = ({ patch, before, after }: DiffFile) => ({ patch, before, after });
-
 const fromFile = { value: { kind: "string", from: "file" } } as const;
 const fromLine = { value: { kind: "string", from: "line" } } as const;
 const fromChange = { value: { kind: "string", from: "change" } } as const;
 
 // Each part hears only its own entry: a streamed line reaches the rows it changed and its file's table.
-const own = <Props extends { value?: string }>(record: "files" | "lines" | "changes" | "tables") =>
+const own = <Props extends { value?: string }>(record: "files" | "lines" | "changes" | "tables" | "places") =>
   selects<DiffState, DiffApi, Props>({
     paths: [],
     files: record === "files" ? ({ key }) => [key] : [],
     lines: record === "lines" ? ({ key }) => [key] : [],
     changes: record === "changes" ? ({ key }) => [key] : [],
     tables: record === "tables" ? ({ key }) => [key] : [],
+    windows: record === "tables" ? ({ key }) => [key] : [],
+    places: record === "places" || record === "lines" || record === "changes" ? ({ key }) => [key] : [],
     summary: [],
     open: record === "files" ? ({ key }) => [key] : [],
     closing: record === "files" ? ({ key }) => [key] : [],
@@ -294,15 +408,20 @@ const ownLine = own<FromLine>("lines");
 const ownChange = own<FromLine>("changes");
 
 // The summary reads no file, line or change.
-const outside = selects<DiffState, DiffApi, BaseSlotProps>({
-  files: [],
+const unread = {
   lines: [],
   changes: [],
   tables: [],
+  windows: [],
+  places: [],
   open: [],
   closing: [],
   focused: [],
-});
+} as const;
+const outside = selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, files: [] });
+// The view's toggles don't read the summary either.
+const unreadSummary = { summary: [], confirming: [], allWorking: [], allError: [], pending: [] } as const;
+const ofView = selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, ...unreadSummary, files: [] });
 
 const lineKey = (key: string) => key.slice(0, key.lastIndexOf("#"));
 
@@ -312,6 +431,26 @@ const buttonAttrs = (variant: string, disabled = false) => ({
   "data-kind-size": "sm",
   "aria-disabled": disabled ? "true" : undefined,
 });
+
+const toggleAttrs = (label: string, icon: string, pressed: boolean) => ({
+  type: "button",
+  "data-kind-icon-button": "",
+  "data-kind-size": "sm",
+  "data-diff-tool": icon,
+  "aria-label": label,
+  "aria-pressed": pressed ? "true" : "false",
+});
+
+/** A drawn row's place in a long file, for its styles and its position among the rows that aren't drawn. */
+const placeAttrs = (state: DiffState, key: string) => {
+  const place = state.places[key];
+  return {
+    // The column headers are the table's first row.
+    "aria-rowindex": place && String(place.index + 2),
+    "data-found": place?.found ? "" : undefined,
+    style: place && css({ "--kind-diff-row-start": `${place.start}px` }),
+  };
+};
 
 export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffState, DiffApi, DiffSlots>({
   name: "kind-diff",
@@ -324,6 +463,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     open: "list",
     defaultOpen: "list",
     onOpenChange: "callback",
+    view: "value",
+    defaultView: "value",
+    onViewChange: "callback",
     highlight: "value",
     keepLabel: "string",
     undoLabel: "string",
@@ -333,13 +475,12 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
   state: (options) => {
     const files = options.files ?? [];
     const paths = uniquePaths(files);
-    const parsed = new Map(files.map((file) => [file.path, diffRows(inputOf(file))]));
-    const view = diffView({
+    const view = diffView(options.view ?? options.defaultView ?? {});
+    const parsed = new Map(files.map((file) => [file.path, fileRows(file)]));
+    const contents = diffContents({
       files,
       parsed,
-      tokens: new Map(),
-      expanded: new Set(),
-      full: new Set(),
+      ignoreWhitespace: view.ignoreWhitespace,
       working: {},
       errors: {},
       perChange: options.perChange ?? true,
@@ -348,11 +489,17 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     });
     return {
       ...flags(options),
-      ...view,
+      ...contents,
+      lines: {},
+      tables: {},
+      windows: {},
+      places: {},
       label: labelOf(options, paths),
       single: paths.length === 1,
       open: options.open ?? options.defaultOpen ?? (paths.length === 1 ? paths : []),
       closing: [],
+      view,
+      wide: true,
       confirming: false,
       allWorking: null,
       allError: "",
@@ -361,21 +508,22 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       copied: false,
     };
   },
-  // The files reach state through `diffView` in `api`, which keeps the rows it parsed before.
+  // The files reach state in `api`, which keeps the rows it parsed before.
   sync: (options) => ({
     ...flags(options),
     ...(options.open === undefined ? {} : { open: options.open }),
+    ...(options.view === undefined ? {} : { view: diffView(options.view) }),
   }),
-  controlled: ["open"],
+  controlled: ["open", "view"],
   api: (context) => {
     const { store } = context;
     const change = createChange(context);
     const copy = createCopy(context);
-    let parsed = new Map<string, DiffRows>();
-    // By row key, not line number: hunks a turn merged can number the same lines.
-    const tokens = new Map<string, { old: Record<string, Token[]>; new: Record<string, Token[]> }>();
+    let parsed: ReadonlyMap<string, DiffRows> = new Map();
     const expanded = new Set<string>();
-    const full = new Set<string>();
+    let allExpanded = false;
+    // Moves on whenever a run opens, so a file's rows are laid out again.
+    let expansions = 0;
     let working: Record<string, DiffAction> = {};
     let errors: Record<string, string> = {};
     let destroyed = false;
@@ -385,39 +533,166 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
 
     const fileOf = (path: string) => (context.options().files ?? []).find((file) => file.path === path);
 
-    const compute = () => {
+    const isExpanded = (path: string) => (row: string) => allExpanded || expanded.has(`${path}#${row}`);
+
+    /** Everything in state but the rows. */
+    const contents = (): Partial<DiffState> => {
       const options = context.options();
-      const files = options.files ?? [];
-      const next = new Map<string, DiffRows>();
-      for (const file of files) next.set(file.path, diffRows(inputOf(file), parsed.get(file.path)));
-      parsed = next;
-      const view = diffView({
-        files,
+      const state = store.get();
+      const next = diffContents({
+        files: options.files ?? [],
         parsed,
-        tokens,
-        expanded,
-        full,
+        ignoreWhitespace: state.view.ignoreWhitespace,
         working,
         errors,
         perChange: options.perChange ?? true,
         canKeep: options.onKeep !== undefined,
         canUndo: options.onUndo !== undefined,
       });
-      const state = store.get();
-      const paths = sameList(state.paths, view.paths) ? state.paths : view.paths;
-      store.set({
+      const paths = sameList(state.paths, next.paths) ? state.paths : next.paths;
+      return {
         paths,
-        files: keepSame(state.files, view.files),
-        changes: keepSame(state.changes, view.changes),
-        lines: keepSame(state.lines, view.lines),
-        tables: keepSame(state.tables, view.tables),
-        summary: keepSame({ s: state.summary }, { s: view.summary }).s as DiffSummaryView,
-        streaming: view.streaming,
+        files: keepSame(state.files, next.files),
+        changes: keepSame(state.changes, next.changes),
+        summary: keepSame({ s: state.summary }, { s: next.summary }).s as DiffSummaryView,
+        streaming: next.streaming,
         label: labelOf(options, paths),
         single: paths.length === 1,
         pending: locks.size > 0 && [...locks.values()].some((lock) => lock.call > 0),
-      });
+      };
     };
+
+    const tables = new Map<string, { source: DiffRows; id: string; table: FileTable }>();
+    const tableOf = (path: string): FileTable => {
+      const { perChange = true } = context.options();
+      const state = store.get();
+      const source = parsed.get(path);
+      if (!source) return { entries: [], columns: 0 };
+      const needsHeaders = perChange && (state.canKeep || state.canUndo);
+      const layout = layoutOf(state);
+      const { ignoreWhitespace } = state.view;
+      const id = [layout, ignoreWhitespace, needsHeaders, expansions].join(" ");
+      const known = tables.get(path);
+      if (known?.source === source && known.id === id) return known.table;
+      const table = fileTable(path, source, {
+        layout,
+        ignoreWhitespace,
+        isExpanded: isExpanded(path),
+        perChange: needsHeaders,
+      });
+      tables.set(path, { source, id, table });
+      return table;
+    };
+
+    const virtuals = new Map<string, Virtualizer>();
+    // The entries in the page, by path.
+    const drawn = new Map<string, readonly TableEntry[]>();
+    let total = 0;
+    let held: string | undefined;
+
+    type Row = { el: HTMLElement; index?: number; virtual?: Virtualizer; unmeasure?: () => void };
+    const rowElements = new Map<string, Row>();
+    // A row's index moves when a run above it opens, while its element stays.
+    const measure = (key: string) => {
+      const row = rowElements.get(key);
+      const index = store.get().places[key]?.index;
+      const virtual = index === undefined ? undefined : virtuals.get(lineKey(key));
+      if (!row || (row.index === index && row.virtual === virtual)) return;
+      row.unmeasure?.();
+      if (index === undefined || !virtual) rowElements.set(key, { el: row.el });
+      else rowElements.set(key, { el: row.el, index, virtual, unmeasure: virtual.measure(index, row.el) });
+    };
+
+    /** Puts the rows in view, and their lines, in state, with `more` in the same write. */
+    const show = (more: Partial<DiffState> = {}) => {
+      const state = store.get();
+      const files = context.options().files ?? [];
+      const lines: Record<string, DiffLineView> = {};
+      const rows: Record<string, readonly DiffTableRow[]> = {};
+      const windows: Record<string, DiffWindow> = {};
+      const places: Record<string, DiffPlace> = {};
+      drawn.clear();
+      const limit = total > TOTAL_LIMIT ? SHARED_LIMIT : WINDOW_LIMIT;
+      for (const file of files) {
+        const { path } = file;
+        const shown = state.open.includes(path) || state.closing.includes(path);
+        if (rows[path] || (total > TOTAL_LIMIT && !shown)) continue;
+        const { entries, columns } = tableOf(path);
+        let inView = entries;
+        if (entries.length > limit) {
+          const virtual = virtuals.get(path);
+          const items = virtual?.items().length ? virtual.items() : firstItems(entries);
+          inView = items.flatMap(({ index, start, found }) => {
+            const entry = entries[index];
+            if (entry) places[entry.key] = { start, index, found: found === true };
+            return entry ?? [];
+          });
+          windows[path] = {
+            height: virtual?.size() || entries.reduce((height, entry) => height + heightOf(entry), 0),
+            rows: entries.length,
+            columns,
+          };
+        }
+        drawn.set(path, inView);
+        rows[path] = inView.map(({ key, kind }) => ({ key, kind }));
+        for (const entry of inView) {
+          for (const [key, view] of entryLines(entry, {
+            numbers: file.lineNumbers !== false,
+            ignoreWhitespace: state.view.ignoreWhitespace,
+            isUndone: (index) => changeDecision(file, index) === "undone",
+            tokens: (row) => tokensOf(path, row),
+          })) {
+            lines[key] = view;
+          }
+        }
+      }
+      store.set({
+        ...more,
+        lines: keepSame(state.lines, lines),
+        tables: keepSame(state.tables, rows),
+        windows: keepSame(state.windows, windows),
+        places: keepSame(state.places, places),
+      });
+      for (const key in places) measure(key);
+      highlight();
+    };
+
+    const update = () => {
+      const files = context.options().files ?? [];
+      parsed = new Map(files.map((file) => [file.path, fileRows(file, parsed.get(file.path))]));
+      total = 0;
+      for (const rows of parsed.values()) total += rowCount(rows);
+      releaseSettled();
+      show(contents());
+    };
+
+    /** Lays the rows out again, keeping each long file's top row where it is. */
+    const relayout = () => {
+      const { places } = store.get();
+      // From what was drawn last, since the virtualizer already reads the new rows.
+      const tops = [...virtuals].map(([path, virtual]) => {
+        const rows = (drawn.get(path) ?? []).filter(({ key }) => key !== held);
+        const first = rows[0] && places[rows[0].key];
+        // The rows before the first one in view are the virtualizer's overscan. At the start there's nothing to keep.
+        return { path, virtual, key: first?.index ? rows[OVERSCAN]?.key : undefined };
+      });
+      for (const { path, virtual, key } of tops) {
+        const { entries } = tableOf(path);
+        virtual.reset();
+        const index = key === undefined ? -1 : entries.findIndex((entry) => entry.key === key);
+        if (index > -1) virtual.scrollToIndex(index, { align: "start" });
+      }
+      show(contents());
+    };
+
+    let seen = store.get();
+    store.subscribe(() => {
+      const state = store.get();
+      const before = seen;
+      seen = state;
+      if (before.view !== state.view || before.wide !== state.wide) relayout();
+      else if (before.open !== state.open || before.closing !== state.closing) show();
+    });
 
     // A target stays locked until the host decides it or replaces its file (§4.1).
     const decided = (key: string, file: DiffFile | undefined) => {
@@ -493,7 +768,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       store.set({
         ...(path === undefined && { allWorking: action, allError: "" }),
       });
-      compute();
+      store.set(contents());
       const reason: DiffActionDetails["reason"] = shortcut
         ? "shortcut"
         : event
@@ -521,9 +796,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           } else errors = { ...errors, [targetKey(path, index)]: message };
           announce(plainText(message), { priority: "polite" });
         }
-        compute();
         releaseSettled();
-        compute();
+        store.set(contents());
       };
       new Promise((resolve) => resolve(handler(target, details))).then(
         () => settle(false),
@@ -531,75 +805,96 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       );
     };
 
-    // One request per side at a time; once it settles, the newest text is asked for. Text that failed isn't asked
-    // for again. A result applies while the side still starts with the text it was for, so a streamed patch keeps it.
-    const highlighted = new Map<string, { requested?: string; failed?: string; busy: boolean }>();
-    const sideLines = (rows: DiffRows | undefined, side: "old" | "new") => {
-      const lines: { key: string; text: string }[] = [];
-      const walk = (list: readonly DiffRow[]) => {
-        for (const row of list) {
-          if (row.kind === "collapsed") walk(row.lines ?? []);
-          else if (side === "old" ? row.kind !== "add" : row.kind !== "remove") {
-            lines.push({ key: row.key, text: row.text });
-          }
-        }
-      };
-      for (const hunk of rows?.hunks ?? []) {
-        walk(hunk.gap);
-        walk(hunk.rows);
-      }
-      walk(rows?.end ?? []);
-      return lines;
+    // By row key, not line number: hunks a turn merged can number the same lines. A line holds the text it was for,
+    // so a streamed line that grew is asked for again; one the highlighter failed on holds no tokens.
+    type Side = { busy: boolean; lines: Map<string, { text: string; tokens: readonly Token[] | undefined }> };
+    const sides = new Map<string, Side>();
+    const sideOf = (path: string, side: "old" | "new") => {
+      const id = `${side}\n${path}`;
+      const known = sides.get(id) ?? { busy: false, lines: new Map() };
+      sides.set(id, known);
+      return known;
     };
-    const highlightSide = (path: string, side: "old" | "new") => {
-      const { highlight, files = [] } = context.options();
-      const file = files.find((each) => each.path === path);
-      const id = `${path}\n${side}`;
-      const status = highlighted.get(id) ?? { busy: false };
-      highlighted.set(id, status);
-      const lines = sideLines(parsed.get(path), side);
-      const code = lines.map((line) => line.text).join("\n");
-      if (!highlight || !file || status.busy || code === status.requested || code === status.failed || !code)
-        return;
-      status.busy = true;
-      const settle = (result?: Token[]) => {
+    const linesOf = (path: string, row: DiffRow) => sideOf(path, row.kind === "remove" ? "old" : "new").lines;
+    const tokensOf = (path: string, row: DiffRow) => {
+      const known = linesOf(path, row).get(row.key);
+      return known?.text === row.text ? known.tokens : undefined;
+    };
+
+    const sideRows = new WeakMap<DiffRows, Record<"old" | "new", readonly DiffRow[]>>();
+    const rowsOf = (path: string, side: "old" | "new") => {
+      const source = parsed.get(path);
+      if (!source) return [];
+      let rows = sideRows.get(source);
+      if (!rows) {
+        const all = unfolded([...source.hunks.flatMap((hunk) => [...hunk.gap, ...hunk.rows]), ...source.end]);
+        rows = {
+          old: all.filter((row) => row.kind !== "add"),
+          new: all.filter((row) => row.kind !== "remove"),
+        };
+        sideRows.set(source, rows);
+      }
+      return rows[side];
+    };
+
+    /** Asks for the lines from `first` on, with those before it for context. One request a side at a time. */
+    const request = (path: string, side: "old" | "new", first: string) => {
+      const { highlight: resolve, files = [] } = context.options();
+      const status = sideOf(path, side);
+      const all = rowsOf(path, side);
+      const at = all.length > CHUNK ? all.findIndex((row) => row.key === first) : 0;
+      if (!resolve || status.busy || at < 0) return;
+      const from = Math.max(0, at - LEAD);
+      const rows = all.slice(from, at + CHUNK);
+      const code = rows.map((row) => (row.text.length > LONG_LINE ? "" : row.text)).join("\n");
+      const settle = (result: Token[]) => {
         if (destroyed) return;
         status.busy = false;
-        if (!result) status.failed = code;
-        else {
-          const current = sideLines(parsed.get(path), side);
-          const byRow: Record<string, Token[]> = {};
-          tokenLines(result).forEach((line, i) => {
-            const at = current[i];
-            if (at && at.text === lines[i]?.text) byRow[at.key] = line;
-          });
-          status.requested = code;
-          const entry = tokens.get(path) ?? { old: {}, new: {} };
-          tokens.set(path, { ...entry, [side]: byRow });
-          compute();
-        }
-        highlightSide(path, side);
+        const lines = tokenLines(result);
+        rows.slice(at - from).forEach((row, i) => {
+          status.lines.set(row.key, { text: row.text, tokens: lines[at - from + i] });
+        });
+        show();
       };
-      highlight(code, file.language).then(settle, () => settle());
+      status.busy = true;
+      resolve(code, files.find((file) => file.path === path)?.language).then(settle, () => settle([]));
     };
+
+    /** Asks for the first line in view each side of an open file has no tokens for. */
     const highlight = () => {
-      for (const path of store.get().paths) {
-        highlightSide(path, "old");
-        highlightSide(path, "new");
+      if (!context.options().highlight) return;
+      for (const path of store.get().open) {
+        const asked = { old: false, new: false };
+        for (const entry of drawn.get(path) ?? []) {
+          for (const row of [entry.row, entry.old, entry.new]) {
+            if (!row || row.lines) continue;
+            const side = row.kind === "remove" ? "old" : "new";
+            if (asked[side] || linesOf(path, row).get(row.key)?.text === row.text) continue;
+            asked[side] = true;
+            request(path, side, row.key);
+          }
+        }
       }
     };
 
-    context.onOptions(() => {
-      compute();
-      releaseSettled();
-      compute();
-      highlight();
-    });
+    context.onOptions(update);
     context.onDestroy(() => {
       destroyed = true;
     });
-    compute();
-    highlight();
+    update();
+
+    const expandRun = (key: string) => {
+      const line = store.get().lines[key];
+      if (line?.kind !== "collapsed") return;
+      expanded.add(`${lineKey(key)}#${line.row}`);
+      expansions++;
+      show();
+    };
+
+    const setView: DiffApi["setView"] = (view, event) => {
+      const next = diffView({ ...store.get().view, ...view });
+      return change("view", next, event ? { reason: "view-press", event } : { reason: "imperative" });
+    };
 
     const setOpen: DiffApi["setOpen"] = (path, open, { reason = "imperative", event } = {}) => {
       const state = store.get();
@@ -630,15 +925,15 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         return paths.some((path) => !open.includes(path)) ? (path: string) => setOpen(path, true) : undefined;
       },
       get expandAll() {
-        const state = store.get();
-        const more = state.paths.filter((path) => (state.files[path]?.hidden ?? 0) > 0);
-        const collapsed = Object.keys(state.lines).filter((key) => state.lines[key]?.kind === "collapsed");
-        if (more.length === 0 && collapsed.length === 0) return undefined;
+        const folded = store.get().paths.some((path) => {
+          const source = parsed.get(path);
+          return source && hasRuns(source, isExpanded(path));
+        });
+        if (!folded) return undefined;
         return () => {
-          for (const path of more) full.add(path);
-          // Expanding a run can reveal nothing collapsed inside it, so one pass shows every run.
-          for (const key of collapsed) expanded.add(`${lineKey(key)}#${store.get().lines[key]?.row}`);
-          compute();
+          allExpanded = true;
+          expansions++;
+          show();
         };
       },
       get copy() {
@@ -656,16 +951,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         };
       },
       setOpen,
-      expand: (key) => {
-        const line = store.get().lines[key];
-        if (line?.kind !== "collapsed") return;
-        expanded.add(`${lineKey(key)}#${line.row}`);
-        compute();
-      },
-      showAll: (path) => {
-        full.add(path);
-        compute();
-      },
+      expand: expandRun,
+      setView,
       setConfirming: (confirming) => {
         const state = store.get();
         if (state.allWorking || state.confirming === confirming) return;
@@ -686,6 +973,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           return context.element("undo-all-cancel") ?? context.element("summary-outcome");
         },
       }),
+      runRecovery: createFocusRecovery({
+        fallback: ({ key }) => context.element("viewport", lineKey(key)),
+      }),
+      toggleRecovery: createFocusRecovery({ fallback: () => context.element("whitespace-toggle") }),
       bindContent: (el, path) =>
         bindStepPanel(el, {
           isOpen: () => store.get().open.includes(path),
@@ -696,24 +987,90 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           subscribe: store.subscribe,
           exited: () => store.set({ closing: store.get().closing.filter((each) => each !== path) }),
         }),
+      bindRoot: (el) => {
+        let known = 0;
+        const sizes = new ResizeObserver(([entry]) => {
+          const inline = entry?.contentBoxSize[0]?.inlineSize ?? 0;
+          // Hidden, it has no width to go by, and a streamed line changes only its height.
+          if (inline === 0 || inline === known) return;
+          known = inline;
+          const needed = getComputedStyle(el).getPropertyValue("--kind-diff-split-width");
+          store.set({ wide: inline >= Number.parseFloat(needed) });
+        });
+        sizes.observe(el);
+        return () => sizes.disconnect();
+      },
       bindViewport: (el, path) => {
         // Follows the end only while the file streams, so opening a run near the end doesn't jump to it.
         const stick = createStickToBottom();
-        let disconnect: (() => void) | undefined;
-        const follow = () => {
+        const isWindow = () => store.get().windows[path] !== undefined;
+        const entryAt = (index: number) => tableOf(path).entries[index];
+        const virtual = createVirtualizer({
+          count: () => (isWindow() ? tableOf(path).entries.length : 0),
+          estimate: (index) => heightOf(entryAt(index)),
+          key: (index) => entryAt(index)?.key ?? String(index),
+          overscan: OVERSCAN,
+          keep: () => {
+            const index =
+              held === undefined ? -1 : tableOf(path).entries.findIndex(({ key }) => key === held);
+            return index > -1 ? [index] : [];
+          },
+          findable: (index) => {
+            const entry = entryAt(index);
+            return entry ? entryText(entry) : "";
+          },
+        });
+        let unstick: (() => void) | undefined;
+        let connected: { findable: boolean; disconnect: () => void } | undefined;
+        const connect = () => {
           const streaming = store.get().files[path]?.streaming === true;
-          if (streaming && !disconnect) disconnect = stick.connect(el);
-          if (!streaming && disconnect) {
-            disconnect();
-            disconnect = undefined;
+          if (streaming && !unstick) unstick = stick.connect(el);
+          if (!streaming && unstick) {
+            unstick();
+            unstick = undefined;
+          }
+          const window = store.get().windows[path];
+          const findable = window !== undefined && !streaming && window.rows <= FINDABLE_LIMIT;
+          if (connected && (!window || connected.findable !== findable)) {
+            connected.disconnect();
+            connected = undefined;
+            virtuals.delete(path);
+          }
+          if (window && !connected) {
+            virtuals.set(path, virtual);
+            connected = { findable, disconnect: virtual.connect(el, { findable }) };
+            show();
           }
         };
-        follow();
-        const unsubscribe = store.subscribe(follow);
+        const unlisten = virtual.subscribe(() => {
+          const found = virtual.items().find((item) => item.found);
+          const entry = found && entryAt(found.index);
+          if (entry?.row?.lines) expandRun(entry.key);
+          else show();
+        });
+        connect();
+        const unsubscribe = store.subscribe(connect);
         return () => {
           unsubscribe();
-          disconnect?.();
+          unlisten();
+          unstick?.();
+          connected?.disconnect();
+          virtuals.delete(path);
         };
+      },
+      bindRow: (el, key) => {
+        rowElements.set(key, { el });
+        measure(key);
+        return () => {
+          const row = rowElements.get(key);
+          // A row drawn again in another layout may have taken its key first.
+          if (row?.el !== el) return;
+          row.unmeasure?.();
+          rowElements.delete(key);
+        };
+      },
+      holdRow: (key) => {
+        held = key;
       },
       getPaths: () => store.get().paths,
       inContent: (path, node) => context.element("file-content", path)?.contains(node) ?? false,
@@ -738,10 +1095,13 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         "aria-busy": state.pending ? "true" : undefined,
         "data-single": state.single ? "" : undefined,
         "data-streaming": state.streaming ? "" : undefined,
+        "data-layout": layoutOf(state),
+        "data-wrap": state.view.wrap || layoutOf(state) === "split" ? "" : undefined,
         "data-motion": state.motion,
         // UI SDK marks a whole component, so every Diff action asks the person while Undo is offered.
         "data-agent-confirm": state.agentConfirm && state.canUndo ? "Undoes changes for you" : undefined,
       }),
+      bind: (el, { api }) => api.bindRoot(el),
     }),
     summary: slot({
       selects: outside,
@@ -864,16 +1224,58 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       present: (state) => state.allError !== "",
       state: (state) => ({ text: state.allError }),
     }),
+    // Above several files, or in a single file's row.
+    tools: slot({
+      selects: selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, ...unreadSummary }),
+      role: "group",
+      present: (state) => !state.single || (state.paths[0] && state.files[state.paths[0]]?.note) === "",
+      attrs: () => ({ "aria-label": "View" }),
+    }),
+    "split-toggle": slot({
+      selects: ofView,
+      role: "button",
+      focus: "native",
+      present: (state) => state.wide,
+      press: ({ api, store }, event) =>
+        api.setView({ layout: store.get().view.layout === "split" ? "unified" : "split" }, event),
+      attrs: (state) => toggleAttrs("Split view", "split", state.view.layout === "split"),
+      bind: (el, part) => part.api.toggleRecovery.bind(el, part),
+    }),
+    // The split layout always wraps, so it has nothing to turn off there.
+    "wrap-toggle": slot({
+      selects: ofView,
+      role: "button",
+      focus: "native",
+      present: (state) => layoutOf(state) === "unified",
+      press: ({ api, store }, event) => api.setView({ wrap: !store.get().view.wrap }, event),
+      attrs: (state) => toggleAttrs("Wrap lines", "wrap", state.view.wrap),
+      bind: (el, part) => part.api.toggleRecovery.bind(el, part),
+    }),
+    "whitespace-toggle": slot({
+      selects: ofView,
+      role: "button",
+      focus: "native",
+      press: ({ api, store }, event) =>
+        api.setView({ ignoreWhitespace: !store.get().view.ignoreWhitespace }, event),
+      attrs: (state) => toggleAttrs("Ignore whitespace", "whitespace", state.view.ignoreWhitespace),
+    }),
     list: slot<BaseSlotProps, { paths: readonly string[] }>({
-      selects: selects<DiffState, DiffApi, BaseSlotProps>({ files: [], lines: [], changes: [], tables: [] }),
+      selects: selects<DiffState, DiffApi, BaseSlotProps>({
+        files: [],
+        lines: [],
+        changes: [],
+        tables: [],
+        windows: [],
+        places: [],
+      }),
       role: "list",
       state: (state) => ({ paths: state.paths }),
     }),
-    file: slot<FromFile, { file: DiffFileView | undefined }>({
+    file: slot<FromFile, { file: DiffFileView | undefined; single: boolean }>({
       props: { value: "string" },
       selects: ownFile,
       role: "listitem",
-      state: (state, { key }) => ({ file: state.files[key] }),
+      state: (state, { key }) => ({ file: state.files[key], single: state.single }),
       attrs: (state, { key }) => {
         const file = state.files[key];
         return {
@@ -1056,12 +1458,28 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       }),
       bind: (el, { api, key }) => api.bindViewport(el, key),
     }),
-    table: slot<FromFile, { rows: readonly DiffTableRow[]; columns: readonly string[] }>({
+    table: slot<FromFile, { rows: readonly DiffTableRow[]; columns: readonly DiffColumn[] }>({
       props: fromFile,
       selects: own<FromFile>("tables"),
       role: "table",
-      state: (state, { key }) => ({ rows: state.tables[key] ?? [], columns: columnsOf(key) }),
-      attrs: (_, { key }) => ({ "aria-label": key }),
+      state: (state, { key }) => ({
+        rows: state.tables[key] ?? [],
+        columns: diffColumns(key, state),
+      }),
+      attrs: (state, { key }) => {
+        const window = state.windows[key];
+        return {
+          "aria-label": key,
+          "aria-rowcount": window && String(window.rows + 1),
+          "data-windowed": window ? "" : undefined,
+          style:
+            window &&
+            css({
+              "--kind-diff-table-height": `${window.height}px`,
+              "--kind-diff-columns": String(window.columns),
+            }),
+        };
+      },
     }),
     // Column headers for screen readers; the stylesheet hides them.
     head: slot<FromFile>({ props: fromFile, selects: outside, role: "row" }),
@@ -1081,6 +1499,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           "data-decision": view?.decision,
           "data-working": view?.working,
           "data-actionable": view?.actionable ? "" : undefined,
+          ...placeAttrs(state, key),
         };
       },
       on: {
@@ -1088,7 +1507,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           const view = store.get().changes[key];
           if (view) api.shortcut(event as KeyboardEvent, view.path, view.index);
         },
+        focusin: (_, { api, key }) => api.holdRow(key),
+        focusout: (_, { api }) => api.holdRow(undefined),
       },
+      bind: (el, { api, key }) => api.bindRow(el, key),
     }),
     "change-title": slot<FromLine, Text>({
       props: fromChange,
@@ -1155,19 +1577,40 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       present: (state, { key }) => (state.changes[key]?.error ?? "") !== "",
       state: (state, { key }) => ({ text: state.changes[key]?.error ?? "" }),
     }),
-    line: slot<FromLine, { kind: DiffLineView["kind"] }>({
+    // The old line beside the new one, each a line of its own.
+    pair: slot<FromLine, { old: string; new: string }>({
+      props: { value: "string" },
+      selects: own<FromLine>("places"),
+      role: "row",
+      state: (_, { key }) => ({ old: `${key}|old`, new: `${key}|new` }),
+      attrs: (state, { key }) => placeAttrs(state, key),
+      bind: (el, { api, key }) => api.bindRow(el, key),
+    }),
+    line: slot<FromLine, { kind: DiffLineView["kind"]; side: DiffLineView["side"] }>({
       props: { value: "string" },
       selects: ownLine,
-      role: "row",
-      state: (state, { key }) => ({ kind: state.lines[key]?.kind ?? "context" }),
+      // Inside a pair, which is the row.
+      role: (state, { key }) => (state.lines[key]?.side ? "none" : "row"),
+      roles: ["row", "none"],
+      state: (state, { key }) => ({
+        kind: state.lines[key]?.kind ?? "context",
+        side: state.lines[key]?.side,
+      }),
       attrs: (state, { key }) => {
         const line = state.lines[key];
         return {
           "data-kind": line?.kind,
+          "data-side": line?.side,
           "data-undone": line?.undone ? "" : undefined,
           "data-motion": state.motion,
+          ...placeAttrs(state, key),
         };
       },
+      on: {
+        focusin: (_, { api, key }) => api.holdRow(key),
+        focusout: (_, { api }) => api.holdRow(undefined),
+      },
+      bind: (el, { api, key }) => api.bindRow(el, key),
     }),
     // A row header only where there's a number, since an empty header names nothing.
     "old-number": slot<FromLine, Text>({
@@ -1186,7 +1629,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state, { key }) => ({ text: String(state.lines[key]?.newLine ?? "") }),
       attrs: (state, { key }) => ({ "data-line": state.lines[key]?.newLine?.toString() }),
     }),
-    // Drawn from its attribute, so a copy holds only code; the code cell says the change in words.
+    // Drawn from its attribute, so a copy holds only code; the code cell says the change in words, and draws the
+    // sign itself in the split layout.
     sign: slot<FromLine, Text>({
       props: fromLine,
       selects: ownLine,
@@ -1199,6 +1643,13 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       selects: ownLine,
       role: "cell",
       state: (state, { key }) => ({ line: state.lines[key] }),
+      attrs: (state, { key }) => {
+        const line = state.lines[key];
+        return {
+          "aria-colspan": line?.kind === "collapsed" ? "4" : undefined,
+          "data-sign": line?.side && (SIGNS[line.kind] ?? ""),
+        };
+      },
     }),
     // Named "Show 12 lines, unchanged lines after change 2", so its name says where they are.
     collapsed: slot<FromLine, Text>({
@@ -1213,6 +1664,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const line = state.lines[key];
         return { type: "button", "aria-label": line ? `${line.show}, ${line.where}` : undefined };
       },
+      bind: (el, part) => part.api.runRecovery.bind(el, part),
     }),
     // The run's lines, hidden until find in page matches one, which shows the run.
     "collapsed-text": slot<FromLine, Text>({
@@ -1223,19 +1675,6 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       attrs: () => hiddenAttrs(false, true),
       bind: (el, { api, key }) =>
         bindFindable(el, { shown: () => false, findable: () => true, reveal: () => api.expand(key) }),
-    }),
-    "show-all": slot<FromFile, Text>({
-      props: fromFile,
-      selects: ownFile,
-      role: "button",
-      focus: "native",
-      present: (state, { key }) => (state.files[key]?.hidden ?? 0) > 0,
-      press: ({ api, key }) => api.showAll(key),
-      state: (state, { key }) => {
-        const total = (state.tables[key]?.length ?? 0) + (state.files[key]?.hidden ?? 0);
-        return { text: `Show full diff (${total.toLocaleString("en-US")} lines)` };
-      },
-      attrs: () => buttonAttrs("ghost"),
     }),
   }),
   agent: {

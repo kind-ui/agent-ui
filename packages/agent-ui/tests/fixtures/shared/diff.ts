@@ -1,5 +1,5 @@
 import type { DiffDecision, DiffFile } from "@kind-ui/agent-ui";
-import type { DiffActionDetails, DiffTarget } from "@kind-ui/agent-ui/core";
+import type { DiffActionDetails, DiffTarget, DiffView, Highlight } from "@kind-ui/agent-ui/core";
 
 const lines = (count: number, line: (i: number) => string) =>
   `${Array.from({ length: count }, (_, i) => line(i + 1)).join("\n")}\n`;
@@ -194,6 +194,94 @@ export const bigPatch = (count: number, extra = 0): DiffFile => {
     streaming: true,
     patch: `--- a/src/big.ts\n+++ b/src/big.ts\n@@ -1,${count - Math.floor(count / 20)} +1,${count - Math.floor(count / 20) + added} @@\n${body.join("\n")}\n`,
   };
+};
+
+/** A file of `count` lines with a change every 50, two of them a removed line and its edit. */
+export const largeFile = (count: number): DiffFile => {
+  const line = (i: number) => `export const value${i} = compute(${i}, "row ${i}");`;
+  const before = Array.from({ length: count }, (_, i) => line(i + 1));
+  const after = before.flatMap((text, i) => {
+    if ((i + 1) % 50 !== 0) return text;
+    return [text.replace("compute", "await compute"), `// Checked by change ${(i + 1) / 50}.`];
+  });
+  return {
+    path: "src/large.ts",
+    before: `${before.join("\n")}\n`,
+    after: `${after.join("\n")}\n`,
+    language: "ts",
+  };
+};
+
+/** An added file of `count` lines, one of them long, and each a row. */
+export const longFile = (count: number): DiffFile => ({
+  path: "src/generated.ts",
+  status: "added",
+  before: "",
+  after: `${Array.from({ length: count }, (_, i) =>
+    i === 2 ? `const row3 = "${"long ".repeat(60)}";` : `const row${i + 1} = ${i + 1};`,
+  ).join("\n")}\n`,
+  language: "ts",
+});
+
+/** A block moved into an `if`, one line of it edited too, then a change that only moves spacing. */
+export const spacingFile: DiffFile = {
+  path: "src/spacing.ts",
+  before: `start();
+const a = 1;
+const b = 2;
+send(a, b);
+${Array.from({ length: 12 }, (_, i) => `step(${i});`).join("\n")}
+call( a );
+end();
+`,
+  after: `start();
+if (ready) {
+  const a = 1;
+  const b = 3;
+  send(a, b);
+}
+${Array.from({ length: 12 }, (_, i) => `step(${i});`).join("\n")}
+call(a);
+end();
+`,
+  language: "ts",
+};
+
+/** Colors `const` and `export`, and records how many lines each request held. */
+export const createHighlighter = () => {
+  const requests: number[] = [];
+  const highlight: Highlight = async (code) => {
+    requests.push(code.split("\n").length);
+    return code
+      .split(/\b(const|export)\b/)
+      .filter(Boolean)
+      .map((content) =>
+        content === "const" || content === "export"
+          ? { content, color: "light-dark(rgb(120, 60, 200), rgb(190, 160, 255))" }
+          : { content },
+      );
+  };
+  return { requests, highlight };
+};
+
+/** `?case=split` and `?case=long`: `?case=view` with these parameters. */
+export const viewCases: Record<string, URLSearchParams> = {
+  split: new URLSearchParams("file=spacing&layout=split"),
+  long: new URLSearchParams("file=long&lines=1000"),
+};
+
+/** The view `?layout=`, `?wrap` and `?space` ask for. */
+export const viewOf = (params: URLSearchParams): DiffView => ({
+  layout: params.get("layout") === "split" ? "split" : "unified",
+  wrap: params.has("wrap"),
+  ignoreWhitespace: params.has("space"),
+});
+
+/** The files `?case=view` shows: `?file=long` or `spacing`, else a large one, `?lines=` long. */
+export const viewFile = (params: URLSearchParams): DiffFile => {
+  const count = Number(params.get("lines") ?? 5000);
+  if (params.get("file") === "spacing") return spacingFile;
+  return params.get("file") === "long" ? longFile(count) : largeFile(count);
 };
 
 /** Each call a host's `onKeep` or `onUndo` got. */

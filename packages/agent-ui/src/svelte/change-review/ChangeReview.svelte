@@ -13,10 +13,11 @@
     children,
     selected = $bindable(),
     expanded = $bindable(),
+    view = $bindable(),
     ...props
   }: ComponentProps<typeof parts.Root> = $props();
 </script>
 
 {#snippet fallback()}<ChangeReviewHeader /><ChangeReviewBody />{/snippet}
 
-<parts.Root {...props} bind:selected bind:expanded children={children ?? fallback} />
+<parts.Root {...props} bind:selected bind:expanded bind:view children={children ?? fallback} />

@@ -121,6 +121,8 @@ export function ChangeReviewDiff(props: ChangeReviewDiffProps) {
             onKeep={diff.onKeep}
             onUndo={diff.onUndo}
             perChange={diff.perChange}
+            view={diff.view}
+            onViewChange={diff.onViewChange}
             highlight={diff.highlight}
             keepLabel={diff.keepLabel}
             undoLabel={diff.undoLabel}

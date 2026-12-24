@@ -113,6 +113,8 @@ export const ChangeReviewDiff = withDefault(
         onKeep: state.onKeep,
         onUndo: state.onUndo,
         perChange: state.perChange,
+        view: state.view,
+        onViewChange: state.onViewChange,
         highlight: state.highlight,
         keepLabel: state.keepLabel,
         undoLabel: state.undoLabel,

@@ -1,11 +1,23 @@
 <script module lang="ts">
-  export const variants = ["all", "live", "single", "no-line-numbers", "stream", "budget"];
+  export const variants = ["all", "live", "single", "no-line-numbers", "stream", "budget", "view", "split", "long"];
 </script>
 
 <script lang="ts">
   import type { DiffFile } from "@kind-ui/agent-ui";
+  import type { DiffView } from "@kind-ui/agent-ui/core";
   import { Diff } from "../../../../src/svelte/diff/index.js";
-  import { bigPatch, createDiffHost, files, frames, run, streamedSession } from "../../shared/diff.js";
+  import {
+    bigPatch,
+    createDiffHost,
+    createHighlighter,
+    files,
+    frames,
+    run,
+    streamedSession,
+    viewCases,
+    viewFile,
+    viewOf,
+  } from "../../shared/diff.js";
   import { expose } from "../../shared/expose.js";
 
   let { variant, params }: { variant: string; params: URLSearchParams } = $props();
@@ -30,8 +42,14 @@
   let extra = $state(0);
   const big = $derived([bigPatch(count, extra)]);
 
+  const { requests, highlight } = createHighlighter();
+  const views: DiffView[] = [];
+  const viewParams = $derived(viewCases[variant] ?? params);
+  const viewed = $derived(viewFile(viewParams));
+  const isView = $derived(variant === "view" || variant in viewCases);
+
   const handles = () =>
-    variant === "budget" ? { kindDiffStream: () => extra++ } : variant === "all" ? {} : { kindDiff: host.handle };
+    isView ? { kindDiffView: { requests, views } } : variant === "budget" ? { kindDiffStream: () => extra++ } : variant === "all" ? {} : { kindDiff: host.handle };
   expose(handles());
 </script>
 
@@ -43,6 +61,18 @@
   </div>
 {:else if variant === "budget"}
   <div class="w-[48rem] p-6"><Diff id="budget" files={big} /></div>
+{:else if isView}
+  <div class="w-[56rem] max-w-full p-6">
+    <Diff
+      id="view"
+      files={viewParams.has("several") ? [viewed, files.signIn] : [viewed]}
+      defaultOpen={[viewed.path]}
+      defaultView={viewOf(viewParams)}
+      onKeep={viewParams.has("review") ? noop : undefined}
+      {highlight}
+      onViewChange={(view) => views.push(view)}
+    />
+  </div>
 {:else}
   <div class="flex w-[48rem] max-w-full flex-col gap-4 p-6">
     <button type="button">Before</button>

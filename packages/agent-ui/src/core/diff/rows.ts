@@ -1,4 +1,4 @@
-import { diffWordsWithSpace, parsePatch, type StructuredPatchHunk, structuredPatch } from "diff";
+import { diffArrays, diffWordsWithSpace, parsePatch, type StructuredPatchHunk, structuredPatch } from "diff";
 import type { DiffFile } from "../../types/index.js";
 import type { Token } from "../code-block/code-block.js";
 
@@ -19,8 +19,8 @@ export interface DiffRow {
   newLine?: number;
   /** The line without its sign. Empty for a collapsed run. */
   text: string;
-  /** The line split where it differs from the line it pairs with. */
-  words?: readonly DiffWord[];
+  /** The old line, on a line that differs from it only in spacing while whitespace is ignored. */
+  before?: DiffRow;
   /** A collapsed run's unchanged lines. */
   lines?: readonly DiffRow[];
 }
@@ -62,13 +62,8 @@ const CONTEXT = 3;
 const PAIR_DISTANCE = 0.5;
 /** Blocks of changed lines larger than this aren't paired, so pairing stays cheap. */
 const PAIR_LIMIT = 40;
-
-const sameWords = (a: readonly DiffWord[] | undefined, b: readonly DiffWord[] | undefined) =>
-  a === b ||
-  (a !== undefined &&
-    b !== undefined &&
-    a.length === b.length &&
-    a.every((word, i) => word.text === b[i]?.text && word.changed === b[i]?.changed));
+/** Lines longer than this, like a minified file's, get no word marks and no highlighting. */
+export const LONG_LINE = 1000;
 
 const sameRow = (a: DiffRow, b: DiffRow): boolean =>
   a.key === b.key &&
@@ -77,7 +72,6 @@ const sameRow = (a: DiffRow, b: DiffRow): boolean =>
   a.oldLine === b.oldLine &&
   a.newLine === b.newLine &&
   a.text === b.text &&
-  sameWords(a.words, b.words) &&
   (a.lines?.length ?? 0) === (b.lines?.length ?? 0);
 
 /** Joins marks that one unchanged character splits, so a line reads as a few marks rather than many. */
@@ -97,7 +91,8 @@ function mergeMarks(words: DiffWord[]): DiffWord[] {
 }
 
 /** The two lines' words, or `undefined` when they differ too much to mark. */
-function wordsOf(before: string, after: string) {
+function pairedWords(before: string, after: string) {
+  if (before.length > LONG_LINE || after.length > LONG_LINE) return undefined;
   const changes = diffWordsWithSpace(before, after);
   let removed = 0;
   let added = 0;
@@ -116,28 +111,58 @@ function wordsOf(before: string, after: string) {
   return { before: side("added", "removed"), after: side("removed", "added"), changed: removed + added };
 }
 
-/**
- * Marks changed words on removed and added lines that read as edits of each other: each removed line pairs with
- * the most similar added line after the last pair, not the one at its position, and a pair past the distance is
- * skipped.
- */
-function pairWords(removed: DiffRow[], added: DiffRow[]) {
-  if (removed.length > PAIR_LIMIT || added.length > PAIR_LIMIT) return;
-  let from = 0;
-  for (const before of removed) {
-    let best: { index: number; words: NonNullable<ReturnType<typeof wordsOf>> } | undefined;
-    for (let j = from; j < added.length; j++) {
-      const words = wordsOf(before.text, (added[j] as DiffRow).text);
-      if (words && (!best || words.changed < best.words.changed)) best = { index: j, words };
-    }
-    if (!best) continue;
-    before.words = best.words.before;
-    (added[best.index] as DiffRow).words = best.words.after;
-    from = best.index + 1;
-  }
+/** Removed lines and the added lines that replace them, which sit side by side in the split layout. */
+export interface DiffBlock {
+  removed: readonly DiffRow[];
+  added: readonly DiffRow[];
 }
 
-const collapse = (key: string, lines: DiffRow[]): DiffRow => ({
+/** Each changed row's block. */
+export function diffBlocks(rows: readonly DiffRow[]): ReadonlyMap<DiffRow, DiffBlock> {
+  const blocks = new Map<DiffRow, DiffBlock>();
+  let block: { removed: DiffRow[]; added: DiffRow[] } | undefined;
+  for (const row of rows) {
+    if (row.kind !== "add" && row.kind !== "remove") {
+      block = undefined;
+      continue;
+    }
+    if (!block || (row.kind === "remove" && block.added.length > 0)) block = { removed: [], added: [] };
+    (row.kind === "remove" ? block.removed : block.added).push(row);
+    blocks.set(row, block);
+  }
+  return blocks;
+}
+
+const blockWords = new WeakMap<DiffBlock, ReadonlyMap<DiffRow, readonly DiffWord[]>>();
+
+/**
+ * The changed words of a block's lines that read as edits of each other: each removed line pairs with the most
+ * similar added line after the last pair, not the one at its position, and a pair past the distance is skipped.
+ */
+export function wordsOf(block: DiffBlock): ReadonlyMap<DiffRow, readonly DiffWord[]> {
+  const known = blockWords.get(block);
+  if (known) return known;
+  const words = new Map<DiffRow, readonly DiffWord[]>();
+  blockWords.set(block, words);
+  const { removed, added } = block;
+  if (removed.length > PAIR_LIMIT || added.length > PAIR_LIMIT) return words;
+  let from = 0;
+  for (const before of removed) {
+    let best: { index: number; words: NonNullable<ReturnType<typeof pairedWords>> } | undefined;
+    for (let j = from; j < added.length; j++) {
+      const pair = pairedWords(before.text, (added[j] as DiffRow).text);
+      if (pair && (!best || pair.changed < best.words.changed)) best = { index: j, words: pair };
+    }
+    if (!best) continue;
+    words.set(before, best.words.before);
+    words.set(added[best.index] as DiffRow, best.words.after);
+    from = best.index + 1;
+  }
+  return words;
+}
+
+/** A run of unchanged lines folded into one row. */
+export const collapse = (key: string, lines: readonly DiffRow[]): DiffRow => ({
   key,
   kind: "collapsed",
   ...(lines[0]?.oldLine !== undefined && { oldLine: lines[0].oldLine }),
@@ -146,15 +171,19 @@ const collapse = (key: string, lines: DiffRow[]): DiffRow => ({
   lines,
 });
 
-/** A run of more than 6 unchanged lines between changed ones keeps 3 on each side and folds the rest away. */
-function foldRuns(rows: DiffRow[]): DiffRow[] {
+/**
+ * Folds unchanged runs, keeping 3 lines beside each change. A run at either end of the rows, with a change on one
+ * side only, folds with `edges`.
+ */
+function foldRuns(rows: readonly DiffRow[], edges = false): DiffRow[] {
   const folded: DiffRow[] = [];
   let run: DiffRow[] = [];
-  const flush = (between: boolean) => {
-    if (between && run.length > CONTEXT * 2) {
-      folded.push(...run.slice(0, CONTEXT));
-      folded.push(collapse(`${run[CONTEXT]?.key}c`, run.slice(CONTEXT, -CONTEXT)));
-      folded.push(...run.slice(-CONTEXT));
+  const flush = (beforeChange: boolean) => {
+    const start = folded.length > 0 ? CONTEXT : 0;
+    const end = run.length - (beforeChange ? CONTEXT : 0);
+    if (end > start && (edges || (start > 0 && beforeChange))) {
+      const hidden = run.slice(start, end);
+      folded.push(...run.slice(0, start), collapse(`${hidden[0]?.key}c`, hidden), ...run.slice(end));
     } else folded.push(...run);
     run = [];
   };
@@ -163,7 +192,7 @@ function foldRuns(rows: DiffRow[]): DiffRow[] {
       run.push(row);
       continue;
     }
-    flush(folded.length > 0);
+    flush(true);
     folded.push(row);
   }
   flush(false);
@@ -176,37 +205,68 @@ function hunkRows(hunk: StructuredPatchHunk, index: number): Omit<DiffHunk, "off
   const rows: DiffRow[] = [];
   let oldLine = hunk.oldStart;
   let newLine = hunk.newStart;
-  let removed: DiffRow[] = [];
-  let added: DiffRow[] = [];
-  let addedCount = 0;
-  let removedCount = 0;
-  const pair = () => {
-    pairWords(removed, added);
-    removed = [];
-    added = [];
-  };
+  let added = 0;
+  let removed = 0;
   hunk.lines.forEach((line, i) => {
     const sign = line[0];
     const key = `${index}.${i}`;
     const text = line.slice(1);
     if (sign === "-") {
-      if (added.length > 0) pair();
-      const row: DiffRow = { key, kind: "remove", change: index, oldLine: oldLine++, text };
-      removed.push(row);
-      rows.push(row);
-      removedCount++;
+      rows.push({ key, kind: "remove", change: index, oldLine: oldLine++, text });
+      removed++;
     } else if (sign === "+") {
-      const row: DiffRow = { key, kind: "add", change: index, newLine: newLine++, text };
-      added.push(row);
-      rows.push(row);
-      addedCount++;
+      rows.push({ key, kind: "add", change: index, newLine: newLine++, text });
+      added++;
     } else if (sign !== "\\") {
-      pair();
       rows.push({ key, kind: "context", change: index, oldLine: oldLine++, newLine: newLine++, text });
     }
   });
-  pair();
-  return { line: startLine(hunk), rows: foldRuns(rows), added: addedCount, removed: removedCount };
+  return { line: startLine(hunk), rows: foldRuns(rows), added, removed };
+}
+
+/** Rows with every folded run's lines in its place. */
+export const unfolded = (rows: readonly DiffRow[]): DiffRow[] =>
+  rows.flatMap((row) => (row.lines ? unfolded(row.lines) : [row]));
+
+const withoutSpace = (row: DiffRow) => row.text.replace(/\s+/g, "");
+
+const spacedRows = new WeakMap<DiffHunk, readonly DiffRow[]>();
+
+/** A change's rows with whitespace ignored: lines that differ only in spacing read as unchanged. */
+export function rowsIgnoringSpace(hunk: DiffHunk): readonly DiffRow[] {
+  const known = spacedRows.get(hunk);
+  if (known) return known;
+  const rows = unfolded(hunk.rows);
+  const blocks = diffBlocks(rows);
+  const next: DiffRow[] = [];
+  let last: DiffBlock | undefined;
+  for (const row of rows) {
+    const block = blocks.get(row);
+    if (!block) next.push(row);
+    if (!block || block === last) continue;
+    last = block;
+    const removed = block.removed.values();
+    const added = block.added.values();
+    for (const run of diffArrays(block.removed.map(withoutSpace), block.added.map(withoutSpace))) {
+      for (let i = 0; i < run.count; i++) {
+        if (run.removed) next.push(removed.next().value as DiffRow);
+        else if (run.added) next.push(added.next().value as DiffRow);
+        else {
+          const before = removed.next().value as DiffRow;
+          const { oldLine } = before;
+          next.push({
+            ...(added.next().value as DiffRow),
+            kind: "context",
+            ...(oldLine !== undefined && { oldLine }),
+            before,
+          });
+        }
+      }
+    }
+  }
+  const folded = foldRuns(next, true);
+  spacedRows.set(hunk, folded);
+  return folded;
 }
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;
@@ -294,9 +354,83 @@ function fromPatch(patch: string, previous: DiffRows | undefined): Omit<DiffRows
   };
 }
 
+/** Lines compared at once, so an edit at the end of a long file doesn't search from its start. */
+const SECTION = 1000;
+/** Matching lines on each side of a cut between sections, more than a change's context, so no change crosses one. */
+const MARGIN = CONTEXT + 1;
+/** The most lines two sections may differ by before they're shown as one replacing the other: jsdiff's search grows with its square. */
+const MAX_EDITS = 1000;
+
+/**
+ * Where to cut both files so the sections between can be compared alone: past each section's length, the next place
+ * a line that appears once in the new file sits among the same lines in both.
+ */
+function* sectionsOf(before: readonly string[], after: readonly string[]) {
+  const places = new Map<string, number>();
+  after.forEach((line, j) => {
+    places.set(line, places.has(line) ? -1 : j);
+  });
+  let from = 0;
+  let to = 0;
+  for (let i = SECTION; i < before.length - MARGIN; i++) {
+    const j = places.get(before[i] as string) ?? -1;
+    if (j - MARGIN < to) continue;
+    let matches = true;
+    for (let k = -MARGIN; matches && k < MARGIN; k++) matches = before[i + k] === after[j + k];
+    if (!matches) continue;
+    yield { from, to, before: before.slice(from, i), after: after.slice(to, j) };
+    from = i;
+    to = j;
+    i += SECTION;
+  }
+  yield { from, to, before: before.slice(from), after: after.slice(to) };
+}
+
+/** The changes between two files, as `structuredPatch` gives them, in time that grows with the files' length. */
+function hunksBetween(before: string, after: string): StructuredPatchHunk[] {
+  const oldLines = before.split("\n");
+  const newLines = after.split("\n");
+  const hunks: StructuredPatchHunk[] = [];
+  for (const section of sectionsOf(oldLines, newLines)) {
+    const isLast = section.from + section.before.length === oldLines.length;
+    const text = (lines: readonly string[]) => lines.join("\n") + (isLast ? "" : "\n");
+    const patch = structuredPatch("", "", text(section.before), text(section.after), "", "", {
+      context: CONTEXT,
+      maxEditLength: MAX_EDITS,
+    });
+    for (const hunk of patch?.hunks ?? [replacing(section.before, section.after, isLast)]) {
+      hunks.push({
+        ...hunk,
+        oldStart: hunk.oldStart + section.from,
+        newStart: hunk.newStart + section.to,
+      });
+    }
+  }
+  return hunks;
+}
+
+/** Every old line removed and every new one added. */
+function replacing(
+  before: readonly string[],
+  after: readonly string[],
+  isLast: boolean,
+): StructuredPatchHunk {
+  // The last section ends in the empty text after the file's last line break.
+  const lines = (list: readonly string[]) => (isLast && list.at(-1) === "" ? list.slice(0, -1) : list);
+  const removed = lines(before);
+  const added = lines(after);
+  return {
+    oldStart: 1,
+    oldLines: removed.length,
+    newStart: 1,
+    newLines: added.length,
+    lines: [...removed.map((line) => `-${line}`), ...added.map((line) => `+${line}`)],
+  };
+}
+
 /** `before` and `after` with 3 lines of context, and the unchanged lines around changes folded away. */
 function fromFiles(before: string, after: string): Omit<DiffRows, "input"> {
-  const { hunks: parsed } = structuredPatch("", "", before, after, "", "", { context: CONTEXT });
+  const parsed = hunksBetween(before, after);
   const lines = before.split("\n");
   if (lines.at(-1) === "") lines.pop();
   const hunks: DiffHunk[] = [];
@@ -351,6 +485,16 @@ export function diffRows(input: DiffRowsInput, previous?: DiffRows): DiffRows {
     return { input, file: {}, binary: true, hunks: [], end: [], added: 0, removed: 0 };
   }
   return { input, ...fromFiles(input.before ?? "", input.after ?? "") };
+}
+
+const fileCache = new WeakMap<DiffFile, DiffRows>();
+
+/** A file's rows, read once however many components show it. */
+export function fileRows(file: DiffFile, previous?: DiffRows): DiffRows {
+  const { patch, before, after } = file;
+  const rows = diffRows({ patch, before, after }, fileCache.get(file) ?? previous);
+  fileCache.set(file, rows);
+  return rows;
 }
 
 /** A run of a line to render: its text, its color from the highlighter, and whether it's a changed word. */

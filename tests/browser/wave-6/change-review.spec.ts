@@ -214,3 +214,15 @@ test("an agent's select, next and previous move as ] and [ do, and its keep reac
   await expect(outcome).toHaveText("Keeping…");
   expect((await calls(page)).map(({ action, path }) => `${action} ${path}`)).toEqual([`keep ${SESSION}`]);
 });
+
+test("a view a person picks holds from one file to the next", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await open(page);
+  const split = review(page).getByRole("button", { name: "Split view" });
+  await split.click();
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await label(page, "session.ts").click();
+  await expect(shown(page)).toHaveText(SESSION);
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await expect(review(page).locator('[data-slot="kind-diff-pair"]').first()).toBeVisible();
+});

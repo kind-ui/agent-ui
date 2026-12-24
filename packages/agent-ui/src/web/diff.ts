@@ -6,7 +6,11 @@ import {
   type DiffOpenReason,
   type DiffOptions,
   type DiffState,
+  type DiffTableRow,
   type DiffTarget,
+  type DiffView,
+  type DiffViewReason,
+  diffColumns,
   diffPrimitive,
   WORDS,
 } from "@kind-ui/agent-ui/core";
@@ -19,9 +23,16 @@ const DIFF_SUMMARY_PARTS = `<div data-diff-heading><kind-diff-summary-title></ki
 
 const DEFAULT_PARTS = `<kind-diff-summary></kind-diff-summary><kind-diff-list></kind-diff-list>`;
 
-const FILE_PARTS = `<kind-diff-file-trigger><button><span data-diff-name><kind-diff-file-path></kind-diff-file-path><kind-diff-file-old-path></kind-diff-file-old-path></span><kind-diff-file-status></kind-diff-file-status><kind-diff-file-counts></kind-diff-file-counts><kind-diff-file-mark></kind-diff-file-mark></button></kind-diff-file-trigger><kind-diff-file-actions><kind-diff-file-error></kind-diff-file-error><kind-diff-file-undo><button></button></kind-diff-file-undo><kind-diff-file-keep><button></button></kind-diff-file-keep><kind-diff-file-outcome></kind-diff-file-outcome></kind-diff-file-actions><kind-diff-file-content><kind-diff-file-note></kind-diff-file-note><kind-diff-viewport><kind-diff-table></kind-diff-table><kind-diff-show-all><button></button></kind-diff-show-all></kind-diff-viewport></kind-diff-file-content>`;
+const FILE_PARTS = `<kind-diff-file-trigger><button><span data-diff-name><kind-diff-file-path></kind-diff-file-path><kind-diff-file-old-path></kind-diff-file-old-path></span><kind-diff-file-status></kind-diff-file-status><kind-diff-file-counts></kind-diff-file-counts><kind-diff-file-mark></kind-diff-file-mark></button></kind-diff-file-trigger><kind-diff-file-actions><kind-diff-file-error></kind-diff-file-error><kind-diff-file-undo><button></button></kind-diff-file-undo><kind-diff-file-keep><button></button></kind-diff-file-keep><kind-diff-file-outcome></kind-diff-file-outcome></kind-diff-file-actions><kind-diff-file-content><kind-diff-file-note></kind-diff-file-note><kind-diff-viewport><kind-diff-table></kind-diff-table></kind-diff-viewport></kind-diff-file-content>`;
 
 const LINE_CELLS = `<kind-diff-old-number></kind-diff-old-number><kind-diff-new-number></kind-diff-new-number><kind-diff-sign></kind-diff-sign><kind-diff-code></kind-diff-code>`;
+
+// A side of a pair shows its own number, and draws its sign in its code.
+const PAIR_LINES = ["old", "new"].map(
+  (side) => `<kind-diff-${side}-number></kind-diff-${side}-number><kind-diff-code></kind-diff-code>`,
+);
+
+const TOOLS = `<kind-diff-split-toggle><button></button></kind-diff-split-toggle><kind-diff-wrap-toggle><button></button></kind-diff-wrap-toggle><kind-diff-whitespace-toggle><button></button></kind-diff-whitespace-toggle>`;
 
 const CHANGE_PARTS = `<kind-diff-change-title><span data-diff-change-text></span><kind-diff-change-error></kind-diff-change-error><kind-diff-change-undo><button></button></kind-diff-change-undo><kind-diff-change-keep><button></button></kind-diff-change-keep><kind-diff-change-outcome></kind-diff-change-outcome></kind-diff-change-title>`;
 
@@ -146,9 +157,9 @@ const place = (
   }
 };
 
-const drawLine = (row: Element, line: DiffLineView | undefined) => {
+const drawLine = (row: Element | undefined, line: DiffLineView | undefined) => {
   if (!line) return;
-  draw(row.querySelector(":scope > kind-diff-code"), line, code);
+  draw(row?.querySelector(":scope > kind-diff-code"), line, code);
 };
 
 const drawFile = (file: Element, path: string, state: DiffState) => {
@@ -176,41 +187,44 @@ const drawFile = (file: Element, path: string, state: DiffState) => {
     outcome(part, { text: value, working: view.working !== undefined }),
   );
   draw(own("kind-diff-file-note"), view.note, text);
-  draw(own("kind-diff-show-all"), view.hidden, (part) =>
-    label(
-      part,
-      `Show full diff (${((state.tables[path]?.length ?? 0) + view.hidden).toLocaleString("en-US")} lines)`,
-    ),
-  );
   const table = own("kind-diff-table");
   if (!table || (!owned.has(table) && table.firstElementChild)) return;
   owned.add(table);
+  const columns = diffColumns(path, state);
   let head = table.querySelector(":scope > kind-diff-head");
   if (!head) {
     head = element(table, "kind-diff-head");
-    for (const column of ["old", "new", "sign", "code"]) {
-      head.append(element(table, "kind-diff-column", { value: `${path}#${column}` }, COLUMNS[column]));
-    }
     table.prepend(head);
   }
-  const rows = state.tables[path] ?? [];
-  place(
-    table,
-    rows.map((row) => row.key),
-    (key) => {
-      const isChange = rows.find((row) => row.key === key)?.change;
-      const row = element(table, isChange ? "kind-diff-change" : "kind-diff-line", { value: key });
-      fillWith(row, isChange ? CHANGE_PARTS : LINE_CELLS);
-      return row;
-    },
+  draw(head, columns, (part) =>
+    part.replaceChildren(
+      ...columns.map(({ key, name }) => element(part, "kind-diff-column", { value: key }, name)),
+    ),
   );
-  for (const row of rows) {
-    const el = rowsOf.get(table)?.get(row.key);
+  // By kind too, since the same line is another element in the split layout.
+  const rows = new Map((state.tables[path] ?? []).map((row) => [`${row.kind} ${row.key}`, row]));
+  place(table, [...rows.keys()], (id) => {
+    const { kind, key } = rows.get(id) as DiffTableRow;
+    const row = element(table, `kind-diff-${kind}`, { value: key });
+    if (kind === "pair") {
+      const sides = PAIR_LINES.map((cells, i) => {
+        const side = element(row, "kind-diff-line", { value: `${key}|${i === 0 ? "old" : "new"}` });
+        fillWith(side, cells);
+        return side;
+      });
+      row.append(...sides);
+    } else fillWith(row, kind === "change" ? CHANGE_PARTS : LINE_CELLS);
+    return row;
+  });
+  for (const [id, row] of rows) {
+    const el = rowsOf.get(table)?.get(id);
     if (!el) continue;
-    if (!row.change) {
-      drawLine(el, state.lines[row.key]);
-      continue;
+    if (row.kind === "line") drawLine(el, state.lines[row.key]);
+    if (row.kind === "pair") {
+      drawLine(el.children[0], state.lines[`${row.key}|old`]);
+      drawLine(el.children[1], state.lines[`${row.key}|new`]);
     }
+    if (row.kind !== "change") continue;
     const change = state.changes[row.key];
     if (!change) continue;
     const words = el.querySelector("[data-diff-change-text]");
@@ -224,7 +238,23 @@ const drawFile = (file: Element, path: string, state: DiffState) => {
   }
 };
 
-const COLUMNS: Record<string, string> = { old: "Old line", new: "New line", sign: "Change", code: "Code" };
+const toolsOf = new WeakMap<Element, Element>();
+
+/** The view's toggles, in the summary, or in a single file's row since it has no summary. */
+const placeTools = (el: Element, single: boolean) => {
+  const holder = el.querySelector(single ? "kind-diff-file" : "kind-diff-summary");
+  const before = holder?.querySelector(
+    single ? ":scope > kind-diff-file-actions" : ":scope > kind-diff-summary-actions",
+  );
+  if (!holder || !before || !owned.has(before)) return;
+  let tools = toolsOf.get(el);
+  if (!tools) {
+    tools = element(el, "kind-diff-tools");
+    fillWith(tools, TOOLS);
+    toolsOf.set(el, tools);
+  }
+  if (tools.nextSibling !== before) holder.insertBefore(tools, before);
+};
 
 /**
  * `<kind-diff>` fills in its parts when it has no children: the summary, then a `kind-diff-file` for each file with
@@ -241,19 +271,21 @@ export function defineDiff(): void {
       defaults: { perChange: true, agentConfirm: true },
       // Without an attribute its callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       // The handlers of a Change Review, which offer Keep and Undo without the attributes.
-      properties: ["keepHandler", "undoHandler", "openHandler"],
+      properties: ["keepHandler", "undoHandler", "openHandler", "viewHandler"],
       options: (el) => {
-        const { canKeep, canUndo, keepHandler, undoHandler, openHandler } = el as KindDiffElement;
+        const { canKeep, canUndo, keepHandler, undoHandler, openHandler, viewHandler } =
+          el as KindDiffElement;
         return {
           ...(canKeep ? {} : { onKeep: undefined }),
           ...(canUndo ? {} : { onUndo: undefined }),
           ...(keepHandler && { onKeep: keepHandler }),
           ...(undoHandler && { onUndo: undoHandler }),
           ...(openHandler && { onOpenChange: openHandler }),
+          ...(viewHandler && { onViewChange: viewHandler }),
         };
       },
       // The actions are getters, offered only while available, which a copied list of methods would freeze.
-      api: ["setOpen", "expand", "showAll"],
+      api: ["setOpen", "expand", "setView"],
       render: (el, instance) => {
         if (!el.firstElementChild) fillWith(el, DEFAULT_PARTS);
         const paint = () => {
@@ -297,6 +329,7 @@ export function defineDiff(): void {
             const path = file.getAttribute("value");
             if (path !== null && file.closest("kind-diff") === el) drawFile(file, path, state);
           }
+          placeTools(el, state.single);
         };
         paint();
         const unsubscribe = instance.subscribe(paint);
@@ -331,6 +364,10 @@ export function defineDiff(): void {
     "undo-all-cancel": { tag: "kind-diff-undo-all-cancel", target: wrappedButton, display: "contents" },
     "undo-all-confirm": { tag: "kind-diff-undo-all-confirm", target: wrappedButton, display: "contents" },
     "summary-error": "kind-diff-summary-error",
+    tools: "kind-diff-tools",
+    "split-toggle": { tag: "kind-diff-split-toggle", target: wrappedButton, display: "contents" },
+    "wrap-toggle": { tag: "kind-diff-wrap-toggle", target: wrappedButton, display: "contents" },
+    "whitespace-toggle": { tag: "kind-diff-whitespace-toggle", target: wrappedButton, display: "contents" },
     list: "kind-diff-list",
     file: "kind-diff-file",
     "file-trigger": { tag: "kind-diff-file-trigger", target: wrappedButton, display: "contents" },
@@ -356,6 +393,7 @@ export function defineDiff(): void {
     "change-keep": { tag: "kind-diff-change-keep", target: wrappedButton, display: "contents" },
     "change-outcome": "kind-diff-change-outcome",
     "change-error": "kind-diff-change-error",
+    pair: "kind-diff-pair",
     line: "kind-diff-line",
     "old-number": "kind-diff-old-number",
     "new-number": "kind-diff-new-number",
@@ -363,7 +401,6 @@ export function defineDiff(): void {
     code: "kind-diff-code",
     collapsed: { tag: "kind-diff-collapsed", target: wrappedButton, display: "contents" },
     "collapsed-text": "kind-diff-collapsed-text",
-    "show-all": { tag: "kind-diff-show-all", target: wrappedButton, display: "contents" },
   });
 }
 
@@ -371,6 +408,7 @@ export type KindDiffEvents = {
   keep: CustomEvent<{ value: DiffTarget } & DiffActionDetails & Pick<UiActionDetail, "waitUntil">>;
   undo: CustomEvent<{ value: DiffTarget } & DiffActionDetails & Pick<UiActionDetail, "waitUntil">>;
   openchange: UiChangeEvent<string[], DiffOpenReason>;
+  viewchange: UiChangeEvent<Required<DiffView>, DiffViewReason>;
 };
 
 export interface KindDiffElement
@@ -384,8 +422,12 @@ export interface KindDiffElement
   undoHandler?: DiffOptions["onUndo"];
   /** Called in place of `openchange`, by a component the Diff sits in. */
   openHandler?: DiffOptions["onOpenChange"];
+  /** Called in place of `viewchange`, by a component the Diff sits in. */
+  viewHandler?: DiffOptions["onViewChange"];
   files?: DiffOptions["files"];
-  api: Pick<DiffApi, "setOpen" | "expand" | "showAll">;
+  view?: DiffOptions["view"];
+  defaultView?: DiffOptions["defaultView"];
+  api: Pick<DiffApi, "setOpen" | "expand" | "setView">;
 }
 
 declare global {

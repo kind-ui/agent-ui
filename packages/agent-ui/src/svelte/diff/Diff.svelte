@@ -8,9 +8,9 @@
   import DiffSummary from "./DiffSummary.svelte";
   import { parts } from "./parts.js";
 
-  let { children, open = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
+  let { children, open = $bindable(), view = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
 </script>
 
 {#snippet fallback()}<DiffSummary /><DiffList />{/snippet}
 
-<parts.Root {...props} bind:open children={children ?? fallback} />
+<parts.Root {...props} bind:open bind:view children={children ?? fallback} />

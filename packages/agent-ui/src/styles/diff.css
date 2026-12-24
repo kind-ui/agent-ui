@@ -1,5 +1,12 @@
 /* Diff (Wave 7 spec §4): a summary over a list of file rows, each opening to a table of old number, new number,
    sign and code. Keep and Undo show on a row's hover or focus, in a column whose width is kept, so nothing moves. */
+/* A Diff narrower than this has no split layout. Registered, so core reads it in pixels. */
+@property --kind-diff-split-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 640px;
+}
+
 @layer components {
   [data-slot="kind-diff"] {
     --kind-diff-max-height: 32rem;
@@ -10,9 +17,12 @@
     --kind-diff-removed-word: color-mix(in oklab, var(--kind-color-danger) 30%, transparent);
     --kind-diff-added-text: light-dark(oklch(0.5 0.13 155), oklch(0.78 0.14 155));
     --kind-diff-removed-text: light-dark(oklch(0.52 0.19 27), oklch(0.76 0.15 25));
-    /* Lucide "undo-2" and "chevrons-up-down", see THIRD_PARTY_NOTICES.md. */
+    /* Lucide "undo-2", "chevrons-up-down", "columns-2", "wrap-text" and "pilcrow", see THIRD_PARTY_NOTICES.md. */
     --kind-diff-undo-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11'/%3E%3C/svg%3E");
     --kind-diff-expand-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    --kind-diff-split-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M12 3v18'/%3E%3C/svg%3E");
+    --kind-diff-wrap-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 16-2 2 2 2'/%3E%3Cpath d='M3 12h15a3 3 0 1 1 0 6h-4'/%3E%3Cpath d='M3 18h7'/%3E%3Cpath d='M3 6h18'/%3E%3C/svg%3E");
+    --kind-diff-whitespace-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 4v16'/%3E%3Cpath d='M17 4v16'/%3E%3Cpath d='M19 4H9.5a4.5 4.5 0 0 0 0 9H13'/%3E%3C/svg%3E");
 
     container: kind-diff / inline-size;
     display: block;
@@ -135,6 +145,44 @@
     flex-basis: 100%;
   }
 
+  /* The view's toggles: in the summary, or in a single file's row before its Keep and Undo. */
+  [data-slot="kind-diff-tools"] {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.125rem;
+  }
+  [data-diff-tool]::after {
+    content: "";
+    width: var(--kind-icon-size);
+    height: var(--kind-icon-size);
+    background-color: currentColor;
+    mask: var(--kind-diff-split-icon) center / contain no-repeat;
+  }
+  [data-diff-tool="wrap"]::after {
+    mask-image: var(--kind-diff-wrap-icon);
+  }
+  [data-diff-tool="whitespace"]::after {
+    mask-image: var(--kind-diff-whitespace-icon);
+  }
+  [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-tools"]) {
+    --kind-diff-tools-width: 5.75rem;
+
+    & > [data-slot="kind-diff-tools"] {
+      grid-row: 1;
+      grid-column: 2;
+      z-index: 1;
+      justify-self: end;
+      margin-inline-end: 2.25rem;
+    }
+    &:has(> [data-slot="kind-diff-file-actions"]) > [data-slot="kind-diff-tools"] {
+      margin-inline-end: calc(var(--kind-diff-actions-width) + 2.5rem);
+    }
+    & [data-slot="kind-diff-file-trigger"] {
+      padding-inline-end: calc(var(--kind-diff-tools-width) + 2.5rem);
+    }
+  }
+
   /* File rows: the trigger fills the row, and the actions sit over its end, before the chevron. */
   [data-slot="kind-diff-file"] {
     position: relative;
@@ -196,7 +244,7 @@
   /* Descendants, since on Web Components a button part sits in a `display: contents` wrapper. */
   [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-file-actions"])
     [data-slot="kind-diff-file-trigger"] {
-    padding-inline-end: calc(var(--kind-diff-actions-width) + 2.5rem);
+    padding-inline-end: calc(var(--kind-diff-actions-width) + var(--kind-diff-tools-width, 0rem) + 2.5rem);
   }
 
   [data-diff-name] {
@@ -370,22 +418,52 @@
     }
   }
 
+  /*
+   * Rows take their columns from the table: a subgrid while every row is in the page, and the same template on each
+   * row once only those in view are, when the longest line's length sizes the code instead of the rows.
+   */
   [data-slot="kind-diff-table"] {
+    --kind-diff-code-column: minmax(max-content, 1fr);
+    --kind-diff-table-columns: calc(var(--kind-diff-digits, 1) * 1ch + 1.25rem)
+      calc(var(--kind-diff-digits, 1) * 1ch + 0.75rem) 1.5rem var(--kind-diff-code-column);
+
     display: grid;
-    grid-template-columns:
-      calc(var(--kind-diff-digits, 1) * 1ch + 1.25rem) calc(var(--kind-diff-digits, 1) * 1ch + 0.75rem)
-      1.5rem minmax(max-content, 1fr);
+    grid-template-columns: var(--kind-diff-table-columns);
     min-width: 100%;
     width: max-content;
     font-family: var(--kind-font-mono);
     font-size: var(--kind-code-font-size);
     line-height: var(--kind-code-line-height);
+    tab-size: 2;
+
+    &[data-windowed] {
+      --kind-diff-code-column: minmax(calc(var(--kind-diff-columns) * 1ch + 0.875rem), 1fr);
+
+      position: relative;
+      align-content: start;
+      height: var(--kind-diff-table-height);
+    }
   }
 
-  :is([data-slot="kind-diff-head"], [data-slot="kind-diff-line"], [data-slot="kind-diff-change"]) {
+  :is(
+    [data-slot="kind-diff-head"],
+    [data-slot="kind-diff-line"],
+    [data-slot="kind-diff-change"],
+    [data-slot="kind-diff-pair"]
+  ) {
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
+  }
+  [data-slot="kind-diff-table"][data-windowed]
+    > :is([data-slot="kind-diff-line"], [data-slot="kind-diff-change"], [data-slot="kind-diff-pair"]) {
+    position: absolute;
+    inset-block-start: var(--kind-diff-row-start);
+    inset-inline: 0;
+    grid-template-columns: var(--kind-diff-table-columns);
+  }
+  [data-slot="kind-diff-table"] > [data-found] {
+    background-color: var(--kind-color-selected);
   }
 
   [data-slot="kind-diff-head"] {
@@ -470,6 +548,45 @@
     background-color: var(--kind-diff-removed-word);
   }
 
+  /* Wrapped lines, and the split layout, whose lines always wrap, so one scroller moves both sides. */
+  [data-slot="kind-diff"][data-wrap] {
+    & [data-slot="kind-diff-table"] {
+      --kind-diff-code-column: minmax(0, 1fr);
+
+      width: 100%;
+    }
+    & [data-slot="kind-diff-code"] {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+  [data-slot="kind-diff"][data-layout="split"] {
+    & [data-slot="kind-diff-table"] {
+      --kind-diff-table-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    & [data-side] {
+      grid-column: auto;
+      grid-template-columns: calc(var(--kind-diff-digits, 1) * 1ch + 1.25rem) minmax(0, 1fr);
+    }
+    & [data-side="new"] {
+      border-inline-start: 1px solid var(--kind-color-hairline);
+    }
+    & [data-side] > [data-slot="kind-diff-code"] {
+      position: relative;
+      padding-inline-start: 1.25rem;
+
+      &::before {
+        content: attr(data-sign) / "";
+        position: absolute;
+        inset-inline-start: 0.125rem;
+        user-select: none;
+      }
+    }
+    & [data-kind="empty"] {
+      background-color: var(--kind-color-hover);
+    }
+  }
+
   /* A change's header and a collapsed run span every column. */
   [data-slot="kind-diff-change"] {
     font-family: var(--kind-font-sans, inherit);
@@ -478,7 +595,7 @@
     background-color: var(--kind-color-hover);
     border-block: 1px solid var(--kind-color-hairline);
 
-    &:first-of-type {
+    [data-slot="kind-diff-table"]:not([data-windowed]) > [data-slot="kind-diff-head"] + & {
       border-block-start: 0;
     }
   }
@@ -557,16 +674,11 @@
     white-space: pre;
   }
 
-  [data-slot="kind-diff-show-all"] {
-    position: sticky;
-    inset-inline-start: 0;
-    margin: 0.25rem 0.5rem;
-  }
-
   /* Forced colors replace a background, which is all a mask draws. */
   @media (forced-colors: active) {
     :is([data-slot="kind-diff-file-outcome"], [data-slot="kind-diff-change-outcome"])::before,
     [data-slot="kind-diff-collapsed"]::before,
+    [data-diff-tool]::after,
     [data-diff-icon]::before {
       forced-color-adjust: none;
       background-color: CanvasText;
@@ -588,6 +700,10 @@
   @container kind-diff (width < 32rem) {
     [data-slot="kind-diff"] {
       --kind-diff-actions-width: 5.75rem;
+    }
+    /* Beside the view's toggles, whose line the review's progress would otherwise take. */
+    [data-diff-heading] {
+      flex-basis: 0;
     }
     [data-slot="kind-diff-summary-actions"] {
       flex-basis: 100%;
@@ -625,8 +741,12 @@
     [data-slot="kind-diff-file-status"] {
       display: none;
     }
+    [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-tools"]) {
+      --kind-diff-tools-width: 3.75rem;
+    }
     [data-slot="kind-diff-table"] {
-      grid-template-columns: 0 calc(var(--kind-diff-digits, 1) * 1ch + 1rem) 1.25rem minmax(max-content, 1fr);
+      --kind-diff-table-columns: 0 calc(var(--kind-diff-digits, 1) * 1ch + 1rem) 1.25rem
+        var(--kind-diff-code-column);
     }
     [data-slot="kind-diff-old-number"] {
       visibility: hidden;
@@ -643,7 +763,10 @@
    */
   :where([data-slot="kind-diff-viewport"]:not([data-line-numbers])) {
     [data-slot="kind-diff-table"] {
-      grid-template-columns: 0 0 1.5rem minmax(max-content, 1fr);
+      --kind-diff-table-columns: 0 0 1.5rem var(--kind-diff-code-column);
+    }
+    [data-side] {
+      grid-template-columns: 0 minmax(0, 1fr);
     }
     :is([data-slot="kind-diff-old-number"], [data-slot="kind-diff-new-number"]) {
       padding: 0;
@@ -660,7 +783,8 @@
       [data-slot="kind-diff-file-keep"],
       [data-slot="kind-diff-change-undo"],
       [data-slot="kind-diff-change-keep"],
-      [data-slot="kind-diff-collapsed"]
+      [data-slot="kind-diff-collapsed"],
+      [data-diff-tool]
     ) {
       position: relative;
 

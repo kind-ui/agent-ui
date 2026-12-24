@@ -1,8 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffCounts, diffCountsName, diffRows } from "@kind-ui/agent-ui/core";
+import { diffCounts, diffCountsName, diffPrimitive, diffRows } from "@kind-ui/agent-ui/core";
 
-const words = (row) => row.words?.map((word) => (word.changed ? `[${word.text}]` : word.text)).join("");
+// A one-file Diff's rows as the page would draw them: "-old", "+new", " same", "[changed]" words, a run's "Show 3
+// lines" and a change's title. In the split layout, "old | new".
+const drawn = (file, view, options = {}) => {
+  const instance = diffPrimitive({ files: [{ path: "a.ts", ...file }], view, ...options });
+  const state = instance.get();
+  instance.destroy();
+  const signs = { add: "+", remove: "-", context: " " };
+  const line = ({ kind, show, pieces }) => {
+    if (kind === "collapsed") return show;
+    if (kind === "empty") return "";
+    return signs[kind] + pieces.map(({ text, changed }) => (changed ? `[${text}]` : text)).join("");
+  };
+  return state.tables["a.ts"].map(({ kind, key }) => {
+    if (kind === "change") return state.changes[key].title;
+    if (kind === "pair") return `${line(state.lines[`${key}|old`])} | ${line(state.lines[`${key}|new`])}`;
+    return line(state.lines[key]);
+  });
+};
 
 test("a patch's headers say what happened to the file", () => {
   const renamed = diffRows({
@@ -31,15 +48,79 @@ test("a streamed patch shows the lines of its last change so far, and keeps the 
 });
 
 test("changed words pair by similarity, and a line rewritten past the limit isn't marked", () => {
-  const { hunks } = diffRows({
-    patch:
-      "@@ -1,3 +1,3 @@\n-const ok = compare(a, b);\n-return x;\n+let y = 1;\n+const ok = await compare(a, b);\n",
-  });
-  const rows = hunks[0].rows;
-  assert.equal(words(rows[0]), "const ok = compare(a, b);");
-  assert.equal(words(rows[3]), "const ok = [await ]compare(a, b);");
-  assert.equal(rows[1].words, undefined);
-  assert.equal(rows[2].words, undefined);
+  const patch =
+    "@@ -1,2 +1,2 @@\n-const ok = compare(a, b);\n-return x;\n+let y = 1;\n+const ok = await compare(a, b);\n";
+  assert.deepEqual(drawn({ patch }), [
+    "-const ok = compare(a, b);",
+    "-return x;",
+    "+let y = 1;",
+    "+const ok = [await ]compare(a, b);",
+  ]);
+});
+
+test("the split layout sets a change's lines side by side, and leaves the longer side's rest alone", () => {
+  assert.deepEqual(drawn({ before: "a\nb\nc\n", after: "a\nX\nY\nc\n" }, { layout: "split" }), [
+    " a |  a",
+    "-b | +X",
+    " | +Y",
+    " c |  c",
+  ]);
+});
+
+test("whitespace ignored, a moved line reads as unchanged and an edited one marks only its edit", () => {
+  const file = { before: "a();\nlet b = 1;\nc();\n", after: "if (x) {\n  a();\n  let b = 2;\n  c();\n}\n" };
+  const lines = ["+if (x) {", "   a();", "-let b = [1];", "+  let b = [2];", "   c();", "+}"];
+  assert.deepEqual(drawn(file, { ignoreWhitespace: true }), lines);
+  // The old side keeps its own spacing.
+  assert.equal(drawn(file, { ignoreWhitespace: true, layout: "split" })[1], " a(); |    a();");
+});
+
+test("changes that only move spacing fold with the lines around them, and keep their header while they're decided", () => {
+  const body = (indent, end) =>
+    `${Array.from({ length: 40 }, (_, i) => `${i === 10 ? indent : ""}line ${i}`).join("\n")}\n${end}\n`;
+  const file = { before: body("", "old"), after: body("\t", "new") };
+  const view = { ignoreWhitespace: true };
+  assert.deepEqual(drawn(file, view), [
+    "Show 37 lines",
+    "Change 2 of 2 · line 38",
+    " line 37",
+    " line 38",
+    " line 39",
+    "-old",
+    "+new",
+  ]);
+  assert.deepEqual(drawn(file, view, { onKeep() {} }).slice(0, 3), [
+    "Show 7 lines",
+    "Change 1 of 2 · line 8 · only spacing",
+    "Show 7 lines",
+  ]);
+});
+
+test("a file of many lines draws the first of them until it's measured", () => {
+  const after = `${"x\n".repeat(5000)}`;
+  assert.equal(drawn({ before: "", after }).length, 40);
+});
+
+test("the highlighter gets the lines in view of open files, and lines of a thousand characters as empty ones", async () => {
+  const asked = [];
+  const highlight = async (code) => {
+    asked.push(code.split("\n"));
+    return [{ content: code, color: "red" }];
+  };
+  const after = `${"y".repeat(1001)}\n${"x\n".repeat(5000)}`;
+  const files = [
+    { path: "a.ts", before: "", after },
+    { path: "b.ts", before: "", after: "z\n" },
+  ];
+  const instance = diffPrimitive({ files, defaultOpen: ["a.ts"], highlight });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].length, 500);
+  assert.equal(asked[0][0], "");
+  const { lines } = instance.get();
+  assert.equal(lines["a.ts#0.0"].pieces[0].color, undefined);
+  assert.equal(lines["a.ts#0.1"].pieces[0].color, "red");
+  instance.destroy();
 });
 
 test("unchanged runs fold to 3 lines on each side of a change", () => {
@@ -55,6 +136,29 @@ test("unchanged runs fold to 3 lines on each side of a change", () => {
     end.map((row) => row.kind),
     ["context", "context"],
   );
+});
+
+test("a long file with edits all along it compares in sections, and its rows are still both files", () => {
+  const lines = Array.from({ length: 6000 }, (_, i) => (i % 5 === 0 ? "" : `line ${i}`));
+  const edited = lines.flatMap((line, i) => (i % 40 === 3 ? [`${line} edited`, "and more"] : line));
+  const before = `${lines.join("\n")}\n`;
+  const after = `${edited.join("\n")}\n`;
+  const { hunks, end, added, removed } = diffRows({ before, after });
+  const flat = (rows) => rows.flatMap((row) => (row.lines ? flat(row.lines) : [row]));
+  const rows = flat([...hunks.flatMap((hunk) => [...hunk.gap, ...hunk.rows]), ...end]);
+  const side = (skip, number) =>
+    rows
+      .filter((row) => row.kind !== skip)
+      .map((row, i) => (row[number] === i + 1 ? row.text : `line ${i + 1}?`));
+  assert.deepEqual(side("add", "oldLine"), lines);
+  assert.deepEqual(side("remove", "newLine"), edited);
+  assert.deepEqual([hunks.length, added, removed], [150, 300, 150]);
+});
+
+test("a file rewritten throughout shows as one replacing the other, without a long search", () => {
+  const file = (name) => Array.from({ length: 3000 }, (_, i) => `${name} ${i}`).join("\n");
+  const { hunks, added, removed } = diffRows({ before: file("old"), after: file("new") });
+  assert.deepEqual([hunks.length, added, removed], [1, 3000, 3000]);
 });
 
 test("counts leave out the zero side and use a real minus sign", () => {

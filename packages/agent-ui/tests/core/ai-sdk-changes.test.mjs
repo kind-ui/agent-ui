@@ -188,7 +188,7 @@ test("a merged file's highlighting lands on its own lines, though its changes nu
   await new Promise((resolve) => setImmediate(resolve));
   const { lines, tables } = diff.get();
   const shown = tables["a.ts"]
-    .filter((row) => !row.change)
+    .filter((row) => row.kind === "line")
     .map(({ key }) => lines[key].pieces.map((piece) => piece.text).join(""));
   assert.deepEqual(shown, ["const a = 1;", "const a = 2;", "return x;", "return y;"]);
   assert.ok(
