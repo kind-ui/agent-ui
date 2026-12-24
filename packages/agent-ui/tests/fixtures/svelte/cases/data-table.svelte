@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import type { DataTableOptions, DataTableSort, DataTableSortChangeReason } from "@kind-ui/agent-ui/genui/data-table";
+  import type { DataTableOptions, DataTableSort, DataTableSortChangeReason } from "@kind-ui/agent-ui/experimental/genui/data-table";
   import { DataTable } from "../../../../src/svelte/data-table/index.js";
   import { expose } from "../../shared/expose.js";
   import {

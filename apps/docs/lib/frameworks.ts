@@ -57,11 +57,11 @@ export function installCommands(name: string) {
 
 type Schema = Record<string, unknown>;
 
-// Generative UI blocks ship from their own `./genui/<name>` subpaths, not `./core`. Each is loaded as Node resolves it,
-// since a bundler can't follow an import whose path is built from the package's exports.
+// Generative UI blocks ship from their own `./experimental/genui/<name>` subpaths, not `./core`. Each is loaded
+// as Node resolves it, since a bundler can't follow an import whose path is built from the package's exports.
 const blocks = await Promise.all(
   Object.keys(agentUi.exports)
-    .filter((entry) => entry.startsWith("./genui/"))
+    .filter((entry) => entry.startsWith("./experimental/genui/"))
     .map((entry) => import(/* webpackIgnore: true */ `${agentUi.name}${entry.slice(1)}`) as Promise<Schema>),
 );
 const primitives = [core, ...blocks].flatMap((entry) => Object.values(entry));

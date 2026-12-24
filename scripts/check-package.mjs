@@ -27,14 +27,17 @@ const REQUIRED_FILES = ["dist/styles/agent-ui.css", "LICENSE", "THIRD_PARTY_NOTI
 // Entries that need optional peers, which a consumer installs only to use them. Every other entry is imported and
 // type-checked where none of them is installed.
 const PEER_ENTRIES = {
-  "./genui": ["@a2ui/web_core"],
-  "./genui/surface": ["@a2ui/web_core"],
-  "./adapters/ai-sdk/genui/server": ["@a2ui/agent", "@a2ui/web_core", "ai"],
+  "./experimental/genui": ["@a2ui/web_core"],
+  "./experimental/genui/surface": ["@a2ui/web_core"],
+  "./adapters/ai-sdk/experimental/genui/server": ["@a2ui/agent", "@a2ui/web_core", "ai"],
 };
 const A2UI_ALLOWED = [
   ["core/genui/", /^@a2ui\/web_core\/(state|expressions)$/],
   ["adapters/ai-sdk/genui/", /^@a2ui\/agent$/],
 ];
+// Generative UI is experimental: its modules ship only from `./experimental/` subpaths, which semver doesn't cover.
+const GENUI_DIRS = ["core/genui/", "adapters/ai-sdk/genui/"];
+const isExperimental = (entry) => entry.split("/").includes("experimental");
 
 /** Packages from FORBIDDEN_IMPORTS that the given JavaScript files import, in the order found. */
 export function findForbiddenImports(files) {
@@ -58,6 +61,34 @@ export function findA2uiImports(dist, files) {
     const { importedFiles } = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
     for (const { fileName } of importedFiles) {
       if (fileName.startsWith("@a2ui/") && !allowed?.test(fileName)) found.push(`${path}: ${fileName}`);
+    }
+  }
+  return found;
+}
+
+/** `entry: file` for each generative UI module a stable entry is or reaches, in its JavaScript or declarations. */
+export function findGenuiInStableEntries(dist, exports) {
+  const found = [];
+  const genui = (path) => GENUI_DIRS.some((dir) => path.startsWith(dir));
+  for (const [entry, target] of Object.entries(exports)) {
+    if (typeof target !== "object" || isExperimental(entry)) continue;
+    const seen = new Set();
+    const queue = [target.default, target.types].map((file) => join(dist, relative("./dist", file)));
+    while (queue.length) {
+      const file = queue.pop();
+      if (seen.has(file) || !existsSync(file)) continue;
+      seen.add(file);
+      const path = relative(dist, file).split(sep).join("/");
+      if (genui(path)) {
+        found.push(`${entry}: ${path}`);
+        continue;
+      }
+      const { importedFiles } = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
+      for (const { fileName } of importedFiles) {
+        if (!fileName.startsWith(".")) continue;
+        const next = join(dirname(file), fileName);
+        queue.push(file.endsWith(".d.ts") ? next.replace(/\.js$/, ".d.ts") : next);
+      }
     }
   }
   return found;
@@ -144,6 +175,8 @@ function check() {
         .map((file) => join(dist, file)),
     );
     if (a2ui.length) throw new Error(`dist names @a2ui/* outside generative UI: ${a2ui.join(", ")}`);
+    const leaks = findGenuiInStableEntries(dist, pkg.exports);
+    if (leaks.length) throw new Error(`stable entries reach generative UI: ${leaks.join(", ")}`);
 
     writeFileSync(
       join(consumer, "import.mjs"),
@@ -193,7 +226,7 @@ if (!existsSync(new URL(import.meta.resolve("${pkg.name}/styles.css")))) throw n
     writeFileSync(
       join(consumer, "peer-import.mjs"),
       `${peerEntries.map((entry) => `await import(${JSON.stringify(entry)});`).join("\n")}
-const { genui } = await import("${pkg.name}/adapters/ai-sdk/genui/server");
+const { genui } = await import("${pkg.name}/adapters/ai-sdk/experimental/genui/server");
 if (!genui().prompt.includes("Facts(")) throw new Error("the server prompt has no Kind catalog");
 `,
     );

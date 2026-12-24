@@ -1,4 +1,4 @@
-import type { Fact } from "@kind-ui/agent-ui/genui/facts";
+import type { Fact } from "@kind-ui/agent-ui/experimental/genui/facts";
 
 export const facts: Fact[] = [
   { label: "Weight", value: "1.24 kg", hint: "With the battery in" },

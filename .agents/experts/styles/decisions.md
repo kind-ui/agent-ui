@@ -43,6 +43,7 @@ Last reviewed: b077e9af
 
 ## Known and open (don't report again, check whether fixed)
 
+- Surface tables (GenUI design reset): outside a card a Table's band reaches 14px past the text on each side so its words line up with it, so a host needs that much padding around a surface; in a Row a Table stays in its box.
 - Surface entrance (GenUI G2): `enterBlock` forgets an entering block after one frame, so a child that arrives inside its 200 ms fade fades on top of it. A surface Button keeps `controls.css`'s transitions, so one that arrives alone, outside a block, appears at once.
 - **A Terminal that never ran toggles an empty panel** (Wave 7 layer 3): denied or expired with no output, its screen is hidden, so the chevron opens nothing; the mockup draws it open. Decide in core whether such a row opens by default or stops being a toggle.
 

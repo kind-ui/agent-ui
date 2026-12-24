@@ -8,12 +8,14 @@ import type {
   SurfaceChoicePickerState,
   SurfaceField,
   SurfaceTextFieldState,
-} from "@kind-ui/agent-ui/genui/surface";
+} from "@kind-ui/agent-ui/experimental/genui/surface";
 import type { CheckboxGroupController } from "@ui-sdk/core/checkbox";
 import type { PasswordInputController } from "@ui-sdk/core/password-input";
 import type { RadioGroupController } from "@ui-sdk/core/radio";
+import { Checkbox, CheckboxGroup } from "@ui-sdk/react/checkbox";
 import { Input } from "@ui-sdk/react/input";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { lazy, type ReactNode, Suspense } from "react";
 import { KindCheckbox, KindCheckboxGroup, KindCheckboxIndicator } from "../internal/checkbox.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "../internal/radio.js";
@@ -26,23 +28,33 @@ type BlockProps = { value: string };
 const children = ({ children }: { children: NodeRef[] }) => <SurfaceNodes nodes={children} />;
 const child = ({ child }: { child: NodeRef | null }) => (child ? <SurfaceNode node={child} /> : null);
 
-/** A field's visible label, and the messages of its checks that fail once a person changed it. */
-function FieldParts({ field, children }: { field: SurfaceField; children: ReactNode }) {
+/** The messages of a field's checks that fail, once a person changed it. */
+export function FieldErrors({ field }: { field: SurfaceField }) {
+  return field.errors.length > 0 ? (
+    <span id={field.errorId} data-genui-errors="">
+      {field.errors.join(" ")}
+    </span>
+  ) : null;
+}
+
+/** A field's visible label over its control, and its errors under it. A press on the label focuses a text field. */
+export function FieldParts({ field, children }: { field: SurfaceField; children: ReactNode }) {
   return (
     <>
-      {field.label ? <span data-genui-label="">{field.label}</span> : null}
-      {children}
-      {field.errors.length > 0 ? (
-        <span id={field.errorId} data-genui-errors="">
-          {field.errors.join(" ")}
-        </span>
+      {field.label ? (
+        <label id={field.labelId} htmlFor={field.controlId} data-genui-label="">
+          {field.label}
+        </label>
       ) : null}
+      {children}
+      <FieldErrors field={field} />
     </>
   );
 }
 
-const described = (field: SurfaceField) => ({
-  "aria-label": field.name,
+export const described = (field: SurfaceField) => ({
+  "aria-label": field.labelId ? undefined : field.name,
+  "aria-labelledby": field.labelId,
   "aria-description": field.description,
   "aria-describedby": field.errors.length > 0 ? field.errorId : undefined,
   "aria-invalid": field.errors.length > 0 ? true : undefined,
@@ -106,6 +118,7 @@ function TextField({ value }: BlockProps) {
         <FieldParts field={field}>
           {field.kind === "textarea" ? (
             <KindTextarea
+              id={field.controlId}
               controller={field.controller}
               defaultValue={field.defaultValue}
               readOnly={field.readOnly}
@@ -124,11 +137,16 @@ function TextField({ value }: BlockProps) {
               autoComplete="off"
               data-agent-hidden=""
             >
-              <PasswordInputControl placeholder={field.placeholder} {...described(field)} />
+              <PasswordInputControl
+                id={field.controlId}
+                placeholder={field.placeholder}
+                {...described(field)}
+              />
               <PasswordInputToggle aria-label="Show password" />
             </PasswordInput>
           ) : (
             <Input
+              id={field.controlId}
               controller={field.controller}
               defaultValue={field.defaultValue}
               readOnly={field.readOnly}
@@ -175,13 +193,9 @@ function CheckBox({ value }: BlockProps) {
             >
               <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
             </KindCheckbox>
-            <span>{field.label}</span>
+            <span id={field.labelId}>{field.label}</span>
           </label>
-          {field.errors.length > 0 ? (
-            <span id={field.errorId} data-genui-errors="">
-              {field.errors.join(" ")}
-            </span>
-          ) : null}
+          <FieldErrors field={field} />
         </>
       )}
     </parts.CheckBox>
@@ -196,23 +210,25 @@ function choices(field: SurfaceChoicePickerState) {
       </Suspense>
     );
   const shown = new Set(field.shown);
+  // A chip is its label: the bare parts, since the Kind ones' utilities would outrank the chip's own styles.
+  const [Group, Item, Boxes, Box] = field.chips
+    ? [RadioGroup, Radio, CheckboxGroup, Checkbox]
+    : [KindRadioGroup, KindRadio, KindCheckboxGroup, KindCheckbox];
   const options = field.options.map((option) => (
     // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
     <label key={option.value} data-genui-option="" hidden={!shown.has(option)}>
       {field.kind === "radio" ? (
-        <KindRadio value={option.value}>
-          <KindRadioIndicator />
-        </KindRadio>
+        <Item value={option.value}>{field.chips ? null : <KindRadioIndicator />}</Item>
       ) : (
-        <KindCheckbox value={option.value}>
-          <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
-        </KindCheckbox>
+        <Box value={option.value}>
+          {field.chips ? null : <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>}
+        </Box>
       )}
       <span>{option.label}</span>
     </label>
   ));
   return field.kind === "radio" ? (
-    <KindRadioGroup
+    <Group
       controller={field.controller as RadioGroupController}
       defaultValue={field.defaultValue as string | null}
       readOnly={field.readOnly}
@@ -220,9 +236,9 @@ function choices(field: SurfaceChoicePickerState) {
       {...described(field)}
     >
       {options}
-    </KindRadioGroup>
+    </Group>
   ) : (
-    <KindCheckboxGroup
+    <Boxes
       controller={field.controller as CheckboxGroupController}
       defaultValue={field.defaultValue as string[]}
       readOnly={field.readOnly}
@@ -230,7 +246,7 @@ function choices(field: SurfaceChoicePickerState) {
       {...described(field)}
     >
       {options}
-    </KindCheckboxGroup>
+    </Boxes>
   );
 }
 

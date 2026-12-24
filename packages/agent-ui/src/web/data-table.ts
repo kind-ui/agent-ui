@@ -9,7 +9,7 @@ import {
   type DataTableSortChangeReason,
   type DataTableState,
   dataTablePrimitive,
-} from "@kind-ui/agent-ui/genui/data-table";
+} from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { createParts, wrappedButton, wrappedChild } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineInternalScrollArea } from "./internal/scroll-area.js";

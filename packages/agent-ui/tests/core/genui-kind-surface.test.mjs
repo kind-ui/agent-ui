@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/experimental/genui/kind";
 import { compileCatalog } from "../../dist/core/genui/catalog.js";
 
 const open = { urlCheck: (url) => url };
