@@ -17,6 +17,8 @@ const MAX_CHARACTERS = 5_000_000;
 
 type Entry = {
   language: string;
+  /** Loading a grammar that another embeds rebuilds that one, and a state from the old one throws. */
+  grammar: ReturnType<HighlighterCore["getLanguage"]>;
   code: string;
   tokens: Token[];
   /** How much of `code` is complete lines, the tokens for them, and the grammar state after them. */
@@ -59,6 +61,8 @@ function append(
     lang: language,
     theme: THEME.name as string,
     tokenizeMaxLineLength: MAX_LINE_LENGTH,
+    // The default 500 ms per line includes compiling a cold grammar's patterns, and a line cut short would be cached.
+    tokenizeTimeLimit: 0,
     ...(state ? { grammarState: state } : {}),
   });
   let end = 0;
@@ -78,10 +82,10 @@ function append(
 }
 
 // The cached entry `code` grew out of: the code itself, or the longest start of it, as a stream passes.
-function find(language: string, code: string): Entry | undefined {
+function find(language: string, grammar: Entry["grammar"], code: string): Entry | undefined {
   let best: Entry | undefined;
   for (const entry of cache) {
-    if (entry.language !== language || !code.startsWith(entry.code)) continue;
+    if (entry.language !== language || entry.grammar !== grammar || !code.startsWith(entry.code)) continue;
     if (!best || entry.code.length > best.code.length) best = entry;
   }
   return best;
@@ -92,7 +96,8 @@ function remember(entry: Entry, replaced: Entry | undefined): void {
   cache.add(entry);
   characters += entry.code.length;
   for (const oldest of cache) {
-    if (cache.size <= MAX_ENTRIES && characters <= MAX_CHARACTERS) break;
+    // An entry over the limit by itself stays, so a huge stream still resumes from it.
+    if (oldest === entry || (cache.size <= MAX_ENTRIES && characters <= MAX_CHARACTERS)) break;
     cache.delete(oldest);
     characters -= oldest.code.length;
   }
@@ -103,8 +108,9 @@ export async function tokenize(code: string, language = ""): Promise<Token[]> {
   const name = language.toLowerCase();
   if (!Object.hasOwn(bundledLanguages, name)) return [{ content: code }];
   const highlighter = await load(name as keyof typeof bundledLanguages);
+  const grammar = highlighter.getLanguage(name);
 
-  const previous = find(name, code);
+  const previous = find(name, grammar, code);
   if (previous?.code === code) {
     remember(previous, previous);
     return previous.tokens;
@@ -123,6 +129,6 @@ export async function tokenize(code: string, language = ""): Promise<Token[]> {
   const kept = tokens.length;
   if (code.length > done) append(tokens, highlighter, name, code.slice(done), state);
 
-  remember({ language: name, code, tokens, done, kept, state }, previous);
+  remember({ language: name, grammar, code, tokens, done, kept, state }, previous);
   return tokens;
 }

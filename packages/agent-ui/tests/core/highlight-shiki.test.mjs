@@ -40,6 +40,19 @@ test("streaming matches a full highlight and keeps the tokens of complete lines"
   assert.deepEqual(streamed, await highlight(code, "javascript"));
 });
 
+test("colors diff lines", async () => {
+  const tokens = await highlight("@@ -1 +1 @@\n-old\n+new\n", "diff");
+  assert.ok(tokens.some((token) => token.color === "var(--kind-syntax-token-deleted)"));
+  assert.ok(tokens.some((token) => token.color === "var(--kind-syntax-token-inserted)"));
+});
+
+test("resumes a stream after a fence's language loads and rebuilds the host grammar", async () => {
+  await highlight("```vue\n<div>\n", "markdown");
+  await highlight("x", "vue");
+  const code = "```vue\n<div>\n</div>\n```\n# Done\n";
+  assert.equal(joined(await highlight(code, "markdown")), code);
+});
+
 test("answers the same code from the cache", async () => {
   const first = await highlight("let cached = 1;", "ts");
   assert.equal(await highlight("let cached = 1;", "ts"), first);

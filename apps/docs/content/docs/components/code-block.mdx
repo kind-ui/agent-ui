@@ -42,7 +42,7 @@ Code shows plain until you pass `highlight`. To color it with [Shiki](https://sh
   <ExampleCode example="code-block/highlight" />
 </Example>
 
-Shiki loads at the first highlighted block, and each grammar the first time its language shows, so a page without code pays nothing. Any language Shiki bundles works, by name or alias; others stay plain. While code streams in, only the last line is highlighted again. The colors are the `--kind-syntax-token-*` tokens, which follow the light and dark ANSI colors, so set them to change the theme:
+Shiki loads at the first highlighted block, and each grammar the first time its language shows, so a page without code pays nothing. Your build emits a chunk for every grammar Shiki bundles, several megabytes in all, and a page downloads only the ones it shows. Any language Shiki bundles works, by name or alias; others stay plain. While code streams in, only the last line is highlighted again. The colors are the `--kind-syntax-token-*` tokens, which follow the light and dark ANSI colors, so set them to change the theme:
 
 ```css
 :root {

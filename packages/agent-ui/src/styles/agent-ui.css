@@ -357,6 +357,9 @@
   --kind-syntax-token-function: var(--kind-ansi-blue);
   --kind-syntax-token-parameter: var(--kind-ansi-yellow);
   --kind-syntax-token-link: var(--kind-color-accent);
+  --kind-syntax-token-inserted: var(--kind-ansi-green);
+  --kind-syntax-token-deleted: var(--kind-ansi-red);
+  --kind-syntax-token-changed: var(--kind-ansi-yellow);
 }
 
 /* The render layers, for apps that render them from the package source. */
