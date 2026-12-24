@@ -10,7 +10,7 @@ import type {
   SurfaceState,
   SurfaceTextFieldState,
   SurfaceTextState,
-} from "@kind-ui/agent-ui/genui/surface";
+} from "@kind-ui/agent-ui/experimental/genui/surface";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/password-input";
 import { defineInternalCheckbox } from "../internal/checkbox.js";

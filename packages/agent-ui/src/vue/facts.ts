@@ -1,4 +1,4 @@
-import { type Fact, factsPrimitive } from "@kind-ui/agent-ui/genui/facts";
+import { type Fact, factsPrimitive } from "@kind-ui/agent-ui/experimental/genui/facts";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNode } from "vue";
 

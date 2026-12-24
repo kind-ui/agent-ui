@@ -1,7 +1,8 @@
 import { type UseChatHelpers, useChat } from "@ai-sdk/react";
-import { type ChatViewMessage, type SurfaceData, surfaceState } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { basicCatalog } from "@kind-ui/agent-ui/genui";
-import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
+import type { ChatViewMessage } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { type SurfaceData, surfaceState } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui";
+import { basicCatalog } from "@kind-ui/agent-ui/experimental/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/experimental/genui/kind";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import {

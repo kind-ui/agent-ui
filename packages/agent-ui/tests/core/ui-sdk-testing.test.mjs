@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as core from "@kind-ui/agent-ui/core";
-import * as genui from "@kind-ui/agent-ui/genui";
-import * as dataTable from "@kind-ui/agent-ui/genui/data-table";
-import * as facts from "@kind-ui/agent-ui/genui/facts";
-import * as genuiKind from "@kind-ui/agent-ui/genui/kind";
-import * as genuiSurface from "@kind-ui/agent-ui/genui/surface";
+import * as genui from "@kind-ui/agent-ui/experimental/genui";
+import * as dataTable from "@kind-ui/agent-ui/experimental/genui/data-table";
+import * as facts from "@kind-ui/agent-ui/experimental/genui/facts";
+import * as genuiKind from "@kind-ui/agent-ui/experimental/genui/kind";
+import * as genuiSurface from "@kind-ui/agent-ui/experimental/genui/surface";
 import { checkServer } from "@ui-sdk/core/testing";
 
 // UI SDK's `checkServer` over every component primitive: creating it and rendering each part reads no browser

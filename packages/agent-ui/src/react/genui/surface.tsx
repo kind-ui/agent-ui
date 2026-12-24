@@ -1,6 +1,6 @@
 "use client";
 
-import { type NodeRef, surfacePrimitive } from "@kind-ui/agent-ui/genui/surface";
+import { type NodeRef, surfacePrimitive } from "@kind-ui/agent-ui/experimental/genui/surface";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, type ComponentType, createContext, memo, Suspense, useContext } from "react";
 import { TypingIndicator } from "../typing-indicator.js";

@@ -1,12 +1,17 @@
 // Writes the agent-ui skill's component catalog from `registry/catalog.mjs`. `scripts/tests/skill.test.mjs` fails
 // when the file differs from what this writes, so run `npm run build:skill` after changing a component's entry.
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { components } from "../registry/catalog.mjs";
 import { manifests } from "../registry/layers/index.mjs";
 
 export const skillDir = new URL("../packages/agent-ui/skills/agent-ui/", import.meta.url);
 export const catalogFile = new URL("references/components.md", skillDir);
+
+const experimentalDocs = new URL("../apps/docs/content/docs/experimental/", import.meta.url);
+
+/** Components whose docs page sits in the Experimental group, shipped from `experimental` subpaths. */
+const isExperimental = (name) => existsSync(new URL(`${name}.mdx`, experimentalDocs));
 
 export const groups = {
   chat: "Chat core",
@@ -40,7 +45,9 @@ export function componentCatalog() {
       const missing = missingLayers(name);
       const page = guide
         ? ` Its page is the guide, \`https://kindui.dev/llms.mdx/docs/agent-ui/${guide}.md\`.`
-        : "";
+        : isExperimental(name)
+          ? ` Experimental, outside semver; its page is \`https://kindui.dev/llms.mdx/docs/agent-ui/experimental/${name}.md\`.`
+          : "";
       const note = (missing.length ? ` Not yet in ${missing.join(", ")}.` : "") + page;
       lines.push(`| \`${name}\` | ${component} | ${when[0].toUpperCase()}${when.slice(1)}${note} |`);
     }

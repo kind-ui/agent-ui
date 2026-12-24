@@ -70,17 +70,6 @@ export type { ChatFollowUps, ChatStarter, ChatStarters } from "./starters.js";
 export { fromChatStatus } from "./status.js";
 export type { ChatGroup, SummarizeOptions, ToolSummary, TurnSummary } from "./summary.js";
 export type {
-  SurfaceAction,
-  SurfaceActionMessage,
-  SurfaceActionSend,
-  SurfaceChat,
-  SurfaceData,
-  SurfaceDataTypes,
-  SurfaceError,
-  SurfaceMessage,
-} from "./surface.js";
-export { surfaceAction, surfaceState } from "./surface.js";
-export type {
   ChatViewMessage,
   ChatViewPart,
   ToolCallOf,

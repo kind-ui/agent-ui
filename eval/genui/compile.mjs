@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
+import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui/server";
 
 export async function compileCompletion(completion, { expectNoUi = false } = {}) {
   if (!completion.trim()) return { error: "Empty completion", hasSurface: false, messages: [] };

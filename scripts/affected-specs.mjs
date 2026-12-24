@@ -52,10 +52,11 @@ for (const [, names, from] of read(coreIndex).matchAll(
     coreModules.set(name.replace(/^\s*type\s+/, "").trim(), resolveRelative(coreIndex, from));
 }
 
-// Generative UI's blocks have subpaths of their own (`@kind-ui/agent-ui/genui/data-table`), each led to its source.
+// Generative UI's experimental subpaths (`@kind-ui/agent-ui/experimental/genui/data-table`), each led to
+// its source.
 const genuiModules = new Map(
   Object.entries(JSON.parse(read("packages/agent-ui/package.json")).exports)
-    .filter(([entry]) => entry.startsWith("./genui"))
+    .filter(([entry]) => entry.includes("/experimental/genui"))
     .map(([entry, { default: built }]) => [
       `@kind-ui/agent-ui${entry.slice(1)}`,
       built.replace(/^\.\/dist\//, src).replace(/\.js$/, ".ts"),
@@ -81,7 +82,7 @@ export function importsOf(file) {
     }
   }
   for (const [, entry] of text.matchAll(
-    /import\s+(?!type\b)[^;]*?from\s*"(@kind-ui\/agent-ui\/genui[^"]*)"/g,
+    /import\s+(?!type\b)[^;]*?from\s*"(@kind-ui\/agent-ui\/(?:adapters\/ai-sdk\/)?experimental\/genui[^"]*)"/g,
   )) {
     const module = genuiModules.get(entry);
     if (module) imports.push(module);

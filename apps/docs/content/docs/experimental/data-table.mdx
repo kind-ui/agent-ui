@@ -6,7 +6,11 @@ description: Show rows an agent returned, or items it compared, under headings t
 import DataTableExample from "../../../examples/data-table/basic";
 import DataTableComparisonExample from "../../../examples/data-table/comparison";
 
-Data Table is generative UI's `Table` block, which a model writes in the Kind catalog, and a component you can render yourself. Use it when an agent returns rows of data, like query results or a list of runs, or compares a few items side by side. For a table the model writes in Markdown, [Markdown](./markdown.mdx) draws a [Markdown Table](./markdown-table.mdx).
+<Callout type="warn" title="Experimental">
+  Data Table is generative UI, which ships from `experimental` subpaths. They're outside semver: they may change or be removed in a minor release.
+</Callout>
+
+Data Table is generative UI's `Table` block, which a model writes in the Kind catalog, and a component you can render yourself. Use it when an agent returns rows of data, like query results or a list of runs, or compares a few items side by side. For a table the model writes in Markdown, [Markdown](../components/markdown.mdx) draws a [Markdown Table](../components/markdown-table.mdx).
 
 <Example caption="Press a heading to sort by it: ascending, then descending, then back to the agent's order.">
   <DataTableExample />

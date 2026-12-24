@@ -18,7 +18,9 @@ const bundled = () =>
     configFile: false,
     logLevel: "silent",
     define: { "process.env.NODE_ENV": JSON.stringify("development") },
-    resolve: { alias: { "@kind-ui/agent-ui/genui/data-table": dataTable, "@kind-ui/agent-ui/core": core } },
+    resolve: {
+      alias: { "@kind-ui/agent-ui/experimental/genui/data-table": dataTable, "@kind-ui/agent-ui/core": core },
+    },
     build: {
       write: false,
       minify: false,

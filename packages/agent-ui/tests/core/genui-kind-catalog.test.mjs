@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Catalog } from "@a2ui/web_core/catalog";
-import { dataTablePrimitive } from "@kind-ui/agent-ui/genui/data-table";
-import { factsPrimitive } from "@kind-ui/agent-ui/genui/facts";
+import { dataTablePrimitive } from "@kind-ui/agent-ui/experimental/genui/data-table";
+import { factsPrimitive } from "@kind-ui/agent-ui/experimental/genui/facts";
 
 // The Kind catalog against A2UI's catalog rules (conformance/core/catalog.yaml), loaded with web_core's own
 // `fromJson` as A2UI's harnesses load every published catalog.

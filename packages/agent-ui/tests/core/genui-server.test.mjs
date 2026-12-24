@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { A2uiRequestProcessor, Catalog, RendererState, validatePayload } from "@a2ui/agent";
-import { surfaceAction, surfaceState } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
+import { surfaceAction, surfaceState } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui";
+import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui/server";
 import { convertToModelMessages, readUIMessageStream, validateUIMessages } from "ai";
 import { basicCatalogDocument, kindCatalogDocument } from "../../dist/adapters/ai-sdk/genui/catalogs.js";
 

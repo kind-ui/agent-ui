@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { basicCatalog } from "@kind-ui/agent-ui/genui";
-import { surfacePrimitive } from "@kind-ui/agent-ui/genui/surface";
+import { basicCatalog } from "@kind-ui/agent-ui/experimental/genui";
+import { surfacePrimitive } from "@kind-ui/agent-ui/experimental/genui/surface";
 
 const examples = new URL("../fixtures/a2ui/catalogs/basic/v1/examples/", import.meta.url);
 const example = (name) => JSON.parse(readFileSync(new URL(`${name}.json`, examples), "utf8")).messages;

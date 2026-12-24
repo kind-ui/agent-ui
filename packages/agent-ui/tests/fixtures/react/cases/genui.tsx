@@ -1,6 +1,6 @@
-import { basicCatalog } from "@kind-ui/agent-ui/genui";
-import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
-import type { SurfaceData } from "@kind-ui/agent-ui/genui/surface";
+import { basicCatalog } from "@kind-ui/agent-ui/experimental/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/experimental/genui/kind";
+import type { SurfaceData } from "@kind-ui/agent-ui/experimental/genui/surface";
 import type { AgentAction } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { flushSync } from "react-dom";

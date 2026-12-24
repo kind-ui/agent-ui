@@ -1,4 +1,4 @@
-import { type DataTableRowView, dataTablePrimitive } from "@kind-ui/agent-ui/genui/data-table";
+import { type DataTableRowView, dataTablePrimitive } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { type ComponentProps, Dynamic } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, Show } from "solid-js";
