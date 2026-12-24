@@ -10,12 +10,15 @@
   /* On a surface the words line up with the text around them, so the band and rules reach past it by the cells'
      padding, or as far as a tighter card allows. */
   [data-slot="kind-surface-block"] > [data-slot="kind-data-table"] {
-    margin-inline: calc(-1 * min(0.875rem, var(--kind-genui-pad, 0.875rem)));
+    margin-inline: calc(-1 * var(--kind-genui-table-reach, 0.875rem));
     max-width: none;
   }
-  /* Beside another block it stays in its box, so two tables never overlap. */
-  [data-slot="kind-surface-row"] [data-slot="kind-surface-block"] > [data-slot="kind-data-table"] {
-    margin-inline: 0;
+  /* Beside another block it stays in its box, so two tables never overlap; a card's own padding holds the band. */
+  [data-slot="kind-surface-row"] {
+    --kind-genui-table-reach: 0px;
+  }
+  [data-slot="kind-surface-card"] {
+    --kind-genui-table-reach: min(0.875rem, var(--kind-genui-pad));
   }
 
   /* With a caption, Copy sits at the caption's end rather than over the header band, so it needs no fade. */

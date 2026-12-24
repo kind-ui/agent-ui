@@ -62,19 +62,38 @@ test("on a phone, figures stay whole and their columns line up with the headings
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test("on a phone, buttons that don't fit beside text go under it together, at the end", async ({ page }) => {
-  await phone(page);
+test("on a phone, every row of buttons that wraps starts at the card's edge", async ({ page }) => {
   await design(page, "wrapped-buttons");
+  const title = await box(text(page, "Move the project"));
+  expect((await box(button(page, "See the details"))).x).toBeGreaterThan(title.x + 200);
+  await phone(page);
+  const start = (await box(text(page, "Move the project"))).x;
   const [undo, details] = [await box(button(page, "Undo")), await box(button(page, "See the details"))];
-  const note = await box(text(page, "Maya moved it"));
-  expect(undo.y).toBeGreaterThan(note.y);
+  expect(undo.y).toBeGreaterThan((await box(text(page, "Maya moved it"))).y);
   expect(details.y).toBe(undo.y);
-  const [other, review] = [
-    await box(button(page, "Choose another workspace")),
-    await box(button(page, "Review who gets access")),
-  ];
-  expect(review.y).toBeGreaterThan(other.y);
-  expect(end(review)).toBeCloseTo(end(details), 0);
+  expect(details.x).toBe(end(undo) + 8);
+  for (const name of [
+    "Undo",
+    "Choose another workspace",
+    "Review who gets access",
+    "Move to Northwind",
+    "Make a copy instead",
+  ])
+    expect((await box(button(page, name))).x, name).toBe(start);
+});
+
+test("a photo that opens a card is at most 240px tall on a wide surface, and keeps its ratio on a phone", async ({
+  page,
+}) => {
+  await example(page, "product-card");
+  const photo = page.locator("[data-slot=kind-surface-image]");
+  const wide = await box(photo);
+  expect(wide.height).toBe(240);
+  expect(wide.width).toBe((await box(page.locator("[data-slot=kind-surface-card]"))).width);
+  await expect(photo).toHaveCSS("object-fit", "cover");
+  await phone(page);
+  const narrow = await box(photo);
+  expect(narrow.width / narrow.height).toBeCloseTo(1.5, 1);
 });
 
 test("a field's label is tied to its control, and a whole chip is its option's target", async ({ page }) => {
@@ -151,6 +170,40 @@ test("options that turn from chips to a list draw their radios", async ({ page }
   }, picker);
   await expect(chosen).toBeChecked();
   expect(await box(chosen)).toMatchObject({ width: 16, height: 16 });
+});
+
+test.describe("with touch", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } });
+  test("a chip's target is 44px tall", async ({ page }) => {
+    await design(page, "multi-step");
+    expect((await box(page.getByRole("radio", { name: "3" }))).height).toBe(44);
+  });
+});
+
+test("in a row, a weighted column fills it before a trailing checkbox, and links beside an icon wrap", async ({
+  page,
+}) => {
+  await phone(page);
+  const link = (id: string, label: string) => [
+    { id: `${id}_label`, component: "Text", text: label },
+    { id, component: "Button", variant: "borderless", child: `${id}_label`, action: { event: { name: id } } },
+  ];
+  await show(page, [
+    { id: "root", component: "Column", children: ["setting", "links"] },
+    { id: "setting", component: "Row", children: ["words", "on"] },
+    { id: "words", component: "Column", weight: 1, children: ["name", "detail"] },
+    { id: "name", component: "Text", text: "Email" },
+    { id: "detail", component: "Text", text: "Weekly" },
+    { id: "on", component: "CheckBox", label: "" },
+    { id: "links", component: "Row", children: ["terms", "privacy", "support", "info"] },
+    ...link("terms", "Terms and conditions"),
+    ...link("privacy", "Privacy and cookies policy"),
+    ...link("support", "Contact customer support"),
+    { id: "info", component: "Icon", name: "info" },
+  ]);
+  const surface = await box(page.locator("[data-slot=kind-surface]"));
+  expect(end(await box(page.getByRole("checkbox")))).toBeGreaterThan(end(surface) - 30);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 for (const name of ["multi-step", "comparison-table", "facts-card", "wrapped-buttons"])

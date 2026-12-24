@@ -131,7 +131,7 @@ export function layoutOf(
     });
     const pills = buttons.filter((button) => !links.includes(button));
     const spread = justify === "spaceBetween";
-    // Back and Continue: the link starts the row and the pills end it, on a line of their own too.
+    // Back and Continue: the link starts the row and the pills end it.
     const linkFirst = texts.length === 0 && children[0] !== undefined && links.includes(children[0]);
     const pillsEnd = (spread && texts.length > 0) || (linkFirst && (spread || justify === "start"));
     const captions =
@@ -146,7 +146,11 @@ export function layoutOf(
         if (captions) attrs["data-kind-size"] = "sm";
       } else if (pills.includes(child)) {
         if (texts.length > 0 && (waiting || pills.length > 1)) attrs["data-kind-size"] = "sm";
-        if (pillsEnd && child === pills[0]) attrs["data-end"] = "";
+        if (pillsEnd && child === pills[0]) {
+          attrs["data-end"] = "";
+          const before = children[children.indexOf(child) - 1];
+          if (before) (layout[before.key] as NodeLayout).attrs["data-before-end"] = "";
+        }
       } else if (isText(child) && spread && child === children.at(-1)) {
         if (dataOf<TextBlock>(child)?.text.length <= FIGURE_LENGTH) attrs["data-figure"] = "";
       }
@@ -158,7 +162,7 @@ export function layoutOf(
     const columns = children.filter((child) => child.type === "Column").length;
     // One mark beside words, or one on each side of a column of them; more wrap, since marks can't shrink.
     const fits = marks.length === 1 || (marks.length === 2 && columns === 1);
-    if (fits && children.length > marks.length && pills.length < 2) return "lead";
+    if (fits && children.length > marks.length && buttons.length < 2) return "lead";
     if (columns > 1) return "columns";
     return children.every((child) => isStack(child) || links.includes(child)) ? "text" : "center";
   };
@@ -185,7 +189,7 @@ export function layoutOf(
           view.data as RowBlock,
           { promotes },
           // A child still on its way may be a second button, so a first one isn't a lone text action yet.
-          Array.isArray(declared) && declared.length > (view.data as RowBlock).children.length,
+          !settled && Array.isArray(declared) && declared.length > (view.data as RowBlock).children.length,
         );
         break;
       case "List":

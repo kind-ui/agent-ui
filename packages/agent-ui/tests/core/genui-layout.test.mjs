@@ -217,8 +217,10 @@ test("a mark beside words, or one on each side of a column, keeps to one line, m
 
 test("the first of two buttons beside text is a small pill before the second arrives", () => {
   const row = { id: "root", component: "Row", children: ["ask", "undo", "details"] };
-  const first = surface([row, text("ask"), ...button("undo")]);
+  const first = surface([row, text("ask"), ...button("undo")], undefined, { streaming: true });
   const both = surface([row, text("ask"), ...button("undo"), ...button("details")]);
   assert.deepEqual(first.undo, { "data-kind-size": "sm", "data-kind-button": "secondary" });
   assert.deepEqual(both.undo, first.undo);
+  // One that never arrives isn't waited for once the stream ends.
+  assert.equal(surface([row, text("ask"), ...button("undo")]).undo["data-kind-button"], "link");
 });

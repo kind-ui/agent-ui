@@ -140,14 +140,19 @@
     align-self: auto;
 
     &[data-end] {
-      margin-inline-start: auto;
+      @container kind-surface (width >= 30rem) {
+        margin-inline-start: auto;
+      }
     }
   }
   /* An icon, a thumbnail or a checkbox keeps its place beside the words, which wrap next to it rather than under it. */
   [data-slot="kind-surface-row"][data-flow="lead"] {
     flex-wrap: nowrap;
 
-    & > :is([data-slot="kind-surface-column"], [data-slot="kind-surface-row"]) {
+    &
+      > :is([data-slot="kind-surface-column"], [data-slot="kind-surface-row"]):not(
+        [style*="--kind-genui-weight"]
+      ) {
       flex: 0 1 auto;
     }
     & > [data-slot="kind-surface-check-box"] {
@@ -158,10 +163,19 @@
       width: 7.5rem;
     }
   }
-  /* Buttons that don't fit beside their text go under it together. */
+  /* On a narrow surface, buttons that don't fit beside their text or link go under it together, at the start as every
+     other row of buttons does; those that fit still end the row. */
   @container kind-surface (width < 30rem) {
-    [data-slot="kind-surface-row"][data-flow="actions"] > [data-slot="kind-surface-text"] {
-      flex: 1 0 100%;
+    [data-slot="kind-surface-row"][data-flow="actions"] {
+      &[data-justify="spaceBetween"] {
+        justify-content: flex-start;
+      }
+      & > [data-slot="kind-surface-text"] {
+        flex: 1 0 100%;
+      }
+    }
+    [data-slot="kind-surface-row"] [data-before-end] {
+      margin-inline-end: auto;
     }
   }
   [data-slot="kind-surface-row"]
@@ -193,7 +207,7 @@
       }
       & > [data-slot="kind-surface-button"],
       & > :not([data-slot]) > [data-slot="kind-surface-button"] {
-        align-self: flex-end;
+        align-self: flex-start;
       }
     }
   }
@@ -205,9 +219,16 @@
     grid-template-columns: var(--kind-genui-columns);
     column-gap: var(--kind-genui-space-2);
     overflow: auto hidden;
-    /* Room for a button's hairline at the scroller's edges. */
-    margin-inline: -1px;
-    padding-inline: 1px;
+    /* Room for a button's edge and shadow at the scroller's edges, taken back from the space around it. */
+    margin: calc(-1 * var(--kind-genui-space-1)) -1px;
+    padding: var(--kind-genui-space-1) 1px;
+
+    &[data-gap="3"] {
+      margin-block-start: calc(var(--kind-genui-space-3) - var(--kind-genui-space-1));
+    }
+    &[data-gap="4"] {
+      margin-block-start: calc(var(--kind-genui-space-4) - var(--kind-genui-space-1));
+    }
     --kind-focus-offset: var(--kind-focus-offset-inset);
 
     & :is([data-flow="subgrid"], [data-slot="kind-surface-list-item"]) {
@@ -416,6 +437,15 @@
       max-width: none;
       margin: calc(-1 * var(--kind-genui-pad)) calc(-1 * var(--kind-genui-pad)) 0;
       border-radius: var(--kind-genui-card-radius) var(--kind-genui-card-radius) 0 0;
+
+      /* On a wide surface it leaves room for the words, cropped rather than stretched where the agent set no fit. */
+      @container kind-surface (width >= 30rem) {
+        max-height: 15rem;
+
+        &[data-fit="fill"] {
+          object-fit: cover;
+        }
+      }
     }
   }
 
@@ -671,7 +701,7 @@
       & :is([data-slot="radio-group"], [data-slot="checkbox-group"]) {
         row-gap: var(--kind-genui-space-4);
       }
-      & :is([data-slot="radio"], [data-slot="checkbox"]) {
+      & [data-genui-option] :is([data-slot="radio"], [data-slot="checkbox"]) {
         inset-block: calc((var(--kind-control-height-sm) - var(--kind-hit-area)) / 2);
       }
     }
