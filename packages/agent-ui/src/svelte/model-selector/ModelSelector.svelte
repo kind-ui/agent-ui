@@ -1,14 +1,18 @@
 <!--
   A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
-  footer `actions`. Any `children` replace the trigger and the list.
+  footer `actions`. Models can be pinned and the recent ones remembered, and `providerRail` adds a rail that narrows the
+  list by provider. Any `children` replace the trigger and the list.
 -->
 <script lang="ts">
+  import type { PickerRow } from "@kind-ui/agent-ui/core";
   import type { ComponentProps, Snippet } from "svelte";
   import type { PickerFooterAction } from "../picker/index.js";
-  import PickerContent from "../picker/PickerContent.svelte";
   import PickerTrigger from "../picker/PickerTrigger.svelte";
-  import { setPickerConfig } from "../picker/parts.js";
+  import { type PickerParts, setPickerConfig } from "../picker/parts.js";
   import type { ModelSelectorModel } from "./index.js";
+  import ModelSelectorContent from "./ModelSelectorContent.svelte";
+  import ModelSelectorPin from "./ModelSelectorPin.svelte";
+  import ModelSelectorVirtualRows from "./ModelSelectorVirtualRows.svelte";
   import { parts } from "./parts.js";
 
   type Props = ComponentProps<typeof parts.Root> & {
@@ -17,10 +21,22 @@
     children?: Snippet;
   };
 
-  let { value = $bindable(), open = $bindable(), children, ...props }: Props = $props();
-  setPickerConfig({ parts });
+  let {
+    value = $bindable(),
+    open = $bindable(),
+    favorites = $bindable(),
+    recents = $bindable(),
+    children,
+    ...props
+  }: Props = $props();
+  // Its parts are Picker's, with state the picker parts never read.
+  setPickerConfig({ parts: parts as unknown as PickerParts, trailing, virtual: ModelSelectorVirtualRows });
 </script>
 
-<parts.Root bind:value bind:open {...props}>
-  {#if children}{@render children()}{:else}<PickerTrigger /><PickerContent />{/if}
+{#snippet trailing(row: PickerRow)}
+  {#if row.kind === "item" && !row.opens}<ModelSelectorPin value={row.option.value} />{/if}
+{/snippet}
+
+<parts.Root bind:value bind:open bind:favorites bind:recents {...props}>
+  {#if children}{@render children()}{:else}<PickerTrigger /><ModelSelectorContent />{/if}
 </parts.Root>

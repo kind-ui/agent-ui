@@ -1,10 +1,24 @@
 <script module lang="ts">
-  export const variants = ["all", "plain", "groups", "logos", "composer", "reduced", "refusing", "cost"];
+  export const variants = [
+    "all",
+    "plain",
+    "groups",
+    "logos",
+    "composer",
+    "reduced",
+    "refusing",
+    "cost",
+    "pinned",
+    "sections",
+    "large",
+    "large-rail",
+  ];
 </script>
 
 <script lang="ts">
   import type { ChangeDetails } from "@ui-sdk/core";
-  import { createRawSnippet } from "svelte";
+  import { createLocalStorage } from "@ui-sdk/core";
+  import { createRawSnippet, untrack } from "svelte";
   import {
     ModelSelector,
     ModelSelectorContent,
@@ -13,23 +27,65 @@
   import { Composer, ComposerInput, ComposerSubmit } from "../../../../src/svelte/composer/index.js";
   import { ReasoningEffort } from "../../../../src/svelte/reasoning-effort/index.js";
   import { expose } from "../../shared/expose.js";
-  import { costModels, iconModels, levels, modelActions, models, selectionHost } from "../../shared/model-selector.js";
+  import {
+    costModels,
+    iconModels,
+    levels,
+    manyModels,
+    modelActions,
+    models,
+    selectionHost,
+  } from "../../shared/model-selector.js";
 
-  let { variant }: { variant: string; params: URLSearchParams } = $props();
+  let { variant, params }: { variant: string; params: URLSearchParams } = $props();
 
   const { host, record } = selectionHost();
-  expose({ kindHost: host });
+  let count = $state(Number(untrack(() => params).get("models") ?? 1000));
+  expose({ kindHost: host, kindModels: (next: number) => (count = next) });
 
   const refusing = $derived(variant === "refusing");
   const plain = $derived(variant === "plain");
   const motion = $derived(variant === "reduced" ? "reduced" : undefined);
+  // svelte-ignore state_referenced_locally
+  const storage =
+    variant === "pinned" || variant === "sections"
+      ? createLocalStorage("kind-models")
+      : undefined;
 
   /** A logo's markup as an `svg` element. */
   const logo = (markup: string) => createRawSnippet(() => ({ render: () => markup }));
   const logoModels = iconModels(logo);
 </script>
 
-{#if variant === "cost"}
+{#if variant === "pinned" || variant === "sections"}
+  <div class="p-6">
+    <ModelSelector
+      id="model"
+      models={logoModels}
+      defaultValue="claude-sonnet-5.5"
+      actions={modelActions}
+      onAction={record("action")}
+      providerRail={variant === "pinned"}
+      {storage}
+      defaultFavorites={["gpt-6.1-sol", "grok-4.7"]}
+      defaultRecents={["gemini-3.8-flash"]}
+      onValueChange={record("model")}
+      onFavoritesChange={(favorites: string[], details: ChangeDetails<string>) =>
+        record("favorites")(favorites.join(), details)}
+    />
+  </div>
+{:else if variant === "large" || variant === "large-rail"}
+  <div class="p-6">
+    <ModelSelector
+      id="model"
+      models={manyModels(count)}
+      defaultValue="model-1"
+      providerRail={variant === "large-rail"}
+      defaultFavorites={[]}
+      onValueChange={record("model")}
+    />
+  </div>
+{:else if variant === "cost"}
   <div class="p-6">
     <ModelSelector id="model" models={costModels} defaultValue="claude-sonnet-5.5" />
   </div>

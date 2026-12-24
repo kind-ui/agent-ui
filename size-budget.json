@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 333350,
+  "./core": 337350,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -44,7 +44,7 @@
     "actionPrimitive": 12100,
     "menuBase": 4050,
     "pickerPrimitive": 64200,
-    "modelSelectorPrimitive": 65800,
+    "modelSelectorPrimitive": 75200,
     "addMenuPrimitive": 8700,
     "settingsMenuPrimitive": 9150,
     "approvalModePrimitive": 9150,
