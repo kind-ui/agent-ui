@@ -54,10 +54,12 @@ function spansOf({ row, text, blocks }: PaintedRow): Span[] {
     let at = cursor;
     while (text[at] === "\n" && !text.startsWith(data, at)) at += 1;
     if (!text.startsWith(data, at)) {
+      // Markup between elements, which renders nothing.
+      if (!data.trim()) continue;
       const end = text.indexOf("\n", at);
       const further = missed ? text.slice(at, end < 0 ? undefined : end).indexOf(data) : -1;
-      missed = true;
-      if (further < 0) continue;
+      missed = further < 0;
+      if (missed) continue;
       at += further;
     }
     spans.push({ node, start: at });
