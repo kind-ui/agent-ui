@@ -101,18 +101,21 @@
   }
 
   /* On touch each hit area grows away from the other, so a tap on Copy never opens the menu. */
+  [data-slot="kind-markdown-table-header"] {
+    --kind-hit-area-anchor: 100%;
+
+    &:where(:dir(rtl)) {
+      --kind-hit-area-anchor: 0%;
+    }
+  }
   @media (pointer: coarse) {
     [data-slot="kind-markdown-table-formats"] {
+      --kind-hit-area-anchor: 0%;
       margin-inline-start: 0;
 
-      & :where([data-kind-icon-button])::before {
-        inset-inline: 0 auto;
-        translate: 0 -50%;
+      &:where(:dir(rtl)) {
+        --kind-hit-area-anchor: 100%;
       }
-    }
-    [data-slot="kind-markdown-table-copy"]::before {
-      inset-inline: auto 0;
-      translate: 0 -50%;
     }
   }
 

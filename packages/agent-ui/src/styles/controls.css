@@ -250,10 +250,11 @@
     :where([data-kind-button], [data-kind-icon-button], [data-kind-trigger])::before {
       content: "";
       position: absolute;
-      inset: 50% auto auto 50%;
+      /* 0% keeps the left edges together and grows right, 100% the right edges, so neighbors can grow apart. */
+      inset: 50% auto auto var(--kind-hit-area-anchor, 50%);
       width: max(100%, var(--kind-hit-area));
       height: max(100%, var(--kind-hit-area));
-      translate: -50% -50%;
+      translate: calc(-1 * var(--kind-hit-area-anchor, 50%)) -50%;
     }
   }
 

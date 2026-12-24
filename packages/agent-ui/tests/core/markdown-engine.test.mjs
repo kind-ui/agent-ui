@@ -204,6 +204,13 @@ test("a details tag inside code, a comment or a pre doesn't close it, and a summ
   assert.equal(find({ children: node.summary }, "inlineCode").linked, true);
 });
 
+test("a details tag in another tag's attribute or a tilde fence is text", () => {
+  const [div] = parseOne('<div title="<details>"> shown </div>').children;
+  assert.equal(div.type, "text");
+  const [node] = parseOne("<details>\n<summary>S</summary>\n~~~html\n</details>\n~~~\n</details>").children;
+  assert.equal(find(node, "code").value, "</details>");
+});
+
 test("appending inside a long open details parses only the new text", () => {
   const engine = createMarkdownEngine();
   let source = "<details>\n<summary>S</summary>\n\n";
@@ -219,6 +226,7 @@ test("appending inside a long open details parses only the new text", () => {
 test("streamed details match a one-shot parse at every length, and stay one block", () => {
   for (const source of details) {
     const engine = createMarkdownEngine();
+    const settled = createMarkdownEngine();
     for (let end = 1; end <= source.length; end += 1) {
       const shown = source.slice(0, end);
       assert.deepEqual(
@@ -227,7 +235,12 @@ test("streamed details match a one-shot parse at every length, and stay one bloc
           .set(shown, true)
           .map((block) => block.node),
       );
-      createMarkdownEngine().set(shown, false);
+      assert.deepEqual(
+        settled.set(shown, false).map((block) => block.node),
+        createMarkdownEngine()
+          .set(shown, false)
+          .map((block) => block.node),
+      );
     }
   }
   assert.equal(createMarkdownEngine().set("<details>\n\na\n\nb\n\nc\n\nd\n\ne", true).length, 1);

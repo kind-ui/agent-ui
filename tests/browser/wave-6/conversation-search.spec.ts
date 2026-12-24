@@ -218,6 +218,14 @@ test("a component that renders other text keeps the matches after it lined up", 
   await field(page).fill("rollout");
   await expect(count(page)).toHaveText("2 of 10");
   await expect.poll(async () => (await painted(page, "kind-search"))?.length).toBe(9);
+  // The one after the button is in the list, not the paragraph's own text.
+  const inList = await page.evaluate(
+    () =>
+      [...(CSS.highlights.get("kind-search") ?? [])].filter((range) =>
+        (range as Range).startContainer.parentElement?.closest("li"),
+      ).length,
+  );
+  expect(inList).toBe(1);
 });
 
 test("moving to a match inside closed details opens them, and the reader can close them again", async ({

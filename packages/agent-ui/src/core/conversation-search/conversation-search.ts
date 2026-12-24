@@ -18,7 +18,7 @@ import { createMarkdownEngine, type MarkdownEngine, type MarkdownExtension } fro
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
 import { clearMatches, paintMatches, revealText } from "./highlights.js";
-import { type ConversationSearchMatch, rangesOf, searchText } from "./text.js";
+import { type ConversationSearchMatch, rangesOf, searchBlocks } from "./text.js";
 
 /** A message the search reads: its `text` is Markdown, searched as the text it renders. */
 export type ConversationSearchMessage = { id: string; text: string };
@@ -285,6 +285,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     type Read = {
       markdown: string;
       text: string;
+      blocks: number[];
       engine?: MarkdownEngine;
       query?: string;
       ranges?: readonly { start: number; end: number }[];
@@ -298,7 +299,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       const engine = read ? (read.engine ?? engineOf()) : undefined;
       const next: Read = {
         markdown: message.text,
-        text: searchText(message.text, engine ?? engineOf()),
+        ...searchBlocks(message.text, engine ?? engineOf()),
         ...(engine && { engine }),
       };
       reads.set(message.id, next);
@@ -370,7 +371,9 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         [...rows].flatMap(([index, list]) => {
           const row = conversation?.rowElement(index);
           const message = messages[index];
-          return row && message ? [{ row, text: textOf(message).text, matches: list }] : [];
+          if (!row || !message) return [];
+          const { text, blocks } = textOf(message);
+          return [{ row, text, blocks, matches: list }];
         }),
       );
       if (revealing && shown) {

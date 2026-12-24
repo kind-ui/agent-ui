@@ -5,10 +5,23 @@ export type DetailsTag =
   | { type: "close"; raw: string }
   | { type: "text"; raw: string };
 
-// Comments, preformatted elements and code spans come first, so a tag written inside one isn't read as a tag. An
-// attribute list stops at the next `<`, which keeps a run of unclosed tags linear.
-const tags =
-  /<!--[\s\S]*?(?:-->|$)|<(pre|script|style|textarea)(?=[\s>])[\s\S]*?(?:<\/\1\s*>|$)|(`+)[\s\S]*?\2|(<details(?:\s[^<>]*)?>)|(<\/details\s*>)|(<summary(?:\s[^<>]*)?>)([\s\S]*?)(?:<\/summary\s*>|$)|(<\/summary\s*>)/gi;
+// Attributes stop at the next `<` outside quotes, which keeps a run of unclosed tags linear.
+const attributes = `(?:"[^"]*"|'[^']*'|[^"'<>])*`;
+// What a tag may be written inside comes before the tags: comments, preformatted elements, code, and last any other
+// tag, for its attributes.
+const tags = new RegExp(
+  [
+    "<!--[\\s\\S]*?(?:-->|$)",
+    "<(pre|script|style|textarea)(?=[\\s>])[\\s\\S]*?(?:</\\1\\s*>|$)",
+    "(`+|~{3,})[\\s\\S]*?\\2",
+    `(<details(?=[\\s>])${attributes}>)`,
+    "(</details\\s*>)",
+    `(<summary(?=[\\s>])${attributes}>)([\\s\\S]*?)(?:</summary\\s*>|$)`,
+    "(</summary\\s*>)",
+    `<[a-z]${attributes}>`,
+  ].join("|"),
+  "gi",
+);
 
 /** An HTML block's `<details>` and `<summary>` tags and the text around them. Nothing for a block without either. */
 export function detailsTags(html: string): DetailsTag[] {
@@ -20,8 +33,8 @@ export function detailsTags(html: string): DetailsTag[] {
     found.push({ type: "text", raw: html.slice(read, match.index) });
     read = match.index + raw.length;
     if (open) {
-      const attributes = open.replace(/"[^"]*"|'[^']*'/g, "");
-      found.push({ type: "open", open: /\sopen(?=[\s=>])/i.test(attributes), raw });
+      const names = open.replace(/"[^"]*"|'[^']*'/g, "");
+      found.push({ type: "open", open: /\sopen(?=[\s=>])/i.test(names), raw });
     } else if (summary) found.push({ type: "summary", words, raw });
     else found.push({ type: close ? "close" : "summary-end", raw });
   }

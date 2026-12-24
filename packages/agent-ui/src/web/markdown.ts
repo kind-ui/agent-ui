@@ -93,7 +93,7 @@ const attribute = (el: Element, name: string, value: string | undefined) => {
 };
 
 // What a host's component made an element from, and a link's children as it got them.
-type Made = { component: unknown; components: MarkdownComponents; from: string; children: ChildNode[] };
+type Made = { component: unknown; from: string; children: ChildNode[] };
 const made = new WeakMap<Node, Made>();
 
 /** Draws `node` with the host's component for it, if there is one, reusing `current` when that component made it. */
@@ -101,15 +101,18 @@ function drawCustom(node: MdNode, context: Context, current: ChildNode | undefin
   const { components } = context;
   const component = components[node.type as keyof MarkdownComponents];
   if (!component) return undefined;
+  const entry = current && made.get(current);
+  const last = entry?.component === component ? entry : undefined;
+  const own = last && (current as Element);
   const from = JSON.stringify([node, node.type === "code" && context.streaming]);
-  const last = current && made.get(current);
-  if (last?.components === components && last.from === from) return current as Element;
-  const own = last?.component === component ? (current as Element) : undefined;
-  let children: ChildNode[] = [];
+  const children =
+    node.type === "link"
+      ? node.children.map((child, index) => draw(child, context, last?.children[index]))
+      : [];
+  if (last?.from === from && children.every((child, index) => child === last.children[index])) return own;
   let el: Element | undefined;
   switch (node.type) {
     case "link":
-      children = node.children.map((child, index) => draw(child, context, own && last?.children[index]));
       el = components.link?.({ ...markdownLink(node), children }, own);
       break;
     case "image":
@@ -121,7 +124,7 @@ function drawCustom(node: MdNode, context: Context, current: ChildNode | undefin
     case "code":
       el = components.code?.(markdownCode(node, context), own);
   }
-  if (el) made.set(el, { component, components, from, children });
+  if (el) made.set(el, { component, from, children });
   return el;
 }
 

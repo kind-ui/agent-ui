@@ -54,7 +54,8 @@ export function defineReasoning(): void {
             ":scope > kind-reasoning-content > kind-markdown",
           );
           if (markdown) {
-            if (components !== given) markdown.components = components as MarkdownComponents;
+            if (components ? markdown.components !== components : given)
+              markdown.components = components as MarkdownComponents;
             given = components;
             if (markdown.source !== text) markdown.source = text;
             const streaming = status === "running";

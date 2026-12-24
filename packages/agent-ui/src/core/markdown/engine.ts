@@ -66,7 +66,7 @@ export function createMarkdownEngine({
   let flows = new Map<string, Flow[]>();
   let blocks: MarkdownBlock[] = [];
   // What each block was made from: one source block, or those a `<details>` runs through.
-  let made: { sources: string[]; flows: Flow[][] }[] = [];
+  let made: { sources: string[]; flows: Flow[][]; closed: boolean }[] = [];
 
   return {
     set(source, streaming) {
@@ -100,6 +100,7 @@ export function createMarkdownEngine({
         const end = start + (last?.sources.length ?? 0);
         if (
           previous?.final &&
+          (last?.closed || end === sources.length) &&
           last?.sources.every((block, at) => sources[start + at] === block) &&
           end <= finalCount
         ) {
@@ -127,7 +128,7 @@ export function createMarkdownEngine({
             previous && same ? previous.node : { type: "root" as const, children: nest(from.flat()) };
           next.push({ key, final, node });
         }
-        nextMade.push({ sources: own, flows: from });
+        nextMade.push({ sources: own, flows: from, closed: open === 0 });
       }
       flows = nextFlows;
       blocks = next;

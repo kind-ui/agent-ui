@@ -52,10 +52,22 @@ function textOf(node: MdNode): string {
  * blocks that changed.
  */
 export function searchText(markdown: string, engine: MarkdownEngine = createMarkdownEngine()): string {
-  return engine
-    .set(markdown, false)
-    .map((block) => textOf(block.node))
-    .join(BREAK);
+  return blockTexts(markdown, engine).join(BREAK);
+}
+
+const blockTexts = (markdown: string, engine: MarkdownEngine) =>
+  engine.set(markdown, false).map((block) => textOf(block.node));
+
+/** `searchText`, and where each block starts in it. */
+export function searchBlocks(markdown: string, engine: MarkdownEngine): { text: string; blocks: number[] } {
+  const blocks: number[] = [];
+  let text = "";
+  for (const [index, block] of blockTexts(markdown, engine).entries()) {
+    if (index > 0) text += BREAK;
+    blocks.push(text.length);
+    text += block;
+  }
+  return { text, blocks };
 }
 
 /** Every place `query` appears in `text`, in order, with case and accents folded as UI SDK's `matchRanges` folds them. */
