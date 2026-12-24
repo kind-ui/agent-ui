@@ -72,8 +72,8 @@ All 65 components, grouped by the job they do. The item is the React name: add `
 | `transcript` | Transcript | You show timed, speaker-labelled speech with search and seeking. |
 | `selection` | Selection | A person selects text in a reply and picks an action for it. |
 | `action` | Action | You show an action run on selected text, quoting the text above its result. |
-| `data-table` | Data Table | The agent returns rows of data or compares items: typed columns that sort, copy as text and take streamed rows. |
-| `facts` | Facts | An answer states key facts, like a product's specs or a record's fields, as labels beside their values. |
+| `data-table` | Data Table | The agent returns rows of data or compares items: typed columns that sort, copy as text and take streamed rows. Experimental, outside semver; its page is `https://kindui.dev/llms.mdx/docs/agent-ui/experimental/data-table.md`. |
+| `facts` | Facts | An answer states key facts, like a product's specs or a record's fields, as labels beside their values. Experimental, outside semver; its page is `https://kindui.dev/llms.mdx/docs/agent-ui/experimental/facts.md`. |
 
 ## Indicators and notices
 

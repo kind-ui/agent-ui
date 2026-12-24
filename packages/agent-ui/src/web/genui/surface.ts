@@ -5,7 +5,7 @@ import {
   type SurfaceOptions,
   type SurfaceState,
   surfacePrimitive,
-} from "@kind-ui/agent-ui/genui/surface";
+} from "@kind-ui/agent-ui/experimental/genui/surface";
 import type { ActionDetails } from "@ui-sdk/core";
 import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";

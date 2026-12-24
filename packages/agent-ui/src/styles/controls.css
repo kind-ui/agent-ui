@@ -213,6 +213,43 @@
     }
   }
 
+  /* A text action in a line of text: the text's own size and ink with no box, underlined on hover and focus. Beside
+     `sm` text it's `data-kind-size="sm"`. */
+  :where([data-kind-button="link"]) {
+    --kind-control-icon-color: currentColor;
+
+    align-items: baseline;
+    height: auto;
+    padding: 0;
+    border-radius: 2px;
+    text-decoration: underline transparent;
+    text-underline-offset: 0.2em;
+    transition: text-decoration-color var(--kind-duration-fast) var(--kind-ease-in-out);
+
+    &:where([data-kind-size="sm"]) {
+      padding: 0;
+      font-size: var(--kind-text-sm);
+      line-height: var(--kind-text-sm-leading);
+      letter-spacing: var(--kind-text-sm-tracking);
+    }
+    &:where(:is(:hover, :active):not(:disabled, [data-disabled], [aria-disabled="true"]), :focus-visible) {
+      background-color: transparent;
+      text-decoration-color: currentColor;
+    }
+    &:where(:active) {
+      scale: none;
+    }
+    /* A 24px target that takes no room in the line. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 1.5rem);
+      height: max(100%, 1.5rem);
+      translate: -50% -50%;
+    }
+  }
+
   :where([data-kind-icon-button]) {
     width: var(--kind-control-block-size);
     padding: 0;

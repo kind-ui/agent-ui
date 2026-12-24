@@ -7,6 +7,23 @@
     --kind-data-table-sortable-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
   }
 
+  /* On a surface the words line up with the text around them, so the band and rules reach past it by the cells'
+     padding, or as far as a tighter card allows. */
+  [data-slot="kind-surface-block"] > [data-slot="kind-data-table"] {
+    margin-inline: calc(-1 * var(--kind-genui-table-reach, 0.875rem));
+    max-width: none;
+  }
+  /* Beside another block it stays in its box, so two tables never overlap; a card's own padding holds the band. */
+  :is([data-slot="kind-surface-row"], [data-slot="kind-surface-list"][data-direction="horizontal"]) {
+    --kind-genui-table-reach: 0px;
+  }
+  [data-slot="kind-surface-modal"] [data-slot="dialog-content"] {
+    --kind-genui-table-reach: 0.875rem;
+  }
+  [data-slot="kind-surface-card"] {
+    --kind-genui-table-reach: min(0.875rem, var(--kind-genui-pad));
+  }
+
   /* With a caption, Copy sits at the caption's end rather than over the header band, so it needs no fade. */
   [data-slot="kind-data-table-header"]:where([data-caption] > *) {
     background-image: none;

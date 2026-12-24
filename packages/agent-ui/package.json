@@ -53,23 +53,23 @@
       "types": "./dist/core/index.d.ts",
       "default": "./dist/core/index.js"
     },
-    "./genui": {
+    "./experimental/genui": {
       "types": "./dist/core/genui/index.d.ts",
       "default": "./dist/core/genui/index.js"
     },
-    "./genui/data-table": {
+    "./experimental/genui/data-table": {
       "types": "./dist/core/genui/blocks/data-table/index.d.ts",
       "default": "./dist/core/genui/blocks/data-table/index.js"
     },
-    "./genui/facts": {
+    "./experimental/genui/facts": {
       "types": "./dist/core/genui/blocks/facts/index.d.ts",
       "default": "./dist/core/genui/blocks/facts/index.js"
     },
-    "./genui/kind": {
+    "./experimental/genui/kind": {
       "types": "./dist/core/genui/kind.d.ts",
       "default": "./dist/core/genui/kind.js"
     },
-    "./genui/surface": {
+    "./experimental/genui/surface": {
       "types": "./dist/core/genui/surface.d.ts",
       "default": "./dist/core/genui/surface.js"
     },
@@ -101,7 +101,11 @@
       "types": "./dist/adapters/ai-sdk/internal.d.ts",
       "default": "./dist/adapters/ai-sdk/internal.js"
     },
-    "./adapters/ai-sdk/genui/server": {
+    "./adapters/ai-sdk/experimental/genui": {
+      "types": "./dist/adapters/ai-sdk/genui/index.d.ts",
+      "default": "./dist/adapters/ai-sdk/genui/index.js"
+    },
+    "./adapters/ai-sdk/experimental/genui/server": {
       "types": "./dist/adapters/ai-sdk/genui/server.d.ts",
       "default": "./dist/adapters/ai-sdk/genui/server.js"
     },

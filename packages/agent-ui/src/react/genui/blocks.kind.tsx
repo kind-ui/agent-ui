@@ -1,6 +1,6 @@
 "use client";
 
-import type { KindFactsBlock, KindTableBlock } from "@kind-ui/agent-ui/genui/kind";
+import type { KindFactsBlock, KindTableBlock } from "@kind-ui/agent-ui/experimental/genui/kind";
 import { type ComponentType, lazy } from "react";
 import { parts, type SurfaceBlocks } from "./surface.js";
 
@@ -19,7 +19,7 @@ const kindBlock = <Data,>(load: () => Promise<ComponentType<Data>>) =>
 
 /**
  * The Kind catalog's blocks, beside `basicBlocks`: `Table` (Data Table) and `Facts`. Pass `kindCatalog` and
- * `kindReaders` from `@kind-ui/agent-ui/genui/kind` to the Surface with them.
+ * `kindReaders` from `@kind-ui/agent-ui/experimental/genui/kind` to the Surface with them.
  */
 export const kindBlocks: SurfaceBlocks = {
   Table: kindBlock<KindTableBlock>(() =>

@@ -1,4 +1,4 @@
-import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/genui/surface";
+import type { SurfaceAction, SurfaceData } from "@kind-ui/agent-ui/experimental/genui/surface";
 
 const files = import.meta.glob<{ messages: unknown[] }>("../a2ui/catalogs/basic/v1/examples/*.json", {
   eager: true,
@@ -262,4 +262,141 @@ export const mixed: SurfaceData = {
       },
     ),
   ],
+};
+
+const text = (id: string, text: string, variant?: "caption") => ({
+  id,
+  component: "Text",
+  text,
+  ...(variant && { variant }),
+});
+const button = (id: string, label: string, variant?: "primary" | "borderless") => [
+  text(`${id}_label`, label),
+  {
+    id,
+    component: "Button",
+    child: `${id}_label`,
+    action: { event: { name: id } },
+    ...(variant && { variant }),
+  },
+];
+
+export const designs: Record<string, SurfaceData> = {
+  "multi-step": {
+    messages: [
+      create(
+        "multi_step",
+        [
+          { id: "root", component: "Card", child: "column" },
+          { id: "column", component: "Column", children: ["head", "fields", "actions"] },
+          { id: "head", component: "Column", children: ["step", "title", "detail"] },
+          text("step", "Step 2 of 3", "caption"),
+          text("title", "## Your details"),
+          text("detail", "We send the confirmation to this address.", "caption"),
+          { id: "fields", component: "Column", children: ["name", "email", "party", "notes"] },
+          { id: "name", component: "TextField", label: "Full name", value: { "@path": "/name" } },
+          { id: "email", component: "TextField", label: "Email", value: { "@path": "/email" } },
+          {
+            id: "party",
+            component: "ChoicePicker",
+            label: "Party size",
+            displayStyle: "chips",
+            options: ["2", "3", "4", "5+"].map((label) => ({ label, value: label })),
+            value: { "@path": "/party" },
+          },
+          {
+            id: "notes",
+            component: "TextField",
+            label: "Notes for the restaurant",
+            variant: "longText",
+            placeholder: "Allergies, high chair, a quiet table",
+            value: { "@path": "/notes" },
+          },
+          { id: "actions", component: "Row", children: ["back", "next"], justify: "spaceBetween" },
+          ...button("back", "Back", "borderless"),
+          ...button("next", "Continue", "primary"),
+        ],
+        { name: "Maya Okafor", email: "maya@northwind.example", party: ["4"], notes: "" },
+      ),
+    ],
+  },
+  "comparison-table": {
+    messages: [
+      create("comparison_table", [
+        { id: "root", component: "Card", child: "column" },
+        { id: "column", component: "Column", children: ["head", "plans", "actions"] },
+        { id: "head", component: "Column", children: ["title", "detail"] },
+        text("title", "## Which plan fits a 12-person team"),
+        text("detail", "Prices per seat, billed yearly.", "caption"),
+        {
+          id: "plans",
+          "@catalogId": KIND,
+          component: "Table",
+          caption: "Plans",
+          columns: [
+            { key: "feature", label: "Feature" },
+            { key: "starter", label: "Starter" },
+            { key: "team", label: "Team" },
+            { key: "enterprise", label: "Enterprise" },
+          ],
+          rows: [
+            { feature: "Seats", starter: "1", team: "Up to 20", enterprise: "Unlimited" },
+            { feature: "Price per seat", starter: "Free", team: "$24", enterprise: "Custom" },
+            { feature: "Audit log", starter: "No", team: "30 days", enterprise: "1 year" },
+            { feature: "Single sign-on", starter: "No", team: "No", enterprise: "Yes" },
+          ],
+        },
+        { id: "actions", component: "Row", children: ["choose", "compare"] },
+        ...button("choose", "Choose Team"),
+        ...button("compare", "Compare all plans"),
+      ]),
+    ],
+  },
+  "facts-card": {
+    messages: [
+      create("facts_card", [
+        { id: "root", component: "Card", child: "column" },
+        { id: "column", component: "Column", children: ["head", "specs", "actions"] },
+        { id: "head", component: "Column", children: ["title", "detail"] },
+        text("title", "## Ultralight laptop, 13-inch"),
+        text("detail", "8 cores, 16 GB, 512 GB", "caption"),
+        {
+          id: "specs",
+          "@catalogId": KIND,
+          component: "Facts",
+          columns: 2,
+          items: [
+            { label: "Weight", value: "1.24 kg", hint: "With the battery in" },
+            { label: "Battery life", value: "18 hours" },
+            { label: "Display", value: "13.6 in, 2560 × 1664" },
+            { label: "Ports", value: "2 × USB-C, 1 × HDMI, headphones" },
+            { label: "Price", value: "$1,099", hint: "Before tax" },
+          ],
+        },
+        { id: "actions", component: "Row", children: ["add", "compare"] },
+        ...button("add", "Add to cart"),
+        ...button("compare", "Compare"),
+      ]),
+    ],
+  },
+  "wrapped-buttons": {
+    messages: [
+      create("wrapped_buttons", [
+        { id: "root", component: "Card", child: "column" },
+        { id: "column", component: "Column", children: ["title", "note", "steps", "actions"] },
+        text("title", "## Move the project to another workspace"),
+        { id: "note", component: "Row", children: ["note_text", "undo", "details"], justify: "spaceBetween" },
+        text("note_text", "Maya moved it to Archive on Tuesday."),
+        ...button("undo", "Undo"),
+        ...button("details", "See the details"),
+        { id: "steps", component: "Row", children: ["earlier", "review"] },
+        ...button("earlier", "Choose another workspace", "borderless"),
+        ...button("review", "Review who gets access"),
+        { id: "actions", component: "Row", children: ["move", "copy", "ask"] },
+        ...button("move", "Move to Northwind"),
+        ...button("copy", "Make a copy instead"),
+        ...button("ask", "Ask an owner to approve it"),
+      ]),
+    ],
+  },
 };

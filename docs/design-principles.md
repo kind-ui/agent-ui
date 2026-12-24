@@ -49,7 +49,7 @@ A part opts in with an attribute its core slot writes, so both render layers dra
 
 | Attribute | Use it for |
 | --- | --- |
-| `data-kind-button` | A text pill: ghost by default, `="secondary"` raised with a hairline, `="soft"` on the bubble fill, `="primary"` the ink pill (one per surface), `="danger"` and `="danger-ghost"`. |
+| `data-kind-button` | A text pill: ghost by default, `="secondary"` raised with a hairline, `="soft"` on the bubble fill, `="primary"` the ink pill (one per surface), `="danger"` and `="danger-ghost"`; `="link"` a text action inside a line of text, in the text's own size. |
 | `data-kind-icon-button` | A circle with one icon and an accessible name: copy, close, more, previous and next. |
 | `data-kind-trigger` | What opens a menu, picker or popover: a ghost pill with a muted label that turns to ink on hover and while open. |
 | `data-kind-size` | `="sm"` (28) or `="lg"` (36) on any of the three above; 32 by default. |

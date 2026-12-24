@@ -1,6 +1,6 @@
 "use client";
 
-import { factsPrimitive } from "@kind-ui/agent-ui/genui/facts";
+import { factsPrimitive } from "@kind-ui/agent-ui/experimental/genui/facts";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
 

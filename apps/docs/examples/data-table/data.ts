@@ -1,4 +1,4 @@
-import type { DataTableColumn, DataTableRow } from "@kind-ui/agent-ui/genui/data-table";
+import type { DataTableColumn, DataTableRow } from "@kind-ui/agent-ui/experimental/genui/data-table";
 
 export const columns: DataTableColumn[] = [
   { key: "service", label: "Service" },

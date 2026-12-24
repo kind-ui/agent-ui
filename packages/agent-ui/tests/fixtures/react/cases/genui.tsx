@@ -1,6 +1,6 @@
-import { basicCatalog } from "@kind-ui/agent-ui/genui";
-import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/genui/kind";
-import type { SurfaceData } from "@kind-ui/agent-ui/genui/surface";
+import { basicCatalog } from "@kind-ui/agent-ui/experimental/genui";
+import { kindCatalog, kindReaders } from "@kind-ui/agent-ui/experimental/genui/kind";
+import type { SurfaceData } from "@kind-ui/agent-ui/experimental/genui/surface";
 import type { AgentAction } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { flushSync } from "react-dom";
@@ -11,6 +11,7 @@ import { expose } from "../../shared/expose.js";
 import {
   actionHost,
   booking,
+  designs,
   examples,
   messagesRecord,
   mixed,
@@ -131,10 +132,17 @@ function Messages() {
 const blocks = { ...basicBlocks, ...kindBlocks };
 const catalogs = [basicCatalog, kindCatalog];
 
-function Mixed() {
+function Mixed({ data = mixed }: { data?: SurfaceData | undefined }) {
   return (
     <div className={page}>
-      <Surface id="surface" data={mixed} catalogs={catalogs} readers={kindReaders} blocks={blocks} />
+      <Surface
+        id="surface"
+        data={data}
+        catalogs={catalogs}
+        readers={kindReaders}
+        blocks={blocks}
+        onAction={() => {}}
+      />
     </div>
   );
 }
@@ -148,4 +156,5 @@ export const cases = {
   turns: () => <Turns />,
   messages: () => <Messages />,
   mixed: () => <Mixed />,
+  design: (params: URLSearchParams) => <Mixed data={designs[params.get("name") ?? ""]} />,
 };

@@ -66,7 +66,7 @@ test("no Lit, no client zod, and A2UI's libraries only inside generative UI's su
   has("src/react/a2ui.tsx: imports @a2ui/renderer; only @a2ui/web_core and @a2ui/agent are peers");
   has("src/core/genui/models.ts: imports SurfaceModel from @a2ui/web_core/state; only DataModel");
   has("src/core/genui/models.ts: imports * from @a2ui/web_core/state; only DataModel");
-  has("src/adapters/ai-sdk/chat.ts: imports @kind-ui/agent-ui/genui; only render layers import");
+  has("src/adapters/ai-sdk/chat.ts: imports @kind-ui/agent-ui/experimental/genui; only render layers import");
   has("src/adapters/ai-sdk/chat.ts: imports zod; no client entry bundles zod");
   has("src/adapters/ai-sdk/chat.ts: imports lit; nothing in the package imports Lit");
 });

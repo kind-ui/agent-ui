@@ -3,7 +3,7 @@
   dates read in the locale and links open in a new tab. Rows streamed in render only themselves.
 -->
 <script lang="ts">
-  import type { DataTableCell, DataTableColumnView, DataTableRowView } from "@kind-ui/agent-ui/genui/data-table";
+  import type { DataTableCell, DataTableColumnView, DataTableRowView } from "@kind-ui/agent-ui/experimental/genui/data-table";
   import type { ComponentProps } from "svelte";
   import {
     KindScrollArea,

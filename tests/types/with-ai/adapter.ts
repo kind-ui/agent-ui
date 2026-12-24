@@ -7,12 +7,14 @@ import {
   fromChatStatus,
   fromUIMessagePart,
   fromUIMessages,
+  toApprovalResponse,
+} from "@kind-ui/agent-ui/adapters/ai-sdk";
+import {
   type SurfaceDataTypes,
   surfaceAction,
   surfaceState,
-  toApprovalResponse,
-} from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/genui/server";
+} from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui";
+import { genui } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui/server";
 import { pricesFromGateway, usageMetadata } from "@kind-ui/agent-ui/adapters/ai-sdk/usage";
 import type {
   AbstractChat,

@@ -17,15 +17,22 @@ export default defineConfig({
   server: { hmr: false },
   resolve: {
     alias: {
-      "@kind-ui/agent-ui/genui/data-table": here("../../../src/core/genui/blocks/data-table/index.ts"),
-      "@kind-ui/agent-ui/genui/facts": here("../../../src/core/genui/blocks/facts/index.ts"),
+      "@kind-ui/agent-ui/experimental/genui/data-table": here(
+        "../../../src/core/genui/blocks/data-table/index.ts",
+      ),
+      "@kind-ui/agent-ui/experimental/genui/facts": here("../../../src/core/genui/blocks/facts/index.ts"),
       "@kind-ui/agent-ui/core": here("../../../src/core/index.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/harness": here("../../../src/adapters/ai-sdk/harness.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/branches": here("../../../src/adapters/ai-sdk/branches.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/connection": here("../../../src/adapters/ai-sdk/connection.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/threads": here("../../../src/adapters/ai-sdk/threads.ts"),
       "@kind-ui/agent-ui/adapters/ai-sdk/internal": here("../../../src/adapters/ai-sdk/internal.ts"),
-      "@kind-ui/agent-ui/adapters/ai-sdk/genui/server": here("../../../src/adapters/ai-sdk/genui/server.ts"),
+      "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui/server": here(
+        "../../../src/adapters/ai-sdk/genui/server.ts",
+      ),
+      "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui": here(
+        "../../../src/adapters/ai-sdk/genui/index.ts",
+      ),
       "@kind-ui/agent-ui/adapters/ai-sdk": here("../../../src/adapters/ai-sdk/index.ts"),
     },
   },
