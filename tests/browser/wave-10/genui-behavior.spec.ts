@@ -94,16 +94,18 @@ const movable = (page: Page, added: number[]) =>
     return [...free];
   }, added);
 
-for (const name of [
+for (const { name, width } of [
   "login-form",
   "track-list",
   "scaffold-row-layout",
   "financial-data-grid",
   "flight-status",
-]) {
-  test(`${name} streams by the rules: whole envelopes, no placeholders, nothing above moves or mounts twice`, async ({
+  "live-invitation-builder",
+].flatMap((name) => [1280, 390].map((width) => ({ name, width })))) {
+  test(`${name} at ${width}px streams by the rules: whole envelopes, no placeholders, nothing above moves or mounts twice`, async ({
     page,
   }) => {
+    await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/?c=genui&case=stream&name=${name}`);
     const { steps, kinds } = await page.evaluate(() => {
@@ -193,8 +195,7 @@ test("a press sends the button's event once, with the fields' values, and waits 
   await page.getByRole("textbox", { name: "Name" }).fill("Ada");
   await page.getByRole("textbox", { name: "Email" }).fill("ada@example.com");
   await page.getByRole("radio", { name: "Terrace" }).click();
-  // A chip is its label; the checkbox inside it is visually hidden.
-  await page.getByText("Birthday", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Birthday" }).click();
   await page.getByRole("checkbox", { name: "Text me a reminder" }).click();
   await expect(book(page)).not.toHaveAttribute("aria-disabled");
   await book(page).click();
@@ -289,7 +290,7 @@ const cases = [
     target: field("checkbox", "Extras"),
     action: "setValue",
     args: [["quiet"]],
-    pointer: (page: Page) => page.getByText("Quiet corner", { exact: true }).click(),
+    pointer: (page: Page) => page.getByRole("checkbox", { name: "Quiet corner" }).click(),
   },
   {
     target: field("slider", "Guests"),

@@ -8,6 +8,7 @@ import { defineSurface } from "../../../../src/web/genui/surface.js";
 import {
   actionHost,
   booking,
+  designs,
   examples,
   messagesRecord,
   mixed,
@@ -140,9 +141,9 @@ const messages = (root: HTMLElement) => {
   root.append(el);
 };
 
-const mixedCase = (root: HTMLElement) => {
+const withKind = (root: HTMLElement, data: SurfaceData) => {
   const el = page();
-  const shown = surface("surface", mixed);
+  const shown = surface("surface", data);
   shown.catalogs = [basicCatalog, kindCatalog];
   shown.readers = kindReaders;
   shown.blocks = { ...basicBlocks, ...kindBlocks };
@@ -151,7 +152,9 @@ const mixedCase = (root: HTMLElement) => {
 };
 
 export const cases = {
-  mixed: mixedCase,
+  mixed: (root: HTMLElement) => withKind(root, mixed),
+  design: (root: HTMLElement, params: URLSearchParams) =>
+    withKind(root, designs[params.get("name") ?? ""] ?? mixed),
   example,
   stream,
   rows: rowsCase,

@@ -12,7 +12,7 @@ import { defineInternalSelect } from "../internal/select.js";
 import { defineInternalSlider } from "../internal/slider.js";
 import { defineInternalTabs } from "../internal/tabs.js";
 import { defineInternalTimeInput } from "../internal/time-input.js";
-import { CHECK, describe, fieldFrame, invalid } from "./blocks.basic.js";
+import { CHECK, describe, fieldFrame } from "./blocks.basic.js";
 import { arrange, attribute, element, type SurfaceDrawing, text, write } from "./surface.js";
 
 defineInternalDialog();
@@ -45,6 +45,13 @@ export const Modal: Fill = (el, key, drawing) => {
   };
 };
 
+// Two halves under one label are told apart by name.
+const half = (input: Element, part: string, field: SurfaceDateTimeState) =>
+  describe(
+    input,
+    field.date && field.time ? { ...field, labelId: undefined, name: `${field.name}, ${part}` } : field,
+  );
+
 export const DateTimeInput: Fill = (el, key, drawing) => {
   const frame = fieldFrame(el);
   const inputs = element("span", { "data-genui-inputs": "" });
@@ -76,16 +83,14 @@ export const DateTimeInput: Fill = (el, key, drawing) => {
       write(date, "min", field.dateMin);
       write(date, "max", field.dateMax);
       write(date, "readOnly", field.readOnly);
-      attribute(date, "aria-label", field.time ? `${field.name}, date` : field.name);
-      invalid(date, field);
+      half(date, "date", field);
     }
     const timeInput = time?.firstElementChild;
     if (timeInput) {
       write(timeInput, "min", field.timeMin);
       write(timeInput, "max", field.timeMax);
       write(timeInput, "readOnly", field.readOnly);
-      attribute(timeInput, "aria-label", field.date ? `${field.name}, time` : field.name);
-      invalid(timeInput, field);
+      half(timeInput, "time", field);
     }
     arrange(
       inputs,

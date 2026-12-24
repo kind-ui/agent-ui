@@ -1,22 +1,52 @@
 /* Generative UI (A2UI surfaces): the basic blocks' layout and look, keyed on each block's `data-slot` and the
-   attributes its core slot writes, with every value from `--kind-*` tokens. Fields take Question's field look. */
+   attributes its core slot writes, with every value from `--kind-*` tokens. The agent sends no spacing, so core writes
+   what a gap separates (`data-gap`) and what a Row holds (`data-flow`); see `core/genui/layout.ts`. */
+@property --kind-genui-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes kind-genui-fade {
+  from {
+    --kind-genui-fade: 2rem;
+  }
+  to {
+    --kind-genui-fade: 0px;
+  }
+}
 @layer components {
   [data-slot="kind-surface"] {
-    --kind-genui-gap: 12px;
+    /* A 4px scale: lines of one stack, related items, items of a list, sections and fields, a card's padding. */
+    --kind-genui-space-1: 0.25rem;
+    --kind-genui-space-2: 0.5rem;
+    --kind-genui-space-3: 0.75rem;
+    --kind-genui-space-4: 1rem;
+    --kind-genui-space-5: 1.25rem;
+
     display: flex;
     flex-direction: column;
-    gap: var(--kind-genui-gap);
+    gap: var(--kind-genui-space-4);
     min-width: 0;
+    container: kind-surface / inline-size;
     font-size: var(--kind-text-md);
     line-height: var(--kind-text-md-leading);
     letter-spacing: var(--kind-text-md-tracking);
     color: var(--kind-color-fg);
   }
 
+  [data-slot^="kind-surface-"][data-gap="1"] {
+    margin-block-start: var(--kind-genui-space-1);
+  }
+  [data-slot^="kind-surface-"][data-gap="3"] {
+    margin-block-start: var(--kind-genui-space-3);
+  }
+  [data-slot^="kind-surface-"][data-gap="4"] {
+    margin-block-start: var(--kind-genui-space-4);
+  }
+
   /* Rows and Columns: a flex line whose children take their `weight`. */
   :is([data-slot="kind-surface-row"], [data-slot="kind-surface-column"], [data-slot="kind-surface-list"]) {
     display: flex;
-    gap: var(--kind-genui-gap);
     min-width: 0;
 
     /* A child block's element, or on Web Components the element inside its part's layout-free wrapper. */
@@ -32,17 +62,36 @@
   [data-slot="kind-surface-row"],
   [data-slot="kind-surface-list"][data-direction="horizontal"] {
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: center;
+  }
+  [data-slot="kind-surface-row"] {
+    flex-wrap: wrap;
+    gap: var(--kind-genui-space-2);
+
+    /* As wide as its longest word or figure, so "$43,500.25" moves to the next line whole instead of splitting. */
+    & > *,
+    & > :not([data-slot]) > * {
+      min-width: auto;
+      max-width: 100%;
+    }
+  }
+  [data-slot="kind-surface-list"] {
+    gap: var(--kind-genui-space-3);
   }
   :is([data-slot="kind-surface-column"], [data-slot="kind-surface-list"]:not([data-direction="horizontal"])) {
     flex-direction: column;
   }
   [data-slot="kind-surface-list"][data-direction="horizontal"] {
-    flex-wrap: nowrap;
     overflow-x: auto;
+    scroll-snap-type: x proximity;
     /* The scroller clips, so focus rings inside it sit inside their control. */
     --kind-focus-offset: var(--kind-focus-offset-inset);
+
+    & > [data-slot="kind-surface-list-item"] {
+      flex: none;
+      max-width: 85%;
+      scroll-snap-align: start;
+    }
   }
   :is([data-slot="kind-surface-row"], [data-slot="kind-surface-column"], [data-slot="kind-surface-list"]) {
     &[data-justify="center"] {
@@ -73,20 +122,138 @@
       align-items: stretch;
     }
   }
+  /* What a Row holds decides how it lines up, unless the agent says: a label and its value share a baseline, and an
+     icon or a button centers on the words beside it. */
+  [data-slot="kind-surface-row"][data-align="stretch"] {
+    &:is([data-flow="text"], [data-flow="columns"]) {
+      align-items: baseline;
+    }
+    &:is([data-flow="center"], [data-flow="lead"], [data-flow="actions"]) {
+      align-items: center;
+    }
+  }
+  [data-slot="kind-surface-row"][data-flow="columns"] {
+    gap: var(--kind-genui-space-4);
+  }
+  [data-slot="kind-surface-row"] [data-slot="kind-surface-button"] {
+    align-self: auto;
+
+    &[data-end] {
+      margin-inline-start: auto;
+    }
+  }
+  /* An icon, a thumbnail or a checkbox keeps its place beside the words, which wrap next to it rather than under it. */
+  [data-slot="kind-surface-row"][data-flow="lead"] {
+    flex-wrap: nowrap;
+
+    & > :is([data-slot="kind-surface-column"], [data-slot="kind-surface-row"]) {
+      flex: 0 1 auto;
+    }
+    & > [data-slot="kind-surface-check-box"] {
+      flex: none;
+    }
+    & > [data-slot="kind-surface-image"][data-variant="mediumFeature"],
+    & > :not([data-slot]) > [data-slot="kind-surface-image"][data-variant="mediumFeature"] {
+      width: 7.5rem;
+    }
+  }
+  /* Buttons that don't fit beside their text go under it together. */
+  @container kind-surface (width < 30rem) {
+    [data-slot="kind-surface-row"][data-flow="actions"] > [data-slot="kind-surface-text"] {
+      flex: 1 0 100%;
+    }
+  }
+  [data-slot="kind-surface-row"]
+    > :is([data-slot="kind-surface-text-field"], [data-slot="kind-surface-slider"]) {
+    flex: 1 1 10rem;
+  }
+
+  /* A Row of columns, cards, images or fields: they share the width, and stack on a narrow surface. */
+  [data-slot="kind-surface-row"][data-flow="layout"] {
+    gap: var(--kind-genui-space-4);
+
+    &
+      > :is(
+        [data-slot="kind-surface-choice-picker"],
+        [data-slot="kind-surface-date-time-input"],
+        [data-slot="kind-surface-image"]
+      ),
+    & > :not([data-slot]) > [data-slot="kind-surface-image"] {
+      flex: 1 1 10rem;
+    }
+
+    @container kind-surface (width < 30rem) {
+      flex-direction: column;
+      align-items: stretch;
+
+      & > [data-slot],
+      & > :not([data-slot]) > [data-slot] {
+        flex: none;
+      }
+      & > [data-slot="kind-surface-button"],
+      & > :not([data-slot]) > [data-slot="kind-surface-button"] {
+        align-self: flex-end;
+      }
+    }
+  }
+
+  /* Rows whose cells carry the same weights are a table: one grid sizes every row's columns, each at least as wide as
+     its longest figure, and scrolls sideways when they don't fit. */
+  [data-slot^="kind-surface-"][data-flow="grid"] {
+    display: grid;
+    grid-template-columns: var(--kind-genui-columns);
+    column-gap: var(--kind-genui-space-2);
+    overflow-x: auto;
+    --kind-focus-offset: var(--kind-focus-offset-inset);
+
+    & :is([data-flow="subgrid"], [data-slot="kind-surface-list-item"]) {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
+    }
+
+    /* A figure cut at the edge fades out there, so it doesn't read as a smaller one. */
+    @supports (animation-timeline: scroll()) {
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--kind-genui-fade)), transparent);
+      animation: kind-genui-fade linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: calc(100% - 2rem) 100%;
+
+      &:dir(rtl) {
+        mask-image: linear-gradient(to left, #000 calc(100% - var(--kind-genui-fade)), transparent);
+      }
+    }
+  }
+
   [data-slot="kind-surface-list-item"] {
     display: block;
     min-width: 0;
   }
 
   [data-slot="kind-surface-card"] {
+    --kind-genui-pad: var(--kind-genui-space-4);
+    --kind-genui-card-radius: var(--kind-radius-lg);
+
     display: flex;
     flex-direction: column;
-    gap: var(--kind-genui-gap);
     min-width: 0;
-    padding: 16px;
-    border: 1px solid var(--kind-color-hairline);
-    border-radius: var(--kind-radius-lg);
-    background-color: var(--kind-color-raised);
+    padding: var(--kind-genui-pad);
+    border-radius: var(--kind-genui-card-radius);
+    background-color: var(--kind-color-surface);
+    box-shadow: 0 0 0 1px var(--kind-color-hairline);
+
+    @container kind-surface (width >= 30rem) {
+      --kind-genui-pad: var(--kind-genui-space-5);
+    }
+
+    /* No box inside a box: a card in a card is a quiet well. */
+    & [data-slot="kind-surface-card"] {
+      --kind-genui-pad: var(--kind-genui-space-3);
+      --kind-genui-card-radius: var(--kind-radius-md);
+
+      background-color: var(--kind-color-hover);
+      box-shadow: none;
+    }
   }
 
   [data-slot="kind-surface-divider"] {
@@ -104,11 +271,12 @@
     }
   }
 
-  /* Text: Markdown without links, images or headings, a heading's words strong. */
+  /* Text: Markdown without links or images. */
   [data-slot="kind-surface-text"] {
     min-width: 0;
     --kind-markdown-font-size: var(--kind-text-md);
     --kind-markdown-line-height: var(--kind-text-md-leading);
+    --kind-markdown-tracking: var(--kind-text-md-tracking);
 
     & > [data-slot="kind-markdown"] > :first-child {
       margin-top: 0;
@@ -116,20 +284,79 @@
     & > [data-slot="kind-markdown"] > :last-child {
       margin-bottom: 0;
     }
+    & :is(p, ul, ol) {
+      margin-block: var(--kind-genui-space-2);
+    }
+    & li > p {
+      margin-block: 0;
+    }
+    & :is(h1, h2, h3, h4, h5, h6) {
+      margin-block: var(--kind-genui-space-3) var(--kind-genui-space-1);
+      font-size: var(--kind-text-md);
+      line-height: var(--kind-text-md-leading);
+      letter-spacing: var(--kind-text-md-tracking);
+      color: inherit;
+    }
+    & > [data-slot="kind-markdown"] > :first-child > :first-child {
+      margin-block-start: 0;
+    }
+    & > [data-slot="kind-markdown"] > :last-child > :last-child {
+      margin-block-end: 0;
+    }
     &[data-variant="caption"] {
-      --kind-markdown-font-size: var(--kind-text-xs);
-      --kind-markdown-line-height: var(--kind-text-xs-leading);
+      --kind-markdown-font-size: var(--kind-text-sm);
+      --kind-markdown-line-height: var(--kind-text-sm-leading);
+      --kind-markdown-tracking: var(--kind-text-sm-tracking);
       --kind-markdown-color: var(--kind-color-muted);
-      font-size: var(--kind-text-xs);
-      line-height: var(--kind-text-xs-leading);
+      font-size: var(--kind-text-sm);
+      line-height: var(--kind-text-sm-leading);
       color: var(--kind-color-muted);
     }
+    /* A value at a spread row's end: flush, on one line, its digits aligned with the values around it. */
+    &[data-figure] {
+      text-align: end;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
   }
-  /* A button's label is its Text, read on one line in the button's own color. */
-  :where([data-slot="kind-surface-button"]) [data-slot="kind-surface-text"] {
-    --kind-markdown-color: currentColor;
+  [data-slot="kind-surface-column"][data-align="center"] > [data-slot="kind-surface-text"] {
+    text-align: center;
+  }
+  /* `#` and `##` step up from the text, whatever level they take on this surface. */
+  :is(
+    [data-heading-level="1"] h1,
+    [data-heading-level="2"] h2,
+    [data-heading-level="3"] h3,
+    [data-heading-level="4"] h4,
+    [data-heading-level="5"] h5,
+    [data-heading-level="6"] h6
+  ):is([data-slot="kind-surface-text"] *) {
+    font-size: var(--kind-text-xl);
+    line-height: var(--kind-text-xl-leading);
+    letter-spacing: var(--kind-text-xl-tracking);
+  }
+  :is(
+    [data-heading-level="1"] h2,
+    [data-heading-level="2"] h3,
+    [data-heading-level="3"] h4,
+    [data-heading-level="4"] h5,
+    [data-heading-level="5"] h6
+  ):is([data-slot="kind-surface-text"] *) {
+    font-size: var(--kind-text-body);
+    line-height: var(--kind-text-body-leading);
+    letter-spacing: var(--kind-text-body-tracking);
+  }
+  /* A button's label is its Text, read on one line in the button's own type and color. */
+  [data-slot="kind-surface-button"] [data-slot="kind-surface-text"] {
     color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
 
+    & > [data-slot="kind-markdown"] {
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+    }
     & > [data-slot="kind-markdown"] > div > p {
       margin: 0;
     }
@@ -139,9 +366,9 @@
   [data-slot="kind-surface-image"] {
     display: block;
     flex: none;
-    width: min(100%, 240px);
+    width: 100%;
     max-width: 100%;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 3 / 2;
     border-radius: var(--kind-radius-md);
     background-color: var(--kind-color-hover);
     object-fit: fill;
@@ -159,25 +386,32 @@
       object-fit: scale-down;
     }
     &[data-variant="icon"] {
-      width: 24px;
+      width: 20px;
       aspect-ratio: 1;
+      border-radius: var(--kind-radius-sm);
     }
     &[data-variant="avatar"] {
-      width: 40px;
+      width: 32px;
       aspect-ratio: 1;
       border-radius: var(--kind-radius-full);
     }
     &[data-variant="smallFeature"] {
-      width: 96px;
+      width: 64px;
       aspect-ratio: 1;
     }
     &[data-variant="largeFeature"] {
-      width: min(100%, 400px);
       aspect-ratio: 16 / 9;
     }
     &[data-variant="header"] {
-      width: 100%;
       aspect-ratio: 3 / 1;
+    }
+    /* It opens a card, so it runs to the card's edges. */
+    &[data-bleed] {
+      align-self: stretch;
+      width: calc(100% + 2 * var(--kind-genui-pad));
+      max-width: none;
+      margin: calc(-1 * var(--kind-genui-pad)) calc(-1 * var(--kind-genui-pad)) 0;
+      border-radius: var(--kind-genui-card-radius) var(--kind-genui-card-radius) 0 0;
     }
   }
 
@@ -185,10 +419,14 @@
   [data-slot="kind-surface-icon"] {
     display: inline-block;
     flex: none;
-    width: 20px;
-    height: 20px;
+    width: var(--kind-icon-size-lg);
+    height: var(--kind-icon-size-lg);
     background-color: currentColor;
     mask: var(--kind-genui-icon, none) center / contain no-repeat;
+  }
+  [data-kind-size="sm"] [data-slot="kind-surface-icon"] {
+    width: var(--kind-icon-size);
+    height: var(--kind-icon-size);
   }
 
   :is([data-slot="kind-surface-video"], [data-slot="kind-surface-audio-player"]) {
@@ -200,9 +438,22 @@
     width: 100%;
   }
 
+  /* A button keeps its natural width, but for the one that submits a form, which spans its fields at their height. */
   [data-slot="kind-surface-button"] {
     align-self: flex-start;
+    max-width: 100%;
 
+    &:not([data-kind-size="lg"]):is(
+      [data-align="center"] > *,
+      [data-align="center"] > :not([data-slot]) > *,
+      [data-align="end"] > *,
+      [data-align="end"] > :not([data-slot]) > *
+    ) {
+      align-self: auto;
+    }
+    &[data-kind-size="lg"] {
+      align-self: stretch;
+    }
     & > [data-slot="kind-surface-row"],
     & > :not([data-slot]) > [data-slot="kind-surface-row"] {
       flex-wrap: nowrap;
@@ -220,16 +471,17 @@
   ) {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--kind-genui-space-2);
     min-width: 0;
 
     & [data-genui-label] {
       font-weight: var(--kind-font-weight-medium);
     }
     & [data-genui-errors] {
-      font-size: var(--kind-text-xs);
-      line-height: var(--kind-text-xs-leading);
-      letter-spacing: var(--kind-text-xs-tracking);
+      margin-block-start: calc(-1 * var(--kind-genui-space-1));
+      font-size: var(--kind-text-sm);
+      line-height: var(--kind-text-sm-leading);
+      letter-spacing: var(--kind-text-sm-tracking);
       color: var(--kind-color-danger);
     }
     & :where(ui-input) {
@@ -318,55 +570,90 @@
     }
   }
 
-  [data-genui-inputs] {
+  /* In a centered column too, a card or a field spans the column. */
+  [data-slot="kind-surface-column"]
+    > :is(
+      [data-slot="kind-surface-card"],
+      [data-slot="kind-surface-text-field"],
+      [data-slot="kind-surface-choice-picker"],
+      [data-slot="kind-surface-slider"],
+      [data-slot="kind-surface-date-time-input"]
+    ) {
+    align-self: stretch;
+  }
+
+  /* A date and its time, side by side until each would be narrower than 8rem. */
+  [data-slot="kind-surface-date-time-input"] > [data-genui-inputs] {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--kind-genui-space-2);
 
     & > *,
     & > :not([data-slot]) > * {
-      flex: 1 1 10rem;
+      flex: 1 1 8rem;
+      width: 8rem;
     }
+  }
+
+  /* The value reads at the end of the label's line. */
+  [data-slot="kind-surface-slider"] [data-slot="slider-value"] {
+    align-self: flex-end;
+  }
+  [data-slot="kind-surface-slider"] [data-genui-label] ~ * [data-slot="slider-value"] {
+    margin-block-start: calc(-1 * (1lh + var(--kind-genui-space-2)));
   }
 
   [data-genui-option] {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 4px 0;
+    gap: var(--kind-genui-space-2);
+    min-height: var(--kind-control-height-sm);
     cursor: pointer;
 
     &[hidden] {
       display: none;
     }
   }
-
-  [data-genui-filter] {
-    margin-bottom: 4px;
+  /* The rows' height spaces them, so the groups' own 4px gap is taken back. */
+  [data-slot="kind-surface-choice-picker"]:not([data-display="chips"])
+    [data-genui-option]
+    + [data-genui-option] {
+    margin-block-start: calc(-1 * var(--kind-genui-space-1));
   }
 
-  /* Chips: each option a pill, the chosen ones filled. */
-  :where([data-slot="kind-surface-choice-picker"][data-display="chips"]) {
+  /* Chips: each option a pill in a wrapping line, the chosen ones filled with ink. The radio or checkbox fills its
+     pill unseen, so the whole pill is the target. */
+  [data-slot="kind-surface-choice-picker"][data-display="chips"] {
     & :is([data-slot="radio-group"], [data-slot="checkbox-group"]) {
-      flex-direction: row;
+      display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: var(--kind-genui-space-2);
     }
     & [data-genui-option] {
-      padding: 4px 12px;
-      border: 1px solid var(--kind-color-border);
+      position: relative;
+      padding-inline: 0.75rem;
       border-radius: var(--kind-radius-full);
+      font-weight: var(--kind-font-weight-medium);
+      box-shadow: inset 0 0 0 1px var(--kind-color-border);
+      transition:
+        background-color var(--kind-duration-fast) var(--kind-ease-in-out),
+        color var(--kind-duration-fast) var(--kind-ease-in-out);
 
-      &:where(:has([data-checked])) {
-        border-color: transparent;
-        background-color: var(--kind-color-selected);
+      &[hidden] {
+        display: none;
+      }
+      &:hover {
+        background-color: var(--kind-color-hover);
+      }
+      &:has([data-checked]) {
+        background-color: var(--kind-color-primary);
+        color: var(--kind-color-primary-fg);
+        box-shadow: none;
       }
       & :is([data-slot="radio"], [data-slot="checkbox"]) {
         position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
+        inset: 0;
+        opacity: 0;
       }
       &:has(:focus-visible) {
         outline: var(--kind-focus-ring);
@@ -383,18 +670,25 @@
     }
   }
 
-  [data-slot="kind-surface-modal"] {
-    display: contents;
+  :is([data-slot="kind-surface-modal"], [data-slot="kind-surface-modal"] > [data-genui-trigger]) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
   }
   [data-slot="kind-surface-modal"] [data-slot="dialog-content"] {
-    gap: var(--kind-genui-gap);
+    gap: var(--kind-genui-space-4);
   }
 
+  /* A quiet well where the block would be, so the reader sees that something was meant to be there. */
   [data-slot="kind-surface-error"] {
-    margin: 0;
-    font-size: var(--kind-text-xs);
-    line-height: var(--kind-text-xs-leading);
+    margin-block-end: 0;
+    padding: var(--kind-genui-space-2) var(--kind-genui-space-3);
+    border-radius: var(--kind-radius-md);
+    background-color: var(--kind-color-hover);
     color: var(--kind-color-muted);
+    font-size: var(--kind-text-sm);
+    line-height: var(--kind-text-sm-leading);
   }
 
   [data-slot="kind-surface-pending"] {
@@ -426,8 +720,7 @@
   :where([data-slot="kind-surface"][data-motion="reduced"]) {
     --kind-genui-enter: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
   }
-  /* A button keeps its own transitions (controls.css) and fades in only with a block around it, as a Modal does,
-     which draws no box. */
+  /* A button keeps its own transitions (controls.css) and fades in only with a block around it. */
   :where([data-slot="kind-surface"] [data-slot^="kind-surface-"]:not([data-slot="kind-surface-button"])) {
     transition: var(--kind-genui-enter, opacity 0s);
   }
@@ -438,6 +731,18 @@
   }
 
   @media (forced-colors: active) {
+    [data-slot="kind-surface-choice-picker"][data-display="chips"] [data-genui-option] {
+      border: 1px solid ButtonBorder;
+
+      &:has([data-checked]) {
+        forced-color-adjust: none;
+        background-color: SelectedItem;
+        color: SelectedItemText;
+      }
+    }
+    [data-slot="kind-surface-card"] {
+      border: 1px solid CanvasText;
+    }
     [data-slot="kind-surface-icon"] {
       background-color: CanvasText;
       forced-color-adjust: none;

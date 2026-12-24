@@ -42,16 +42,10 @@ const checkIndicator = (tag: string) => {
 };
 
 /** Names a field's control, and ties it to the messages of its checks that fail. */
-export function describe(
-  control: Element,
-  field: Pick<SurfaceField, "name" | "description" | "errors" | "errorId">,
-) {
-  attribute(control, "aria-label", field.name);
-  invalid(control, field);
-}
-
-export function invalid(control: Element, field: Pick<SurfaceField, "description" | "errors" | "errorId">) {
+export function describe(control: Element, field: SurfaceField) {
   const failing = field.errors.length > 0;
+  attribute(control, "aria-label", field.labelId ? undefined : field.name);
+  attribute(control, "aria-labelledby", field.labelId);
   attribute(control, "aria-description", field.description);
   attribute(control, "aria-describedby", failing ? field.errorId : undefined);
   attribute(control, "aria-invalid", failing ? "true" : undefined);
@@ -61,12 +55,14 @@ export function invalid(control: Element, field: Pick<SurfaceField, "description
  * A field's visible label and the messages of its checks that fail, which come and go around its controls.
  */
 export function fieldFrame(el: HTMLElement, labelled = true) {
-  const label = element("span", { "data-genui-label": "" });
+  const label = element("label", { "data-genui-label": "" });
   const errors = element("span", { "data-genui-errors": "" });
   return {
     update: (field: SurfaceField) => {
       if (labelled && field.label) {
         text(label, field.label);
+        attribute(label, "id", field.labelId);
+        attribute(label, "for", field.controlId);
         if (label.parentNode !== el) el.prepend(label);
       } else label.remove();
       if (field.errors.length > 0) {
@@ -212,6 +208,7 @@ const TextField = fieldBlock<SurfaceTextFieldState>(
   },
   (control, field) => {
     const input = control.querySelector("input, textarea") as Element;
+    attribute(input, "id", field.controlId);
     if (field.kind === "password") write(control, "readOnly", field.readOnly);
     else attribute(input, "readonly", field.readOnly ? "" : undefined);
     attribute(input, "placeholder", field.placeholder);
@@ -239,7 +236,9 @@ const CheckBox = fieldBlock<SurfaceCheckBoxState>(
     const box = control.querySelector("ui-checkbox") as Element;
     write(box, "readOnly", field.readOnly);
     describe(box, field);
-    text(control.lastElementChild as Element, field.label);
+    const label = control.lastElementChild as Element;
+    text(label, field.label);
+    attribute(label, "id", field.labelId);
   },
   false,
 );
@@ -260,13 +259,17 @@ function choices(field: SurfaceChoicePickerState): Element {
         element(
           radio ? "ui-radio" : "ui-checkbox",
           { value: option.value },
-          radio ? element("ui-radio-indicator") : checkIndicator("ui-checkbox-indicator"),
+          ...(field.chips
+            ? []
+            : [radio ? element("ui-radio-indicator") : checkIndicator("ui-checkbox-indicator")]),
         ),
         element("span", {}, option.label),
       ),
     ),
   );
   Object.assign(group, { controller: field.controller, defaultValue: field.defaultValue });
+  // A chip is its label: no internal wrapper, whose utilities would outrank the chip's own styles.
+  if (field.chips) return element("span", {}, group);
   return element(radio ? "kind-internal-radio" : "kind-internal-checkbox", {}, group);
 }
 
