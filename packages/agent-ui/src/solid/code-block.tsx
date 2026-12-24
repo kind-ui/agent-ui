@@ -12,6 +12,7 @@ import {
 
 const parts = createParts(codeBlockPrimitive, {
   root: "div",
+  surface: "div",
   header: "div",
   language: "span",
   view: "button",
@@ -19,6 +20,11 @@ const parts = createParts(codeBlockPrimitive, {
   copy: "button",
   code: "pre",
   diagram: "div",
+  retry: "button",
+  "full-screen": "button",
+  "zoom-out": "button",
+  "zoom-reset": "button",
+  "zoom-in": "button",
 });
 
 const tokenStyle = (token: Token): JSX.CSSProperties | undefined =>
@@ -32,51 +38,61 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
   header?: boolean;
 };
 
-/** A code block with its language, a wrap toggle and a copy button. Name it with `aria-label`. */
+/**
+ * A code block with its language, a wrap toggle and a copy button, or a `diagram` of it, which shows full screen with
+ * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
+ */
 export function CodeBlock(props: CodeBlockProps) {
   return (
     <parts.Root {...omit(props, "header")}>
-      <Show when={props.header !== false}>
-        <parts.Header>
-          <parts.Language>{(state) => state.language}</parts.Language>
-          <parts.View />
-          <parts.Wrap />
-          <parts.Copy />
-        </parts.Header>
-      </Show>
-      <KindScrollArea stickToEnd={props.streaming ?? false}>
-        <KindScrollAreaViewport>
-          <KindScrollAreaContent>
-            <parts.Code>
-              {(state) => (
-                <code>
-                  {/* Keyed by place, so a streamed chunk updates the last line in place. */}
-                  <For each={state.lines} keyed={false}>
-                    {(line) => (
-                      <span data-line="">
-                        <For each={line()} keyed={false}>
-                          {(token) => (
-                            <span data-font-style={token().fontStyle} style={tokenStyle(token())}>
-                              {token().content}
-                            </span>
-                          )}
-                        </For>
-                      </span>
-                    )}
-                  </For>
-                </code>
-              )}
-            </parts.Code>
-          </KindScrollAreaContent>
-        </KindScrollAreaViewport>
-        <KindScrollAreaScrollbar orientation="horizontal">
-          <KindScrollAreaThumb />
-        </KindScrollAreaScrollbar>
-        <KindScrollAreaScrollbar orientation="vertical">
-          <KindScrollAreaThumb />
-        </KindScrollAreaScrollbar>
-      </KindScrollArea>
-      <parts.Diagram />
+      <parts.Surface>
+        <Show when={props.header !== false}>
+          <parts.Header>
+            <parts.Language>{(state) => state.language}</parts.Language>
+            <parts.Retry>Retry</parts.Retry>
+            <parts.ZoomOut />
+            <parts.ZoomReset />
+            <parts.ZoomIn />
+            <parts.View />
+            <parts.Wrap />
+            <parts.Copy />
+            <parts.FullScreen />
+          </parts.Header>
+        </Show>
+        <KindScrollArea stickToEnd={props.streaming ?? false}>
+          <KindScrollAreaViewport>
+            <KindScrollAreaContent>
+              <parts.Code>
+                {(state) => (
+                  <code>
+                    {/* Keyed by place, so a streamed chunk updates the last line in place. */}
+                    <For each={state.lines} keyed={false}>
+                      {(line) => (
+                        <span data-line="">
+                          <For each={line()} keyed={false}>
+                            {(token) => (
+                              <span data-font-style={token().fontStyle} style={tokenStyle(token())}>
+                                {token().content}
+                              </span>
+                            )}
+                          </For>
+                        </span>
+                      )}
+                    </For>
+                  </code>
+                )}
+              </parts.Code>
+            </KindScrollAreaContent>
+          </KindScrollAreaViewport>
+          <KindScrollAreaScrollbar orientation="horizontal">
+            <KindScrollAreaThumb />
+          </KindScrollAreaScrollbar>
+          <KindScrollAreaScrollbar orientation="vertical">
+            <KindScrollAreaThumb />
+          </KindScrollAreaScrollbar>
+        </KindScrollArea>
+        <parts.Diagram />
+      </parts.Surface>
     </parts.Root>
   );
 }

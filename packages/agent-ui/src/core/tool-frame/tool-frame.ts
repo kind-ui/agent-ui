@@ -3,6 +3,17 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { Approval, ToolCall } from "../../types/index.js";
 import type { ConfirmationCallback, ConfirmationDecision } from "../confirmation/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import {
+  createFullScreen,
+  FRAME_ZOOM,
+  FULL_SCREEN_ACTIONS,
+  type FullScreenApi,
+  type FullScreenState,
+  fullScreenRootAttrs,
+  fullScreenSlots,
+  fullScreenState,
+  withFullScreen,
+} from "../full-screen.js";
 import { memo } from "../memo.js";
 import type { FramePhase } from "../preview-frame/index.js";
 import {
@@ -75,7 +86,7 @@ export type ToolFrameApprovalState = {
   onDeny: ConfirmationCallback;
 };
 
-export type ToolFrameState = {
+export type ToolFrameState = FullScreenState & {
   /** The `label`, else the call's tool name, else "App". */
   label: string;
   /** What the frame loads, `undefined` while there's no valid resource. */
@@ -107,7 +118,7 @@ export type ToolFrameApi = {
   connect: (post: (message: Parameters<AppHost["receive"]>[0]) => void) => AppHost;
   /** Internal: the view navigated away or the frame left the page. */
   disconnect: (reason: "navigated" | "unmounted") => void;
-};
+} & FullScreenApi;
 
 type Slot<Public extends object = Record<never, never>> = SlotDefinition<
   ToolFrameState,
@@ -118,6 +129,12 @@ type Slot<Public extends object = Record<never, never>> = SlotDefinition<
 
 type ToolFrameSlots = {
   root: Slot;
+  surface: Slot;
+  toolbar: Slot;
+  "full-screen": Slot;
+  "zoom-out": Slot;
+  "zoom-reset": Slot;
+  "zoom-in": Slot;
   view: Slot;
   status: Slot<{ text: string }>;
   reload: Slot;
@@ -214,7 +231,7 @@ const toolResult = (value: unknown) =>
 
 /**
  * An MCP Apps view for a tool call (MCP Apps 2026-01-26), sandboxed by `mountFrame`: it hears the call's input and
- * result, grows to the height it reports, and asks a person through a Confirmation before it calls a tool, sends a
+ * result, grows to the height it reports, can be shown full screen and zoomed, and asks a person through a Confirmation before it calls a tool, sends a
  * message or opens a link.
  */
 export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
@@ -242,9 +259,10 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
     question: "",
     approveLabel: "",
     loads: 0,
+    ...fullScreenState(),
   }),
   sync: presentation,
-  controlled: ["phase"],
+  controlled: ["phase", "expanded", "zoom"],
   api: (context) => {
     const { store } = context;
     type Waiting = { request: FrameRequest; resolve: (details: ActionDetails | undefined) => void };
@@ -253,6 +271,15 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
     let host: AppHost | undefined;
     let sent: { partial?: string; input?: boolean; done?: boolean; theme?: string | undefined } = {};
     let settlesAt = 0;
+    const fullScreen = createFullScreen(store, FRAME_ZOOM);
+    let shownMode: "inline" | "fullscreen" = "inline";
+    // The view hears every change of display mode, whoever made it.
+    store.subscribe(() => {
+      const mode = store.get().expanded ? "fullscreen" : "inline";
+      if (mode === shownMode) return;
+      shownMode = mode;
+      host?.notify("ui/notifications/host-context-changed", { displayMode: mode });
+    });
 
     const next = (afterDecision: boolean) => {
       deciding = queue.shift();
@@ -356,46 +383,56 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
         approval && { approval, label: question, approveLabel, onApprove: approve, onDeny: deny },
     );
 
-    return {
-      reload: () => {
-        if (store.get().source)
-          store.set({ phase: "loading", status: STATUS.loading, loads: store.get().loads + 1 });
+    return withFullScreen(
+      {
+        reload: () => {
+          if (store.get().source)
+            store.set({ phase: "loading", status: STATUS.loading, loads: store.get().loads + 1 });
+        },
+        approvalState: (state) => approvalState(state.approval, state.question, state.approveLabel),
+        connect: (post) => {
+          dropRequests();
+          sent = {};
+          host = createAppHost({
+            post,
+            capabilities: () => {
+              const { onToolCall, onMessage } = context.options();
+              return { tools: onToolCall !== undefined, messages: onMessage !== undefined };
+            },
+            hostContext: () => {
+              sent.theme = context.options().theme;
+              return {
+                ...(sent.theme && { theme: sent.theme }),
+                displayMode: shownMode,
+                availableDisplayModes: ["inline", "fullscreen"],
+                platform: "web",
+              };
+            },
+            handle,
+            onInitialized: () => {
+              store.set({ phase: "ready", status: STATUS.ready });
+              deliver();
+            },
+            onSize: (height) => store.set({ height }),
+            displayMode: (mode) => {
+              if (mode === "fullscreen") fullScreen.expand();
+              else if (mode === "inline") fullScreen.collapse();
+              return store.get().expanded ? "fullscreen" : "inline";
+            },
+          });
+          return host;
+        },
+        disconnect: (reason) => {
+          host?.teardown(reason === "unmounted" ? "The view was closed" : "The view navigated away");
+          host = undefined;
+          dropRequests();
+          if (reason === "navigated") store.set({ phase: "blocked", status: STATUS.navigated });
+        },
       },
-      approvalState: (state) => approvalState(state.approval, state.question, state.approveLabel),
-      connect: (post) => {
-        dropRequests();
-        sent = {};
-        host = createAppHost({
-          post,
-          capabilities: () => {
-            const { onToolCall, onMessage } = context.options();
-            return { tools: onToolCall !== undefined, messages: onMessage !== undefined };
-          },
-          hostContext: () => {
-            sent.theme = context.options().theme;
-            return {
-              ...(sent.theme && { theme: sent.theme }),
-              displayMode: "inline",
-              availableDisplayModes: ["inline"],
-              platform: "web",
-            };
-          },
-          handle,
-          onInitialized: () => {
-            store.set({ phase: "ready", status: STATUS.ready });
-            deliver();
-          },
-          onSize: (height) => store.set({ height }),
-        });
-        return host;
-      },
-      disconnect: (reason) => {
-        host?.teardown(reason === "unmounted" ? "The view was closed" : "The view navigated away");
-        host = undefined;
-        dropRequests();
-        if (reason === "navigated") store.set({ phase: "blocked", status: STATUS.navigated });
-      },
-    };
+      fullScreen,
+      store,
+      (state) => state.source !== undefined,
+    ) as ToolFrameApi;
   },
   slots: (slot) => ({
     root: slot({
@@ -406,11 +443,22 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
         "data-tool-frame-part": "root",
         "data-state": state.phase,
         "data-border": state.border === false ? "none" : undefined,
+        ...fullScreenRootAttrs(state),
       }),
+    }),
+    ...fullScreenSlots<ToolFrameState, ToolFrameApi>(
+      slot,
+      (name) => ({ "data-tool-frame-part": name }),
+      FRAME_ZOOM,
+      (state) => state.source !== undefined,
+    ),
+    toolbar: slot({
+      present: (state) => state.source !== undefined,
+      attrs: () => ({ "data-tool-frame-part": "toolbar" }),
     }),
     view: slot({
       attrs: (state) => ({
-        style: state.height === undefined ? undefined : `height: ${state.height}px`,
+        style: state.height === undefined || state.expanded ? undefined : `height: ${state.height}px`,
         "data-tool-frame-part": "view",
         hidden: state.phase === "blocked" ? "" : undefined,
       }),
@@ -491,5 +539,5 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
       attrs: () => ({ "data-tool-frame-part": "approval" }),
     }),
   }),
-  agent: { actions: ["reload"] },
+  agent: { actions: ["reload", ...FULL_SCREEN_ACTIONS] },
 });

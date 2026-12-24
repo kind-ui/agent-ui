@@ -29,6 +29,8 @@ export type AppHostConfig = {
   handle: (request: FrameRequest) => Promise<unknown>;
   onInitialized: () => void;
   onSize: (height: number) => void;
+  /** Takes the display mode the View asked for, `inline` or `fullscreen`, and returns the one it's shown in. */
+  displayMode: (mode: unknown) => "inline" | "fullscreen";
 };
 
 export type AppHost = {
@@ -126,7 +128,9 @@ export function createAppHost(config: AppHostConfig): AppHost {
       return;
     }
     if (method === "ping") return reply(id, {});
-    if (answered && method === "ui/request-display-mode") return reply(id, { mode: "inline" });
+    if (answered && method === "ui/request-display-mode") {
+      return reply(id, { mode: config.displayMode(isRecord(params) ? params.mode : undefined) });
+    }
     if (!answered || !REQUESTS.has(method)) return fail(id, METHOD_NOT_FOUND, "Method not found");
     const { tools, messages } = config.capabilities();
     if ((method === "tools/call" && !tools) || (method === "ui/message" && !messages)) {

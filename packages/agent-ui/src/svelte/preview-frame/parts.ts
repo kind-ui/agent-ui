@@ -3,6 +3,7 @@ import { createParts } from "@ui-sdk/svelte/primitive";
 
 export const parts = createParts(previewFramePrimitive, {
   root: "div",
+  surface: "div",
   toolbar: "div",
   address: "span",
   viewport: "button",
@@ -12,4 +13,8 @@ export const parts = createParts(previewFramePrimitive, {
   stage: "div",
   view: "div",
   status: "p",
+  "full-screen": "button",
+  "zoom-out": "button",
+  "zoom-reset": "button",
+  "zoom-in": "button",
 });

@@ -23,14 +23,29 @@ const ROWS = (state: AttachmentsRootState) => (
   </For>
 );
 
-/** One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. */
+/** One chip: an image's preview, a video's first frame or a file icon, the name, the size, progress or error, Retry and a remove button. */
 export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "children">) {
   return (
     <parts.Item {...props}>
       {(state) => (
         <>
-          <Show when={state.preview} fallback={<span data-icon="" />}>
-            <img data-preview="" src={state.preview} alt="" />
+          <Show
+            when={state.video}
+            fallback={
+              <Show when={state.preview} fallback={<span data-icon="" />}>
+                <img data-preview="" src={state.preview} alt="" />
+              </Show>
+            }
+          >
+            {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: without `controls` the video takes no focus; the chip names the file. */}
+            <video
+              data-preview=""
+              src={`${state.video}#t=0.1`}
+              muted
+              playsinline
+              preload="metadata"
+              aria-hidden="true"
+            />
           </Show>
           <span data-name="">{state.item?.name}</span>
           <span data-detail="">{state.detail}</span>

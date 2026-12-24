@@ -137,6 +137,8 @@
 
 - `packages/agent-ui/src/styles/preview-frame.css` (Preview Frame's toolbar): `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link`, unchanged; `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link` derive from Feather.
 
+- `packages/agent-ui/src/styles/full-screen.css` (Full screen and zoom in Preview Frame, Tool Frame and Code Block): `maximize-2`, `minimize-2`, `zoom-in` and `zoom-out`, unchanged; `minimize-2`, `zoom-in` and `zoom-out` derive from Feather.
+
 <!-- Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its line for the Lucide glyphs it adds right below its own line. -->
 
 <!-- genui-g2: Surface and basic blocks, React and Web Components -->

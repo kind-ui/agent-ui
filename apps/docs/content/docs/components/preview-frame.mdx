@@ -21,15 +21,20 @@ Use a preview frame when an agent builds a page and a person wants to see it run
 
 ```text
 PreviewFrame
-├── PreviewFrameToolbar
-│   ├── PreviewFrameAddress
-│   ├── PreviewFrameViewport
-│   ├── PreviewFrameReload
-│   ├── PreviewFrameOpen
-│   └── PreviewFrameCopy
-└── PreviewFrameStage
-    ├── PreviewFrameView
-    └── PreviewFrameStatus
+└── PreviewFrameSurface
+    ├── PreviewFrameToolbar
+    │   ├── PreviewFrameAddress
+    │   ├── PreviewFrameViewport
+    │   ├── PreviewFrameZoomOut
+    │   ├── PreviewFrameZoomReset
+    │   ├── PreviewFrameZoomIn
+    │   ├── PreviewFrameReload
+    │   ├── PreviewFrameOpen
+    │   ├── PreviewFrameCopy
+    │   └── PreviewFrameFullScreen
+    └── PreviewFrameStage
+        ├── PreviewFrameView
+        └── PreviewFrameStatus
 ```
 
 `PreviewFrameView` holds the `iframe`. `PreviewFrameStatus` covers it while the page loads, fails to load in 15 seconds or is refused. To arrange the parts yourself, render them inside `PreviewFrameRoot`.
@@ -58,6 +63,10 @@ Pass `html` for a page the agent wrote. It runs in an opaque origin: it can't re
 
 **Desktop**, **Tablet** and **Mobile** show the page at the frame's width, 768 px or 390 px. Pass `defaultViewport` to start at one. A frame narrower than 40rem hides them. Set `--kind-preview-frame-height` to change the frame's height, 30rem by default.
 
+### Full screen and zoom
+
+**Full screen** shows the preview over the whole window, where it is in the page, so the page keeps running and keeps its state. Escape, the button again or Tab past its last control puts it back, and the page keeps its place meanwhile, so nothing below it moves. While it's full screen, **Zoom out**, the zoom level and **Zoom in** step from 50% to 200%, and the page lays out again at each, as a browser's zoom does. `+`, `-` and `0` do the same, Ctrl and a scroll or a trackpad pinch zoom smoothly, and each step is announced. Zoom goes back to 100% when it leaves full screen.
+
 ## API Reference
 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/preview-frame/preview-frame.ts" name="PreviewFrameOptions" />
@@ -66,9 +75,9 @@ Pass `html` for a page the agent wrote. It runs in an opaque origin: it can't re
 
 ### Agent
 
-An agent connected with `createAgent` finds the preview by its `label` and sees its `phase` and `viewport`. It can reload it, change its width, and copy its URL while it has one. None of them asks a person first.
+An agent connected with `createAgent` finds the preview by its `label` and sees its `phase` and `viewport`. It can reload it, change its width, copy its URL while it has one, show it full screen and zoom it there. None of them asks a person first.
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/preview-frame/preview-frame.ts" name="PreviewFrameAgentActions" type='Pick<PreviewFrameApi, "reload" | "setViewport" | "copy">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/preview-frame/preview-frame.ts" name="PreviewFrameAgentActions" type='Pick<PreviewFrameApi, "reload" | "setViewport" | "copy" | "expand" | "collapse" | "zoomIn" | "zoomOut" | "resetZoom">' />
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-preview-frame>`, `src`, `html` and `label` are attributes and `csp` is a property. The element adds its toolbar, frame and status.

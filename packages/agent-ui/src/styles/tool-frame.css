@@ -10,7 +10,33 @@
 
   /* The view, the status and Reload share a cell, so a view that loads or fails leaves the Confirmation in place. */
   :is([data-tool-frame-part="view"], [data-tool-frame-part="status"], [data-tool-frame-part="reload"]) {
+    grid-area: 2 / 1;
+  }
+
+  [data-tool-frame-part="toolbar"] {
     grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.125rem;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  /* Full screen, the view takes the window between the toolbar and its Confirmation, at the window's height. */
+  [data-tool-frame-part="surface"]:popover-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    padding: 0.5rem;
+
+    & [data-tool-frame-part="view"] {
+      height: auto;
+      max-height: none;
+    }
   }
 
   [data-tool-frame-part="view"] {

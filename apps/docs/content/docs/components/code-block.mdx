@@ -27,9 +27,13 @@ Long lines scroll sideways, fading at the edge where more is, until someone pres
 
 The copy button copies the code and turns into a check for two seconds. It tells screen readers "Copied", or "Copy failed" when the browser refuses the clipboard write.
 
+### Diagrams
+
+With a `diagram`, like [Markdown](./markdown.mdx)'s `mermaid()`, the block shows the drawing with a button for its code. **Full screen** shows the drawing over the whole window, fitted to it, and Escape puts it back. There, **Zoom out**, the zoom level and **Zoom in** step from 50% to 400%; `+`, `-` and `0` do the same, Ctrl and a scroll or a trackpad pinch zoom smoothly, and the drawing scrolls when it's larger than the window. A diagram that fails to draw shows its code with **Retry**, which loads the library again if it was the library that failed.
+
 ### Without the Header
 
-Pass `header={false}` to leave out the language, the wrap button and the copy button, when the code sits under your own controls. On `<kind-code-block>`, add the `headerless` attribute instead.
+Pass `header={false}` to leave out the language, the wrap button, the copy button, Full screen and Retry, when the code sits under your own controls. On `<kind-code-block>`, add the `headerless` attribute instead.
 
 ### Highlighting
 
@@ -58,9 +62,9 @@ Set `streaming` while the code is still arriving, and the view follows its end. 
 
 ### Agent
 
-An agent connected with `createAgent` reads whether the code block wraps. It can run these actions, and press its buttons like a person would:
+An agent connected with `createAgent` reads whether the code block wraps, and whether it's full screen and at what zoom. It can run these actions, and press its buttons like a person would:
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/code-block/code-block.ts" name="CodeBlockAgentActions" type='Pick<CodeBlockApi, "copy" | "toggleWrap">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/code-block/code-block.ts" name="CodeBlockAgentActions" type='Pick<CodeBlockApi, "copy" | "toggleWrap" | "retryDiagram" | "expand" | "collapse" | "zoomIn" | "zoomOut" | "resetZoom">' />
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-code-block>`, each prop is a kebab-case attribute, so `lineNumbers` is `line-numbers`, and `onWrapChange` fires `wrapchange`. Set `highlight` as a property.

@@ -23,12 +23,19 @@ const scrollAreaParts = `
   <kind-code-block-diagram></kind-code-block-diagram>`;
 
 const parts = `
-  <kind-code-block-header>
-    <kind-code-block-language></kind-code-block-language>
-    <kind-code-block-view><button></button></kind-code-block-view>
-    <kind-code-block-wrap><button></button></kind-code-block-wrap>
-    <kind-code-block-copy><button></button></kind-code-block-copy>
-  </kind-code-block-header>${scrollAreaParts}`;
+  <kind-code-block-surface>
+    <kind-code-block-header>
+      <kind-code-block-language></kind-code-block-language>
+      <kind-code-block-retry><button>Retry</button></kind-code-block-retry>
+      <kind-code-block-zoom-out><button></button></kind-code-block-zoom-out>
+      <kind-code-block-zoom-reset><button></button></kind-code-block-zoom-reset>
+      <kind-code-block-zoom-in><button></button></kind-code-block-zoom-in>
+      <kind-code-block-view><button></button></kind-code-block-view>
+      <kind-code-block-wrap><button></button></kind-code-block-wrap>
+      <kind-code-block-copy><button></button></kind-code-block-copy>
+      <kind-code-block-full-screen><button></button></kind-code-block-full-screen>
+    </kind-code-block-header>${scrollAreaParts}
+  </kind-code-block-surface>`;
 
 const sameTokens = (a: Token[] | undefined, b: Token[]) =>
   a?.length === b.length &&
@@ -49,7 +56,7 @@ function tokenElement(token: Token): HTMLElement {
 
 /**
  * `<kind-code-block code="…" language="ts" aria-label="Code">` fills in its header, scroll area and diagram when it
- * has no children, or leaves out the header with the `headerless` attribute. Set `highlight` and `diagram` as
+ * has no children, or leaves out the header (and with it Full screen and Retry) with the `headerless` attribute. Set `highlight` and `diagram` as
  * properties.
  */
 export function defineCodeBlock(): void {
@@ -66,7 +73,10 @@ export function defineCodeBlock(): void {
       },
       api: ["copy", "isWrapped", "setWrap", "toggleWrap"],
       render: (el, instance) => {
-        if (!el.firstElementChild) el.innerHTML = el.hasAttribute("headerless") ? scrollAreaParts : parts;
+        if (!el.firstElementChild)
+          el.innerHTML = el.hasAttribute("headerless")
+            ? `<kind-code-block-surface>${scrollAreaParts}</kind-code-block-surface>`
+            : parts;
         const label = el.querySelector("kind-code-block-language");
         const scrollArea = el.querySelector("ui-scroll-area");
         const code = el.querySelector("kind-code-block-code code");
@@ -89,7 +99,13 @@ export function defineCodeBlock(): void {
         return instance.subscribe(draw);
       },
     },
+    surface: "kind-code-block-surface",
     header: "kind-code-block-header",
+    retry: { tag: "kind-code-block-retry", target: wrappedButton, display: "contents" },
+    "full-screen": { tag: "kind-code-block-full-screen", target: wrappedButton, display: "contents" },
+    "zoom-out": { tag: "kind-code-block-zoom-out", target: wrappedButton, display: "contents" },
+    "zoom-reset": { tag: "kind-code-block-zoom-reset", target: wrappedButton, display: "contents" },
+    "zoom-in": { tag: "kind-code-block-zoom-in", target: wrappedButton, display: "contents" },
     language: "kind-code-block-language",
     view: { tag: "kind-code-block-view", target: wrappedButton, display: "contents" },
     wrap: { tag: "kind-code-block-wrap", target: wrappedButton, display: "contents" },
@@ -113,7 +129,13 @@ export interface KindCodeBlockElement
 declare global {
   interface HTMLElementTagNameMap {
     "kind-code-block": KindCodeBlockElement;
+    "kind-code-block-surface": HTMLElement;
     "kind-code-block-header": HTMLElement;
+    "kind-code-block-retry": HTMLElement;
+    "kind-code-block-full-screen": HTMLElement;
+    "kind-code-block-zoom-out": HTMLElement;
+    "kind-code-block-zoom-reset": HTMLElement;
+    "kind-code-block-zoom-in": HTMLElement;
     "kind-code-block-language": HTMLElement;
     "kind-code-block-view": HTMLElement;
     "kind-code-block-wrap": HTMLElement;

@@ -1,0 +1,109 @@
+/* Full screen and zoom, shared by Preview Frame, Tool Frame and Code Block through `data-kind-surface` and
+   `data-kind-full-screen`. In the page the surface is `display: contents`, so the component lays out as it did; full
+   screen, it joins the top layer where it is (so a frame inside keeps its page) and covers the window, while the root
+   keeps its height and nothing after it moves. */
+@layer components {
+  [data-kind-full-screen] {
+    /* Lucide "maximize-2", "minimize-2", "zoom-in" and "zoom-out", see THIRD_PARTY_NOTICES.md. */
+    --kind-full-screen-expand-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='m21 3-7 7'/%3E%3Cpath d='m3 21 7-7'/%3E%3Cpath d='M9 21H3v-6'/%3E%3C/svg%3E");
+    --kind-full-screen-collapse-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m14 10 7-7'/%3E%3Cpath d='M20 10h-6V4'/%3E%3Cpath d='m3 21 7-7'/%3E%3Cpath d='M4 14h6v6'/%3E%3C/svg%3E");
+    --kind-full-screen-zoom-in-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3Cpath d='M11 8v6'/%3E%3Cpath d='M8 11h6'/%3E%3C/svg%3E");
+    --kind-full-screen-zoom-out-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3Cpath d='M8 11h6'/%3E%3C/svg%3E");
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  :is(
+    [data-kind-full-screen="full-screen"],
+    [data-kind-full-screen="zoom-in"],
+    [data-kind-full-screen="zoom-out"]
+  )::after {
+    content: "";
+    width: var(--kind-icon-size-sm);
+    height: var(--kind-icon-size-sm);
+    background-color: currentColor;
+    mask: var(--kind-full-screen-icon) center / contain no-repeat;
+  }
+
+  [data-kind-full-screen="full-screen"] {
+    --kind-full-screen-icon: var(--kind-full-screen-expand-icon);
+
+    &[aria-pressed="true"] {
+      --kind-full-screen-icon: var(--kind-full-screen-collapse-icon);
+    }
+  }
+  [data-kind-full-screen="zoom-in"] {
+    --kind-full-screen-icon: var(--kind-full-screen-zoom-in-icon);
+  }
+  [data-kind-full-screen="zoom-out"] {
+    --kind-full-screen-icon: var(--kind-full-screen-zoom-out-icon);
+  }
+
+  /* The level, as many digits wide as its widest, so stepping it moves nothing. */
+  [data-kind-full-screen="zoom-reset"]::after {
+    content: attr(data-zoom);
+    min-width: 4ch;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-kind-surface] {
+    display: contents;
+  }
+
+  /* The root keeps the border-box height it had, so nothing after it moves. */
+  :has(> [data-kind-surface]:popover-open) {
+    box-sizing: border-box;
+  }
+
+  [data-kind-surface]:popover-open {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--kind-color-surface);
+    color: var(--kind-color-fg);
+
+    &::backdrop {
+      background: transparent;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity var(--kind-duration-fast) var(--kind-ease-out);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  /* A frame zooms by showing its page at a smaller size, scaled up, so the page reflows at each level. */
+  [data-kind-surface]:popover-open iframe {
+    width: calc(100% / var(--kind-zoom, 1));
+    height: calc(100% / var(--kind-zoom, 1));
+    transform: scale(var(--kind-zoom, 1));
+    transform-origin: 0 0;
+  }
+
+  /* Forced colors replace a background, which is all a mask draws. */
+  @media (forced-colors: active) {
+    :is(
+      [data-kind-full-screen="full-screen"],
+      [data-kind-full-screen="zoom-in"],
+      [data-kind-full-screen="zoom-out"]
+    )::after {
+      forced-color-adjust: none;
+      background-color: ButtonText;
+    }
+  }
+}
