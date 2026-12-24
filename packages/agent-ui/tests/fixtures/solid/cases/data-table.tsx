@@ -1,4 +1,4 @@
-import type { DataTableOptions, DataTableSort } from "@kind-ui/agent-ui/genui/data-table";
+import type { DataTableOptions, DataTableSort } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { createSignal, For } from "solid-js";
 import { DataTable } from "../../../../src/solid/data-table.js";
 import {

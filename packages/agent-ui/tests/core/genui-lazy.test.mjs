@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basicCatalog, Processor, preloadChecks } from "@kind-ui/agent-ui/genui";
+import { basicCatalog, Processor, preloadChecks } from "@kind-ui/agent-ui/experimental/genui";
 
 // The checks that load on first use, before anything has loaded them. The tests run in order, since a load stays
 // for the rest of the process: the graph checks load in the second, the regex dialect in the third.

@@ -6,7 +6,7 @@ import type {
   SurfaceModalState,
   SurfaceSliderState,
   TabsBlock,
-} from "@kind-ui/agent-ui/genui/surface";
+} from "@kind-ui/agent-ui/experimental/genui/surface";
 import { DateInput } from "@ui-sdk/react/date-input";
 import { KindDialog, KindDialogBackdrop, KindDialogClose, KindDialogContent } from "../internal/dialog.js";
 import {

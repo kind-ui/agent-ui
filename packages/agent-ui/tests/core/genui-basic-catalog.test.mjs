@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { basicCatalog } from "@kind-ui/agent-ui/genui";
+import { basicCatalog } from "@kind-ui/agent-ui/experimental/genui";
 import { compileCatalog } from "../../dist/core/genui/catalog.js";
 
 test("the shipped basic catalog is the one build-genui-basic.mjs compiles", () => {

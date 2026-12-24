@@ -5,7 +5,7 @@ import type {
   SurfaceSliderState,
   SurfaceState,
   TabsBlock,
-} from "@kind-ui/agent-ui/genui/surface";
+} from "@kind-ui/agent-ui/experimental/genui/surface";
 import "@ui-sdk/web/date-input";
 import { defineInternalDialog } from "../internal/dialog.js";
 import { defineInternalSelect } from "../internal/select.js";

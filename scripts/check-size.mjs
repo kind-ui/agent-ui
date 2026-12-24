@@ -2,9 +2,9 @@
 // Fails when a public entry, bundled with its dependencies, minified and gzipped, grows past its limit in
 // size-budget.json, or when an app importing one export of `./core` (`imports`) does: those prove the entry
 // tree-shakes, so one component doesn't bring in every other, or when a client entry bundles zod or Lit. An entry
-// with a `lazy` budget for one of its dynamic chunks (`"./genui regex"`) counts only what loads with it, and each such
-// chunk, with what it alone brings, against its own; any other entry counts every chunk. Reads the built dist, so
-// run it after `npm run build`.
+// with a `lazy` budget for one of its dynamic chunks (`"./experimental/genui regex"`) counts only what loads with
+// it, and each such chunk, with what it alone brings, against its own; any other entry counts every chunk. Reads
+// the built dist, so run it after `npm run build`.
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ const ENTRY = join(root, "size-entry.js");
 
 // Client entries never bundle these; only the generative UI server subpath may (spec §2).
 const SERVER_ONLY = /\/node_modules\/(zod|zod-to-json-schema|lit|lit-html|lit-element|@lit\/[^/]+)\//;
-const SERVER_ENTRIES = new Set(["./adapters/ai-sdk/genui/server"]);
+const SERVER_ENTRIES = new Set(["./adapters/ai-sdk/experimental/genui/server"]);
 
 const gzipped = (chunks) =>
   chunks.reduce((total, chunk) => total + gzipSync(chunk.code ?? chunk.source).length, 0);

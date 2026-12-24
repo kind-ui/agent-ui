@@ -1,5 +1,5 @@
 import { type A2uiRequestProcessor, type AgentToRendererMessage, RendererState } from "@a2ui/agent";
-import type { SurfaceAction, SurfaceActionMessage, SurfaceData, SurfaceMessage } from "../surface.js";
+import type { SurfaceAction, SurfaceActionMessage, SurfaceData, SurfaceMessage } from "./surface.js";
 import type { DataPart, HistoryMessage, SurfaceText } from "./types.js";
 
 type Limits = { envelope: number; payload: number };

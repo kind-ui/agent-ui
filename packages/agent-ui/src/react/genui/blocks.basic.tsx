@@ -8,7 +8,7 @@ import type {
   SurfaceChoicePickerState,
   SurfaceField,
   SurfaceTextFieldState,
-} from "@kind-ui/agent-ui/genui/surface";
+} from "@kind-ui/agent-ui/experimental/genui/surface";
 import type { CheckboxGroupController } from "@ui-sdk/core/checkbox";
 import type { PasswordInputController } from "@ui-sdk/core/password-input";
 import type { RadioGroupController } from "@ui-sdk/core/radio";

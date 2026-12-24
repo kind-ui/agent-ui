@@ -1,4 +1,4 @@
-import type { DataTableOptions, DataTableSort } from "@kind-ui/agent-ui/genui/data-table";
+import type { DataTableOptions, DataTableSort } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { defineDataTable } from "../../../../src/web/data-table.js";
 import {
   deployColumns,

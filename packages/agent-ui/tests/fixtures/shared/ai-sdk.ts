@@ -1,4 +1,5 @@
-import { type SurfaceDataTypes, toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { toolApprovalWithRules } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import type { SurfaceDataTypes } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui";
 import {
   AbstractChat,
   type ChatInit,

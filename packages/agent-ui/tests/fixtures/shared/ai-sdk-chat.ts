@@ -3,11 +3,11 @@ import {
   createApprovalRules,
   createTurnSettings,
   diffTool,
-  type SurfaceActionSend,
   type ToolRenderers,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { type ChatStopRequest, createChatConnection } from "@kind-ui/agent-ui/adapters/ai-sdk/connection";
+import type { SurfaceActionSend } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui";
 import {
   type ChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,

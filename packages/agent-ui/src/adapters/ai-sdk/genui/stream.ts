@@ -5,8 +5,8 @@ import {
   type StreamPart,
 } from "@a2ui/agent";
 import type { ProviderMetadata, UIMessageChunk } from "ai";
-import type { SurfaceMessage } from "../surface.js";
 import { compiledSize } from "./expansion.js";
+import type { SurfaceMessage } from "./surface.js";
 import type { SurfaceChunk } from "./types.js";
 
 type Chunk = UIMessageChunk;

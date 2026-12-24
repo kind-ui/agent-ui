@@ -146,7 +146,8 @@ const GENUI_SERVER = "src/adapters/ai-sdk/genui/";
 const WEB_CORE_LEAVES = ["@a2ui/web_core/state", "@a2ui/web_core/expressions"];
 // `./state`'s surface models validate with zod; its data model doesn't.
 const STATE_NAMES = new Set(["DataModel", "DataSubscription", "MAX_ARRAY_INDEX"]);
-const GENUI_ENTRIES = /^@kind-ui\/agent-ui\/(genui(\/[\w-]+)?|adapters\/ai-sdk\/genui\/server)$/;
+const GENUI_ENTRIES =
+  /^@kind-ui\/agent-ui\/(experimental\/genui(\/[\w-]+)?|adapters\/ai-sdk\/experimental\/genui(\/server)?)$/;
 const RENDER_FILE = /^src\/(react|web|vue|svelte|solid)\//;
 
 /** Names a file takes from `@a2ui/web_core/state`, with `*` for a namespace, `export *` or a dynamic import. */
