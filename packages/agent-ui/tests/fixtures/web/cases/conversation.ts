@@ -40,6 +40,7 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
         <kind-conversation-content></kind-conversation-content>
       </kind-conversation-viewport>
       <kind-conversation-jump><button hidden></button></kind-conversation-jump>
+      ${turns && virtualize ? "<kind-conversation-marks></kind-conversation-marks>" : ""}
     </kind-conversation>`;
   const conversation = root.querySelector("kind-conversation") as HTMLElement & {
     api: ConversationController;
@@ -47,6 +48,7 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
   // Serials are indexes until older messages are added above, which this page doesn't do with `turns`.
   if (turns) (conversation as KindConversationElement).turnStart = (index) => index % 2 === 0;
+  if (turns && virtualize) (conversation as KindConversationElement).turnMarks = [0, 500, 998];
   const rows = () => [...content.querySelectorAll("kind-conversation-row")];
   let total = count;
   let older = 0;
@@ -59,14 +61,21 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
     const rendered = new Map<number, HTMLElement>();
     const render = (items: readonly VirtualItem[]) => {
       const keep = new Set(items.map((item) => item.index));
-      for (const index of rendered.keys()) if (!keep.has(index)) rendered.delete(index);
-      content.replaceChildren(
-        ...items.map(
-          (item) =>
-            rendered.get(item.index) ??
-            (rendered.set(item.index, row(item.index, item.index)).get(item.index) as HTMLElement),
-        ),
-      );
+      for (const [index, el] of rendered) {
+        if (keep.has(index)) continue;
+        el.remove();
+        rendered.delete(index);
+      }
+      let next: HTMLElement | null = null;
+      for (const { index } of [...items].reverse()) {
+        let el = rendered.get(index);
+        if (!el) {
+          el = row(index, index);
+          rendered.set(index, el);
+          content.insertBefore(el, next);
+        }
+        next = el;
+      }
     };
     conversation.addEventListener("rowschange", (event) =>
       render((event as CustomEvent<{ value: readonly VirtualItem[] }>).detail.value),

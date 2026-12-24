@@ -35,6 +35,17 @@ const host = <T>(page: Page, run: (handle: Handle) => T) =>
 const SIGN_IN = "src/lib/auth/sign-in.ts";
 const SESSION = "src/lib/auth/session.ts";
 
+test("changed rows expose Added and Removed in the accessibility tree", async ({ page }) => {
+  await page.goto("/?c=diff&case=all");
+  const rows = page.locator('#ready [data-slot="kind-diff-line"]');
+  await expect(rows.filter({ has: page.locator("ins") }).first()).toMatchAriaSnapshot(`
+    - row /Added:/
+  `);
+  await expect(rows.filter({ has: page.locator("del") }).first()).toMatchAriaSnapshot(`
+    - row /Removed:/
+  `);
+});
+
 test("the summary, file rows and change headers say what changed in words", async ({ page }) => {
   await page.goto("/?c=diff&case=all");
   const ready = page.locator("#ready");

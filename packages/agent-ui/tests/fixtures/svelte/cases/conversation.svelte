@@ -32,6 +32,7 @@
     ConversationEmptyTitle,
     ConversationError,
     ConversationJump,
+    ConversationMarks,
     ConversationLoading,
     ConversationRow,
     ConversationSkeleton,
@@ -158,6 +159,7 @@
       rowKey={(index: number) => all[index]?.id ?? String(index)}
       {controller}
       {turnStart}
+      turnMarks={variant === "turns-virtual" ? [0, 500, 998] : undefined}
       class={frame}
     >
       <ConversationViewport>
@@ -175,7 +177,7 @@
           {/snippet}
         </ConversationContent>
       </ConversationViewport
-      ><ConversationJump />
+      ><ConversationJump />{#if variant === "turns-virtual"}<ConversationMarks />{/if}
     </Conversation>
   {/if}
 {:else}

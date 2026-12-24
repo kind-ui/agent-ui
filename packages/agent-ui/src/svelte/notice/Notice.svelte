@@ -28,5 +28,5 @@
   /><NoticeReset
   /><NoticeDescription>{@render children?.()}</NoticeDescription
   ><NoticeActions>{@render actions?.()}</NoticeActions
-  ><NoticeDismiss />
+  ><parts.Copy>Copy error</parts.Copy><NoticeDismiss />
 </parts.Root>

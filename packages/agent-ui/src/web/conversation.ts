@@ -52,6 +52,28 @@ const drawMarks = (track: Element, steps: readonly number[]) => {
   for (const mark of existing.values()) mark.remove();
 };
 
+const drawTurns = (track: Element, turns: readonly number[]) => {
+  let rail = track.querySelector(":scope > kind-conversation-turn-rail");
+  if (!rail) {
+    if (!turns.length) return;
+    rail = track.appendChild(document.createElement("kind-conversation-turn-rail"));
+  }
+  const existing = new Map([...rail.children].map((mark) => [mark.getAttribute("value"), mark]));
+  const values = turns.map(String);
+  const wanted = new Set(values);
+  for (const [value, mark] of existing) if (value === null || !wanted.has(value)) mark.remove();
+  let before = rail.firstElementChild;
+  for (const [ordinal, value] of values.entries()) {
+    const mark = existing.get(value) ?? document.createElement("kind-conversation-turn-mark");
+    if (!mark.firstChild) mark.append(document.createElement("button"));
+    if (!mark.hasAttribute("value")) mark.setAttribute("value", value);
+    const label = String(ordinal + 1);
+    if (mark.getAttribute("ordinal") !== label) mark.setAttribute("ordinal", label);
+    if (mark !== before) rail.insertBefore(mark, before);
+    before = mark.nextElementSibling;
+  }
+};
+
 /**
  * With `virtualize`, render a `<kind-conversation-row value index>` for each row of the root's
  * `rowschange` event (`detail.value`), starting from `element.api.getRows()`. Write the jump control as
@@ -92,15 +114,27 @@ export function defineConversation(): void {
       render: (el, instance) => {
         let drawn: string | undefined;
         let markSteps: readonly number[] | undefined;
+        let turnMarks: readonly number[] | undefined;
         const draw = (force?: boolean) => {
-          const { status, error = "", markSteps: steps } = instance.get() as ConversationState;
+          const {
+            status,
+            error = "",
+            markSteps: steps,
+            turnMarks: turns,
+          } = instance.get() as ConversationState;
           const earlier = el.querySelector("kind-conversation-earlier");
           const label = earlierLabel(instance.get() as ConversationState);
           if (owns(earlier) && earlier.textContent !== label) earlier.textContent = label;
           const track = el.querySelector("kind-conversation-marks");
-          if (track && owns(track) && (force || steps !== markSteps)) {
-            markSteps = steps;
-            drawMarks(track, steps);
+          if (track && owns(track)) {
+            if (force || steps !== markSteps) {
+              markSteps = steps;
+              drawMarks(track, steps);
+            }
+            if (force || turns !== turnMarks) {
+              turnMarks = turns;
+              drawTurns(track, turns);
+            }
           }
           if (!force && `${status}\n${error}` === drawn) return;
           drawn = `${status}\n${error}`;
@@ -146,6 +180,8 @@ export function defineConversation(): void {
     retry: { tag: "kind-conversation-retry", target: wrappedButton, display: "contents" },
     marks: "kind-conversation-marks",
     mark: "kind-conversation-mark",
+    "turn-rail": "kind-conversation-turn-rail",
+    "turn-mark": { tag: "kind-conversation-turn-mark", target: wrappedButton, display: "contents" },
     earlier: "kind-conversation-earlier",
     "new-since": "kind-conversation-new-since",
   });
@@ -161,7 +197,15 @@ export interface KindConversationElement
   extends UiElement<KindConversationEvents>,
     AttributeProperties<
       typeof conversationPrimitive,
-      "api" | "controller" | "rowKey" | "estimateRow" | "marks" | "positions" | "turnStart"
+      | "api"
+      | "controller"
+      | "rowKey"
+      | "estimateRow"
+      | "marks"
+      | "positions"
+      | "turnStart"
+      | "activity"
+      | "turnMarks"
     > {
   api: Pick<
     ConversationApi,
@@ -178,6 +222,8 @@ export interface KindConversationElement
   >;
   controller?: ConversationOptions["controller"];
   marks?: ConversationOptions["marks"];
+  activity?: ConversationOptions["activity"];
+  turnMarks?: ConversationOptions["turnMarks"];
   /** Where each `position-key`'s position is kept. A property, not an attribute. */
   positions?: ConversationOptions["positions"];
   rowKey?: ConversationOptions["rowKey"];
@@ -209,5 +255,11 @@ declare global {
     "kind-conversation-retry": HTMLElement;
     "kind-conversation-marks": HTMLElement;
     "kind-conversation-mark": UiPartElement<typeof conversationPrimitive, "mark", "value">;
+    "kind-conversation-turn-rail": HTMLElement;
+    "kind-conversation-turn-mark": UiPartElement<
+      typeof conversationPrimitive,
+      "turn-mark",
+      "value" | "ordinal"
+    >;
   }
 }

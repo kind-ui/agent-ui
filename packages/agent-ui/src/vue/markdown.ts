@@ -129,7 +129,7 @@ const Block = defineComponent({
     return () =>
       h(
         "div",
-        { "data-block-key": props.block.key },
+        { "data-block-key": props.block.key, dir: "auto" },
         children(props.block.node as { children: MdNode[] }, { ...renderers, streaming: props.streaming }),
       );
   },

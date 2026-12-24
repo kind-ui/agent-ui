@@ -118,6 +118,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * @default true
    */
   anchorTurns?: boolean;
+  /** Announces when the assistant starts, finishes, stops, or fails. */
+  announceActivity?: boolean;
   /**
    * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
    * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.

@@ -1,6 +1,6 @@
 <!--
   The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
-  one, unless you pass children. Hidden from assistive technology.
+  one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
 -->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
@@ -9,8 +9,9 @@
   let { children, ...props }: ComponentProps<typeof parts.Marks> = $props();
 </script>
 
-{#snippet steps({ marks }: { marks: readonly number[] })}
+{#snippet steps({ marks, turns }: { marks: readonly number[]; turns: readonly number[] })}
   {#each marks as step (step)}<parts.Mark value={String(step)} />{/each}
+  <parts.TurnRail>{#each turns as index, i (index)}<parts.TurnMark value={String(index)} ordinal={i + 1} />{/each}</parts.TurnRail>
 {/snippet}
 
 <parts.Marks {...props} children={children ?? steps} />

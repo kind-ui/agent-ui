@@ -36,8 +36,16 @@ export function defineNotice(): void {
       options: (el) => ((el as KindNoticeElement).canDismiss ? {} : { onDismiss: undefined }),
       render: (el, instance) => {
         let dismiss: Element | null = null;
+        let copy: Element | null = null;
         if (!el.querySelector(":scope > kind-notice-icon")) {
           el.insertAdjacentHTML("afterbegin", HEAD);
+          if (!el.querySelector(":scope > kind-notice-copy")) {
+            el.insertAdjacentHTML(
+              "beforeend",
+              "<kind-notice-copy><button>Copy error</button></kind-notice-copy>",
+            );
+            copy = el.lastElementChild;
+          }
           el.insertAdjacentHTML("beforeend", DISMISS);
           dismiss = el.lastElementChild;
         }
@@ -53,7 +61,14 @@ export function defineNotice(): void {
         };
         draw();
         const unsubscribe = instance.subscribe(draw);
-        const arrivals = new MutationObserver(() => keepLast(el, dismiss));
+        const host: Movable = el;
+        const arrivals = new MutationObserver(() => {
+          keepLast(host, dismiss);
+          if (copy && copy.nextElementSibling !== dismiss) {
+            if (host.moveBefore) host.moveBefore(copy, dismiss);
+            else host.insertBefore(copy, dismiss);
+          }
+        });
         arrivals.observe(el, { childList: true });
         return () => {
           unsubscribe();
@@ -66,6 +81,7 @@ export function defineNotice(): void {
     description: "kind-notice-description",
     reset: "kind-notice-reset",
     actions: "kind-notice-actions",
+    copy: { tag: "kind-notice-copy", target: wrappedButton, display: "contents" },
     dismiss: { tag: "kind-notice-dismiss", target: wrappedButton, display: "contents" },
   });
 }
@@ -90,6 +106,7 @@ declare global {
     "kind-notice-description": HTMLElement;
     "kind-notice-reset": HTMLElement;
     "kind-notice-actions": HTMLElement;
+    "kind-notice-copy": HTMLElement;
     "kind-notice-dismiss": HTMLElement;
   }
 }

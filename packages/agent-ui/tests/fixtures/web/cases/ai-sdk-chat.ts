@@ -185,6 +185,7 @@ function chat(root: HTMLElement, variant: string) {
   const data: DataRenderers<FixtureMessage, Element | Text> = { forecast, ...surfaceRenderers(created) };
   bindChat<FixtureMessage>(created, {
     conversation,
+    announceActivity: variant === "activity",
     composer: root.querySelector("kind-composer") as KindComposerElement,
     ...view,
     ...(view.starters

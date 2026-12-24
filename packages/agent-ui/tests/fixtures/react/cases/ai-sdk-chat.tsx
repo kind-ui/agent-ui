@@ -104,6 +104,7 @@ function Chat({ variant }: { variant: string }) {
       >
         <ChatConversation<FixtureMessage>
           chat={chat}
+          announceActivity={variant === "activity"}
           tools={coding ? harness.tools : tools}
           dynamic={coding ? harness.dynamic : undefined}
           data={data}

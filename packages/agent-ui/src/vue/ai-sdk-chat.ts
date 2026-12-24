@@ -15,6 +15,7 @@ import {
   type ChatViewMessage,
   type ChatViewOptions,
   type ChatViewPart,
+  type ChatViewState,
   type DataRenderers,
   type DynamicToolRenderers,
   defineToolRenderers as defineRenderers,
@@ -259,6 +260,8 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> {
   /** The chat's messages, mapped. Every message but the last keeps its object while it's unchanged. */
   messages: ComputedRef<ChatViewMessage<UI>[]>;
   status: ComputedRef<ChatLike<UI>["status"]>;
+  /** The chat status for narration, including stops before a response arrives. */
+  activityStatus: ComputedRef<ChatViewState<UI>["activityStatus"]>;
   /** The chat is sending or streaming a turn, so Composer shows Stop. */
   running: ComputedRef<boolean>;
   /** The messages waiting in the AI SDK's queue, as Queue's items. */
@@ -356,10 +359,12 @@ export function useChatView<UI extends UIMessage>(
   const actions = chatActions(current);
   const live = liveChat(current);
   const changes = viewChanges(() => chatViewFor(current()) as ChatView<never>);
-  const messages = computed(() => {
+  const read = computed(() => {
     changes();
-    return chatViewFor(current(), toValue(options)).read(live).messages;
+    return chatViewFor(current(), toValue(options)).read(live);
   });
+  const messages = computed(() => read.value.messages);
+  const activityStatus = computed(() => read.value.activityStatus);
   // Read from the chat itself, so reading them doesn't map the messages.
   const status = computed(() => toValue(current().status));
   const queued = computed(() => chatViewFor(current()).queued(live));
@@ -369,10 +374,22 @@ export function useChatView<UI extends UIMessage>(
     heard();
     return toValue(options)?.connection?.read({ status: status.value });
   });
-  return { messages, status, running: computed(() => isRunning(status.value)), queued, connection, actions };
+  return {
+    messages,
+    status,
+    activityStatus,
+    running: computed(() => isRunning(status.value)),
+    queued,
+    connection,
+    actions,
+  };
 }
 
 export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
+  /** Announces when the assistant starts, finishes, stops, or fails. */
+  announceActivity?: boolean;
+  /** Message indexes to expose as turn shortcuts. */
+  turnMarks?: readonly number[];
   /** `useChat()`'s return, or the deprecated `Chat`. */
   chat: VueChat<UI>;
   /**
@@ -790,7 +807,7 @@ export const ChatConversation = defineComponent(
     // A bare `branches` attribute is `""`, since the props are listed by name.
     const given = () => ((props.branches as unknown) === "" ? true : props.branches);
     const versions = () => branchesOf(props.chat, given() ?? true);
-    const { messages, running, actions, connection } = useChatView(
+    const { messages, running, actions, connection, activityStatus } = useChatView(
       () => props.chat,
       () => ({
         tools: props.tools,
@@ -969,7 +986,7 @@ export const ChatConversation = defineComponent(
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
       }),
       h(ConversationJump),
-      finder() ? h(ConversationMarks) : null,
+      finder() || props.turnMarks?.length ? h(ConversationMarks) : null,
       status(),
     ];
     return () =>
@@ -984,6 +1001,13 @@ export const ChatConversation = defineComponent(
           estimateRow,
           // Listed by name, so a bare `anchor-turns` attribute is `""`.
           ...(props.anchorTurns !== false && { turnStart }),
+          turnMarks: props.turnMarks,
+          activity: props.announceActivity
+            ? {
+                thread: toValue(props.chat.id),
+                status: activityStatus.value,
+              }
+            : undefined,
           newSince: newSince(),
           controller,
           ...(finder() && { marks: marks.value }),
@@ -1004,6 +1028,8 @@ export const ChatConversation = defineComponent(
       "search",
       "positionKey",
       "anchorTurns",
+      "announceActivity",
+      "turnMarks",
       "lastSeenAt",
       "lastSeenId",
       "extensions",

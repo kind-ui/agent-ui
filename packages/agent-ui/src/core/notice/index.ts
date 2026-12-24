@@ -1,2 +1,8 @@
-export type { NoticeApi, NoticeOptions, NoticeState, NoticeVariant } from "./base.js";
-export { type NoticePrimitive, noticePrimitive } from "./notice.js";
+export type { NoticeVariant } from "./base.js";
+export {
+  type NoticeApi,
+  type NoticeOptions,
+  type NoticePrimitive,
+  type NoticeState,
+  noticePrimitive,
+} from "./notice.js";

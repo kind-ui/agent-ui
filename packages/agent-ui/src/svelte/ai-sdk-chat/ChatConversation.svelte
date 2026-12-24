@@ -79,6 +79,7 @@
     search = true,
     positionKey,
     anchorTurns = true,
+    announceActivity = false,
     lastSeenAt,
     lastSeenId,
     controller: hostController,
@@ -175,6 +176,10 @@
   {rowKey}
   {estimateRow}
   turnStart={anchorTurns ? turnStart : undefined}
+  activity={announceActivity ? {
+    thread: chat.id,
+    status: view.activityStatus,
+  } : undefined}
   {newSince}
   {controller}
   marks={finder ? marks : undefined}
@@ -211,7 +216,7 @@
       {/snippet}
     </ConversationContent>
   </ConversationViewport
-  ><ConversationJump />{#if finder}<ConversationMarks />{/if}{#if view.connection}<ConnectionStatus
+  ><ConversationJump />{#if finder || props.turnMarks?.length}<ConversationMarks />{/if}{#if view.connection}<ConnectionStatus
       state={view.connection.state}
       resuming={view.connection.resuming}
       onRetry={retry}

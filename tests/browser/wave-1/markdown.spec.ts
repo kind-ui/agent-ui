@@ -22,6 +22,19 @@ const open = async (page: Page, name: string) => {
 };
 const code = (page: Page) => page.locator('[data-slot="kind-code-block-code"] code').first();
 
+test("sets the direction of each prose block independently", async ({ page }) => {
+  await open(page, "stream");
+  await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as Fixture;
+    kindMarkdown.append("An English paragraph.\n\nשלום עולם.\n\nAnother English paragraph.");
+  });
+  const blocks = page.locator("[data-block-key]");
+  await expect(blocks).toHaveCount(3);
+  await expect(blocks.nth(0)).toHaveCSS("direction", "ltr");
+  await expect(blocks.nth(1)).toHaveCSS("direction", "rtl");
+  await expect(blocks.nth(2)).toHaveCSS("direction", "ltr");
+});
+
 test("streams the 10k-token answer: final blocks keep their nodes and place, and only open blocks parse", async ({
   page,
 }) => {
