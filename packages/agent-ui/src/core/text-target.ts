@@ -1,5 +1,7 @@
 import type { ChangeSource } from "@ui-sdk/core";
 
+export const TAKE_BACK_SHORTCUT = "alt+ArrowUp";
+
 /** `"dictation"` adds text after a space; `"queue-edit"` takes back a queued or withdrawn message, after a line break. */
 export type TextInsertReason = "dictation" | "queue-edit";
 
@@ -9,11 +11,11 @@ type Insert = (text: string, source: ChangeSource, reason: TextInsertReason) => 
 export type TextSourceLink = {
   /** Takes back the last item, handing its text to the target. Returns whether there was one. */
   takeBack: (source: ChangeSource) => boolean;
-  dock: (running: boolean | null) => void;
+  dock: (running: boolean | null, takeBackEnabled: boolean) => void;
 };
 
 /** Elements that take text another component produces, like a Composer's root taking dictated text. */
-const targets = new Map<Element, { insert: Insert; running: () => boolean; accepts: () => boolean }>();
+const targets = new Map<Element, { insert: Insert; accepts: () => boolean; update: () => void }>();
 /** Elements that hand text back to the target around them, like a Queue docked in a Composer. */
 const sources = new Map<Element, TextSourceLink>();
 
@@ -27,25 +29,34 @@ const targetAround = (el: Element | undefined) => {
 
 /**
  * Makes `el` take text through `insert`, which returns whether it did, and docks the sources inside it. Call the
- * returned `update` when `running` changes; `cleanup` undocks them.
+ * returned `update` when running or take-back availability changes; `cleanup` undocks them.
  */
 export const bindTextTarget = (
   el: Element,
   insert: Insert,
   running: () => boolean = () => false,
   accepts: () => boolean = () => true,
+  takeBackEnabled: () => boolean = () => false,
 ) => {
-  const target = { insert, running, accepts };
-  targets.set(el, target);
+  const target = {
+    insert,
+    accepts,
+    update: () => {
+      const active = running();
+      const canTakeBack = takeBackEnabled();
+      inside().forEach(([, link], index) => {
+        link.dock(active, index === 0 && canTakeBack);
+      });
+    },
+  };
   const inside = () =>
     [...sources].filter(([source]) => el.contains(source) && targetAround(source) === target);
-  for (const [, link] of inside()) link.dock(running());
+  targets.set(el, target);
+  target.update();
   return {
-    update: () => {
-      for (const [, link] of inside()) link.dock(running());
-    },
+    update: target.update,
     cleanup: () => {
-      for (const [, link] of inside()) link.dock(null);
+      for (const [, link] of inside()) link.dock(null, false);
       if (targets.get(el) === target) targets.delete(el);
     },
   };
@@ -87,11 +98,11 @@ export const canInsertText = (el: Element | undefined): boolean => targetAround(
 /** Registers `el` as a source and docks it in the target around it, if any. Returns a cleanup. */
 export const bindTextSource = (el: Element, link: TextSourceLink): (() => void) => {
   sources.set(el, link);
-  const target = targetAround(el);
-  if (target) link.dock(target.running());
+  targetAround(el)?.update();
   return () => {
     if (sources.get(el) === link) sources.delete(el);
-    link.dock(null);
+    link.dock(null, false);
+    targetAround(el)?.update();
   };
 };
 

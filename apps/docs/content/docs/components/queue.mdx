@@ -63,6 +63,8 @@ Pass `onSend` to show **Send now** on each queued item, and `onEdit` to show **E
 
 Put the queue inside a [Composer](./composer.mdx#while-a-turn-runs) and it docks to the composer's top edge, part of the same box: a header like "2 queued" that folds it, then each queued message on one line. Completed items don't show. Each row is named "Queued message 1 of 2, not sent". Its buttons show on hover and focus, and always on touch screens and in a narrow composer. Once `onEdit` resolves, the item's title goes back into the prompt, after a line break when there's text, with the caret at its end. Alt+Up in the empty prompt edits the last queued message. The queue grows from the composer's edge as its first item arrives, and folds away after its last leaves.
 
+While the shortcut is available, the last queued row's **Edit** tooltip shows its keys. **Send now** has no shortcut for a specific queued row.
+
 ### Keyboard
 
 The items are one Tab stop, and Tab moves on from the focused item to its buttons. The arrow keys move between them, across both sections while Completed is open, and Home and End go to the first and last. Items in a closed section can't take focus.

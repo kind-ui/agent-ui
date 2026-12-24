@@ -24,6 +24,7 @@ const SEND_MENU = `<kind-internal-menu><ui-menu><kind-composer-steer><button></b
 // element returns to the page.
 const owned = new WeakSet<Element>();
 const drawn = new WeakMap<Element, unknown>();
+const previousCodecs = new WeakMap<Element, unknown>();
 
 const write = (el: Element | null, text: string) => {
   if (el && el.textContent !== text) el.textContent = text;
@@ -228,6 +229,10 @@ export function defineComposer(): void {
           const state = instance.get() as ComposerState;
           const { fileInput } = api.partState.root(state);
           const { tokenInput } = api.partState.input(state);
+          const input = el.querySelector("kind-composer-input");
+          if (input && !input.querySelector(":scope > kind-composer-length-alert")) {
+            input.append(el.ownerDocument.createElement("kind-composer-length-alert"));
+          }
           assign(el.querySelector("ui-file-input"), {
             multiple: fileInput.multiple,
             disabled: fileInput.disabled,
@@ -235,7 +240,19 @@ export function defineComposer(): void {
             maxSize: fileInput.maxSize,
             controller: fileInput.controller,
           });
-          assign(el.querySelector("ui-token-input"), {
+          const editor = el.querySelector("ui-token-input");
+          if (editor) {
+            if (tokenInput.codec) {
+              if (!previousCodecs.has(editor)) {
+                previousCodecs.set(editor, Reflect.get(editor, "codec"));
+              }
+              assign(editor, { codec: tokenInput.codec });
+            } else if (previousCodecs.has(editor)) {
+              assign(editor, { codec: previousCodecs.get(editor) });
+              previousCodecs.delete(editor);
+            }
+          }
+          assign(editor, {
             controller: tokenInput.controller,
             submitShortcut: tokenInput.submitShortcut,
             disabled: tokenInput.disabled,
@@ -286,6 +303,7 @@ export function defineComposer(): void {
       },
     },
     input: "kind-composer-input",
+    "length-alert": "kind-composer-length-alert",
     "trigger-menu": "kind-composer-trigger-menu",
     "trigger-heading": "kind-composer-trigger-heading",
     "trigger-back": "kind-composer-trigger-back",
