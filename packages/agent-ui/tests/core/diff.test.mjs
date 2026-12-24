@@ -101,25 +101,77 @@ test("a file of many lines draws the first of them until it's measured", () => {
   assert.equal(drawn({ before: "", after }).length, 40);
 });
 
-test("the highlighter gets the lines in view of open files, and lines of a thousand characters as empty ones", async () => {
+test("the highlighter gets the lines of files in the page, and those of a thousand characters as empty ones", async () => {
   const asked = [];
   const highlight = async (code) => {
     asked.push(code.split("\n"));
     return [{ content: code, color: "red" }];
   };
-  const after = `${"y".repeat(1001)}\n${"x\n".repeat(5000)}`;
   const files = [
-    { path: "a.ts", before: "", after },
+    { path: "a.ts", before: "", after: `${"y".repeat(1001)}\nx\n` },
     { path: "b.ts", before: "", after: "z\n" },
   ];
-  const instance = diffPrimitive({ files, defaultOpen: ["a.ts"], highlight });
+  const instance = diffPrimitive({ files, defaultOpen: ["a.ts", "b.ts"], highlight });
+  instance.api.bindViewport({}, "a.ts");
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(asked.length, 1);
-  assert.equal(asked[0].length, 500);
-  assert.equal(asked[0][0], "");
+  assert.deepEqual(asked, [["", "x"]]);
   const { lines } = instance.get();
   assert.equal(lines["a.ts#0.0"].pieces[0].color, undefined);
   assert.equal(lines["a.ts#0.1"].pieces[0].color, "red");
+  instance.destroy();
+});
+
+test("a file whose earlier text changed is highlighted again, and keeps its colors until then", async () => {
+  const asked = [];
+  const settle = [];
+  const highlight = (code) => {
+    asked.push(code);
+    return new Promise((resolve) =>
+      settle.push(() => resolve([{ content: code, color: `rgb(${asked.length})` }])),
+    );
+  };
+  const file = (first) => ({ path: "a.ts", before: "", after: `${first}\nx\n` });
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const instance = diffPrimitive({ files: [file("/*")], highlight });
+  instance.api.bindViewport({}, "a.ts");
+  settle.shift()();
+  await tick();
+  const color = () => instance.get().lines["a.ts#0.1"].pieces[0].color;
+  assert.equal(color(), "rgb(1)");
+  instance.setOptions({ files: [file("//")], highlight });
+  assert.equal(color(), "rgb(1)");
+  settle.shift()();
+  await tick();
+  assert.equal(color(), "rgb(2)");
+  assert.deepEqual(asked, ["/*\nx", "//\nx"]);
+  instance.destroy();
+});
+
+test("a view the host was given and writes to changes no other Diff's", () => {
+  const files = [{ path: "a.ts", before: "", after: "x\n" }];
+  let given;
+  const first = diffPrimitive({ files, onViewChange: (view) => (given = view) });
+  first.api.setView({ wrap: true });
+  given.wrap = false;
+  const second = diffPrimitive({ files });
+  second.api.setView({ wrap: true });
+  assert.equal(second.get().view.wrap, true);
+  for (const instance of [first, second]) instance.destroy();
+});
+
+test("expandAll opens every run that shows, spacing ones too, and no later file's", () => {
+  const spaced = { path: "a.ts", patch: "@@ -1,2 +1,2 @@\n a\n-b\n+ b\n" };
+  const instance = diffPrimitive({ files: [spaced], view: { ignoreWhitespace: true } });
+  assert.equal(instance.get().tables["a.ts"].length, 1);
+  instance.api.expandAll();
+  assert.equal(instance.get().tables["a.ts"].length, 2);
+  assert.equal(instance.api.expandAll, undefined);
+  instance.destroy();
+});
+
+test("a file named after an object's own method shows its lines", () => {
+  const instance = diffPrimitive({ files: [{ path: "constructor", before: "", after: "x\n" }] });
+  assert.equal(instance.get().tables.constructor.length, 1);
   instance.destroy();
 });
 
@@ -153,6 +205,31 @@ test("a long file with edits all along it compares in sections, and its rows are
   assert.deepEqual(side("add", "oldLine"), lines);
   assert.deepEqual(side("remove", "newLine"), edited);
   assert.deepEqual([hunks.length, added, removed], [150, 300, 150]);
+});
+
+test("a long addition stays an addition, beside edits elsewhere too", () => {
+  const lines = Array.from({ length: 10000 }, (_, i) => `line ${i}`);
+  const more = Array.from({ length: 3000 }, (_, i) => `more ${i}`);
+  const counts = (after) => {
+    const { added, removed } = diffRows({ before: lines.join("\n"), after: after.join("\n") });
+    return [added, removed];
+  };
+  assert.deepEqual(counts([...lines.slice(0, 500), ...more, ...lines.slice(500)]), [3000, 0]);
+  const edited = lines.slice(500).map((line, i) => (i % 1000 === 7 ? `${line}!` : line));
+  assert.deepEqual(counts([...lines.slice(0, 500), ...more, ...edited]), [3010, 10]);
+});
+
+test("changes compared in sections can't be kept or undone one by one, since a host may number them another way", () => {
+  const lines = Array.from({ length: 4000 }, (_, i) => `line ${i}`);
+  const edited = lines.map((line, i) => (i % 5 === 0 ? `${line}!` : line));
+  const instance = diffPrimitive({
+    files: [{ path: "a.ts", before: lines.join("\n"), after: edited.join("\n") }],
+    onUndo() {},
+  });
+  const { files, changes } = instance.get();
+  assert.equal(files["a.ts"].actionable, true);
+  assert.ok(Object.values(changes).every((change) => !change.actionable));
+  instance.destroy();
 });
 
 test("a file rewritten throughout shows as one replacing the other, without a long search", () => {

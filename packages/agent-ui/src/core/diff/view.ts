@@ -258,7 +258,14 @@ export function diffContents(input: DiffContentsInput): DiffContents {
           working: shownWorking,
           outcome: outcomeText(changeOwn, shownWorking),
           error: errors[targetKey(path, index)] ?? "",
-          actionable: canDecide && perChange && !decision && !changeOwn && !changeWorking && !fileWorking,
+          actionable:
+            canDecide &&
+            perChange &&
+            !rows?.approximate &&
+            !decision &&
+            !changeOwn &&
+            !changeWorking &&
+            !fileWorking,
         };
       });
     }

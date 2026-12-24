@@ -71,6 +71,7 @@ export function defineChangeReview(): void {
         return { ...(canKeep ? {} : { onKeep: undefined }), ...(canUndo ? {} : { onUndo: undefined }) };
       },
       state: {
+        view: { get: (api) => api.getView(), set: (api, view) => api.setView(view as DiffView) },
         selected: {
           get: (api) => api.getSelected(),
           set: (api, path) => api.select(path as string),

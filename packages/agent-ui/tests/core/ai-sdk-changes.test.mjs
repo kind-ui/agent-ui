@@ -185,6 +185,8 @@ test("a merged file's highlighting lands on its own lines, though its changes nu
         .flatMap((line, i) => [i ? { content: "\n" } : [], { content: line, color: "red" }].flat()),
     );
   const diff = diffPrimitive({ files: [file], highlight });
+  // Lines are asked for once their viewport is in the page.
+  diff.api.bindViewport({}, "a.ts");
   await new Promise((resolve) => setImmediate(resolve));
   const { lines, tables } = diff.get();
   const shown = tables["a.ts"]

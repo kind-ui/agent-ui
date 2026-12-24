@@ -387,7 +387,9 @@ export function DiffTable(props: DiffTableProps) {
         ((state) => (
           <>
             <DiffHead>
-              <For each={state.columns}>{(column) => <DiffColumn value={column.key} />}</For>
+              <For each={state.columns} keyed={(column) => column.key}>
+                {(column) => <DiffColumn value={column().key} />}
+              </For>
             </DiffHead>
             <For each={state.rows} keyed={(row) => row.key}>
               {(row) => (

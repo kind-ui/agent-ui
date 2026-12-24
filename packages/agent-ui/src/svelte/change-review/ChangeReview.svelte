@@ -20,4 +20,11 @@
 
 {#snippet fallback()}<ChangeReviewHeader /><ChangeReviewBody />{/snippet}
 
-<parts.Root {...props} bind:selected bind:expanded bind:view children={children ?? fallback} />
+<!-- `view` is read as a copy, so a host that changes it in place changes the Diff too. -->
+<parts.Root
+  {...props}
+  bind:selected
+  bind:expanded
+  bind:view={() => view && { ...view }, (next) => (view = next)}
+  children={children ?? fallback}
+/>

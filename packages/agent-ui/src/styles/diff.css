@@ -165,7 +165,7 @@
   [data-diff-tool="whitespace"]::after {
     mask-image: var(--kind-diff-whitespace-icon);
   }
-  [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-tools"]) {
+  [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-tools"]:not([hidden])) {
     --kind-diff-tools-width: 5.75rem;
 
     & > [data-slot="kind-diff-tools"] {
@@ -175,7 +175,7 @@
       justify-self: end;
       margin-inline-end: 2.25rem;
     }
-    &:has(> [data-slot="kind-diff-file-actions"]) > [data-slot="kind-diff-tools"] {
+    &:has(> [data-slot="kind-diff-file-actions"]:not([hidden])) > [data-slot="kind-diff-tools"] {
       margin-inline-end: calc(var(--kind-diff-actions-width) + 2.5rem);
     }
     & [data-slot="kind-diff-file-trigger"] {
@@ -242,7 +242,7 @@
   }
 
   /* Descendants, since on Web Components a button part sits in a `display: contents` wrapper. */
-  [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-file-actions"])
+  [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-file-actions"]:not([hidden]))
     [data-slot="kind-diff-file-trigger"] {
     padding-inline-end: calc(var(--kind-diff-actions-width) + var(--kind-diff-tools-width, 0rem) + 2.5rem);
   }
@@ -288,6 +288,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    justify-self: end;
     gap: 0.25rem;
     width: var(--kind-diff-actions-width);
     margin-inline-end: 2.25rem;
@@ -311,7 +312,9 @@
     }
     [data-slot="kind-diff-file"]:is(
         :has([data-slot="kind-diff-file-trigger"]:is(:hover, :focus-visible)),
-        :has(> [data-slot="kind-diff-file-actions"]:is(:hover, :focus-within))
+        :has(
+          > :is([data-slot="kind-diff-file-actions"], [data-slot="kind-diff-tools"]):is(:hover, :focus-within)
+        )
       )
       > [data-slot="kind-diff-file-actions"]
       :is([data-slot="kind-diff-file-undo"], [data-slot="kind-diff-file-keep"]),
@@ -566,7 +569,9 @@
     }
     & [data-side] {
       grid-column: auto;
-      grid-template-columns: calc(var(--kind-diff-digits, 1) * 1ch + 1.25rem) minmax(0, 1fr);
+      grid-template-columns:
+        var(--kind-diff-side-number, calc(var(--kind-diff-digits, 1) * 1ch + 1.25rem))
+        minmax(0, 1fr);
     }
     & [data-side="new"] {
       border-inline-start: 1px solid var(--kind-color-hairline);
@@ -674,7 +679,7 @@
     white-space: pre;
   }
 
-  /* Forced colors replace a background, which is all a mask draws. */
+  /* Forced colors replace a background, which is all a mask draws and all that marks a pressed toggle. */
   @media (forced-colors: active) {
     :is([data-slot="kind-diff-file-outcome"], [data-slot="kind-diff-change-outcome"])::before,
     [data-slot="kind-diff-collapsed"]::before,
@@ -682,6 +687,14 @@
     [data-diff-icon]::before {
       forced-color-adjust: none;
       background-color: CanvasText;
+    }
+    [data-diff-tool][aria-pressed="true"] {
+      forced-color-adjust: none;
+      background-color: SelectedItem;
+
+      &::after {
+        background-color: SelectedItemText;
+      }
     }
   }
 
@@ -698,7 +711,7 @@
     }
   }
   @container kind-diff (width < 32rem) {
-    [data-slot="kind-diff"] {
+    [data-slot="kind-diff-file"] {
       --kind-diff-actions-width: 5.75rem;
     }
     /* Beside the view's toggles, whose line the review's progress would otherwise take. */
@@ -741,14 +754,14 @@
     [data-slot="kind-diff-file-status"] {
       display: none;
     }
-    [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-tools"]) {
+    [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-tools"]:not([hidden])) {
       --kind-diff-tools-width: 3.75rem;
     }
     [data-slot="kind-diff-table"] {
       --kind-diff-table-columns: 0 calc(var(--kind-diff-digits, 1) * 1ch + 1rem) 1.25rem
         var(--kind-diff-code-column);
     }
-    [data-slot="kind-diff-old-number"] {
+    [data-slot="kind-diff"][data-layout="unified"] [data-slot="kind-diff-old-number"] {
       visibility: hidden;
       padding: 0;
     }
@@ -764,9 +777,7 @@
   :where([data-slot="kind-diff-viewport"]:not([data-line-numbers])) {
     [data-slot="kind-diff-table"] {
       --kind-diff-table-columns: 0 0 1.5rem var(--kind-diff-code-column);
-    }
-    [data-side] {
-      grid-template-columns: 0 minmax(0, 1fr);
+      --kind-diff-side-number: 0;
     }
     :is([data-slot="kind-diff-old-number"], [data-slot="kind-diff-new-number"]) {
       padding: 0;
@@ -783,8 +794,7 @@
       [data-slot="kind-diff-file-keep"],
       [data-slot="kind-diff-change-undo"],
       [data-slot="kind-diff-change-keep"],
-      [data-slot="kind-diff-collapsed"],
-      [data-diff-tool]
+      [data-slot="kind-diff-collapsed"]
     ) {
       position: relative;
 

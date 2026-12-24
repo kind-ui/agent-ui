@@ -238,11 +238,16 @@ const drawFile = (file: Element, path: string, state: DiffState) => {
   }
 };
 
+type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
+
 const toolsOf = new WeakMap<Element, Element>();
 
 /** The view's toggles, in the summary, or in a single file's row since it has no summary. */
 const placeTools = (el: Element, single: boolean) => {
-  const holder = el.querySelector(single ? "kind-diff-file" : "kind-diff-summary");
+  const written = [...el.querySelectorAll("kind-diff-tools")].filter((each) => each !== toolsOf.get(el));
+  for (const each of written) if (!each.firstChild) fillWith(each, TOOLS);
+  if (written.length > 0) return;
+  const holder: Movable | null = el.querySelector(single ? "kind-diff-file" : "kind-diff-summary");
   const before = holder?.querySelector(
     single ? ":scope > kind-diff-file-actions" : ":scope > kind-diff-summary-actions",
   );
@@ -253,7 +258,10 @@ const placeTools = (el: Element, single: boolean) => {
     fillWith(tools, TOOLS);
     toolsOf.set(el, tools);
   }
-  if (tools.nextSibling !== before) holder.insertBefore(tools, before);
+  if (tools.nextSibling === before) return;
+  // Keeps a focused toggle focused where the browser has it; `insertBefore` blurs it.
+  if (holder.moveBefore && tools.isConnected) holder.moveBefore(tools, before);
+  else holder.insertBefore(tools, before);
 };
 
 /**
@@ -284,6 +292,7 @@ export function defineDiff(): void {
           ...(viewHandler && { onViewChange: viewHandler }),
         };
       },
+      state: { view: { get: (api) => api.getView(), set: (api, view) => api.setView(view as DiffView) } },
       // The actions are getters, offered only while available, which a copied list of methods would freeze.
       api: ["setOpen", "expand", "setView"],
       render: (el, instance) => {

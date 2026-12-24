@@ -49,6 +49,8 @@ export interface DiffRows {
   file: Partial<DiffFile>;
   /** A patch's `Binary files … differ`, or a file given no text at all. */
   binary: boolean;
+  /** Whether the changes may be numbered another way than a full comparison would, so only whole files can be decided. */
+  approximate: boolean;
   hunks: readonly DiffHunk[];
   /** Unchanged lines after the last change, folded away. */
   end: readonly DiffRow[];
@@ -184,7 +186,7 @@ function foldRuns(rows: readonly DiffRow[], edges = false): DiffRow[] {
     if (end > start && (edges || (start > 0 && beforeChange))) {
       const hidden = run.slice(start, end);
       folded.push(...run.slice(0, start), collapse(`${hidden[0]?.key}c`, hidden), ...run.slice(end));
-    } else folded.push(...run);
+    } else for (const row of run) folded.push(row);
     run = [];
   };
   for (const row of rows) {
@@ -247,7 +249,16 @@ export function rowsIgnoringSpace(hunk: DiffHunk): readonly DiffRow[] {
     last = block;
     const removed = block.removed.values();
     const added = block.added.values();
-    for (const run of diffArrays(block.removed.map(withoutSpace), block.added.map(withoutSpace))) {
+    const runs = diffArrays(
+      block.removed.map(withoutSpace),
+      block.added.map(withoutSpace),
+      editLimit(block.removed.length, block.added.length),
+    );
+    // Too different to compare, so it stays a change.
+    for (const run of runs ?? [
+      { count: block.removed.length, removed: true, added: false },
+      { count: block.added.length, removed: false, added: true },
+    ]) {
       for (let i = 0; i < run.count; i++) {
         if (run.removed) next.push(removed.next().value as DiffRow);
         else if (run.added) next.push(added.next().value as DiffRow);
@@ -347,6 +358,7 @@ function fromPatch(patch: string, previous: DiffRows | undefined): Omit<DiffRows
   }
   return {
     ...fileOf(patch.slice(0, offsets[0] ?? patch.length)),
+    approximate: false,
     hunks,
     end: [],
     added: total(hunks, "added"),
@@ -354,83 +366,152 @@ function fromPatch(patch: string, previous: DiffRows | undefined): Omit<DiffRows
   };
 }
 
-/** Lines compared at once, so an edit at the end of a long file doesn't search from its start. */
-const SECTION = 1000;
-/** Matching lines on each side of a cut between sections, more than a change's context, so no change crosses one. */
-const MARGIN = CONTEXT + 1;
-/** The most lines two sections may differ by before they're shown as one replacing the other: jsdiff's search grows with its square. */
+/**
+ * How long a comparison may search: jsdiff looks at up to one step per line of the shorter side for each edit, and a
+ * million take about 0.3 s. Past it the search stops at `MAX_EDITS`.
+ */
+const MAX_STEPS = 1_500_000;
 const MAX_EDITS = 1000;
+const editLimit = (before: number, after: number): { maxEditLength: number } => ({
+  maxEditLength:
+    Math.min(before, after) * (before + after) > MAX_STEPS ? MAX_EDITS : Number.POSITIVE_INFINITY,
+});
+
+/** The lines two files share at their start and end. */
+function sharedEnds(before: readonly string[], after: readonly string[]) {
+  const shortest = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shortest && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < shortest - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return { start, end };
+}
+
+/** Part of both files, from its first line in each. */
+interface Section {
+  from: number;
+  to: number;
+  before: readonly string[];
+  after: readonly string[];
+  isLast: boolean;
+}
 
 /**
- * Where to cut both files so the sections between can be compared alone: past each section's length, the next place
- * a line that appears once in the new file sits among the same lines in both.
+ * The changes in a section, as `structuredPatch` gives them, or `undefined` past the search's limit. With `replace`
+ * it doesn't search: one change swaps everything between the lines both sides share.
  */
-function* sectionsOf(before: readonly string[], after: readonly string[]) {
+function sectionHunks(section: Section, replace = false): StructuredPatchHunk[] | undefined {
+  const { from, to, before, after, isLast } = section;
+  const { start, end } = sharedEnds(before, after);
+  if (start === before.length && start === after.length) return [];
+  const lead = Math.min(start, CONTEXT);
+  const tail = Math.min(end, CONTEXT);
+  const old = before.slice(start - lead, before.length - end + tail);
+  const next = after.slice(start - lead, after.length - end + tail);
+  const text = (lines: readonly string[]) => lines.join("\n") + (isLast && tail === end ? "" : "\n");
+  const limit = editLimit(before.length - start - end, after.length - start - end);
+  const hunks = replace
+    ? [replacing(old, next, lead, tail)]
+    : structuredPatch("", "", text(old), text(next), "", "", { context: CONTEXT, ...limit })?.hunks;
+  return hunks?.map((hunk) => ({
+    ...hunk,
+    oldStart: hunk.oldStart + from + start - lead,
+    newStart: hunk.newStart + to + start - lead,
+  }));
+}
+
+/** Every old line between the shared ones removed, and every new one added. */
+function replacing(
+  before: readonly string[],
+  after: readonly string[],
+  lead: number,
+  tail: number,
+): StructuredPatchHunk {
+  // The text after a file's last line break isn't a line.
+  const lines = (list: readonly string[]) => (tail === 0 && list.at(-1) === "" ? list.slice(0, -1) : list);
+  const old = lines(before);
+  const next = lines(after);
+  const signed = (list: readonly string[], sign: string) => list.map((line) => `${sign}${line}`);
+  return {
+    oldStart: 1,
+    oldLines: old.length,
+    newStart: 1,
+    newLines: next.length,
+    lines: [
+      ...signed(old.slice(0, lead), " "),
+      ...signed(old.slice(lead, old.length - tail), "-"),
+      ...signed(next.slice(lead, next.length - tail), "+"),
+      ...signed(old.slice(old.length - tail), " "),
+    ],
+  };
+}
+
+/** Matching lines on each side of a cut between sections, more than a change's context, so no change crosses one. */
+const MARGIN = CONTEXT + 1;
+
+/**
+ * Cuts a section where the search can start over: past each `size` lines, at the next line that appears once in the
+ * new file and sits among the same lines in both.
+ */
+function* cutSection(section: Section, size: number): Generator<Section> {
+  const { before, after } = section;
   const places = new Map<string, number>();
   after.forEach((line, j) => {
     places.set(line, places.has(line) ? -1 : j);
   });
   let from = 0;
   let to = 0;
-  for (let i = SECTION; i < before.length - MARGIN; i++) {
+  for (let i = size; i < before.length - MARGIN; i++) {
     const j = places.get(before[i] as string) ?? -1;
     if (j - MARGIN < to) continue;
     let matches = true;
     for (let k = -MARGIN; matches && k < MARGIN; k++) matches = before[i + k] === after[j + k];
     if (!matches) continue;
-    yield { from, to, before: before.slice(from, i), after: after.slice(to, j) };
+    yield {
+      from: section.from + from,
+      to: section.to + to,
+      before: before.slice(from, i),
+      after: after.slice(to, j),
+      isLast: false,
+    };
     from = i;
     to = j;
-    i += SECTION;
+    i += size;
   }
-  yield { from, to, before: before.slice(from), after: after.slice(to) };
-}
-
-/** The changes between two files, as `structuredPatch` gives them, in time that grows with the files' length. */
-function hunksBetween(before: string, after: string): StructuredPatchHunk[] {
-  const oldLines = before.split("\n");
-  const newLines = after.split("\n");
-  const hunks: StructuredPatchHunk[] = [];
-  for (const section of sectionsOf(oldLines, newLines)) {
-    const isLast = section.from + section.before.length === oldLines.length;
-    const text = (lines: readonly string[]) => lines.join("\n") + (isLast ? "" : "\n");
-    const patch = structuredPatch("", "", text(section.before), text(section.after), "", "", {
-      context: CONTEXT,
-      maxEditLength: MAX_EDITS,
-    });
-    for (const hunk of patch?.hunks ?? [replacing(section.before, section.after, isLast)]) {
-      hunks.push({
-        ...hunk,
-        oldStart: hunk.oldStart + section.from,
-        newStart: hunk.newStart + section.to,
-      });
-    }
-  }
-  return hunks;
-}
-
-/** Every old line removed and every new one added. */
-function replacing(
-  before: readonly string[],
-  after: readonly string[],
-  isLast: boolean,
-): StructuredPatchHunk {
-  // The last section ends in the empty text after the file's last line break.
-  const lines = (list: readonly string[]) => (isLast && list.at(-1) === "" ? list.slice(0, -1) : list);
-  const removed = lines(before);
-  const added = lines(after);
-  return {
-    oldStart: 1,
-    oldLines: removed.length,
-    newStart: 1,
-    newLines: added.length,
-    lines: [...removed.map((line) => `-${line}`), ...added.map((line) => `+${line}`)],
+  yield {
+    ...section,
+    from: section.from + from,
+    to: section.to + to,
+    before: before.slice(from),
+    after: after.slice(to),
   };
+}
+
+/** A section's changes, compared in parts of each size in turn until they're small enough to search. */
+function divided(section: Section, [size, ...smaller]: readonly number[]): StructuredPatchHunk[] {
+  if (size === undefined) return sectionHunks(section, true) ?? [];
+  const parts = [...cutSection(section, size)];
+  if (parts.length === 1) return divided(section, smaller);
+  return parts.flatMap((part) => sectionHunks(part) ?? divided(part, smaller));
+}
+
+/**
+ * The changes between two files. Files with too many edits to compare at once are compared in sections, which can
+ * number the changes another way than a full comparison would, so those are `approximate`.
+ */
+function hunksBetween(before: string, after: string): { hunks: StructuredPatchHunk[]; approximate: boolean } {
+  const whole = { from: 0, to: 0, before: before.split("\n"), after: after.split("\n"), isLast: true };
+  const { start, end } = sharedEnds(whole.before, whole.after);
+  const limit = editLimit(whole.before.length - start - end, whole.after.length - start - end);
+  // Uncut, so its changes are numbered as a host comparing the files itself numbers them.
+  const patch = structuredPatch("", "", before, after, "", "", { context: CONTEXT, ...limit });
+  if (patch) return { hunks: patch.hunks, approximate: false };
+  return { hunks: divided(whole, [1000, 50]), approximate: true };
 }
 
 /** `before` and `after` with 3 lines of context, and the unchanged lines around changes folded away. */
 function fromFiles(before: string, after: string): Omit<DiffRows, "input"> {
-  const parsed = hunksBetween(before, after);
+  const { hunks: parsed, approximate } = hunksBetween(before, after);
   const lines = before.split("\n");
   if (lines.at(-1) === "") lines.pop();
   const hunks: DiffHunk[] = [];
@@ -460,6 +541,7 @@ function fromFiles(before: string, after: string): Omit<DiffRows, "input"> {
   return {
     file: {},
     binary: false,
+    approximate,
     hunks,
     end,
     added: total(hunks, "added"),
@@ -482,7 +564,7 @@ export function diffRows(input: DiffRowsInput, previous?: DiffRows): DiffRows {
   }
   if (input.patch !== undefined) return { input, ...fromPatch(input.patch, previous) };
   if (input.before === undefined && input.after === undefined) {
-    return { input, file: {}, binary: true, hunks: [], end: [], added: 0, removed: 0 };
+    return { input, file: {}, binary: true, approximate: false, hunks: [], end: [], added: 0, removed: 0 };
   }
   return { input, ...fromFiles(input.before ?? "", input.after ?? "") };
 }

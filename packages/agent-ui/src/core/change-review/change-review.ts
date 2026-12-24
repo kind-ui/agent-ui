@@ -161,6 +161,8 @@ export type ChangeReviewDiffState = {
 };
 
 export type ChangeReviewApi = {
+  getView: () => Required<DiffView>;
+  setView: (view: DiffView) => boolean;
   /** The file that shows: the selected one, else the list's first. */
   getSelected: () => string | null;
   /** The files' paths, in the list's order. */
@@ -405,8 +407,17 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
 
     const onOpenChange: ChangeReviewDiffState["onOpenChange"] = (open) =>
       store.set({ closed: store.get().paths.filter((path) => !open.includes(path)) });
+    const setView = (view: DiffView, details: { reason: DiffViewReason; event?: Event }) => {
+      const next = diffView({ ...store.get().view, ...view });
+      if (next === diffView(store.get().view)) return false;
+      // A copy, as Diff gives its host.
+      const given = { ...next };
+      const accepted = change("view", given, details);
+      if (store.get().view === given) store.set({ view: next });
+      return accepted;
+    };
     const onViewChange: ChangeReviewDiffState["onViewChange"] = (view, { reason, event }) => {
-      change("view", diffView(view), event ? { reason, event } : { reason });
+      setView(view, event ? { reason, event } : { reason });
     };
     // The Diff calls the host's own handlers, so it locks, settles and announces as it does on its own.
     const onKeep: NonNullable<ChangeReviewDiffState["onKeep"]> = (target, details) =>
@@ -451,6 +462,8 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
 
     return {
       getSelected: () => store.get().current,
+      getView: () => store.get().view,
+      setView: (view) => setView(view, { reason: "imperative" }),
       getPaths: () => store.get().paths,
       select: (path) => select(path, "imperative"),
       get next() {

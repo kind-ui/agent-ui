@@ -23,6 +23,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
+- Without `moveBefore` (WebKit), a focused Keep or Undo in a windowed Diff drops focus when its row scrolls back beside the drawn ones: `@solidjs/web`'s `reconcileArrays` takes the row out and puts it back. Report to Solid (Wave 13).
 - The `ai-sdk-chat-threads` fixture and the threads guide don't remount `ChatConversation` per thread as React's `key` does, so scroll and following carry over a switch (AI SDK native Task 5).
 - `ai-sdk-chat` `diffTool` (Task 4): Diff gets a new `files` array on each chunk of its message; not checked whether Solid's Diff keeps its file rows.
 - `ai-sdk-chat`: the fixture seeds its messages from a store to cover `snapshot` unwrapping, but no spec continues a seeded message, so the unwrap runs only on approvals of new ones.

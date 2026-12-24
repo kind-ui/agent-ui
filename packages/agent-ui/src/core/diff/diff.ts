@@ -35,6 +35,7 @@ import {
   entryText,
   type FileTable,
   fileTable,
+  holdsRow,
   type TableEntry,
 } from "./table.js";
 import {
@@ -98,7 +99,7 @@ export type DiffOptions = {
   onViewChange?: (view: Required<DiffView>, details: ChangeDetails<DiffViewReason>) => void;
   /**
    * Resolves colored tokens for a file's lines, as Code Block's does; they show plain until it does. It's called
-   * for the lines in view, up to 500 at a time.
+   * for the lines in view, up to 600 at a time.
    */
   highlight?: Highlight;
   /** @default "Keep" */
@@ -199,6 +200,7 @@ export type DiffApi = {
   ) => boolean;
   /** Shows a collapsed run, by its line's key. */
   expand: (key: string) => void;
+  getView: () => Required<DiffView>;
   /** Changes how the lines show, keeping what `view` leaves out. */
   setView: (view: DiffView, event?: Event) => boolean;
   /** Asks to confirm Undo all, or stops asking. */
@@ -340,9 +342,14 @@ const FINDABLE_LIMIT = 5000;
 const FIRST_ROWS = 40;
 const ROW_HEIGHTS = { line: 20, change: 38, run: 28 };
 const OVERSCAN = 8;
+const SPLIT_WIDTH = 640;
 /** Lines the highlighter gets at once, and those before them that give it context. */
 const CHUNK = 500;
 const LEAD = 100;
+
+/** A long file's window. A file can be named `constructor`, which every object has. */
+const windowOf = ({ windows }: DiffState, path: string) =>
+  Object.hasOwn(windows, path) ? windows[path] : undefined;
 
 const layoutOf = (state: DiffState) => (state.wide ? state.view.layout : "unified");
 
@@ -362,11 +369,6 @@ const firstItems = (entries: readonly TableEntry[]): VirtualItem[] => {
 const rowCount = ({ hunks, end }: DiffRows) =>
   hunks.reduce((count, hunk) => count + hunk.gap.length + hunk.rows.length + 1, end.length);
 
-const hasRuns = ({ hunks, end }: DiffRows, isExpanded: (row: string) => boolean) => {
-  const hides = (row: DiffRow) => row.lines !== undefined && !isExpanded(row.key);
-  return end.some(hides) || hunks.some((hunk) => hunk.gap.some(hides) || hunk.rows.some(hides));
-};
-
 const flags = (options: DiffOptions) => ({
   canKeep: options.onKeep !== undefined,
   canUndo: options.onUndo !== undefined,
@@ -375,6 +377,11 @@ const flags = (options: DiffOptions) => ({
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
 });
+
+/** Whether a patch only grew, so what it held before reads as it did. */
+const continues = (before: DiffRows, after: DiffRows) =>
+  before === after ||
+  (before.input.patch !== undefined && after.input.patch?.startsWith(before.input.patch) === true);
 
 const uniquePaths = (files: readonly DiffFile[]) => [...new Set(files.map((file) => file.path))];
 
@@ -521,7 +528,6 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     const copy = createCopy(context);
     let parsed: ReadonlyMap<string, DiffRows> = new Map();
     const expanded = new Set<string>();
-    let allExpanded = false;
     // Moves on whenever a run opens, so a file's rows are laid out again.
     let expansions = 0;
     let working: Record<string, DiffAction> = {};
@@ -532,8 +538,6 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     let calls = 0;
 
     const fileOf = (path: string) => (context.options().files ?? []).find((file) => file.path === path);
-
-    const isExpanded = (path: string) => (row: string) => allExpanded || expanded.has(`${path}#${row}`);
 
     /** Everything in state but the rows. */
     const contents = (): Partial<DiffState> => {
@@ -577,7 +581,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       const table = fileTable(path, source, {
         layout,
         ignoreWhitespace,
-        isExpanded: isExpanded(path),
+        isExpanded: (row) => expanded.has(`${path}#${row}`),
         perChange: needsHeaders,
       });
       tables.set(path, { source, id, table });
@@ -587,7 +591,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     const virtuals = new Map<string, Virtualizer>();
     // The entries in the page, by path.
     const drawn = new Map<string, readonly TableEntry[]>();
-    let total = 0;
+    // The table each virtualizer last laid out.
+    const laidOut = new Map<string, FileTable>();
     let held: string | undefined;
 
     type Row = { el: HTMLElement; index?: number; virtual?: Virtualizer; unmeasure?: () => void };
@@ -612,15 +617,24 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       const windows: Record<string, DiffWindow> = {};
       const places: Record<string, DiffPlace> = {};
       drawn.clear();
+      let total = 0;
+      for (const [path, source] of parsed) {
+        total += tables.has(path) ? tableOf(path).entries.length : rowCount(source);
+      }
       const limit = total > TOTAL_LIMIT ? SHARED_LIMIT : WINDOW_LIMIT;
       for (const file of files) {
         const { path } = file;
         const shown = state.open.includes(path) || state.closing.includes(path);
-        if (rows[path] || (total > TOTAL_LIMIT && !shown)) continue;
-        const { entries, columns } = tableOf(path);
+        if (Object.hasOwn(rows, path) || (total > TOTAL_LIMIT && !shown)) continue;
+        const table = tableOf(path);
+        const { entries, columns } = table;
         let inView = entries;
         if (entries.length > limit) {
           const virtual = virtuals.get(path);
+          const before = laidOut.get(path);
+          laidOut.set(path, table);
+          // It lays out again by itself only when the count changes.
+          if (before && before !== table && before.entries.length === entries.length) virtual?.refresh();
           const items = virtual?.items().length ? virtual.items() : firstItems(entries);
           inView = items.flatMap(({ index, start, found }) => {
             const entry = entries[index];
@@ -659,9 +673,12 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
 
     const update = () => {
       const files = context.options().files ?? [];
+      const before = parsed;
       parsed = new Map(files.map((file) => [file.path, fileRows(file, parsed.get(file.path))]));
-      total = 0;
-      for (const rows of parsed.values()) total += rowCount(rows);
+      for (const [path, rows] of before) {
+        if (!parsed.has(path)) forget(path);
+        else if (!continues(rows, parsed.get(path) as DiffRows)) outdate(path);
+      }
       releaseSettled();
       show(contents());
     };
@@ -674,23 +691,36 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const rows = (drawn.get(path) ?? []).filter(({ key }) => key !== held);
         const first = rows[0] && places[rows[0].key];
         // The rows before the first one in view are the virtualizer's overscan. At the start there's nothing to keep.
-        return { path, virtual, key: first?.index ? rows[OVERSCAN]?.key : undefined };
+        return { path, virtual, top: first?.index ? rows[OVERSCAN] : undefined };
       });
-      for (const { path, virtual, key } of tops) {
+      // The virtualizer forgets their sizes, and rows that keep theirs don't report it again.
+      for (const row of rowElements.values()) delete row.index;
+      for (const { path, virtual, top } of tops) {
         const { entries } = tableOf(path);
         virtual.reset();
-        const index = key === undefined ? -1 : entries.findIndex((entry) => entry.key === key);
-        if (index > -1) virtual.scrollToIndex(index, { align: "start" });
+        if (!top) continue;
+        const key = (top.row ?? top.new ?? top.old)?.key;
+        const index = entries.findIndex((entry) =>
+          key === undefined ? entry.key === top.key : holdsRow(entry, key),
+        );
+        if (index < 0) continue;
+        // The page still has the old table, and a scroll stops at its end.
+        context.element("table", path)?.style.setProperty("--kind-diff-table-height", `${virtual.size()}px`);
+        virtual.scrollToIndex(index, { align: "start" });
       }
       show(contents());
     };
 
     let seen = store.get();
+    let shownView = seen.view;
     store.subscribe(() => {
       const state = store.get();
       const before = seen;
       seen = state;
-      if (before.view !== state.view || layoutOf(before) !== layoutOf(state)) relayout();
+      const view = diffView(state.view);
+      const changed = view !== shownView || layoutOf(before) !== layoutOf(state);
+      shownView = view;
+      if (changed) relayout();
       else if (before.open !== state.open || before.closing !== state.closing) show();
     });
 
@@ -805,20 +835,30 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       );
     };
 
-    // By row key, not line number: hunks a turn merged can number the same lines. A line holds the text it was for,
-    // so a streamed line that grew is asked for again; one the highlighter failed on holds no tokens.
-    type Side = { busy: boolean; lines: Map<string, { text: string; tokens: readonly Token[] | undefined }> };
-    const sides = new Map<string, Side>();
+    // By row key, not line number: hunks a turn merged can number the same lines. A line holds the text it was asked
+    // for, so a streamed line that grew is asked for again; one the highlighter failed on holds no tokens. A file
+    // whose text changed moves to its next version, and its lines keep their tokens until they're asked for again.
+    type Line = { text: string; version: number; tokens: readonly Token[] | undefined };
+    type Side = { busy: boolean; version: number; lines: Map<string, Line> };
+    const sides = new Map<string, Record<"old" | "new", Side>>();
+    const newSide = (): Side => ({ busy: false, version: 0, lines: new Map() });
     const sideOf = (path: string, side: "old" | "new") => {
-      const id = `${side}\n${path}`;
-      const known = sides.get(id) ?? { busy: false, lines: new Map() };
-      sides.set(id, known);
-      return known;
+      const both = sides.get(path) ?? { old: newSide(), new: newSide() };
+      sides.set(path, both);
+      return both[side];
     };
-    const linesOf = (path: string, row: DiffRow) => sideOf(path, row.kind === "remove" ? "old" : "new").lines;
+    const outdate = (path: string) => {
+      const both = sides.get(path);
+      if (!both) return;
+      both.old.version++;
+      both.new.version++;
+    };
+    const forget = (path: string) => {
+      for (const known of [sides, tables, laidOut]) known.delete(path);
+    };
     const tokensOf = (path: string, row: DiffRow) => {
-      const known = linesOf(path, row).get(row.key);
-      return known?.text === row.text ? known.tokens : undefined;
+      const line = sideOf(path, row.kind === "remove" ? "old" : "new").lines.get(row.key);
+      return line?.text === row.text ? line.tokens : undefined;
     };
 
     const sideRows = new WeakMap<DiffRows, Record<"old" | "new", readonly DiffRow[]>>();
@@ -852,24 +892,30 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         status.busy = false;
         const lines = tokenLines(result);
         rows.slice(at - from).forEach((row, i) => {
-          status.lines.set(row.key, { text: row.text, tokens: lines[at - from + i] });
+          status.lines.set(row.key, { text: row.text, version, tokens: lines[at - from + i] });
         });
         show();
       };
+      const { version } = status;
       status.busy = true;
       resolve(code, files.find((file) => file.path === path)?.language).then(settle, () => settle([]));
     };
 
-    /** Asks for the first line in view each side of an open file has no tokens for. */
+    // Files whose lines are in the page: a Change Review opens every file and shows one.
+    const viewports = new Set<string>();
+    /** Asks for the first line in view that each side of an open file has no tokens for. */
     const highlight = () => {
       if (!context.options().highlight) return;
       for (const path of store.get().open) {
+        if (!viewports.has(path)) continue;
         const asked = { old: false, new: false };
         for (const entry of drawn.get(path) ?? []) {
           for (const row of [entry.row, entry.old, entry.new]) {
             if (!row || row.lines) continue;
             const side = row.kind === "remove" ? "old" : "new";
-            if (asked[side] || linesOf(path, row).get(row.key)?.text === row.text) continue;
+            const { version, lines } = sideOf(path, side);
+            const line = lines.get(row.key);
+            if (asked[side] || (line?.text === row.text && line.version === version)) continue;
             asked[side] = true;
             request(path, side, row.key);
           }
@@ -883,17 +929,24 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     });
     update();
 
-    const expandRun = (key: string) => {
-      const line = store.get().lines[key];
-      if (line?.kind !== "collapsed") return;
-      expanded.add(`${lineKey(key)}#${line.row}`);
+    const expandRun = (path: string, row: string) => {
+      expanded.add(`${path}#${row}`);
       expansions++;
       show();
     };
 
     const setView: DiffApi["setView"] = (view, event) => {
       const next = diffView({ ...store.get().view, ...view });
-      return change("view", next, event ? { reason: "view-press", event } : { reason: "imperative" });
+      if (next === diffView(store.get().view)) return false;
+      // The host may write to what it's given, and `diffView` shares its views, so it gets a copy.
+      const given = { ...next };
+      const accepted = change(
+        "view",
+        given,
+        event ? { reason: "view-press", event } : { reason: "imperative" },
+      );
+      if (store.get().view === given) store.set({ view: next });
+      return accepted;
     };
 
     const setOpen: DiffApi["setOpen"] = (path, open, { reason = "imperative", event } = {}) => {
@@ -925,13 +978,14 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         return paths.some((path) => !open.includes(path)) ? (path: string) => setOpen(path, true) : undefined;
       },
       get expandAll() {
-        const folded = store.get().paths.some((path) => {
-          const source = parsed.get(path);
-          return source && hasRuns(source, isExpanded(path));
-        });
-        if (!folded) return undefined;
+        const runs = store
+          .get()
+          .paths.flatMap((path) =>
+            tableOf(path).entries.flatMap(({ row }) => (row?.lines ? `${path}#${row.key}` : [])),
+          );
+        if (runs.length === 0) return undefined;
         return () => {
-          allExpanded = true;
+          for (const run of runs) expanded.add(run);
           expansions++;
           show();
         };
@@ -951,7 +1005,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         };
       },
       setOpen,
-      expand: expandRun,
+      expand: (key) => {
+        const line = store.get().lines[key];
+        if (line?.kind === "collapsed") expandRun(lineKey(key), line.row);
+      },
+      getView: () => store.get().view,
       setView,
       setConfirming: (confirming) => {
         const state = store.get();
@@ -995,7 +1053,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           if (inline === 0 || inline === known) return;
           known = inline;
           const needed = getComputedStyle(el).getPropertyValue("--kind-diff-split-width");
-          store.set({ wide: inline >= Number.parseFloat(needed) });
+          // Unregistered in a shadow root that holds the stylesheet alone, so it can be missing or in other units.
+          store.set({ wide: inline >= (needed.endsWith("px") ? Number.parseFloat(needed) : SPLIT_WIDTH) });
         });
         sizes.observe(el);
         return () => sizes.disconnect();
@@ -1003,7 +1062,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       bindViewport: (el, path) => {
         // Follows the end only while the file streams, so opening a run near the end doesn't jump to it.
         const stick = createStickToBottom();
-        const isWindow = () => store.get().windows[path] !== undefined;
+        const isWindow = () => windowOf(store.get(), path) !== undefined;
         const entryAt = (index: number) => tableOf(path).entries[index];
         const virtual = createVirtualizer({
           count: () => (isWindow() ? tableOf(path).entries.length : 0),
@@ -1026,10 +1085,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           const streaming = store.get().files[path]?.streaming === true;
           if (streaming && !unstick) unstick = stick.connect(el);
           if (!streaming && unstick) {
-            unstick();
+            // A frame later, so it follows the lines that came with the end.
+            requestAnimationFrame(unstick);
             unstick = undefined;
           }
-          const window = store.get().windows[path];
+          const window = windowOf(store.get(), path);
           const findable = window !== undefined && !streaming && window.rows <= FINDABLE_LIMIT;
           if (connected && (!window || connected.findable !== findable)) {
             connected.disconnect();
@@ -1045,10 +1105,12 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const unlisten = virtual.subscribe(() => {
           const found = virtual.items().find((item) => item.found);
           const entry = found && entryAt(found.index);
-          if (entry?.row?.lines) expandRun(entry.key);
+          if (entry?.row?.lines) expandRun(path, entry.row.key);
           else show();
         });
+        viewports.add(path);
         connect();
+        highlight();
         const unsubscribe = store.subscribe(connect);
         return () => {
           unsubscribe();
@@ -1056,6 +1118,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           unstick?.();
           connected?.disconnect();
           virtuals.delete(path);
+          viewports.delete(path);
         };
       },
       bindRow: (el, key) => {
@@ -1467,7 +1530,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         columns: diffColumns(key, state),
       }),
       attrs: (state, { key }) => {
-        const window = state.windows[key];
+        const window = windowOf(state, key);
         return {
           "aria-label": key,
           "aria-rowcount": window && String(window.rows + 1),

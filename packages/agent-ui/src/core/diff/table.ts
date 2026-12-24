@@ -168,7 +168,7 @@ export function fileTable(path: string, rows: DiffRows, options: TableOptions): 
     const changed = ignoreWhitespace ? rowsIgnoringSpace(hunk) : hunk.rows;
     if (!perChange && ignoreWhitespace && isSpacingOnly(changed)) {
       if (spacing.length === 0) spacingStart = index;
-      spacing.push(...unfolded(hunk.gap), ...unfolded(changed));
+      spacing = spacing.concat(unfolded(hunk.gap), unfolded(changed));
       return;
     }
     unchanged(hunk.gap, index);
@@ -179,6 +179,12 @@ export function fileTable(path: string, rows: DiffRows, options: TableOptions): 
   unchanged(rows.end, hunks.length);
   return { entries, columns };
 }
+
+/** Whether an entry shows the line with this key, on either side or in a folded run. */
+export const holdsRow = ({ row, old, new: next }: TableEntry, key: string): boolean =>
+  [row, old, next].some(
+    (each) => each?.key === key || each?.before?.key === key || each?.lines?.some((line) => line.key === key),
+  );
 
 const plural = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "line" : "lines"}`;
 
