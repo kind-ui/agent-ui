@@ -690,7 +690,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       const state = store.get();
       const before = seen;
       seen = state;
-      if (before.view !== state.view || before.wide !== state.wide) relayout();
+      if (before.view !== state.view || layoutOf(before) !== layoutOf(state)) relayout();
       else if (before.open !== state.open || before.closing !== state.closing) show();
     });
 
