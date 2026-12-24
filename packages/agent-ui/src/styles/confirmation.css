@@ -143,6 +143,7 @@
     [data-slot="kind-confirmation-risk"],
     [data-slot="kind-confirmation-reason"],
     [data-slot="kind-confirmation-choices"],
+    [data-slot="kind-confirmation-option"],
     [data-slot="kind-confirmation-approve"],
     [data-slot="kind-confirmation-always"],
     [data-slot="kind-confirmation-deny"],

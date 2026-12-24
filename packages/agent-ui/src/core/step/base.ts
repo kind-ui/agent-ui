@@ -5,6 +5,7 @@ import {
   createChange,
   css,
   hiddenAttrs,
+  live,
   openAttrs,
   type PrimitiveContext,
   type SlotFactory,
@@ -19,6 +20,8 @@ import {
   stalledText,
   watchStalled,
 } from "../stalled.js";
+import { durationLabel, instant } from "../time.js";
+import { everySecond } from "../today.js";
 import { type NextOpenInput, nextOpen, type StepAutoOpen } from "./auto-open.js";
 
 export type StepOpenChangeReason = "trigger-press" | "find-in-page" | "imperative" | "auto";
@@ -50,6 +53,8 @@ export type StepOptions = StalledOptions & {
   autoOpen?: StepAutoOpen;
   /** Written as `--kind-step-duration`. */
   durationSeconds?: number;
+  /** When the work started, as an ISO 8601 date-time. Shows elapsed time in the meta part while running. */
+  startedAt?: string;
   /**
    * `"auto"` follows `prefers-reduced-motion`.
    * @default "auto"
@@ -62,6 +67,8 @@ export type StepState = StalledState & {
   status: StepStatus;
   kind: string | undefined;
   durationSeconds: number | undefined;
+  startedAt: number | undefined;
+  elapsed: string;
   motion: MotionMode;
   userToggled: boolean;
   exiting: boolean;
@@ -84,6 +91,8 @@ export type StepApi = {
   trigger: () => HTMLElement | undefined;
   /** Follows `lastActivityAt` while running. Bound by the root. */
   bindStalled: () => () => void;
+  /** Internal: updates the elapsed label while the root is mounted. */
+  bindElapsed: () => () => void;
 };
 
 export type StepBaseConfig<State extends StepState = StepState, Options extends StepOptions = StepOptions> = {
@@ -190,10 +199,12 @@ export const stepBase = <
   nextOpen: openAfter = nextOpen,
 }: StepBaseConfig<State, Options> = {}) => {
   const statusOf = (options: Options) => options.status ?? defaultStatus(options);
+  const startedAt = (value: string | undefined) => (value ? instant(value)?.getTime() : undefined);
   const presentation = (options: Options) => ({
     status: statusOf(options),
     kind: options.kind ?? kind,
     durationSeconds: options.durationSeconds,
+    startedAt: startedAt(options.startedAt),
     motion: options.motion ?? "auto",
   });
   return {
@@ -206,6 +217,7 @@ export const stepBase = <
       onOpenChange: "callback",
       autoOpen: "string",
       durationSeconds: "number",
+      startedAt: "string",
       motion: "string",
       ...STALLED_OPTIONS,
     } as const,
@@ -218,6 +230,7 @@ export const stepBase = <
         open: options.open ?? options.defaultOpen ?? autoOpened,
         userToggled: false,
         exiting: false,
+        elapsed: "",
         ...NOT_STALLED,
       };
     },
@@ -228,6 +241,7 @@ export const stepBase = <
         ...(options.open === undefined ? {} : { open: options.open }),
       }) as Partial<State>,
     controlled: ["open", "status"] as ("open" | "status")[],
+    live: ["elapsed"] as "elapsed"[],
     api: (context: PrimitiveContext<Options, StepState, string>): StepApi => {
       // `createChange` reads open change reasons from the options type, which a generic `Options` hides.
       const change = createChange(context as PrimitiveContext<StepOptions, StepState, string>);
@@ -239,6 +253,30 @@ export const stepBase = <
         stalledAfter: options.stalledAfter,
       });
       const stalled = watchStalled(context.store, () => stalledInput(context.options()));
+      let bound = false;
+      let start: string | undefined;
+      let since: number | undefined;
+      let stopClock: (() => void) | undefined;
+      const tick = () => {
+        const now = Date.now();
+        const elapsed =
+          since === undefined || now < since ? "" : durationLabel(Math.floor((now - since) / 1000));
+        if (context.store.get().elapsed !== elapsed) context.store.set({ elapsed });
+      };
+      const updateElapsed = (options: Options) => {
+        if (!bound) return;
+        const next = statusOf(options) === "running" ? options.startedAt : undefined;
+        if (next === start) return;
+        start = next;
+        since = startedAt(next);
+        if (since === undefined) {
+          stopClock?.();
+          stopClock = undefined;
+        } else {
+          stopClock ??= everySecond(tick);
+        }
+        tick();
+      };
 
       const setOpen = (open: boolean, { reason = "imperative", event }: Cause = {}) => {
         const auto = reason === "auto";
@@ -265,6 +303,7 @@ export const stepBase = <
 
       context.onOptions((options, synced) => {
         stalled.check(stalledInput(options));
+        updateElapsed(options);
         const status = statusOf(options);
         if (status === prevStatus) return;
         const { open, userToggled } = context.store.get();
@@ -291,6 +330,16 @@ export const stepBase = <
         toggle: (event?: Event) => setOpen(!context.store.get().open, { reason: "trigger-press", event }),
         trigger: () => context.element("trigger"),
         bindStalled: stalled.bind,
+        bindElapsed: () => {
+          bound = true;
+          updateElapsed(context.options());
+          return () => {
+            bound = false;
+            start = undefined;
+            stopClock?.();
+            stopClock = undefined;
+          };
+        },
       };
     },
     slots: (slot: SlotFactory<State, Api>) => ({
@@ -311,9 +360,11 @@ export const stepBase = <
         bind: (el, { api }) => {
           const release = holdTransitions(el);
           const unwatch = api.bindStalled();
+          const stopElapsed = api.bindElapsed();
           return () => {
             release();
             unwatch();
+            stopElapsed();
           };
         },
       }),
@@ -353,8 +404,10 @@ export const stepBase = <
         attrs: (state) => ({
           "data-step-part": "meta",
           "data-status": state.status,
+          "data-timing": state.status === "running" && state.startedAt !== undefined ? "" : undefined,
           "data-stalled": state.stalled ? stalledText(state.stalledMinutes) : undefined,
         }),
+        live: live((state) => ({ "data-elapsed": state.elapsed || undefined })),
       }),
       content: slot({
         attrs: (state, part) => ({

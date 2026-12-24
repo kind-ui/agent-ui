@@ -184,6 +184,7 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export {
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,
@@ -1219,7 +1220,14 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
   );
   return (
     <Switch
-      fallback={<Tool call={props.step.call} error={props.step.error} onRetry={onRetry()} {...decide} />}
+      fallback={
+        <Tool
+          call={of("tool")?.call ?? props.step.call}
+          error={props.step.error}
+          onRetry={onRetry()}
+          {...decide}
+        />
+      }
     >
       <Match when={of("render")}>{renderer()?.render?.(given())}</Match>
       <Match when={of("terminal")}>

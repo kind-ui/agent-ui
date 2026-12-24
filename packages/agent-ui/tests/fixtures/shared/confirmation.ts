@@ -1,5 +1,6 @@
 import type { Approval } from "@kind-ui/agent-ui";
-import type { ConfirmationCallback, ConfirmationDecision, ConfirmationOptions } from "@kind-ui/agent-ui/core";
+import type { ConfirmationDecision, ConfirmationOptions } from "@kind-ui/agent-ui/core";
+import type { ActionDetails } from "@ui-sdk/core";
 
 export const request = (
   state: Approval["state"],
@@ -15,8 +16,8 @@ export const request = (
 });
 
 export type Decision = {
-  choice: "approve" | "deny" | "always";
-  decision: ConfirmationDecision;
+  choice: "approve" | "deny" | "always" | "option";
+  decision: ConfirmationDecision & { optionId?: string };
   source: string;
   resolve(): void;
   reject(): void;
@@ -25,16 +26,23 @@ export type Decision = {
 export function confirmationHost() {
   const decisions: Decision[] = [];
   const host = { decisions, permit: false };
-  const answer =
-    (choice: Decision["choice"]): ConfirmationCallback =>
-    (decision, details) =>
-      new Promise<void>((resolve, reject) =>
-        decisions.push({ choice, decision, source: details.source, resolve, reject }),
-      );
-  return { host, approve: answer("approve"), deny: answer("deny"), always: answer("always") };
+  const answer = (choice: Decision["choice"]) => (decision: Decision["decision"], details: ActionDetails) =>
+    new Promise<void>((resolve, reject) =>
+      decisions.push({ choice, decision, source: details.source, resolve, reject }),
+    );
+  return {
+    host,
+    approve: answer("approve"),
+    deny: answer("deny"),
+    always: answer("always"),
+    decide: answer("option"),
+  };
 }
 
-type Shown = Omit<ConfirmationOptions, "onApprove" | "onDeny" | "onAlwaysAllow" | "focusFallback">;
+type Shown = Omit<
+  ConfirmationOptions,
+  "onApprove" | "onDeny" | "onAlwaysAllow" | "onDecision" | "focusFallback"
+>;
 
 /** The Wave 7 confirmations every layer renders after the 0.8 ones, each with Deny, Approve and Always allow. */
 export const moreConfirmations = (): { id: string; options: Shown }[] => {
@@ -97,5 +105,21 @@ export const moreConfirmations = (): { id: string; options: Shown }[] => {
     },
     { id: "expired", options: { label: "Run `git push --force`?", approval: request("expired") } },
     { id: "cancelled", options: { label: "Run `npm publish`?", approval: request("cancelled") } },
+    {
+      id: "host-decisions",
+      options: {
+        label: "Sync account preferences?",
+        approval: { ...request("requested"), approvalId: "options" },
+        decisionOptions: [
+          { id: "skip", label: "Not now" },
+          {
+            id: "remember",
+            label: "Allow for this session",
+            warning: "Covers future syncs in this session.",
+          },
+          { id: "once", label: "Allow once", variant: "primary" },
+        ],
+      },
+    },
   ];
 };

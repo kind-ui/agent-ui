@@ -89,7 +89,13 @@ const cases = {
   },
   composer: { options: { value: { text: "Hi", tokens: [], attachments: [] }, onSubmit: noop } },
   confirmation: {
-    options: { approval: call.approval, label: "Run search?", onApprove: noop, onDeny: noop, reason: true },
+    options: {
+      approval: call.approval,
+      label: "Run search?",
+      decisionOptions: [{ id: "run", label: "Run once" }],
+      onDecision: noop,
+    },
+    keys: { option: ["run"] },
   },
   contextBar: {
     options: {
@@ -253,6 +259,7 @@ const cases = {
         run: { live: "Running", done: "Ran", one: "command", many: "commands" },
       },
     },
+    keys: { row: ["a"] },
   },
   streamingText: { options: { text: "Hello", caret: true }, keys: { chunk: ["0"] } },
   subagent: { options: { ...step, agentName: "Researcher", result: "Found it", onCancel: noop } },

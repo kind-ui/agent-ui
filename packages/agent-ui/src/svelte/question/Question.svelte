@@ -9,6 +9,7 @@
   import QuestionDescription from "./QuestionDescription.svelte";
   import QuestionError from "./QuestionError.svelte";
   import QuestionItem from "./QuestionItem.svelte";
+  import QuestionProgress from "./QuestionProgress.svelte";
   import QuestionSkip from "./QuestionSkip.svelte";
   import QuestionStatus from "./QuestionStatus.svelte";
   import QuestionSubmit from "./QuestionSubmit.svelte";
@@ -19,11 +20,13 @@
 </script>
 
 {#snippet defaultParts({ questions }: { questions: Question[] })}
-  <QuestionDescription />{#each questions as question (question.id)}
+  <QuestionDescription
+  /><QuestionProgress />{#each questions as question (question.id)}
     <QuestionItem value={question.id} />
   {/each}<parts.Actions
   >
-    <QuestionSubmit
+    <parts.Back>Back</parts.Back
+    ><QuestionSubmit
     /><QuestionSkip
     /><QuestionStatus
     /><QuestionError />

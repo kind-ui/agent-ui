@@ -6,6 +6,8 @@
   import type { ComponentProps } from "svelte";
   import { CodeBlock } from "../code-block/index.js";
   import { parts } from "./parts.js";
+  import ToolCommand from "./ToolCommand.svelte";
+  import ToolCommandToggle from "./ToolCommandToggle.svelte";
 
   let { children: content, ...props }: ComponentProps<typeof parts.Input> = $props();
 </script>
@@ -14,7 +16,7 @@
   >{#snippet children(state)}{#if content}{@render content(state)}{:else}<div data-tool-heading=""
         >Input<span data-tool-badge="" data-kind-badge="">Partial</span><parts.InputCopy
       /></div
-      ><CodeBlock
+      >{#if state.hasCommand}<ToolCommand /><ToolCommandToggle />{/if}<CodeBlock
         aria-label={state.label}
         header={false}
         code={state.code}

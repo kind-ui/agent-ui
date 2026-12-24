@@ -83,6 +83,77 @@ test("submit is offered only once every required question has an answer", () => 
   assert.deepEqual(calls[0].answers, { env: "prod", notes: "Ship it" });
 });
 
+test("step navigation validates the current question and preserves answers going back", () => {
+  const { question, calls } = setup({ stepByStep: true });
+  const { api } = question;
+  api.pressPrimary();
+  assert.equal(question.get().step, 0);
+  api.select("env", "prod");
+  api.pressPrimary();
+  assert.equal(question.get().step, 1);
+  api.select("checks", "e2e");
+  api.previous();
+  assert.equal(question.get().step, 0);
+  api.pressPrimary();
+  assert.deepEqual(api.getValue(), { env: "prod", checks: ["e2e"] });
+  api.pressPrimary();
+  assert.equal(question.get().step, 2);
+  api.pressPrimary();
+  assert.equal(calls.length, 0);
+  api.setText("notes", "Ship it");
+  api.pressPrimary();
+  api.previous();
+  assert.equal(question.get().step, 2);
+  assert.deepEqual(calls[0].answers, { env: "prod", checks: ["e2e"], notes: "Ship it" });
+});
+
+test("a new set of questions starts at the first step", () => {
+  const { question, set } = setup({ stepByStep: true, defaultValue: { env: "prod" } });
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 1);
+  set({ questions: [notes, checks] });
+  assert.equal(question.get().step, 0);
+});
+
+test("Submit returns to the first earlier question invalidated by controlled answers", () => {
+  const { question, calls, set } = setup({
+    stepByStep: true,
+    value: { env: "prod", notes: "Ship it" },
+  });
+  question.api.pressPrimary();
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 2);
+
+  set({ value: { notes: "Ship it" } });
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 0);
+  assert.equal(calls.length, 0);
+
+  set({ value: { env: "staging", notes: "Ship it" } });
+  question.api.pressPrimary();
+  question.api.pressPrimary();
+  question.api.pressPrimary();
+  assert.deepEqual(calls[0]?.answers, { env: "staging", notes: "Ship it" });
+});
+
+test("bare digits choose only from the active question, without toggling on repeat", () => {
+  const { question } = setup({ stepByStep: true });
+  const digit = (id, key, extra = {}) => {
+    const event = Object.assign(new Event("keydown", { cancelable: true }), { key }, extra);
+    question.api.pickDigit(id, event);
+    return event.defaultPrevented;
+  };
+  assert.equal(digit("checks", "1"), false);
+  assert.equal(digit("env", "2", { shiftKey: true }), false);
+  assert.equal(digit("env", "3"), false);
+  assert.equal(digit("env", "2"), true);
+  assert.deepEqual(question.api.getValue(), { env: "prod" });
+  question.api.pressPrimary();
+  assert.equal(digit("checks", "1"), true);
+  assert.equal(digit("checks", "1", { repeat: true }), true);
+  assert.deepEqual(question.api.getValue(), { env: "prod", checks: ["unit"] });
+});
+
 test("select and setText refuse unknown questions, options and the wrong kind", () => {
   const { question } = setup();
   assert.equal(question.api.select("region", "eu"), false);

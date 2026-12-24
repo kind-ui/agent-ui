@@ -8,7 +8,7 @@ import QuestionFieldsExample from "../../../examples/question/fields";
 
 Use a question when the agent needs facts only a person has before it goes on, like where to deploy or which checks to run. Every question is a fieldset in one form with one **Submit**, and once the host records the answers, they take the form's place.
 
-<Example caption="Choose where to deploy, pick any checks and add a note, then press Submit. The form gives way to your answers.">
+<Example caption="Focus the choices and press 1 or 2 to pick where to deploy. Press Next to review each question, then Submit to see your answers.">
   <QuestionExample />
 
   <ExampleCode example="question/basic" />
@@ -23,6 +23,7 @@ Use a question when the agent needs facts only a person has before it goes on, l
 ```text
 Question
 ├── QuestionDescription
+├── QuestionProgress
 ├── QuestionItem
 │   ├── QuestionPrompt
 │   ├── QuestionItemDescription
@@ -31,6 +32,7 @@ Question
 │   ├── QuestionField
 │   └── QuestionItemError
 ├── QuestionActions
+│   ├── QuestionBack
 │   ├── QuestionSubmit
 │   ├── QuestionSkip
 │   ├── QuestionStatus
@@ -40,7 +42,7 @@ Question
     └── QuestionSummaryIcon
 ```
 
-`Question` renders these parts when you pass no children: a form named by its `label`, with a `QuestionItem` for each of the `questions`. Each item is a group named by its `QuestionPrompt`, holding UI SDK's radio group for a single choice, its checkbox group for a multiple choice, a text box, or the field for a typed answer. `QuestionSubmit` and `QuestionSkip` are native buttons, and `QuestionStatus` or `QuestionError` sits beside them. `QuestionSummary` replaces the form once the answers are recorded.
+`Question` renders these parts when you pass no children: a form named by its `label`, with a `QuestionItem` for each of the `questions`. Each item is a group named by its `QuestionPrompt`, holding UI SDK's radio group for a single choice, its checkbox group for a multiple choice, a text box, or the field for a typed answer. `QuestionProgress` and `QuestionBack` show only when stepping through multiple questions. `QuestionSubmit` and `QuestionSkip` are native buttons, and `QuestionStatus` or `QuestionError` sits beside them. `QuestionSummary` replaces the form once the answers are recorded.
 
 ## Usage
 
@@ -69,6 +71,12 @@ Pass `questions`, each with an `id`, a `prompt` and a `kind` of `single`, `multi
 ```
 
 Answers are keyed by question id: an option's value for a single choice, a list of values for a multiple one, and the text for a text question. Pass `value` and `onValueChange` to own them, or `defaultValue` to start with some.
+
+### One Question at a Time
+
+Question shows the whole form by default. Pass `stepByStep` (`step-by-step` on Web Components) to show one question at a time, with progress such as “Question 2 of 3”. **Next** waits until the current answer fits. **Back** keeps your answers so you can review or change them. Focus moves to the new prompt, then Tab reaches its first control. On the last question, **Submit** checks the entire form and takes you back to the first earlier answer that needs attention.
+
+If you compose your own parts, add `QuestionProgress` before the items and `<QuestionBack>Back</QuestionBack>` to the actions. `QuestionSubmit` shows **Next** until the last step.
 
 ### Typed Answers
 
@@ -118,11 +126,13 @@ if (!form) respond({ action: "cancel" });
 
 ### Keyboard
 
-Each choice group is one Tab stop: the arrow keys move between radios and check them, and Space checks a checkbox. Enter on a choice submits the form, as it does in any form. In a text box, Enter adds a line and never submits.
+Each choice group is one Tab stop: the arrow keys move between radios and check them, and Space checks a checkbox. While focus is in a choice group, press **1** through **9** to choose the numbered option in that group. For a multiple choice, pressing its number again clears it. The shortcuts do not run while you type or hold a modifier.
+
+Enter on a choice submits the form, or advances to the next question in step mode. In a text box, Enter adds a line and never submits.
 
 ### Submitting
 
-Pass `onSubmit` to show **Submit**. It's disabled until every required question has an answer: a choice, or text that isn't blank. A press locks the form at once, so a second press, even on **Skip**, calls nothing: the pressed button shows a running mark beside its label, and "Sending answers" (or "Skipping") shows beside the buttons. Return a promise to hold the lock until it settles. A rejection unlocks the form, keeps every answer, and shows "Answers not sent. Try again."; screen readers hear "Answers not sent".
+Pass `onSubmit` to show **Submit**. In the whole form, it's disabled until every required question has an answer: a choice, or text that isn't blank. A press that sends answers locks the form at once, so a second press, even on **Skip**, calls nothing: the pressed button shows a running mark beside its label, and "Sending answers" (or "Skipping") shows beside the buttons. Return a promise to hold the lock until it settles. A rejection unlocks the form, keeps every answer, and shows "Answers not sent. Try again."; screen readers hear "Answers not sent".
 
 Pass `onSkip` to show **Skip**, which calls it with the answers so far. Pass `onCancel` and Escape in the form calls it too, without Submit or Skip.
 

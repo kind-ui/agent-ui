@@ -1,7 +1,13 @@
 import type { TerminalOptions } from "@kind-ui/agent-ui/core";
 import { defineTerminal } from "../../../../src/web/terminal.js";
 import { confirmationHost } from "../../shared/confirmation.js";
-import { approvalTerminals, installRun, manyLines, testRun } from "../../shared/terminal.js";
+import {
+  approvalTerminals,
+  installRun,
+  manyLines,
+  resizableTerminal,
+  testRun,
+} from "../../shared/terminal.js";
 
 type Row = TerminalOptions & { id: string; keepClipboard?: boolean };
 
@@ -9,7 +15,7 @@ const terminals = (rows: Row[]) => (root: HTMLElement) => {
   defineTerminal();
   const recorded: { copies: [string, string][] } = { copies: [] };
   const list = document.createElement("div");
-  list.className = "flex w-[34rem] flex-col gap-3 p-6";
+  list.className = "flex w-full max-w-[34rem] flex-col gap-3 p-6";
   for (const { id, keepClipboard, ...row } of rows) {
     const terminal = document.createElement("kind-terminal");
     terminal.id = id;
@@ -88,5 +94,6 @@ export const cases = {
   all: terminals(all),
   owned: terminals(owned),
   "stream-10": terminals([{ id: "stream", command: "npm run build", output: manyLines(10) }]),
+  resizable: terminals([resizableTerminal]),
   "stream-1000": terminals([{ id: "stream", command: "npm run build", output: manyLines(1000) }]),
 };

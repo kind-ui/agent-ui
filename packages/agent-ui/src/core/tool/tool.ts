@@ -49,6 +49,8 @@ export type ToolOptions = Omit<StepOptions, "status" | "label"> &
      * approval, so keep it a name. For a title in words, use `heading`.
      */
     label?: string;
+    /** Shows the shell command above the input, with a four-line preview when it wraps. */
+    command?: string;
     /** What went wrong, shown while the status is `error`. Without it, the tool shows "The tool failed." */
     error?: { message: string };
     /**
@@ -69,6 +71,9 @@ export type ToolState = StepState &
     title: string;
     /** The `label`, else the tool's name, which copy buttons, code blocks and the approval use. */
     name: string;
+    command: string;
+    commandExpanded: boolean;
+    commandClipped: boolean;
     /** The input code block's name, like "search_docs input", or "Input" without a title. */
     inputLabel: string;
     /** The output code block's name, like "search_docs output", or "Output" without a title. */
@@ -110,6 +115,8 @@ export type ToolApi = StepApi & {
   retryRecovery: ReturnType<typeof createFocusRecovery>;
   /** Hands the approval part its Confirmation's props. Called by the approval slot. */
   approvalState: (state: ToolState) => ToolApprovalState;
+  toggleCommand: () => void;
+  commandRecovery: ReturnType<typeof createFocusRecovery>;
 };
 
 type ToolSlot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -127,7 +134,15 @@ type ToolSlots = {
   meta: ToolSlot<{ duration: string }>;
   approval: ToolSlot<ToolApprovalState>;
   content: ToolSlot;
-  input: ToolSlot<{ label: string; code: string; streaming: boolean; highlight: Highlight | undefined }>;
+  command: ToolSlot<{ command: string }>;
+  "command-toggle": ToolSlot<{ label: string }>;
+  input: ToolSlot<{
+    label: string;
+    code: string;
+    streaming: boolean;
+    highlight: Highlight | undefined;
+    hasCommand: boolean;
+  }>;
   "input-copy": ToolSlot;
   output: ToolSlot<{
     label: string;
@@ -170,6 +185,7 @@ const presentation = (options: ToolOptions) => {
     ...approvalPart.presentation(call?.approval, options),
     title: worded || label || call?.title || (call ? humanizeToolName(call.name) : ""),
     name,
+    command: options.command ?? "",
     // Named by the tool, so agents and screen readers can tell one tool's input from another's.
     inputLabel: name ? `${name} input` : "Input",
     outputLabel: name ? `${name} output` : "Output",
@@ -199,6 +215,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     ...base.options,
     call: "value",
     heading: "value",
+    command: "string",
     error: "value",
     highlight: "value",
     onRetry: "action",
@@ -210,6 +227,8 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     inputCopied: false,
     outputCopied: false,
     retryPending: false,
+    commandExpanded: false,
+    commandClipped: false,
   }),
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
   api: (context) => {
@@ -221,9 +240,14 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     });
     const pendingRetry = createPendingAction(context, { state: "retryPending" });
     let status = store.get().status;
+    let command = context.options().command;
     // A new status answers a retry still pending. A host may write a repeat failure without one, so a settled retry
     // locks nothing.
     context.onOptions((options) => {
+      if (options.command !== command) {
+        command = options.command;
+        store.set({ commandExpanded: false });
+      }
       const next = statusOf(options);
       if (next === status) return;
       status = next;
@@ -237,6 +261,10 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     };
     return {
       ...base.api(context),
+      toggleCommand: () => store.set({ commandExpanded: !store.get().commandExpanded }),
+      commandRecovery: createFocusRecovery({
+        fallback: () => context.element("input-copy") ?? context.element("trigger") ?? undefined,
+      }),
       get retry() {
         const { canRetry, status, retryPending } = store.get();
         return canRetry && status === "error" && !retryPending ? retry : undefined;
@@ -262,24 +290,72 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
       trigger,
       icon,
       title: slot<BaseSlotProps, { title: string }>({ ...title, state: (state) => ({ title: state.title }) }),
-      // How long the call took, once the host passes `durationSeconds`.
       meta: slot<BaseSlotProps, { duration: string }>({
         ...meta,
-        present: (state) => state.stalled || stepDuration(state.durationSeconds) !== "",
+        present: (state) =>
+          state.stalled ||
+          (state.status === "running" && state.startedAt !== undefined) ||
+          stepDuration(state.durationSeconds) !== "",
         state: (state) => ({ duration: stepDuration(state.durationSeconds) }),
       }),
       // Outside the content, so a request shows while the tool is closed, and its outcome stays once decided.
       approval: slot<BaseSlotProps, ToolApprovalState>(approvalPart.slot<ToolState, ToolApi>()),
       content,
+      command: slot<BaseSlotProps, { command: string }>({
+        present: (state) => state.command !== "",
+        attrs: (state, part) => ({
+          id: `${part.id}-command`,
+          "data-expanded": state.commandExpanded ? "" : undefined,
+        }),
+        state: (state) => ({ command: state.command }),
+        bind: (el, { store }) => {
+          const measure = () => {
+            if (!store.get().commandExpanded && el.clientHeight > 0) {
+              const commandClipped = el.scrollHeight > el.clientHeight + 1;
+              if (commandClipped !== store.get().commandClipped) store.set({ commandClipped });
+            }
+          };
+          const observer = new ResizeObserver(measure);
+          observer.observe(el);
+          const contents = new MutationObserver(measure);
+          contents.observe(el, { childList: true, characterData: true, subtree: true });
+          return () => {
+            contents.disconnect();
+            observer.disconnect();
+          };
+        },
+      }),
+      "command-toggle": slot<BaseSlotProps, { label: string }>({
+        present: (state) => state.command !== "" && (state.commandClipped || state.commandExpanded),
+        role: "button",
+        focus: "native",
+        press: ({ api }) => api.toggleCommand(),
+        attrs: (state, part) => ({
+          type: "button",
+          "aria-controls": `${part.id}-command`,
+          "aria-expanded": `${state.commandExpanded}`,
+          "data-kind-button": "ghost",
+          "data-kind-size": "sm",
+        }),
+        state: (state) => ({ label: state.commandExpanded ? "Show less" : "Show more" }),
+        bind: (el, part) => part.api.commandRecovery.bind(el, part),
+      }),
       input: slot<
         BaseSlotProps,
-        { label: string; code: string; streaming: boolean; highlight: Highlight | undefined }
+        {
+          label: string;
+          code: string;
+          streaming: boolean;
+          highlight: Highlight | undefined;
+          hasCommand: boolean;
+        }
       >({
         state: (state) => ({
           label: state.inputLabel,
           code: state.input,
           streaming: state.inputStreaming,
           highlight: state.highlight,
+          hasCommand: state.command !== "",
         }),
         attrs: (state) => ({ "data-state": state.inputStreaming ? "streaming" : "ready" }),
       }),

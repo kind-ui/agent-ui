@@ -24,6 +24,11 @@ export const deployQuestions: Question[] = [
   { id: "notes", prompt: "Anything the reviewers should know?", kind: "text", placeholder: "Optional notes" },
 ];
 
+export const steppedQuestions: Question[] = [
+  ...deployQuestions,
+  { id: "key", prompt: "Deployment key", kind: "secret", required: true, min: 8 },
+];
+
 export type Call = {
   action: "submit" | "skip" | "cancel";
   answers: Answers;

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["approval", "all", "owned", "stream-10", "stream-1000"];
+  export const variants = ["approval", "all", "owned", "resizable", "stream-10", "stream-1000"];
 </script>
 
 <script lang="ts">
@@ -7,7 +7,7 @@
   import { Terminal } from "../../../../src/svelte/terminal/index.js";
   import { expose } from "../../shared/expose.js";
   import { confirmationHost } from "../../shared/confirmation.js";
-  import { approvalTerminals, installRun, manyLines, testRun } from "../../shared/terminal.js";
+  import { approvalTerminals, installRun, manyLines, resizableTerminal, testRun } from "../../shared/terminal.js";
 
   type Row = TerminalOptions & { id: string; keepClipboard?: boolean };
 
@@ -33,6 +33,7 @@
 
   const first = (): Row[] => {
     if (variant === "owned") return owned;
+    if (variant === "resizable") return [resizableTerminal];
     if (variant.startsWith("stream-")) {
       return [{ id: "stream", command: "npm run build", output: manyLines(Number(variant.slice(7))) }];
     }
@@ -69,7 +70,7 @@
     {/each}
   </div>
 {:else}
-  <div class="flex w-[34rem] flex-col gap-3 p-6">
+  <div class="flex w-full max-w-[34rem] flex-col gap-3 p-6">
     <!-- An owned `open` changes only when the host sets it, as React's controlled prop does. -->
     {#each rows as { id, keepClipboard, open, ...row } (id)}
       <Terminal

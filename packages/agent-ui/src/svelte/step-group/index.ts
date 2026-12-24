@@ -11,6 +11,9 @@ export const StepGroupTrigger = parts.Trigger;
 export const StepGroupIcon = parts.Icon;
 export const StepGroupContent = parts.Content;
 export const StepGroupChildren = parts.Children;
+export const StepGroupViewport = parts.Viewport;
+export const StepGroupRows = parts.Rows;
+export const StepGroupRow = parts.Row;
 
 export type StepGroupProps = ComponentProps<typeof StepGroup>;
 export type StepGroupTitleProps = ComponentProps<typeof StepGroupTitle>;

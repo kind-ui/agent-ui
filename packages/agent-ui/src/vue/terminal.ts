@@ -1,5 +1,6 @@
 import { type AnsiSpan, type TerminalApprovalState, terminalPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/vue/resizable";
 import { defineComponent, h } from "vue";
 import { Confirmation } from "./confirmation.js";
 
@@ -14,6 +15,7 @@ const parts = createParts(terminalPrimitive, {
   content: "div",
   command: "div",
   copy: "button",
+  resize: "div",
   viewport: "div",
   output: "div",
   line: "div",
@@ -145,7 +147,14 @@ export const TerminalOutput = withDefault(
 /** Shown while the reader has scrolled away from the end. "Jump to latest", unless you fill the default slot. */
 export const TerminalJump = withDefault(parts.Jump, "TerminalJump", () => "Jump to latest");
 
-const defaultParts = () => [
+const viewport = () =>
+  h(
+    TerminalViewport,
+    null,
+    stable(() => h(TerminalOutput)),
+  );
+
+const defaultParts = (resizable: boolean) => [
   h(
     TerminalTrigger,
     null,
@@ -158,11 +167,27 @@ const defaultParts = () => [
     stable(() =>
       h("div", { "data-terminal-screen": "", "data-kind-code": "" }, [
         h("div", { "data-terminal-header": "" }, [h(TerminalCommand), h(TerminalCopy)]),
-        h(
-          TerminalViewport,
-          null,
-          stable(() => h(TerminalOutput)),
-        ),
+        resizable
+          ? h(
+              parts.Resize,
+              null,
+              stable(() =>
+                h(
+                  Resizable,
+                  { orientation: "vertical", step: 4, "data-terminal-resize-track": "" },
+                  stable(() => [
+                    h(
+                      ResizablePanel,
+                      { defaultSize: 50, minSize: "2.5rem", "data-terminal-resize-panel": "" },
+                      stable(viewport),
+                    ),
+                    h(ResizableHandle, { "aria-label": "Resize output", "data-terminal-resize-grip": "" }),
+                    h(ResizablePanel, { inert: true }),
+                  ]),
+                ),
+              ),
+            )
+          : viewport(),
         h(TerminalJump),
       ]),
     ),
@@ -176,7 +201,10 @@ const defaultParts = () => [
 export const Terminal = defineComponent({
   name: "Terminal",
   inheritAttrs: false,
-  setup(_, { attrs, slots }) {
-    return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? defaultParts });
+  props: { resizable: Boolean },
+  setup(props, { attrs, slots }) {
+    const { resizable } = props;
+    const fallback = () => defaultParts(resizable);
+    return () => h(parts.Root, { ...attrs, resizable }, { ...slots, default: slots.default ?? fallback });
   },
 }) as unknown as typeof parts.Root;

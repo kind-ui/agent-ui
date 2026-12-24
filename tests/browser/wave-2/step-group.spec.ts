@@ -33,6 +33,35 @@ const live = (page: Page, run: (handle: Handle) => void) =>
 const trigger = (page: Page, id: string) =>
   page.locator(`#${id} > [data-step-part="trigger"], #${id} > * > [data-step-part="trigger"]`).first();
 
+test("a long tool command expands and collapses from the keyboard", async ({ page }) => {
+  await page.goto("/?c=step-group&case=command");
+  const command = page.locator('[data-slot="kind-tool-command"]');
+  const toggle = page.getByRole("button", { name: "Show more" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const clipped = await command.evaluate((el) => el.clientHeight);
+  await toggle.press("Enter");
+  await expect(page.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+  expect(await command.evaluate((el) => el.clientHeight)).toBeGreaterThan(clipped);
+  await page.getByRole("button", { name: "Show less" }).press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a virtual work group keeps a focused row mounted while scrolling to its end", async ({ page }) => {
+  await page.goto("/?c=step-group&case=large");
+  const viewport = page.getByRole("region", { name: "Work items" });
+  const rows = viewport.locator('[data-slot="kind-step-group-row"]');
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThan(30);
+  const first = viewport.getByRole("button", { name: "Work item 1", exact: true });
+  await first.focus();
+  await viewport.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(viewport.getByRole("button", { name: "Work item 500", exact: true })).toBeVisible();
+  await expect(first).toBeFocused();
+  expect(await rows.count()).toBeLessThan(30);
+});
+
 test("each state names the work and says its status in words", async ({ page }) => {
   await page.goto("/?c=step-group&case=all");
   const names: Record<string, string> = {

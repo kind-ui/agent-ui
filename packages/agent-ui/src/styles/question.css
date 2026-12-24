@@ -26,6 +26,11 @@
     padding: 0;
     font-weight: var(--kind-font-weight-medium);
 
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      border-radius: var(--kind-radius-sm);
+    }
+
     & [data-question-required] {
       margin-inline-start: 4px;
       font-size: var(--kind-text-xs);
@@ -46,6 +51,15 @@
     display: block;
     margin: 0;
     color: var(--kind-color-muted);
+  }
+
+  [data-slot="kind-question-progress"] {
+    display: block;
+    margin: 0;
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    font-variant-numeric: tabular-nums;
   }
 
   :is([data-slot="kind-question-item-description"], [data-slot="kind-question-item-error"]) {
@@ -192,6 +206,12 @@
     min-width: 0;
   }
 
+  [data-question-digit] {
+    margin-inline-start: auto;
+    font-size: var(--kind-text-xs);
+    color: var(--kind-color-muted);
+  }
+
   [data-question-option-description] {
     font-size: var(--kind-text-xs);
     color: var(--kind-color-muted);
@@ -221,6 +241,7 @@
   /* The actions row, where the status or the error take the place beside the buttons, so neither moves anything. */
   [data-slot="kind-question-actions"] {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     min-height: var(--kind-control-height);
@@ -321,6 +342,7 @@
 
   :is(
     [data-slot="kind-question-description"],
+    [data-slot="kind-question-progress"],
     [data-slot="kind-question-item"],
     [data-slot="kind-question-item-description"],
     [data-slot="kind-question-choices"],
@@ -328,6 +350,7 @@
     [data-slot="kind-question-field"],
     [data-slot="kind-question-item-error"],
     [data-slot="kind-question-actions"],
+    [data-slot="kind-question-back"],
     [data-slot="kind-question-submit"],
     [data-slot="kind-question-skip"],
     [data-slot="kind-question-status"],

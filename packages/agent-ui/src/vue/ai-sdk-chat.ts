@@ -187,6 +187,7 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export {
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,
@@ -1092,7 +1093,7 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
   }
   const { output } = renderer ?? {};
   const { files } = shown;
-  if (!files && !output) return h(Tool, { call, error, onRetry, ...decide });
+  if (!files && !output) return h(Tool, { call: shown.call ?? call, error, onRetry, ...decide });
   return h(Tool, { call, error, onRetry, ...decide }, () => [
     trigger(),
     h(ToolContent, null, () => [

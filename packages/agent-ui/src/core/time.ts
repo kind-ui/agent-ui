@@ -69,7 +69,7 @@ const relative = (tag: string) => {
 const relativeDay = (tag: string, days: number) => relative(tag).format(-days, "day");
 
 /** An ISO date-time; one without an offset reads as UTC, since `Date` would read it in the machine's own zone. */
-const instant = (iso: string): Date | undefined => {
+export const instant = (iso: string): Date | undefined => {
   const match = ISO_DATE_TIME.exec(iso);
   if (!match) return undefined;
   const date = new Date(match[1] ? iso : `${iso}Z`);

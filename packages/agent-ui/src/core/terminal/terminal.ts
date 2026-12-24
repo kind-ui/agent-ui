@@ -52,6 +52,11 @@ export type TerminalOptions = Omit<StepOptions, "status" | "label"> &
      * @default ""
      */
     output?: string;
+    /**
+     * Adds a resize grip below the default output viewport. Read once at mount.
+     * @default false
+     */
+    resizable?: boolean;
     /** The command's exit code, once it has finished. A code other than 0 shows as "Exit N" before the duration. */
     exitCode?: number;
     /**
@@ -79,6 +84,7 @@ export type TerminalState = StepState &
     command: string;
     /** The `exitCode` option. */
     exitCode: number | undefined;
+    resizable: boolean;
     /** The duration as "6 sec", or empty without `durationSeconds`. */
     duration: string;
     /** Whether the approval waits on a decision: the block can't close and the output doesn't show. */
@@ -147,6 +153,7 @@ type TerminalSlots = {
   content: TerminalSlot;
   command: TerminalSlot<BaseSlotProps, { command: string }>;
   copy: TerminalSlot;
+  resize: TerminalSlot;
   viewport: TerminalSlot;
   output: TerminalSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
   line: TerminalSlot<LineProps & BaseSlotProps, { spans: readonly AnsiSpan[] }>;
@@ -262,6 +269,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     ...approvalPart.options,
     command: "string",
     output: "value",
+    resizable: "boolean",
     exitCode: "number",
     approval: "value",
     onCopy: "callback",
@@ -272,6 +280,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     return {
       ...base.state(options),
       ...presentation(options),
+      resizable: options.resizable ?? false,
       ansi,
       lines,
       following: true,
@@ -434,6 +443,21 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
           "data-kind-size": "sm",
           "data-copied": state.copied ? "" : undefined,
         }),
+      }),
+      resize: slot({
+        selects: outsideOutput,
+        present: (state) => state.resizable && showsOutput(state),
+        bind: (el) => {
+          const panel = el.querySelector("[data-terminal-resize-panel]");
+          if (!panel) return;
+          // Resizable measures a fixed track. Only the output panel and grip take up space in the step.
+          const observer = new ResizeObserver(([entry]) => {
+            const height = entry?.borderBoxSize[0]?.blockSize;
+            if (height) el.style.setProperty("--kind-terminal-output-height", `${height}px`);
+          });
+          observer.observe(panel, { box: "border-box" });
+          return () => observer.disconnect();
+        },
       }),
       viewport: slot({
         selects: outsideOutput,

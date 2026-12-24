@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { confirmationPrimitive } from "@kind-ui/agent-ui/core";
+import { withSource } from "@ui-sdk/core/observe";
+import { checkServer } from "@ui-sdk/core/testing";
 
 const deferred = () => {
   let resolve;
@@ -211,4 +213,137 @@ test("the request's reason shows where riskText does, and riskText wins", () => 
   assert.equal(confirmation.get().riskText, "Writes outside the project");
   confirmation.setOptions({ approval, riskText: "Changes how releases publish." });
   assert.equal(confirmation.get().riskText, "Changes how releases publish.");
+});
+
+test("host decisions replace the built-ins and send the selected id with the request generation", () => {
+  const calls = [];
+  const confirmation = confirmationPrimitive({
+    approval: request("requested", 3),
+    onApprove: () => assert.fail("built-in approval shouldn't be offered"),
+    decisionOptions: [{ id: "approve", label: "Allow for this session", variant: "primary" }],
+    onDecision: (decision, details) => calls.push({ decision, source: details.source }),
+  });
+
+  assert.equal(confirmation.api.approve, undefined);
+  confirmation.api.press("approve");
+  withSource("agent", () => confirmation.api.pressOption("approve"));
+  confirmation.api.pressOption("unknown");
+  assert.deepEqual(calls, []);
+  withSource("keyboard", () => confirmation.api.pressOption("approve"));
+  assert.deepEqual(calls, [
+    { decision: { approvalId: "a", generation: 3, optionId: "approve" }, source: "keyboard" },
+  ]);
+});
+
+test("host choices render with accessible names and warnings while built-in choices stay absent", () => {
+  const html = checkServer(
+    confirmationPrimitive,
+    {
+      approval: request("requested"),
+      decisionOptions: [{ id: "session", label: "Allow for this session", warning: "Covers future syncs" }],
+      onDecision: () => {},
+      onApprove: () => {},
+    },
+    '<root><choices><approve></approve><option value="session"></option></choices></root>',
+  );
+  assert.match(html, /aria-label="Allow for this session"/);
+  assert.match(html, /aria-description="Covers future syncs"/);
+  assert.doesNotMatch(html, /data-slot="kind-confirmation-approve"/);
+});
+
+test("host choices share one lock and a rejected decision can be retried", async () => {
+  const calls = [];
+  const reply = deferred();
+  const confirmation = confirmationPrimitive({
+    approval: request("requested"),
+    decisionOptions: [
+      { id: "once", label: "Allow once" },
+      { id: "cancel", label: "Cancel" },
+      { id: "remember", label: "Remember", disabled: true },
+    ],
+    onDecision: ({ optionId }) => {
+      calls.push(optionId);
+      if (optionId === "once") return reply.promise;
+    },
+  });
+  confirmation.api.pressOption("remember");
+  confirmation.api.pressOption("once");
+  confirmation.api.pressOption("cancel");
+  assert.deepEqual(calls, ["once"]);
+  reply.reject(new Error("offline"));
+  await tick();
+  confirmation.api.pressOption("cancel");
+  await tick();
+  confirmation.api.pressOption("once");
+  assert.deepEqual(calls, ["once", "cancel"]);
+});
+
+for (const phase of ["press", "settle"]) {
+  test(`a synchronous subscriber cannot send a second decision during ${phase}`, async () => {
+    const calls = [];
+    const reply = deferred();
+    const confirmation = confirmationPrimitive({
+      approval: request("requested"),
+      decisionOptions: [
+        { id: "once", label: "Allow once" },
+        { id: "cancel", label: "Cancel" },
+      ],
+      onDecision: ({ optionId }) => {
+        calls.push(optionId);
+        return reply.promise;
+      },
+    });
+    let sawPending = false;
+    let locked;
+    const unsubscribe = confirmation.subscribe(() => {
+      const { pressedOption, pending, sent } = confirmation.get();
+      sawPending ||= pending;
+      if (
+        locked !== undefined ||
+        pressedOption !== "once" ||
+        (phase === "settle" && (!sawPending || pending))
+      )
+        return;
+      locked = phase === "press" ? pending : sent;
+      confirmation.api.pressOption("cancel");
+    });
+    confirmation.api.pressOption("once");
+    reply.resolve();
+    await tick();
+    unsubscribe();
+    assert.deepEqual(calls, ["once"]);
+    assert.equal(locked, true);
+  });
+}
+
+test("a new request generation ignores the old host decision's result and keeps its recorded outcome", async () => {
+  const replies = [deferred(), deferred()];
+  const decisions = [];
+  const options = {
+    decisionOptions: [{ id: "later", label: "Not now" }],
+    onDecision: (decision) => {
+      decisions.push(decision);
+      return replies[decisions.length - 1].promise;
+    },
+  };
+  const confirmation = confirmationPrimitive({ ...options, approval: request("requested") });
+  confirmation.api.pressOption("later");
+  confirmation.setOptions({ ...options, approval: request("requested", 2) });
+  confirmation.api.pressOption("later");
+  replies[0].resolve();
+  await tick();
+  confirmation.api.pressOption("later");
+  assert.deepEqual(
+    decisions.map(({ generation }) => generation),
+    [1, 2],
+  );
+  confirmation.setOptions({
+    ...options,
+    approval: request("responded", 2, { approved: false, reason: "Not now" }),
+  });
+  replies[1].reject(new Error("late"));
+  await tick();
+  assert.equal(confirmation.get().outcome, "Denied:");
+  assert.equal(confirmation.get().outcomeReason, "Not now");
+  assert.equal(confirmation.get().pending, false);
 });

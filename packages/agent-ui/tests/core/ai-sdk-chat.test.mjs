@@ -4,9 +4,11 @@ import {
   createApprovalRules,
   createChatView,
   diffTool,
+  fileSearchTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 import { toolDisplay, toolRendererProps } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+import { createMarkdownEngine } from "@kind-ui/agent-ui/core";
 import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
   lastAssistantMessageIsCompleteWithToolCalls,
@@ -16,6 +18,34 @@ import { createMockAgent, FixtureChat, SIGN_IN_PATCH } from "../fixtures/shared/
 // What Terminal and Diff get for a step, as a layer draws them.
 const terminalProps = (renderer, step, error) => toolDisplay(renderer, { ...step, error }, {}).terminal;
 const diffFiles = (renderer, step) => toolDisplay(renderer, step, {}).files;
+
+test("fileSearchTool groups paths and keeps snippets literal without mutating the result", () => {
+  const result = [
+    { path: "src/a.ts", line: 7, preview: "**literal**" },
+    { path: "src/b.ts" },
+    { path: "src/a.ts", line: 21, preview: "```\n[not a link](https://example.com)" },
+  ];
+  const renderer = fileSearchTool({ results: (output) => output });
+  const step = {
+    status: "complete",
+    call: { input: { state: "ready", value: {} }, output: { state: "available", value: result } },
+  };
+  const shown = toolDisplay(renderer, step, {});
+  const rendered = shown.call.output.value;
+  const { set } = createMarkdownEngine();
+  assert.deepEqual(
+    set(rendered, false).flatMap(({ node }) => node.children.map(({ type, value }) => [type, value])),
+    [
+      ["code", "src/a.ts\n7: **literal**\n21: ```\n[not a link](https://example.com)"],
+      ["code", "src/b.ts"],
+    ],
+  );
+  assert.equal(step.call.output.value, result);
+  assert.equal(
+    toolDisplay(renderer, { ...step, call: { ...step.call, output: undefined } }, {}).call,
+    undefined,
+  );
+});
 
 function setup({ snapshot = "clone", tools, automatic = false, messages } = {}) {
   const agent = createMockAgent();

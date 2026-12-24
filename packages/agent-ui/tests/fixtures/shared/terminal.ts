@@ -22,6 +22,13 @@ export const manyLines = (count: number) =>
     (_, i) => `${ESC}[90m${String(i + 1).padStart(4)}${ESC}[0m line of output`,
   ).join("\n");
 
+export const resizableTerminal = {
+  id: "stream",
+  command: "npm run build",
+  output: manyLines(1000),
+  resizable: true,
+};
+
 const ranTests = [
   `${ESC}[1m> agent-ui@0.9.0 test${ESC}[0m\n`,
   `${ESC}[32m✓${ESC}[0m sign-in.test.ts ${ESC}[90m(12 tests)${ESC}[0m\n`,

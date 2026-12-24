@@ -94,7 +94,7 @@
           />{/if}<ToolError /><ToolRetry /></ToolContent
       ><ToolApproval /></Tool
     >{:else}<Tool
-      call={step.call}
+      call={shown.kind === "tool" ? shown.call ?? step.call : step.call}
       error={step.error}
       {onRetry}
       onApprove={approve}

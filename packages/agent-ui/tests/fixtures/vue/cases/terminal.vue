@@ -1,5 +1,5 @@
 <script lang="ts">
-export const variants = ["approval", "all", "owned", "stream-10", "stream-1000"] as const;
+export const variants = ["approval", "all", "owned", "resizable", "stream-10", "stream-1000"] as const;
 </script>
 
 <script setup lang="ts">
@@ -8,7 +8,7 @@ import { onMounted, shallowRef } from "vue";
 import { Terminal } from "../../../../src/vue/terminal.js";
 import { expose } from "../../shared/expose.js";
 import { confirmationHost } from "../../shared/confirmation.js";
-import { approvalTerminals, installRun, manyLines, testRun } from "../../shared/terminal.js";
+import { approvalTerminals, installRun, manyLines, resizableTerminal, testRun } from "../../shared/terminal.js";
 
 type Row = TerminalOptions & { id: string; keepClipboard?: boolean };
 
@@ -38,6 +38,7 @@ const first: Record<string, Row[]> = {
   all,
   owned,
   "stream-10": streaming(10),
+  resizable: [resizableTerminal],
   "stream-1000": streaming(1000),
 };
 
@@ -101,7 +102,7 @@ onMounted(() =>
     />
   </div>
   <p v-else-if="!first[props.variant]" data-no-case>No case</p>
-  <div v-else class="flex w-[34rem] flex-col gap-3 p-6">
+  <div v-else class="flex w-full max-w-[34rem] flex-col gap-3 p-6">
     <Terminal v-for="row in rows" :id="row.id" :key="row.id" v-bind="options(row)" @copy="onCopy[row.id]" />
   </div>
 </template>

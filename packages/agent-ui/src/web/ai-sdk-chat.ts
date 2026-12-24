@@ -109,6 +109,7 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export {
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,
@@ -798,7 +799,7 @@ export function bindChat<UI extends UIMessage>(
     if (retry) retries.set(tool, () => retry(toolRendererProps(step, actions)));
     else retries.delete(tool);
     tool.canRetry = retry !== undefined;
-    tool.call = step.call;
+    tool.call = shown.call ?? step.call;
     tool.error = step.error;
     if (custom?.files) {
       const diff = tool.querySelector("kind-diff");

@@ -21,6 +21,8 @@ const DEFAULT_PARTS = `<kind-confirmation-title></kind-confirmation-title><kind-
 // Parts this element wrote text into. A part someone wrote text into keeps it, as React's children do. Kept across
 // instances, because UI SDK rebuilds one when the element returns to the page.
 const owned = new WeakSet<Element>();
+const defaultChoices = new WeakSet<Element>();
+type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 
 // The text each part was last filled with, backticks included.
 const filled = new WeakMap<Element, string>();
@@ -96,7 +98,7 @@ export function defineConfirmation(): void {
   createParts(confirmationPrimitive, {
     root: {
       tag: "kind-confirmation",
-      kinds: APPROVAL_KINDS,
+      kinds: { ...APPROVAL_KINDS, canDecide: "boolean" },
       // The handlers of a Tool, which offer the choices without the attributes.
       properties: ["approveHandler", "denyHandler", "alwaysAllowHandler"],
       // Without either, the callback is left out; with only the attribute, `@ui-sdk/web` fills it in with an event.
@@ -105,13 +107,18 @@ export function defineConfirmation(): void {
         const { approveHandler, denyHandler, alwaysAllowHandler } = confirmation;
         return {
           ...approvalOptions(confirmation),
+          ...(!confirmation.canDecide && { onDecision: undefined }),
           ...(approveHandler && { onApprove: approveHandler }),
           ...(denyHandler && { onDeny: denyHandler }),
           ...(alwaysAllowHandler && { onAlwaysAllow: alwaysAllowHandler }),
         };
       },
       render: (el, instance) => {
-        if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
+        if (!el.firstElementChild) {
+          el.innerHTML = DEFAULT_PARTS;
+          const choices = el.querySelector("kind-confirmation-choices");
+          if (choices) defaultChoices.add(choices);
+        }
         const api = instance.api as ConfirmationApi;
         const draw = () => {
           const state = instance.get() as ConfirmationState;
@@ -125,6 +132,35 @@ export function defineConfirmation(): void {
           fill(label(el.querySelector("kind-confirmation-approve button")), state.approveLabel);
           fill(label(el.querySelector("kind-confirmation-always button")), state.alwaysLabel);
           fill(label(el.querySelector("kind-confirmation-deny button")), state.denyLabel);
+          const choices = el.querySelector("kind-confirmation-choices");
+          if (choices) {
+            const parts = [...choices.querySelectorAll(":scope > kind-confirmation-option")];
+            if (defaultChoices.has(choices)) {
+              const byId = new Map(parts.map((part) => [part.getAttribute("value"), part]));
+              const ids = new Set(state.decisionOptions.map((option) => option.id));
+              for (const [id, part] of byId) if (id === null || !ids.has(id)) part.remove();
+              let before: Element | null = choices.querySelector("kind-confirmation-error");
+              for (const option of [...state.decisionOptions].reverse()) {
+                const part = byId.get(option.id) ?? document.createElement("kind-confirmation-option");
+                if (!part.firstElementChild) {
+                  part.setAttribute("value", option.id);
+                  part.innerHTML = `<button>${PENDING_MARK}<span data-kind-label></span></button>`;
+                }
+                fill(label(part.querySelector("button")), option.label);
+                if (part.nextElementSibling !== before || part.parentElement !== choices) {
+                  const list: Movable = choices;
+                  if (list.moveBefore && part.isConnected) list.moveBefore(part, before);
+                  else list.insertBefore(part, before);
+                }
+                before = part;
+              }
+            } else {
+              for (const part of parts) {
+                const option = state.decisionOptions.find(({ id }) => id === part.getAttribute("value"));
+                fill(label(part.querySelector("button")), option?.label ?? "");
+              }
+            }
+          }
           fill(el.querySelector("kind-confirmation-detail"), state.alwaysDetail ?? "");
           fill(el.querySelector("kind-confirmation-outcome [data-confirmation-label]"), state.outcome ?? "");
           fill(
@@ -159,6 +195,7 @@ export function defineConfirmation(): void {
     title: "kind-confirmation-title",
     reason: "kind-confirmation-reason",
     choices: "kind-confirmation-choices",
+    option: { tag: "kind-confirmation-option", target: wrappedButton, display: "contents" },
     meta: "kind-confirmation-meta",
     risk: "kind-confirmation-risk",
     "risk-icon": "kind-confirmation-risk-icon",
@@ -173,23 +210,26 @@ export function defineConfirmation(): void {
   });
 }
 
-type DecisionEvent = CustomEvent<
-  { value: ConfirmationDecision } & ActionDetails & Pick<UiActionDetail, "waitUntil">
+type DecisionEvent<Decision = ConfirmationDecision> = CustomEvent<
+  { value: Decision } & ActionDetails & Pick<UiActionDetail, "waitUntil">
 >;
 
 export type KindConfirmationEvents = {
   approve: DecisionEvent;
   deny: DecisionEvent;
   alwaysallow: DecisionEvent;
+  decision: DecisionEvent<Parameters<NonNullable<ConfirmationOptions["onDecision"]>>[0]>;
 };
 
 export interface KindConfirmationElement
   extends UiElement<KindConfirmationEvents>,
-    AttributeProperties<typeof confirmationPrimitive, "approval" | "focusFallback"> {
+    AttributeProperties<typeof confirmationPrimitive, "approval" | "decisionOptions" | "focusFallback"> {
   canApprove: boolean;
   canDeny: boolean;
   canAlwaysAllow: boolean;
+  canDecide: boolean;
   approval?: ConfirmationOptions["approval"];
+  decisionOptions?: ConfirmationOptions["decisionOptions"];
   focusFallback?: ConfirmationOptions["focusFallback"];
   approveHandler?: ConfirmationCallback;
   denyHandler?: ConfirmationCallback;
@@ -205,6 +245,7 @@ declare global {
     "kind-confirmation-risk-icon": HTMLElement;
     "kind-confirmation-reason": HTMLElement;
     "kind-confirmation-choices": HTMLElement;
+    "kind-confirmation-option": HTMLElement;
     "kind-confirmation-approve": HTMLElement;
     "kind-confirmation-always": HTMLElement;
     "kind-confirmation-deny": HTMLElement;

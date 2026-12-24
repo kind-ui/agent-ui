@@ -2,7 +2,8 @@
 
 import { type AnsiSpan, terminalPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
-import { type ComponentProps, Fragment, memo } from "react";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
+import { type ComponentProps, Fragment, memo, useState } from "react";
 import { Confirmation } from "./confirmation.js";
 
 const parts = createParts(terminalPrimitive, {
@@ -16,6 +17,7 @@ const parts = createParts(terminalPrimitive, {
   content: "div",
   command: "div",
   copy: "button",
+  resize: "div",
   viewport: "div",
   output: "div",
   line: "div",
@@ -29,7 +31,12 @@ export type TerminalProps = ComponentProps<typeof parts.Root>;
  * the output with its ANSI colors, following its end while it streams. Any `children` replace the default parts.
  */
 export function Terminal({ children, ...props }: TerminalProps) {
-  return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
+  const [resizable] = useState(props.resizable);
+  return (
+    <parts.Root {...props}>
+      {children !== undefined ? children : resizable ? RESIZABLE_PARTS : DEFAULT_PARTS}
+    </parts.Root>
+  );
 }
 
 export const TerminalTrigger = parts.Trigger;
@@ -141,8 +148,14 @@ export function TerminalJump({ children = "Jump to latest", ...props }: Terminal
   return <parts.Jump {...props}>{children}</parts.Jump>;
 }
 
+const DEFAULT_VIEWPORT = (
+  <TerminalViewport>
+    <TerminalOutput />
+  </TerminalViewport>
+);
+
 // Shared, so new output doesn't render the default parts' wrappers again.
-const DEFAULT_PARTS = (
+const defaultParts = (resizable: boolean) => (
   <>
     <TerminalTrigger>
       <TerminalIcon />
@@ -157,11 +170,24 @@ const DEFAULT_PARTS = (
           <TerminalCommand />
           <TerminalCopy />
         </div>
-        <TerminalViewport>
-          <TerminalOutput />
-        </TerminalViewport>
+        {resizable ? (
+          <parts.Resize>
+            <Resizable orientation="vertical" step={4} data-terminal-resize-track="">
+              <ResizablePanel defaultSize={50} minSize="2.5rem" data-terminal-resize-panel="">
+                {DEFAULT_VIEWPORT}
+              </ResizablePanel>
+              <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
+              <ResizablePanel inert />
+            </Resizable>
+          </parts.Resize>
+        ) : (
+          DEFAULT_VIEWPORT
+        )}
         <TerminalJump />
       </div>
     </TerminalContent>
   </>
 );
+
+const DEFAULT_PARTS = defaultParts(false);
+const RESIZABLE_PARTS = defaultParts(true);
