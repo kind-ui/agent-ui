@@ -1410,6 +1410,8 @@ const unwrap = <UI extends UIMessage>(chat: VueChat<UI>): ChatRun<UI> => ({
   messages: toValue(chat.messages),
   status: toValue(chat.status),
   error: toValue(chat.error),
+  sendMessage: chat.sendMessage,
+  addToolApprovalResponse: (response) => chat.addToolApprovalResponse(response),
 });
 
 // Each chat's watcher lives as long as the chat, not the component that opened it.

@@ -1472,7 +1472,14 @@ const chatWatcher = (host: Owner | null) => (chat: ChatLike, changed: () => void
   );
 
 const readChat = <UI extends UIMessage>(chat: ChatLike<UI>) =>
-  untrack(() => ({ messages: chat.messages, status: chat.status, error: chat.error }));
+  untrack(() => ({
+    messages: chat.messages,
+    status: chat.status,
+    error: chat.error,
+    sendMessage: chat.sendMessage,
+    addToolApprovalResponse: (response: Parameters<ChatLike<UI>["addToolApprovalResponse"]>[0]) =>
+      chat.addToolApprovalResponse(response),
+  }));
 
 /** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
 export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &

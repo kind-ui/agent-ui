@@ -10,7 +10,7 @@
   "./adapters/ai-sdk/branches": 1500,
   "./adapters/ai-sdk/connection": 1150,
   "./adapters/ai-sdk/harness": 3700,
-  "./adapters/ai-sdk/threads": 4850,
+  "./adapters/ai-sdk/threads": 5700,
   "./adapters/ai-sdk/usage": 955,
   "./adapters/ai-sdk/internal": 11450,
   "./adapters/ai-sdk/genui/server": 231448,

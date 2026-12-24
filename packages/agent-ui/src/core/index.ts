@@ -627,8 +627,13 @@ export {
   avatarInitials,
   type SubagentApi,
   type SubagentOptions,
+  type SubagentPanelItem,
+  type SubagentPanelOptions,
   type SubagentPrimitive,
   type SubagentState,
+  subagentPanelDetails,
+  subagentPanelPrimitive,
+  subagentPreviewPrimitive,
   subagentPrimitive,
   subagentStatus,
 } from "./subagent/index.js";

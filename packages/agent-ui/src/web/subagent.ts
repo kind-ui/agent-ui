@@ -2,7 +2,11 @@ import "@ui-sdk/web/avatar";
 import {
   type StepApi,
   type StepOpenChangeReason,
+  type SubagentPanelItem,
   type SubagentState,
+  subagentPanelDetails,
+  subagentPanelPrimitive,
+  subagentPreviewPrimitive,
   subagentPrimitive,
   subagentStatus,
 } from "@kind-ui/agent-ui/core";
@@ -144,6 +148,128 @@ export interface KindSubagentElement
   api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
 }
 
+const PREVIEW_PARTS = `<kind-subagent-preview><kind-subagent-preview-trigger><button><kind-subagent-preview-mark></kind-subagent-preview-mark><span data-subagent-title></span><span data-subagent-status></span></button></kind-subagent-preview-trigger><kind-subagent-preview-content hidden><strong></strong><p></p><p></p><p></p><p data-subagent-preview></p></kind-subagent-preview-content></kind-subagent-preview>`;
+type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
+
+type PanelDraw = {
+  rows: Map<string, ReturnType<typeof panelRow>>;
+  anchor?: { id: string; align: "center" | "end" };
+};
+
+const panelDraws = new WeakMap<Element, PanelDraw>();
+
+function panelPart(parent: Element, type: "viewport" | "list" | "empty", text = "") {
+  const tag = `kind-subagent-panel-${type}`;
+  const existing = parent.querySelector(`:scope > ${tag}`);
+  if (existing) return existing;
+  const part = parent.ownerDocument.createElement(tag);
+  part.textContent = text;
+  return parent.appendChild(part);
+}
+
+function panelRow(doc: Document, id: string) {
+  const el = doc.createElement("kind-subagent-panel-row");
+  el.setAttribute("value", id);
+  el.innerHTML = PREVIEW_PARTS;
+  const preview = el.firstElementChild as HTMLElement & { item?: SubagentPanelItem };
+  const title = el.querySelector("[data-subagent-title]") as Element;
+  const status = el.querySelector("[data-subagent-status]") as Element;
+  const lines = Array.from(el.querySelectorAll("kind-subagent-preview-content > *"));
+  return {
+    el,
+    update(item: SubagentPanelItem) {
+      if (preview.item !== item) preview.item = item;
+      const detail = subagentPanelDetails(item);
+      const write = (part: Element, text: string) => {
+        if (part.textContent !== text) part.textContent = text;
+      };
+      write(title, item.title);
+      write(status, detail.status);
+      const words = [item.title, detail.status, detail.model, detail.workspace, detail.summary];
+      for (const [index, line] of lines.entries()) write(line, words[index] ?? "");
+    },
+  };
+}
+
+/** Registers the data-driven `<kind-subagent-panel>`; set `items` as a property. */
+export function defineSubagentPanel(): void {
+  if (customElements.get("kind-subagent-panel")) return;
+  createParts(subagentPreviewPrimitive, {
+    root: "kind-subagent-preview",
+    trigger: { tag: "kind-subagent-preview-trigger", target: wrappedButton, display: "contents" },
+    content: "kind-subagent-preview-content",
+    mark: "kind-subagent-preview-mark",
+  });
+  createParts(subagentPanelPrimitive, {
+    root: {
+      tag: "kind-subagent-panel",
+      render: (el, instance) => {
+        const viewport = panelPart(el, "viewport");
+        const list: Movable = panelPart(viewport, "list");
+        panelPart(viewport, "empty", "No subagents yet");
+        const saved: PanelDraw = panelDraws.get(list) ?? { rows: new Map() };
+        panelDraws.set(list, saved);
+        const { rows } = saved;
+        const draw = () => {
+          const { items: history, visible: items } = instance.get();
+          const visible = new Set(items.map(({ id }) => id));
+          const last = items.at(-1);
+          const center = items[Math.floor(items.length / 2)];
+          delete saved.anchor;
+          if (last && center && items[0] !== history[0]) {
+            saved.anchor =
+              last === history.at(-1) ? { id: last.id, align: "end" } : { id: center.id, align: "center" };
+          }
+          for (const [key, row] of rows) {
+            if (visible.has(key)) continue;
+            row.el.remove();
+            rows.delete(key);
+          }
+          let before = list.firstElementChild;
+          for (const item of items) {
+            let row = rows.get(item.id);
+            if (!row) {
+              row = panelRow(el.ownerDocument, item.id);
+              rows.set(item.id, row);
+            }
+            row.update(item);
+            if (row.el !== before) {
+              if (row.el.isConnected && list.moveBefore) list.moveBefore(row.el, before);
+              else list.insertBefore(row.el, before);
+            }
+            before = row.el.nextElementSibling;
+          }
+        };
+        // Let the viewport bind before drawing the virtualizer's initial window.
+        let ready = false;
+        const unsubscribe = instance.subscribe(() => {
+          if (ready) draw();
+        });
+        queueMicrotask(() => {
+          if (!el.isConnected) return;
+          const anchor = saved.anchor;
+          if (anchor && !instance.get().visible.some(({ id }) => id === anchor.id)) {
+            instance.api.reveal(anchor.id, anchor.align);
+          }
+          ready = true;
+          draw();
+        });
+        return unsubscribe;
+      },
+    },
+    viewport: "kind-subagent-panel-viewport",
+    list: "kind-subagent-panel-list",
+    row: "kind-subagent-panel-row",
+    empty: "kind-subagent-panel-empty",
+  });
+}
+
+export interface KindSubagentPanelElement
+  extends HTMLElement,
+    AttributeProperties<typeof subagentPanelPrimitive> {
+  items: readonly SubagentPanelItem[] | undefined;
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     "kind-subagent": KindSubagentElement;
@@ -156,5 +282,6 @@ declare global {
     "kind-subagent-children": HTMLElement;
     "kind-subagent-cancel": HTMLElement;
     "kind-subagent-result": HTMLElement;
+    "kind-subagent-panel": KindSubagentPanelElement;
   }
 }

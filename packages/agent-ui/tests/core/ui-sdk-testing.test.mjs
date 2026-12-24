@@ -263,6 +263,11 @@ const cases = {
   },
   streamingText: { options: { text: "Hello", caret: true }, keys: { chunk: ["0"] } },
   subagent: { options: { ...step, agentName: "Researcher", result: "Found it", onCancel: noop } },
+  subagentPanel: {
+    options: { items: [{ id: "reviewer", title: "Reviewer", status: "running" }] },
+    keys: { row: ["reviewer"] },
+  },
+  subagentPreview: { options: { item: { id: "reviewer", title: "Reviewer", status: "running" } } },
   suggestion: {
     options: { suggestions: [{ id: "a", label: "Summarize" }], onPick: noop },
     keys: { item: ["a"] },

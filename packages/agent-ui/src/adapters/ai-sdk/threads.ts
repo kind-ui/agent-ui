@@ -1,12 +1,17 @@
 // biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { UIMessage } from "ai";
-import type { Thread, TokenUsage } from "../../types/index.js";
-import { type ChatLike, summarizeTurn } from "./chat.js";
+import type { Approval, Thread, TokenUsage } from "../../types/index.js";
+import { type ApprovalDecision, fromSdkApproval, toApprovalResponse } from "./approval.js";
+import { approvalRulesFor, type ChatLike, fromUIMessage, summarizeTurn } from "./chat.js";
+import type { ApprovalRules } from "./rules.js";
 import { threadUsage } from "./summary.js";
 
 /** A thread as your store lists it. Its `status` comes from its chat while that's open. */
-export type StoredThread = Omit<Thread, "status" | "waitingSince">;
+export type StoredThread = Omit<Thread, "status" | "waitingSince"> & {
+  /** The thread whose approval inbox should show this child's pending requests. */
+  parentId?: string;
+};
 
 /**
  * Your chat store, over whatever keeps your chats: a file per chat, a database, Upstash's `createChatHistory`, or
@@ -33,10 +38,13 @@ export interface ChatThreadsOptions<UI extends UIMessage, Chat> {
   newId?: (() => string) | undefined;
   /** The time in milliseconds, for `waitingSince`. Defaults to `Date.now`. */
   now?: (() => number) | undefined;
+  /** Approval deadlines for a child chat. Defaults to its ChatConversation's policy, if that chat has a view. */
+  approvals?: (chat: Chat) => ApprovalRules | undefined;
 }
 
 /** A Thread List row, with its open chat's tokens and cost for you to show; Thread List shows neither. */
 export interface ChatThread extends Thread {
+  parentId?: string;
   /** Every answer's tokens, from the `metadata` `usageMetadata` writes. */
   usage?: TokenUsage;
   /** What the chat cost in US dollars, once every answer was priced. */
@@ -47,11 +55,26 @@ export interface ChatThread extends Thread {
 export type WatchChat<Chat> = (chat: Chat, changed: () => void) => () => void;
 
 /** A chat's run as it is now. */
-export type ChatRun<UI extends UIMessage = UIMessage> = Pick<ChatLike<UI>, "messages" | "status" | "error">;
+export type ChatRun<UI extends UIMessage = UIMessage> = Pick<ChatLike<UI>, "messages" | "status" | "error"> &
+  Partial<Pick<ChatLike<UI>, "addToolApprovalResponse" | "sendMessage">>;
+
+/** A pending approval in a child of the selected thread, with callbacks for Confirmation. */
+export interface ChildThreadApproval {
+  /** Stable across updates and unique even if different chats reuse an approval id. */
+  key: string;
+  thread: ChatThread;
+  tool: string;
+  input: unknown;
+  approval: Approval;
+  approve(decision?: { reason?: string }): Promise<void>;
+  deny(decision?: { reason?: string }): Promise<void>;
+}
 
 export interface ChatThreadsState<Chat> {
   /** Thread List's rows: your store's, a new thread once it has messages, and each open chat's run and usage. */
   threads: ChatThread[];
+  /** Pending requests from open direct children of `value`. Mount one Confirmation per request. */
+  childApprovals: readonly ChildThreadApproval[];
   /** The open thread's id. */
   value: string;
   /** The open thread's chat. While its messages load, the chat shown before. */
@@ -105,6 +128,53 @@ const textOf = (message: UIMessage | undefined) =>
 const toolOf = (part: Loose) =>
   typeof part.toolName === "string" ? part.toolName : String(part.type).replace(/^tool-/, "");
 
+function pendingApprovals(chat: ChatRun, rules: ApprovalRules | undefined) {
+  const last = chat.messages.at(-1);
+  if (last?.role !== "assistant") return [];
+  const counts = new Map<string, number>();
+  for (const message of chat.messages) {
+    for (const part of message.parts) {
+      if ("toolCallId" in part && part.state === "approval-requested") {
+        const id = part.approval.id;
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+  }
+  const mapped = rules && fromUIMessage(last, { status: chat.status });
+  return last.parts.flatMap((part) => {
+    if (
+      !("toolCallId" in part) ||
+      part.state !== "approval-requested" ||
+      part.approval.isAutomatic ||
+      counts.get(part.approval.id) !== 1
+    )
+      return [];
+    const approval = fromSdkApproval(part.approval);
+    if (rules && mapped) {
+      for (const entry of mapped.parts) {
+        if (entry.type !== "step" || entry.step.kind !== "tool") continue;
+        if (entry.step.call.toolCallId !== part.toolCallId) continue;
+        const deadline = rules.expiresAt(entry.step.call, mapped);
+        if (deadline !== undefined) {
+          if (Date.parse(deadline) <= rules.now()) return [];
+          approval.expiresAt = deadline;
+        }
+        break;
+      }
+    }
+    return [
+      {
+        messageId: last.id,
+        callId: part.toolCallId,
+        tool: toolOf(part),
+        input: part.input,
+        approval,
+        revision: JSON.stringify(part),
+      },
+    ];
+  });
+}
+
 /** A chat's run and usage as its row shows them. */
 function liveOf(chat: ChatRun, since: string | undefined, now: () => number): Live {
   return { ...runOf(chat, since, now), ...threadUsage(chat.messages) };
@@ -153,6 +223,10 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     { chat: Chat; stop: () => void; watch: () => void; live: Live; ran: boolean }
   >();
   const unread = new Set<string>();
+  const deciding = new Set<string>();
+  const revisions = new WeakMap<ChildThreadApproval, string>();
+  const rulesFor = (chat: Chat, run: ChatRun<UI>) =>
+    options.approvals?.(chat) ?? (run.sendMessage && approvalRulesFor(run.sendMessage));
   // New threads, newest first, until the store lists them, with when each was made.
   const fresh: { id: string; at: string; title?: string }[] = [];
   let stored: StoredThread[] = [];
@@ -193,7 +267,70 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   const listed = (list: readonly StoredThread[], next: Map<string, ChatThread>) =>
     list.map((each) => rowOf(each, next));
 
-  const build = () => {
+  const childInbox = (threads: ChatThread[], parentId: string) => {
+    const entries: ChildThreadApproval[] = [];
+    for (const thread of threads) {
+      if (thread.parentId !== parentId || thread.status !== "awaiting-approval") continue;
+      const owner = chats.get(thread.id);
+      if (!owner) continue;
+      const chat = read(owner.chat);
+      if (!chat.addToolApprovalResponse) continue;
+
+      for (const request of pendingApprovals(chat, rulesFor(owner.chat, chat))) {
+        const { messageId, callId, approval, tool, input, revision } = request;
+        const key = JSON.stringify([thread.id, messageId, callId, approval.approvalId]);
+        const decide = async (decision: ApprovalDecision) => {
+          const current = read(owner.chat);
+          if (
+            destroyed ||
+            state.value !== parentId ||
+            chats.get(thread.id) !== owner ||
+            !stored.some((row) => row.id === thread.id && row.parentId === parentId) ||
+            !current.addToolApprovalResponse ||
+            running(current.status) ||
+            current.status === "error" ||
+            !pendingApprovals(current, rulesFor(owner.chat, current)).some(
+              (each) =>
+                each.messageId === messageId &&
+                each.callId === callId &&
+                each.revision === revision &&
+                each.approval.expiresAt === approval.expiresAt,
+            )
+          )
+            throw new Error("This approval is no longer pending.");
+          if (deciding.has(key)) throw new Error("This approval is already being answered.");
+          deciding.add(key);
+          try {
+            await current.addToolApprovalResponse(toApprovalResponse(approval, decision));
+          } finally {
+            deciding.delete(key);
+          }
+        };
+        const entry: ChildThreadApproval = {
+          key,
+          thread,
+          tool,
+          input,
+          approval,
+          approve: (decision) => decide({ ...decision, approved: true }),
+          deny: (decision) => decide({ ...decision, approved: false }),
+        };
+        revisions.set(entry, revision);
+        entries.push(entry);
+      }
+    }
+    const before = state.childApprovals;
+    const previous = new Map(before.map((entry) => [entry.key, entry]));
+    const next = entries.map((entry) => {
+      const old = previous.get(entry.key);
+      return old && revisions.get(old) === revisions.get(entry) && same(entry, old) ? old : entry;
+    });
+    return next.length === before.length && next.every((entry, index) => entry === before[index])
+      ? before
+      : next;
+  };
+
+  const build = (parentId = state.value) => {
     const known = new Set(stored.map((thread) => thread.id));
     const local: StoredThread[] = [];
     for (const { id, at, title: renamed } of fresh) {
@@ -211,13 +348,19 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
       a.length === b.length && a.every((row, index) => row === b[index]);
     return {
       threads: unchanged(threads, state.threads) ? state.threads : threads,
+      childApprovals: childInbox(threads, parentId),
       results: unchanged(results, state.results) ? state.results : results,
     };
   };
 
   const redraw = () => {
     const next = build();
-    if (next.threads !== state.threads || next.results !== state.results) set(next);
+    if (
+      next.threads !== state.threads ||
+      next.results !== state.results ||
+      next.childApprovals !== state.childApprovals
+    )
+      set(next);
   };
 
   const follow = (id: string, chat: Chat) => {
@@ -294,6 +437,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
   if (!options.initial) fresh.unshift({ id: firstId, at: stamp() });
   let state: ChatThreadsState<Chat> = {
     threads: [],
+    childApprovals: [],
     value: firstId,
     // Made below, once `state` exists for a `watch` that reports at once.
     chat: undefined as unknown as Chat,
@@ -311,10 +455,10 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
     unread.delete(id);
     const cached = chats.get(id);
     if (cached) {
-      set({ value: id, chat: cached.chat, loading: false, error: undefined, ...build() });
+      set({ value: id, chat: cached.chat, loading: false, error: undefined, ...build(id) });
       return;
     }
-    set({ value: id, loading: true, error: undefined, ...build() });
+    set({ value: id, loading: true, error: undefined, ...build(id) });
     try {
       const messages = await store.load(id);
       // A later open, a remove or `destroy` makes this load stale, and its chat is never made.
@@ -395,7 +539,7 @@ export function createChatThreads<UI extends UIMessage, Chat extends { stop(): u
       fresh.unshift({ id, at: stamp() });
       make(id, []);
     }
-    set({ value: id, chat: chats.get(id)?.chat as Chat, loading: false, error: undefined, ...build() });
+    set({ value: id, chat: chats.get(id)?.chat as Chat, loading: false, error: undefined, ...build(id) });
   }
 
   return {

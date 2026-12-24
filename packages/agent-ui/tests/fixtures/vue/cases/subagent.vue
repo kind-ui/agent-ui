@@ -1,14 +1,15 @@
 <script lang="ts">
-export const variants = ["all", "reduced"] as const;
+export const variants = ["all", "reduced", "panel"] as const;
 </script>
 
 <script setup lang="ts">
 import type { StepStatus, ToolCall } from "@kind-ui/agent-ui";
 import { onMounted, shallowRef } from "vue";
 import { StepList, StepListItem } from "../../../../src/vue/step.js";
-import { Subagent } from "../../../../src/vue/subagent.js";
+import { Subagent, SubagentPanel } from "../../../../src/vue/subagent.js";
 import { Tool, ToolContent, ToolIcon, ToolInput, ToolTitle, ToolTrigger } from "../../../../src/vue/tool.js";
 import { expose } from "../../shared/expose.js";
+import { panelItems } from "../../shared/subagent-panel.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
@@ -48,7 +49,8 @@ onMounted(() =>
 </script>
 
 <template>
-  <div class="flex w-[28rem] flex-col gap-4 p-6">
+  <SubagentPanel v-if="variant === 'panel'" :items="panelItems" />
+  <div v-else class="flex w-[28rem] flex-col gap-4 p-6">
     <Subagent
       id="subagent"
       agent-name="Code reviewer"

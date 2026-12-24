@@ -255,6 +255,24 @@ Give `threads.chat` to the conversation and the composer (in React through `useC
 
 Each open chat's row also carries its `usage` and `cost`, every answer's summed, once your route writes them with `usageMetadata`, for your own row content.
 
+### Answer a Child Thread's Approval
+
+Include `parentId` in the child's entry from `store.list()`. While the parent is selected, `threads.childApprovals` lists pending requests from its direct children whose chats have already been opened. Put a [Confirmation](../components/confirmation.mdx) beside the thread list for each request:
+
+```tsx
+{threads.childApprovals.map(({ key, thread, approval, tool, approve, deny }) => (
+  <Confirmation
+    key={key}
+    label={`${thread.title}: Allow ${tool}?`}
+    approval={approval}
+    onApprove={approve}
+    onDeny={deny}
+  />
+))}
+```
+
+The choice goes to the child's chat without leaving the parent. Use one unique approval ID per request and a new ID if the request changes. The inbox uses deadlines from the child's ChatConversation. If you manage its view yourself, pass the same rules through the threads' `approvals` option. Keep the same server-side approval policy and automatic continuation you use when answering in the child's conversation. Requests leave the list when the chat reports they're no longer pending.
+
 ## Resume a Dropped Run
 
 Make a connection with `createChatConnection`, pass its `fetch` to the chat's transport and the connection to `ChatConversation`. [Connection Status](../components/connection-status.mdx) then shows **Reconnecting** while the transport resumes the stream, and **Offline** with **Retry** once it gives up. Retry resumes the stream rather than asking the model again.

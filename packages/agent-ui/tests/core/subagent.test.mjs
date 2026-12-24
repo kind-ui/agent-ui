@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { avatarInitials, subagentStatus } from "@kind-ui/agent-ui/core";
+import {
+  avatarInitials,
+  subagentPanelDetails,
+  subagentPanelPrimitive,
+  subagentPreviewPrimitive,
+  subagentStatus,
+} from "@kind-ui/agent-ui/core";
+import { checkServer } from "@ui-sdk/core/testing";
 
 test("avatarInitials", () => {
   assert.equal(avatarInitials("Code reviewer"), "CR");
@@ -20,4 +27,58 @@ test("the status in words, with the duration once complete", () => {
   assert.equal(subagentStatus("complete", 11.6), "Done in 12 s");
   assert.equal(subagentStatus("cancelled", 3), "Stopped");
   assert.equal(subagentStatus("bogus"), "Waiting");
+});
+
+test("the panel's initial window is bounded and its rows retain their list positions", () => {
+  const items = Array.from({ length: 500 }, (_, index) => ({
+    id: `agent-${index}`,
+    title: `Agent ${index}`,
+    status: "complete",
+  }));
+  const instance = subagentPanelPrimitive({ items });
+  assert.deepEqual(
+    instance.get().rows.map(({ key }) => key),
+    items.slice(0, 8).map(({ id }) => id),
+  );
+  instance.destroy();
+  const html = checkServer(
+    subagentPanelPrimitive,
+    { items },
+    '<root><viewport><list><row value="agent-7"></row></list></viewport></root>',
+  );
+  assert.match(html, /aria-setsize="500"/);
+  assert.match(html, /aria-posinset="8"/);
+});
+
+test("the detail card uses the result when available and otherwise shows the latest progress", () => {
+  const item = {
+    id: "review",
+    title: "Review retry logic",
+    status: "running",
+    model: "GPT-5",
+    effort: "High",
+    workspace: "review/retry",
+    progress: "Checking cancellation",
+  };
+  assert.deepEqual(subagentPanelDetails(item), {
+    status: "Working",
+    model: "GPT-5 · High",
+    workspace: "review/retry",
+    summary: "Checking cancellation",
+  });
+
+  assert.equal(
+    subagentPanelDetails({ ...item, status: "complete", result: "No issues found" }).summary,
+    "No issues found",
+  );
+});
+
+test("the detail dialog is named from its subagent title, without the trigger's status", () => {
+  const html = checkServer(
+    subagentPreviewPrimitive,
+    { item: { id: "review", title: "Review retry logic", status: "running" } },
+    "<root><trigger>Review retry logic Working</trigger><content keepMounted>Checking cancellation</content></root>",
+  );
+  assert.match(html, /role="dialog"[^>]*aria-label="Review retry logic"/);
+  assert.doesNotMatch(html, /role="dialog"[^>]*aria-labelledby=/);
 });
