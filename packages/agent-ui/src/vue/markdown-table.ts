@@ -68,7 +68,7 @@ export const MarkdownTable = defineComponent({
       h(parts.Root, attrs, {
         ...slots,
         default: () => [
-          h(parts.Header, null, () => [h(parts.Copy), formats()]),
+          h(parts.Header, null, { default: () => [h(parts.Copy), formats()], $stable: true }),
           h(KindScrollArea, null, () => [
             h(KindScrollAreaViewport, null, () =>
               h(KindScrollAreaContent, null, () => h(parts.Table, null, () => slots.default?.())),

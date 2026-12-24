@@ -100,8 +100,27 @@
     }
   }
 
+  /* On touch each hit area grows away from the other, so a tap on Copy never opens the menu. */
+  @media (pointer: coarse) {
+    [data-slot="kind-markdown-table-formats"] {
+      margin-inline-start: 0;
+
+      & :where([data-kind-icon-button])::before {
+        inset-inline: 0 auto;
+        translate: 0 -50%;
+      }
+    }
+    [data-slot="kind-markdown-table-copy"]::before {
+      inset-inline: auto 0;
+      translate: 0 -50%;
+    }
+  }
+
   /* Forced colors replace a background, which is all a mask draws. */
   @media (forced-colors: active) {
+    :is([data-slot="kind-markdown-table-header"], [data-slot="kind-data-table-header"]) {
+      background-color: Canvas;
+    }
     :is([data-slot="kind-markdown-table-copy"], [data-slot="kind-data-table-copy"])::after {
       forced-color-adjust: none;
       background-color: ButtonText;
@@ -180,6 +199,13 @@
     }
     & :where([data-align="center"]) {
       text-align: center;
+    }
+  }
+
+  /* Always shown on touch, so the last heading ends before them. */
+  @media (hover: none) {
+    [data-slot="kind-markdown-table-table"] :where(thead th:last-child) {
+      padding-inline-end: 4.25rem;
     }
   }
 }

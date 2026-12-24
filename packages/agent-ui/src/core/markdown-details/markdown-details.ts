@@ -22,6 +22,9 @@ export type MarkdownDetailsState = {
 };
 
 export type MarkdownDetailsApi = {
+  isOpen: () => boolean;
+  /** Shows or hides the content. Returns whether the change was accepted. */
+  setOpen: (open: boolean) => boolean;
   /** Shows the content. Offered while it's hidden. Returns whether the change was accepted. */
   readonly expand: (() => boolean) | undefined;
   /** Hides the content. Offered while it shows. Returns whether the change was accepted. */
@@ -66,6 +69,8 @@ export const markdownDetailsPrimitive: MarkdownDetailsPrimitive = definePrimitiv
     const setOpen = (open: boolean, reason: MarkdownDetailsOpenChangeReason = "imperative", event?: Event) =>
       change("open", open, event ? { reason, event } : { reason });
     return {
+      isOpen: () => store.get().open,
+      setOpen: (open) => setOpen(open),
       get expand() {
         return store.get().open ? undefined : () => setOpen(true);
       },

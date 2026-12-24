@@ -14,11 +14,11 @@ const Link: FunctionalComponent<MarkdownLinkProps> = ({ href, source }, { slots 
   h("a", { href: fileUrl(source) ?? href }, slots.default?.());
 Link.props = ["href", "source", "title", "text"];
 
-const InlineCode: FunctionalComponent<MarkdownInlineCodeProps> = ({ code }) => {
-  const url = fileUrl(code);
+const InlineCode: FunctionalComponent<MarkdownInlineCodeProps> = ({ code, linked }) => {
+  const url = linked ? undefined : fileUrl(code);
   return url ? h("a", { href: url }, h("code", code)) : h("code", code);
 };
-InlineCode.props = ["code"];
+InlineCode.props = ["code", "linked"];
 
 const components = { link: Link, inlineCode: InlineCode };
 </script>

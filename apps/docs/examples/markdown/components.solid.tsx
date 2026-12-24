@@ -18,9 +18,10 @@ function Link(props: MarkdownLinkProps) {
 }
 
 function InlineCode(props: MarkdownInlineCodeProps) {
+  const url = () => (props.linked ? undefined : fileUrl(props.code));
   return (
-    <Show when={fileUrl(props.code)} fallback={<code>{props.code}</code>}>
-      <a href={fileUrl(props.code)}>
+    <Show when={url()} fallback={<code>{props.code}</code>}>
+      <a href={url()}>
         <code>{props.code}</code>
       </a>
     </Show>

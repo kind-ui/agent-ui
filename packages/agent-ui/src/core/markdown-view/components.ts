@@ -23,12 +23,16 @@ export type MarkdownImage = {
   source: string;
   alt: string;
   title?: string;
-  /** Whether it sits inside a link or a details summary, which a button can't. */
+  /** Whether it sits inside a link or a details summary, where a link or a button can't. */
   linked: boolean;
 };
 
 /** What an `inlineCode` component gets. */
-export type MarkdownInlineCode = { code: string };
+export type MarkdownInlineCode = {
+  code: string;
+  /** Whether it sits inside a link or a details summary, where a link or a button can't. */
+  linked: boolean;
+};
 
 /** What a `code` component gets: Code Block's options, and the fence's words after its language as `meta`. */
 export type MarkdownCode = {
@@ -55,6 +59,11 @@ export const markdownImage = ({ url, source, title, alt, linked }: Node<"image">
   source,
   alt,
   ...(title === undefined ? {} : { title }),
+  linked: linked ?? false,
+});
+
+export const markdownInlineCode = ({ value, linked }: Node<"inlineCode">): MarkdownInlineCode => ({
+  code: value,
   linked: linked ?? false,
 });
 

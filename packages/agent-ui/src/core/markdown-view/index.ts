@@ -6,6 +6,7 @@ export {
   type MarkdownLink,
   markdownCode,
   markdownImage,
+  markdownInlineCode,
   markdownLink,
 } from "./components.js";
 export {

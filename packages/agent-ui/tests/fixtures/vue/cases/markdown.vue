@@ -66,11 +66,11 @@ const HostImage: FunctionalComponent<MarkdownImageProps> = ({ src, alt, title, l
 };
 HostImage.props = ["src", "source", "alt", "title", "linked"];
 
-const HostInlineCode: FunctionalComponent<MarkdownInlineCodeProps> = ({ code }) => {
-  const to = resolveReference(code);
+const HostInlineCode: FunctionalComponent<MarkdownInlineCodeProps> = ({ code, linked }) => {
+  const to = linked ? undefined : resolveReference(code);
   return to ? h("a", { href: to }, h("code", code)) : h("code", code);
 };
-HostInlineCode.props = ["code"];
+HostInlineCode.props = ["code", "linked"];
 
 const HostCode: FunctionalComponent<MarkdownCodeProps> = ({ meta, ...code }) =>
   h("figure", [h("figcaption", meta), h(CodeBlock, { "aria-label": "Code", ...code })]);

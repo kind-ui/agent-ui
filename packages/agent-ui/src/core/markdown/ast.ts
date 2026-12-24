@@ -3,7 +3,7 @@ import { definitions } from "mdast-util-definitions";
 import type {} from "mdast-util-math";
 import { toString as plainText } from "mdast-util-to-string";
 import { sanitizeUri } from "micromark-util-sanitize-uri";
-import { detailsPieces } from "./details.js";
+import { detailsTags } from "./details.js";
 
 type Parent<T extends string> = { type: T; children: MdNode[] };
 type Details = Parent<"details"> & { open: boolean; summary: MdNode[] };
@@ -12,7 +12,8 @@ type Target = { url: string; title?: string | null | undefined };
 export type MdNode =
   | Parent<"root" | "paragraph" | "emphasis" | "strong" | "delete" | "blockquote" | "tableRow" | "tableCell">
   | (Parent<"heading"> & { depth: 1 | 2 | 3 | 4 | 5 | 6 })
-  | { type: "text" | "inlineCode"; value: string }
+  | { type: "text"; value: string }
+  | { type: "inlineCode"; value: string; linked?: true }
   | { type: "code"; lang?: string; meta?: string; value: string; open?: true }
   | { type: "math"; value: string; display: boolean }
   | (Parent<"link"> & { url: string | null; source: string; title?: string; text: string })
@@ -43,9 +44,12 @@ function isDollarMath(raw: string, value: string, after: string | undefined): bo
   return raw.startsWith("$$") || (!/^\s|\s$/.test(value) && !/\d/.test(after ?? ""));
 }
 
+// What remend writes for the URL of an image still streaming in.
+const incompleteImage = "streamdown:incomplete-image";
+
 const target = ({ url, title }: Target = { url: "" }) => ({
   url: sanitizeUrl(url),
-  source: url,
+  source: url === incompleteImage ? "" : url,
   ...(title ? { title } : {}),
 });
 
@@ -54,60 +58,97 @@ const untitled: MdNode[] = [{ type: "text", value: "Details" }];
 
 const delimiters = { left: ":---", right: "---:", center: ":---:" };
 
-// A link in a summary would sit inside its button, so only its words show.
-const summaryNodes = (nodes: MdNode[]): MdNode[] =>
-  nodes.flatMap((node): MdNode[] => {
-    if (node.type === "link") return summaryNodes(node.children);
-    if (node.type === "image") return [{ ...node, linked: true }];
-    return "children" in node ? [{ ...node, children: summaryNodes(node.children) }] : [node];
-  });
+// Tags models put around a summary's words, which show without them.
+const formatting = /^<\/?(?:b|strong|i|em|u|code|span|p|h[1-6])(?:\s[^<>]*)?>$/i;
+
+/** A block's nodes, with the `<details>` tags between them, which may close in a later block. */
+export type Flow =
+  | MdNode
+  | { type: "details-open"; open: boolean }
+  | { type: "details-summary"; children: MdNode[]; raw: string }
+  | { type: "details-summary-end" | "details-close"; raw: string };
+
+/** Moves the nodes between a `<details>` and its `</details>` into it. One still open runs to the end. */
+export function nest(flow: readonly Flow[]): MdNode[] {
+  const result: MdNode[] = [];
+  const open: Details[] = [];
+  for (const item of flow) {
+    const current = open.at(-1);
+    const siblings = current?.children ?? result;
+    switch (item.type) {
+      case "details-open": {
+        const details: Details = { type: "details", open: item.open, summary: untitled, children: [] };
+        siblings.push(details);
+        open.push(details);
+        break;
+      }
+      case "details-summary":
+        if (current?.summary !== untitled) siblings.push({ type: "text", value: item.raw });
+        else if (item.children.length > 0) current.summary = item.children;
+        break;
+      case "details-summary-end":
+      case "details-close":
+        if (!current) siblings.push({ type: "text", value: item.raw });
+        else if (item.type === "details-close") open.pop();
+        break;
+      default:
+        siblings.push(item);
+    }
+  }
+  return result;
+}
+
+/** How many `<details>` are open after `flow`, given how many were before it. */
+export const openDetails = (flow: readonly Flow[], before: number): number =>
+  flow.reduce((open, { type }) => {
+    if (type === "details-open") return open + 1;
+    return type === "details-close" ? Math.max(0, open - 1) : open;
+  }, before);
 
 /**
- * Converts the tree `parse` read from `source`, which math and fences are checked against. `parse` also reads the
- * Markdown inside a `<details>` that has no blank line around it, which the tree holds as HTML.
+ * Converts the tree `parse` reads from `source`, which math and fences are checked against. Markdown that sits in a
+ * `<details>` without a blank line around it is HTML in that tree, so `parse` reads it again on its own. `inSummary`
+ * reads a summary's words: they show in a button, so a link there keeps only its own words.
  */
-export function toMdNode(source: string, parse: (source: string) => Root): Parent<"root"> {
+export function toFlow(source: string, parse: (source: string) => Root, inSummary = false): Flow[] {
   const tree = parse(source);
   const define = definitions(tree);
   const raw = (node: Nodes) => source.slice(node.position?.start.offset, node.position?.end.offset);
 
-  let links = 0;
+  let links = inSummary ? 1 : 0;
+  const linked = () => (links > 0 ? { linked: true as const } : {});
 
   const children = (node: { children: Nodes[] }): MdNode[] => node.children.flatMap(convert);
 
-  // Blocks between a `<details>` and its `</details>` become its children. One still open runs to the end.
-  function flow(node: { children: Nodes[] }): MdNode[] {
-    const result: MdNode[] = [];
-    const open: Details[] = [];
-    const add = (nodes: MdNode[]) => (open.at(-1)?.children ?? result).push(...nodes);
-    for (const child of node.children) {
-      const pieces = child.type === "html" ? detailsPieces(child.value) : [];
-      if (pieces.length === 0) add(convert(child));
-      for (const piece of pieces) {
-        const current = open.at(-1);
-        if (piece.type === "open") {
-          const details: Details = { type: "details", open: piece.open, summary: untitled, children: [] };
-          add([details]);
-          open.push(details);
-        } else if (piece.type === "summary" && current?.summary === untitled) {
-          if (!piece.value) continue;
-          const [block] = toMdNode(piece.value, parse).children;
-          current.summary = summaryNodes(
-            block?.type === "paragraph" ? block.children : [{ type: "text", value: piece.value }],
-          );
-        } else if (piece.type === "close" && current) {
-          open.pop();
-        } else if (piece.type === "text") {
-          add(toMdNode(piece.raw, parse).children);
-        } else {
-          add([{ type: "text", value: piece.raw }]);
+  const flow = (node: { children: Nodes[] }): Flow[] =>
+    node.children.flatMap((child): Flow[] => {
+      const found = child.type === "html" ? detailsTags(child.value) : [];
+      if (found.length === 0) return convert(child);
+      return found.flatMap((tag): Flow[] => {
+        switch (tag.type) {
+          case "open":
+            return [{ type: "details-open", open: tag.open }];
+          case "summary": {
+            // A heading's text is inline whatever it starts with, so "1. Install" isn't a list.
+            const [heading] = toFlow(`# ${tag.words.trim().replace(/\s+/g, " ")}`, parse, true);
+            return [
+              {
+                type: "details-summary",
+                children: heading?.type === "heading" ? heading.children : [],
+                raw: tag.raw,
+              },
+            ];
+          }
+          case "text":
+            return toFlow(tag.raw, parse);
+          default:
+            return [{ type: `details-${tag.type}`, raw: tag.raw }];
         }
-      }
-    }
-    return result;
-  }
+      });
+    });
 
   function link(node: { children: Nodes[] } & Nodes, to: Target | undefined): MdNode[] {
+    if (inSummary) return children(node);
     links += 1;
     const converted = children(node);
     links -= 1;
@@ -115,7 +156,7 @@ export function toMdNode(source: string, parse: (source: string) => Root): Paren
   }
 
   const image = (alt: string | null | undefined, to: Target | undefined): MdNode[] => [
-    { type: "image", ...target(to), alt: alt ?? "", ...(links > 0 ? { linked: true as const } : {}) },
+    { type: "image", ...target(to), alt: alt ?? "", ...linked() },
   ];
 
   function convert(node: Nodes): MdNode[] {
@@ -135,13 +176,15 @@ export function toMdNode(source: string, parse: (source: string) => Root): Paren
       case "tableCell":
         return [{ type: node.type, children: children(node) }];
       case "blockquote":
-        return [{ type: "blockquote", children: flow(node) }];
+        return [{ type: "blockquote", children: nest(flow(node)) }];
       case "heading":
         return [{ type: "heading", depth: node.depth, children: children(node) }];
       case "text":
+        return [{ type: "text", value: node.value }];
       case "inlineCode":
-        return [{ type: node.type, value: node.value }];
+        return [{ type: "inlineCode", value: node.value, ...linked() }];
       case "html":
+        if (inSummary && formatting.test(node.value)) return [];
         return [{ type: "text", value: node.value }];
       case "code":
         return [
@@ -179,8 +222,8 @@ export function toMdNode(source: string, parse: (source: string) => Root): Paren
       case "listItem":
         return [
           typeof node.checked === "boolean"
-            ? { type: "listItem", checked: node.checked, children: flow(node) }
-            : { type: "listItem", children: flow(node) },
+            ? { type: "listItem", checked: node.checked, children: nest(flow(node)) }
+            : { type: "listItem", children: nest(flow(node)) },
         ];
       case "table": {
         const align = node.align ?? [];
@@ -196,11 +239,11 @@ export function toMdNode(source: string, parse: (source: string) => Root): Paren
       case "footnoteReference":
         return [{ type: "text", value: `[^${node.label ?? node.identifier}]` }];
       case "footnoteDefinition":
-        return flow(node);
+        return nest(flow(node));
       default:
         return [];
     }
   }
 
-  return { type: "root", children: flow(tree) };
+  return flow(tree);
 }

@@ -9,7 +9,7 @@ import { gfm } from "micromark-extension-gfm";
 import remend from "remend";
 import type { Diagram } from "../code-block/code-block.js";
 import type { Typeset } from "../markdown-math/markdown-math.js";
-import { type MdNode, toMdNode } from "./ast.js";
+import { type Flow, type MdNode, nest, openDetails, toFlow } from "./ast.js";
 import { countFinalBlocks, type Split, splitBlocks } from "./split.js";
 
 export interface MarkdownBlock {
@@ -63,39 +63,75 @@ export function createMarkdownEngine({
   const read = (text: string) => fromMarkdown(text, parse);
   let parses = 0;
   let split: Split | undefined;
-  let nodes = new Map<string, MdNode>();
+  let flows = new Map<string, Flow[]>();
   let blocks: MarkdownBlock[] = [];
+  // What each block was made from: one source block, or those a `<details>` runs through.
+  let made: { sources: string[]; flows: Flow[][] }[] = [];
 
   return {
     set(source, streaming) {
-      const previousSources = split?.blocks ?? [];
       split = splitBlocks(source, split, blockExtensions);
-      const sources = split.blocks;
+      const { blocks: sources } = split;
       const finalCount = streaming ? countFinalBlocks(sources) : sources.length;
-      const next = new Map<string, MdNode>();
-      blocks = sources.map((block, index) => {
-        const final = index < finalCount;
-        const previous = blocks[index];
-        if (final && previous?.final && previousSources[index] === block) return previous;
-        const key = `${index}:${fnv1a32hex(block)}`;
+      const nextFlows = new Map<string, Flow[]>();
+      const flowOf = (index: number): Flow[] => {
         // Trailing blank lines don't change a block's tree, so a block that just ended is not parsed again.
-        const trimmed = block.replace(/\n+$/, "");
+        const trimmed = (sources[index] ?? "").replace(/\n+$/, "");
         // remend never touches final blocks (spec §6).
         const text =
           streaming && index === sources.length - 1
             ? remend(trimmed, { katex: false, linkMode: "text-only" })
             : trimmed;
-        let node = nodes.get(text) ?? next.get(text);
-        if (!node) {
+        let flow = flows.get(text) ?? nextFlows.get(text);
+        if (!flow) {
           parses += 1;
-          node = toMdNode(text, read);
+          flow = toFlow(text, read);
         }
-        next.set(text, node);
-        return previous?.key === key && previous.final === final && previous.node === node
-          ? previous
-          : { key, final, node };
-      });
-      nodes = next;
+        nextFlows.set(text, flow);
+        return flow;
+      };
+
+      const next: MarkdownBlock[] = [];
+      const nextMade: typeof made = [];
+      for (let start = 0; start < sources.length; ) {
+        const index = next.length;
+        const previous = blocks[index];
+        const last = made[index];
+        const end = start + (last?.sources.length ?? 0);
+        if (
+          previous?.final &&
+          last?.sources.every((block, at) => sources[start + at] === block) &&
+          end <= finalCount
+        ) {
+          next.push(previous);
+          nextMade.push(last);
+          start = end;
+          continue;
+        }
+        const from: Flow[][] = [];
+        const first = start;
+        let open = 0;
+        do {
+          const flow = flowOf(start);
+          from.push(flow);
+          open = openDetails(flow, open);
+          start += 1;
+        } while (open > 0 && start < sources.length);
+        const own = sources.slice(first, start);
+        const final = start <= finalCount && (open === 0 || !streaming);
+        const key = `${index}:${fnv1a32hex(own.join(""))}`;
+        const same = last?.flows.length === from.length && last.flows.every((flow, at) => flow === from[at]);
+        if (previous && same && previous.key === key && previous.final === final) next.push(previous);
+        else {
+          const node =
+            previous && same ? previous.node : { type: "root" as const, children: nest(from.flat()) };
+          next.push({ key, final, node });
+        }
+        nextMade.push({ sources: own, flows: from });
+      }
+      flows = nextFlows;
+      blocks = next;
+      made = nextMade;
       return blocks;
     },
     stats: () => ({ parses }),

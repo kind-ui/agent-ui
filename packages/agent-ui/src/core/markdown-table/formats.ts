@@ -10,6 +10,7 @@ function plainTable(table: HTMLTableElement): HTMLTableElement {
   for (const math of copy.querySelectorAll("[data-slot='kind-markdown-math']")) {
     math.replaceWith(math.querySelector("annotation")?.textContent ?? math.textContent ?? "");
   }
+  for (const embed of copy.querySelectorAll("embed, iframe, object, script, style")) embed.remove();
   for (const button of copy.querySelectorAll("button")) button.replaceWith(...button.childNodes);
   for (const cell of copy.querySelectorAll<HTMLElement>("[data-align]")) {
     cell.setAttribute("align", cell.dataset.align ?? "");
@@ -27,7 +28,7 @@ const cellsOf = (table: HTMLTableElement) =>
 const csvCell = (cell: string) => (/[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
 
 const markdownRow = (cells: string[]) =>
-  `| ${cells.map((cell) => cell.replaceAll("|", "\\|").replace(/\s+/g, " ")).join(" | ")} |`;
+  `| ${cells.map((cell) => cell.replace(/[\\`*_[\]<>~|]/g, "\\$&").replace(/\s+/g, " ")).join(" | ")} |`;
 
 function toMarkdown(rows: string[][]): string {
   const [head = [], ...body] = rows;

@@ -105,7 +105,7 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
     const { engine } = context.store.get();
     let { source = "", streaming = false } = context.options();
     context.onOptions((options) => {
-      const { components = NO_COMPONENTS } = options;
+      const components = options.components ?? NO_COMPONENTS;
       if (!sameComponents(components, context.store.get().components)) context.store.set({ components });
       const next = { source: options.source ?? "", streaming: options.streaming ?? false };
       if (next.source === source && next.streaming === streaming) return;

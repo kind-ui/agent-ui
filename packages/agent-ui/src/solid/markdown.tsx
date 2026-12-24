@@ -10,6 +10,7 @@ import {
   markdownCode,
   markdownDetailsPrimitive,
   markdownImage,
+  markdownInlineCode,
   markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
@@ -95,11 +96,11 @@ function kindOf(node: MdNode): string {
 }
 
 function Node(props: { node: MdNode; context: Context }) {
-  const kind = createMemo(() => kindOf(props.node));
   const custom = createMemo(
     () =>
       props.context.components[props.node.type as keyof MarkdownComponents] as CustomComponent | undefined,
   );
+  const kind = createMemo(() => (custom() ? props.node.type : kindOf(props.node)));
   // Tracks the kind and its component alone: a node that changes either is built again, else it updates in place.
   const element = createMemo(() => {
     const current = kind();
@@ -122,7 +123,7 @@ function customView(component: CustomComponent, props: { node: MdNode; context: 
       case "code":
         return markdownCode(node, context);
       default:
-        return { code: (node as Of<"inlineCode">).value };
+        return markdownInlineCode(node as Of<"inlineCode">);
     }
   });
   return props.node.type === "link" ? (

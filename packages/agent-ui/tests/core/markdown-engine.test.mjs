@@ -153,6 +153,7 @@ const details = [
   "<details>\n<summary>S</summary>\ninside *x*\n</details>\n\nafter",
   "- item\n\n  <details>\n  <summary>S</summary>\n\n  body\n\n  </details>\n- next\n\n> <details>\n>\n> quoted\n>\n> </details>\n\nend",
   "</details>\n\nstray\n\n<details>\n\nnever closed\n\nstill inside",
+  '<details>\n<summary>\nTitle\n\n</summary>\n\nbody\n\n<br>\n</details>\n\n</summary>\n\n</details foo>\n\n<summary class="x"',
 ];
 
 test("details hold the blocks up to their close, nested, in lists and quotes, and without blank lines", () => {
@@ -188,6 +189,31 @@ test("details hold the blocks up to their close, nested, in lists and quotes, an
   const [stray, , open] = nodes(details[4]);
   assert.deepEqual(stray, { type: "text", value: "</details>" });
   assert.equal(text(open), "never closedstill inside");
+  const [titled, ...outside] = nodes(details[5]);
+  assert.equal(text(titled.summary[0]), "Title");
+  assert.equal(text(titled), "body<br>");
+  assert.deepEqual(outside.map(text), ["</summary>", "</details foo>", '<summary class="x"']);
+});
+
+test("a details tag inside code, a comment or a pre doesn't close it, and a summary keeps its code", () => {
+  const node = parseOne(
+    "<details>\n<summary>1. Use `Vec<u>`\n- and <b>`<b>`</b></summary>\nShow `</details>` here.\n<!-- </details> -->\n<pre></details></pre>\n</details>",
+  ).children[0];
+  assert.equal(node.summary.map(text).join(""), "1. Use Vec<u> - and <b>");
+  assert.ok(text(node).startsWith("Show </details> here."));
+  assert.equal(find({ children: node.summary }, "inlineCode").linked, true);
+});
+
+test("appending inside a long open details parses only the new text", () => {
+  const engine = createMarkdownEngine();
+  let source = "<details>\n<summary>S</summary>\n\n";
+  for (let index = 0; index < 50; index += 1) {
+    source += `Paragraph ${index}.\n\n`;
+    const before = engine.stats().parses;
+    const blocks = engine.set(source, true);
+    assert.equal(blocks.length, 1);
+    if (index > 0) assert.equal(engine.stats().parses - before, 1);
+  }
 });
 
 test("streamed details match a one-shot parse at every length, and stay one block", () => {
@@ -195,12 +221,13 @@ test("streamed details match a one-shot parse at every length, and stay one bloc
     const engine = createMarkdownEngine();
     for (let end = 1; end <= source.length; end += 1) {
       const shown = source.slice(0, end);
-      const streamed = engine.set(shown, true).map((block) => block.node);
-      const oneShot = createMarkdownEngine().set(shown, true);
       assert.deepEqual(
-        streamed,
-        oneShot.map((block) => block.node),
+        engine.set(shown, true).map((block) => block.node),
+        createMarkdownEngine()
+          .set(shown, true)
+          .map((block) => block.node),
       );
+      createMarkdownEngine().set(shown, false);
     }
   }
   assert.equal(createMarkdownEngine().set("<details>\n\na\n\nb\n\nc\n\nd\n\ne", true).length, 1);

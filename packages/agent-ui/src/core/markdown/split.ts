@@ -1,8 +1,6 @@
-// Adapted from Apache-2.0 code; see THIRD_PARTY_NOTICES.md. HTML merges only from a `<details>` to its `</details>`:
-// other raw HTML renders as text. An extension's block tokenizer keeps its own multi-line blocks, like a `$$` fence,
-// whole.
+// Adapted from Apache-2.0 code; see THIRD_PARTY_NOTICES.md. No HTML merging: raw HTML renders as text.
+// An extension's block tokenizer keeps its own multi-line blocks, like a `$$` fence, whole.
 import { Lexer, Tokenizer, type TokenizerExtension, type Tokens } from "marked";
-import { detailsDepth } from "./details.js";
 
 const footnoteDefinition = /^ {0,3}\[\^[^\]\s]+\]:/;
 
@@ -41,18 +39,15 @@ function lexBlocks(markdown: string, extensions: TokenizerExtension[]): string[]
   const tokens = lexer.blockTokens(markdown);
   if (Object.keys(lexer.tokens.links).length > 0) return null;
   const blocks: string[] = [];
-  let openDetails = 0;
   for (const token of tokens) {
     const last = blocks.length - 1;
     const continues =
-      openDetails > 0 ||
       token.type === "space" ||
       (token.type === "code" &&
         token.codeBlockStyle === "indented" &&
         footnoteDefinition.test(blocks[last] ?? ""));
     if (continues && last >= 0) blocks[last] += token.raw;
     else blocks.push(token.raw);
-    if (token.type === "html") openDetails = detailsDepth(token.raw, openDetails);
   }
   return blocks;
 }

@@ -12,6 +12,7 @@ import {
   markdownCode,
   markdownDetailsPrimitive,
   markdownImage,
+  markdownInlineCode,
   markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
@@ -89,7 +90,7 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
       return <blockquote key={key}>{children(node, context)}</blockquote>;
     case "inlineCode":
       return components.inlineCode ? (
-        <components.inlineCode key={key} code={node.value} />
+        <components.inlineCode key={key} {...markdownInlineCode(node)} />
       ) : (
         <code key={key}>{node.value}</code>
       );

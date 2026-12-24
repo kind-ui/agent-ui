@@ -6,17 +6,28 @@ import {
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownOptions,
   type MdNode,
   markdownCode,
   markdownDetailsPrimitive,
   markdownImage,
+  markdownInlineCode,
   markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { type Component, defineComponent, h, inject, type PropType, provide, type VNodeChild } from "vue";
+import {
+  type Component,
+  type DefineComponent,
+  defineComponent,
+  h,
+  inject,
+  type PropType,
+  provide,
+  type VNodeChild,
+} from "vue";
 import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
@@ -38,7 +49,12 @@ export type MarkdownCodeProps = MarkdownCode;
  * What renders each kind of node instead of the default, each a component taking the matching props; a link's content
  * is its default slot. Define each one outside the component that passes it.
  */
-export type MarkdownComponents = Partial<Record<"link" | "image" | "inlineCode" | "code", Component>>;
+export type MarkdownComponents = {
+  link?: Component<MarkdownLinkProps>;
+  image?: Component<MarkdownImageProps>;
+  inlineCode?: Component<MarkdownInlineCodeProps>;
+  code?: Component<MarkdownCodeProps>;
+};
 
 type Context = {
   highlight: Highlight | undefined;
@@ -86,7 +102,7 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
       return h("blockquote", { key }, children(node, context));
     case "inlineCode":
       return components.inlineCode
-        ? h(components.inlineCode, { key, code: node.value })
+        ? h(components.inlineCode, { key, ...markdownInlineCode(node) })
         : h("code", { key }, node.value);
     case "code": {
       const { meta, ...props } = markdownCode(node, context);
@@ -183,6 +199,8 @@ const Block = defineComponent({
 
 type MarkdownSlotState = Context & { blocks: MarkdownBlock[] };
 
+export type MarkdownProps = Omit<MarkdownOptions, "components"> & { components?: MarkdownComponents };
+
 /**
  * Renders `source` as it streams in, with code blocks, tables and details, math and diagrams through `extensions`,
  * and your own links, images and code through `components`.
@@ -214,4 +232,4 @@ export const Markdown = defineComponent({
         },
       });
   },
-});
+}) as unknown as DefineComponent<MarkdownProps>;

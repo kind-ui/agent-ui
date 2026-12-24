@@ -1,34 +1,30 @@
-const opening = /^<details(?=[\s>])/i;
-const closing = /^<\/details\s*>/i;
-const summary = /^<summary(?:\s[^>]*)?>([\s\S]*?)(?:<\/summary\s*>|$)/i;
-const tags = /(<details(?:\s[^>]*)?>|<\/details\s*>|<summary(?:\s[^>]*)?>[\s\S]*?(?:<\/summary\s*>|$))/i;
-const startsWithTag = /^\s*<\/?(?:details|summary)(?=[\s>])/i;
-// Tags models put around a summary's words. Their words stay; every other tag shows as text, as it does elsewhere.
-const formatting = /<\/?(?:b|strong|i|em|u|code|span|p|h[1-6])(?:\s[^>]*)?>/gi;
-
-export type DetailsPiece =
+export type DetailsTag =
   | { type: "open"; open: boolean; raw: string }
-  | { type: "summary"; value: string; raw: string }
+  | { type: "summary"; words: string; raw: string }
+  | { type: "summary-end"; raw: string }
   | { type: "close"; raw: string }
   | { type: "text"; raw: string };
 
-/** Reads an HTML block that starts with a `<details>`, `<summary>` or `</details>` tag. Any other block reads as none. */
-export function detailsPieces(html: string): DetailsPiece[] {
-  if (!startsWithTag.test(html)) return [];
-  return html.split(tags).flatMap((raw): DetailsPiece[] => {
-    if (!raw.trim()) return [];
-    if (opening.test(raw)) return [{ type: "open", open: /\sopen(?=[\s=>])/i.test(raw), raw }];
-    if (closing.test(raw)) return [{ type: "close", raw }];
-    const words = summary.exec(raw)?.[1];
-    if (words === undefined) return [{ type: "text", raw }];
-    return [{ type: "summary", value: words.replace(formatting, "").trim(), raw }];
-  });
-}
+// Comments, preformatted elements and code spans come first, so a tag written inside one isn't read as a tag. An
+// attribute list stops at the next `<`, which keeps a run of unclosed tags linear.
+const tags =
+  /<!--[\s\S]*?(?:-->|$)|<(pre|script|style|textarea)(?=[\s>])[\s\S]*?(?:<\/\1\s*>|$)|(`+)[\s\S]*?\2|(<details(?:\s[^<>]*)?>)|(<\/details\s*>)|(<summary(?:\s[^<>]*)?>)([\s\S]*?)(?:<\/summary\s*>|$)|(<\/summary\s*>)/gi;
 
-/** How many `<details>` are open after `html`, given how many were before it. */
-export function detailsDepth(html: string, depth: number): number {
-  return detailsPieces(html).reduce((open, { type }) => {
-    if (type === "open") return open + 1;
-    return type === "close" ? Math.max(0, open - 1) : open;
-  }, depth);
+/** An HTML block's `<details>` and `<summary>` tags and the text around them. Nothing for a block without either. */
+export function detailsTags(html: string): DetailsTag[] {
+  const found: DetailsTag[] = [];
+  let read = 0;
+  for (const match of html.matchAll(tags)) {
+    const [raw, , , open, close, summary, words = "", summaryEnd] = match;
+    if (!open && !close && !summary && !summaryEnd) continue;
+    found.push({ type: "text", raw: html.slice(read, match.index) });
+    read = match.index + raw.length;
+    if (open) {
+      const attributes = open.replace(/"[^"]*"|'[^']*'/g, "");
+      found.push({ type: "open", open: /\sopen(?=[\s=>])/i.test(attributes), raw });
+    } else if (summary) found.push({ type: "summary", words, raw });
+    else found.push({ type: close ? "close" : "summary-end", raw });
+  }
+  if (read > 0) found.push({ type: "text", raw: html.slice(read) });
+  return found.filter((tag) => tag.type !== "text" || tag.raw.trim());
 }

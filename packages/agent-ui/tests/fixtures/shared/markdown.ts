@@ -89,13 +89,20 @@ Nothing else changes.
 `;
 
 /** Targets the default link refuses, which a host's components turn into its own. */
-export const references = `Read [retry.ts line 12](src/retry.ts:12), [the earlier chat](thread:42) and [a bad one](javascript:alert(1)).
+export const references = `Read [\`src/retry.ts\` line 12](src/retry.ts:12), [the earlier chat](thread:42) and [a bad one](javascript:alert(1)).
 
 ![A graph of retries](/graph.svg "Retries") and [![A badge](/badge.svg)](https://example.com/status) sit beside \`src/auth.ts\` and \`npm test\`.
 
 \`\`\`ts title=retry.ts
 await sleep(delay);
 \`\`\`
+
+<details>
+<summary>Why \`src/auth.ts\` waits</summary>
+
+It retries.
+
+</details>
 `;
 
 /** Where a reference goes in the host's app, or nothing for one it doesn't know. */

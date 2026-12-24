@@ -89,8 +89,8 @@ const hostComponents: MarkdownComponents = {
     const image = element("img", { src, alt, title });
     return linked ? image : element("button", { type: "button" }, image);
   },
-  inlineCode: ({ code: value }) => {
-    const to = resolveReference(value);
+  inlineCode: ({ code: value, linked }) => {
+    const to = linked ? undefined : resolveReference(value);
     const inline = element("code", {}, value);
     return to ? element("a", { href: to }, inline) : inline;
   },

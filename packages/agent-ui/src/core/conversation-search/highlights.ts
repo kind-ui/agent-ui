@@ -6,9 +6,9 @@ export type PaintedRow = {
 };
 
 // Text the Markdown view renders beside a message's own: Code Block's and the table's headers and buttons, and the
-// typeset markup of a formula or diagram, which the search reads as no text. A details' trigger holds its summary.
+// typeset markup of a formula or diagram, which the search reads as no text.
 const CHROME =
-  "button:not([data-slot='kind-markdown-details-trigger']), [data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [data-slot='kind-markdown-math'], [data-slot='kind-code-block-diagram'], [aria-hidden='true']";
+  "[data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [data-slot='kind-markdown-math'], [data-slot='kind-code-block-diagram'], [aria-hidden='true']";
 
 const MARKDOWN = "[data-slot='kind-markdown']";
 
@@ -17,20 +17,37 @@ type Span = { node: Text; start: number };
 /**
  * Lines each of the row's text nodes up with `text`, in order: a node sits at the next place `text` continues with
  * it, past the line breaks between blocks, and a node it doesn't continue with (a message's author or time, a button)
- * is left out. Only nodes inside the row's Markdown count, when it has any.
+ * is left out. Only nodes inside the row's Markdown count, when it has any. A host's component may render other text
+ * than the message holds, so past it a node may also sit further along its line, or start a later line in a new block.
  */
 function spansOf(row: HTMLElement, text: string): Span[] {
   const scoped = row.querySelector(MARKDOWN) !== null;
   const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
   const spans: Span[] = [];
   let cursor = 0;
+  let block: Element | null = null;
+  let entering = false;
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     const { data, parentElement } = node;
     if (!data || !parentElement || parentElement.closest(CHROME)) continue;
-    if (scoped && !parentElement.closest(MARKDOWN)) continue;
+    if (scoped ? !parentElement.closest(MARKDOWN) : parentElement.closest("button")) continue;
+    const within = parentElement.closest("[data-block-key]");
+    if (within !== block) {
+      block = within;
+      entering = true;
+    }
     let at = cursor;
     while (text[at] === "\n" && !text.startsWith(data, at)) at += 1;
-    if (!text.startsWith(data, at)) continue;
+    if (!text.startsWith(data, at)) {
+      if (!block) continue;
+      const end = text.indexOf("\n", cursor);
+      const further = text.slice(cursor, end < 0 ? undefined : end).indexOf(data);
+      const line = entering ? text.indexOf(`\n${data}`, cursor) : -1;
+      if (further >= 0) at = cursor + further;
+      else if (line >= 0) at = line + 1;
+      else continue;
+    }
+    entering = false;
     spans.push({ node, start: at });
     cursor = at + data.length;
   }
@@ -88,15 +105,11 @@ let owner: object | undefined;
  * Paints `rows` with the CSS Custom Highlight API (spec §2 "Conversation search highlights"): `kind-search` for every
  * match and `kind-search-current` for the current one, over the rendered text nodes, writing no DOM. `by` names the
  * search that paints, so one search's `clear` leaves another's paint alone. A browser without the API paints nothing.
- * Returns the text the current match starts in, once it's rendered.
+ * Returns the text the current match starts in, once it's rendered, in any browser.
  */
 export function paintMatches(by: object, rows: readonly PaintedRow[]): Text | undefined {
-  if (typeof CSS === "undefined" || !("highlights" in CSS)) return undefined;
-  adoptStyles();
-  const all = new Highlight();
-  const current = new Highlight();
-  current.priority = 1;
-  let shown: Text | undefined;
+  const all: Range[] = [];
+  let current: Range | undefined;
   for (const { row, text, matches } of rows) {
     const spans = spansOf(row, text);
     for (const match of matches) {
@@ -106,17 +119,19 @@ export function paintMatches(by: object, rows: readonly PaintedRow[]): Text | un
       const range = row.ownerDocument.createRange();
       range.setStart(from.node, match.start - from.start);
       range.setEnd(to.node, match.end - to.start);
-      all.add(range);
-      if (match.current) {
-        current.add(range);
-        shown = from.node;
-      }
+      all.push(range);
+      if (match.current) current = range;
     }
   }
-  owner = by;
-  CSS.highlights.set("kind-search", all);
-  CSS.highlights.set("kind-search-current", current);
-  return shown;
+  if ("highlights" in CSS) {
+    adoptStyles();
+    owner = by;
+    const strong = new Highlight(...(current ? [current] : []));
+    strong.priority = 1;
+    CSS.highlights.set("kind-search", new Highlight(...all));
+    CSS.highlights.set("kind-search-current", strong);
+  }
+  return current?.startContainer as Text | undefined;
 }
 
 /** Opens the closed details around `text`, as the browser's own find in page does. */

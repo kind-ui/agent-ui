@@ -86,9 +86,10 @@ function HostImage(props: MarkdownImageProps) {
 }
 
 function HostInlineCode(props: MarkdownInlineCodeProps) {
+  const to = () => (props.linked ? undefined : resolveReference(props.code));
   return (
-    <Show when={resolveReference(props.code)} fallback={<code>{props.code}</code>}>
-      <a href={resolveReference(props.code)}>
+    <Show when={to()} fallback={<code>{props.code}</code>}>
+      <a href={to()}>
         <code>{props.code}</code>
       </a>
     </Show>

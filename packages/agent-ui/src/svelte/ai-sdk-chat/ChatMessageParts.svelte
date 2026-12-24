@@ -15,6 +15,7 @@
   parts={message.parts as ChatViewPart[]}
   {actions}
   {extensions}
+  {markdownComponents}
   tools={tools as ChatMessagePartsProps["tools"]}
   {dynamic}
   data={data as ChatMessagePartsProps["data"]}

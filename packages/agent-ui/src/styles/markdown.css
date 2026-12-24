@@ -110,38 +110,6 @@
     & :where([data-slot="kind-code-block"], [data-slot="kind-markdown-table"]) {
       margin-block: 1em;
     }
-    /* The disclosure is Step's, through `data-step-part`, at the text's own size and edge. */
-    & :where([data-slot="kind-markdown-details"]) {
-      --kind-step-guide-width: 1.5px;
-      --kind-step-guide: 0.25em;
-      --kind-step-indent: 1.25em;
-      display: flex;
-      flex-direction: column;
-      margin-block: 0.875em;
-    }
-    & [data-slot="kind-markdown-details-trigger"] {
-      width: fit-content;
-      max-width: 100%;
-      margin-inline-start: -6px;
-      padding-block: 0.125em;
-      font-weight: var(--kind-font-weight-medium);
-      text-align: start;
-      color: inherit;
-    }
-    & [data-slot="kind-markdown-details-summary"] {
-      min-width: 0;
-    }
-    & [data-slot="kind-markdown-details-content"] {
-      margin-block-start: 0.25em;
-      color: inherit;
-
-      & > * > :first-child {
-        margin-block-start: 0;
-      }
-      & > * > :last-child {
-        margin-block-end: 0;
-      }
-    }
     /* Fonts with OpenType math tables, which MathML needs for large operators and stretchy brackets. */
     & :where([data-slot="kind-markdown-math"] math) {
       font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math;
@@ -157,6 +125,42 @@
       color: var(--kind-color-muted);
       font-family: var(--kind-font-mono);
       font-size: 0.875em;
+    }
+    /* The disclosure is Step's, through `data-step-part`, at the text's own size and edge. */
+    & :where([data-slot="kind-markdown-details"]) {
+      --kind-step-guide-width: 1.5px;
+      --kind-step-guide: 0.25em;
+      --kind-step-indent: 1.25em;
+      display: flex;
+      flex-direction: column;
+      margin-block: 0.875em;
+    }
+    & :where(li > [data-slot="kind-markdown-details"]) {
+      margin-block: 0.25em;
+    }
+    & :where([data-slot="kind-markdown-details-trigger"]) {
+      width: fit-content;
+      max-width: 100%;
+      margin-inline-start: -6px;
+      padding-block: 0.125em;
+      font-weight: var(--kind-font-weight-medium);
+      text-align: start;
+      color: inherit;
+    }
+    & :where([data-slot="kind-markdown-details-summary"]) {
+      min-width: 0;
+    }
+    & :where([data-slot="kind-markdown-details-content"]) {
+      color: inherit;
+    }
+    & :where([data-slot="kind-markdown-details-content"] > *) {
+      padding-block: 0.375em 0.25em;
+    }
+    & :where([data-slot="kind-markdown-details-content"] > * > :first-child) {
+      margin-block-start: 0;
+    }
+    & :where([data-slot="kind-markdown-details-content"] > * > :last-child) {
+      margin-block-end: 0;
     }
   }
 }

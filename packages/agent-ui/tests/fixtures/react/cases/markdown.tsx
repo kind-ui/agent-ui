@@ -70,8 +70,8 @@ function HostImage({ src, alt, title, linked }: MarkdownImageProps) {
   return linked ? image : <button type="button">{image}</button>;
 }
 
-function HostInlineCode({ code }: MarkdownInlineCodeProps) {
-  const to = resolveReference(code);
+function HostInlineCode({ code, linked }: MarkdownInlineCodeProps) {
+  const to = linked ? undefined : resolveReference(code);
   return to ? (
     <a href={to}>
       <code>{code}</code>

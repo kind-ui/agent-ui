@@ -207,6 +207,19 @@ test("every match in a Markdown message lines up with the text it renders", asyn
     .toEqual(Array(10).fill("rollout"));
 });
 
+test("a component that renders other text keeps the matches after it lined up", async ({ page }) => {
+  await open(page, "markdown");
+  await page.evaluate(() => {
+    const code = document.querySelector('[data-slot="kind-markdown"] p code') as HTMLElement;
+    const button = document.createElement("button");
+    button.textContent = "Open";
+    code.replaceWith(button);
+  });
+  await field(page).fill("rollout");
+  await expect(count(page)).toHaveText("2 of 10");
+  await expect.poll(async () => (await painted(page, "kind-search"))?.length).toBe(9);
+});
+
 test("moving to a match inside closed details opens them, and the reader can close them again", async ({
   page,
 }) => {

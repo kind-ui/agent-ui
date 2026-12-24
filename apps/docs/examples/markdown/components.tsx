@@ -14,8 +14,8 @@ function Link({ href, source, children }: MarkdownLinkProps) {
   return <a href={fileUrl(source) ?? href}>{children}</a>;
 }
 
-function InlineCode({ code }: MarkdownInlineCodeProps) {
-  const url = fileUrl(code);
+function InlineCode({ code, linked }: MarkdownInlineCodeProps) {
+  const url = linked ? undefined : fileUrl(code);
   const text = <code>{code}</code>;
   return url ? <a href={url}>{text}</a> : text;
 }

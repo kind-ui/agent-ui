@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { allowClipboard, readClipboard } from "../clipboard.js";
+import { isWebElements } from "../layer.js";
 
 type HighlightRequest = { code: string; resolve: (tokens: { content: string; color?: string }[]) => void };
 type Fixture = {
@@ -298,6 +299,13 @@ test("copies a table as Markdown, CSV and HTML from its menu, by keyboard", asyn
   await expect
     .poll(() => readClipboard(page, browserName))
     .toMatch(/^<table><thead><tr><th align="right">Attempt<\/th>/);
+  if (browserName === "chromium") {
+    const html = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      return (await item?.getType("text/html"))?.text();
+    });
+    expect(html).toContain("<table");
+  }
 });
 
 test("details open from their summary, and nest", async ({ page }) => {
@@ -317,7 +325,7 @@ test("details open from their summary, and nest", async ({ page }) => {
   expect(violations).toEqual([]);
   await outer.click();
   await expect(body).toBeHidden();
-  await expectAgentActions(page, "Why four, not five?", ["expand"]);
+  await expectAgentActions(page, "Why four, not five?", ["expand", "press"]);
 });
 
 test("components render links, images and code, and finished blocks keep theirs as text streams", async ({
@@ -326,14 +334,17 @@ test("components render links, images and code, and finished blocks keep theirs 
   await open(page, "components");
   const view = page.locator('[data-slot="kind-markdown"]');
   const link = (name: string) => view.getByRole("link", { name });
-  await expect(link("retry.ts line 12")).toHaveAttribute("href", "/files/src/retry.ts:12");
-  await expect(link("retry.ts line 12")).toHaveAttribute("data-text", "retry.ts line 12");
+  await expect(link("src/retry.ts line 12")).toHaveAttribute("href", "/files/src/retry.ts:12");
+  await expect(link("src/retry.ts line 12")).toHaveAttribute("data-text", "src/retry.ts line 12");
   await expect(link("the earlier chat")).toHaveAttribute("href", "/threads/42");
   await expect(view.locator("s")).toHaveText("a bad one");
   await expect(link("src/auth.ts")).toHaveAttribute("href", "/files/src/auth.ts");
   await expect(view.getByRole("button", { name: "A graph of retries" })).toBeVisible();
   await expect(link("A badge").locator("button")).toHaveCount(0);
   await expect(view.locator("figcaption")).toHaveText("title=retry.ts");
+  // A path in code links on its own, never inside a link or a details' button.
+  await expect(view.locator(":is(a, button) a")).toHaveCount(0);
+  await expect(view.getByRole("button", { name: "Why src/auth.ts waits" })).toBeVisible();
 
   const finished = await view.locator("[data-block-key] :is(a, button, figure)").elementHandles();
   await page.evaluate(() => {
@@ -350,4 +361,48 @@ test("components render links, images and code, and finished blocks keep theirs 
   );
   expect([...new Set(renders)]).toEqual(["thread:4"]);
   for (const el of finished) expect(await el.evaluate((node) => node.isConnected)).toBe(true);
+});
+
+test("a function component may wrap its last element, and a link keeps its unchanged image", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Only Web Components pass `current`");
+  await open(page, "components");
+  const result = await page.evaluate(async () => {
+    type Make = (props: { href?: string; children: Node[] }, current?: Element) => Element;
+    const view = document.querySelector("[data-slot=kind-markdown]") as HTMLElement & {
+      components: Record<string, Make>;
+    };
+    const frame = () => new Promise(requestAnimationFrame);
+    const show = (source: string) => {
+      view.setAttribute("source", source);
+      return frame();
+    };
+    const image = () => document.createElement("img");
+    const wrap: Make = (_, current) => {
+      const figure = document.createElement("figure");
+      figure.append(current ?? image());
+      return figure;
+    };
+    const link: Make = ({ href, children }, current) => {
+      const a = (current as HTMLAnchorElement) ?? document.createElement("a");
+      a.href = href ?? "";
+      a.replaceChildren(...children);
+      return a;
+    };
+    view.components = { image: wrap };
+    await show("![a](/a.svg)\n\nafter");
+    await show("![a](/b.svg)\n\nafter");
+    const wrapped = view.querySelectorAll("figure figure img").length;
+    const text = view.textContent;
+    view.components = { link, image };
+    await show("[![a](/a.svg)](/one)");
+    const [anchor, picture] = [view.querySelector("a"), view.querySelector("img")];
+    await show("[![a](/a.svg)](/two)");
+    const kept = !!picture && view.querySelector("a") === anchor && view.querySelector("img") === picture;
+    view.components = { link, image: () => document.createElement("picture") };
+    await frame();
+    return { wrapped, text, kept, swapped: view.querySelectorAll("a > picture").length };
+  });
+  expect(result).toEqual({ wrapped: 1, text: "after", kept: true, swapped: 1 });
 });

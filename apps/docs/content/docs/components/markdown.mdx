@@ -35,7 +35,7 @@ While it streams, the last block is repaired before it renders, so an unclosed `
 
 Markdown follows GitHub Flavored Markdown: headings, paragraphs, emphasis, strikethrough, quotes, lists, task lists, links, images, rules, tables and fenced code. Fenced code renders in a [Code Block](./code-block.mdx) labeled "Code", and tables in a [Markdown Table](./markdown-table.mdx) labeled "Table", each with its own buttons.
 
-`<details>` with a `<summary>` renders as a button that shows and hides what's inside, closed unless it says `<details open>`. Find in page opens it when the match is inside. Any other raw HTML shows as text, and the tags' attributes are dropped. As on GitHub, leave a blank line after the summary when the content has a list, a table or fenced code.
+`<details>` with a `<summary>` renders as a button that shows and hides what's inside, closed unless it says `<details open>`. Find in page opens it when the match is inside. Any other raw HTML shows as text, and the tags' attributes are dropped.
 
 Links and images keep relative, `http`, `https` and `mailto` URLs; any other URL renders as its text, with no link.
 
@@ -57,14 +57,14 @@ Pass `components` to render links, images, inline code or code blocks yourself. 
 | --- | --- |
 | `link` | `href`, `source`, `title`, `text` and its children |
 | `image` | `src`, `source`, `alt`, `title` and `linked` |
-| `inlineCode` | `code` |
+| `inlineCode` | `code` and `linked` |
 | `code` | [Code Block](./code-block.mdx)'s `code`, `language`, `highlight`, `streaming` and `diagram`, and the fence's other words as `meta` |
 
 `href` and `src` are left out when the URL isn't relative, `http`, `https` or `mailto`. `source` is the target as the agent wrote it, unchecked, like `src/auth.ts:42` or `thread:42`. Match it to something you know, and never use it as a URL as is.
 
-To open images in a viewer, pass an `image` component that wraps the image in a button. When `linked` is true the image sits inside a link or a details summary, so show it without the button.
+To open images in a viewer, pass an `image` component that wraps the image in a button. When `linked` is true, the image or code sits inside a link or a details summary, so show it without a link or button of its own.
 
-Define each component outside the one that renders Markdown, as the example does. A component that's new on each render builds every block again, while finished blocks keep the ones they have as the text streams. In Svelte, each is its own file:
+Define each component outside the one that renders Markdown, as the example does. A component that's new on each render builds every block again, while finished blocks keep the ones they have as the text streams. In Svelte, each is its own file, and these are the ones the example imports:
 
 ```svelte title="FileLink.svelte"
 <script lang="ts">
@@ -75,6 +75,25 @@ Define each component outside the one that renders Markdown, as the example does
 </script>
 
 <a href={fileUrl(source) ?? href}>{@render children()}</a>
+```
+
+```svelte title="FileCode.svelte"
+<script lang="ts">
+  import type { MarkdownInlineCodeProps } from "@/components/ui/svelte/markdown/index.js";
+  import { fileUrl } from "./file-url.js";
+
+  let { code, linked }: MarkdownInlineCodeProps = $props();
+  const url = $derived(linked ? undefined : fileUrl(code));
+</script>
+
+{#if url}<a href={url}><code>{code}</code></a>{:else}<code>{code}</code>{/if}
+```
+
+```ts title="file-url.ts"
+export function fileUrl(path: string) {
+  const [, file, line] = /^(src\/[\w./-]+?)(?::(\d+))?$/.exec(path) ?? [];
+  return file && `https://github.com/acme/app/blob/main/${file}${line ? `#L${line}` : ""}`;
+}
 ```
 
 In Web Components, each is a function that returns an element. It runs again only when what it gets changes, with the element it returned last, which it can update and return:
@@ -90,7 +109,7 @@ markdown.components = {
 };
 ```
 
-[Reasoning](./reasoning.mdx) takes the same `components`, and `ChatConversation` takes them as `markdownComponents`.
+[Reasoning](./reasoning.mdx) takes the same `components`, and `ChatConversation` takes them as `markdownComponents`. Keep that object outside your component too, so a new message renders no earlier one again.
 
 ### Math and Diagrams
 

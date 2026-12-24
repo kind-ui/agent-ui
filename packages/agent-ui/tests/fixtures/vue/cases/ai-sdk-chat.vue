@@ -29,7 +29,7 @@ const props = defineProps<{ variant: string; params: URLSearchParams }>();
 const { handle: _, view, send, controls, harness: coding, ...init } = fixtureChat(props.variant);
 const harness = harnessTools();
 const HostKeys: FunctionalComponent<MarkdownInlineCodeProps> = ({ code }) => h("kbd", code);
-HostKeys.props = ["code"];
+HostKeys.props = ["code", "linked"];
 const hostComponents = { inlineCode: HostKeys };
 const shared = fixtureTools<VNodeChild>();
 const tools = defineToolRenderers<FixtureMessage>()({

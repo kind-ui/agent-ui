@@ -41,6 +41,8 @@ export function defineReasoning(): void {
           if (extensions) markdown.extensions = extensions;
           el.querySelector("kind-reasoning-content")?.append(markdown);
         }
+        // A Markdown the host wrote keeps its own `components` until this element is given some.
+        let given: unknown;
         const draw = () => {
           const { title, text, status, components } = instance.get();
           const titlePart = el.querySelector("kind-reasoning-title");
@@ -52,7 +54,8 @@ export function defineReasoning(): void {
             ":scope > kind-reasoning-content > kind-markdown",
           );
           if (markdown) {
-            if (markdown.components !== components) markdown.components = components as MarkdownComponents;
+            if (components !== given) markdown.components = components as MarkdownComponents;
+            given = components;
             if (markdown.source !== text) markdown.source = text;
             const streaming = status === "running";
             if (markdown.streaming !== streaming) markdown.streaming = streaming;

@@ -131,8 +131,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    */
   extensions?: MarkdownExtension[];
   /**
-   * What renders links, images, inline code and code blocks in the messages' text, as Markdown's `components`. Define
-   * each one outside the component that passes it.
+   * What renders links, images, inline code and code blocks in the messages' text, as Markdown's `components`. Keep
+   * one object, made outside the component that passes it, so a new message renders no earlier one again.
    */
   markdownComponents?: MarkdownComponents;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */

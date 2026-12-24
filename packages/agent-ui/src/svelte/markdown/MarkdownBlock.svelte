@@ -10,6 +10,7 @@
     type MdNode,
     markdownCode,
     markdownImage,
+    markdownInlineCode,
     markdownLink,
     type Typeset,
   } from "@kind-ui/agent-ui/core";
@@ -65,7 +66,7 @@
     >{:else if node.type === "blockquote"}<blockquote
       >{@render nodes(node.children, highlight, streaming)}</blockquote
     >{:else if node.type === "inlineCode"}{#if components.inlineCode}<components.inlineCode
-        code={node.value}
+        {...markdownInlineCode(node)}
       />{:else}<code>{node.value}</code>{/if}{:else if node.type === "code"}{@const { meta, ...code } = markdownCode(
       node,
       { highlight, streaming, diagrams },

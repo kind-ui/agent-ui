@@ -12,6 +12,7 @@ import {
   markdownCode,
   markdownDetailsPrimitive,
   markdownImage,
+  markdownInlineCode,
   markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
@@ -86,68 +87,72 @@ function tagOf(node: MdNode, context: Context): string | undefined {
 
 const DETAILS_PARTS = `<kind-markdown-details-trigger><button><kind-markdown-details-summary></kind-markdown-details-summary></button></kind-markdown-details-trigger><kind-markdown-details-content><div></div></kind-markdown-details-content>`;
 
-// The component that made an element, and what it was made from.
-const made = new WeakMap<Node, { component: unknown; from: string }>();
-
-/** Makes `node` with the host's component, reusing `current` while it was made from the same. */
-function make(node: MdNode, context: Context, current?: Element): Element | undefined {
-  const { components } = context;
-  const component = components[node.type as keyof MarkdownComponents];
-  if (!component) return undefined;
-  const from = JSON.stringify([node, node.type === "code" && context.streaming]);
-  const last = current && made.get(current);
-  const own = last?.component === component ? current : undefined;
-  if (own && last?.from === from) return own;
-  let el: Element | undefined;
-  if (node.type === "link") {
-    const children = node.children.map((child) => create(child, context));
-    el = components.link?.({ ...markdownLink(node), children }, own);
-  } else if (node.type === "image") el = components.image?.(markdownImage(node), own);
-  else if (node.type === "inlineCode") el = components.inlineCode?.({ code: node.value }, own);
-  else if (node.type === "code") el = components.code?.(markdownCode(node, context), own);
-  if (el) made.set(el, { component, from });
-  return el;
-}
-
 const attribute = (el: Element, name: string, value: string | undefined) => {
   if (value === undefined) el.removeAttribute(name);
   else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 };
 
+// What a host's component made an element from, and a link's children as it got them.
+type Made = { component: unknown; components: MarkdownComponents; from: string; children: ChildNode[] };
+const made = new WeakMap<Node, Made>();
+
+/** Draws `node` with the host's component for it, if there is one, reusing `current` when that component made it. */
+function drawCustom(node: MdNode, context: Context, current: ChildNode | undefined): Element | undefined {
+  const { components } = context;
+  const component = components[node.type as keyof MarkdownComponents];
+  if (!component) return undefined;
+  const from = JSON.stringify([node, node.type === "code" && context.streaming]);
+  const last = current && made.get(current);
+  if (last?.components === components && last.from === from) return current as Element;
+  const own = last?.component === component ? (current as Element) : undefined;
+  let children: ChildNode[] = [];
+  let el: Element | undefined;
+  switch (node.type) {
+    case "link":
+      children = node.children.map((child, index) => draw(child, context, own && last?.children[index]));
+      el = components.link?.({ ...markdownLink(node), children }, own);
+      break;
+    case "image":
+      el = components.image?.(markdownImage(node), own);
+      break;
+    case "inlineCode":
+      el = components.inlineCode?.(markdownInlineCode(node), own);
+      break;
+    case "code":
+      el = components.code?.(markdownCode(node, context), own);
+  }
+  if (el) made.set(el, { component, components, from, children });
+  return el;
+}
+
+/** The node to show for `node`: `current` updated in place where it can be, else a new one. */
+function draw(node: MdNode, context: Context, current?: ChildNode): ChildNode {
+  if (node.type === "text") {
+    if (!(current instanceof Text)) return document.createTextNode(node.value);
+    if (current.data !== node.value) current.data = node.value;
+    return current;
+  }
+  const custom = drawCustom(node, context, current);
+  if (custom) return custom;
+  const tag = tagOf(node, context) as string;
+  const el =
+    current instanceof Element && current.localName === tag && !made.has(current)
+      ? current
+      : document.createElement(tag);
+  update(el, node, context);
+  return el;
+}
+
 function patchChildren(parent: Element, nodes: MdNode[], context: Context, offset = 0): void {
   nodes.forEach((node, index) => {
     const current = parent.childNodes[offset + index];
-    if (current && patch(current, node, context)) return;
-    const next = create(node, context);
-    if (current) current.replaceWith(next);
-    else parent.append(next);
+    const next = draw(node, context, current);
+    if (next === current) return;
+    // A host's component may have moved `current` into the element it returned.
+    if (current?.parentNode === parent) current.replaceWith(next);
+    else parent.insertBefore(next, parent.childNodes[offset + index] ?? null);
   });
   while (parent.childNodes.length > offset + nodes.length) parent.lastChild?.remove();
-}
-
-function patch(dom: ChildNode, node: MdNode, context: Context): boolean {
-  if (node.type === "text") {
-    if (!(dom instanceof Text)) return false;
-    if (dom.data !== node.value) dom.data = node.value;
-    return true;
-  }
-  const el = make(node, context, dom instanceof Element ? dom : undefined);
-  if (el) {
-    if (el !== dom) dom.replaceWith(el);
-    return true;
-  }
-  if (!(dom instanceof Element) || made.has(dom) || dom.localName !== tagOf(node, context)) return false;
-  update(dom, node, context);
-  return true;
-}
-
-function create(node: MdNode, context: Context): ChildNode {
-  if (node.type === "text") return document.createTextNode(node.value);
-  const own = make(node, context);
-  if (own) return own;
-  const el = document.createElement(tagOf(node, context) as string);
-  update(el, node, context);
-  return el;
 }
 
 function update(el: Element, node: MdNode, context: Context): void {
@@ -254,7 +259,15 @@ export function defineMarkdown(): void {
   defineMarkdownTable();
   createParts(markdownMathPrimitive, { root: "kind-markdown-math" });
   createParts(markdownDetailsPrimitive, {
-    root: "kind-markdown-details",
+    root: {
+      tag: "kind-markdown-details",
+      state: {
+        open: {
+          get: (api) => api.isOpen(),
+          set: (api, open) => api.setOpen(!!open),
+        },
+      },
+    },
     trigger: { tag: "kind-markdown-details-trigger", target: wrappedButton, display: "contents" },
     summary: "kind-markdown-details-summary",
     content: "kind-markdown-details-content",
@@ -314,5 +327,8 @@ declare global {
     "kind-markdown": KindMarkdownElement;
     "kind-markdown-math": HTMLElement;
     "kind-markdown-details": HTMLElement;
+    "kind-markdown-details-trigger": HTMLElement;
+    "kind-markdown-details-summary": HTMLElement;
+    "kind-markdown-details-content": HTMLElement;
   }
 }

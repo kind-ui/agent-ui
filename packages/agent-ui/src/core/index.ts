@@ -357,6 +357,7 @@ export {
   type MarkdownViewPrimitive,
   markdownCode,
   markdownImage,
+  markdownInlineCode,
   markdownLink,
   markdownViewPrimitive,
 } from "./markdown-view/index.js";
