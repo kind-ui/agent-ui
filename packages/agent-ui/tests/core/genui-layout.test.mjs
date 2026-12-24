@@ -224,3 +224,23 @@ test("the first of two buttons beside text is a small pill before the second arr
   // One that never arrives isn't waited for once the stream ends.
   assert.equal(surface([row, text("ask"), ...button("undo")]).undo["data-kind-button"], "link");
 });
+
+test("only a pill with something before it ends a spread row, and a column its photo opens spans the card", () => {
+  const row = surface([
+    { id: "root", component: "Row", justify: "spaceBetween", children: ["less", "count", "more"] },
+    ...button("less"),
+    text("count"),
+    ...button("more"),
+  ]);
+  assert.equal(row.less["data-end"], undefined);
+  const photo = surface(
+    card(
+      { id: "column", component: "Column", align: "center", children: ["inner"] },
+      { id: "inner", component: "Column", children: ["photo", "words"] },
+      { id: "photo", component: "Image", url: "https://example.com/a.jpg" },
+      text("words"),
+    ),
+  );
+  assert.equal(photo.photo["data-bleed"], "");
+  assert.equal(photo.inner["data-bleed"], "");
+});

@@ -206,6 +206,23 @@ test("in a row, a weighted column fills it before a trailing checkbox, and links
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test("on a phone, a field above the button of a stacked row keeps the row's width", async ({ page }) => {
+  await phone(page);
+  await show(page, [
+    { id: "root", component: "Row", justify: "spaceBetween", children: ["words", "first", "last", "go"] },
+    { id: "words", component: "Text", text: "Your name" },
+    { id: "first", component: "TextField", label: "First" },
+    { id: "last", component: "TextField", label: "Last" },
+    { id: "label", component: "Text", text: "Go" },
+    { id: "go", component: "Button", variant: "primary", child: "label", action: { event: { name: "go" } } },
+  ]);
+  const [first, last] = [
+    await box(page.getByRole("textbox", { name: "First" })),
+    await box(page.getByRole("textbox", { name: "Last" })),
+  ];
+  expect(last.width).toBe(first.width);
+});
+
 for (const name of ["multi-step", "comparison-table", "facts-card", "wrapped-buttons"])
   test(`${name} has no axe violation at 390px, light and dark`, async ({ page }) => {
     await phone(page);

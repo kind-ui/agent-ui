@@ -14,8 +14,11 @@
     max-width: none;
   }
   /* Beside another block it stays in its box, so two tables never overlap; a card's own padding holds the band. */
-  [data-slot="kind-surface-row"] {
+  :is([data-slot="kind-surface-row"], [data-slot="kind-surface-list"][data-direction="horizontal"]) {
     --kind-genui-table-reach: 0px;
+  }
+  [data-slot="kind-surface-modal"] [data-slot="dialog-content"] {
+    --kind-genui-table-reach: 0.875rem;
   }
   [data-slot="kind-surface-card"] {
     --kind-genui-table-reach: min(0.875rem, var(--kind-genui-pad));

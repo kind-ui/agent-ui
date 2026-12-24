@@ -174,7 +174,8 @@
         flex: 1 0 100%;
       }
     }
-    [data-slot="kind-surface-row"] [data-before-end] {
+    [data-slot="kind-surface-row"]:not([data-flow="layout"]) > [data-before-end],
+    [data-slot="kind-surface-row"]:not([data-flow="layout"]) > :not([data-slot]) > [data-before-end] {
       margin-inline-end: auto;
     }
   }
@@ -604,9 +605,10 @@
     }
   }
 
-  /* In a centered column too, a card or a field spans the column. */
+  /* In a centered column too, a card, a field or a column that a photo opens spans the column. */
   [data-slot="kind-surface-column"]
     > :is(
+      [data-slot="kind-surface-column"][data-bleed],
       [data-slot="kind-surface-card"],
       [data-slot="kind-surface-text-field"],
       [data-slot="kind-surface-choice-picker"],

@@ -66,6 +66,11 @@ export function layoutOf(
   const isImage = (ref: NodeRef, ...variants: ImageBlock["variant"][]) =>
     ref.type === "Image" && variants.includes(dataOf<ImageBlock>(ref)?.variant);
   const isFeature = (ref: NodeRef) => isImage(ref, "mediumFeature", "largeFeature", "header");
+  /** Whether it's a photo, or a Column that one opens, which spans its card for the photo to. */
+  const opensWithPhoto = (ref: NodeRef): boolean => {
+    const first = ref.type === "Column" ? childrenOf(ref)[0] : undefined;
+    return isFeature(ref) || (first !== undefined && opensWithPhoto(first));
+  };
   const isBlock = (ref: NodeRef) => isField(ref) || isFeature(ref) || !INLINE.includes(ref.type);
   /** Whether a Row's children are blocks that need width, which stack on a narrow surface. */
   const laysOutBlocks = (children: NodeRef[]) =>
@@ -103,7 +108,7 @@ export function layoutOf(
         attrs["data-gap"] = stacked ? "1" : sections || isField(above) || isField(child) ? "4" : "3";
       }
       const opens = opensCard && !above;
-      if (opens && isFeature(child)) attrs["data-bleed"] = "";
+      if (opens && opensWithPhoto(child)) attrs["data-bleed"] = "";
       if (
         form &&
         child.type === "Button" &&
@@ -146,10 +151,10 @@ export function layoutOf(
         if (captions) attrs["data-kind-size"] = "sm";
       } else if (pills.includes(child)) {
         if (texts.length > 0 && (waiting || pills.length > 1)) attrs["data-kind-size"] = "sm";
-        if (pillsEnd && child === pills[0]) {
+        const before = children[children.indexOf(child) - 1];
+        if (pillsEnd && child === pills[0] && before) {
           attrs["data-end"] = "";
-          const before = children[children.indexOf(child) - 1];
-          if (before) (layout[before.key] as NodeLayout).attrs["data-before-end"] = "";
+          (layout[before.key] as NodeLayout).attrs["data-before-end"] = "";
         }
       } else if (isText(child) && spread && child === children.at(-1)) {
         if (dataOf<TextBlock>(child)?.text.length <= FIGURE_LENGTH) attrs["data-figure"] = "";
