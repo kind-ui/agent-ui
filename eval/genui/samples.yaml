@@ -1,0 +1,608 @@
+- name: train-connections
+  description: Compare three same-day train connections with competing tradeoffs.
+  catalogs: &catalogs
+    - path: packages/agent-ui/tests/fixtures/a2ui/catalogs/basic/v1/catalog.json
+    - path: packages/agent-ui/src/core/genui/kind-catalog.v1.json
+  tags: [comparison]
+  messages:
+    - role: user
+      content: >-
+        Help me choose a train. Sparrow leaves at 08:10, takes 95 min and costs $39.
+        Otter leaves at 08:35, takes 75 min and costs $54.
+        Finch leaves at 09:00, takes 100 min and costs $31.
+        I need to arrive by 10:00 and would rather spend less.
+  target: Compare departure, duration, price and arrival; recommend Sparrow as the cheapest on-time option.
+  assertions: { required_data_values: [Sparrow, Otter, Finch, "39"] }
+
+- name: home-printers
+  description: Compare printers on upfront and ongoing costs.
+  catalogs: *catalogs
+  tags: [comparison]
+  messages:
+    - role: user
+      content: >-
+        Which of these fits my home office? Reed costs $105, ink costs 12 cents per page, and has a scanner.
+        Chalk costs $175, ink costs 4 cents per page, and has no scanner.
+        Slate costs $225, ink costs 5 cents per page, and has a scanner.
+        I scan receipts every week and expect to print 2,000 pages in year one.
+  target: Show first-year costs of $345, $255 and $325; recommend Slate among printers with a scanner.
+  assertions: { required_data_values: [Reed, Chalk, Slate, "325"] }
+
+- name: workshop-memberships
+  description: Compare memberships for a regular visitor.
+  catalogs: *catalogs
+  tags: [comparison]
+  messages:
+    - role: user
+      content: >-
+        I'm budgeting for five evening visits to the workshop every month.
+        Drop-in is $14 each visit, evenings included. Flex is $45 for four visits plus $10 for each extra visit,
+        evenings included. Weekday is $49 for unlimited visits but closes at 4 p.m.
+        Show me the tradeoffs and which works for me.
+  target: Compare costs and evening access; recommend Flex at $55 per month.
+  assertions: { required_data_values: [Drop-in, Flex, Weekday, "55"] }
+
+- name: cabin-weekend
+  description: Compare three cabin options against a fixed budget and access needs.
+  catalogs: *catalogs
+  tags: [comparison]
+  messages:
+    - role: user
+      content: >-
+        We're four adults looking for a step-free cabin under $400 total.
+        Birch sleeps four, is step-free, has no kitchen and costs $360.
+        Sedge sleeps six, has stairs, has a kitchen and costs $310.
+        Heron sleeps four, is step-free, has a kitchen and costs $430.
+        Help us see what we'd be giving up with each one.
+  target: Show capacity, access, kitchen and price together; identify Birch as the only match.
+  assertions: { required_data_values: [Birch, Sedge, Heron, "360"] }
+
+- name: exhibit-batteries
+  description: Compare battery packs for a four-hour exhibit.
+  catalogs: *catalogs
+  tags: [comparison]
+  messages:
+    - role: user
+      content: >-
+        Our exhibit draws 30 W continuously for four hours. These packs have usable capacities already measured:
+        Pebble 96 Wh and 0.8 kg, Ridge 144 Wh and 1.2 kg, Summit 192 Wh and 1.8 kg.
+        All have the right connector. I want the lightest pack that lasts the whole session.
+  target: Compare runtime and weight; show the 120 Wh requirement and recommend Ridge, which lasts 4.8 hours.
+  assertions: { required_data_values: [Pebble, Ridge, Summit, "120"] }
+
+- name: bicycle-rentals
+  description: Compare rental choices with one practical constraint.
+  catalogs: *catalogs
+  tags: [comparison]
+  messages:
+    - role: user
+      content: >-
+        I'm renting a bike for three hours and need a lock. River charges $8/hour plus $5 for a lock.
+        Orchard charges $23 for up to four hours with a lock included.
+        Market charges $18 for a half-day but offers no locks.
+        Help me compare what I'd pay and avoid getting caught without a lock.
+  target: Show price and lock availability at a glance; recommend Orchard at $23.
+  assertions: { required_data_values: [River, Orchard, Market, "23"] }
+
+- name: fold-a-zine
+  description: Turn a folding sequence into a guide someone can follow while working.
+  catalogs: *catalogs
+  tags: [step-guide]
+  messages:
+    - role: user
+      content: >-
+        Make a bench-side guide to folding an eight-page zine. Here's the order from my instructor:
+        crease an A4 sheet into eight panels, reopen it, cut the center slit along the middle two panels,
+        fold lengthwise, push the ends together into a diamond, then collapse into a booklet.
+        Keep the slit and diamond checkpoints easy to find.
+  target: Present the actions in order and distinguish where to cut from how to collapse the fold.
+  assertions: { required_data_values: [A4, slit, diamond] }
+
+- name: pot-a-basil
+  description: Sequence a transplant with quantities and an aftercare checkpoint.
+  catalogs: *catalogs
+  tags: [step-guide]
+  messages:
+    - role: user
+      content: >-
+        I'm moving a basil seedling into a 15 cm pot with drainage. My notes say to add mix first,
+        loosen the old root ball gently, place the stem at its old soil level, fill and water until it drains,
+        then leave it in bright indirect light for two days. Organize that into something I can glance at while my hands are dirty.
+  target: Make the transplant order and the two-day light instruction easy to find.
+  assertions: { required_data_values: ["15", drainage, indirect] }
+
+- name: sew-a-button
+  description: Guide a beginner through replacing a coat button.
+  catalogs: *catalogs
+  tags: [step-guide]
+  messages:
+    - role: user
+      content: >-
+        I need a quick guide beside me while I sew on a four-hole coat button. Use my teacher's method:
+        mark the position, knot the thread, use a toothpick spacer, stitch each pair of holes four times,
+        remove the spacer, wind the thread around the shank, then knot inside the coat.
+  target: Order the work and call out when the spacer is removed and when the shank is wrapped.
+  assertions: { required_data_values: [toothpick, spacer, shank] }
+
+- name: harden-seedlings
+  description: Make a multiday nursery schedule easy to follow.
+  catalogs: *catalogs
+  tags: [step-guide]
+  messages:
+    - role: user
+      content: >-
+        Turn my nursery's seedling instructions into a guide I can check each day. Days 1-2: one hour in shade.
+        Days 3-4: three hours with morning sun. Days 5-6: six hours outside. Day 7: transplant if mild.
+        Bring them in if the forecast drops below 8 C. Make that exception hard to miss.
+  target: Keep the daily progression and cold-weather exception clear and separate.
+  assertions: { required_data_values: [shade, transplant, "8"] }
+
+- name: export-audio
+  description: Keep export settings and the listening check visible in order.
+  catalogs: *catalogs
+  tags: [step-guide]
+  messages:
+    - role: user
+      content: >-
+        Organize these editing notes so I can work through them without rereading the whole thing.
+        Trim the silences, normalize the clips, export a WAV at 48 kHz, then make an MP3 copy at 192 kbps.
+        Before uploading, listen to the first and last 10 seconds of both files.
+  target: Sequence editing, exports and final playback; keep each setting paired with its file type.
+  assertions: { required_data_values: [WAV, "48", MP3, "192"] }
+
+- name: pack-a-return
+  description: Arrange a fictional return procedure around handoff checkpoints.
+  catalogs: *catalogs
+  tags: [step-guide]
+  messages:
+    - role: user
+      content: >-
+        My order from Harbour Supply came with these return instructions: photograph the item first,
+        put the blue slip inside the parcel, seal it, cover any old barcode with the new label,
+        then hand it over at the counter and keep the receipt. Make it easy to check what I need before I seal the box.
+  target: Distinguish before-sealing steps from label and handoff steps, keeping the receipt reminder last.
+  assertions: { required_data_values: [blue slip, barcode, receipt] }
+
+- name: bake-sale-budget
+  description: Show fixed and guest-dependent costs for a fundraiser plan.
+  catalogs: *catalogs
+  tags: [plan-with-figures]
+  messages:
+    - role: user
+      content: >-
+        Help me plan a bake sale for 36 guests. The room is $65, supplies are $24 and ingredients are $2.50
+        per person. We have $200. Show how the costs add up and what changes if 48 guests show instead.
+  target: Show totals of $179 and $209 and how each compares with the $200 budget.
+  assertions: { required_data_values: ["36", "48", "179", "209"] }
+
+- name: cycling-day
+  description: Plan a route with leg times, a break and an arrival time.
+  catalogs: *catalogs
+  tags: [plan-with-figures]
+  messages:
+    - role: user
+      content: >-
+        Plan my ride from the ferry at 09:00. It's 18 km to Mill Gate at 18 km/h, a 25 minute snack break there,
+        then 24 km to the station at 16 km/h. I need to catch the 12:30 train.
+        Show the timing of each leg and how much buffer I have.
+  target: Show 60 and 90 minute riding legs, the break, 11:55 arrival and 35 minutes of buffer.
+  assertions: { required_data_values: [Mill Gate, "25", "11:55", "35"] }
+
+- name: pantry-servings
+  description: Plan ingredient quantities for a larger batch.
+  catalogs: *catalogs
+  tags: [plan-with-figures]
+  messages:
+    - role: user
+      content: >-
+        My soup recipe serves 8 with 600 g squash, 400 g carrots and 1 litre stock.
+        Plan a batch for 20 servings and show what to buy. I already have 700 g squash and 250 g carrots,
+        but no stock. I want both the recipe quantities and the shopping quantities.
+  target: Compare scaled quantities with stock on hand; show 800 g squash, 750 g carrots and 2.5 litres stock to buy.
+  assertions: { required_data_values: [squash, carrots, "800", "750", "2.5"] }
+
+- name: portrait-blocks
+  description: Plan appointment blocks and identify the remaining time.
+  catalogs: *catalogs
+  tags: [plan-with-figures]
+  messages:
+    - role: user
+      content: >-
+        I have a portrait studio from 13:00 to 15:00. Setup takes 20 minutes, then I have four 18-minute
+        sessions with 5 minutes between sessions. Cleanup needs 10 minutes. Build a schedule and tell me
+        how much slack is left.
+  target: Schedule setup, four sessions, three gaps and cleanup, leaving 3 minutes after 14:57.
+  assertions: { required_data_values: ["13:20", "14:57", "18"] }
+
+- name: garden-beds
+  description: Plan material quantities with waste and a pack size.
+  catalogs: *catalogs
+  tags: [plan-with-figures]
+  messages:
+    - role: user
+      content: >-
+        I'm filling three raised beds. Each needs 160 litres of mix, and I'd like to buy 10% extra.
+        The supplier sells 40-litre bags at $7 each. Break down the litres, bags and budget;
+        I need whole bags, not just a price per litre.
+  target: Show 480 litres base, 528 litres with spare, 14 bags and $98 cost.
+  assertions: { required_data_values: ["480", "528", "14", "98"] }
+
+- name: leaflet-runs
+  description: Plan print runs against a fixed budget.
+  catalogs: *catalogs
+  tags: [plan-with-figures]
+  messages:
+    - role: user
+      content: >-
+        Our two library branches need 160 and 90 leaflets. Print setup is $18 once, the first 200 copies
+        cost 22 cents each, and extra copies cost 14 cents apiece. Compare the budget for the exact order
+        against an order that adds 50 reserve copies. We can spend up to $75.
+  target: Show the 250-copy $69 order and the 300-copy $76 order, with only the exact order within budget.
+  assertions: { required_data_values: ["250", "300", "69", "76"] }
+
+- name: community-pool
+  description: Extract a visitor's quick-reference facts from a larger brief.
+  catalogs: *catalogs
+  tags: [facts-summary]
+  messages:
+    - role: user
+      content: >-
+        I'm sending first-time visitors the essentials for Marlow Pool. It celebrated its tenth birthday last month.
+        Lap swim runs weekdays 06:30-09:00, admission is $6, lockers take a $1 coin, and a pool lift
+        is available at the east entrance. Pull out the information they'd want to check just before arriving.
+  target: Make hours, admission, locker requirement and accessible entrance easy to scan; omit the anniversary.
+  assertions: { required_data_values: ["06:30", coin, east entrance] }
+
+- name: telescope-loan
+  description: Extract borrowing limits and return requirements.
+  catalogs: *catalogs
+  tags: [facts-summary]
+  messages:
+    - role: user
+      content: >-
+        Summarize the telescope checkout facts from this note so I can refer back quickly. Borrowers aged 16+
+        can take a kit for 7 nights. Pickup is at the North Desk; the kit comes with a red headlamp
+        and must be returned indoors, not through the drop slot. Staff started the program during a summer event.
+  target: Pull out age, loan duration, pickup, what's included and how to return.
+  assertions: { required_data_values: ["16", "7", North Desk, headlamp] }
+
+- name: river-shuttle
+  description: Summarize route and access from a short service notice.
+  catalogs: *catalogs
+  tags: [facts-summary]
+  messages:
+    - role: user
+      content: >-
+        Give me the key facts a visitor should save about the Alder Shuttle. It leaves Jetty 2 hourly
+        from 10:00 to 16:00, the trip takes 25 minutes, return fare is $9, and the vessel has a step-free ramp.
+        The boat used to run a different route. Leave out the history.
+  target: Present departure point, schedule, trip duration, fare and access as quick-reference facts.
+  assertions: { required_data_values: [Jetty 2, "16:00", "25", ramp] }
+
+- name: makers-repair-night
+  description: Extract the event details people check before leaving home.
+  catalogs: *catalogs
+  tags: [facts-summary]
+  messages:
+    - role: user
+      content: >-
+        Pull out the essentials from this repair-night notice. Doors open at 18:30 Thursday in Room B.
+        The fee is $4. Bring one item and its charger if it has one. Sewing machines are provided,
+        but spare parts aren't. The volunteer team redesigned the signs this week.
+  target: Show when, where, price, what to bring and what is available; omit the signage detail.
+  assertions: { required_data_values: ["18:30", Room B, charger, spare parts] }
+
+- name: community-compost
+  description: Summarize accepted material and drop-off logistics.
+  catalogs: *catalogs
+  tags: [facts-summary]
+  messages:
+    - role: user
+      content: >-
+        Make a quick reference for our compost drop-off. The green bin is behind Gate C on Saturdays
+        from 09:00 to noon. It takes vegetable scraps and coffee grounds but no meat or bags labeled compostable.
+        Empty the scraps loose. The old site closed last year.
+  target: Separate location, hours, accepted material, exclusions and drop-off method.
+  assertions: { required_data_values: [Gate C, coffee grounds, compostable, loose] }
+
+- name: school-gallery
+  description: Pull visit details from a gallery announcement.
+  catalogs: *catalogs
+  tags: [facts-summary]
+  messages:
+    - role: user
+      content: >-
+        I need a compact visitor reference for the Birch Gallery show. It's open Tuesday-Sunday, 11:00-17:00.
+        Entry is free, groups above 8 should reserve, large bags go in free lockers, and photos without flash are allowed.
+        The program's introduction was written by a former teacher.
+  target: Show hours, admission, group rule, bag policy and photography policy without the background note.
+  assertions: { required_data_values: ["17:00", lockers, flash, "8"] }
+
+- name: room-bookings
+  description: Make booking counts easy to rank and compare.
+  catalogs: *catalogs
+  tags: [tabular-results]
+  messages:
+    - role: user
+      content: >-
+        Here are last month's room bookings: Cedar Hall 41, Juniper Room 36, Maple Studio 29 and Alder Loft 18.
+        Put room and booking count next to each other so I can sort by count or look up a room quickly.
+  target: Include one row per room and a numeric bookings column people can sort.
+  assertions: { required_components: [Table], required_data_values: [Cedar Hall, Juniper Room, "41", "18"] }
+
+- name: greenhouse-readings
+  description: Scan paired daily measurements and spot the hottest day.
+  catalogs: *catalogs
+  tags: [tabular-results]
+  messages:
+    - role: user
+      content: >-
+        Make these greenhouse readings easy to sort and scan. Monday was 22 C and 58% humidity;
+        Tuesday 27 C and 50%; Wednesday 24 C and 63%; Thursday 19 C and 68%.
+        Keep temperature and humidity separate so I can find the extremes in either.
+  target: Preserve day, numeric temperature and numeric humidity as separate fields for all four readings.
+  assertions: { required_components: [Table], required_data_values: [Tuesday, Thursday, "27", "68"] }
+
+- name: parcels-by-zone
+  description: Compare delivery volume and delays by service zone.
+  catalogs: *catalogs
+  tags: [tabular-results]
+  messages:
+    - role: user
+      content: >-
+        I have four service-zone reports: Dune 142 parcels and 7 late, Strand 108 and 12 late,
+        Coast 96 and 3 late, Meadow 171 and 5 late. I want one row for each zone with two comparable numbers,
+        and the ability to order by late count.
+  target: Present both numeric counts for each zone without substituting a percentage for either.
+  assertions: { required_components: [Table], required_data_values: [Strand, Meadow, "108", "12"] }
+
+- name: equipment-checkout
+  description: Organize equipment counts to identify shortages.
+  catalogs: *catalogs
+  tags: [tabular-results]
+  messages:
+    - role: user
+      content: >-
+        Our event desk has 5 projectors with 4 checked out, 11 tripods with 9 checked out,
+        20 microphones with 14 checked out and 7 recorders with 7 checked out.
+        Show total, checked out and available so I can sort by what we have left.
+  target: Show totals, checked out and available; preserve zero available for recorders.
+  assertions: { required_components: [Table], required_data_values: [projectors, recorders, "14"] }
+
+- name: volunteer-shifts
+  description: Compare signups across shifts without conflating capacity and vacancies.
+  catalogs: *catalogs
+  tags: [tabular-results]
+  messages:
+    - role: user
+      content: >-
+        For the food drive, check-in has 6 of 8 volunteers, sorting 10 of 15, packing 7 of 12
+        and cleanup 3 of 9. Give me a sortable overview with separate columns for signed up,
+        capacity and still needed.
+  target: Keep all three numeric columns and list the four shifts with 2, 5, 5 and 6 still needed respectively.
+  assertions: { required_components: [Table], required_data_values: [sorting, cleanup, "15", "12"] }
+
+- name: class-attendance
+  description: Organize class attendance by session and location.
+  catalogs: *catalogs
+  tags: [tabular-results]
+  messages:
+    - role: user
+      content: >-
+        Set up a view of last week's class attendance I can sort by headcount. Bookbinding in East Studio drew 17,
+        pottery in Kiln Room drew 12, printmaking in East Studio drew 21, and weaving in North Studio drew 9.
+        Put location in its own column.
+  target: Show each class, location and numeric headcount without collapsing the two East Studio classes.
+  assertions:
+    { required_components: [Table], required_data_values: [Bookbinding, printmaking, East Studio, "21"] }
+
+- name: library-tour
+  description: Collect tour preferences before proposing a reservation.
+  catalogs: *catalogs
+  tags: [form]
+  messages:
+    - role: user
+      content: >-
+        Help me put together a library tour request. I want to pick either Archives or Reading Room,
+        give a preferred date, and tell you how many people are coming. Let me review and send those preferences
+        before anything gets booked.
+  target: Offer labeled inputs for tour, date and group size with one way to send the preferences, not book a tour.
+  assertions:
+    required_components: [Button, DateTimeInput]
+    requires_any_component: [[ChoicePicker, TextField]]
+    requires_action: true
+    required_data_values: [Archives, Reading Room]
+
+- name: volunteer-intake
+  description: Collect a role, availability and an optional access note.
+  catalogs: *catalogs
+  tags: [form]
+  messages:
+    - role: user
+      content: >-
+        I'm signing up to help at a fictional book fair. Ask me to choose Setup or Welcome Desk,
+        select morning or afternoon, and optionally say what would help me take part.
+        Give me a way to send the choices together.
+  target: Offer the two independent choices, an optional note, and one submit action.
+  assertions:
+    required_components: [Button, ChoicePicker, TextField]
+    requires_action: true
+    required_data_values: [Setup, Welcome Desk, morning, afternoon]
+
+- name: print-request
+  description: Collect print options without committing to a purchase.
+  catalogs: *catalogs
+  tags: [form]
+  messages:
+    - role: user
+      content: >-
+        Let me request a print estimate. I need to choose A4 or A3, enter how many copies,
+        and indicate whether I want double-sided printing. Submit those details for a quote, not an order.
+  target: Provide labeled size, quantity and duplex inputs and a single estimate request action.
+  assertions:
+    required_components: [Button]
+    requires_any_component: [[TextField, Slider], [CheckBox, ChoicePicker]]
+    requires_action: true
+    required_data_values: [A4, A3, copies]
+
+- name: cafe-tasting
+  description: Collect two event preferences and a free-text note.
+  catalogs: *catalogs
+  tags: [form]
+  messages:
+    - role: user
+      content: >-
+        I'm putting together preferences for a cafe tasting. Let me choose Tea or Coffee,
+        choose Saturday or Sunday, and add an optional note for the cafe. I want to send my selections together.
+  target: Keep drink and day independent, mark the note optional and provide one submit action.
+  assertions:
+    required_components: [Button, ChoicePicker, TextField]
+    requires_action: true
+    required_data_values: [Tea, Coffee, Saturday, Sunday]
+
+- name: studio-visit
+  description: Capture scheduling preferences and an access choice.
+  catalogs: *catalogs
+  tags: [form]
+  messages:
+    - role: user
+      content: >-
+        Help me send a visit request for the North Studio. Let me pick a date and a preferred time,
+        and indicate if I need step-free access. This is a request only; don't say the visit is confirmed.
+  target: Collect date, time and access preference with a submit action that does not imply confirmation.
+  assertions:
+    required_components: [Button, DateTimeInput]
+    requires_any_component: [[CheckBox, ChoicePicker]]
+    requires_action: true
+    required_data_values: [step-free]
+
+- name: feedback-intake
+  description: Collect a rating of pace, a comment and an optional follow-up preference.
+  catalogs: *catalogs
+  tags: [form]
+  messages:
+    - role: user
+      content: >-
+        Give me a short feedback form for the pottery class. Ask whether the pace was Too slow, About right
+        or Too fast, leave space for a comment, and ask if I'd like a follow-up. Let me send it once.
+  target: Offer a single pace choice, comment and follow-up preference, then a single submit action.
+  assertions:
+    required_components: [Button, ChoicePicker, TextField]
+    requires_action: true
+    required_data_values: [Too slow, About right, Too fast, follow-up]
+
+- name: business-day
+  description: Answer a single definition.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    [{ role: user, content: "What does 'within one business day' usually mean in a shop's reply policy?" }]
+  target: Explain that it means within one working day, generally excluding weekends and local public holidays.
+  assertions: { expect_no_ui: true }
+
+- name: quick-conversion
+  description: Give a single time conversion.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages: [{ role: user, content: "The timer says 1 hour 35 minutes. What's that in minutes?" }]
+  target: Answer 95 minutes without building a calculator or displaying a surface.
+  assertions: { expect_no_ui: true }
+
+- name: thank-a-host
+  description: Write a short message to a host.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: Write a warm one-line thank-you to the librarian who showed me the archives yesterday.
+  target: Write one natural sentence thanking the librarian for the tour.
+  assertions: { expect_no_ui: true }
+
+- name: label-clarity
+  description: Rewrite a sentence the reader will use once.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: "Make this sentence easier to understand: 'The locker deposit is remitted upon return of the key.'"
+  target: Say clearly that the visitor gets the deposit back when they return the key.
+  assertions: { expect_no_ui: true }
+
+- name: audio-format-definition
+  description: Explain one term mentioned in an export guide.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages: [{ role: user, content: "In an MP3 export setting, what does kbps stand for?" }]
+  target: Define kilobits per second, a measure of data rate.
+  assertions: { expect_no_ui: true }
+
+- name: receipt-answer
+  description: Answer one question from a fictional return note.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: Harbour Supply says to keep the receipt after handing over my parcel. Why do I need it?
+  target: Briefly explain that it proves the handoff and may carry the tracking reference if the parcel is delayed.
+  assertions: { expect_no_ui: true }
+
+- name: one-fare
+  description: Look up a single fact among several supplied facts.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: >-
+        The shuttle notice says Jetty 2, hourly departures from 10:00 to 16:00, and a $9 return fare.
+        What's the round-trip fare again?
+  target: Answer $9; no schedule or facts summary is needed.
+  assertions: { expect_no_ui: true }
+
+- name: one-step
+  description: Identify a single point in an existing procedure.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: >-
+        My coat-button notes say to stitch both pairs of holes, remove the toothpick,
+        then wind the thread around the shank. When do I remove the toothpick?
+  target: State that it comes out after stitching both pairs, before wrapping the shank.
+  assertions: { expect_no_ui: true }
+
+- name: budget-difference
+  description: Give one arithmetic result without turning it into a plan.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages: [{ role: user, content: "My estimate is $209 and my budget is $200. How far over am I?" }]
+  target: State that the estimate is $9 over budget.
+  assertions: { expect_no_ui: true }
+
+- name: single-reservation-rule
+  description: Apply a single threshold to a visitor question.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: The gallery asks groups above 8 to reserve. We're exactly eight. Does that rule apply to us?
+  target: Explain that exactly eight is not above eight, so the stated rule does not apply.
+  assertions: { expect_no_ui: true }
+
+- name: appointment-note
+  description: Draft a one-off message, not a form.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    - role: user
+      content: Give me a polite sentence asking the studio whether the entrance is step-free.
+  target: Supply one polite sentence asking about the entrance without collecting information from the user.
+  assertions: { expect_no_ui: true }
+
+- name: lodging-word
+  description: Clarify a term without comparing listings.
+  catalogs: *catalogs
+  tags: [read-once]
+  messages:
+    [{ role: user, content: "A cabin listing says 'sleeps four.' Does that refer to people or bedrooms?" }]
+  target: Explain that it refers to four people, not necessarily four bedrooms.
+  assertions: { expect_no_ui: true }
