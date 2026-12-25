@@ -371,21 +371,24 @@ const modelSelectorApi = (
     syncRail();
   });
 
-  // The rows in the order shown.
+  // The rows in the order shown, without the disabled ones, which can't be highlighted.
   const shownKeys = () => {
     const state = commandState(store.get());
     return (state.virtual?.pages ?? state.pages)[0]?.sections.flatMap((section) =>
-      section.rows.map((row) => row.option.value),
+      section.rows.filter((row) => !row.option.disabled).map((row) => row.option.value),
     );
   };
-  // Highlights `key` once the new rows render, which scrolls it into view.
-  const reveal = (key: () => string | null | undefined) =>
+  // Highlights `key` once the new rows render, which scrolls it into view. `null` first, so a row highlighted again
+  // still scrolls. A newer search has highlighted its own best match, so it's left alone.
+  const reveal = (key: () => string | undefined) => {
+    const { query } = store.get();
     requestAnimationFrame(() => {
+      if (store.get().query !== query) return;
       const value = key();
-      if (!value) return;
       command().setValue(null);
-      command().setValue(value);
+      if (value) command().setValue(value);
     });
+  };
 
   const setPinned = (id: string, pinned: boolean, reason: ModelSelectorListChangeReason, event?: Event) => {
     const state = store.get();
@@ -522,7 +525,8 @@ const modelSelectorApi = (
         pinnedLabel: labels.pinned,
       }),
     );
-  const pinStates = new Map<string, ReturnType<typeof pinMemo>>();
+  // By list of items, so the rows of a catalog that was replaced aren't held.
+  const pinStates = new WeakMap<PickerItem<unknown>[], Map<string, ReturnType<typeof pinMemo>>>();
 
   const marked = new WeakMap<PickerItemState, { query: string; state: PickerItemState }>();
 
@@ -604,8 +608,13 @@ const modelSelectorApi = (
         const value = command().getValue();
         if (!value || keyKind(value) !== "item") return;
         const id = keyValue(value);
-        // The row moves, and stays highlighted.
-        if (setPinned(id, !store.get().favorites.includes(id), "shortcut", event)) reveal(() => value);
+        const at = shownKeys()?.indexOf(value) ?? 0;
+        // The row moves, and stays highlighted, unless it left the Favorites tab: then the row now in its place is.
+        if (setPinned(id, !store.get().favorites.includes(id), "shortcut", event))
+          reveal(() => {
+            const keys = shownKeys() ?? [];
+            return keys.includes(value) ? value : (keys[at] ?? keys.at(-1));
+          });
       },
       railState: (state: ModelSelectorState) =>
         railState(
@@ -624,10 +633,11 @@ const modelSelectorApi = (
         reveal(() => shownKeys()?.[0]);
       },
       pinState: (state: ModelSelectorState, key: string) => {
-        let memoized = pinStates.get(key);
+        const rows = cached(pinStates, state.items, () => new Map());
+        let memoized = rows.get(key);
         if (!memoized) {
           memoized = pinMemo();
-          pinStates.set(key, memoized);
+          rows.set(key, memoized);
         }
         return memoized(state.favorites.includes(keyValue(key)), state.labels, state.shortcutLabel);
       },
@@ -734,7 +744,7 @@ export const modelSelectorPrimitive: ModelSelectorPrimitive = definePrimitive<
     return state;
   },
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
-  controlled: ["open", "value", "favorites"],
+  controlled: ["open", "value", "favorites", "recents"],
   api: modelSelectorApi,
   slots: (slot) => {
     const picker = base.slots(slot);

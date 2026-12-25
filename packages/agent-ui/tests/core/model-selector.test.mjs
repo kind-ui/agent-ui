@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { modelSelectorPrimitive } from "@kind-ui/agent-ui/core";
 
@@ -141,4 +142,34 @@ test("a list past 100 models keeps your own rows' props, and gives the virtualiz
   const state = instance.api.commandState(instance.get());
   assert.equal(state.props.items, undefined);
   assert.equal(state.virtual.props.items[0].items.length, 101);
+});
+
+test("a row's pin state is kept for its list only, so a replaced catalog isn't held", () => {
+  const instance = modelSelectorPrimitive({ models, defaultFavorites: [] });
+  const pin = () => instance.api.pinState(instance.get(), "i:opus");
+  const first = pin();
+  assert.equal(pin(), first);
+  instance.setOptions({ models: [...models], defaultFavorites: [] });
+  assert.notEqual(pin(), first);
+});
+
+test("`recents` is checked as a controlled value in development, as `favorites` is", () => {
+  const script = `
+import { modelSelectorPrimitive } from "@kind-ui/agent-ui/core";
+const warned = [];
+console.warn = (message) => warned.push(String(message));
+for (const key of ["favorites", "recents"]) {
+  const instance = modelSelectorPrimitive({ [key]: [] });
+  instance.setOptions({});
+}
+process.stdout.write(JSON.stringify(warned));`;
+  const output = execFileSync(
+    process.execPath,
+    ["--conditions=development", "--input-type=module", "-e", script],
+    { cwd: import.meta.dirname, encoding: "utf8" },
+  );
+  assert.deepEqual(
+    JSON.parse(output).map((message) => message.match(/stopped controlling `(\w+)`/)?.[1]),
+    ["favorites", "recents"],
+  );
 });

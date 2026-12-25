@@ -170,7 +170,7 @@ Model Selector is now built on Picker, so the search moved from a field beside t
 
 ### Agent
 
-An agent connected with `createAgent` finds the model selector by its label and reads `open`, the chosen model's `id` and the pinned `favorites`. Its `setValue` takes a model's `id` or its name on any page, the same as a person choosing it, and refuses a model that isn't listed or is disabled. `run` takes an action's `id` and is offered only while `onAction` is set. `pin` and `unpin` take a model's `id` and are offered while models can be pinned. None of them closes the list, and none is offered while the model selector is `disabled`. It needs no person to confirm.
+An agent connected with `createAgent` finds the model selector by its label and reads `open`, the chosen model's `id`, the pinned `favorites` and the `recents`. Its `setValue` takes a model's `id` or its name on any page, the same as a person choosing it, and refuses a model that isn't listed or is disabled. `run` takes an action's `id` and is offered only while `onAction` is set. `pin` and `unpin` take a model's `id` and are offered while models can be pinned. None of them closes the list, and none is offered while the model selector is `disabled`. It needs no person to confirm.
 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/model-selector/model-selector.ts" name="ModelSelectorAgentActions" type='Pick<ModelSelectorApi, "open" | "close" | "setValue" | "run" | "pin" | "unpin">' />
 

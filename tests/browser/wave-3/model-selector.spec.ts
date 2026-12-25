@@ -548,6 +548,40 @@ test("a web element keeps its pins when it leaves the page and returns", async (
   ]);
 });
 
+for (const [name, pinned] of [
+  ["pinned", []],
+  ["large-rail", ["Anthropic model 1", "OpenAI model 2"]],
+] as const)
+  test(`unpinning on the ${name} Favorites tab highlights a row still listed`, async ({ page }) => {
+    await page.goto(`/?c=model-selector&case=${name}`);
+    await openList(page);
+    const highlighted = content(page).locator('[data-slot="command-item"][data-highlighted]');
+    const activeIsHighlighted = () =>
+      expect(async () => {
+        const id = await search(page).getAttribute("aria-activedescendant");
+        await expect(highlighted).toBeInViewport({ timeout: 100 });
+        await expect(highlighted).toHaveAttribute("id", id ?? "", { timeout: 100 });
+      }).toPass();
+    // The large list starts with nothing pinned.
+    for (const model of pinned) {
+      await search(page).fill(model);
+      await page.keyboard.press("ControlOrMeta+d");
+    }
+    await search(page).fill("");
+    await rail(page, "Favorites").click();
+    await expect(options(page)).toHaveCount(name === "pinned" ? 3 : 2);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ControlOrMeta+d");
+    await activeIsHighlighted();
+    // The pointer unpins a row the same way.
+    await options(page).first().locator("[data-picker-pin-mark]").click();
+    await expect(options(page)).toHaveCount(name === "pinned" ? 1 : 0);
+    await expect(async () => {
+      const id = await search(page).getAttribute("aria-activedescendant");
+      if (id) await expect(page.locator(`[id="${id}"]`)).toBeVisible({ timeout: 100 });
+    }).toPass();
+  });
+
 test("an agent pins and unpins a listed model and is refused an unknown one", async ({ page }) => {
   await loadSaved(page, "pinned");
   await expectAgentActions(page, "Model, Claude Sonnet 5.5", ["open", "setValue", "run", "pin", "unpin"]);
