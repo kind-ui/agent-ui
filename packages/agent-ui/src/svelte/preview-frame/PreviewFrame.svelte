@@ -1,6 +1,7 @@
 <!--
   A page or generated HTML in a sandboxed frame, under a toolbar with its address, the widths it shows at, Reload,
-  Open in new tab and Copy URL. To arrange the parts yourself, use `PreviewFrameRoot`.
+  Open in new tab, Copy URL and Full screen, which shows it over the window with zoom. To arrange the parts yourself,
+  use `PreviewFrameRoot` with a `PreviewFrameSurface` around the rest.
 -->
 <script lang="ts">
   import { PREVIEW_VIEWPORTS } from "@kind-ui/agent-ui/core";
@@ -14,9 +15,12 @@
 </script>
 
 <parts.Root {...props}
-  ><parts.Toolbar
-    ><PreviewFrameAddress />{#each PREVIEW_VIEWPORTS as viewport (viewport.value)}<parts.Viewport
-        value={viewport.value}
-      />{/each}<parts.Reload /><parts.Open /><parts.Copy /></parts.Toolbar
-  ><parts.Stage><parts.View /><PreviewFrameStatus /></parts.Stage></parts.Root
+  ><parts.Surface
+    ><parts.Toolbar
+      ><PreviewFrameAddress />{#each PREVIEW_VIEWPORTS as viewport (viewport.value)}<parts.Viewport
+          value={viewport.value}
+        />{/each}<parts.ZoomOut /><parts.ZoomReset /><parts.ZoomIn /><parts.Reload /><parts.Open /><parts.Copy
+      /><parts.FullScreen /></parts.Toolbar
+    ><parts.Stage><parts.View /><PreviewFrameStatus /></parts.Stage></parts.Surface
+  ></parts.Root
 >

@@ -287,6 +287,7 @@ const host = (overrides = {}) => {
     },
     onInitialized: () => {},
     onSize: () => {},
+    displayMode: async () => "inline",
     ...overrides,
   });
   const request = (id, method, params) => app.receive({ jsonrpc: "2.0", id, method, params });
@@ -306,6 +307,25 @@ test("initialize answers with the spec version, the host's context and what it c
   assert.equal(posted[0].result.protocolVersion, "2026-01-26");
   assert.deepEqual(posted[0].result.hostContext, { theme: "dark" });
   assert.deepEqual(posted[0].result.hostCapabilities, { openLinks: {} });
+});
+
+test("a display mode request is answered with the mode the host took", async () => {
+  const asked = [];
+  const { posted, request, start } = host({
+    displayMode: async (mode) => {
+      asked.push(mode);
+      return mode === "fullscreen" ? "fullscreen" : "inline";
+    },
+  });
+  start();
+  request(1, "ui/request-display-mode", { mode: "fullscreen" });
+  request(2, "ui/request-display-mode", { mode: "pip" });
+  await settle();
+  assert.deepEqual(asked, ["fullscreen", "pip"]);
+  assert.deepEqual(
+    posted.filter((message) => message.id === 1 || message.id === 2).map((message) => message.result),
+    [{ mode: "fullscreen" }, { mode: "inline" }],
+  );
 });
 
 test("requests before initialize, unknown methods and ones the host can't carry out are refused", async () => {

@@ -30,11 +30,11 @@ Attachments
 
 ### Items
 
-Pass `items`, each with an `id`, a `name` and optionally its `size` in bytes and `mediaType`. An image shows a preview from its `url`, or from its `file` once the chip is on the page. Each chip shows a glyph for its kind (image, document, code, spreadsheet, archive, audio or video), from `mediaType` or the name's extension, and its extension and size, like "PDF · 482 kB". Set `error` to `"type"` or `"size"` to show "File type not accepted" or "File is too large" in their place. A chip added later fades in; the ones there at first don't.
+Pass `items`, each with an `id`, a `name` and optionally its `size` in bytes and `mediaType`. An image shows a preview from its `url`, or from its `file` once the chip is on the page, and a video shows its first frame the same way. Each chip shows a glyph for its kind (image, document, code, spreadsheet, archive, audio or video), from `mediaType` or the name's extension, and its extension and size, like "PDF · 482 kB". Set `error` to `"type"` or `"size"` to show "File type not accepted" or "File is too large" in their place. A chip added later fades in; the ones there at first don't.
 
 ### Uploads
 
-Set an item's `progress`, from 0 to 100, while its file uploads: the chip says "Uploading 40%" over a bar along its foot. Set `error` to `"upload"` when it fails, and pass `onRetry` to offer Retry: a button over the chip's mark for the pointer, and Enter on the focused chip. It gets the item's `id`.
+Set an item's `progress`, from 0 to 100, while its file uploads: the chip says "Uploading 40%" over a bar along its foot. Set `error` to `"upload"` when it fails, and pass `onRetry` to offer Retry: a button over the chip's mark for the pointer, and Enter on the focused chip. It gets the item's `id`, once: Retry asks again only after you change the item's `error` or `progress`, so a second press while the request is on its way does nothing.
 
 ### Removing
 

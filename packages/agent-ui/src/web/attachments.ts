@@ -22,18 +22,29 @@ function text(attribute: string, content: string): HTMLSpanElement {
 
 // Fills an item's content, keeping its preview while it stays and its remove and retry parts bound, since an upload
 // changes the item on each step.
-function fill(el: Element, item: AttachmentItem, preview: string | undefined): void {
-  const kept = el.querySelector(":scope > [data-preview]") as HTMLImageElement | null;
-  const visual =
-    preview === undefined
-      ? text("data-icon", "")
-      : kept?.getAttribute("src") === preview
-        ? kept
-        : document.createElement("img");
-  if (visual instanceof HTMLImageElement && visual !== kept) {
+// A video shows its first frame: `#t` seeks past a black first frame, and `preload="metadata"` loads no more.
+function fill(
+  el: Element,
+  item: AttachmentItem,
+  preview: string | undefined,
+  video: string | undefined,
+): void {
+  const kept = el.querySelector(":scope > [data-preview]");
+  const src = video === undefined ? preview : `${video}#t=0.1`;
+  const tag = video === undefined ? "img" : "video";
+  let visual: Element;
+  if (src === undefined) visual = text("data-icon", "");
+  else if (kept?.localName === tag && kept.getAttribute("src") === src) visual = kept;
+  else {
+    visual = document.createElement(tag);
     visual.setAttribute("data-preview", "");
-    visual.alt = "";
-    visual.src = preview as string;
+    if (visual instanceof HTMLVideoElement) {
+      visual.muted = true;
+      visual.playsInline = true;
+      visual.preload = "metadata";
+      visual.ariaHidden = "true";
+    } else (visual as HTMLImageElement).alt = "";
+    visual.setAttribute("src", src);
   }
   const part = (tag: "kind-attachments-remove" | "kind-attachments-retry") =>
     el.querySelector(`:scope > ${tag}`) ?? document.createElement(tag);
@@ -69,7 +80,10 @@ export function defineAttachments(): void {
       },
       render: (el, instance) => {
         const api = instance.api as AttachmentsApi;
-        const drawn = new WeakMap<Element, { item: AttachmentItem; preview: string | undefined }>();
+        const drawn = new WeakMap<
+          Element,
+          { item: AttachmentItem; preview: string | undefined; video: string | undefined }
+        >();
         const draw = () => {
           const { rows } = instance.get();
           const ids = new Set(rows.map(({ item }) => item.id));
@@ -84,10 +98,11 @@ export function defineAttachments(): void {
               child.setAttribute("value", item.id);
             }
             const preview = api.previewOf(item);
+            const video = api.videoOf(item);
             const last = drawn.get(child);
-            if (last?.item !== item || last.preview !== preview) {
-              fill(child, item, preview);
-              drawn.set(child, { item, preview });
+            if (last?.item !== item || last.preview !== preview || last.video !== video) {
+              fill(child, item, preview, video);
+              drawn.set(child, { item, preview, video });
             }
             if (el.children[index] !== child) el.insertBefore(child, el.children[index] ?? null);
           });

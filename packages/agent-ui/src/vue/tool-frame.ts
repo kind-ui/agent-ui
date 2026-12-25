@@ -5,6 +5,12 @@ import { Confirmation } from "./confirmation.js";
 
 const parts = createParts(toolFramePrimitive, {
   root: "div",
+  surface: "div",
+  toolbar: "div",
+  "full-screen": "button",
+  "zoom-out": "button",
+  "zoom-reset": "button",
+  "zoom-in": "button",
   view: "div",
   status: "p",
   reload: "button",
@@ -13,6 +19,12 @@ const parts = createParts(toolFramePrimitive, {
 
 /** The bare root, for arranging the parts yourself. */
 export const ToolFrameRoot = parts.Root;
+export const ToolFrameSurface = parts.Surface;
+export const ToolFrameToolbar = parts.Toolbar;
+export const ToolFrameFullScreen = parts.FullScreen;
+export const ToolFrameZoomOut = parts.ZoomOut;
+export const ToolFrameZoomReset = parts.ZoomReset;
+export const ToolFrameZoomIn = parts.ZoomIn;
 export const ToolFrameView = parts.View;
 
 /** Says the view is loading, didn't start or can't be shown, unless you fill the default slot. */
@@ -61,8 +73,9 @@ export const ToolFrameApproval = defineComponent({
 }) as unknown as typeof parts.Approval;
 
 /**
- * An MCP Apps view for a tool call in a sandboxed frame, with its status while it loads or fails, and a Confirmation
- * for each tool call, message or link it asks for. To arrange the parts yourself, use `ToolFrameRoot`.
+ * An MCP Apps view for a tool call in a sandboxed frame, with its status while it loads or fails, Full screen, which
+ * shows it over the window with zoom, and a Confirmation for each tool call, message or link it asks for. To arrange
+ * the parts yourself, use `ToolFrameRoot` with a `ToolFrameSurface` around the rest.
  */
 export const ToolFrame = defineComponent({
   name: "ToolFrame",
@@ -71,7 +84,19 @@ export const ToolFrame = defineComponent({
     return () =>
       h(parts.Root, attrs, {
         render: slots.render,
-        default: () => [h(parts.View), h(ToolFrameStatus), h(ToolFrameReload), h(ToolFrameApproval)],
+        default: () =>
+          h(parts.Surface, null, () => [
+            h(parts.Toolbar, null, () => [
+              h(parts.ZoomOut),
+              h(parts.ZoomReset),
+              h(parts.ZoomIn),
+              h(parts.FullScreen),
+            ]),
+            h(parts.View),
+            h(ToolFrameStatus),
+            h(ToolFrameReload),
+            h(ToolFrameApproval),
+          ]),
       });
   },
 }) as unknown as typeof parts.Root;

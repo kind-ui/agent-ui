@@ -12,7 +12,7 @@ const VIEWPORTS = PREVIEW_VIEWPORTS.map(
     `<kind-preview-frame-viewport value="${value}"><button></button></kind-preview-frame-viewport>`,
 ).join("");
 
-const DEFAULT_PARTS = `<kind-preview-frame-toolbar><kind-preview-frame-address></kind-preview-frame-address>${VIEWPORTS}<kind-preview-frame-reload><button></button></kind-preview-frame-reload><kind-preview-frame-open><a></a></kind-preview-frame-open><kind-preview-frame-copy><button></button></kind-preview-frame-copy></kind-preview-frame-toolbar><kind-preview-frame-stage><kind-preview-frame-view></kind-preview-frame-view><kind-preview-frame-status><p></p></kind-preview-frame-status></kind-preview-frame-stage>`;
+const DEFAULT_PARTS = `<kind-preview-frame-surface><kind-preview-frame-toolbar><kind-preview-frame-address></kind-preview-frame-address>${VIEWPORTS}<kind-preview-frame-zoom-out><button></button></kind-preview-frame-zoom-out><kind-preview-frame-zoom-reset><button></button></kind-preview-frame-zoom-reset><kind-preview-frame-zoom-in><button></button></kind-preview-frame-zoom-in><kind-preview-frame-reload><button></button></kind-preview-frame-reload><kind-preview-frame-open><a></a></kind-preview-frame-open><kind-preview-frame-copy><button></button></kind-preview-frame-copy><kind-preview-frame-full-screen><button></button></kind-preview-frame-full-screen></kind-preview-frame-toolbar><kind-preview-frame-stage><kind-preview-frame-view></kind-preview-frame-view><kind-preview-frame-status><p></p></kind-preview-frame-status></kind-preview-frame-stage></kind-preview-frame-surface>`;
 
 const fill = (el: Element | null, text: string) => {
   if (el && el.textContent !== text) el.textContent = text;
@@ -39,6 +39,11 @@ export function definePreviewFrame(): void {
         return instance.subscribe(draw);
       },
     },
+    surface: "kind-preview-frame-surface",
+    "full-screen": { tag: "kind-preview-frame-full-screen", target: wrappedButton, display: "contents" },
+    "zoom-out": { tag: "kind-preview-frame-zoom-out", target: wrappedButton, display: "contents" },
+    "zoom-reset": { tag: "kind-preview-frame-zoom-reset", target: wrappedButton, display: "contents" },
+    "zoom-in": { tag: "kind-preview-frame-zoom-in", target: wrappedButton, display: "contents" },
     toolbar: "kind-preview-frame-toolbar",
     address: "kind-preview-frame-address",
     viewport: { tag: "kind-preview-frame-viewport", target: wrappedButton, display: "contents" },
@@ -61,6 +66,11 @@ export interface KindPreviewFrameElement
 declare global {
   interface HTMLElementTagNameMap {
     "kind-preview-frame": KindPreviewFrameElement;
+    "kind-preview-frame-surface": HTMLElement;
+    "kind-preview-frame-full-screen": HTMLElement;
+    "kind-preview-frame-zoom-out": HTMLElement;
+    "kind-preview-frame-zoom-reset": HTMLElement;
+    "kind-preview-frame-zoom-in": HTMLElement;
     "kind-preview-frame-toolbar": HTMLElement;
     "kind-preview-frame-address": HTMLElement;
     "kind-preview-frame-viewport": HTMLElement;

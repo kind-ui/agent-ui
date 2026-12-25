@@ -4,6 +4,7 @@
   "src/core/conversation-search/highlights.ts": "Conversation search highlights",
   "src/core/conversation/position.ts": "Conversation position restore",
   "src/core/dictation.ts": "Dictation audio and speech",
-  "src/core/motion/index.ts": "Motion helper presets (§6)",
+  "src/core/full-screen.ts": "Full screen",
+  "src/core/motion/index.ts": "Motion helper presets (\u00a76)",
   "src/core/sandbox.ts": "Sandboxed frames and their message bridge"
 }
