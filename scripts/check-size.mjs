@@ -3,8 +3,8 @@
 // size-budget.json, or when an app importing one export of `./core` (`imports`) does: those prove the entry
 // tree-shakes, so one component doesn't bring in every other, or when a client entry bundles zod or Lit. An entry
 // with a `lazy` budget for one of its dynamic chunks (`"./experimental/genui regex"`) counts only what loads with
-// it, and each such chunk, with what it alone brings, against its own; any other entry counts every chunk. Reads
-// the built dist, so run it after `npm run build`.
+// it, and each such chunk, with what it alone brings, against its own; any other entry counts every chunk.
+// An entry with a `total` budget also counts every output chunk once. Reads the built dist.
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,9 +28,8 @@ const gzipped = (chunks) =>
 /**
  * Splits a build's output into what loads with the entry (its chunk and every chunk it imports statically) and
  * each dynamic chunk with the chunks only it brings, named by the module it loads (`regex` for `regex.js`).
- * When given a set of separately budgeted module names, count the other chunks with the entry.
  */
-export function splitChunks(output, separate) {
+export function splitChunks(output) {
   const byName = new Map(output.map((chunk) => [chunk.fileName, chunk]));
   const closure = (chunk, seen = new Set()) => {
     if (seen.has(chunk)) return seen;
@@ -40,9 +39,7 @@ export function splitChunks(output, separate) {
   };
   const nameOf = (chunk) => basename(chunk.facadeModuleId).replace(/\.[^.]+$/, "");
   const eager = new Set();
-  for (const chunk of output)
-    if (chunk.isEntry || (separate && chunk.isDynamicEntry && !separate.has(nameOf(chunk))))
-      closure(chunk, eager);
+  for (const chunk of output) if (chunk.isEntry) closure(chunk, eager);
   const lazy = new Map();
   for (const chunk of output.filter((each) => each.isDynamicEntry && !eager.has(each)))
     lazy.set(
@@ -51,6 +48,39 @@ export function splitChunks(output, separate) {
     );
   const assets = output.filter((chunk) => chunk.type === "asset");
   return { eager: [...eager, ...assets], lazy };
+}
+
+function checkSize(name, size, limit, report = console.log) {
+  const passes = size <= limit;
+  report(`${passes ? "ok" : "over"}: ${name} ${size} B gzip (limit ${limit} B)`);
+  return passes;
+}
+
+export function checkEntryBudget(entry, output, budget, report = console.log, limit = budget[entry]) {
+  const lazyBudgets = Object.keys(budget.lazy ?? {}).filter(
+    (name) => name.startsWith(`${entry} `) && !name.slice(entry.length + 1).includes(" "),
+  );
+  const { eager, lazy } = lazyBudgets.length ? splitChunks(output) : { eager: output, lazy: new Map() };
+  const eagerSize = gzipped(eager);
+  let passes = checkSize(entry, eagerSize, limit, report);
+  for (const [name, chunks] of lazy) {
+    const key = `${entry} ${name}`;
+    const lazyLimit = budget.lazy[key];
+    if (lazyLimit === undefined) {
+      report(`missing: ${key} has no limit in size-budget.json's lazy`);
+      passes = false;
+    } else passes = checkSize(key, gzipped(chunks), lazyLimit, report) && passes;
+  }
+  for (const key of lazyBudgets.filter((key) => !lazy.has(key.slice(entry.length + 1)))) {
+    report(`unused: ${key} names no lazy chunk of ${entry}`);
+    passes = false;
+  }
+  const totalLimit = budget.total?.[entry];
+  if (totalLimit !== undefined)
+    passes =
+      checkSize(`${entry} total`, eager === output ? eagerSize : gzipped(output), totalLimit, report) &&
+      passes;
+  return passes;
 }
 
 /** Bundles `code` as an app's only module would be, and returns its chunks and the modules it holds. */
@@ -78,36 +108,6 @@ async function bundle(code) {
 
 async function main() {
   let over = false;
-  const check = (name, size, limit) => {
-    over ||= size > limit;
-    console.log(`${size > limit ? "over" : "ok"}: ${name} ${size} B gzip (limit ${limit} B)`);
-  };
-
-  const checkBundle = (entry, output, limit) => {
-    const lazyBudgets = Object.keys(budget.lazy ?? {}).filter(
-      (name) => name.startsWith(`${entry} `) && !name.slice(entry.length + 1).includes(" "),
-    );
-    if (lazyBudgets.length === 0) check(entry, gzipped(output), limit);
-    else {
-      // Core's existing dynamic chunks remain in its combined budget.
-      const separate =
-        entry === "./core" ? new Set(lazyBudgets.map((key) => key.slice(entry.length + 1))) : undefined;
-      const { eager, lazy } = splitChunks(output, separate);
-      check(entry, gzipped(eager), limit);
-      for (const [name, chunks] of lazy) {
-        const key = `${entry} ${name}`;
-        if (budget.lazy[key] === undefined) {
-          console.log(`missing: ${key} has no limit in size-budget.json's lazy`);
-          over = true;
-        } else check(key, gzipped(chunks), budget.lazy[key]);
-      }
-      for (const key of lazyBudgets.filter((key) => !lazy.has(key.slice(entry.length + 1)))) {
-        console.log(`unused: ${key} names no lazy chunk of ${entry}`);
-        over = true;
-      }
-    }
-  };
-
   for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
     const limit = budget[entry];
     if (limit === undefined) {
@@ -116,7 +116,7 @@ async function main() {
       continue;
     }
     const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
-    checkBundle(entry, output, limit);
+    if (!checkEntryBudget(entry, output, budget)) over = true;
     const serverOnly = SERVER_ENTRIES.has(entry) ? [] : modules.filter((id) => SERVER_ONLY.test(id));
     if (serverOnly.length) {
       over = true;
@@ -124,11 +124,8 @@ async function main() {
     }
   }
   for (const [name, limit] of Object.entries(budget.imports)) {
-    checkBundle(
-      `./core ${name}`,
-      (await bundle(`export { ${name} } from "${pkg.name}/core";`)).output,
-      limit,
-    );
+    const { output } = await bundle(`export { ${name} } from "${pkg.name}/core";`);
+    if (!checkEntryBudget(`./core ${name}`, output, budget, console.log, limit)) over = true;
   }
   if (over) process.exit(1);
 }

@@ -1,0 +1,13 @@
+{
+  "title": "Media",
+  "pages": [
+    "sources",
+    "inline-citation",
+    "document",
+    "generated-image",
+    "preview-frame",
+    "tool-frame",
+    "transcript",
+    "read-aloud"
+  ]
+}

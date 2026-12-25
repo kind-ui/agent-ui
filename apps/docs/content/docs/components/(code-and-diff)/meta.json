@@ -1,0 +1,4 @@
+{
+  "title": "Code and Diff",
+  "pages": ["code-block", "diff", "change-review", "file-tree", "terminal", "stack-trace", "test-results"]
+}

@@ -1,0 +1,78 @@
+---
+title: Toast
+description: Confirm something without interrupting, offer Undo, and say when a chat in the background finishes.
+---
+
+import ToasterExample from "../../../../examples/toaster/basic";
+
+Use a toast to confirm something the person just did, or to tell them about something that happened out of view. Place one `Toaster` near your app's root, then call `toast()` from anywhere.
+
+<Example caption="Press a button. Hover the stack or press F6 to expand it, press Escape to dismiss the focused toast, or swipe one away.">
+  <ToasterExample />
+
+  <ExampleCode example="toaster/basic" />
+</Example>
+
+## Installation
+
+<Install name="toaster" />
+
+## Composition
+
+```text
+Toaster
+└── toast, one per toast()
+    ├── type mark
+    ├── title and description
+    ├── action
+    ├── cancel
+    └── Dismiss
+```
+
+`Toaster` is UI SDK's [`ToastRegion`](https://ui-sdk.dev/docs) with Kind's styles and a renderer for each toast. `toast` and `createToaster` are UI SDK's own, so everything its toast docs describe works here.
+
+## Usage
+
+### Showing a Toast
+
+```ts
+toast("Chat renamed");
+toast.success("Link copied");
+toast.error("Couldn't save", { description: "Check your connection, then try again." });
+```
+
+`toast.success`, `.info`, `.warning`, `.error` and `.loading` draw a status mark beside the text. `toast.promise(save(), { loading, success, error })` turns one toast from loading into its result. Toasts close after 5 seconds, unless the pointer or focus is on them or the page is hidden. Pass `duration: Infinity` for one that stays until dismissed.
+
+### Actions and Undo
+
+```ts
+toast("Chat archived", {
+  action: { label: "Undo", onAction: () => restore(chat.id) },
+});
+```
+
+A promise from `onAction` keeps the toast open and the button pending, and a rejection keeps it for another try. An action with an `href` is a link.
+
+### A Queue of Your Own
+
+Pass `createToaster()` as `toaster` to show a queue of its own, apart from the shared `toast`.
+
+### Accessibility
+
+Each toast is announced once, politely, and errors at once. While toasts show, the region is a landmark named **Notifications**: F6 moves focus into it and back, Tab moves through toasts and their buttons, and Escape dismisses the focused one.
+
+### Motion
+
+Toasts slide in from the edge and stack. Under `prefers-reduced-motion`, or with `motion="reduced"`, they only fade, and with `motion="none"` they don't animate.
+
+## API Reference
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/toaster.ts" name="ToasterOptions" />
+
+### Agent
+
+An agent connected with `createAgent` sees the region while toasts show, with their buttons, and can press them.
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-toaster>`, the props are kebab-case attributes, so `maxVisible` is `max-visible`; set `toaster` as a property, and name the region with `label`.
+</Caption>

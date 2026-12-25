@@ -13,7 +13,7 @@ Size the work to the request. For a sentence or a caption, read this guide and t
 
 ## 1. Read the Page and Its Reference
 
-Use `content/docs/components/step.mdx` as the reference for a component page. Read the page you're changing and its neighbors, so it continues what the reader already knows, and link to concepts other pages already teach instead of repeating them.
+Use `content/docs/components/(agent-work)/step.mdx` as the reference for a component page. Read the page you're changing and its neighbors, so it continues what the reader already knows, and link to concepts other pages already teach instead of repeating them.
 
 ## 2. Check What the Component Does
 

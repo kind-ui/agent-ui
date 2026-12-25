@@ -29,7 +29,7 @@ const { submit, stop, retry, approve, deny } = view.actions(chat);
 
 Call `read` whenever the chat changes. It maps the last message again and keeps every earlier message's object, so a streamed chunk maps one message however long the chat is. Create one view per chat on screen, since it remembers which message was stopped. To change its tools later, call `view.setOptions(options)`: it keeps what the view remembers, and options equal tool by tool to the current ones change nothing.
 
-A tool's `heading` words its calls, a string or a function of the call's `status` and `input`, code in backticks, so a [Tool](../components/tool.mdx) shows "Read `sign-in.ts`" rather than `read_file`. Without one, a call takes its tool's `title` from the AI SDK. `hidden` leaves a tool's calls out, for tools that work behind the scenes.
+A tool's `heading` words its calls, a string or a function of the call's `status` and `input`, code in backticks, so a [Tool](../components/(agent-work)/tool.mdx) shows "Read `sign-in.ts`" rather than `read_file`. Without one, a call takes its tool's `title` from the AI SDK. `hidden` leaves a tool's calls out, for tools that work behind the scenes.
 
 ## Pass Your Framework's Chat
 
@@ -145,7 +145,7 @@ The view reads every state from the AI SDK's own fields:
 | --- | --- |
 | `status: "submitted"` | The person's message, sending; the answer appears with its first chunk |
 | `status: "streaming"` | The last message streaming, its text and reasoning as they arrive, a tool's input as "Partial" |
-| `status: "ready"` after Stop | The last message `aborted`, which a [Message](../components/message.mdx) shows as "Stopped", until the next send |
+| `status: "ready"` after Stop | The last message `aborted`, which a [Message](../components/(chat)/message.mdx) shows as "Stopped", until the next send |
 | `status: "error"` | The last message `error`, with the chat's error message |
 | A tool's `output-error` | The step `error`, with the tool's error text |
 | A tool's preliminary output | "Preliminary" |
@@ -156,7 +156,7 @@ The view reads every state from the AI SDK's own fields:
 | A `steering-message` part | The answer split where the model read the steer: the text before it under the message's id, the steer as the person's message (`<id>:steer:<steer id>`), then the rest (`<id>:after:<steer id>`). Retry on the rest continues the turn, so the steer isn't lost |
 | A part type the components don't have | A `data` part named after its type |
 
-`running` is true while the chat is `submitted` or `streaming`, so a [Composer](../components/composer.mdx) shows Stop.
+`running` is true while the chat is `submitted` or `streaming`, so a [Composer](../components/(composer)/composer.mdx) shows Stop.
 
 ## Handlers
 
@@ -203,4 +203,4 @@ For whole chats in every framework, see [Build an AI Chat with the AI SDK](../gu
 | `toolApprovalWithRules(rules, policy, { alwaysAllowable, chatId })` | Wraps a route's `toolApproval` policy, approving what a rule allows and the policy would ask about |
 | `ToolsOf<UI>`, `ToolCallOf<UI, Name>`, `ToolRendererProps<UI, Name>` | Types a chat's tools, calls and renderers from its message type |
 | `defineToolRenderers<UI, Node>()`, `terminalTool(map)`, `diffTool(map)` | Typed tool renderers and the Terminal and Diff presets; each layer's `ai-sdk-chat` exports them with its own `Node` ([Render Each Tool Its Own Way](../guides/ai-sdk-chat.mdx#render-each-tool-its-own-way)) |
-| `turnChanges(message, renderers)` | A turn's changed files for one [Diff](../components/diff.mdx): every call the renderers show as a Diff, one file per path, each call one change |
+| `turnChanges(message, renderers)` | A turn's changed files for one [Diff](../components/(code-and-diff)/diff.mdx): every call the renderers show as a Diff, one file per path, each call one change |

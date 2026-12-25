@@ -28,11 +28,11 @@ When the person presses **Stop**, the harness keeps the session only once the tu
 
 | Tools | Show as |
 | --- | --- |
-| `bash`, `PowerShell` | A [Terminal](../components/terminal.mdx) with the command, its output and its exit code |
-| `edit`, `write`, `create`, `apply_patch` | A Tool titled "Edited `sign-in.ts`" holding a [Diff](../components/diff.mdx) |
-| `TodoWrite` and the other todo tools | A [Plan](../components/plan.mdx); earlier lists in the turn become one line, like "Plan, 1 of 3 done" |
-| `Agent`, `task` and the other subagent tools | A [Subagent](../components/subagent.mdx) with its steps and answer |
-| `askUserQuestions` | A [Question](../components/question.mdx), answered through `addToolOutput` |
+| `bash`, `PowerShell` | A [Terminal](../components/(code-and-diff)/terminal.mdx) with the command, its output and its exit code |
+| `edit`, `write`, `create`, `apply_patch` | A Tool titled "Edited `sign-in.ts`" holding a [Diff](../components/(code-and-diff)/diff.mdx) |
+| `TodoWrite` and the other todo tools | A [Plan](../components/(agent-work)/plan.mdx); earlier lists in the turn become one line, like "Plan, 1 of 3 done" |
+| `Agent`, `task` and the other subagent tools | A [Subagent](../components/(agent-work)/subagent.mdx) with its steps and answer |
+| `askUserQuestions` | A [Question](../components/(agent-work)/question.mdx), answered through `addToolOutput` |
 | `read`, `grep`, `glob`, `ls`, `webSearch`, `WebFetch` | A Tool titled in words, like "Read `sign-in.ts`" |
 | `fileChange`, `compaction` | One line each, like "Created `errors.ts`" |
 
@@ -40,13 +40,13 @@ An input a preset can't read shows as a plain Tool, and so does a call waiting f
 
 ## Fold Each Turn's Work
 
-Each turn's work sits under one [Step Group](../components/step-group.mdx) line, like "Read `auth.ts`, edited 2 files and ran `npm test`". It stays open while the turn runs or waits on the person, and folds a second after it finishes, so the answer reads on its own.
+Each turn's work sits under one [Step Group](../components/(agent-work)/step-group.mdx) line, like "Read `auth.ts`, edited 2 files and ran `npm test`". It stays open while the turn runs or waits on the person, and folds a second after it finishes, so the answer reads on its own.
 
 The line shows how long the turn took only when your route writes it: `messageMetadata: usageMetadata()` writes `createdAt`, each step's tokens and `finishedAt`. Give your own tools a `summary`, like `{ live: "Deploying", done: "Deployed", one: "site", many: "sites" }`, to be counted the same way. `summarizeTurn(message)` gives the same summary for any `UIMessage`, like a saved thread's last turn.
 
 ## Review What a Turn Changed
 
-Under each answer that changed files, one line says what it changed, "3 files changed +12 −3", with **Review**, which opens a [Change Review](../components/change-review.mdx) of the turn's `edit`, `write` and `apply_patch` files. Pass `changes` to decide what Keep and Undo do, or to review your own files:
+Under each answer that changed files, one line says what it changed, "3 files changed +12 −3", with **Review**, which opens a [Change Review](../components/(code-and-diff)/change-review.mdx) of the turn's `edit`, `write` and `apply_patch` files. Pass `changes` to decide what Keep and Undo do, or to review your own files:
 
 ```tsx
 <ChatConversation
@@ -67,7 +67,7 @@ Spread your renderers after the presets: `tools={{ ...coding.tools, ...myRendere
 
 ## Permissions, Model and Steering
 
-`permissionMode` is fixed when you make a `HarnessAgent`, so offer [Approval Mode](../components/approval-mode.mdx) as a choice between agents, one per mode, and pass the [Model Control](../components/model-control.mdx) choice to the agent's `prepareCall`. A harness refuses to continue a turn under other settings, so keep them in `createTurnSettings`, which holds each turn's settings until the next message ([Let the Person Pick the Model and Approvals](./ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals)). Pin them on the server too, so a request from another tab can't change a running turn.
+`permissionMode` is fixed when you make a `HarnessAgent`, so offer [Approval Mode](../components/(composer)/approval-mode.mdx) as a choice between agents, one per mode, and pass the [Model Control](../components/(composer)/model-control.mdx) choice to the agent's `prepareCall`. A harness refuses to continue a turn under other settings, so keep them in `createTurnSettings`, which holds each turn's settings until the next message ([Let the Person Pick the Model and Approvals](./ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals)). Pin them on the server too, so a request from another tab can't change a running turn.
 
 To steer a running session, call `agent.experimental_steer({ session, text })` from your steer route and answer `{ type: "accepted" }`, or `{ type: "not-delivered" }` without a session. The harness streams no steering part, so the steer reads "Steering…" until the next model step.
 

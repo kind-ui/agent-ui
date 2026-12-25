@@ -11,6 +11,8 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 - Upgrading Fumadocs: https://fumadocs.dev/docs/next/upgrade.md
 - Other tasks: https://fumadocs.dev/llms.txt lists every docs page.
 
+Stable component pages live in `content/docs/components/(<group>)/`. Add a page to its group's `meta.json`. Parentheses keep the group in the sidebar and out of page and Markdown URLs. Relative MDX links still follow file paths, including the group when it is not the current directory.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -1,0 +1,18 @@
+{
+  "title": "Agent Work",
+  "pages": [
+    "step",
+    "step-group",
+    "reasoning",
+    "tool",
+    "chain-of-thought",
+    "task",
+    "plan",
+    "subagent",
+    "confirmation",
+    "question",
+    "checkpoint",
+    "selection",
+    "action"
+  ]
+}
