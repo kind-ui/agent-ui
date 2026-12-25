@@ -1,4 +1,10 @@
 <!-- The text box, its error, Cancel and Comment, unless you pass children. Mod+Enter sends, Escape closes. -->
+<script lang="ts" module>
+  // Loaded with the first default composer, so a Diff without comments carries none of it.
+  let textarea: Promise<typeof import("../internal/textarea/index.js")> | undefined;
+  const loadTextarea = () => (textarea ??= import("../internal/textarea/index.js"));
+</script>
+
 <script lang="ts">
   import type { DiffComposerInputState, DiffComposerView } from "@kind-ui/agent-ui/core";
   import type { ComponentProps } from "svelte";
@@ -7,12 +13,9 @@
   import { parts } from "./parts.js";
 
   let { children, ...props }: ComponentProps<typeof parts.ComposerCell> = $props();
-
-  // Loaded with the first composer, so a Diff without comments carries none of it.
-  const textarea = import("../internal/textarea/index.js");
 </script>
 
-{#snippet fallback({ composer, input }: { composer: DiffComposerView | null; input: DiffComposerInputState | undefined })}{#if input}{#await textarea}<span
+{#snippet fallback({ composer, input }: { composer: DiffComposerView | null; input: DiffComposerInputState | undefined })}{#if input}{#await loadTextarea()}<span
       data-diff-composer-fallback=""
     ></span>{:then { KindTextarea }}<KindTextarea
       controller={input.controller}

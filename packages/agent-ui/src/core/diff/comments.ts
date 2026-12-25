@@ -131,14 +131,18 @@ const heightOf = (thread: DiffThread, collapsed: boolean) =>
   collapsed ? 36 : 84 + 52 * thread.comments.length;
 const COMPOSER_HEIGHT = 150;
 
-const holds = (entry: TableEntry, side: string, line: number) => {
-  for (const anchor of entryAnchors(entry)) if (anchor.side === side && anchor.line === line) return true;
-  return false;
-};
-/** The last row holding a line: a removed line sits before the added one that replaced it. */
+// Each line's last row, by side and number: a removed line sits before the added one that replaced it.
+const lineIndexes = new WeakMap<readonly TableEntry[], Map<string, number>>();
 const findLine = (entries: readonly TableEntry[], side: string, line: number) => {
-  for (let i = entries.length - 1; i >= 0; i--) if (holds(entries[i] as TableEntry, side, line)) return i;
-  return -1;
+  let indexes = lineIndexes.get(entries);
+  if (!indexes) {
+    indexes = new Map();
+    entries.forEach((entry, i) => {
+      for (const anchor of entryAnchors(entry)) indexes?.set(`${anchor.side}${anchor.line}`, i);
+    });
+    lineIndexes.set(entries, indexes);
+  }
+  return indexes.get(`${side}${line}`) ?? -1;
 };
 
 /** Everything about comments, loaded once a Diff takes `threads` or `onComment`. */
@@ -146,15 +150,21 @@ export function createComments(host: CommentsHost) {
   const controller = host.createInputController();
   let composerElement: HTMLElement | undefined;
   let focusFrame = 0;
-  /** The Textarea may load after its row, so this waits for it. */
+  /** The Textarea may load after its row, so this waits for it, unless the person moves focus meanwhile. */
   const focusComposer = (el: HTMLElement) => {
-    let frames = 0;
+    const root = el.getRootNode() as Document | ShadowRoot;
+    const from = root.activeElement;
+    let tries = 0;
     const focus = () => {
-      if (!el.isConnected) return;
+      const now = root.activeElement;
+      if (!el.isConnected || el.contains(now) || (now && now !== from && now !== el.ownerDocument.body))
+        return;
       // The Textarea gets its data-slot as it attaches the controller; on web its element is in the page before.
-      if (el.querySelector(`[data-slot="textarea"]`)) controller.focus();
-      if (!el.contains(el.ownerDocument.activeElement) && ++frames < 30)
-        focusFrame = requestAnimationFrame(focus);
+      if (el.querySelector(`[data-slot="textarea"]`)) {
+        if (++tries > 30) return;
+        controller.focus();
+      }
+      focusFrame = requestAnimationFrame(focus);
     };
     cancelAnimationFrame(focusFrame);
     // A frame on, after Vue and Svelte have moved the row: moving a focused node drops its focus.
@@ -175,11 +185,18 @@ export function createComments(host: CommentsHost) {
   // The line a range started from, which Shift extends from.
   let origin: number | undefined;
   let working = false;
+  // Comments, resolves and reopens the host hasn't settled.
+  let sending = 0;
   let error = "";
   let returnTo: string | undefined;
   // Moves on whenever a thread or the composer moves, opens or folds, so the files' rows are placed again.
   let version = 0;
-  const placed = new Map<string, { base: readonly TableEntry[]; version: number; entries: TableEntry[] }>();
+  // What placing rows reads from the threads, so an update that changes none of it places nothing again.
+  let placedThreads = "";
+  const placed = new Map<
+    string,
+    { base: readonly TableEntry[]; numbers: boolean; version: number; entries: TableEntry[] }
+  >();
 
   const threads = () => host.context.options().threads ?? [];
   const byKey = (key: string) => threads().find((thread) => threadKey(thread) === key);
@@ -243,22 +260,22 @@ export function createComments(host: CommentsHost) {
     source: host.actionSource(event, reason),
   });
 
-  /** Calls `onComment`, and with `done`, waits on it: a failure keeps the composer and its text. */
-  const send = (draft: DiffCommentDraft, details: DiffCommentDetails, done?: () => void) => {
+  /** Calls `onComment`, pending until what it returns settles. */
+  const send = (draft: DiffCommentDraft, details: DiffCommentDetails): Promise<void> => {
     const handler = host.context.options().onComment;
-    if (!handler) return;
-    new Promise((resolve) => resolve(handler(draft, details))).then(
-      () => {
-        if (!host.destroyed()) done?.();
-      },
-      () => {
-        if (!done || host.destroyed()) return;
-        working = false;
-        error = "Couldn't add comment";
-        host.show();
-        host.announce(error, { priority: "polite" });
-      },
-    );
+    if (!handler) return Promise.resolve();
+    if (!host.context.store.get().paths.includes(draft.path)) {
+      return Promise.reject(new Error(`No file ${draft.path} in the diff`));
+    }
+    sending++;
+    host.show();
+    const sent = new Promise<void>((resolve) => resolve(handler(draft, details) as void));
+    const settle = () => {
+      sending--;
+      if (!host.destroyed()) host.show();
+    };
+    sent.then(settle, settle);
+    return sent;
   };
 
   const draftOf = (lines: Omit<DiffSelection, "path">, path: string, body: string, threadId?: string) => ({
@@ -270,18 +287,27 @@ export function createComments(host: CommentsHost) {
     body,
   });
 
-  const setResolved = (thread: DiffThread, resolved: boolean, event?: Event) => {
+  const setResolved = (thread: DiffThread, resolved: boolean, event?: Event): Promise<void> | undefined => {
     const handler = host.context.options().onResolve;
     const key = threadKey(thread);
-    if (!handler || locks.has(key) || (thread.resolved === true) === resolved) return;
+    if (!handler || locks.has(key) || (thread.resolved === true) === resolved) return undefined;
     locks.set(key, resolved);
     errors.delete(key);
     const details = detailsOf(event ? "resolve-press" : "imperative", event);
     host.show();
-    new Promise((resolve) => resolve(handler({ threadId: thread.id, resolved }, details))).then(
-      () => {},
+    sending++;
+    const sent = new Promise<void>((resolve) =>
+      resolve(handler({ threadId: thread.id, resolved }, details) as void),
+    );
+    sent.then(
       () => {
-        if (host.destroyed() || locks.get(key) !== resolved) return;
+        sending--;
+        if (!host.destroyed()) host.show();
+      },
+      () => {
+        sending--;
+        if (host.destroyed()) return;
+        if (locks.get(key) !== resolved) return host.show();
         locks.delete(key);
         const message = resolved ? "Couldn't resolve" : "Couldn't reopen";
         errors.set(key, message);
@@ -289,6 +315,7 @@ export function createComments(host: CommentsHost) {
         host.announce(message, { priority: "polite" });
       },
     );
+    return sent;
   };
 
   /**
@@ -408,7 +435,16 @@ export function createComments(host: CommentsHost) {
       }
       if (target?.thread && !targetThread()) target = null;
       if (words.length > 0) host.announce(words.join(". "), { priority: "polite" });
-      version++;
+      const placing = threads()
+        .map(
+          (thread) =>
+            `${threadKey(thread)} ${thread.side}${thread.line} ${isCollapsed(thread)} ${thread.comments.length}`,
+        )
+        .join("\n");
+      if (placing !== placedThreads) {
+        placedThreads = placing;
+        version++;
+      }
     },
 
     /** The keys of a file's folded runs that hold a thread's line, which show their lines. */
@@ -431,7 +467,8 @@ export function createComments(host: CommentsHost) {
     /** A file's rows with each thread under its line, the composer under its lines, and outdated threads first. */
     place: (path: string, base: readonly TableEntry[], numbers: boolean): readonly TableEntry[] => {
       const known = placed.get(path);
-      if (known?.base === base && known.version === version) return known.entries;
+      if (known?.base === base && known.numbers === numbers && known.version === version)
+        return known.entries;
       const after = new Map<number, TableEntry[]>();
       const stale = new Set<string>();
       const add = (index: number, entry: TableEntry) =>
@@ -459,7 +496,7 @@ export function createComments(host: CommentsHost) {
         ...(after.get(-1) ?? []),
         ...base.flatMap((entry, i) => [entry, ...(after.get(i) ?? [])]),
       ];
-      placed.set(path, { base, version, entries });
+      placed.set(path, { base, numbers, version, entries });
       return entries;
     },
 
@@ -467,9 +504,9 @@ export function createComments(host: CommentsHost) {
     selected: (path: string, entries: readonly TableEntry[]) => {
       if (selection?.path !== path) return undefined;
       const end = findLine(entries, selection.side, selection.end);
-      let start = end;
-      while (start > 0 && !holds(entries[start] as TableEntry, selection.side, selection.start)) start--;
-      return end < 0 ? undefined : { start, end, side: selection.side };
+      const first = findLine(entries, selection.side, selection.start);
+      // A first line folded away leaves the lines still drawn.
+      return end < 0 ? undefined : { start: first < 0 ? end : first, end, side: selection.side };
     },
 
     /** The threads, their comments and the composer, for state. */
@@ -581,16 +618,26 @@ export function createComments(host: CommentsHost) {
       error = "";
       host.show();
       const reason = shortcut ? "shortcut" : event ? "comment-press" : "imperative";
-      send(draftOf(lines, sent.path, text, thread?.id), detailsOf(reason, event), () => {
-        if (target !== sent) return;
-        if (id) drafts.delete(id);
-        if (!thread) selection = null;
-        target = null;
-        working = false;
-        text = "";
-        changed();
-        host.announce(thread ? "Reply added" : "Comment added", { priority: "polite" });
-      });
+      send(draftOf(lines, sent.path, text, thread?.id), detailsOf(reason, event)).then(
+        () => {
+          if (host.destroyed()) return;
+          if (id) drafts.delete(id);
+          if (target !== sent) return;
+          if (!thread) selection = null;
+          target = null;
+          working = false;
+          text = "";
+          changed();
+          host.announce(thread ? "Reply added" : "Comment added", { priority: "polite" });
+        },
+        () => {
+          if (host.destroyed() || target !== sent) return;
+          working = false;
+          error = "Couldn't add comment";
+          host.show();
+          host.announce(error, { priority: "polite" });
+        },
+      );
     },
 
     toggleThread: (key: string) => {
@@ -612,19 +659,22 @@ export function createComments(host: CommentsHost) {
 
     reply: (threadId: string, body: string) => {
       const thread = byId(threadId);
-      if (thread)
-        send(draftOf(rangeOf(thread), thread.path, body, threadId), detailsOf("imperative", undefined));
+      if (!thread) return Promise.reject(new Error(`No thread ${threadId}`));
+      return send(draftOf(rangeOf(thread), thread.path, body, threadId), detailsOf("imperative", undefined));
     },
 
     resolve: (threadId: string) => {
       const thread = byId(threadId);
-      if (thread) setResolved(thread, true);
+      return thread && setResolved(thread, true);
     },
 
     reopen: (threadId: string) => {
       const thread = byId(threadId);
-      if (thread) setResolved(thread, false);
+      return thread && setResolved(thread, false);
     },
+
+    /** Whether a comment, resolve or reopen waits on the host. */
+    pending: () => sending > 0,
 
     /** Whether there's a thread, or one resolved or not. */
     hasThreads: (resolved?: boolean) =>

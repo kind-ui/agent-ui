@@ -2,10 +2,12 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: b077e9af
+Last reviewed: 188b2fe8
 
 ## Settled
 
+- Diff's line comment button keeps its 1.5rem by line-height box under a coarse pointer: lines sit 20px apart, so a 44px hit area would take the neighbouring lines' taps (Wave 15).
+- Resolved and outdated Diff threads take `--kind-color-hover`, the quiet fill; `selected` or `current` would read as chosen (Wave 15).
 - **Stylesheets serve five render layers (framework layers plan, 2026-11-20):** Vue, Svelte and Solid parts write the same `data-*` attributes and Tailwind classes as React's, so a component stylesheet keys on attributes core writes, never on a framework's markup. The parity spec compares class lists against React.
 - **Focus rings are keyboard-only, and text fields show none (Design Wave 0, user preference):** every ring is `:focus-visible`, never `:focus` or `:focus-within`, and a text field (input, textarea, the composer's editor, a rename field, a search field) shows its caret and changes nothing else on focus, not even its border. Don't propose a field ring or halo; `styles.test.mjs` fails one.
 - **Text fields' no-ring rule is the one unlayered rule (0.7.1):** `controls.css` ends with a rule outside `@layer components`, `[data-slot]:where(text input, textarea, contenteditable):focus { outline: 2px solid transparent }`, because an unlayered host rule (`:focus-visible:not(input, textarea) { outline: … }` on kindui.dev) beats any layered `outline: none` whatever its specificity, and contenteditable editors aren't `input`s. At (0,2,0) it beats global host rules (`:focus-visible`, `*:focus-visible`, `:not(input, textarea)`); an unlayered host class on a field, declared later, still wins, but a Tailwind utility (layered) can't change a field's outline. Component stylesheets don't repeat `outline: none` on their fields. `tests/browser/wave-1/focus-ring.spec.ts` walks every component's fixture pages on every layer: a click or tap draws no ring, the keyboard rings every control but a text field, and a host rule rings no field.

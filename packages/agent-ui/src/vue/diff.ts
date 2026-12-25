@@ -79,9 +79,12 @@ const parts = createParts(diffPrimitive, {
 });
 
 // Loaded with the first composer, so a Diff without comments carries none of it.
-const KindTextarea = defineAsyncComponent(() =>
-  import("./internal/textarea.js").then(({ KindTextarea }) => KindTextarea),
-);
+const KindTextarea = defineAsyncComponent({
+  loader: () => import("./internal/textarea.js").then(({ KindTextarea }) => KindTextarea),
+  loadingComponent: () => h("span", { "data-diff-composer-fallback": "" }),
+  delay: 0,
+  suspensible: false,
+});
 
 // `$stable` tells Vue these slots never change, so a part that renders again doesn't render the parts inside it.
 const stable = (slot: () => unknown) => ({ default: slot, $stable: true });
@@ -283,15 +286,15 @@ const code = (line: DiffLineView | undefined) => {
   if (line.kind === "collapsed") return [h(DiffCollapsed), h(DiffCollapsedText)];
   const pieces = line.pieces.map(piece);
   return [
-    h(DiffLineComment),
+    line.comment ? h(DiffLineComment) : null,
     line.prefix ? h("span", { "data-diff-hidden": "" }, `${line.prefix} `) : null,
     line.kind === "add" ? h("ins", pieces) : line.kind === "remove" ? h("del", pieces) : pieces,
   ];
 };
 
 /**
- * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for screen readers, or a
- * collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you fill the default slot.
+ * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for
+ * screen readers, or a collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you fill the default slot.
  */
 export const DiffCode = withDefault(parts.Code, "DiffCode", (state: { line: DiffLineView | undefined }) =>
   code(state.line),

@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: b077e9af
+Last reviewed: 188b2fe8
 
 ## Settled
 
+- Diff comments load in their own chunk, a moment after `threads` or `onComment` is first set, so server markup holds no threads and the rows below an outdated thread move once it loads (Wave 15). A Diff without comments carrying none of their code was the condition; the docs say so.
 - Find in page on a folded run in a windowed Diff opens the run at its first line, not at the match: UI SDK's virtualizer gives a run one stand-in and says only which row matched. The next find lands on the line (Wave 13).
 - Diff at scale (Wave 13, over Wave 7's 2,000-row cap and Wave 8 D9): a streamed patch is still laid out whole on each update (about 8 ms at 5,000 lines, 100 ms at 50,000), since agents don't stream files that long; DOM work per line stays flat. Selecting text across a windowed file gets only the drawn rows; `copy` gets the patch.
 - Diff's split layout pairs lines as the word marks do (`pairsOf`), so a line faces the edit its marks compare it with. The lines between two edits pair by position without marks, and only a surplus faces nothing. Past 40 lines a side, or 5,000 comparisons in a file, a block pairs by position and marks each line against the one beside it.
@@ -71,6 +72,8 @@ Last reviewed: b077e9af
 
 ## Known and open (don't report again, check whether fixed)
 
+- Diff comments: a server render starts the comments chunk's `import()` it never uses (Wave 15 review, not measured in a framework server).
+- Diff comments: a thread id or path holding `#` or `:` breaks `pathOf` and `composerKey`, and thread ids share the agent's closed items with file paths (Wave 15 review, not exercised).
 - In WebKit, narrowing a split Diff past `--kind-diff-split-width` logs "ResizeObserver loop completed with undelivered notifications", since the root's observer changes the layout (Wave 13).
 - **Code Block asks `highlight` during server rendering** (Wave 13 E review): the core `api` calls `request()` at creation, so SSR runs a highlighter for tokens the markup can't show. With the shiki `highlight`, its cache makes repeat renders cheap, but the server still loads shiki.
 

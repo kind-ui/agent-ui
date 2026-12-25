@@ -553,7 +553,9 @@ const Code = (props: { line: DiffLineView }) => (
       </>
     }
   >
-    <DiffLineComment />
+    <Show when={props.line.comment}>
+      <DiffLineComment />
+    </Show>
     <Show when={props.line.prefix}>
       <span data-diff-hidden="">{props.line.prefix} </span>
     </Show>
@@ -575,8 +577,8 @@ const Code = (props: { line: DiffLineView }) => (
 export type DiffCodeProps = ComponentProps<typeof parts.Code>;
 
 /**
- * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for screen readers, or a
- * collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you pass children.
+ * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for screen
+ * readers, or a collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you pass children.
  */
 export function DiffCode(props: DiffCodeProps) {
   return (

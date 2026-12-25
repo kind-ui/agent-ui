@@ -166,11 +166,11 @@ Pass `threads` to show review comments under the lines they're on, and `onCommen
 
 A thread is `{ id, path, side, line, startLine?, comments, resolved? }`: `side` is `"new"` for a line of the new file and `"old"` for one only in the old file, like a removed line, and `line` is its number there, or the range's last line with `startLine` its first. Each comment is `{ id, body, author? }`, with `author` a `MessageAuthor`. Lines with threads never fold into **Show N lines**.
 
-With `onComment` set, each line gets a comment button, shown while you hover or focus the line. Pressing it opens a composer under the line; with Shift, the composer opens on the lines from the one pressed before, which stay tinted. **Comment** calls `onComment` with the draft, `{ path, side, line, startLine?, body }`, or with `threadId` for a reply, and `details`, whose `reason` is `"comment-press"`, `"shortcut"` or `"imperative"`. Return a promise: the composer shows **Sending…** until it settles, then closes once it resolves, so add the comment to `threads` then. If it rejects, the composer says "Couldn't add comment" and keeps what was written.
+With `onComment` set, each line gets a comment button over its sign, drawn while you hover the line or focus the button; on a touch screen, tap the sign. Pressing it opens a composer under the line; with Shift, the composer opens on the lines from the one pressed before, which stay tinted. **Comment** calls `onComment` with the draft, `{ path, side, line, startLine?, body }`, or with `threadId` for a reply, and `details`, whose `reason` is `"comment-press"`, `"shortcut"` or `"imperative"`. Return a promise: the composer shows **Sending…** until it settles, then closes once it resolves, so add the comment to `threads` then. If it rejects, the composer says "Couldn't add comment" and keeps what was written.
 
 Pass `onResolve` to offer **Resolve** and **Reopen** on each thread. It gets `{ threadId, resolved }` and stays locked until you change the thread's `resolved`. A resolved thread folds to its title, "Line 3 · Resolved · 2 comments", which opens it again. A thread whose line isn't in the diff any more, after the file changed, says "Outdated" and moves to the top of its file.
 
-Without `threads` and `onComment`, the diff loads none of the comment code.
+Without `threads` and `onComment`, the diff loads none of the comment code. With them, that code loads in the browser, so server-rendered markup shows no threads until it has.
 
 ### Keyboard
 

@@ -29,9 +29,9 @@
     "./experimental/genui/surface structure": 1606,
     "./experimental/genui/surface regex": 4074,
     "./experimental/genui/surface icons": 2870,
-    "./core comments": 4000,
+    "./core comments": 4200,
     "./core diffPrimitive findable-rows": 2400,
-    "./core diffPrimitive comments": 4000
+    "./core diffPrimitive comments": 4200
   },
   "total": {
     "./core": 370500

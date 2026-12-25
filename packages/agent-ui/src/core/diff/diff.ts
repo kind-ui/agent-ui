@@ -131,7 +131,7 @@ export type DiffOptions = {
   motion?: MotionMode;
   /**
    * Review comments, each under the line it's on. A thread whose line isn't in the diff shows first in its file, as
-   * outdated, and one on a folded line shows the lines around it. Needs line numbers.
+   * outdated, and one on a folded line shows the lines around it. Needs line numbers. Defaults to none.
    */
   threads?: DiffThread[];
   /**
@@ -187,7 +187,9 @@ export type DiffState = {
   motion: MotionMode;
   /** True for 2 s after a file's patch is copied. */
   copied: boolean;
+  /** Whether the comment buttons and Reply show: `onComment` is set and comments have loaded. */
   canComment: boolean;
+  /** Whether Resolve and Reopen show: `onResolve` is set and comments have loaded. */
   canResolve: boolean;
   /** The threads, by key. Empty until comments load, a moment after `threads` or `onComment` is first set. */
   threads: Readonly<Record<string, DiffThreadView>>;
@@ -260,16 +262,19 @@ export type DiffApi = {
   inContent: (path: string, node: Node) => boolean;
   /** K keeps and U undoes the file or change a focused row holds. */
   shortcut: (event: KeyboardEvent, path: string, change?: number) => void;
-  /** Comments on lines of a file. Offered while `onComment` is set. */
+  /**
+   * Comments on lines of a file, settling as `onComment`'s promise does; a file not in the diff rejects. Offered
+   * while `onComment` is set.
+   */
   readonly comment:
-    | ((path: string, side: "old" | "new", line: number, body: string, startLine?: number) => void)
+    | ((path: string, side: "old" | "new", line: number, body: string, startLine?: number) => Promise<void>)
     | undefined;
-  /** Replies in a thread, by its id. Offered while `onComment` is set and there's a thread. */
-  readonly reply: ((threadId: string, body: string) => void) | undefined;
+  /** Replies in a thread, by its id, settling as `onComment`'s promise does. Offered while `onComment` is set and there's a thread. */
+  readonly reply: ((threadId: string, body: string) => Promise<void>) | undefined;
   /** Resolves a thread, by its id. Offered while `onResolve` is set and a thread isn't resolved. */
-  readonly resolve: ((threadId: string) => void) | undefined;
-  /** Reopens a resolved thread, by its id. */
-  readonly reopen: ((threadId: string) => void) | undefined;
+  readonly resolve: ((threadId: string) => Promise<void> | undefined) | undefined;
+  /** Reopens a resolved thread, by its id. Offered while `onResolve` is set and a thread is resolved. */
+  readonly reopen: ((threadId: string) => Promise<void> | undefined) | undefined;
   /** What the comment parts call, once comments load. */
   readonly comments: Comments | undefined;
 };
@@ -607,6 +612,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     let destroyed = false;
     // Each locked target, with the file it was locked for and the call that locked it.
     const locks = new Map<string, { action: DiffAction; file: DiffFile; call: number; all: boolean }>();
+    const isPending = () => [...locks.values()].some((lock) => lock.call > 0) || comments?.pending() === true;
     let calls = 0;
     let comments: Comments | undefined;
     let loadingComments = false;
@@ -637,7 +643,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         streaming: next.streaming,
         label: labelOf(options, paths),
         single: paths.length === 1,
-        pending: locks.size > 0 && [...locks.values()].some((lock) => lock.call > 0),
+        pending: isPending(),
         // Only once comments load, so no comment part shows before its code is in.
         canComment: comments !== undefined && options.onComment !== undefined,
         canResolve: comments !== undefined && options.onResolve !== undefined,
@@ -696,6 +702,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     /** Puts the rows in view, and their lines, in state, with `more` in the same write. */
     const show = (more: Partial<DiffState> = {}) => {
       const state = store.get();
+      const canComment = more.canComment ?? state.canComment;
       const files = context.options().files ?? [];
       const lines: Record<string, DiffLineView> = {};
       const rows: Record<string, readonly DiffTableRow[]> = {};
@@ -745,13 +752,15 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           })) {
             const isSelected =
               selected.has(entry.key) && (view.side === undefined || view.side === range?.side);
-            lines[key] = isSelected ? { ...view, selected: true } : view;
+            const comment = canComment && view.anchor !== undefined;
+            lines[key] = isSelected || comment ? { ...view, selected: isSelected, comment } : view;
           }
         }
       }
       const views = comments?.views();
       store.set({
         ...more,
+        pending: isPending(),
         ...(views && {
           threads: keepSame(state.threads, views.threads),
           comments: keepSame(state.comments, views.comments),

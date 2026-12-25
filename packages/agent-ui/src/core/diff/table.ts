@@ -84,6 +84,8 @@ export interface DiffLineView {
   anchor: DiffAnchor | undefined;
   /** Whether it's in the lines a comment is being written on. */
   selected: boolean;
+  /** Whether it shows a comment button: comments are on and it has an anchor. */
+  comment: boolean;
 }
 
 /** A row of a file's table before it's drawn. */
@@ -254,6 +256,7 @@ const EMPTY: DiffLineView = {
   hiddenText: "",
   anchor: undefined,
   selected: false,
+  comment: false,
 };
 
 const textOf = (row: DiffRow): string => (row.lines ?? []).map((line) => line.text).join("\n");
@@ -307,9 +310,9 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
       undone,
       anchor:
         newLine !== undefined && row.kind !== "remove"
-          ? { side: "new", line: newLine }
+          ? anchorAt("new", newLine)
           : oldLine !== undefined
-            ? { side: "old", line: oldLine }
+            ? anchorAt("old", oldLine)
             : undefined,
     };
   };
@@ -320,6 +323,11 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
     [`${entry.key}|new`, view(entry.new, "new")],
   ];
 }
+
+// One object per side and line, so a line view that didn't change stays equal to the one before it.
+const ANCHORS: Record<DiffAnchor["side"], DiffAnchor[]> = { old: [], new: [] };
+const anchorAt = (side: DiffAnchor["side"], line: number): DiffAnchor =>
+  (ANCHORS[side][line] ??= { side, line });
 
 /** What find in page searches in a row that isn't drawn. */
 export const entryText = (entry: TableEntry): string | readonly string[] => {

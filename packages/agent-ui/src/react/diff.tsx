@@ -478,7 +478,7 @@ const code = (line: DiffLineView | undefined) => {
   const Tag = line.kind === "add" ? "ins" : line.kind === "remove" ? "del" : Fragment;
   return (
     <>
-      {LINE_COMMENT}
+      {line.comment && LINE_COMMENT}
       {line.prefix && <span data-diff-hidden="">{line.prefix} </span>}
       <Tag>{pieces}</Tag>
     </>

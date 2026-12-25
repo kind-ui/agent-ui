@@ -110,7 +110,7 @@ const outcome = (part: Element, { text: words, working }: { text: string; workin
   part.replaceChildren(...(working ? [mark] : []), words);
 };
 
-const code = (part: Element, line: DiffLineView, commentable: boolean) => {
+const code = (part: Element, line: DiffLineView) => {
   if (line.kind === "collapsed") {
     const button = element(part, "kind-diff-collapsed");
     button.append(element(part, "button", {}, line.show));
@@ -127,13 +127,23 @@ const code = (part: Element, line: DiffLineView, commentable: boolean) => {
   const wrap = line.kind === "add" ? "ins" : line.kind === "remove" ? "del" : undefined;
   const body = wrap ? element(part, wrap) : undefined;
   body?.append(...pieces);
-  const comment = element(part, "kind-diff-line-comment");
-  comment.append(element(part, "button"));
-  part.replaceChildren(
-    ...(commentable && line.anchor ? [comment] : []),
+  const rest = [
     ...(line.prefix ? [element(part, "span", { "data-diff-hidden": "" }, `${line.prefix} `)] : []),
     ...(body ? [body] : pieces),
-  );
+  ];
+  if (!line.comment) {
+    part.replaceChildren(...rest);
+    return;
+  }
+  // The comment button stays where it is, so a redraw never takes focus from it.
+  let comment = part.firstElementChild;
+  if (comment?.localName !== "kind-diff-line-comment") {
+    comment = element(part, "kind-diff-line-comment");
+    comment.append(element(part, "button"));
+    part.replaceChildren(comment);
+  }
+  while (comment.nextSibling) comment.nextSibling.remove();
+  comment.after(...rest);
 };
 
 // Children this element added to a list or table, by key, so it moves and removes only its own.
@@ -166,17 +176,8 @@ const place = (
   }
 };
 
-// Whether each code part was drawn with its line's comment button.
-const commentableOf = new WeakMap<Element, boolean>();
-
-const drawLine = (row: Element | undefined, line: DiffLineView | undefined, commentable: boolean) => {
-  if (!line) return;
-  const part = row?.querySelector(":scope > kind-diff-code");
-  if (part && commentableOf.get(part) !== commentable) {
-    commentableOf.set(part, commentable);
-    drawn.delete(part);
-  }
-  draw(part, line, (el, value) => code(el, value, commentable));
+const drawLine = (row: Element | undefined, line: DiffLineView | undefined) => {
+  if (line) draw(row?.querySelector(":scope > kind-diff-code"), line, code);
 };
 
 const drawThread = (row: Element, key: string, state: DiffState) => {
@@ -219,17 +220,21 @@ const placeError = (cell: Element | null, before: string, error: string) => {
   if (!shown) cell.insertBefore(next, cell.querySelector(`:scope > ${before}`));
 };
 
-let textarea: Promise<void> | undefined;
+// Whether the Textarea loaded.
+let textarea: Promise<boolean> | undefined;
 
 const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () => void) => {
   const { composer } = state;
   const input = api.comments?.input();
   if (!composer || !input) return;
   // Loaded with the first composer, so a Diff without comments carries none of it.
-  if (!textarea)
-    textarea = import("./internal/textarea.js").then(({ defineInternalTextarea }) =>
-      defineInternalTextarea(),
-    );
+  textarea ??= import("./internal/textarea.js").then(
+    ({ defineInternalTextarea }) => {
+      defineInternalTextarea();
+      return true;
+    },
+    () => false,
+  );
   const field = row.querySelector<Element & { controller?: unknown }>("ui-textarea");
   const box = row.querySelector("textarea");
   if (box) {
@@ -237,7 +242,7 @@ const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () 
     write(box, "readOnly", input.readOnly);
   }
   if (field && customElements.get("ui-textarea")) write(field, "controller", input.controller);
-  else void textarea.then(repaint);
+  else if (field) void textarea.then((loaded) => loaded && repaint());
   placeError(row.querySelector("kind-diff-composer-cell"), "[data-diff-composer-actions]", composer.error);
   draw(row.querySelector("kind-diff-composer-cancel"), "Cancel", label);
   draw(
@@ -316,10 +321,10 @@ const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi, r
   for (const [id, row] of rows) {
     const el = rowsOf.get(table)?.get(id);
     if (!el) continue;
-    if (row.kind === "line") drawLine(el, state.lines[row.key], state.canComment);
+    if (row.kind === "line") drawLine(el, state.lines[row.key]);
     if (row.kind === "pair") {
-      drawLine(el.children[0], state.lines[`${row.key}|old`], state.canComment);
-      drawLine(el.children[1], state.lines[`${row.key}|new`], state.canComment);
+      drawLine(el.children[0], state.lines[`${row.key}|old`]);
+      drawLine(el.children[1], state.lines[`${row.key}|new`]);
     }
     if (row.kind === "thread") drawThread(el, row.key, state);
     if (row.kind === "composer") drawComposer(el, state, api, repaint);
@@ -571,5 +576,17 @@ export interface KindDiffElement
 declare global {
   interface HTMLElementTagNameMap {
     "kind-diff": KindDiffElement;
+    "kind-diff-line-comment": HTMLElement;
+    "kind-diff-thread": HTMLElement;
+    "kind-diff-thread-cell": HTMLElement;
+    "kind-diff-thread-toggle": HTMLElement;
+    "kind-diff-thread-comments": HTMLElement;
+    "kind-diff-comment": HTMLElement;
+    "kind-diff-thread-reply": HTMLElement;
+    "kind-diff-thread-resolve": HTMLElement;
+    "kind-diff-composer": HTMLElement;
+    "kind-diff-composer-cell": HTMLElement;
+    "kind-diff-composer-cancel": HTMLElement;
+    "kind-diff-composer-submit": HTMLElement;
   }
 }

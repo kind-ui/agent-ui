@@ -704,6 +704,12 @@
         background-color: SelectedItemText;
       }
     }
+    /* A selected line's bar and tint are a shadow and a gradient, which forced colors drop. */
+    [data-slot="kind-diff-line"][data-selected],
+    [data-slot="kind-diff-pair"] > [data-selected] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
 
   /* Touch screens and narrow containers: Keep and Undo always show, as icon buttons named by the path. */
@@ -817,7 +823,10 @@
     }
   }
 
-  /* A line's comment button sits over its sign, shown on the line's hover or focus, or while its line is selected. */
+  /*
+   * A line's comment button sits over its sign and draws only on the line's hover or its own focus, so the sign
+   * shows otherwise; on a touch screen, tapping the sign comments.
+   */
   [data-slot="kind-diff-code"] {
     position: relative;
   }
@@ -833,29 +842,28 @@
     border: 0;
     border-radius: var(--kind-radius-sm);
     background-color: var(--kind-color-primary);
-    color: var(--kind-color-on-accent);
+    color: var(--kind-color-primary-fg);
     font-family: var(--kind-font-sans, inherit);
     font-size: var(--kind-text-sm);
     user-select: none;
     cursor: pointer;
+    opacity: 0;
 
     &::before {
       content: "+" / "";
     }
     &:focus-visible {
+      opacity: 1;
       outline: var(--kind-focus-ring);
       outline-offset: var(--kind-focus-offset);
     }
   }
-  [data-slot="kind-diff"][data-layout="split"] [data-side] [data-slot="kind-diff-line-comment"] {
+  :where([data-slot="kind-diff"][data-layout="split"] [data-side]) [data-slot="kind-diff-line-comment"] {
     inset-inline-start: 0;
+    width: 1.25rem;
   }
   @media (hover: hover) {
-    [data-slot="kind-diff-line-comment"]:where([aria-pressed="false"]):not(:focus-visible) {
-      opacity: 0;
-    }
-    :is([data-slot="kind-diff-line"], [data-side]):hover
-      > [data-slot="kind-diff-code"]
+    :where(:is([data-slot="kind-diff-line"], [data-side]):hover > [data-slot="kind-diff-code"])
       > [data-slot="kind-diff-line-comment"] {
       opacity: 1;
     }
@@ -864,6 +872,10 @@
   [data-slot="kind-diff-pair"] > [data-selected] {
     box-shadow: inset 2px 0 0 var(--kind-color-primary);
     background-image: linear-gradient(var(--kind-color-selected), var(--kind-color-selected));
+
+    &:dir(rtl) {
+      box-shadow: inset -2px 0 0 var(--kind-color-primary);
+    }
   }
 
   /* A thread and the composer span every column, their content kept in view as the lines scroll sideways. */
@@ -935,9 +947,10 @@
   [data-slot="kind-diff-composer-cell"] > :not([data-diff-composer-actions], [data-diff-error]) {
     width: 100%;
   }
+  /* The Textarea's height while it loads: three lines, its padding and its border. */
   [data-diff-composer-fallback] {
     display: block;
-    min-height: 5.25rem;
+    min-height: calc(3 * var(--kind-text-sm-leading) + 1rem + 2px);
   }
   :is([data-slot="kind-diff-thread-cell"], [data-slot="kind-diff-composer-cell"]) [data-diff-error] {
     color: var(--kind-color-danger);

@@ -20,7 +20,7 @@ const loaded = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const mount = async (options) => {
   const instance = diffPrimitive({ files: [file], ...options });
-  await loaded();
+  while (!instance.api.comments) await loaded();
   return instance;
 };
 
@@ -202,5 +202,52 @@ test("agents comment, reply and resolve by name", async () => {
     [{ path: "a.ts", side: "new", line: 9, threadId: "t1", body: "Yes" }, "imperative"],
     { threadId: "t1", resolved: true },
   ]);
+  instance.destroy();
+});
+
+test("closing the composer while it sends doesn't keep the sent text as a draft", async () => {
+  let resolve;
+  const instance = await mount({ onComment: () => new Promise((done) => (resolve = done)) });
+  const key = keyOf(instance, "line 9");
+  instance.api.comments.pressLine(key);
+  instance.api.comments.writeComment("Why?");
+  instance.api.comments.submitComment();
+  instance.api.comments.closeComposer();
+  resolve();
+  await loaded();
+  instance.api.comments.pressLine(key);
+  assert.equal(instance.api.comments.commentText(), "");
+  instance.destroy();
+});
+
+test("an agent's comment is pending until it settles, fails when it rejects, and needs a file in the diff", async () => {
+  let reject;
+  const calls = [];
+  const instance = await mount({
+    onComment: (comment) => {
+      calls.push(comment.path);
+      return new Promise((_, fail) => (reject = fail));
+    },
+  });
+  const sent = instance.api.comment("a.ts", "new", 9, "Why?");
+  assert.equal(instance.get().pending, true);
+  reject(new Error("offline"));
+  await assert.rejects(sent);
+  assert.equal(instance.get().pending, false);
+  await assert.rejects(instance.api.comment("nope.ts", "new", 1, "Why?"));
+  assert.deepEqual(calls, ["a.ts"]);
+  instance.destroy();
+});
+
+test("a selection whose first line folds away starts at its last line, not the file's top", async () => {
+  const instance = await mount({ onComment() {} });
+  instance.api.comments.pressLine(keyOf(instance, "line 12"));
+  instance.api.comments.pressLine(keyOf(instance, "line 13"), { shiftKey: true });
+  instance.setOptions({ files: [{ ...file, after: numbered(20, 16) }], onComment() {} });
+  const selected = Object.values(instance.get().lines).filter((line) => line.selected);
+  assert.deepEqual(
+    selected.map((line) => line.text ?? line.show),
+    ["line 13"],
+  );
   instance.destroy();
 });
