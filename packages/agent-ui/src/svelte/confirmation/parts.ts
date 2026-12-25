@@ -9,6 +9,7 @@ export const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  option: "button",
   approve: "button",
   always: "button",
   deny: "button",

@@ -13,6 +13,8 @@ const parts = createParts(toolPrimitive, {
   meta: "span",
   approval: "span",
   content: "div",
+  command: "pre",
+  "command-toggle": "button",
   input: "div",
   "input-copy": "button",
   output: "div",
@@ -78,6 +80,18 @@ const heading = (text: string, badge: string, copy: Component) =>
     h(copy),
   ]);
 
+export const ToolCommand = withDefault<{ command: string }>(
+  parts.Command,
+  "ToolCommand",
+  ({ state }) => state.command,
+);
+
+export const ToolCommandToggle = withDefault<{ label: string }>(
+  parts.CommandToggle,
+  "ToolCommandToggle",
+  ({ state }) => state.label,
+);
+
 /**
  * The input as code, labeled "Partial" while it streams, with its copy button, unless you fill the slot. The code
  * block is named by the tool, like "search_docs input".
@@ -87,8 +101,10 @@ export const ToolInput = withDefault<{
   code: string;
   streaming: boolean;
   highlight: Highlight | undefined;
+  hasCommand: boolean;
 }>(parts.Input, "ToolInput", ({ state }) => [
   heading("Input", "Partial", ToolInputCopy),
+  ...(state.hasCommand ? [h(ToolCommand), h(ToolCommandToggle)] : []),
   h(CodeBlock, {
     "aria-label": state.label,
     header: false,

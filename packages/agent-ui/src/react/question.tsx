@@ -15,6 +15,7 @@ import { KindTextarea } from "./internal/textarea.js";
 const parts = createParts(questionPrimitive, {
   root: "form",
   description: "p",
+  progress: "p",
   item: "fieldset",
   prompt: "legend",
   "item-description": "p",
@@ -23,6 +24,7 @@ const parts = createParts(questionPrimitive, {
   field: "div",
   "item-error": "p",
   actions: "div",
+  back: "button",
   submit: "button",
   skip: "button",
   status: "span",
@@ -43,8 +45,16 @@ export function Question({ children = DEFAULT_PARTS, ...props }: QuestionProps) 
 }
 
 export const QuestionActions = parts.Actions;
+export const QuestionBack = parts.Back;
 export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
+
+export function QuestionProgress({
+  children = ({ label }) => label,
+  ...props
+}: ComponentProps<typeof parts.Progress>) {
+  return <parts.Progress {...props}>{children}</parts.Progress>;
+}
 
 export type QuestionItemProps = ComponentProps<typeof parts.Item>;
 
@@ -106,7 +116,7 @@ export type QuestionChoicesProps = ComponentProps<typeof parts.Choices>;
 export function QuestionChoices({
   children = (state) => {
     if (!("kind" in state)) return null;
-    const options = state.options.map((option) => (
+    const options = state.options.map((option, index) => (
       // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
       <label key={option.value} data-question-option="">
         {state.kind === "single" ? (
@@ -122,6 +132,11 @@ export function QuestionChoices({
           <span>{option.label}</span>
           {option.description ? <span data-question-option-description="">{option.description}</span> : null}
         </span>
+        {index < 9 && (
+          <span aria-hidden="true" data-question-digit="">
+            {index + 1}
+          </span>
+        )}
       </label>
     ));
     return state.kind === "single" ? (
@@ -340,6 +355,7 @@ const DEFAULT_ITEM_PARTS = (
 
 const ACTIONS = (
   <QuestionActions>
+    <QuestionBack>Back</QuestionBack>
     <QuestionSubmit />
     <QuestionSkip />
     <QuestionStatus />
@@ -350,6 +366,7 @@ const ACTIONS = (
 const DEFAULT_PARTS: QuestionProps["children"] = ({ questions }) => (
   <>
     <QuestionDescription />
+    <QuestionProgress />
     {questions.map((question) => (
       <QuestionItem key={question.id} value={question.id} />
     ))}

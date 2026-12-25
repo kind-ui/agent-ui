@@ -4,6 +4,7 @@ import {
   aggregateStatus,
   stepGroupFinished,
   stepGroupMeta,
+  stepGroupPrimitive,
   stepGroupSentence,
   stepGroupTitle,
 } from "@kind-ui/agent-ui/core";
@@ -15,6 +16,34 @@ const kinds = {
   agent: { live: "Running", done: "Ran", one: "agent", many: "agents" },
 };
 const item = (id, status, kind, target) => ({ id, status, kind, target });
+
+test("opt-in work groups seed a bounded first window and keep the total height", () => {
+  const items = Array.from({ length: 500 }, (_, index) => item(`tool-${index}`, "complete"));
+  const plain = stepGroupPrimitive({ items });
+  const group = stepGroupPrimitive({ items, virtualize: true });
+  assert.deepEqual(plain.api.getRows(), []);
+  const rows = group.api.getRows();
+  assert.ok(rows.length > 0 && rows.length < 30);
+  assert.equal(rows[0].key, "tool-0");
+  assert.ok(group.get().virtualSize > rows.at(-1).start + rows.at(-1).size);
+  plain.destroy();
+  group.destroy();
+});
+
+test("reapplying equivalent items does not republish the unbound work window", async () => {
+  const items = [item("one", "complete")];
+  const nextItems = [item("first", "complete"), ...items];
+  const windows = [];
+  const onRowsChange = (rows) => {
+    windows.push(rows.map(({ key }) => key));
+    if (windows.length === 1) group.setOptions({ virtualize: true, items: [...nextItems], onRowsChange });
+  };
+  const group = stepGroupPrimitive({ virtualize: true, items, onRowsChange });
+  group.setOptions({ virtualize: true, items: nextItems, onRowsChange });
+  await new Promise(setImmediate);
+  assert.deepEqual(windows, [["first", "one"]]);
+  group.destroy();
+});
 
 test("the group takes its most urgent child's status", () => {
   assert.equal(aggregateStatus(["complete", "awaiting-input", "error"]), "awaiting-input");

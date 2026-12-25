@@ -4,7 +4,7 @@
 
   export const variants = ["all", "reduced"];
 
-  const { host, approve, deny, always } = confirmationHost();
+  const { host, approve, deny, always, decide } = confirmationHost();
   const more = moreConfirmations();
 
   export const allow = (step: AgentAction) => !step.confirm || host.permit;
@@ -58,6 +58,7 @@
       onApprove={approve}
       onDeny={deny}
       onAlwaysAllow={options.alwaysTarget ? always : undefined}
+      onDecision={options.decisionOptions ? decide : undefined}
       motion={variant === "reduced" ? "reduced" : undefined}
     />{/each}
 </div>

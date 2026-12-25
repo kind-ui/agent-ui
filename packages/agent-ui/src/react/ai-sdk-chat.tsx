@@ -182,6 +182,7 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export {
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,
@@ -1117,7 +1118,9 @@ function ChatTool({
         </Tool>
       );
   }
-  if (!shown.files && !shown.output) return <Tool call={call} error={error} onRetry={onRetry} {...decide} />;
+  if (!shown.files && !shown.output) {
+    return <Tool call={shown.call ?? call} error={error} onRetry={onRetry} {...decide} />;
+  }
   return (
     <Tool call={call} error={error} onRetry={onRetry} {...decide}>
       <ToolTrigger>

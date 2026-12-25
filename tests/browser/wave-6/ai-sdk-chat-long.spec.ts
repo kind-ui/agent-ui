@@ -145,3 +145,32 @@ test("without search, mod+f is the browser's", async ({ page }) => {
   await expect(page.locator('[data-slot="kind-conversation-search"]')).toHaveCount(0);
   await expect(prompt(page)).toBeFocused();
 });
+
+test("a resized terminal keeps its height when its row scrolls away and back", async ({ page }) => {
+  await page.goto("/?c=ai-sdk-chat&case=resizable-terminal");
+  const panel = page.locator("[data-terminal-resize-panel]");
+  const grip = page.getByRole("separator", { name: "Resize output" });
+  await atEnd(page);
+  await expect(panel).toHaveCount(0);
+
+  const trigger = page.getByRole("button", { name: "tail -n 80 build.log" });
+  await scrollTo(page, 0);
+  await trigger.click();
+  await expect(grip).toBeVisible();
+  const before = (await panel.boundingBox())?.height ?? 0;
+  await grip.focus();
+  for (let i = 0; i < 10; i++) await grip.press("ArrowDown");
+  await expect.poll(async () => (await panel.boundingBox())?.height ?? 0).toBeGreaterThan(before + 20);
+  const resized = Math.round((await panel.boundingBox())?.height ?? 0);
+
+  // The conversation keeps the focused row, so focus leaves it first. Then far enough that the row is dropped, and back.
+  await prompt(page).focus();
+  await viewport(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(panel).toHaveCount(0);
+  await scrollTo(page, 0);
+  await trigger.click();
+  await expect(grip).toBeVisible();
+  await expect.poll(async () => Math.round((await panel.boundingBox())?.height ?? 0)).toBe(resized);
+});

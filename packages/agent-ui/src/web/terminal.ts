@@ -4,11 +4,13 @@ import {
   type TerminalApi,
   type TerminalCopyReason,
   type TerminalOptions,
+  type TerminalResizeReason,
   type TerminalState,
   terminalPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
+import "@ui-sdk/web/resizable";
 import {
   APPROVAL_KINDS,
   type ApprovalAttributes,
@@ -20,6 +22,41 @@ import {
 } from "./confirmation.js";
 
 const DEFAULT_PARTS = `<kind-terminal-trigger><button><kind-terminal-icon></kind-terminal-icon><kind-terminal-title></kind-terminal-title><kind-terminal-exit></kind-terminal-exit><kind-terminal-meta></kind-terminal-meta></button></kind-terminal-trigger><kind-terminal-approval></kind-terminal-approval><kind-terminal-content><div data-terminal-screen data-kind-code><div data-terminal-header><kind-terminal-command></kind-terminal-command><kind-terminal-copy><button></button></kind-terminal-copy></div><kind-terminal-viewport><kind-terminal-output></kind-terminal-output></kind-terminal-viewport><kind-terminal-jump><button hidden>Jump to latest</button></kind-terminal-jump></div></kind-terminal-content>`;
+
+const RESIZABLE_PARTS = `<ui-resizable orientation="vertical" step="4" data-terminal-resize-track><ui-resizable-panel min-size="2.5rem" data-terminal-resize-panel></ui-resizable-panel><ui-resizable-handle aria-label="Resize output" data-terminal-resize-grip></ui-resizable-handle><ui-resizable-panel inert></ui-resizable-panel></ui-resizable>`;
+
+type Movable = Element & { moveBefore?: (node: Node, before: Node | null) => void };
+
+const OWNED_RESIZE = new WeakSet<Element>();
+
+const wrapViewport = (el: Element, resizable: boolean, size: string | number) => {
+  const screen = el.querySelector<Movable>(":scope > kind-terminal-content > [data-terminal-screen]");
+  if (!screen) return;
+  let frame = screen.querySelector(":scope > kind-terminal-resize");
+  if (resizable) {
+    const viewport = screen.querySelector(":scope > kind-terminal-viewport");
+    if (!viewport) return;
+    if (frame && !OWNED_RESIZE.has(frame)) return;
+    if (!frame) {
+      frame = el.ownerDocument.createElement("kind-terminal-resize");
+      OWNED_RESIZE.add(frame);
+      frame.innerHTML = RESIZABLE_PARTS;
+      frame.querySelector("[data-terminal-resize-panel]")?.setAttribute("default-size", String(size));
+      viewport.before(frame);
+    }
+    const panel = frame.querySelector<Movable>("[data-terminal-resize-panel]");
+    if (panel?.querySelector(":scope > kind-terminal-viewport")) return;
+    if (panel?.moveBefore) panel.moveBefore(viewport, null);
+    else panel?.append(viewport);
+  } else if (frame && OWNED_RESIZE.has(frame)) {
+    const viewport = frame.querySelector("kind-terminal-viewport");
+    if (viewport) {
+      if (screen.moveBefore) screen.moveBefore(viewport, frame);
+      else frame.before(viewport);
+    }
+    frame.remove();
+  }
+};
 
 // Parts this element wrote text into. A part someone wrote into keeps what they wrote, as React's children do. Kept
 // across instances, because UI SDK rebuilds one when the element returns to the page.
@@ -127,6 +164,9 @@ export function defineTerminal(): void {
       render: (el, instance) => {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
         const api = instance.api as TerminalApi;
+        const { resizable } = instance.get() as TerminalState;
+        const size = () => api.resizeState(instance.get() as TerminalState).defaultSize;
+        wrapViewport(el, resizable, size());
         const draw = () => {
           const state = instance.get() as TerminalState;
           fillTitle(el.querySelector("kind-terminal-title"), api.titleSpans(state));
@@ -144,7 +184,30 @@ export function defineTerminal(): void {
           if (output) drawLines(output, state);
         };
         draw();
-        return instance.subscribe(draw);
+        const unsubscribe = instance.subscribe(draw);
+        if (!resizable) return unsubscribe;
+        const arrivals = new MutationObserver((records) => {
+          if (
+            records.some(({ addedNodes }) =>
+              [...addedNodes].some(
+                (node) =>
+                  node instanceof Element &&
+                  node.matches(
+                    "kind-terminal-content, [data-terminal-screen], [data-terminal-screen] > kind-terminal-viewport",
+                  ) &&
+                  node.closest("kind-terminal") === el,
+              ),
+            )
+          ) {
+            wrapViewport(el, resizable, size());
+            draw();
+          }
+        });
+        arrivals.observe(el, { childList: true, subtree: true });
+        return () => {
+          arrivals.disconnect();
+          unsubscribe();
+        };
       },
     },
     trigger: { tag: "kind-terminal-trigger", target: wrappedButton, display: "contents" },
@@ -156,6 +219,7 @@ export function defineTerminal(): void {
     content: "kind-terminal-content",
     command: "kind-terminal-command",
     copy: { tag: "kind-terminal-copy", target: wrappedButton, display: "contents" },
+    resize: "kind-terminal-resize",
     viewport: "kind-terminal-viewport",
     output: "kind-terminal-output",
     line: "kind-terminal-line",
@@ -166,6 +230,7 @@ export function defineTerminal(): void {
 export type KindTerminalEvents = {
   openchange: UiChangeEvent<boolean, StepOpenChangeReason>;
   terminalcopy: UiChangeEvent<string, TerminalCopyReason>;
+  outputheightchange: UiChangeEvent<number, TerminalResizeReason>;
   approve: KindConfirmationEvents["approve"];
   deny: KindConfirmationEvents["deny"];
   alwaysallow: KindConfirmationEvents["alwaysallow"];
@@ -192,6 +257,7 @@ declare global {
     "kind-terminal-content": HTMLElement;
     "kind-terminal-command": HTMLElement;
     "kind-terminal-copy": HTMLElement;
+    "kind-terminal-resize": HTMLElement;
     "kind-terminal-viewport": HTMLElement;
     "kind-terminal-output": HTMLElement;
     "kind-terminal-line": HTMLElement;

@@ -6,6 +6,7 @@
     --kind-terminal-max-height: 20rem;
     --kind-terminal-font-size: var(--kind-code-font-size);
     --kind-terminal-line-height: var(--kind-code-line-height);
+    --kind-terminal-grip-height: 1.5rem;
   }
 
   [data-slot="kind-terminal-title"]:where([data-command]) {
@@ -75,7 +76,7 @@
     }
   }
 
-  [data-slot="kind-terminal-meta"]:empty {
+  [data-slot="kind-terminal-meta"]:empty:where(:not([data-timing], [data-stalled])) {
     display: none;
   }
 
@@ -208,6 +209,68 @@
     }
   }
 
+  [data-slot="kind-terminal-resize"] {
+    --kind-terminal-resize-cap: clamp(8rem, 60dvh, 40rem);
+    position: relative;
+    display: block;
+    block-size: calc(
+      var(
+        --kind-terminal-output-height,
+        (var(--kind-terminal-resize-cap) - var(--kind-terminal-grip-height)) /
+        2
+      ) +
+      var(--kind-terminal-grip-height)
+    );
+    overflow: clip;
+
+    &[hidden] {
+      display: none;
+    }
+
+    & [data-slot="kind-terminal-viewport"] {
+      block-size: 100%;
+      min-block-size: 0;
+      max-block-size: none;
+    }
+  }
+
+  [data-terminal-resize-track] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: var(--kind-terminal-resize-cap);
+  }
+
+  [data-terminal-resize-grip] {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: var(--kind-terminal-grip-height);
+    flex: none;
+    cursor: ns-resize;
+
+    &::after {
+      content: "";
+      inline-size: 2rem;
+      border-block-start: 2px solid var(--kind-color-muted);
+    }
+
+    &:is(:hover, [data-dragging])::after {
+      border-color: var(--kind-color-fg);
+    }
+
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset-inset);
+    }
+  }
+
+  @media (any-pointer: coarse) {
+    [data-slot="kind-terminal"] {
+      --kind-terminal-grip-height: 2.75rem;
+    }
+  }
+
   /* The viewport scrolls under the screen's rounded corners, so the screen draws its ring. */
   [data-terminal-screen]:where(:has([data-slot="kind-terminal-viewport"]:focus-visible)) {
     outline: var(--kind-focus-ring);
@@ -273,7 +336,7 @@
     --kind-terminal-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M19 12l-7 7-7-7'/%3E%3C/svg%3E");
 
     position: absolute;
-    bottom: 0.75rem;
+    bottom: calc(0.75rem + var(--kind-terminal-jump-offset, 0px));
     left: 50%;
     translate: -50% 0;
     display: inline-flex;
@@ -321,6 +384,10 @@
       outline: var(--kind-focus-ring);
       outline-offset: var(--kind-focus-offset);
     }
+  }
+
+  :where([data-terminal-screen]):has(> [data-slot="kind-terminal-resize"]:not([hidden])) {
+    --kind-terminal-jump-offset: var(--kind-terminal-grip-height);
   }
 
   @media (forced-colors: active) {

@@ -2,7 +2,13 @@ import type { TerminalOptions } from "@kind-ui/agent-ui/core";
 import { useEffect, useState } from "react";
 import { Terminal } from "../../../../src/react/terminal.js";
 import { confirmationHost } from "../../shared/confirmation.js";
-import { approvalTerminals, installRun, manyLines, testRun } from "../../shared/terminal.js";
+import {
+  approvalTerminals,
+  installRun,
+  manyLines,
+  resizableTerminal,
+  testRun,
+} from "../../shared/terminal.js";
 
 type Row = TerminalOptions & { id: string; keepClipboard?: boolean };
 
@@ -23,7 +29,7 @@ function Terminals({ rows: first }: { rows: Row[] }) {
     });
   }, []);
   return (
-    <div className="flex w-[34rem] flex-col gap-3 p-6">
+    <div className="flex w-full max-w-[34rem] flex-col gap-3 p-6">
       {rows.map(({ id, keepClipboard, ...row }) => (
         <Terminal
           key={id}
@@ -84,6 +90,7 @@ export const cases = {
   approval: () => <Approvals />,
   all: () => <Terminals rows={all} />,
   owned: () => <Terminals rows={owned} />,
+  resizable: () => <Terminals rows={[resizableTerminal]} />,
   "stream-10": () => <Terminals rows={[{ id: "stream", command: "npm run build", output: manyLines(10) }]} />,
   "stream-1000": () => (
     <Terminals rows={[{ id: "stream", command: "npm run build", output: manyLines(1000) }]} />

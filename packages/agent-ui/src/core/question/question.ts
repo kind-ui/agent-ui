@@ -4,6 +4,7 @@ import {
   type ChangeDetails,
   createChange,
   createFocusRecovery,
+  createRovingFocus,
   type SlotDefinition,
   selects,
 } from "@ui-sdk/core";
@@ -43,6 +44,11 @@ export type QuestionCallback = (answers: Answers, details: ActionDetails) => unk
 export type QuestionOptions = {
   /** The questions, in order, each its own fieldset in one form. Defaults to none. */
   questions?: Question[];
+  /**
+   * Show one question at a time, with progress and Back and Next buttons.
+   * @default false
+   */
+  stepByStep?: boolean;
   /**
    * The answers by question id. Passing it controls them: change them in `onValueChange`. Don't pass it with
    * `defaultValue`. A `secret`'s answer is never in it: only `onSubmit` gets one.
@@ -93,6 +99,12 @@ export type QuestionOptions = {
 };
 
 export type QuestionState = {
+  /** Whether the form shows one question at a time. */
+  stepByStep: boolean;
+  /** The current question's index in step mode. */
+  step: number;
+  /** The prompt that holds the guided form's prompt tab stop. */
+  focusedPrompt: string | null;
   /** The `label`, else "Questions". */
   label: string;
   /** The `description` option. */
@@ -224,6 +236,16 @@ export type QuestionApi = {
   getQuestions: () => Question[];
   /** Submits, skips or cancels as a press or Escape does. Called by the root, submit and skip slots. */
   press: (action: "submit" | "skip" | "cancel", event?: Event) => void;
+  /** Advances one step, or submits on the last step or in form mode. */
+  pressPrimary: (event?: Event) => void;
+  /** Goes back one step without changing the answers. */
+  previous: () => void;
+  /** Focuses the current prompt without editing its answer. */
+  roving: ReturnType<typeof createRovingFocus<QuestionState, QuestionPartProps>>;
+  /** Selects an option by its digit shortcut. */
+  pickDigit: (questionId: string, event: KeyboardEvent) => void;
+  /** Gives the step counter and primary button their labels. */
+  navigationState: (state: QuestionState) => { progress: string; label: string };
   /** Takes a person's answer from the question's control. Called by the choices, text and field slots. */
   readAnswer: (questionId: string, event: Event) => void;
   /** Writes the answers into every group and text box whose controller is attached. Web calls it as they arrive. */
@@ -259,6 +281,7 @@ type QuestionPartProps = { value?: string } & BaseSlotProps;
 type QuestionSlots = {
   root: Slot<BaseSlotProps, { questions: Question[] }>;
   description: Slot<BaseSlotProps, { label: string }>;
+  progress: Slot<BaseSlotProps, { label: string }>;
   item: Slot<QuestionProps, { kind: Question["kind"] }>;
   prompt: Slot<QuestionPartProps, { prompt: string; required: boolean }>;
   "item-description": Slot<QuestionPartProps, { label: string }>;
@@ -267,6 +290,7 @@ type QuestionSlots = {
   field: Slot<QuestionPartProps, QuestionFieldState | Record<never, never>>;
   "item-error": Slot<QuestionPartProps, { label: string }>;
   actions: Slot;
+  back: Slot;
   submit: Slot<BaseSlotProps, { label: string }>;
   skip: Slot<BaseSlotProps, { label: string }>;
   status: Slot<BaseSlotProps, { label: string }>;
@@ -331,6 +355,7 @@ const presentation = (options: QuestionOptions) => {
     description: options.description || undefined,
     questions,
     questionsById: byId(questions),
+    stepByStep: options.stepByStep ?? false,
     submitted: options.submitted,
     canSubmit: options.onSubmit !== undefined,
     canSkip: options.onSkip !== undefined,
@@ -379,6 +404,20 @@ const isBlocked = (state: QuestionState) =>
 
 const isLocked = (state: QuestionState) => state.pending || state.sent;
 const isAnswering = (state: QuestionState) => state.submitted === undefined;
+const hasSteps = (state: QuestionState) => state.stepByStep && state.questions.length > 1;
+const hasNext = (state: QuestionState) => hasSteps(state) && state.step < state.questions.length - 1;
+const isCurrent = (state: QuestionState, id: string) =>
+  !hasSteps(state) || state.questions[state.step]?.id === id;
+const firstInvalidStep = (state: QuestionState) => {
+  const required = missing(state);
+  return state.questions.findIndex(({ id }) => required.includes(id) || errorOf(state, id) !== undefined);
+};
+const primaryBlocked = (state: QuestionState) => {
+  if (!hasSteps(state)) return isBlocked(state);
+  if (!hasNext(state)) return firstInvalidStep(state) === state.step;
+  const id = state.questions[state.step]?.id;
+  return id === undefined || missing(state).includes(id) || errorOf(state, id) !== undefined;
+};
 
 const sameAnswer = (a: string | string[] | null | undefined, b: string | string[] | null | undefined) =>
   Array.isArray(a) && Array.isArray(b)
@@ -517,6 +556,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
   name: "kind-question",
   options: {
     questions: "value",
+    stepByStep: "boolean",
     value: "value",
     defaultValue: "value",
     onValueChange: "callback",
@@ -538,6 +578,8 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const shown = presentation(options);
     return {
       ...shown,
+      step: 0,
+      focusedPrompt: null,
       value: withoutSecrets(shown.questions, options.value ?? options.defaultValue ?? noAnswers),
       secretLengths: {},
       pending: false,
@@ -557,6 +599,14 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
   api: (context) => {
     const { store } = context;
     const change = createChange(context);
+    const roving = createRovingFocus<QuestionState, QuestionPartProps>(context, {
+      slot: "prompt",
+      key: "focusedPrompt",
+      focusable: ({ key }) => {
+        const state = store.get();
+        return hasSteps(state) && isCurrent(state, key);
+      },
+    });
     const pending = createPendingAction(context, {
       state: "pending",
       key: () => keyOf(store.get().questions),
@@ -567,10 +617,14 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const known = new Set(store.get().questions.map((question) => question.id));
     let mounting = true;
     let reported = { key: keyOf(store.get().questions), submitted: store.get().submitted };
+    let stepped = store.get().stepByStep;
 
     context.onOptions((options) => {
       const key = keyOf(options.questions ?? noQuestions);
       const { submitted } = options;
+      const stepByStep = options.stepByStep ?? false;
+      if (key !== reported.key || stepped !== stepByStep) store.set({ step: 0 });
+      stepped = stepByStep;
       if (key === reported.key && submitted === reported.submitted) return;
       const answered = submitted !== undefined && reported.submitted === undefined;
       if (key !== reported.key) forget(options);
@@ -713,6 +767,26 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         : undefined;
     };
 
+    const choose = (
+      question: Question,
+      value: string,
+      details: { reason: QuestionValueChangeReason; event?: Event },
+    ) => {
+      const answers = store.get().value;
+      const next = applyAnswer(question, answers, value);
+      return next !== answers && write(question.id, answerOf(next, question.id) ?? null, details);
+    };
+
+    const moveStep = (state: QuestionState, step: number) => {
+      const id = state.questions[step]?.id;
+      store.set({ step });
+      if (id === undefined || !context.element("prompt", id)) return;
+      queueMicrotask(() => {
+        const current = store.get();
+        if (isAnswering(current) && hasSteps(current) && isCurrent(current, id)) roving.focus(id);
+      });
+    };
+
     const callbackOf = (action: "submit" | "skip" | "cancel") => {
       const options = context.options();
       return action === "submit" ? options.onSubmit : action === "skip" ? options.onSkip : options.onCancel;
@@ -778,10 +852,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     return {
       select: (questionId, value) => {
         const question = editable(questionId, ["single", "multiple"]);
-        if (!question) return false;
-        const next = applyAnswer(question, store.get().value, value);
-        if (next === store.get().value) return false;
-        return write(questionId, answerOf(next, questionId) ?? null, { reason: "imperative" });
+        return !!question && choose(question, value, { reason: "imperative" });
       },
       setText: (questionId, text) => {
         const question = editable(questionId, ["text", "number", "boolean"]);
@@ -808,6 +879,58 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       },
       getQuestions: () => store.get().questions,
       press: run,
+      pressPrimary: (event) => {
+        const state = store.get();
+        if (!isAnswering(state) || isLocked(state)) return;
+        if (hasNext(state)) {
+          if (!primaryBlocked(state)) moveStep(state, state.step + 1);
+        } else if (hasSteps(state) && state.canSubmit) {
+          const invalid = firstInvalidStep(state);
+          if (invalid >= 0 && invalid < state.step) moveStep(state, invalid);
+          else run("submit", event);
+        } else run("submit", event);
+      },
+      previous: () => {
+        const state = store.get();
+        if (hasSteps(state) && state.step > 0 && isAnswering(state) && !isLocked(state))
+          moveStep(state, state.step - 1);
+      },
+      roving,
+      pickDigit: (questionId, event) => {
+        if (
+          event.defaultPrevented ||
+          event.isComposing ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          !/^[1-9]$/.test(event.key) ||
+          !isCurrent(store.get(), questionId)
+        )
+          return;
+        if (
+          event
+            .composedPath()
+            .some(
+              (target) =>
+                target instanceof Element &&
+                ((target as HTMLElement).isContentEditable ||
+                  target.matches(
+                    'textarea, select, input:not([type="radio"],[type="checkbox"]), [role="textbox"], [role="combobox"], [role="spinbutton"]',
+                  )),
+            )
+        )
+          return;
+        const question = editable(questionId, ["single", "multiple"]);
+        const option = question?.options?.[Number(event.key) - 1];
+        if (!question || !option) return;
+        event.preventDefault();
+        if (!event.repeat) choose(question, option.value, { reason: "input-change", event });
+      },
+      navigationState: (state) => ({
+        progress: hasSteps(state) ? `Question ${state.step + 1} of ${state.questions.length}` : "",
+        label: hasNext(state) ? "Next" : state.submitLabel,
+      }),
       readAnswer: (questionId, event) => {
         const current = controls.get(questionId);
         if (!current) return;
@@ -901,12 +1024,12 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         // Spec §6: an agent's submit needs a person unless the host turns it off.
         "data-agent-confirm": state.agentConfirm ? "Sends answers for you" : undefined,
       }),
-      // Enter on a choice submits the form, as UI SDK's radios and checkboxes do.
+      // Enter on a choice submits the native form, or advances in step mode.
       // Escape dismisses the questions, MCP elicitation's `"cancel"`, unless a control inside used the key.
       on: {
         submit: (event, { api }) => {
           event.preventDefault();
-          api.press("submit", event);
+          api.pressPrimary(event);
         },
         keydown: (event, { api }) => {
           if ((event as KeyboardEvent).key !== "Escape" || event.defaultPrevented || !api.cancel) return;
@@ -920,6 +1043,11 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       present: (state) => state.description !== undefined && isAnswering(state),
       state: (state) => labelState(state.description ?? ""),
       attrs: (_state, { id }) => ({ id: `${id}-description` }),
+    }),
+    progress: slot<BaseSlotProps, { label: string }>({
+      role: "status",
+      present: (state) => hasSteps(state) && isAnswering(state),
+      state: (state, { api }) => labelState(api.navigationState(state).progress),
     }),
     // A group named by its prompt, which a legend names natively in React but not as a custom element on web.
     item: slot<QuestionProps, { kind: Question["kind"] }>({
@@ -941,15 +1069,21 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
           "data-kind": question?.kind,
           "data-missing": missing(state).includes(key) ? "" : undefined,
           "data-invalid": error ? "" : undefined,
+          hidden: isCurrent(state, key) ? undefined : "",
         };
       },
       bind: (el, part) => part.api.bindQuestion(el, part.key),
     }),
     prompt: slot<QuestionPartProps, { prompt: string; required: boolean }>({
+      focus: "roving",
       props: fromQuestion,
       selects: ownQuestion,
       state: (state, { key }) => promptState(questionOf(state, key)),
-      attrs: (_state, { id, key }) => ({ id: promptId(id, key) }),
+      attrs: (state, part) => ({
+        id: promptId(part.id, part.key),
+        ...(hasSteps(state) ? { tabindex: part.api.roving.tabIndex(state, part) } : {}),
+      }),
+      bind: (el, part) => part.api.roving.bind(el, part),
     }),
     "item-description": slot<QuestionPartProps, { label: string }>({
       props: fromQuestion,
@@ -967,7 +1101,10 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       },
       state: (state, { key, api }) => api.choicesState(key, state) ?? noState,
       // UI SDK's radios and checkboxes fire a native `change` that bubbles, as native ones do.
-      on: { change: (event, { key, api }) => api.readAnswer(key, event) },
+      on: {
+        change: (event, { key, api }) => api.readAnswer(key, event),
+        keydown: (event, { key, api }) => api.pickDigit(key, event as KeyboardEvent),
+      },
       bind: (_el, { api }) => api.syncAnswers(),
     }),
     text: slot<QuestionPartProps, QuestionTextState | Record<never, never>>({
@@ -1002,16 +1139,28 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       attrs: (_state, { id, key }) => ({ id: errorId(id, key) }),
     }),
     actions: slot({ present: isAnswering }),
+    back: slot({
+      role: "button",
+      focus: "native",
+      present: (state) => hasSteps(state) && isAnswering(state),
+      press: ({ api }) => api.previous(),
+      attrs: (state) => ({
+        type: "button",
+        "data-kind-button": "secondary",
+        "aria-disabled": isLocked(state) || state.step === 0 ? "true" : undefined,
+      }),
+      bind: (el, part) => part.api.recovery.bind(el, part),
+    }),
     submit: slot<BaseSlotProps, { label: string }>({
       role: "button",
       focus: "native",
-      present: (state) => state.canSubmit && isAnswering(state),
-      press: ({ api }, event) => api.press("submit", event),
-      state: (state) => labelState(state.submitLabel),
+      present: (state) => (state.canSubmit || hasNext(state)) && isAnswering(state),
+      press: ({ api }, event) => api.pressPrimary(event),
+      state: (state, { api }) => labelState(api.navigationState(state).label),
       attrs: (state) => ({
         type: "button",
         "data-kind-button": "primary",
-        "aria-disabled": isLocked(state) || isBlocked(state) ? "true" : undefined,
+        "aria-disabled": isLocked(state) || primaryBlocked(state) ? "true" : undefined,
         "data-pending": state.pressed === "submit" ? "" : undefined,
       }),
       bind: (el, part) => part.api.recovery.bind(el, part),

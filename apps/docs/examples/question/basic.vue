@@ -38,6 +38,7 @@ const onSkip = () => {
 <template>
   <Question
     label="Deploy questions"
+    step-by-step
     :questions="questions"
     :submitted="submitted"
     :on-submit="onSubmit"

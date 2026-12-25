@@ -1,7 +1,12 @@
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { StepList, StepListItem } from "../../../../src/solid/step.js";
-import { StepGroup } from "../../../../src/solid/step-group.js";
+import {
+  StepGroup,
+  StepGroupRows,
+  StepGroupViewport,
+  StepGroupRow as VirtualRow,
+} from "../../../../src/solid/step-group.js";
 import {
   SubagentContent,
   SubagentIcon,
@@ -25,9 +30,12 @@ import {
   frames,
   kinds,
   live,
+  longCommand,
   type StepGroupHandle,
   type StepGroupRow,
   titled,
+  virtualWork,
+  virtualWorkLabels,
 } from "../../shared/step-group.js";
 
 const noop = () => {};
@@ -148,4 +156,30 @@ function Titles() {
   );
 }
 
-export const cases = { all: () => <Frames />, live: () => <Live />, titles: () => <Titles /> };
+function LargeGroup() {
+  return (
+    <StepGroup id="large" virtualize defaultOpen items={virtualWork} label="Large run">
+      <StepGroupViewport>
+        <StepGroupRows>
+          {(state) => (
+            <For each={state.rows} keyed={(row) => row.key}>
+              {(row) => (
+                <VirtualRow value={row().key}>
+                  <button type="button">{virtualWorkLabels.get(row().key)}</button>
+                </VirtualRow>
+              )}
+            </For>
+          )}
+        </StepGroupRows>
+      </StepGroupViewport>
+    </StepGroup>
+  );
+}
+
+export const cases = {
+  all: () => <Frames />,
+  live: () => <Live />,
+  titles: () => <Titles />,
+  command: () => <Tool id="command" call={titled.bare} command={longCommand} defaultOpen />,
+  large: () => <LargeGroup />,
+};

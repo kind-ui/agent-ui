@@ -197,7 +197,7 @@ A renderer takes any of these keys:
 - `risk: "danger"` and `riskText`: a danger Approve, without Always allow. `always`: offers Always allow. `hidden`: leaves the call out.
 - `retry`: offers **Retry** on a failed call. The AI SDK can't run a settled call again, so run the tool yourself and write its new output with the chat's `setMessages`.
 
-`terminalTool({ command, output, exitCode })` shows a call as a [Terminal](../components/terminal.mdx), and `diffTool({ path, patch })` (or `before` and `after`) as a [Diff](../components/diff.mdx) inside the Tool. `data` beside `tools` renders the AI SDK's `data-*` parts by name. Nodes are each framework's own: a `ReactNode`, a Vue render function's result, a Svelte snippet, a Solid `JSX.Element`, or a DOM node.
+`terminalTool({ command, output, exitCode })` shows a call as a [Terminal](../components/terminal.mdx) (add `resizable: true` to let people resize its output, kept per call as they scroll), and `diffTool({ path, patch })` (or `before` and `after`) as a [Diff](../components/diff.mdx) inside the Tool. `data` beside `tools` renders the AI SDK's `data-*` parts by name. Nodes are each framework's own: a `ReactNode`, a Vue render function's result, a Svelte snippet, a Solid `JSX.Element`, or a DOM node.
 
 ## Queue and Steer While a Turn Runs
 
@@ -256,6 +256,24 @@ The store is your routes: `list()` returns `{ id, title, updatedAt }` newest fir
 Give `threads.chat` to the conversation and the composer (in React through `useChat({ chat: threads.chat })`), and key the conversation by `threads.value`. While a chat loads, `threads.loading` is true and the chat shown before stays, so disable the composer until it's done; if it fails, `threads.error` says why. Pass `groupBy="status"` to put chats that need the person first. With a [`Toaster`](../components/toaster.mdx) on the page and its queue as `toaster`, `ChatThreads` also raises a toast when a chat in the background needs approval or finishes.
 
 Each open chat's row also carries its `usage` and `cost`, every answer's summed, once your route writes them with `usageMetadata`, for your own row content.
+
+### Answer a Child Thread's Approval
+
+Include `parentId` in the child's entry from `store.list()`. While the parent is selected, `threads.childApprovals` lists pending requests from its direct children whose chats have already been opened. Put a [Confirmation](../components/confirmation.mdx) beside the thread list for each request:
+
+```tsx
+{threads.childApprovals.map(({ key, thread, approval, tool, approve, deny }) => (
+  <Confirmation
+    key={key}
+    label={`${thread.title}: Allow ${tool}?`}
+    approval={approval}
+    onApprove={approve}
+    onDeny={deny}
+  />
+))}
+```
+
+The choice goes to the child's chat without leaving the parent. Use one unique approval ID per request and a new ID if the request changes. The inbox uses deadlines from the child's ChatConversation. If you manage its view yourself, pass the same rules through the threads' `approvals` option. Keep the same server-side approval policy and automatic continuation you use when answering in the child's conversation. Requests leave the list when the chat reports they're no longer pending.
 
 ## Resume a Dropped Run
 

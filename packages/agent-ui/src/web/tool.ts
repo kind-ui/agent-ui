@@ -8,7 +8,7 @@ import {
   type ToolState,
   toolPrimitive,
 } from "@kind-ui/agent-ui/core";
-import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
+import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineCodeBlock, type KindCodeBlockElement } from "./code-block.js";
 import {
@@ -24,6 +24,7 @@ import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
 const DEFAULT_PARTS = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-content><kind-tool-input></kind-tool-input><kind-tool-output></kind-tool-output><kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 const INPUT_PARTS = `<div data-tool-heading>Input<span data-tool-badge data-kind-badge>Partial</span><kind-tool-input-copy><button></button></kind-tool-input-copy></div><kind-code-block headerless language="json"></kind-code-block>`;
+const COMMAND_PARTS = `<kind-tool-command><pre></pre></kind-tool-command><kind-tool-command-toggle><button></button></kind-tool-command-toggle>`;
 const OUTPUT_PARTS = `<div data-tool-heading>Output<span data-tool-badge data-kind-badge>Preliminary</span><kind-tool-output-copy><button></button></kind-tool-output-copy></div><kind-code-block headerless language="json"></kind-code-block><kind-markdown></kind-markdown>`;
 
 // Parts this element wrote text into, and code blocks it wrote. A part someone wrote into keeps what they wrote, as
@@ -126,6 +127,19 @@ export function defineTool(): void {
           fill(el.querySelector("kind-tool-retry > button"), "Retry");
           const input = fillParts(el.querySelector("kind-tool-input"), INPUT_PARTS);
           const inputCode = input?.querySelector<KindCodeBlockElement>(":scope > kind-code-block");
+          if (
+            state.command &&
+            inputCode &&
+            owned.has(inputCode) &&
+            !input?.querySelector("kind-tool-command")
+          ) {
+            inputCode.insertAdjacentHTML("beforebegin", COMMAND_PARTS);
+          }
+          fill(el.querySelector("kind-tool-command > pre"), state.command);
+          fill(
+            el.querySelector("kind-tool-command-toggle > button"),
+            state.commandExpanded ? "Show less" : "Show more",
+          );
           label(inputCode, state.inputLabel);
           if (inputCode) {
             write(inputCode, "code", state.input);
@@ -178,6 +192,8 @@ export function defineTool(): void {
     meta: "kind-tool-meta",
     approval: "kind-tool-approval",
     content: "kind-tool-content",
+    command: { tag: "kind-tool-command", target: wrappedChild("pre"), display: "contents" },
+    "command-toggle": { tag: "kind-tool-command-toggle", target: wrappedButton, display: "contents" },
     input: "kind-tool-input",
     "input-copy": { tag: "kind-tool-input-copy", target: wrappedButton, display: "contents" },
     output: "kind-tool-output",
@@ -218,6 +234,8 @@ declare global {
     "kind-tool-meta": HTMLElement;
     "kind-tool-approval": HTMLElement;
     "kind-tool-content": HTMLElement;
+    "kind-tool-command": HTMLElement;
+    "kind-tool-command-toggle": HTMLElement;
     "kind-tool-input": HTMLElement;
     "kind-tool-input-copy": HTMLElement;
     "kind-tool-output": HTMLElement;

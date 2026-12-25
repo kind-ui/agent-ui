@@ -13,6 +13,7 @@ import {
   type VirtualItem,
 } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import type { ResizableLayoutChangeReason, ResizableSize } from "@ui-sdk/core/resizable";
 import type { Approval, StepStatus } from "../../types/index.js";
 import { type AnsiLine, type AnsiLines, type AnsiSpan, createAnsiLines } from "../ansi.js";
 import { approvalMark, isActionable } from "../approval.js";
@@ -23,6 +24,7 @@ import {
   approvalPart,
 } from "../approval-part.js";
 import { createCopy } from "../clipboard.js";
+import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { resolveMotion } from "../motion/presets.js";
@@ -32,6 +34,9 @@ import { WORDS } from "../words.js";
 
 /** What copied the output: the copy button, or a call to the api or an agent. */
 export type TerminalCopyReason = "copy-press" | "imperative";
+
+/** Why the output's height changed: a drag, a key, a double-click on the grip, or the bounds as the page resized. */
+export type TerminalResizeReason = ResizableLayoutChangeReason;
 
 export type TerminalOptions = Omit<StepOptions, "status" | "label"> &
   Omit<ApprovalPartOptions, "approveLabel"> & {
@@ -52,6 +57,18 @@ export type TerminalOptions = Omit<StepOptions, "status" | "label"> &
      * @default ""
      */
     output?: string;
+    /**
+     * Adds a resize grip below the default output viewport. Read once at mount.
+     * @default false
+     */
+    resizable?: boolean;
+    /**
+     * The output's height in pixels as the grip mounts, such as the one `onOutputHeightChange` last reported, so a
+     * terminal that mounts again keeps the height a person chose. Only with `resizable`.
+     */
+    outputHeight?: number;
+    /** Called with the output's height in pixels once a person finishes resizing it. Keep it for `outputHeight`. */
+    onOutputHeightChange?: (height: number, details: ChangeDetails<TerminalResizeReason>) => void;
     /** The command's exit code, once it has finished. A code other than 0 shows as "Exit N" before the duration. */
     exitCode?: number;
     /**
@@ -79,6 +96,9 @@ export type TerminalState = StepState &
     command: string;
     /** The `exitCode` option. */
     exitCode: number | undefined;
+    resizable: boolean;
+    /** The `outputHeight` option. */
+    outputHeight: number | undefined;
     /** The duration as "6 sec", or empty without `durationSeconds`. */
     duration: string;
     /** Whether the approval waits on a decision: the block can't close and the output doesn't show. */
@@ -105,6 +125,15 @@ export type TerminalState = StepState &
     copied: boolean;
   };
 
+/** The output panel's starting size and the commit handler the resize part hands its Resizable. */
+export type TerminalResizeState = {
+  defaultSize: ResizableSize;
+  onLayoutCommit: (
+    layout: number[],
+    details: { reason: TerminalResizeReason; event?: Event | undefined },
+  ) => void;
+};
+
 /** The Confirmation the approval part renders. */
 export type TerminalApprovalState = ApprovalPartState;
 
@@ -124,6 +153,10 @@ export type TerminalApi = StepApi & {
   recovery: FocusRecovery;
   /** Hands the approval part its Confirmation's props. Called by the approval slot. */
   approvalState: (state: TerminalState) => TerminalApprovalState;
+  /** Hands the resize part its Resizable's props. Called by the resize slot. */
+  resizeState: (state: TerminalState) => TerminalResizeState;
+  /** Reports the output's height once a resize ends. Called by the resize slot. */
+  bindResize: (el: HTMLElement) => () => void;
   /** The title as pieces, odd ones code: "Run ", "npm test", "?" while the approval waits. Called by the title slot. */
   titleSpans: (state: TerminalState) => readonly string[];
 };
@@ -147,6 +180,7 @@ type TerminalSlots = {
   content: TerminalSlot;
   command: TerminalSlot<BaseSlotProps, { command: string }>;
   copy: TerminalSlot;
+  resize: TerminalSlot<BaseSlotProps, TerminalResizeState>;
   viewport: TerminalSlot;
   output: TerminalSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
   line: TerminalSlot<LineProps & BaseSlotProps, { spans: readonly AnsiSpan[] }>;
@@ -191,6 +225,7 @@ const presentation = (options: TerminalOptions) => {
     title: label ?? command,
     command,
     exitCode,
+    outputHeight: options.outputHeight,
     duration,
     waiting,
     declined,
@@ -262,9 +297,12 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     ...approvalPart.options,
     command: "string",
     output: "value",
+    resizable: "boolean",
+    outputHeight: "number",
     exitCode: "number",
     approval: "value",
     onCopy: "callback",
+    onOutputHeightChange: "callback",
   },
   state: (options) => {
     const ansi = createAnsiLines();
@@ -272,6 +310,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     return {
       ...base.state(options),
       ...presentation(options),
+      resizable: options.resizable ?? false,
       ansi,
       lines,
       following: true,
@@ -317,6 +356,18 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
 
     const step = base.api(context);
     // The same array while its pieces hold, so the title part renders only when its words change.
+    let panel: HTMLElement | null = null;
+    const commit = (details: { reason: TerminalResizeReason; event?: Event | undefined }) => {
+      const height = panel && Math.round(panel.getBoundingClientRect().height);
+      const { reason, event } = details;
+      if (height) dispatch(context, "onOutputHeightChange", height, event ? { reason, event } : { reason });
+    };
+    const resizeState = memo(
+      (outputHeight: number | undefined): TerminalResizeState => ({
+        defaultSize: outputHeight && outputHeight > 0 ? `${outputHeight}px` : 50,
+        onLayoutCommit: (_layout, details) => commit(details),
+      }),
+    );
     const spans = memo((waiting: boolean, title: string, command: string): readonly string[] =>
       waiting && command ? ["Run ", command, "?"] : [waiting ? question(command) : title],
     );
@@ -331,6 +382,21 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
       approvalState: approvalPart.approvalState<TerminalState>(context, {
         question: (state) => question(state.command),
       }),
+      resizeState: ({ outputHeight }) => resizeState(outputHeight),
+      bindResize: (el) => {
+        panel = el.querySelector<HTMLElement>("[data-terminal-resize-panel]");
+        // Web Components report the commit as a composed event; the frameworks call `onLayoutCommit`.
+        const unhear = hearComposed(el, {
+          layoutcommit: (detail, event) => {
+            const { reason } = detail as { reason: TerminalResizeReason };
+            commit({ reason, event });
+          },
+        });
+        return () => {
+          unhear();
+          panel = null;
+        };
+      },
       titleSpans: ({ waiting, title, command }) => spans(waiting, title, command),
       get copy() {
         if (!store.get().hasOutput) return undefined;
@@ -434,6 +500,26 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
           "data-kind-size": "sm",
           "data-copied": state.copied ? "" : undefined,
         }),
+      }),
+      resize: slot<BaseSlotProps, TerminalResizeState>({
+        selects: outsideOutput,
+        present: (state) => state.resizable && showsOutput(state),
+        state: (state, { api }) => api.resizeState(state),
+        bind: (el, { api }) => {
+          const unbind = api.bindResize(el);
+          const panel = el.querySelector("[data-terminal-resize-panel]");
+          if (!panel) return unbind;
+          // Resizable measures a fixed track. Only the output panel and grip take up space in the step.
+          const observer = new ResizeObserver(([entry]) => {
+            const height = entry?.borderBoxSize[0]?.blockSize;
+            if (height) el.style.setProperty("--kind-terminal-output-height", `${height}px`);
+          });
+          observer.observe(panel, { box: "border-box" });
+          return () => {
+            observer.disconnect();
+            unbind();
+          };
+        },
       }),
       viewport: slot({
         selects: outsideOutput,

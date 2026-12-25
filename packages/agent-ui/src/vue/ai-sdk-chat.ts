@@ -188,6 +188,7 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export {
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,
@@ -1136,7 +1137,7 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
   }
   const { output } = renderer ?? {};
   const { files } = shown;
-  if (!files && !output) return h(Tool, { call, error, onRetry, ...decide });
+  if (!files && !output) return h(Tool, { call: shown.call ?? call, error, onRetry, ...decide });
   return h(Tool, { call, error, onRetry, ...decide }, () => [
     trigger(),
     h(ToolContent, null, () => [
@@ -1459,6 +1460,8 @@ const unwrap = <UI extends UIMessage>(chat: VueChat<UI>): ChatRun<UI> => ({
   messages: toValue(chat.messages),
   status: toValue(chat.status),
   error: toValue(chat.error),
+  sendMessage: chat.sendMessage,
+  addToolApprovalResponse: (response) => chat.addToolApprovalResponse(response),
 });
 
 // Each chat's watcher lives as long as the chat, not the component that opened it.

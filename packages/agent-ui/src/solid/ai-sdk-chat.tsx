@@ -184,6 +184,7 @@ export type {
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
 export {
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,
@@ -1251,7 +1252,14 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
   );
   return (
     <Switch
-      fallback={<Tool call={props.step.call} error={props.step.error} onRetry={onRetry()} {...decide} />}
+      fallback={
+        <Tool
+          call={of("tool")?.call ?? props.step.call}
+          error={props.step.error}
+          onRetry={onRetry()}
+          {...decide}
+        />
+      }
     >
       <Match when={of("render")}>{renderer()?.render?.(given())}</Match>
       <Match when={of("terminal")}>
@@ -1261,6 +1269,9 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
             output={shown().terminal.output}
             exitCode={shown().terminal.exitCode}
             status={shown().terminal.status}
+            resizable={shown().terminal.resizable}
+            outputHeight={shown().terminal.outputHeight}
+            onOutputHeightChange={shown().terminal.onOutputHeightChange}
             approval={approval()}
             {...decide}
           />
@@ -1501,7 +1512,14 @@ const chatWatcher = (host: Owner | null) => (chat: ChatLike, changed: () => void
   );
 
 const readChat = <UI extends UIMessage>(chat: ChatLike<UI>) =>
-  untrack(() => ({ messages: chat.messages, status: chat.status, error: chat.error }));
+  untrack(() => ({
+    messages: chat.messages,
+    status: chat.status,
+    error: chat.error,
+    sendMessage: chat.sendMessage,
+    addToolApprovalResponse: (response: Parameters<ChatLike<UI>["addToolApprovalResponse"]>[0]) =>
+      chat.addToolApprovalResponse(response),
+  }));
 
 /** What `useChatThreads` returns: the threads now, read reactively, and what to do with them. */
 export type ChatThreadsResult<Chat> = Readonly<ChatThreadsState<Chat>> &

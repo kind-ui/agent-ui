@@ -1,7 +1,12 @@
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { useEffect, useState } from "react";
 import { StepList, StepListItem } from "../../../../src/react/step.js";
-import { StepGroup } from "../../../../src/react/step-group.js";
+import {
+  StepGroup,
+  StepGroupRows,
+  StepGroupViewport,
+  StepGroupRow as VirtualRow,
+} from "../../../../src/react/step-group.js";
 import {
   SubagentContent,
   SubagentIcon,
@@ -24,9 +29,12 @@ import {
   frames,
   kinds,
   live,
+  longCommand,
   type StepGroupHandle,
   type StepGroupRow,
   titled,
+  virtualWork,
+  virtualWorkLabels,
 } from "../../shared/step-group.js";
 
 const noop = () => {};
@@ -131,4 +139,28 @@ function Titles() {
   );
 }
 
-export const cases = { all: () => <Frames />, live: () => <Live />, titles: () => <Titles /> };
+function LargeGroup() {
+  return (
+    <StepGroup id="large" virtualize defaultOpen items={virtualWork} label="Large run">
+      <StepGroupViewport>
+        <StepGroupRows>
+          {({ rows }) =>
+            rows.map(({ key }) => (
+              <VirtualRow key={key} value={key}>
+                <button type="button">{virtualWorkLabels.get(key)}</button>
+              </VirtualRow>
+            ))
+          }
+        </StepGroupRows>
+      </StepGroupViewport>
+    </StepGroup>
+  );
+}
+
+export const cases = {
+  all: () => <Frames />,
+  live: () => <Live />,
+  titles: () => <Titles />,
+  large: () => <LargeGroup />,
+  command: () => <Tool id="command" call={titled.bare} command={longCommand} defaultOpen />,
+};

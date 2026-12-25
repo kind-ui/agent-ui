@@ -4,7 +4,7 @@ import type { AgentAction } from "@ui-sdk/web/agent";
 import { defineConfirmation, type KindConfirmationElement } from "../../../../src/web/confirmation.js";
 import { confirmationHost, moreConfirmations, request } from "../../shared/confirmation.js";
 
-const { host, approve, deny, always } = confirmationHost();
+const { host, approve, deny, always, decide } = confirmationHost();
 const more = moreConfirmations();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
@@ -52,7 +52,14 @@ const confirmations = (motion?: ConfirmationOptions["motion"]) => (root: HTMLEle
     confirmation("auto", "Read README.md?", request("auto", 1, { approved: true })),
     ...more.map(({ id, options: { label = "", approval, ...options } }) => {
       const el = confirmation(id, label, approval ?? request("requested"));
-      Object.assign(el, options, { canAlwaysAllow: Boolean(options.alwaysTarget) });
+      Object.assign(el, options, {
+        canAlwaysAllow: Boolean(options.alwaysTarget),
+        canDecide: Boolean(options.decisionOptions),
+      });
+      if (options.decisionOptions)
+        el.addEventListener("decision", (event) =>
+          event.detail.waitUntil(Promise.resolve(decide(event.detail.value, event.detail))),
+        );
       if (motion) el.motion = motion;
       return el;
     }),

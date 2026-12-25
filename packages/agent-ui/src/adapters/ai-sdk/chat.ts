@@ -1079,6 +1079,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       else current = options;
     },
     read(chat) {
+      rememberApprovalRules(chat.sendMessage, current.approvals);
       const { messages, status, error } = chat;
       const running = isRunning(status);
       // A turn that started after the stop, from here or by the host, ends "Stopped".
@@ -1328,12 +1329,23 @@ export function createChatView<UI extends UIMessage = UIMessage>(
 // One view per chat, shared by every component given it, so the conversation shows the message the composer's Stop
 // stopped. A chat is known by its `sendMessage`, which every binding keeps for the chat's life.
 const views = new WeakMap<object, ChatView<never>>();
+const viewApprovalRules = new WeakMap<object, ApprovalRules>();
+
+function rememberApprovalRules(sendMessage: object, rules: ApprovalRules | undefined) {
+  if (rules) viewApprovalRules.set(sendMessage, rules);
+  else viewApprovalRules.delete(sendMessage);
+}
+
+export function approvalRulesFor(sendMessage: object) {
+  return viewApprovalRules.get(sendMessage);
+}
 
 /** The chat's one view, made on first use; new `options` reach it through `setOptions`. */
 export function chatViewFor<UI extends UIMessage>(
   chat: Pick<ChatLike<UI>, "sendMessage">,
   options?: ChatViewOptions<UI>,
 ): ChatView<UI> {
+  if (options) rememberApprovalRules(chat.sendMessage, options.approvals);
   let view = views.get(chat.sendMessage) as ChatView<UI> | undefined;
   if (!view) {
     view = createChatView(options);

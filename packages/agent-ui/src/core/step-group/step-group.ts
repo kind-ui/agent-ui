@@ -1,4 +1,12 @@
-import { announce, hiddenAttrs, type SlotDefinition } from "@ui-sdk/core";
+import {
+  announce,
+  createFocusRecovery,
+  createVirtualizer,
+  css,
+  hiddenAttrs,
+  type SlotDefinition,
+  type VirtualItem,
+} from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepGroupItem, StepStatus } from "../../types/index.js";
 import { aggregateStatus } from "../aggregate.js";
@@ -30,6 +38,10 @@ export type StepGroupOptions = StepOptions & {
   minItems?: number;
   /** The live step's words while steps run, like "Running `npm test`". Defaults to the running item's kind and target. */
   current?: string;
+  /** Render only visible items with the viewport, rows and row parts. Read when the group mounts. @default false */
+  virtualize?: boolean;
+  /** Called when the virtual window changes. */
+  onRowsChange?: (rows: readonly VirtualItem[]) => void;
 };
 
 export type StepGroupState = StepState & {
@@ -42,19 +54,28 @@ export type StepGroupState = StepState & {
   /** Whether there are too few items to group, so the steps show flat. */
   flat: boolean;
   items: StepGroupItem[];
+  virtualize: boolean;
+  virtualRows: readonly VirtualItem[];
+  virtualSize: number;
+  virtualMeasured: boolean;
 };
 
 export type StepGroupApi = StepApi & {
   /** Folds the group a second after it finishes, once nothing inside has focus or a selection. Bound by the root. */
   bindFold: () => () => void;
+  getRows: () => readonly VirtualItem[];
+  bindViewport: (el: HTMLElement) => () => void;
+  bindRow: (el: HTMLElement, key: string) => () => void;
+  rowRecovery: ReturnType<typeof createFocusRecovery>;
+  noteFocus: (event: FocusEvent, el: HTMLElement) => void;
 };
 
-type Slot<Public extends object = Record<never, never>> = SlotDefinition<
-  StepGroupState,
-  StepGroupApi,
-  BaseSlotProps,
-  Public
->;
+type RowProps = BaseSlotProps & { value: string };
+
+type Slot<
+  Public extends object = Record<never, never>,
+  Props extends BaseSlotProps = BaseSlotProps,
+> = SlotDefinition<StepGroupState, StepGroupApi, Props, Public>;
 
 type StepGroupSlots = {
   root: Slot;
@@ -64,6 +85,9 @@ type StepGroupSlots = {
   meta: Slot<{ meta: string }>;
   content: Slot;
   children: Slot;
+  viewport: Slot;
+  rows: Slot<{ rows: readonly VirtualItem[] }>;
+  row: Slot<Record<never, never>, RowProps>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -74,6 +98,16 @@ export type StepGroupPrimitive = ReturnType<
 const NO_ITEMS: StepGroupItem[] = [];
 const FOLD_AFTER = 1000;
 const TOGETHER = 300;
+const ROW_HEIGHT = 32;
+const FIRST_ROWS = 8;
+
+const firstRows = (items: readonly StepGroupItem[]): VirtualItem[] =>
+  items.slice(0, FIRST_ROWS).map(({ id: key }, index) => ({
+    key,
+    index,
+    start: index * ROW_HEIGHT,
+    size: ROW_HEIGHT,
+  }));
 
 const statusOf = (options: StepGroupOptions) =>
   aggregateStatus((options.items ?? NO_ITEMS).map((item) => item.status));
@@ -130,16 +164,62 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     maxClauses: "number",
     minItems: "number",
     current: "string",
+    virtualize: "boolean",
+    onRowsChange: "callback",
   },
   state: (options) => {
     const state = base.state(options);
-    return { ...state, ...presentation(options), ...words(options, state.status, state.open) };
+    const view = presentation(options);
+    const virtualize = options.virtualize === true;
+    return {
+      ...state,
+      ...view,
+      ...words(options, state.status, state.open),
+      virtualize,
+      virtualRows: virtualize ? firstRows(view.items) : [],
+      virtualSize: virtualize ? view.items.length * ROW_HEIGHT : 0,
+      virtualMeasured: false,
+    };
   },
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
   api: (context) => {
     const { store } = context;
     const stepApi = base.api(context);
+    const { virtualize } = store.get();
     let prevItems = store.get().items;
+    let keys = new Map(virtualize ? prevItems.map(({ id }, index) => [id, index]) : []);
+    let focused: string | undefined;
+    let viewport: HTMLElement | undefined;
+    let destroyed = false;
+    const recovery = createFocusRecovery({ fallback: () => viewport });
+    const virtual = createVirtualizer({
+      count: () => store.get().items.length,
+      key: (index) => store.get().items[index]?.id ?? String(index),
+      estimate: () => ROW_HEIGHT,
+      overscan: 4,
+      keep: () => {
+        const index = focused === undefined ? undefined : keys.get(focused);
+        return index === undefined ? [] : [index];
+      },
+    });
+    const publish = () => {
+      if (destroyed) return;
+      const items = store.get().items;
+      const measured = viewport !== undefined;
+      const rows = measured ? virtual.items() : firstRows(items);
+      const size = measured ? virtual.size() : items.length * ROW_HEIGHT;
+      const state = store.get();
+      const sameRows =
+        rows === state.virtualRows ||
+        (!measured &&
+          !state.virtualMeasured &&
+          rows.length === state.virtualRows.length &&
+          rows.every(({ key }, index) => key === state.virtualRows[index]?.key));
+      if (sameRows && size === state.virtualSize && measured === state.virtualMeasured) return;
+      store.set({ virtualRows: rows, virtualSize: size, virtualMeasured: measured });
+      context.options().onRowsChange?.(rows);
+    };
+    const unsubscribe = virtualize ? virtual.subscribe(publish) : undefined;
     // Web hosts can only set `items` once the element exists, so steps in the first frame don't announce.
     let mounting = true;
     let together: StepGroupItem[] = [];
@@ -147,13 +227,18 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     let foldTimer: ReturnType<typeof setTimeout> | undefined;
 
     // The words follow the open state ("1 waiting" open, "Waiting for approval" folded), so they're kept in step.
-    const reword = () => {
+    let wordStatus: StepStatus | undefined;
+    let wordOpen: boolean | undefined;
+    const reword = (force = false) => {
       const { status, open, title, meta } = store.get();
+      if (!force && wordStatus === status && wordOpen === open) return;
+      wordStatus = status;
+      wordOpen = open;
       const next = words(context.options(), status, open);
       if (next.title !== title || next.meta !== meta) store.set(next);
     };
-    store.subscribe(reword);
-    context.onOptions(() => queueMicrotask(reword));
+    store.subscribe(() => reword());
+    context.onOptions(() => queueMicrotask(() => reword(true)));
 
     const reading = () => {
       const content = context.element("content");
@@ -191,6 +276,13 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
       if (items !== prevItems) {
         const before = new Map(prevItems.map((item) => [item.id, item.status]));
         prevItems = items;
+        if (virtualize) {
+          keys = new Map(items.map(({ id }, index) => [id, index]));
+          queueMicrotask(() => {
+            if (viewport) virtual.refresh();
+            publish();
+          });
+        }
         const finished = items.filter(
           (item) => isFinished(item.status) && item.status !== (before.get(item.id) ?? "pending"),
         );
@@ -212,12 +304,54 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     });
 
     context.onDestroy(() => {
+      destroyed = true;
+      unsubscribe?.();
       clearTimeout(foldTimer);
       clearTimeout(togetherTimer);
     });
 
     return {
       ...stepApi,
+      getRows: () => store.get().virtualRows,
+      rowRecovery: recovery,
+      bindViewport: (el) => {
+        viewport = el;
+        const disconnect = virtual.connect(el);
+        publish();
+        return () => {
+          viewport = undefined;
+          focused = undefined;
+          disconnect();
+        };
+      },
+      noteFocus: (event, el) => {
+        const node = event.type === "focusin" ? event.target : event.relatedTarget;
+        if (node instanceof Element) {
+          const row = node.closest("[data-slot=kind-step-group-row]");
+          if (row?.closest("[data-slot=kind-step-group-viewport]") === el) {
+            focused = row.getAttribute("data-row-key") ?? undefined;
+            return;
+          }
+        }
+        focused = undefined;
+      },
+      bindRow: (el, key) => {
+        let measured: number | undefined;
+        let unmeasure: (() => void) | undefined;
+        const measure = () => {
+          const index = keys.get(key);
+          if (index === measured) return;
+          measured = index;
+          unmeasure?.();
+          unmeasure = index === undefined ? undefined : virtual.measure(index, el);
+        };
+        measure();
+        const unsubscribe = store.subscribe(measure);
+        return () => {
+          unsubscribe();
+          unmeasure?.();
+        };
+      },
       bindFold: () => {
         const frame = requestAnimationFrame(() => {
           mounting = false;
@@ -279,6 +413,46 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
           }),
       }),
       children,
+      viewport: slot({
+        present: (state) => state.virtualize,
+        role: "region",
+        focus: "tab-stop",
+        attrs: () => ({ "aria-label": "Work items", tabindex: "0" }),
+        on: {
+          focusin: (event, { api, el }) => el && api.noteFocus(event as FocusEvent, el),
+          focusout: (event, { api, el }) => el && api.noteFocus(event as FocusEvent, el),
+        },
+        bind: (el, { api }) => api.bindViewport(el),
+      }),
+      rows: slot<BaseSlotProps, { rows: readonly VirtualItem[] }>({
+        role: "list",
+        state: (state) => ({ rows: state.virtualRows }),
+        attrs: (state) => ({
+          "data-measured": state.virtualMeasured ? "" : undefined,
+          style: css({ "--kind-step-group-size": `${state.virtualSize}px` }),
+        }),
+      }),
+      row: slot<RowProps>({
+        props: { value: "string" },
+        role: "listitem",
+        attrs: (state, { props }) => {
+          const row = state.virtualRows.find(({ key }) => key === props.value);
+          return {
+            "data-row-key": props.value,
+            "aria-setsize": `${state.items.length}`,
+            "aria-posinset": row ? `${row.index + 1}` : undefined,
+            style: css({ "--kind-step-group-row-start": `${row?.start ?? 0}px` }),
+          };
+        },
+        bind: (el, part) => {
+          const unmeasure = part.api.bindRow(el, part.props.value);
+          const unbind = part.api.rowRecovery.bind(el, part);
+          return () => {
+            unmeasure();
+            unbind();
+          };
+        },
+      }),
     };
   },
   agent: { actions: ["expand", "collapse"] },

@@ -112,6 +112,26 @@ export function seed(variant: string): FixtureMessage[] {
       },
     ];
   if (variant.startsWith("actions-") || variant === "read-aloud") return seed("history-4");
+  if (variant === "resizable-terminal") {
+    const lines = Array.from({ length: 80 }, (_, index) => `[build] step ${index + 1} done`).join("\n");
+    return [
+      text("r0", "user", "Show me the end of the build log."),
+      {
+        id: "r1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-tail_log",
+            toolCallId: "log",
+            state: "output-available",
+            input: { file: "build.log" },
+            output: { lines },
+          } as never,
+        ],
+      },
+      ...history(300),
+    ];
+  }
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) return history(Number(count));
   // Every 25th answer did a piece of work first, folded into its summary line. Tools are costly to mount, so a page
@@ -358,6 +378,12 @@ export const fixtureTools = <Node>() =>
         target: (input) => input.command,
       },
     }),
+    // The `resizable-terminal` variant's long log, whose height a person picks and keeps as its row scrolls away.
+    tail_log: terminalTool({
+      resizable: true,
+      command: (input) => `tail -n 80 ${input.file}`,
+      output: (output) => output.lines,
+    }),
     apply_patch: diffTool({
       path: (input) => input.path,
       patch: (input) => input.patch,
@@ -577,6 +603,7 @@ export const AI_CHAT_VARIANTS = [
   "queue",
   "queue-only",
   "history-10",
+  "resizable-terminal",
   "history-500",
   "history-1000",
   "history-5000",
