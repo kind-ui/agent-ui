@@ -39,6 +39,8 @@
 @import "./approval-mode.css";
 @import "./model-control.css";
 @import "./selection.css";
+@import "./shortcuts-sheet.css";
+@import "./read-aloud.css";
 @import "./suggestion.css";
 @import "./tool.css";
 @import "./chain-of-thought.css";

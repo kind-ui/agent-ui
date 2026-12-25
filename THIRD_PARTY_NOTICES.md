@@ -141,6 +141,8 @@
 
 - `packages/agent-ui/src/styles/model-selector.css` (Model Selector's pins and provider rail): `star` (outline and filled) and `layout-grid`, unchanged but for the fill.
 
+- `packages/agent-ui/src/styles/read-aloud.css` (Read Aloud's button): `volume-2` and `square`, unchanged; `volume-2` and `square` derive from Feather.
+
 <!-- Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its line for the Lucide glyphs it adds right below its own line. -->
 
 <!-- genui-g2: Surface and basic blocks, React and Web Components -->
