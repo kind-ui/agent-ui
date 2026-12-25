@@ -36,6 +36,17 @@ test("sets the direction of each prose block independently", async ({ page }) =>
   await expect(blocks.nth(2)).toHaveCSS("direction", "ltr");
 });
 
+test("updates a streamed prose block's direction when its first strong character arrives", async ({
+  page,
+}) => {
+  await open(page, "stream");
+  await page.evaluate(() => (window as unknown as Fixture).kindMarkdown.append("123"));
+  const block = page.locator("[data-block-key]");
+  await expect(block).toHaveCSS("direction", "ltr");
+  await page.evaluate(() => (window as unknown as Fixture).kindMarkdown.append(" שלום"));
+  await expect(block).toHaveCSS("direction", "rtl");
+});
+
 test("a code block reads left to right even when its code starts in a right-to-left script", async ({
   page,
 }) => {
