@@ -323,6 +323,14 @@ export {
   type MdNode,
 } from "./markdown/index.js";
 export {
+  type MarkdownDetailsApi,
+  type MarkdownDetailsOpenChangeReason,
+  type MarkdownDetailsOptions,
+  type MarkdownDetailsPrimitive,
+  type MarkdownDetailsState,
+  markdownDetailsPrimitive,
+} from "./markdown-details/index.js";
+export {
   type MarkdownMathApi,
   type MarkdownMathOptions,
   type MarkdownMathPrimitive,
@@ -331,15 +339,27 @@ export {
   type Typeset,
 } from "./markdown-math/index.js";
 export {
+  MARKDOWN_TABLE_FORMATS,
   type MarkdownTableApi,
+  type MarkdownTableFormat,
+  type MarkdownTableOptions,
   type MarkdownTablePrimitive,
   type MarkdownTableState,
   markdownTablePrimitive,
 } from "./markdown-table/index.js";
 export {
+  type MarkdownCode,
+  type MarkdownComponentMap,
+  type MarkdownImage,
+  type MarkdownInlineCode,
+  type MarkdownLink,
   type MarkdownOptions,
   type MarkdownState,
   type MarkdownViewPrimitive,
+  markdownCode,
+  markdownImage,
+  markdownInlineCode,
+  markdownLink,
   markdownViewPrimitive,
 } from "./markdown-view/index.js";
 export {
@@ -404,10 +424,16 @@ export {
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,
+  type ModelSelectorLabels,
+  type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
+  type ModelSelectorPinState,
   type ModelSelectorPrimitive,
+  type ModelSelectorRailItem,
+  type ModelSelectorRailState,
   type ModelSelectorState,
   type ModelSelectorValueChangeReason,
+  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "./model-selector/index.js";
 export {
@@ -431,6 +457,7 @@ export {
 } from "./notice/index.js";
 export { createPendingAction, type PendingAction, type PendingActionOptions } from "./pending.js";
 export {
+  PICKER_SEARCH,
   type PickerApi,
   type PickerBaseApi,
   type PickerBaseConfig,
@@ -570,7 +597,15 @@ export {
   type SourcesState,
   sourcesPrimitive,
 } from "./sources/index.js";
-export { createSpeechSynthesis, type SpeechOutput, type SpeechSynthesisOptions } from "./speech.js";
+export {
+  type AudioSpeechOptions,
+  createAudioSpeech,
+  createSpeechSynthesis,
+  type SpeechAudio,
+  type SpeechOutput,
+  type SpeechReadOptions,
+  type SpeechSynthesisOptions,
+} from "./speech.js";
 export { isLibraryFrame, parseStack } from "./stack.js";
 export {
   type StackTraceApi,
@@ -762,17 +797,22 @@ export {
 
 export {
   foldLabel,
+  reorderHelp,
   type ThreadListAction,
   type ThreadListApi,
   type ThreadListDialogState,
   type ThreadListEntry,
   type ThreadListGridState,
+  type ThreadListInstructionsState,
   type ThreadListLinkState,
   type ThreadListLoadReason,
   type ThreadListMenuContentState,
   type ThreadListOptions,
+  type ThreadListPreviewCardState,
+  type ThreadListPreviewState,
   type ThreadListPrimitive,
   type ThreadListReason,
+  type ThreadListReorderDetails,
   type ThreadListRow,
   type ThreadListRowsOptions,
   type ThreadListState,
@@ -837,6 +877,7 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
+export type { ToasterOptions, ToastQueue } from "./toaster.js";
 
 // wave-6-task-8: Share Dialog
 
@@ -886,11 +927,13 @@ export {
   type DiffActionDetails,
   type DiffApi,
   type DiffChangeView,
+  type DiffColumn,
   type DiffFileView,
   type DiffLineView,
   type DiffOpenReason,
   type DiffOptions,
   type DiffPiece,
+  type DiffPlace,
   type DiffPrimitive,
   type DiffRow,
   type DiffRows,
@@ -898,14 +941,39 @@ export {
   type DiffSummaryView,
   type DiffTableRow,
   type DiffTarget,
+  type DiffView,
+  type DiffViewReason,
+  type DiffWindow,
   type DiffWord,
   diffCounts,
   diffCountsName,
   diffPrimitive,
   diffRows,
 } from "./diff/index.js";
+export { type KbdOptions, type KbdPrimitive, type KbdState, kbdPrimitive } from "./kbd/index.js";
+export {
+  type ReadAloudApi,
+  type ReadAloudOptions,
+  type ReadAloudPhase,
+  type ReadAloudPrimitive,
+  type ReadAloudRateChangeReason,
+  type ReadAloudState,
+  readAloudPrimitive,
+} from "./read-aloud/index.js";
 export { leftText, type ResetOptions, type ResetStyle, resetWhen } from "./reset.js";
 export { failedAfterText, retryAnnouncement, retryReason, retryText } from "./retry.js";
+export {
+  type ShortcutsSheetApi,
+  type ShortcutsSheetEntry,
+  type ShortcutsSheetGroup,
+  type ShortcutsSheetItem,
+  type ShortcutsSheetOptions,
+  type ShortcutsSheetPresentation,
+  type ShortcutsSheetPrimitive,
+  type ShortcutsSheetState,
+  shortcutsSheetGroups,
+  shortcutsSheetPrimitive,
+} from "./shortcuts-sheet/index.js";
 export {
   NOT_STALLED,
   type StalledOptions,

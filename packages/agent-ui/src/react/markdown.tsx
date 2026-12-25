@@ -4,24 +4,53 @@ import {
   type Diagram,
   type Highlight,
   type MarkdownBlock,
+  type MarkdownCode,
+  type MarkdownImage,
+  type MarkdownInlineCode,
+  type MarkdownLink,
   type MdNode,
+  markdownCode,
+  markdownDetailsPrimitive,
+  markdownImage,
+  markdownInlineCode,
+  markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
-import { type ComponentProps, type CSSProperties, memo, type ReactNode } from "react";
+import { type ComponentProps, type ComponentType, type CSSProperties, memo, type ReactNode } from "react";
 import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
 const math = createParts(markdownMathPrimitive, { root: "span" });
+const details = createParts(markdownDetailsPrimitive, {
+  root: "div",
+  trigger: "button",
+  summary: "span",
+  content: "div",
+});
+
+export type MarkdownLinkProps = MarkdownLink & { children: ReactNode };
+export type MarkdownImageProps = MarkdownImage;
+export type MarkdownInlineCodeProps = MarkdownInlineCode;
+export type MarkdownCodeProps = MarkdownCode;
+
+/** What renders each kind of node instead of the default. Define each one outside the component that passes it. */
+export type MarkdownComponents = {
+  link?: ComponentType<MarkdownLinkProps>;
+  image?: ComponentType<MarkdownImageProps>;
+  inlineCode?: ComponentType<MarkdownInlineCodeProps>;
+  code?: ComponentType<MarkdownCodeProps>;
+};
 
 type Context = {
   highlight: Highlight | undefined;
   streaming: boolean;
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
+  components: MarkdownComponents;
 };
 type Row = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -41,6 +70,7 @@ const row = (node: Row, align: Align, Cell: "th" | "td", key: number, context: C
 );
 
 function render(node: MdNode, key: number, context: Context): ReactNode {
+  const { components } = context;
   switch (node.type) {
     case "text":
       return node.value;
@@ -59,22 +89,29 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
     case "blockquote":
       return <blockquote key={key}>{children(node, context)}</blockquote>;
     case "inlineCode":
-      return <code key={key}>{node.value}</code>;
-    case "code":
-      return (
-        <CodeBlock
-          key={key}
-          aria-label="Code"
-          code={node.value}
-          language={node.lang}
-          highlight={context.highlight}
-          streaming={context.streaming}
-          diagram={node.open || !node.lang ? undefined : context.diagrams[node.lang]}
-        />
+      return components.inlineCode ? (
+        <components.inlineCode key={key} {...markdownInlineCode(node)} />
+      ) : (
+        <code key={key}>{node.value}</code>
       );
+    case "code": {
+      const { meta, ...props } = markdownCode(node, context);
+      return components.code ? (
+        <components.code key={key} {...props} meta={meta} />
+      ) : (
+        <CodeBlock key={key} aria-label="Code" {...props} />
+      );
+    }
     case "math":
       return <math.Root key={key} tex={node.value} display={node.display} typeset={context.typeset} />;
     case "link":
+      if (components.link) {
+        return (
+          <components.link key={key} {...markdownLink(node)}>
+            {children(node, context)}
+          </components.link>
+        );
+      }
       return node.url === null ? (
         <span key={key}>{children(node, context)}</span>
       ) : (
@@ -83,10 +120,26 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
         </a>
       );
     case "image":
+      if (components.image) return <components.image key={key} {...markdownImage(node)} />;
       return node.url === null ? (
         <span key={key}>{node.alt}</span>
       ) : (
         <img key={key} src={node.url} alt={node.alt} />
+      );
+    case "details":
+      return (
+        <details.Root key={key} defaultOpen={node.open}>
+          <details.Trigger>
+            <details.Summary>{children({ children: node.summary }, context)}</details.Summary>
+          </details.Trigger>
+          <details.Content>
+            <div>
+              {node.blocks.map((block, index) => (
+                <Block key={index} block={block} {...context} streaming={context.streaming && !block.final} />
+              ))}
+            </div>
+          </details.Content>
+        </details.Root>
       );
     case "list":
       return node.ordered ? (
@@ -111,6 +164,7 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
         <MarkdownTable
           key={key}
           aria-label="Table"
+          markdown={node.markdown}
           style={{ "--kind-markdown-table-columns": node.align.length } as CSSProperties}
         >
           <thead>{head && row(head, node.align, "th", 0, context)}</thead>
@@ -127,8 +181,9 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
   }
 }
 
-// A final block is the same object on every append, so it never renders again. Code blocks read `highlight`
-// when they ask for tokens, so a new function each render doesn't render them again either.
+// A final block is the same object on every append, inside a `<details>` too, so it renders again only with other
+// `components`. Code blocks read `highlight` when they ask for tokens, so a new function each render doesn't render
+// them again either.
 const Block = memo(
   function Block({ block, ...context }: { block: MarkdownBlock } & Context) {
     return (
@@ -137,16 +192,24 @@ const Block = memo(
       </div>
     );
   },
-  (before, after) => before.block === after.block && before.streaming === after.streaming,
+  (before, after) =>
+    before.block === after.block &&
+    before.streaming === after.streaming &&
+    before.components === after.components,
 );
 
-export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children">;
+export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" | "components"> & {
+  components?: MarkdownComponents;
+};
 
-/** Renders `source` as it streams in, with code blocks and tables, and math and diagrams through `extensions`. */
+/**
+ * Renders `source` as it streams in, with code blocks, tables and details, math and diagrams through `extensions`,
+ * and your own links, images and code through `components`.
+ */
 export function Markdown(props: MarkdownProps) {
   return (
     <parts.Root {...props}>
-      {({ blocks, highlight, streaming, typeset, diagrams }) =>
+      {({ blocks, highlight, streaming, typeset, diagrams, components }) =>
         blocks.map((block, index) => (
           // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
           <Block
@@ -156,6 +219,7 @@ export function Markdown(props: MarkdownProps) {
             streaming={streaming && !block.final}
             typeset={typeset}
             diagrams={diagrams}
+            components={components as MarkdownComponents}
           />
         ))
       }

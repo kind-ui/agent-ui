@@ -38,24 +38,10 @@
   [data-change-review-part="root"][data-expanded] [data-change-review-part="header"] {
     border-block-end: 1px solid var(--kind-color-hairline);
   }
-  /* The header says what the Diff's summary title and counts would, so the summary shows only its actions, progress
-     and errors, and nothing without them. */
+  /* The header says what the Diff's summary title and counts would, so the summary shows only its toggles, actions,
+     progress and errors. */
   :where([data-change-review-part="root"][data-collapsible])
     :is([data-slot$="diff-summary-title"], [data-slot$="diff-summary-counts"]) {
-    display: none;
-  }
-  :where([data-change-review-part="root"][data-collapsible])
-    [data-slot$="diff-summary"]:not(
-      :has(
-        :is(
-          [data-slot$="diff-summary-actions"],
-          [data-slot$="diff-summary-progress"],
-          [data-slot$="diff-summary-outcome"],
-          [data-slot$="diff-summary-mark"],
-          [data-slot$="diff-summary-error"]
-        ):not([hidden])
-      )
-    ) {
     display: none;
   }
 

@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: f76e4d5b
+Last reviewed: b077e9af
 
 ## Settled
 
@@ -26,6 +26,7 @@ Last reviewed: f76e4d5b
 
 ## Known and open (don't report again, check whether fixed)
 
+- Model Selector's virtual list (Wave 13 G1): every row in view re-runs on each scroll step, from a UI SDK part-state signal (about 4.5 ms of script per step at 1,000 models).
 - Data Table (GenUI G4a): a re-sort that moves a row holding focus moves it with `insertBefore`, which blurs the focused link; React, Solid and Web keep it. `data-table.spec.ts` skips that test here.
 - `ai-sdk-chat`: `emptyTitle` and `emptyDescription` take strings only, not snippets.
 - Send's menu leaves while the Composer stays; `composer-steer.spec.ts` checks a `running` change after that and passes on beta.17, so `ComposerSendMenu` passes part state straight through (Wave 7 layer 4).

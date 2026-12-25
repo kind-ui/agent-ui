@@ -19,6 +19,10 @@ const parts = createParts(diffPrimitive, {
   "undo-all-cancel": "button",
   "undo-all-confirm": "button",
   "summary-error": "div",
+  tools: "div",
+  "split-toggle": "button",
+  "wrap-toggle": "button",
+  "whitespace-toggle": "button",
   list: "div",
   file: "div",
   "file-trigger": "button",
@@ -44,6 +48,7 @@ const parts = createParts(diffPrimitive, {
   "change-keep": "button",
   "change-outcome": "span",
   "change-error": "span",
+  pair: "div",
   line: "div",
   "old-number": "span",
   "new-number": "span",
@@ -51,7 +56,6 @@ const parts = createParts(diffPrimitive, {
   code: "span",
   collapsed: "button",
   "collapsed-text": "span",
-  "show-all": "button",
 });
 
 // Text with its backticks as `code`.
@@ -77,6 +81,19 @@ export type DiffSummaryProps = ComponentProps<typeof parts.Summary>;
 export function DiffSummary({ children = SUMMARY_PARTS, ...props }: DiffSummaryProps) {
   return <parts.Summary {...props}>{children}</parts.Summary>;
 }
+
+export type DiffToolsProps = ComponentProps<typeof parts.Tools>;
+
+/** How the lines show: split or unified, wrapped, whitespace ignored. */
+export function DiffTools({ children = TOOLS, ...props }: DiffToolsProps) {
+  return <parts.Tools {...props}>{children}</parts.Tools>;
+}
+/** Shows the old file beside the new one. Absent where there's no room for both. */
+export const DiffSplitToggle = parts.SplitToggle;
+/** Wraps long lines. Absent in the split layout, which always wraps. */
+export const DiffWrapToggle = parts.WrapToggle;
+/** Shows lines that changed only in spacing as unchanged. */
+export const DiffWhitespaceToggle = parts.WhitespaceToggle;
 /** The running mark while a patch streams. */
 export const DiffSummaryMark = parts.SummaryMark;
 /** Holds Undo all and Keep all, or Undo all's question. */
@@ -212,7 +229,7 @@ export type DiffFileProps = ComponentProps<typeof parts.File>;
  * The file whose path is `value`: its row and its lines, unless you pass children. Memoized, so a file that didn't
  * change isn't rendered again when another streams.
  */
-export const DiffFile = memo(function DiffFile({ children = FILE_PARTS, ...props }: DiffFileProps) {
+export const DiffFile = memo(function DiffFile({ children = fileParts, ...props }: DiffFileProps) {
   return <parts.File {...props}>{children}</parts.File>;
 });
 
@@ -306,18 +323,20 @@ export function DiffColumn({ children = ({ text }) => text, ...props }: DiffColu
 
 export type DiffTableProps = ComponentProps<typeof parts.Table>;
 
-/** The column headers, then a `DiffChange` or `DiffLine` for each row, unless you pass children. */
+/** The column headers, then a `DiffChange`, `DiffLine` or `DiffPair` for each row, unless you pass children. */
 export function DiffTable({
   children = ({ rows, columns }) => (
     <>
       <DiffHead>
-        {columns.map((column) => (
-          <DiffColumn key={column} value={column} />
+        {columns.map(({ key }) => (
+          <DiffColumn key={key} value={key} />
         ))}
       </DiffHead>
       {rows.map((row) =>
-        row.change ? (
+        row.kind === "change" ? (
           <DiffChange key={row.key} value={row.key} />
+        ) : row.kind === "pair" ? (
+          <DiffPair key={row.key} value={row.key} />
         ) : (
           <DiffLine key={row.key} value={row.key} />
         ),
@@ -378,10 +397,25 @@ export function DiffChangeError({ children = ({ text }) => text, ...props }: Dif
   return <parts.ChangeError {...props}>{children}</parts.ChangeError>;
 }
 
+export type DiffPairProps = ComponentProps<typeof parts.Pair>;
+
+/** In the split layout, an old line beside the new one, unless you pass children. Memoized. */
+export const DiffPair = memo(function DiffPair({
+  children = ({ old, new: next }) => (
+    <>
+      <DiffLine value={old} />
+      <DiffLine value={next} />
+    </>
+  ),
+  ...props
+}: DiffPairProps) {
+  return <parts.Pair {...props}>{children}</parts.Pair>;
+});
+
 export type DiffLineProps = ComponentProps<typeof parts.Line>;
 
 /** A line: its numbers, its sign and its code, unless you pass children. Memoized. */
-export const DiffLine = memo(function DiffLine({ children = LINE_CELLS, ...props }: DiffLineProps) {
+export const DiffLine = memo(function DiffLine({ children = cells, ...props }: DiffLineProps) {
   return <parts.Line {...props}>{children}</parts.Line>;
 });
 
@@ -450,13 +484,6 @@ export function DiffCollapsedText({ children = ({ text }) => text, ...props }: D
   return <parts.CollapsedText {...props}>{children}</parts.CollapsedText>;
 }
 
-export type DiffShowAllProps = ComponentProps<typeof parts.ShowAll>;
-
-/** "Show full diff (6,400 lines)" for a file cut off at 2,000 rows, unless you pass children. */
-export function DiffShowAll({ children = ({ text }) => text, ...props }: DiffShowAllProps) {
-  return <parts.ShowAll {...props}>{children}</parts.ShowAll>;
-}
-
 // Shared, so an update doesn't render the default parts' wrappers again.
 
 const LINE_CELLS = (
@@ -468,9 +495,33 @@ const LINE_CELLS = (
   </>
 );
 
+// A side of a pair shows its own number, and draws its sign in its code.
+const OLD_CELLS = (
+  <>
+    <DiffOldNumber />
+    <DiffCode />
+  </>
+);
+const NEW_CELLS = (
+  <>
+    <DiffNewNumber />
+    <DiffCode />
+  </>
+);
+const cells = ({ side }: { side: DiffLineView["side"] }) =>
+  side === "old" ? OLD_CELLS : side === "new" ? NEW_CELLS : LINE_CELLS;
+
+const TOOLS = (
+  <>
+    <DiffSplitToggle />
+    <DiffWrapToggle />
+    <DiffWhitespaceToggle />
+  </>
+);
+
 const CHANGE_PARTS = <DiffChangeTitle />;
 
-const FILE_PARTS = (
+const FILE_ROW = (
   <>
     <DiffFileTrigger>
       <span data-diff-name="">
@@ -481,6 +532,10 @@ const FILE_PARTS = (
       <DiffFileCounts />
       <DiffFileMark />
     </DiffFileTrigger>
+  </>
+);
+const FILE_BODY = (
+  <>
     <DiffFileActions>
       <DiffFileError />
       <DiffFileUndo />
@@ -491,9 +546,16 @@ const FILE_PARTS = (
       <DiffFileNote />
       <DiffViewport>
         <DiffTable />
-        <DiffShowAll />
       </DiffViewport>
     </DiffFileContent>
+  </>
+);
+// A single file has no summary above it to hold the tools.
+const fileParts = ({ single }: { single: boolean }) => (
+  <>
+    {FILE_ROW}
+    {single && <DiffTools />}
+    {FILE_BODY}
   </>
 );
 
@@ -506,6 +568,7 @@ const SUMMARY_PARTS = (
       <DiffSummaryOutcome />
     </div>
     <DiffSummaryMark />
+    <DiffTools />
     <DiffSummaryActions>
       <DiffUndoAllQuestion />
       <DiffUndoAll />

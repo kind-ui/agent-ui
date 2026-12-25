@@ -130,7 +130,7 @@ import { ConversationSearch } from "./conversation-search.js";
 import { Diff } from "./diff.js";
 import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
-import { Markdown } from "./markdown.js";
+import { Markdown, type MarkdownComponents } from "./markdown.js";
 import {
   Message,
   MessageBranch,
@@ -226,6 +226,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 
 type Renderers = {
   extensions?: MarkdownExtension[] | undefined;
+  markdownComponents?: MarkdownComponents | undefined;
   tools?: ToolRenderers<UIMessage, VNodeChild> | undefined;
   dynamic?: DynamicToolRenderers<VNodeChild> | undefined;
   data?: DataRenderers<UIMessage, VNodeChild> | undefined;
@@ -430,6 +431,11 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * the search reads the messages with them too. Read when each message mounts.
    */
   extensions?: MarkdownExtension[];
+  /**
+   * What renders links, images, inline code and code blocks in the messages' text, as Markdown's `components`. Keep
+   * one object, made outside the component that passes it, so a new message renders no earlier one again.
+   */
+  markdownComponents?: MarkdownComponents;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -527,6 +533,7 @@ const ChatRow = defineComponent({
     followUps: { type: Array as PropType<ChatStarters>, default: undefined },
     actions: { type: Object as PropType<ChatActions>, required: true },
     extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
+    markdownComponents: { type: Object as PropType<MarkdownComponents>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
@@ -645,6 +652,7 @@ const ChatRow = defineComponent({
                     props.actions,
                     {
                       extensions: props.extensions,
+                      markdownComponents: props.markdownComponents,
                       tools: props.tools,
                       dynamic: props.dynamic,
                       data: props.data,
@@ -950,6 +958,7 @@ export const ChatConversation = defineComponent(
               index === messages.value.length - 1 && offered.value?.length ? offered.value : undefined,
             actions,
             extensions: props.extensions,
+            markdownComponents: props.markdownComponents,
             tools: props.tools as Renderers["tools"],
             dynamic: props.dynamic,
             data: props.data as Renderers["data"],
@@ -1033,6 +1042,7 @@ export const ChatConversation = defineComponent(
       "lastSeenAt",
       "lastSeenId",
       "extensions",
+      "markdownComponents",
       "tools",
       "dynamic",
       "data",
@@ -1062,6 +1072,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
   extensions?: MarkdownExtension[] | undefined;
+  /** What renders links, images, inline code and code blocks in the text, as Markdown's `components`. */
+  markdownComponents?: MarkdownComponents | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, VNodeChild> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -1111,7 +1123,13 @@ function chatTool(step: ToolStep, actions: ChatActions, renderers: Renderers): V
       return h(Tool, { call, error }, () => [
         trigger(),
         detail
-          ? h(ToolContent, null, () => h(Markdown, { source: detail, extensions: renderers.extensions }))
+          ? h(ToolContent, null, () =>
+              h(Markdown, {
+                source: detail,
+                extensions: renderers.extensions,
+                components: renderers.markdownComponents,
+              }),
+            )
           : null,
       ]);
     }
@@ -1141,6 +1159,7 @@ const ChatPart = defineComponent({
     part: { type: Object as PropType<ChatViewPart>, required: true },
     actions: { type: Object as PropType<ChatActions>, required: true },
     extensions: { type: Array as PropType<Renderers["extensions"]>, default: undefined },
+    markdownComponents: { type: Object as PropType<MarkdownComponents>, default: undefined },
     tools: { type: Object as PropType<Renderers["tools"]>, default: undefined },
     dynamic: { type: Object as PropType<Renderers["dynamic"]>, default: undefined },
     data: { type: Object as PropType<Renderers["data"]>, default: undefined },
@@ -1150,15 +1169,18 @@ const ChatPart = defineComponent({
       const { part, actions } = props;
       if (part.type === "text")
         return h(Markdown, {
+          "data-message-text": "",
           source: part.text,
           streaming: part.state === "streaming",
           extensions: props.extensions,
+          components: props.markdownComponents,
         });
       if (part.type === "reasoning") {
         return h(Reasoning, {
           status: part.state === "streaming" ? "running" : "complete",
           text: part.text,
           extensions: props.extensions,
+          components: props.markdownComponents,
         });
       }
       if (part.type === "data") {
@@ -1168,6 +1190,7 @@ const ChatPart = defineComponent({
       if (part.type === "step" && part.step.kind === "tool") {
         return chatTool(part.step, actions, {
           extensions: props.extensions,
+          markdownComponents: props.markdownComponents,
           tools: props.tools,
           dynamic: props.dynamic,
           data: props.data,
@@ -1192,6 +1215,7 @@ export const ChatMessageParts = defineComponent(
         props.actions,
         {
           extensions: props.extensions,
+          markdownComponents: props.markdownComponents,
           tools: props.tools as Renderers["tools"],
           dynamic: props.dynamic,
           data: props.data as Renderers["data"],
@@ -1204,7 +1228,7 @@ export const ChatMessageParts = defineComponent(
     },
   {
     name: "ChatMessageParts",
-    props: ["message", "actions", "extensions", "tools", "dynamic", "data", "group"],
+    props: ["message", "actions", "extensions", "markdownComponents", "tools", "dynamic", "data", "group"],
   },
 );
 

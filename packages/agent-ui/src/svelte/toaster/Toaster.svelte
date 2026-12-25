@@ -1,0 +1,56 @@
+<!-- Where toasts show: place one near your app's root, then call `toast()` from anywhere. -->
+<script lang="ts">
+  import {
+    Toast,
+    ToastAction,
+    ToastClose,
+    type ToastContent,
+    type ToastData,
+    ToastDescription,
+    ToastRegion,
+    ToastTitle,
+  } from "@ui-sdk/svelte/toast";
+  import type { ToasterProps } from "./types.js";
+
+  const MARKS = {
+    success: "complete",
+    error: "error",
+    warning: "warning",
+    info: "info",
+    loading: "running",
+  } as const;
+
+  let { motion = "auto", ...props }: ToasterProps = $props();
+</script>
+
+{#snippet content(label: ToastContent)}{#if typeof label === "function"}{@render label()}{:else}{label}{/if}<span
+    data-kind-pending-mark=""
+    data-status-mark=""
+    data-status="running"
+    data-motion={motion}
+    aria-hidden="true"
+  ></span>{/snippet}
+
+<ToastRegion data-kind-toaster="" data-motion={motion} {...props}>
+  {#snippet children(toast: ToastData<ToastContent>)}
+    <Toast
+      >{#if toast.type !== "default"}<span
+          data-toast-icon=""
+          data-status-mark=""
+          data-status={MARKS[toast.type]}
+          data-motion={motion}
+          aria-hidden="true"
+        ></span>{/if}<div data-toast-text=""><ToastTitle /><ToastDescription /></div>{#if toast.action}<ToastAction
+          data-kind-button="secondary"
+          data-kind-size="sm">{@render content(toast.action.label)}</ToastAction
+        >{/if}{#if toast.cancel}<ToastClose action={toast.cancel.onCancel} data-kind-button="" data-kind-size="sm"
+          >{@render content(toast.cancel.label)}</ToastClose
+        >{/if}{#if toast.dismissible !== false}<ToastClose
+          aria-label="Dismiss"
+          data-toast-dismiss=""
+          data-kind-icon-button=""
+          data-kind-size="sm"
+        />{/if}</Toast
+    >
+  {/snippet}
+</ToastRegion>

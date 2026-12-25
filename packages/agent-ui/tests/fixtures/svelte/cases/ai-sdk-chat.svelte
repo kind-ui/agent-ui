@@ -25,6 +25,7 @@
   import { KindToolbarButton } from "../../../../src/svelte/internal/toolbar/index.js";
   import { fixtureChat, fixtureTools } from "../../shared/ai-sdk-chat.js";
   import type { FixtureMessage } from "../../shared/ai-sdk.js";
+  import HostKeys from "./markdown/HostKeys.svelte";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
@@ -105,6 +106,7 @@
     search={view.search}
     usage={coding ? harness.usage : view.usage}
     extensions={view.extensions}
+    markdownComponents={view.extensions && { inlineCode: HostKeys }}
     connection={view.connection}
     lastSeenId={view.lastSeenId}
     onLoadEarlier={view.beginning ? () => {} : undefined}

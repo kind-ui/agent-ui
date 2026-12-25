@@ -55,6 +55,7 @@
   let {
     chat,
     extensions,
+    markdownComponents,
     tools,
     dynamic,
     data,
@@ -153,6 +154,7 @@
       : undefined}
     actions={view.actions}
     {extensions}
+    {markdownComponents}
     {tools}
     {dynamic}
     {data}

@@ -1,5 +1,5 @@
 <!--
-  One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. Written without
+  One chip: an image's preview, a video's first frame or a file icon, the name, the size, progress or error, Retry and a remove button. Written without
   whitespace between them, which would join the chip's text.
 -->
 <script lang="ts">
@@ -10,7 +10,14 @@
 </script>
 
 <parts.Item {...props}>
-  {#snippet children({ item, preview, detail })}{#if preview}<img
+  {#snippet children({ item, preview, video, detail })}{#if video}<video
+        data-preview=""
+        src={`${video}#t=0.1`}
+        muted
+        playsinline
+        preload="metadata"
+        aria-hidden="true"
+      ></video>{:else if preview}<img
         data-preview=""
         src={preview}
         alt=""

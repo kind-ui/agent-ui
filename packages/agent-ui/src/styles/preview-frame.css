@@ -153,6 +153,13 @@
     }
   }
 
+  /* Full screen, the page takes the window under the toolbar. */
+  [data-preview-frame-part="surface"]:is(:popover-open, :fullscreen) [data-preview-frame-part="stage"] {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     [data-preview-frame-part="view"] {
       transition: none;

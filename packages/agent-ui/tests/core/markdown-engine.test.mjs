@@ -10,9 +10,14 @@ function* chunks(source, size) {
   for (let i = 0; i < source.length; i += size) yield source.slice(i, i + size);
 }
 
-const text = (node) => ("value" in node ? node.value : (node.children ?? []).map(text).join(""));
+const inside = (node) => node.children ?? node.blocks?.map((block) => block.node) ?? [];
+const text = (node) => ("value" in node ? node.value : inside(node).map(text).join(""));
 const find = (node, type) =>
-  node.type === type ? node : (node.children ?? []).map((child) => find(child, type)).find(Boolean);
+  node.type === type
+    ? node
+    : inside(node)
+        .map((child) => find(child, type))
+        .find(Boolean);
 const parseOne = (source, streaming = false) => createMarkdownEngine().set(source, streaming)[0].node;
 
 test("streaming the 10k-token fixture parses only blocks that were not final", () => {
@@ -145,4 +150,154 @@ test("math: a `$$` fence holds blank lines as one block, and stays text until it
     [{ type: "paragraph", children: [{ type: "text", value: "$$\n\\int_0^1" }] }],
   ]);
   assert.deepEqual(withMath("a $x^", true)[0][0].children, [{ type: "text", value: "a $x^" }]);
+});
+
+const details = [
+  "Before\n\n<details>\n<summary>Why **this** works</summary>\n\nBody with `code`.\n\n- a\n- b\n\n```html\n</details>\n```\n\n</details>\n\nAfter\n\nB\n\nC\n\nD",
+  "<details open><summary><b>Outer</b></summary>\n\n<details>\n<summary>Inner</summary>\n\nin\n\n</details>\n\nout\n\n</details>\nafter *it*\n\nmore",
+  "<details>\n<summary>S</summary>\ninside *x*\n</details>\n\nafter",
+  "- item\n\n  <details>\n  <summary>S</summary>\n\n  body\n\n  </details>\n- next\n\n> <details>\n>\n> quoted\n>\n> </details>\n\nend",
+  "</details>\n\nstray\n\n<details>\n\nnever closed\n\nstill inside",
+  '<details>\n<summary>\nTitle\n\n</summary>\n\nbody\n\n<br>\n</details>\n\n</summary>\n\n</details foo>\n\n<summary class="x"',
+];
+
+test("details hold the blocks up to their close, nested, in lists and quotes, and without blank lines", () => {
+  const nodes = (source) =>
+    createMarkdownEngine()
+      .set(source, false)
+      .flatMap((block) => block.node.children);
+  const [before, first, after] = nodes(details[0]);
+  assert.equal(text(before), "Before");
+  assert.equal(first.open, false);
+  assert.equal(first.summary.map(text).join(""), "Why this works");
+  assert.equal(first.summary[1].type, "strong");
+  assert.deepEqual(
+    inside(first)
+      .flatMap(inside)
+      .map((node) => node.type),
+    ["paragraph", "list", "code"],
+  );
+  assert.equal(find(first, "code").value, "</details>");
+  assert.equal(text(after), "After");
+
+  const [outer, rest] = nodes(details[1]);
+  assert.equal(outer.open, true);
+  assert.equal(outer.summary.map(text).join(""), "Outer");
+  assert.deepEqual(
+    inside(outer)
+      .flatMap(inside)
+      .map((node) => node.type),
+    ["details", "paragraph"],
+  );
+  assert.equal(text(rest), "after it");
+
+  assert.ok(find(nodes(details[2])[0], "emphasis"));
+  const [list, quote] = nodes(details[3]);
+  assert.equal(text(find(list, "details")), "body");
+  assert.equal(text(find(quote, "details")), "quoted");
+  const [stray, , open] = nodes(details[4]);
+  assert.deepEqual(stray, { type: "text", value: "</details>" });
+  assert.equal(text(open), "never closedstill inside");
+  const [titled, ...outside] = nodes(details[5]);
+  assert.equal(text(titled.summary[0]), "Title");
+  assert.equal(text(titled), "body<br>");
+  assert.deepEqual(outside.map(text), ["</summary>", "</details foo>", '<summary class="x"']);
+});
+
+test("a details tag inside code, a comment or a pre doesn't close it, and a summary keeps its code", () => {
+  const node = parseOne(
+    "<details>\n<summary>1. Use `Vec<u>`\n- and <b>`<b>`</b></summary>\nShow `</details>` here.\n<!-- </details> -->\n<pre></details></pre>\n</details>",
+  ).children[0];
+  assert.equal(node.summary.map(text).join(""), "1. Use Vec<u> - and <b>");
+  assert.ok(text(node).startsWith("Show </details> here."));
+  assert.equal(find({ children: node.summary }, "inlineCode").linked, true);
+});
+
+test("a details tag in another tag's attribute or a tilde fence is text", () => {
+  const [div] = parseOne('<div title="<details>"> shown </div>').children;
+  assert.equal(div.type, "text");
+  const [node] = parseOne("<details>\n<summary>S</summary>\n~~~html\n</details>\n~~~\n</details>").children;
+  assert.equal(find(node, "code").value, "</details>");
+});
+
+test("a streaming details keeps its earlier blocks, and its nested details, as the same objects", () => {
+  const engine = createMarkdownEngine();
+  const source =
+    "<details>\n<summary>S</summary>\n\nOne.\n\nOne.\n\n<details>\n<summary>In</summary>\n\nTwo.\n\nThree.\n\n</details>\n\nFour.\n\n```ts\nconst five = 5;\n```\n\nSix.\n\nSeven words that stream.\n\n</details>\n\nAfter.";
+  let before = [];
+  let kept = 0;
+  for (let end = 1; end <= source.length; end += 1) {
+    const [block] = engine.set(source.slice(0, end), true);
+    const blocks = find(block.node, "details")?.blocks ?? [];
+    for (const [index, earlier] of before.entries()) {
+      if (!earlier.final) continue;
+      assert.equal(blocks[index], earlier);
+      kept += 1;
+    }
+    before = blocks;
+  }
+  assert.equal(before.length, 7);
+  assert.ok(before.every((block) => block.final));
+  assert.ok(kept > 200);
+  assert.equal(find(before[2].node, "details").blocks.length, 2);
+});
+
+test("appending inside a long open details parses only the new text", () => {
+  const engine = createMarkdownEngine();
+  let source = "<details>\n<summary>S</summary>\n\n";
+  for (let index = 0; index < 50; index += 1) {
+    source += `Paragraph ${index}.\n\n`;
+    const before = engine.stats().parses;
+    const blocks = engine.set(source, true);
+    assert.equal(blocks.length, 1);
+    if (index > 0) assert.equal(engine.stats().parses - before, 1);
+  }
+});
+
+test("streamed details match a one-shot parse at every length, and stay one block", () => {
+  for (const source of details) {
+    const engine = createMarkdownEngine();
+    const settled = createMarkdownEngine();
+    for (let end = 1; end <= source.length; end += 1) {
+      const shown = source.slice(0, end);
+      assert.deepEqual(
+        engine.set(shown, true).map((block) => block.node),
+        createMarkdownEngine()
+          .set(shown, true)
+          .map((block) => block.node),
+      );
+      assert.deepEqual(
+        settled.set(shown, false).map((block) => block.node),
+        createMarkdownEngine()
+          .set(shown, false)
+          .map((block) => block.node),
+      );
+    }
+  }
+  assert.equal(createMarkdownEngine().set("<details>\n\na\n\nb\n\nc\n\nd\n\ne", true).length, 1);
+});
+
+test("details carry no attributes, and other html inside stays text", () => {
+  const node = parseOne(
+    '<details onclick="x()" style="y">\n<summary onclick="x()">A <a href="javascript:x">[b](https://c.d)</a></summary>\n\n<img src=x onerror=alert(1)>\n\n</details>',
+  ).children[0];
+  assert.deepEqual(Object.keys(node).sort(), ["blocks", "open", "summary", "type"]);
+  assert.equal(find({ children: node.summary }, "link"), undefined);
+  assert.equal(text(node), "<img src=x onerror=alert(1)>");
+});
+
+test("links and images keep their target as written, title and place beside the checked url", () => {
+  const link = find(parseOne('[`a.ts` **now**](a.ts:12 "Line 12")'), "link");
+  assert.deepEqual(
+    { ...link, children: [] },
+    { type: "link", url: null, source: "a.ts:12", title: "Line 12", text: "a.ts now", children: [] },
+  );
+  assert.equal(find(parseOne("[![alt](/a.png)](/b)"), "image").linked, true);
+  assert.equal("linked" in find(parseOne("![alt](/a.png)"), "image"), false);
+  assert.equal(find(parseOne("```ts title=a.ts\nx\n```"), "code").meta, "title=a.ts");
+});
+
+test("a table keeps its rows' Markdown, without the markers of a list or quote around it", () => {
+  const source = "> | a | b |\n> | :-- | --: |\n> | `x\\|y` | **2** |";
+  assert.equal(find(parseOne(source), "table").markdown, "| a | b |\n| :--- | ---: |\n| `x\\|y` | **2** |");
 });

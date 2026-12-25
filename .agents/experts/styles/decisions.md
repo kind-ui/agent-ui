@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 296662ed
+Last reviewed: b077e9af
 
 ## Settled
 
@@ -43,6 +43,7 @@ Last reviewed: 296662ed
 
 ## Known and open (don't report again, check whether fixed)
 
+- A Picker row's `metaLabel` is visually hidden without a positioned parent, so it may scroll the popup, as Model Selector's pin label did before `position: relative`.
 - Surface tables (GenUI design reset): outside a card a Table's band reaches 14px past the text on each side so its words line up with it, so a host needs that much padding around a surface; in a Row a Table stays in its box.
 - Surface entrance (GenUI G2): `enterBlock` forgets an entering block after one frame, so a child that arrives inside its 200 ms fade fades on top of it. A surface Button keeps `controls.css`'s transitions, so one that arrives alone, outside a block, appears at once.
 - **A Terminal that never ran toggles an empty panel** (Wave 7 layer 3): denied or expired with no output, its screen is hidden, so the chevron opens nothing; the mockup draws it open. Decide in core whether such a row opens by default or stops being a toggle.
@@ -79,7 +80,7 @@ Last reviewed: 296662ed
 - **Chain of Thought: the line to a new step appears at once** while the step fades up (`--kind-duration-base`), pointing 2px into the space it's about to take. No layout moves; drawing it from the new item can't reach a previous item's open content.
 - **Where Conversation's marks sit beside a classic (non-overlay) scrollbar is unmeasured** (Wave 6 Task 11): headless macOS draws a 0px scrollbar.
 
-- **Under `(hover: none)` Copy always covers the end of the table's last header and Terminal's first lines** (Design Wave 1 Batch D): nothing in the fixtures overlaps, but a long last header or first output line would sit under it.
+- **Under `(hover: none)` Copy always covers the end of Terminal's first lines** (Design Wave 1 Batch D): nothing in the fixtures overlaps, but a long first output line would sit under it. Markdown Table's last heading ends before its buttons there (Wave 13).
 - **Inline-size containment on Test Results' root, Document's header and Sources' content** (Design Wave 1 Batch D): in a shrink-to-fit parent these parts no longer give the card its width, as with the composer.
 - **A Stack Trace location ends in an ellipsis** (Design Wave 1 Batch D): deep in a narrow Test Results row the `:line:col` can be cut, and the `title` with the full path doesn't reach touch or keyboard.
 - Retry now and Cancel move sideways as the retry countdown loses a digit or drops "in …"; figure-space padding as in Connection Status would hold them (layer 5).

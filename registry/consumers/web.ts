@@ -82,7 +82,10 @@ import { defineConnectionStatus } from "./components/ui/web/connection-status.js
 
 // wave-6-task-8: Share Dialog
 
+import { defineKbd } from "./components/ui/web/kbd.js";
+import { defineReadAloud } from "./components/ui/web/read-aloud.js";
 import { defineShareDialog } from "./components/ui/web/share-dialog.js";
+import { defineShortcutsSheet } from "./components/ui/web/shortcuts-sheet.js";
 
 // wave-6-task-9: Message author, time and outcomes
 
@@ -93,6 +96,7 @@ import { defineShareDialog } from "./components/ui/web/share-dialog.js";
 import { defineConversationSearch } from "./components/ui/web/conversation-search.js";
 
 import { defineFacts } from "./components/ui/web/facts.js";
+import { defineToaster, toast } from "./components/ui/web/toaster.js";
 
 // SDK bindings: AI Chat
 
@@ -188,6 +192,9 @@ for (const define of [
   // wave-6-task-8: Share Dialog
 
   defineShareDialog,
+  defineKbd,
+  defineShortcutsSheet,
+  defineReadAloud,
 
   // wave-6-task-9: Message author, time and outcomes
 
@@ -198,6 +205,7 @@ for (const define of [
   defineConversationSearch,
   defineDataTable,
   defineFacts,
+  defineToaster,
 ]) {
   define();
 }
@@ -316,6 +324,9 @@ const items = {
   // wave-6-task-8: Share Dialog
 
   "share-dialog": `<kind-share-dialog link="https://example.com/s/abc" default-visibility="link"></kind-share-dialog>`,
+  kbd: `<kind-kbd keys="mod+k"></kind-kbd>`,
+  "shortcuts-sheet": `<kind-shortcuts-sheet></kind-shortcuts-sheet>`,
+  "read-aloud": `<kind-read-aloud text="Hello"></kind-read-aloud>`,
 
   // wave-6-task-9: Message author, time and outcomes
 
@@ -326,6 +337,7 @@ const items = {
   "conversation-search": `<kind-conversation-search default-open></kind-conversation-search>`,
 
   facts: `<kind-facts></kind-facts>`,
+  toaster: `<kind-toaster></kind-toaster>`,
 
   // SDK bindings: AI Chat
 
@@ -482,3 +494,5 @@ Object.assign(main.querySelector("kind-data-table") as HTMLElement, {
 Object.assign(main.querySelector("kind-facts") as HTMLElement, {
   items: [{ label: "Weight", value: "1.2 kg" }],
 });
+// An empty Toaster draws nothing.
+toast("Saved");

@@ -1,7 +1,19 @@
 import type { DiffFile } from "@kind-ui/agent-ui";
+import type { DiffView } from "@kind-ui/agent-ui/core";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { Diff } from "../../../../src/solid/diff.js";
-import { bigPatch, createDiffHost, files, frames, run, streamedSession } from "../../shared/diff.js";
+import {
+  bigPatch,
+  createDiffHost,
+  createHighlighter,
+  files,
+  frames,
+  run,
+  streamedSession,
+  viewCases,
+  viewFile,
+  viewOf,
+} from "../../shared/diff.js";
 import { expose } from "../../shared/expose.js";
 
 const noop = () => new Promise<void>(() => {});
@@ -57,7 +69,31 @@ function Budget(props: { params: URLSearchParams }) {
   );
 }
 
+function View(props: { params: URLSearchParams }) {
+  const { params } = props;
+  const file = viewFile(params);
+  const { requests, highlight } = createHighlighter();
+  const views: DiffView[] = [];
+  onSettled(() => expose({ kindDiffView: { requests, views } }));
+  return (
+    <div class="w-[56rem] max-w-full p-6">
+      <Diff
+        id="view"
+        files={params.has("several") ? [file, files.signIn] : [file]}
+        defaultOpen={[file.path]}
+        defaultView={viewOf(params)}
+        onViewChange={(view) => views.push(view)}
+        onKeep={params.has("review") ? noop : undefined}
+        highlight={highlight}
+      />
+    </div>
+  );
+}
+
 export const cases = {
+  view: (params: URLSearchParams) => <View params={params} />,
+  split: () => <View params={viewCases.split as URLSearchParams} />,
+  long: () => <View params={viewCases.long as URLSearchParams} />,
   all: () => <Frames />,
   live: () => <Live initial={run} open={[files.signIn.path]} />,
   single: () => <Live initial={[files.packageJson]} />,

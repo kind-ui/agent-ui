@@ -1,6 +1,7 @@
 import type { MotionMode } from "@kind-ui/agent-ui/core";
 import type { JSX } from "@solidjs/web";
-import { onSettled } from "solid-js";
+import { createLocalStorage } from "@ui-sdk/core";
+import { onSettled, untrack } from "solid-js";
 import { Composer, ComposerInput, ComposerSubmit } from "../../../../src/solid/composer.js";
 import {
   ModelSelector,
@@ -13,6 +14,7 @@ import {
   costModels,
   iconModels,
   levels,
+  manyModels,
   modelActions,
   models,
   selectionHost,
@@ -125,7 +127,52 @@ function InComposer() {
   );
 }
 
+// A selector with pins, recents and a rail, kept in local storage.
+function Pinned(props: { rail: boolean }) {
+  onSettled(() => expose({ kindHost: host }));
+  const logoModels = iconModels(logo);
+  const storage = createLocalStorage("kind-models");
+  return (
+    <div class="p-6">
+      <ModelSelector
+        id="model"
+        models={logoModels}
+        defaultValue="claude-sonnet-5.5"
+        actions={modelActions}
+        onAction={record("action")}
+        providerRail={props.rail}
+        storage={storage}
+        defaultFavorites={["gpt-6.1-sol", "grok-4.7"]}
+        defaultRecents={["gemini-3.8-flash"]}
+        onValueChange={record("model")}
+        onFavoritesChange={(favorites, details) => record("favorites")(favorites.join(), details)}
+      />
+    </div>
+  );
+}
+
+function Large(props: { rail?: boolean; params: URLSearchParams }) {
+  onSettled(() => expose({ kindHost: host }));
+  const models = manyModels(Number(untrack(() => props.params.get("models")) ?? 1000));
+  return (
+    <div class="p-6">
+      <ModelSelector
+        id="model"
+        models={models}
+        defaultValue="model-1"
+        providerRail={props.rail}
+        defaultFavorites={[]}
+        onValueChange={record("model")}
+      />
+    </div>
+  );
+}
+
 export const cases = {
+  pinned: () => <Pinned rail />,
+  sections: () => <Pinned rail={false} />,
+  large: (params: URLSearchParams) => <Large params={params} />,
+  "large-rail": (params: URLSearchParams) => <Large params={params} rail />,
   cost: () => (
     <div class="p-6">
       <ModelSelector id="model" models={costModels} defaultValue="claude-sonnet-5.5" />

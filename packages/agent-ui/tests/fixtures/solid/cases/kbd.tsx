@@ -1,0 +1,10 @@
+import { Kbd } from "../../../../src/solid/kbd.js";
+
+export const cases = {
+  all: () => (
+    <p class="p-6">
+      Press <Kbd id="search" keys="mod+k" /> to search, <Kbd id="help" keys="?" /> for help, or{" "}
+      <Kbd id="written">Esc</Kbd> to close.
+    </p>
+  ),
+};

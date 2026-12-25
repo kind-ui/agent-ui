@@ -11,12 +11,16 @@ export type KnownDifference = {
   note: string;
 };
 
-/** `needs` names the other components the page renders, so a layer checks it only once its manifest lists them. */
+/**
+ * `needs` names the other components the page renders, so a layer checks it only once its manifest lists them. `ready`
+ * selects what the page adds from a module it loads late, which has to be there before its tree is read.
+ */
 export type ParityPage = {
   c: string;
   case: string;
   interaction?: readonly ParityStep[];
   needs?: readonly string[];
+  ready?: string;
   known?: readonly KnownDifference[];
 };
 
@@ -208,8 +212,16 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "markdown", case: "answer" },
     { c: "markdown", case: "unsafe" },
     { c: "markdown", case: "stream" },
+    { c: "markdown", case: "details", interaction: press('[data-slot="kind-markdown-details-trigger"]') },
+    { c: "markdown", case: "components" },
   ],
-  "markdown-table": [{ c: "markdown", case: "table" }],
+  "markdown-table": [
+    {
+      c: "markdown",
+      case: "table",
+      interaction: press('[data-slot="kind-markdown-table-formats-trigger"] [aria-haspopup="menu"]'),
+    },
+  ],
   message: [
     { c: "message", case: "all", interaction: press('[data-slot="kind-message-branch-next"]') },
     { c: "message", case: "no-callbacks" },
@@ -232,6 +244,13 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "model-selector", case: "logos" },
     { c: "model-selector", case: "composer", needs: ["composer"] },
     { c: "model-selector", case: "cost", interaction: press('[data-slot="kind-model-selector-trigger"]') },
+    { c: "model-selector", case: "pinned", interaction: press('[data-slot="kind-model-selector-trigger"]') },
+    {
+      c: "model-selector",
+      case: "sections",
+      interaction: press('[data-slot="kind-model-selector-trigger"]'),
+    },
+    { c: "model-selector", case: "large", interaction: press('[data-slot="kind-model-selector-trigger"]') },
   ],
   notice: [
     { c: "notice", case: "all" },
@@ -272,6 +291,15 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "share-dialog", case: "all", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
     { c: "share-dialog", case: "linked", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
   ],
+  kbd: [{ c: "kbd", case: "all" }],
+  "shortcuts-sheet": [
+    { c: "shortcuts-sheet", case: "all", interaction: press('[data-slot="kind-shortcuts-sheet-trigger"]') },
+    { c: "shortcuts-sheet", case: "empty", interaction: press('[data-slot="kind-shortcuts-sheet-trigger"]') },
+  ],
+  "read-aloud": [
+    { c: "read-aloud", case: "all", interaction: press('[data-slot="kind-read-aloud-toggle"]') },
+    { c: "read-aloud", case: "no-speech" },
+  ],
   sidebar: [sidebar, { c: "sidebar", case: "end" }, { c: "sidebar", case: "saved" }],
   sources: [{ c: "sources", case: "all", interaction: press('[data-slot="kind-sources-trigger"]') }],
   "stack-trace": [
@@ -307,6 +335,14 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },
     { c: "diff", case: "single" },
     { c: "diff", case: "no-line-numbers" },
+    { c: "diff", case: "split", interaction: press('[data-slot="kind-diff-whitespace-toggle"]') },
+    {
+      c: "diff",
+      case: "long",
+      interaction: press('[data-slot="kind-diff-wrap-toggle"]'),
+      // UI SDK's stand-ins, which let find in page reach the lines that aren't drawn.
+      ready: '[data-findable-layer] [hidden="until-found"] > [hidden="until-found"]',
+    },
   ],
   "step-group": [
     { c: "step-group", case: "all", interaction: press('#done [data-slot="kind-step-group-trigger"]') },
@@ -338,10 +374,25 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "thread-list", case: "inbox", interaction: press('[data-slot="kind-thread-list-fold"]') },
     { c: "thread-list", case: "nothing-waiting" },
     { c: "thread-list", case: "archived" },
+    {
+      c: "thread-list",
+      case: "pinned",
+      interaction: [{ hover: '[data-slot="kind-thread-list-link"]' }],
+      needs: ["toaster"],
+    },
+    {
+      c: "thread-list",
+      case: "background",
+      interaction: press('[data-slot="kind-thread-list-more"]'),
+    },
   ],
   "thread-search": [
     { c: "thread-search", case: "all", interaction: press('[data-slot="kind-thread-search-trigger"]') },
     { c: "thread-search", case: "owned" },
+  ],
+  toaster: [
+    { c: "toaster", case: "stack" },
+    { c: "toaster", case: "all", interaction: press("#archived") },
   ],
   tool: [
     { c: "tool", case: "all", interaction: press('[data-slot="kind-tool-trigger"]') },

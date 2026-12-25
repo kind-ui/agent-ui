@@ -2,6 +2,17 @@ import { type ChangeDetails, createChange, css, type SlotDefinition } from "@ui-
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createCopy } from "../clipboard.js";
 import { definePrimitive } from "../define-primitive.js";
+import {
+  createFullScreen,
+  DIAGRAM_ZOOM,
+  FULL_SCREEN_ACTIONS,
+  type FullScreenApi,
+  type FullScreenState,
+  fullScreenRootAttrs,
+  fullScreenSlots,
+  fullScreenState,
+  withFullScreen,
+} from "../full-screen.js";
 
 /**
  * A run of highlighted code. Its `content` may hold line breaks. `color` is any CSS color: a
@@ -9,7 +20,7 @@ import { definePrimitive } from "../define-primitive.js";
  */
 export type Token = { content: string; color?: string; fontStyle?: "italic" | "bold" };
 
-/** Resolves the tokens of `code`, whose contents joined are `code`. No highlighter ships with Kind UI. */
+/** Resolves the tokens of `code`, whose contents joined are `code`. `highlight` from `@kind-ui/agent-ui/highlight/shiki` is one. */
 export type Highlight = (code: string, language: string | undefined) => Promise<Token[]>;
 
 /** The colors and font a diagram is drawn in: the code block's own, as computed CSS values. */
@@ -65,7 +76,7 @@ export type CodeBlockOptions = {
   diagram?: Diagram;
 };
 
-export type CodeBlockState = {
+export type CodeBlockState = FullScreenState & {
   code: string;
   language: string | undefined;
   wrap: boolean;
@@ -91,7 +102,9 @@ export type CodeBlockApi = {
   bindDiagram: (el: HTMLElement) => () => void;
   /** Draws the diagram again if the block's colors changed, as when the theme switches. */
   redrawDiagram: () => void;
-};
+  /** Draws a diagram that failed again. Offered only while it has failed. */
+  readonly retryDiagram: (() => boolean) | undefined;
+} & FullScreenApi;
 
 type CodeBlockSlot<Public extends object = Record<never, never>> = SlotDefinition<
   CodeBlockState,
@@ -108,6 +121,7 @@ export type CodeBlockPrimitive = ReturnType<
     CodeBlockApi,
     {
       root: CodeBlockSlot;
+      surface: CodeBlockSlot;
       header: CodeBlockSlot;
       language: CodeBlockSlot<{ language: string | undefined }>;
       view: CodeBlockSlot;
@@ -115,6 +129,11 @@ export type CodeBlockPrimitive = ReturnType<
       copy: CodeBlockSlot;
       code: CodeBlockSlot<{ lines: Token[][] }>;
       diagram: CodeBlockSlot;
+      retry: CodeBlockSlot;
+      "full-screen": CodeBlockSlot;
+      "zoom-out": CodeBlockSlot;
+      "zoom-reset": CodeBlockSlot;
+      "zoom-in": CodeBlockSlot;
     }
   >
 >;
@@ -174,6 +193,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     copied: false,
     diagram: options.diagram ? "drawing" : "none",
     showCode: false,
+    ...fullScreenState(),
   }),
   sync: (options: CodeBlockOptions) => ({
     ...presentation(options),
@@ -238,6 +258,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
 
     // Draws again when the code or `diagram` changes, or when the block's colors do, as a theme switches.
     let redrawDiagram = () => {};
+    let retryDiagram = () => {};
     const bindDiagram = (el: HTMLElement) => {
       let drawn: { code: string; diagram: Diagram | undefined; text: string } | undefined;
       const draw = () => {
@@ -269,22 +290,40 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
       };
       draw();
       redrawDiagram = draw;
+      retryDiagram = () => {
+        drawn = undefined;
+        store.set({ diagram: "drawing" });
+        draw();
+      };
       const unsubscribe = store.subscribe(draw);
       return () => {
         unsubscribe();
         drawn = undefined;
-        redrawDiagram = () => {};
+        redrawDiagram = retryDiagram = () => {};
       };
     };
 
-    return {
-      bindDiagram,
-      redrawDiagram: () => redrawDiagram(),
-      copy: () => copy(store.get().code),
-      isWrapped: () => store.get().wrap,
-      setWrap,
-      toggleWrap: (event?: Event) => setWrap(!store.get().wrap, event),
+    const retry = () => {
+      if (store.get().diagram !== "failed") return false;
+      retryDiagram();
+      return true;
     };
+    return withFullScreen(
+      {
+        bindDiagram,
+        redrawDiagram: () => redrawDiagram(),
+        get retryDiagram() {
+          return store.get().diagram === "failed" ? retry : undefined;
+        },
+        copy: () => copy(store.get().code),
+        isWrapped: () => store.get().wrap,
+        setWrap,
+        toggleWrap: (event?: Event) => setWrap(!store.get().wrap, event),
+      },
+      createFullScreen(store, DIAGRAM_ZOOM),
+      store,
+      showsDiagram,
+    ) as CodeBlockApi;
   },
   slots: (slot) => ({
     root: slot({
@@ -296,8 +335,16 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         "data-wrap": state.wrap ? "" : undefined,
         "data-streaming": state.streaming ? "" : undefined,
         "data-view": showsDiagram(state) ? "diagram" : undefined,
+        ...fullScreenRootAttrs(state),
       }),
     }),
+    // A diagram can be shown full screen, the code too once it's there.
+    ...fullScreenSlots<CodeBlockState, CodeBlockApi>(
+      slot,
+      () => ({}),
+      DIAGRAM_ZOOM,
+      (state) => showsDiagram(state) || state.expanded,
+    ),
     header: slot({}),
     language: slot<BaseSlotProps, { language: string | undefined }>({
       state: (state) => ({ language: state.language }),
@@ -357,6 +404,13 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
       on: { transitionend: (_event, { api }) => api.redrawDiagram() },
       bind: (el, { api }) => api.bindDiagram(el),
     }),
+    retry: slot({
+      role: "button",
+      focus: "native",
+      present: (state) => state.diagram === "failed",
+      press: ({ api }) => void api.retryDiagram?.(),
+      attrs: () => ({ type: "button", "data-kind-button": "", "data-kind-size": "sm" }),
+    }),
   }),
-  agent: { actions: ["copy", "toggleWrap"] },
+  agent: { actions: ["copy", "toggleWrap", "retryDiagram", ...FULL_SCREEN_ACTIONS] },
 });

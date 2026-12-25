@@ -5,5 +5,8 @@ export const parts = createParts(markdownTablePrimitive, {
   root: "div",
   header: "div",
   copy: "button",
+  formats: "span",
+  "formats-trigger": "span",
+  "formats-content": "span",
   table: "table",
 });

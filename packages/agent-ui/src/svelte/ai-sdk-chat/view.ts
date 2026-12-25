@@ -30,6 +30,7 @@ import type {
 import type { ComponentProps, Snippet } from "svelte";
 import type { ComposerProps } from "../composer/index.js";
 import type { Conversation } from "../conversation/index.js";
+import type { MarkdownComponents } from "../markdown/index.js";
 
 export type UIMessage = ChatLike["messages"][number];
 
@@ -131,6 +132,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * the search reads the messages with them too. Read when each message mounts.
    */
   extensions?: MarkdownExtension[];
+  /**
+   * What renders links, images, inline code and code blocks in the messages' text, as Markdown's `components`. Keep
+   * one object, made outside the component that passes it, so a new message renders no earlier one again.
+   */
+  markdownComponents?: MarkdownComponents;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -216,6 +222,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
   extensions?: MarkdownExtension[] | undefined;
+  /** What renders links, images, inline code and code blocks in the text, as Markdown's `components`. */
+  markdownComponents?: MarkdownComponents | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, SnippetNode> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */

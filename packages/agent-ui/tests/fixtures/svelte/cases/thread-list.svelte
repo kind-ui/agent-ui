@@ -2,9 +2,19 @@
   import type { AgentAction } from "@ui-sdk/svelte/agent";
   import { threadListHost } from "../../shared/thread-list.js";
 
-  export const variants = ["all", "no-confirm", "ten", "thousand", "inbox", "nothing-waiting", "archived"];
+  export const variants = [
+    "all",
+    "no-confirm",
+    "ten",
+    "thousand",
+    "inbox",
+    "nothing-waiting",
+    "archived",
+    "pinned",
+    "background",
+  ];
 
-  const { host, select, newThread, rename, pin, share, remove, loadMore, archive } = threadListHost();
+  const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
 
   export const allow = (step: AgentAction) => !step.confirm || host.permit;
 </script>
@@ -13,6 +23,7 @@
   import type { Thread } from "@kind-ui/agent-ui";
   import { untrack } from "svelte";
   import { ThreadList } from "../../../../src/svelte/thread-list/index.js";
+  import { createToaster, Toaster } from "../../../../src/svelte/toaster/index.js";
   import { expose } from "../../shared/expose.js";
   import {
     archivedThreads,
@@ -22,13 +33,19 @@
     inboxThreads,
     manyThreads,
     NOW,
+    pinnedThreads,
+    reordered,
   } from "../../shared/thread-list.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
   const inbox = untrack(() => ["inbox", "nothing-waiting", "archived"].includes(variant));
+  const shell = untrack(() => variant === "pinned" || variant === "background");
+  const queue = createToaster();
   const initial = untrack(() =>
-    variant === "ten"
+    shell
+      ? pinnedThreads
+      : variant === "ten"
       ? manyThreads(10)
       : variant === "thousand"
         ? manyThreads(1000)
@@ -41,8 +58,12 @@
               : fixed,
   );
   let threads = $state.raw(initial);
-  let value = $state<string | null>(inbox ? null : (initial[1]?.id ?? null));
+  let value = $state<string | null>(shell ? "t3" : inbox ? null : (initial[1]?.id ?? null));
   let status = $state<"idle" | "loading" | "error">();
+
+  const change = (id: string, values: Partial<Thread>) => {
+    threads = threads.map((each) => (each.id === id ? { ...each, ...values } : each));
+  };
 
   expose({
     kindHost: host,
@@ -56,7 +77,33 @@
   });
 </script>
 
-<div class="flex h-[600px] w-[400px] flex-col p-2">
+{#if shell}
+  <div class="flex h-[600px] w-[340px] flex-col p-2">
+    <ThreadList
+      id="threads"
+      {threads}
+      {value}
+      now={NOW}
+      timeZone="UTC"
+      hoverPreview
+      onRename={rename}
+      toaster={variant === "pinned" ? queue : undefined}
+      onSelect={(id, details) => {
+        select(id, details);
+        value = id;
+        details.cancel();
+      }}
+      onPinChange={(id, { pinned }) => change(id, { pinned })}
+      onReorder={(id, details) => {
+        move(id, details);
+        threads = reordered(threads, details.order);
+      }}
+      onArchive={(id, details) => archive(id, details).then(() => change(id, { archived: true }))}
+      onUnarchive={(id) => change(id, { archived: false })}
+    />
+    {#if variant === "pinned"}<Toaster toaster={queue} />{/if}
+  </div>
+{:else}<div class="flex h-[600px] w-[400px] flex-col p-2">
   <ThreadList
     id="threads"
     {threads}
@@ -78,4 +125,4 @@
     onLoadMore={loadMore}
     {status}
   />
-</div>
+</div>{/if}

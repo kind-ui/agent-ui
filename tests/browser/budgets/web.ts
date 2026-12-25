@@ -16,12 +16,16 @@ export const budgets: Budgets = {
   conversationRestore: { writes: 104, renders: 0, notified: 30, layoutReads: 160 },
   // Web builds the next file's parts and each row's cells one by one.
   changeReviewSelect: { ...react.changeReviewSelect, writes: 174 },
-  changeReviewKeepAll: { ...react.changeReviewKeepAll, writes: 13 },
+  changeReviewKeepAll: { ...react.changeReviewKeepAll, writes: 13, notified: 12 },
   // Web builds a new row's cells one by one.
-  diffStream: { ...react.diffStream, writes: 19 },
+  diffStream: { ...react.diffStream, writes: 19, layoutReads: 22 },
+  diffStreamLong: { ...react.diffStreamLong, writes: 31 },
   terminalLine: { ...react.terminalLine, layoutReads: 29 },
   transcriptSegment: { ...react.transcriptSegment, layoutReads: 10 },
   transcriptSearch: { ...react.transcriptSearch, writes: 22 },
+  // Web draws the rows and marks itself, element by element.
+  modelMove: { writes: 53, renders: 0, notified: 91 },
+  modelSearch: { writes: 237, renders: 0, notified: 113 },
   // A Text's `kind-markdown` reflects its new `source` into an attribute, and re-reads its parts with the Text's.
   genuiDataUpdate: { ...react.genuiDataUpdate, writes: 3, notified: 3 },
 };

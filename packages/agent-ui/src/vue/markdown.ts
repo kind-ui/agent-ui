@@ -2,24 +2,66 @@ import {
   type Diagram,
   type Highlight,
   type MarkdownBlock,
+  type MarkdownCode,
+  type MarkdownImage,
+  type MarkdownInlineCode,
+  type MarkdownLink,
+  type MarkdownOptions,
   type MdNode,
+  markdownCode,
+  markdownDetailsPrimitive,
+  markdownImage,
+  markdownInlineCode,
+  markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { defineComponent, h, inject, type PropType, provide, type VNodeChild } from "vue";
+import {
+  type Component,
+  type DefineComponent,
+  defineComponent,
+  h,
+  inject,
+  type PropType,
+  provide,
+  type VNodeChild,
+} from "vue";
 import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
 const math = createParts(markdownMathPrimitive, { root: "span" });
+const details = createParts(markdownDetailsPrimitive, {
+  root: "div",
+  trigger: "button",
+  summary: "span",
+  content: "div",
+});
+
+export type MarkdownLinkProps = MarkdownLink;
+export type MarkdownImageProps = MarkdownImage;
+export type MarkdownInlineCodeProps = MarkdownInlineCode;
+export type MarkdownCodeProps = MarkdownCode;
+
+/**
+ * What renders each kind of node instead of the default, each a component taking the matching props; a link's content
+ * is its default slot. Define each one outside the component that passes it.
+ */
+export type MarkdownComponents = {
+  link?: Component<MarkdownLinkProps>;
+  image?: Component<MarkdownImageProps>;
+  inlineCode?: Component<MarkdownInlineCodeProps>;
+  code?: Component<MarkdownCodeProps>;
+};
 
 type Context = {
   highlight: Highlight | undefined;
   streaming: boolean;
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
+  components: MarkdownComponents;
 };
 type Row = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -42,6 +84,7 @@ const row = (node: Row, align: Align, cell: "th" | "td", key: number, context: C
   );
 
 function render(node: MdNode, key: number, context: Context): VNodeChild {
+  const { components } = context;
   switch (node.type) {
     case "text":
       return node.value;
@@ -58,27 +101,48 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
     case "blockquote":
       return h("blockquote", { key }, children(node, context));
     case "inlineCode":
-      return h("code", { key }, node.value);
-    case "code":
-      return h(CodeBlock, {
-        key,
-        "aria-label": "Code",
-        code: node.value,
-        language: node.lang,
-        highlight: context.highlight,
-        streaming: context.streaming,
-        diagram: node.open || !node.lang ? undefined : context.diagrams[node.lang],
-      });
+      return components.inlineCode
+        ? h(components.inlineCode, { key, ...markdownInlineCode(node) })
+        : h("code", { key }, node.value);
+    case "code": {
+      const { meta, ...props } = markdownCode(node, context);
+      return components.code
+        ? h(components.code, { key, ...props, meta })
+        : h(CodeBlock, { key, "aria-label": "Code", ...props });
+    }
     case "math":
       return h(math.Root, { key, tex: node.value, display: node.display, typeset: context.typeset });
     case "link":
+      if (components.link) {
+        return h(components.link, { key, ...markdownLink(node) }, () => children(node, context));
+      }
       return node.url === null
         ? h("span", { key }, children(node, context))
         : h("a", { key, href: node.url }, children(node, context));
     case "image":
+      if (components.image) return h(components.image, { key, ...markdownImage(node) });
       return node.url === null
         ? h("span", { key }, node.alt)
         : h("img", { key, src: node.url, alt: node.alt });
+    case "details":
+      return h(details.Root, { key, defaultOpen: node.open }, () => [
+        h(details.Trigger, null, () =>
+          h(details.Summary, null, () => children({ children: node.summary }, context)),
+        ),
+        h(details.Content, null, () =>
+          h(
+            "div",
+            node.blocks.map((block, index) =>
+              h(Block, {
+                key: index,
+                block,
+                streaming: context.streaming && !block.final,
+                components,
+              }),
+            ),
+          ),
+        ),
+      ]);
     case "list":
       return node.ordered
         ? h("ol", { key, start: node.start }, children(node, context))
@@ -94,7 +158,12 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
       const [head, ...body] = node.children as Row[];
       return h(
         MarkdownTable,
-        { key, "aria-label": "Table", style: { "--kind-markdown-table-columns": node.align.length } },
+        {
+          key,
+          "aria-label": "Table",
+          markdown: node.markdown,
+          style: { "--kind-markdown-table-columns": node.align.length },
+        },
         () => [
           h("thead", head ? [row(head, node.align, "th", 0, context)] : []),
           h(
@@ -113,16 +182,17 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
   }
 }
 
-type Renderers = Omit<Context, "streaming">;
+type Renderers = Omit<Context, "streaming" | "components">;
 const RENDERERS = Symbol("kind-markdown-renderers");
 
-// A final block is the same object on every append, so it never renders again. `highlight` comes through a holder,
+// A final block is the same object on every append, so it renders again only with other `components`. `highlight` comes through a holder,
 // not a prop: code blocks read it when they ask for tokens, so a new function each render doesn't render them again.
 const Block = defineComponent({
   name: "MarkdownBlock",
   props: {
     block: { type: Object as PropType<MarkdownBlock>, required: true },
     streaming: { type: Boolean, required: true },
+    components: { type: Object as PropType<MarkdownComponents>, required: true },
   },
   setup(props) {
     const renderers = inject(RENDERERS) as Renderers;
@@ -130,14 +200,23 @@ const Block = defineComponent({
       h(
         "div",
         { "data-block-key": props.block.key, dir: "auto" },
-        children(props.block.node as { children: MdNode[] }, { ...renderers, streaming: props.streaming }),
+        children(props.block.node as { children: MdNode[] }, {
+          ...renderers,
+          streaming: props.streaming,
+          components: props.components,
+        }),
       );
   },
 });
 
-type MarkdownSlotState = Renderers & { blocks: MarkdownBlock[]; streaming: boolean };
+type MarkdownSlotState = Context & { blocks: MarkdownBlock[] };
 
-/** Renders `source` as it streams in, with code blocks and tables, and math and diagrams through `extensions`. */
+export type MarkdownProps = Omit<MarkdownOptions, "components"> & { components?: MarkdownComponents };
+
+/**
+ * Renders `source` as it streams in, with code blocks, tables and details, math and diagrams through `extensions`,
+ * and your own links, images and code through `components`.
+ */
 export const Markdown = defineComponent({
   name: "Markdown",
   inheritAttrs: false,
@@ -155,9 +234,14 @@ export const Markdown = defineComponent({
           });
           // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
           return state.blocks.map((block, index) =>
-            h(Block, { key: index, block, streaming: state.streaming && !block.final }),
+            h(Block, {
+              key: index,
+              block,
+              streaming: state.streaming && !block.final,
+              components: state.components,
+            }),
           );
         },
       });
   },
-});
+}) as unknown as DefineComponent<MarkdownProps>;

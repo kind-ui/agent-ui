@@ -391,3 +391,215 @@ test("a model's cost sits at the end of its row, read in words, with the unit ex
   );
   await expect(page.locator('[data-slot="kind-model-selector-trigger"]')).not.toContainText("×");
 });
+
+const loadSaved = async (page: Page, name: "pinned" | "sections") => {
+  await page.goto(`/?c=model-selector&case=${name}`);
+  await expect(trigger(page)).toHaveAccessibleName("Model, Claude Sonnet 5.5");
+};
+const rail = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+const pinOf = (page: Page, name: RegExp) => option(page, name).locator("[data-picker-pin-mark]");
+
+test("the pointer or Mod+D pins a model without choosing it, and the pins are saved", async ({ page }) => {
+  await loadSaved(page, "pinned");
+  await openList(page);
+  await pinOf(page, /^GPT-6 Astra/).click();
+  await expect(option(page, /^GPT-6 Astra/)).toHaveAccessibleName(/^GPT-6 Astra ?, pinned$/);
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(option(page, /^GPT-5\.6 Sol/)).toHaveAccessibleName(/^GPT-5\.6 Sol ?, pinned$/);
+  await expect(content(page)).toHaveCount(1);
+  expect(await changes(page)).toEqual([
+    { component: "favorites", value: "gpt-6.1-sol,grok-4.7,gpt-6-astra", reason: "item-press" },
+    { component: "favorites", value: "gpt-6.1-sol,grok-4.7,gpt-6-astra,gpt-5.6-sol", reason: "shortcut" },
+  ]);
+  await page.reload();
+  await openList(page);
+  await rail(page, "Favorites").click();
+  await expect(options(page)).toHaveText([/^GPT-6\.1 Sol/, /^GPT-6 Astra/, /^GPT-5\.6 Sol/, /^Grok/, /More/]);
+});
+
+test("the rail narrows the list, and a search covers every model", async ({ page }) => {
+  await loadSaved(page, "pinned");
+  await openList(page);
+  await expect(rail(page, "All models")).toBeChecked();
+  await rail(page, "Favorites").click();
+  await expect(search(page)).toBeFocused();
+  await expect(options(page)).toHaveText([/^GPT-6\.1 Sol/, /^Grok 4\.7/, /More/]);
+  await search(page).fill("claude");
+  await expect(options(page)).toHaveText([/^Claude Opus/, /^Claude Sonnet/]);
+  await expect(content(page).getByRole("radio", { checked: true })).toHaveCount(0);
+  await rail(page, "OpenAI").click();
+  await expect(search(page)).toHaveValue("");
+  await expect(options(page)).toHaveText([/^GPT-6\.1 Sol/, /^GPT-6 Astra/, /^GPT-5\.6/, /Terra/, /More/]);
+});
+
+test("Shift+Tab reaches the rail, where an arrow narrows the list", async ({ page }) => {
+  await loadSaved(page, "pinned");
+  await openList(page);
+  await page.keyboard.press("Shift+Tab");
+  await expect(rail(page, "All models")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rail(page, "Favorites")).toBeChecked();
+  await expect(options(page)).toHaveText([/^GPT-6\.1 Sol/, /^Grok 4\.7/, /More/]);
+});
+
+test("the last chosen models show under Recent from the next time the list opens", async ({ page }) => {
+  await loadSaved(page, "sections");
+  await openList(page);
+  const recent = content(page).getByRole("group", { name: "Recent" });
+  await expect(recent.getByRole("option")).toHaveText([/^Gemini 3\.8 Flash/]);
+  await expect(content(page).getByRole("group", { name: "Favorites" }).getByRole("option")).toHaveText([
+    /^GPT-6\.1 Sol/,
+    /^Grok 4\.7/,
+  ]);
+  await option(page, /^MAI Code 2/).click();
+  await openList(page);
+  await expect(recent.getByRole("option")).toHaveText([/^MAI Code 2/, /^Gemini 3\.8 Flash/]);
+  // Saved in storage, so they show again after a reload, the chosen model being the default again.
+  await page.reload();
+  await openList(page);
+  await expect(recent.getByRole("option")).toHaveText([/^MAI Code 2/, /^Gemini 3\.8 Flash/]);
+});
+
+test("a catalog past 100 models renders only the rows near view and follows the highlight", async ({
+  page,
+}) => {
+  await page.goto("/?c=model-selector&case=large");
+  await openList(page);
+  await expect(option(page, /^Anthropic model 1(?!\d)/)).toHaveAttribute("aria-setsize", "1000");
+  expect(await options(page).count()).toBeLessThan(40);
+  const highlighted = content(page).locator('[data-slot="command-item"][data-highlighted]');
+  await page.keyboard.press("ArrowUp");
+  await expect(highlighted).toContainText("Mistral model 1000");
+  await expect(highlighted).toBeInViewport();
+  await search(page).fill("mistral model 4");
+  await expect(options(page).first()).toHaveAccessibleName("Mistral model 4");
+  await expect(options(page).first().locator("mark")).toHaveText("Mistral model 4");
+  await page.keyboard.press("Enter");
+  await expect(trigger(page)).toHaveAccessibleName("Model, Mistral model 4");
+});
+
+for (const name of ["large", "large-rail"])
+  test(`typing and clearing a search in the ${name} list highlight the first row, in view`, async ({
+    page,
+  }) => {
+    await page.goto(`/?c=model-selector&case=${name}`);
+    await openList(page);
+    const highlighted = content(page).locator('[data-slot="command-item"][data-highlighted]');
+    // "o" matches the highlighted first row too, which isn't the best match.
+    await page.keyboard.press("o");
+    await expect(options(page).first()).toHaveAccessibleName("OpenAI model 2");
+    await expect(highlighted).toHaveAccessibleName("OpenAI model 2");
+    await expect(highlighted).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(highlighted).toHaveAccessibleName(/^Anthropic model 1(?!\d)/);
+    await expect(highlighted).toBeInViewport();
+  });
+
+for (const models of [1000, 50])
+  test(`choosing a provider and pinning with Mod+D keep the highlighted row of ${models} in view`, async ({
+    page,
+  }) => {
+    await page.goto(`/?c=model-selector&case=large-rail&models=${models}`);
+    await openList(page);
+    const highlighted = content(page).locator('[data-slot="command-item"][data-highlighted]');
+    await rail(page, "Mistral").click();
+    await expect(highlighted).toContainText("Mistral model 4");
+    await rail(page, "All models").click();
+    await expect(highlighted).toContainText("Anthropic model 1");
+    await expect(highlighted).toBeInViewport();
+    for (let step = 0; step < 20; step++) await page.keyboard.press("ArrowDown");
+    const name = (await highlighted.locator("[data-picker-item-text] > :first-child").textContent()) ?? "";
+    await page.keyboard.press("ControlOrMeta+d");
+    await expect(highlighted).toHaveAccessibleName(new RegExp(`^${name}(?!\\d).*pinned$`));
+    await expect(highlighted).toBeInViewport();
+  });
+
+test("a catalog that grows past 100 models while the list is open keeps one list", async ({
+  page,
+}, testInfo) => {
+  // UI SDK Svelte lost track of a `CommandList` swapped for another, and listed every model again beside it.
+  test.skip(layerOf(testInfo) !== "svelte", "only Svelte's fixture changes the models");
+  await page.goto("/?c=model-selector&case=large&models=20");
+  await openList(page);
+  await page.evaluate(() => (window as unknown as { kindModels(count: number): void }).kindModels(500));
+  await expect(option(page, /^Anthropic model 1(?!\d)/)).toHaveAttribute("aria-setsize", "500");
+  await expect(content(page).getByRole("listbox")).toHaveCount(1);
+  expect(await options(page).count()).toBeLessThan(40);
+});
+
+test("a web element keeps its pins when it leaves the page and returns", async ({ page }, testInfo) => {
+  test.skip(!isWebElements(testInfo), "a custom element's instance ends when it leaves the page");
+  await page.goto("/?c=model-selector&case=large&models=8");
+  await openList(page);
+  await page.keyboard.press("ControlOrMeta+d");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    const selector = document.querySelector("kind-model-selector") as HTMLElement;
+    const parent = selector.parentElement as HTMLElement;
+    selector.remove();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    parent.append(selector);
+  });
+  await openList(page);
+  await expect(content(page).getByRole("group", { name: "Favorites" }).getByRole("option")).toHaveText([
+    /^Anthropic model 1/,
+  ]);
+});
+
+for (const [name, pinned] of [
+  ["pinned", []],
+  ["large-rail", ["Anthropic model 1", "OpenAI model 2"]],
+] as const)
+  test(`unpinning on the ${name} Favorites tab highlights a row still listed`, async ({ page }) => {
+    await page.goto(`/?c=model-selector&case=${name}`);
+    await openList(page);
+    const highlighted = content(page).locator('[data-slot="command-item"][data-highlighted]');
+    const activeIsHighlighted = () =>
+      expect(async () => {
+        const id = await search(page).getAttribute("aria-activedescendant");
+        await expect(highlighted).toBeInViewport({ timeout: 100 });
+        await expect(highlighted).toHaveAttribute("id", id ?? "", { timeout: 100 });
+      }).toPass();
+    // The large list starts with nothing pinned.
+    for (const model of pinned) {
+      await search(page).fill(model);
+      await page.keyboard.press("ControlOrMeta+d");
+    }
+    await search(page).fill("");
+    await rail(page, "Favorites").click();
+    await expect(options(page)).toHaveCount(name === "pinned" ? 3 : 2);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ControlOrMeta+d");
+    await activeIsHighlighted();
+    // The pointer unpins a row the same way.
+    await options(page).first().locator("[data-picker-pin-mark]").click();
+    await expect(options(page)).toHaveCount(name === "pinned" ? 1 : 0);
+    await expect(async () => {
+      const id = await search(page).getAttribute("aria-activedescendant");
+      if (id) await expect(page.locator(`[id="${id}"]`)).toBeVisible({ timeout: 100 });
+    }).toPass();
+  });
+
+test("an agent pins and unpins a listed model and is refused an unknown one", async ({ page }) => {
+  await loadSaved(page, "pinned");
+  await expectAgentActions(page, "Model, Claude Sonnet 5.5", ["open", "setValue", "run", "pin", "unpin"]);
+  expect(await act(page, "Model, Claude Sonnet 5.5", "pin", ["unknown"])).not.toContain('"ok":true');
+  expect(await act(page, "Model, Claude Sonnet 5.5", "pin", ["mai-code-2"])).toContain('"ok":true');
+  expect(await act(page, "Model, Claude Sonnet 5.5", "unpin", ["grok-4.7"])).toContain('"ok":true');
+  expect(await changes(page)).toEqual([
+    { component: "favorites", value: "gpt-6.1-sol,grok-4.7,mai-code-2", reason: "imperative" },
+    { component: "favorites", value: "gpt-6.1-sol,mai-code-2", reason: "imperative" },
+  ]);
+});
+
+for (const colorScheme of ["light", "dark"] as const)
+  test(`axe reports no violations with the rail open in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await loadSaved(page, "pinned");
+    await page.addStyleTag({ content: "html { background: var(--kind-color-surface); }" });
+    await openList(page);
+    await settled(page);
+    expect((await new AxeBuilder({ page }).include("#root").analyze()).violations).toEqual([]);
+  });

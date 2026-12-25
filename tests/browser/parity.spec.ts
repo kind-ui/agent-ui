@@ -6,7 +6,7 @@ import {
 } from "../../packages/agent-ui/tests/fixtures/shared/parity.js";
 import { manifests } from "../../registry/layers/index.mjs";
 import { layerOf } from "./layer.js";
-import { stableTree } from "./tree.js";
+import { stableTree, waitUntilReady } from "./tree.js";
 
 // Each page a layer's manifest reaches renders the same normalized tree as React's, at rest and after its
 // interaction (plan D6). React's server is the first fixture port.
@@ -34,6 +34,7 @@ for (const [layer, manifest] of Object.entries(manifests)) {
         test.skip(missing.length > 0, `${layer} doesn't render ${missing.join(", ")} yet`);
         const react = await browser.newPage();
         await Promise.all([page.goto(pageUrl(entry)), react.goto(reactOrigin + pageUrl(entry))]);
+        await waitUntilReady(entry.ready, [page, react]);
         // A known difference is left out of both trees at rest only, so it can't spread past its page.
         const known = (entry.known ?? []).filter((difference) => difference.layer === layer);
         expect(await stableTree(page, known)).toEqual(await stableTree(react, known));

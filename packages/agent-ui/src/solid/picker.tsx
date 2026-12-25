@@ -1,4 +1,5 @@
 import {
+  PICKER_SEARCH,
   type PickerCommandState,
   type PickerItemState,
   type PickerOptions,
@@ -89,11 +90,16 @@ type Render = (props: Record<string, unknown>, state: { presentation?: string })
 /**
  * The trigger, popover, list and rows of a picker, rendered through `parts`, for Model Selector and the other
  * components that spread `pickerBase` to share Picker's markup. `Default` is the trigger and the popover. `icon` draws a
- * row's icon (an image URL or an element by default; `null` draws none), and `trailing` what follows its `meta`.
+ * row's icon (an image URL or an element by default; `null` draws none), `trailing` what follows its `meta`, and
+ * `virtual` the list's rows while it renders only those in view.
  */
 export function pickerParts(
   parts: PickerParts,
-  draw: { icon?: (row: PickerRow) => JSX.Element; trailing?: (row: PickerRow) => JSX.Element } = {},
+  draw: {
+    icon?: (row: PickerRow) => JSX.Element;
+    trailing?: (row: PickerRow) => JSX.Element;
+    virtual?: () => JSX.Element;
+  } = {},
 ) {
   const icon = draw.icon ?? ((row: PickerRow) => iconOf(row.icon));
 
@@ -126,7 +132,7 @@ export function pickerParts(
     };
     return (
       <parts.Content
-        initialFocus="input"
+        initialFocus={PICKER_SEARCH}
         sideOffset={6}
         align="start"
         {...omit(props, "children", "render")}
@@ -145,16 +151,28 @@ export function pickerParts(
   function List(props: PickerListProps) {
     return (
       <parts.Command {...omit(props, "children")}>
-        {(state: PickerCommandState) => (
-          <KindCommand {...state.props}>
-            <KindCommandInput aria-label={state.label} placeholder={state.placeholder} data-agent-hidden="" />
-            <Show when={state.statusText !== undefined}>
-              <KindCommandStatus>{state.statusText}</KindCommandStatus>
-            </Show>
-            <KindCommandEmpty>{state.emptyText}</KindCommandEmpty>
-            <KindCommandList>{(props.children ?? defaultRows)(state)}</KindCommandList>
-          </KindCommand>
-        )}
+        {(state: PickerCommandState) => {
+          const virtual = () => (!props.children && draw.virtual ? state.virtual : undefined);
+          return (
+            <KindCommand {...(virtual() ?? state).props}>
+              <KindCommandInput
+                aria-label={state.label}
+                aria-keyshortcuts={state.keyshortcuts}
+                placeholder={state.placeholder}
+                data-agent-hidden=""
+              />
+              <Show when={state.statusText !== undefined}>
+                <KindCommandStatus>{state.statusText}</KindCommandStatus>
+              </Show>
+              <KindCommandEmpty>{state.emptyText}</KindCommandEmpty>
+              <KindCommandList>
+                <Show when={virtual()} fallback={(props.children ?? defaultRows)(state)}>
+                  {draw.virtual?.()}
+                </Show>
+              </KindCommandList>
+            </KindCommand>
+          );
+        }}
       </parts.Command>
     );
   }
@@ -208,17 +226,12 @@ export function pickerParts(
     <>
       {iconOfRow(state.row)}
       <span data-picker-item-text="">
-        <KindCommandItemText>{state.row.label}</KindCommandItemText>
+        <KindCommandItemText>
+          {/* A function child replaces Command's own marks, which it draws none of when it doesn't filter. */}
+          {state.labelSegments ? () => marked(state.labelSegments ?? []) : state.row.label}
+        </KindCommandItemText>
         <Show when={state.description.length}>
-          <span data-picker-description="">
-            <For each={state.description} keyed={false}>
-              {(segment) => (
-                <Show when={segment().match} fallback={segment().text}>
-                  <mark>{segment().text}</mark>
-                </Show>
-              )}
-            </For>
-          </span>
+          <span data-picker-description="">{marked(state.description)}</span>
         </Show>
       </span>
       <Show when={state.row.meta}>
@@ -246,6 +259,16 @@ export function pickerParts(
       </parts.Note>
     );
   }
+
+  const marked = (segments: PickerItemState["description"]) => (
+    <For each={segments} keyed={false}>
+      {(segment) => (
+        <Show when={segment().match} fallback={segment().text}>
+          <mark>{segment().text}</mark>
+        </Show>
+      )}
+    </For>
+  );
 
   const iconOfRow = (row: PickerRow) => {
     const drawn = row.icon === undefined ? null : icon(row);

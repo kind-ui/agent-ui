@@ -1,6 +1,6 @@
 <!--
-  A table with a copy button. Name it with `aria-label`. Set `--kind-markdown-table-columns` to the column count
-  so it scrolls sideways rather than squeezing its columns.
+  A table with a copy button, and a menu that copies it as Markdown, CSV or HTML. Name it with `aria-label`. Set
+  `--kind-markdown-table-columns` to the column count so it scrolls sideways rather than squeezing its columns.
 -->
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
@@ -11,6 +11,7 @@
     KindScrollAreaThumb,
     KindScrollAreaViewport,
   } from "../internal/scroll-area/index.js";
+  import MarkdownTableFormats from "./MarkdownTableFormats.svelte";
   import { parts } from "./parts.js";
 
   type Props = ComponentProps<typeof parts.Root> & {
@@ -23,7 +24,7 @@
 
 <parts.Root {...props}>
   <parts.Header>
-    <parts.Copy />
+    <parts.Copy /><MarkdownTableFormats />
   </parts.Header
   ><KindScrollArea>
     <KindScrollAreaViewport>

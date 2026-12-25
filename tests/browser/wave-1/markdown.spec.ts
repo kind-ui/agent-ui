@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { allowClipboard, readClipboard } from "../clipboard.js";
+import { isWebElements } from "../layer.js";
 
 type HighlightRequest = { code: string; resolve: (tokens: { content: string; color?: string }[]) => void };
 type Fixture = {
@@ -176,6 +177,24 @@ test("a light-dark() token color follows color-scheme", async ({ page }) => {
   await expect(keyword).toHaveCSS("color", "rgb(0, 0, 200)");
 });
 
+test("colors streamed code with shiki, keeping the lines it colored", async ({ page }) => {
+  await open(page, "shiki");
+  const append = (chunk: string) =>
+    page.evaluate((next) => (window as unknown as Fixture).kindCode.append(next), chunk);
+  await append('const name = "kind";\nexp');
+  const keyword = code(page).locator('[style*="--kind-syntax-token-keyword"]').first();
+  await expect(keyword).toHaveText("const");
+  const plain = await code(page).evaluate((el) => getComputedStyle(el).color);
+  await expect(keyword).not.toHaveCSS("color", plain);
+  const first = await keyword.elementHandle();
+  await append("ort default name;\n");
+  await expect(
+    code(page).locator('[style*="--kind-syntax-token-keyword"]').filter({ hasText: "export" }),
+  ).toHaveCount(1);
+  await expect(code(page)).toHaveText('const name = "kind";export default name;');
+  expect(await first?.evaluate((el) => el.isConnected && el.textContent)).toBe("const");
+});
+
 test("streaming code follows its end", async ({ page }) => {
   await open(page, "code-stream");
   const viewport = page.locator('[data-slot="scroll-area-viewport"]');
@@ -293,4 +312,177 @@ test("Mermaid loads only once a diagram shows", async ({ page }) => {
   await append(page, "```mermaid\nflowchart LR\n  A --> B\n```\n");
   await expect(page.getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible();
   expect(loaded()).toBe(true);
+});
+
+test("copies a table as Markdown, CSV and HTML from its menu, by keyboard", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await allowClipboard(context, browserName);
+  await open(page, "answer");
+  const trigger = page.getByRole("button", { name: "Copy as", exact: true });
+  const copyAs = async (item: string) => {
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem")).toHaveText(["Copy as Markdown", "Copy as CSV", "Copy as HTML"]);
+    await page.getByRole("menuitem", { name: item }).press("Enter");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole("button", { name: "Copy table", exact: true })).toHaveAttribute(
+      "data-copied",
+      "",
+    );
+  };
+  await copyAs("Copy as Markdown");
+  await expect.poll(() => readClipboard(page, browserName)).toMatch(/^\| Attempt .*\n\| ---: \| ---: \|/);
+  await copyAs("Copy as CSV");
+  await expect.poll(() => readClipboard(page, browserName)).toMatch(/^Attempt,.*\r?\n1,250 ms,/);
+  await copyAs("Copy as HTML");
+  await expect
+    .poll(() => readClipboard(page, browserName))
+    .toMatch(/^<table><thead><tr><th align="right">Attempt<\/th>/);
+  if (browserName === "chromium") {
+    const html = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      return (await item?.getType("text/html"))?.text();
+    });
+    expect(html).toContain("<table");
+  }
+});
+
+test("details open from their summary, and nest", async ({ page }) => {
+  await open(page, "details");
+  const outer = page.getByRole("button", { name: "Why four, not five?" });
+  const body = page.getByText("A fifth attempt waits");
+  await expect(outer).toHaveAttribute("aria-expanded", "false");
+  await expect(body).toBeHidden();
+  await outer.focus();
+  await page.keyboard.press("Enter");
+  await expect(outer).toHaveAttribute("aria-expanded", "true");
+  await expect(body).toBeVisible();
+  await expect(page.getByRole("button", { name: "Timings" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
+  expect(violations).toEqual([]);
+  await outer.click();
+  await expect(body).toBeHidden();
+  await expectAgentActions(page, "Why four, not five?", ["expand", "press"]);
+});
+
+test("components render links, images and code, and finished blocks keep theirs as text streams", async ({
+  page,
+}) => {
+  await open(page, "components");
+  const view = page.locator('[data-slot="kind-markdown"]');
+  const link = (name: string) => view.getByRole("link", { name });
+  await expect(link("src/retry.ts line 12")).toHaveAttribute("href", "/files/src/retry.ts:12");
+  await expect(link("src/retry.ts line 12")).toHaveAttribute("data-text", "src/retry.ts line 12");
+  await expect(link("the earlier chat")).toHaveAttribute("href", "/threads/42");
+  await expect(view.locator("s")).toHaveText("a bad one");
+  await expect(link("src/auth.ts")).toHaveAttribute("href", "/files/src/auth.ts");
+  await expect(view.getByRole("button", { name: "A graph of retries" })).toBeVisible();
+  await expect(link("A badge").locator("button")).toHaveCount(0);
+  await expect(view.locator("figcaption")).toHaveText("title=retry.ts");
+  // A path in code links on its own, never inside a link or a details' button.
+  await expect(view.locator(":is(a, button) a")).toHaveCount(0);
+  await expect(view.getByRole("button", { name: "Why src/auth.ts waits" })).toBeVisible();
+
+  const finished = await view.locator("[data-block-key] :is(a, button, figure)").elementHandles();
+  await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as {
+      kindMarkdown: { renders: string[]; append(text: string): void };
+    };
+    kindMarkdown.append("\nOne.\n\nTwo.\n\n");
+    kindMarkdown.renders.length = 0;
+    for (const word of ["Three ", "[four](thread:4) ", "five ", "six"]) kindMarkdown.append(word);
+  });
+  await expect(link("four")).toHaveAttribute("href", "/threads/4");
+  const renders = await page.evaluate(
+    () => (window as unknown as { kindMarkdown: { renders: string[] } }).kindMarkdown.renders,
+  );
+  expect([...new Set(renders)]).toEqual(["thread:4"]);
+  for (const el of finished) expect(await el.evaluate((node) => node.isConnected)).toBe(true);
+});
+
+test("text streaming into details renders none of the blocks before it again", async ({ page }) => {
+  await open(page, "components");
+  const renders = await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as {
+      kindMarkdown: { renders: string[]; append(text: string): void };
+    };
+    kindMarkdown.append(
+      "\n<details open>\n<summary>Steps</summary>\n\n[one](thread:1)\n\nTwo.\n\nThree.\n\n",
+    );
+    kindMarkdown.renders.length = 0;
+    for (const word of ["Four ", "[five](thread:5) ", "six ", "seven"]) kindMarkdown.append(word);
+    return [...new Set(kindMarkdown.renders)];
+  });
+  expect(renders).toEqual(["thread:5"]);
+  await expect(page.getByRole("link", { name: "one" })).toHaveAttribute("href", "/threads/1");
+});
+
+test("a table copied as HTML keeps safe URLs only", async ({ page, context, browserName }) => {
+  await allowClipboard(context, browserName);
+  await open(page, "table");
+  await page
+    .locator('[data-slot="kind-markdown-table"] td')
+    .first()
+    .evaluate((cell) => {
+      cell.innerHTML =
+        '<a href="javascript:alert(1)">a</a><a href="https://example.com/b">b</a><img src="data:text/html,c" alt="c"><img src="/d.svg" alt="d"><template><b>e</b></template>';
+    });
+  await page.getByRole("button", { name: "Copy as", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Copy as HTML" }).press("Enter");
+  await expect
+    .poll(() => readClipboard(page, browserName))
+    .toContain(
+      '<td><a>a</a><a href="https://example.com/b">b</a><img alt="c"><img src="/d.svg" alt="d"></td>',
+    );
+});
+
+test("a function component may wrap its last element, and a link keeps its unchanged image", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Only Web Components pass `current`");
+  await open(page, "components");
+  const result = await page.evaluate(async () => {
+    type Make = (props: { href?: string; children: Node[] }, current?: Element) => Element;
+    const view = document.querySelector("[data-slot=kind-markdown]") as HTMLElement & {
+      components: Record<string, Make>;
+    };
+    const frame = () => new Promise(requestAnimationFrame);
+    const show = (source: string) => {
+      view.setAttribute("source", source);
+      return frame();
+    };
+    const image = () => document.createElement("img");
+    const wrap: Make = (_, current) => {
+      const figure = document.createElement("figure");
+      figure.append(current ?? image());
+      return figure;
+    };
+    const link: Make = ({ href, children }, current) => {
+      const a = (current as HTMLAnchorElement) ?? document.createElement("a");
+      a.href = href ?? "";
+      a.replaceChildren(...children);
+      return a;
+    };
+    view.components = { image: wrap };
+    await show("![a](/a.svg)\n\nafter");
+    await show("![a](/b.svg)\n\nafter");
+    const wrapped = view.querySelectorAll("figure figure img").length;
+    const text = view.textContent;
+    view.components = { link, image };
+    await show("[![a](/a.svg)](/one)");
+    const [anchor, picture] = [view.querySelector("a"), view.querySelector("img")];
+    await show("[![a](/a.svg)](/two)");
+    const kept = !!picture && view.querySelector("a") === anchor && view.querySelector("img") === picture;
+    view.components = { link, image: () => document.createElement("picture") };
+    await frame();
+    return { wrapped, text, kept, swapped: view.querySelectorAll("a > picture").length };
+  });
+  expect(result).toEqual({ wrapped: 1, text: "after", kept: true, swapped: 1 });
 });
