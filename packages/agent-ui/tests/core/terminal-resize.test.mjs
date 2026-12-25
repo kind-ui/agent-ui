@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { terminalPrimitive } from "@kind-ui/agent-ui/core";
-import { partPresent } from "@ui-sdk/core/testing";
+import { partPresent, partState } from "@ui-sdk/core/testing";
 
 test("Terminal makes the resize grip available only when enabled and the output can show", () => {
   const approval = { approvalId: "run", generation: 1, state: "requested" };
@@ -28,6 +28,26 @@ test("Terminal keeps the resize layout it mounted with", () => {
     try {
       terminal.setOptions({ ...options, resizable: !resizable, output: "Running tests" });
       assert.equal(partPresent(terminal.part("resize", {})), !!resizable);
+    } finally {
+      terminal.destroy();
+    }
+  }
+});
+
+test("Terminal opens its output at the height it was given", () => {
+  for (const [outputHeight, defaultSize] of [
+    [undefined, 50],
+    [180, "180px"],
+  ]) {
+    const terminal = terminalPrimitive({
+      command: "npm test",
+      defaultOpen: true,
+      resizable: true,
+      output: "x",
+      outputHeight,
+    });
+    try {
+      assert.equal(partState(terminal.part("resize", {})).defaultSize, defaultSize);
     } finally {
       terminal.destroy();
     }

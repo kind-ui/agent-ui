@@ -40,6 +40,8 @@ function Terminals(props: { rows: Row[] }) {
             label={row().label}
             output={row().output}
             resizable={row().resizable}
+            outputHeight={row().outputHeight}
+            onOutputHeightChange={row().onOutputHeightChange}
             exitCode={row().exitCode}
             durationSeconds={row().durationSeconds}
             defaultOpen={row().defaultOpen}

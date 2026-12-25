@@ -172,13 +172,20 @@ const defaultParts = (resizable: boolean) => (
         </div>
         {resizable ? (
           <parts.Resize>
-            <Resizable orientation="vertical" step={4} data-terminal-resize-track="">
-              <ResizablePanel defaultSize={50} minSize="2.5rem" data-terminal-resize-panel="">
-                {DEFAULT_VIEWPORT}
-              </ResizablePanel>
-              <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
-              <ResizablePanel inert />
-            </Resizable>
+            {({ defaultSize, onLayoutCommit }) => (
+              <Resizable
+                orientation="vertical"
+                step={4}
+                onLayoutCommit={onLayoutCommit}
+                data-terminal-resize-track=""
+              >
+                <ResizablePanel defaultSize={defaultSize} minSize="2.5rem" data-terminal-resize-panel="">
+                  {DEFAULT_VIEWPORT}
+                </ResizablePanel>
+                <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
+                <ResizablePanel inert />
+              </Resizable>
+            )}
           </parts.Resize>
         ) : (
           DEFAULT_VIEWPORT

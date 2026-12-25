@@ -1237,6 +1237,9 @@ function ChatTool(props: { step: ToolStep; actions: ChatActions } & Renderers) {
             output={shown().terminal.output}
             exitCode={shown().terminal.exitCode}
             status={shown().terminal.status}
+            resizable={shown().terminal.resizable}
+            outputHeight={shown().terminal.outputHeight}
+            onOutputHeightChange={shown().terminal.onOutputHeightChange}
             approval={approval()}
             {...decide}
           />

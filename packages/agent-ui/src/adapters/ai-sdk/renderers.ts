@@ -22,7 +22,24 @@ export interface TerminalToolMap<UI extends UIMessage = UIMessage, Name extends 
   output?: (output: ToolOutputOf<UI, Name>) => string | undefined;
   /** The command's exit code, from the final output. A code other than 0 shows "Exit N". */
   exitCode?: (output: ToolOutputOf<UI, Name>) => number | undefined;
+  /**
+   * Adds a grip under the output. The height a person picks is kept per call for the page's life, so a terminal
+   * that scrolls out of the virtualized conversation and back, or whose thread is opened again, keeps it.
+   */
+  resizable?: boolean;
 }
+
+// Each resizable call's output height, for the page's life, as Conversation keeps each chat's scroll position.
+const terminalHeights = new Map<string, number>();
+const keepHeight = new Map<string, (height: number) => void>();
+const heightKeeper = (id: string) => {
+  let keep = keepHeight.get(id);
+  if (!keep) {
+    keep = (height) => terminalHeights.set(id, height);
+    keepHeight.set(id, keep);
+  }
+  return keep;
+};
 
 /**
  * How `diffTool` reads a call: a `patch`, or `before` and `after`, and the file's `path`, from the input; or `files`
@@ -309,7 +326,15 @@ export function terminalProps(
   map: TerminalToolMap,
   { call, status }: ToolStep,
   error?: { message: string },
-): { command: string; output: string; exitCode: number | undefined; status: StepStatus } {
+): {
+  command: string;
+  output: string;
+  exitCode: number | undefined;
+  status: StepStatus;
+  resizable?: boolean | undefined;
+  outputHeight?: number | undefined;
+  onOutputHeightChange?: ((height: number) => void) | undefined;
+} {
   const output = call.output?.value;
   // Preliminary output is still streaming, so its exit code isn't final.
   const exitCode = call.output?.state === "available" ? map.exitCode?.(output as never) : undefined;
@@ -327,6 +352,11 @@ export function terminalProps(
     exitCode,
     status:
       exitCode !== undefined ? (exitCode === 0 ? "complete" : "error") : declined ? "cancelled" : status,
+    ...(map.resizable && {
+      resizable: true,
+      outputHeight: terminalHeights.get(call.toolCallId),
+      onOutputHeightChange: heightKeeper(call.toolCallId),
+    }),
   };
 }
 

@@ -27,6 +27,11 @@ export const resizableTerminal = {
   command: "npm run build",
   output: manyLines(1000),
   resizable: true,
+  // Read in the page by `terminal.spec.ts`, which remounts the row with the last height as `outputHeight`.
+  onOutputHeightChange: (height: number) => {
+    const page = globalThis as { kindHeights?: number[] };
+    page.kindHeights = [...(page.kindHeights ?? []), height];
+  },
 };
 
 const ranTests = [

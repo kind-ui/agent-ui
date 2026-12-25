@@ -1,4 +1,4 @@
-import { type AnsiSpan, terminalPrimitive } from "@kind-ui/agent-ui/core";
+import { type AnsiSpan, type TerminalResizeState, terminalPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/solid/resizable";
@@ -50,15 +50,26 @@ export function Terminal(props: TerminalProps) {
               </div>
               {resizable ? (
                 <parts.Resize>
-                  <Resizable orientation="vertical" step={4} data-terminal-resize-track="">
-                    <ResizablePanel defaultSize={50} minSize="2.5rem" data-terminal-resize-panel="">
-                      <TerminalViewport>
-                        <TerminalOutput />
-                      </TerminalViewport>
-                    </ResizablePanel>
-                    <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
-                    <ResizablePanel inert />
-                  </Resizable>
+                  {(state: TerminalResizeState) => (
+                    <Resizable
+                      orientation="vertical"
+                      step={4}
+                      onLayoutCommit={state.onLayoutCommit}
+                      data-terminal-resize-track=""
+                    >
+                      <ResizablePanel
+                        defaultSize={state.defaultSize}
+                        minSize="2.5rem"
+                        data-terminal-resize-panel=""
+                      >
+                        <TerminalViewport>
+                          <TerminalOutput />
+                        </TerminalViewport>
+                      </ResizablePanel>
+                      <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
+                      <ResizablePanel inert />
+                    </Resizable>
+                  )}
                 </parts.Resize>
               ) : (
                 <TerminalViewport>

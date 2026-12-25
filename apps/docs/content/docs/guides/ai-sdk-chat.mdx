@@ -195,7 +195,7 @@ A renderer takes any of these keys:
 - `risk: "danger"` and `riskText`: a danger Approve, without Always allow. `always`: offers Always allow. `hidden`: leaves the call out.
 - `retry`: offers **Retry** on a failed call. The AI SDK can't run a settled call again, so run the tool yourself and write its new output with the chat's `setMessages`.
 
-`terminalTool({ command, output, exitCode })` shows a call as a [Terminal](../components/terminal.mdx), and `diffTool({ path, patch })` (or `before` and `after`) as a [Diff](../components/diff.mdx) inside the Tool. `data` beside `tools` renders the AI SDK's `data-*` parts by name. Nodes are each framework's own: a `ReactNode`, a Vue render function's result, a Svelte snippet, a Solid `JSX.Element`, or a DOM node.
+`terminalTool({ command, output, exitCode })` shows a call as a [Terminal](../components/terminal.mdx) (add `resizable: true` to let people resize its output, kept per call as they scroll), and `diffTool({ path, patch })` (or `before` and `after`) as a [Diff](../components/diff.mdx) inside the Tool. `data` beside `tools` renders the AI SDK's `data-*` parts by name. Nodes are each framework's own: a `ReactNode`, a Vue render function's result, a Svelte snippet, a Solid `JSX.Element`, or a DOM node.
 
 ## Queue and Steer While a Turn Runs
 

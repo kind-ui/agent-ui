@@ -4,6 +4,7 @@ import {
   type TerminalApi,
   type TerminalCopyReason,
   type TerminalOptions,
+  type TerminalResizeReason,
   type TerminalState,
   terminalPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -22,13 +23,13 @@ import {
 
 const DEFAULT_PARTS = `<kind-terminal-trigger><button><kind-terminal-icon></kind-terminal-icon><kind-terminal-title></kind-terminal-title><kind-terminal-exit></kind-terminal-exit><kind-terminal-meta></kind-terminal-meta></button></kind-terminal-trigger><kind-terminal-approval></kind-terminal-approval><kind-terminal-content><div data-terminal-screen data-kind-code><div data-terminal-header><kind-terminal-command></kind-terminal-command><kind-terminal-copy><button></button></kind-terminal-copy></div><kind-terminal-viewport><kind-terminal-output></kind-terminal-output></kind-terminal-viewport><kind-terminal-jump><button hidden>Jump to latest</button></kind-terminal-jump></div></kind-terminal-content>`;
 
-const RESIZABLE_PARTS = `<ui-resizable orientation="vertical" step="4" data-terminal-resize-track><ui-resizable-panel default-size="50" min-size="2.5rem" data-terminal-resize-panel></ui-resizable-panel><ui-resizable-handle aria-label="Resize output" data-terminal-resize-grip></ui-resizable-handle><ui-resizable-panel inert></ui-resizable-panel></ui-resizable>`;
+const RESIZABLE_PARTS = `<ui-resizable orientation="vertical" step="4" data-terminal-resize-track><ui-resizable-panel min-size="2.5rem" data-terminal-resize-panel></ui-resizable-panel><ui-resizable-handle aria-label="Resize output" data-terminal-resize-grip></ui-resizable-handle><ui-resizable-panel inert></ui-resizable-panel></ui-resizable>`;
 
 type Movable = Element & { moveBefore?: (node: Node, before: Node | null) => void };
 
 const OWNED_RESIZE = new WeakSet<Element>();
 
-const wrapViewport = (el: Element, resizable: boolean) => {
+const wrapViewport = (el: Element, resizable: boolean, size: string | number) => {
   const screen = el.querySelector<Movable>(":scope > kind-terminal-content > [data-terminal-screen]");
   if (!screen) return;
   let frame = screen.querySelector(":scope > kind-terminal-resize");
@@ -40,6 +41,7 @@ const wrapViewport = (el: Element, resizable: boolean) => {
       frame = el.ownerDocument.createElement("kind-terminal-resize");
       OWNED_RESIZE.add(frame);
       frame.innerHTML = RESIZABLE_PARTS;
+      frame.querySelector("[data-terminal-resize-panel]")?.setAttribute("default-size", String(size));
       viewport.before(frame);
     }
     const panel = frame.querySelector<Movable>("[data-terminal-resize-panel]");
@@ -163,7 +165,8 @@ export function defineTerminal(): void {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
         const api = instance.api as TerminalApi;
         const { resizable } = instance.get() as TerminalState;
-        wrapViewport(el, resizable);
+        const size = () => api.resizeState(instance.get() as TerminalState).defaultSize;
+        wrapViewport(el, resizable, size());
         const draw = () => {
           const state = instance.get() as TerminalState;
           fillTitle(el.querySelector("kind-terminal-title"), api.titleSpans(state));
@@ -196,7 +199,7 @@ export function defineTerminal(): void {
               ),
             )
           ) {
-            wrapViewport(el, resizable);
+            wrapViewport(el, resizable, size());
             draw();
           }
         });
@@ -227,6 +230,7 @@ export function defineTerminal(): void {
 export type KindTerminalEvents = {
   openchange: UiChangeEvent<boolean, StepOpenChangeReason>;
   terminalcopy: UiChangeEvent<string, TerminalCopyReason>;
+  outputheightchange: UiChangeEvent<number, TerminalResizeReason>;
   approve: KindConfirmationEvents["approve"];
   deny: KindConfirmationEvents["deny"];
   alwaysallow: KindConfirmationEvents["alwaysallow"];

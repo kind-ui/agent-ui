@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/svelte/resizable";
+  import type { TerminalResizeState } from "@kind-ui/agent-ui/core";
   import type { ComponentProps } from "svelte";
   import { untrack } from "svelte";
   import { parts } from "./parts.js";
@@ -24,12 +25,17 @@
 {#snippet output()}
   {#if resizable}
     <parts.Resize
-      ><Resizable orientation="vertical" step={4} data-terminal-resize-track=""
-        ><ResizablePanel defaultSize={50} minSize="2.5rem" data-terminal-resize-panel=""
-          >{@render viewport()}</ResizablePanel
-        ><ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" /><ResizablePanel inert
-        /></Resizable
-      ></parts.Resize>
+      >{#snippet children(state: TerminalResizeState)}<Resizable
+          orientation="vertical"
+          step={4}
+          onLayoutCommit={state.onLayoutCommit}
+          data-terminal-resize-track=""
+          ><ResizablePanel defaultSize={state.defaultSize} minSize="2.5rem" data-terminal-resize-panel=""
+            >{@render viewport()}</ResizablePanel
+          ><ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" /><ResizablePanel inert
+          /></Resizable
+        >{/snippet}</parts.Resize
+    >
   {:else}
     {@render viewport()}
   {/if}

@@ -646,6 +646,7 @@ export function bindChat<UI extends UIMessage>(
     return found;
   };
 
+  const keepHeights = new WeakMap<Element, (height: number) => void>();
   const asking = <Tag extends "kind-tool" | "kind-terminal">(tag: Tag) => {
     const tool = document.createElement(tag);
     tool.canApprove = tool.canDeny = true;
@@ -703,9 +704,17 @@ export function bindChat<UI extends UIMessage>(
       return;
     }
     if (shown.kind === "terminal") {
-      const terminal = element(entry, `${id}:terminal`, "kind-terminal", () => asking("kind-terminal"));
+      const { onOutputHeightChange, ...props } = shown.terminal;
+      const terminal = element(entry, `${id}:terminal`, "kind-terminal", () => {
+        const made = asking("kind-terminal");
+        made.addEventListener("outputheightchange", (event) => keepHeights.get(made)?.(event.detail.value), {
+          signal: rowSignal,
+        });
+        return made;
+      });
+      if (onOutputHeightChange) keepHeights.set(terminal, onOutputHeightChange);
       writeApproval(terminal, step, renderer);
-      Object.assign(terminal, shown.terminal);
+      Object.assign(terminal, props);
       terminal.approval = step.call.approval;
       order.push(terminal);
       return;

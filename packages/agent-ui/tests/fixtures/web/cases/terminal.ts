@@ -16,7 +16,7 @@ const terminals = (rows: Row[]) => (root: HTMLElement) => {
   const recorded: { copies: [string, string][] } = { copies: [] };
   const list = document.createElement("div");
   list.className = "flex w-full max-w-[34rem] flex-col gap-3 p-6";
-  for (const { id, keepClipboard, ...row } of rows) {
+  const make = ({ id, keepClipboard, onOutputHeightChange, ...row }: Row) => {
     const terminal = document.createElement("kind-terminal");
     terminal.id = id;
     Object.assign(terminal, row);
@@ -24,15 +24,29 @@ const terminals = (rows: Row[]) => (root: HTMLElement) => {
       recorded.copies.push([event.detail.value, event.detail.reason]);
       if (keepClipboard) event.preventDefault();
     });
+    if (onOutputHeightChange) {
+      terminal.addEventListener("outputheightchange", (event) =>
+        onOutputHeightChange(event.detail.value, event.detail),
+      );
+    }
     if (row.open !== undefined) terminal.addEventListener("openchange", (event) => event.preventDefault());
-    list.append(terminal);
-  }
+    return terminal;
+  };
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const row of rows) list.append(make(row));
   root.append(list);
   const element = (id: string) => root.querySelector(`#${id}`) as HTMLElementTagNameMap["kind-terminal"];
   Object.assign(window, {
     kindHost: recorded,
     kindTerminal: {
-      set: (id: string, next: Partial<Row>) => Object.assign(element(id), next),
+      // A new `id` makes a new element, as the framework fixtures remount a row whose key changed.
+      set: (id: string, next: Partial<Row>) => {
+        const row = byId.get(id);
+        if (!row || next.id === undefined || next.id === id) return Object.assign(element(id), next);
+        const moved = { ...row, ...next } as Row;
+        byId.set(moved.id, moved);
+        element(id).replaceWith(make(moved));
+      },
       append: (id: string, text: string) => {
         element(id).output = (element(id).output ?? "") + text;
       },

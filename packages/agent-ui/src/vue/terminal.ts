@@ -1,4 +1,9 @@
-import { type AnsiSpan, type TerminalApprovalState, terminalPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type AnsiSpan,
+  type TerminalApprovalState,
+  type TerminalResizeState,
+  terminalPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/vue/resizable";
 import { defineComponent, h } from "vue";
@@ -23,7 +28,7 @@ const parts = createParts(terminalPrimitive, {
 });
 
 // `$stable` tells Vue these slots never change, so a part that renders again doesn't render the parts inside it.
-const stable = (slot: () => unknown) => ({ default: slot, $stable: true });
+const stable = <A extends unknown[]>(slot: (...args: A) => unknown) => ({ default: slot, $stable: true });
 
 // A part that fills an empty default slot from its state.
 const withDefault = <Part>(part: Part, name: string, fill: (state: never) => unknown) =>
@@ -171,14 +176,19 @@ const defaultParts = (resizable: boolean) => [
           ? h(
               parts.Resize,
               null,
-              stable(() =>
+              stable(({ state }: { state: TerminalResizeState }) =>
                 h(
                   Resizable,
-                  { orientation: "vertical", step: 4, "data-terminal-resize-track": "" },
+                  {
+                    orientation: "vertical",
+                    step: 4,
+                    onLayoutCommit: state.onLayoutCommit,
+                    "data-terminal-resize-track": "",
+                  },
                   stable(() => [
                     h(
                       ResizablePanel,
-                      { defaultSize: 50, minSize: "2.5rem", "data-terminal-resize-panel": "" },
+                      { defaultSize: state.defaultSize, minSize: "2.5rem", "data-terminal-resize-panel": "" },
                       stable(viewport),
                     ),
                     h(ResizableHandle, { "aria-label": "Resize output", "data-terminal-resize-grip": "" }),
