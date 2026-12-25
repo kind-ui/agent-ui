@@ -31,6 +31,70 @@
     background: var(--kind-color-canvas);
   }
 
+  /* On a narrow screen the panel is a modal drawer where it stands, in the top layer as a popover, so the browser's
+     popover styles are reset. Closed, it's `hidden`. */
+  [data-sidebar-part="panel"][data-overlay] {
+    position: fixed;
+    inset-block: 0;
+    inset-inline: 0 auto;
+    box-sizing: border-box;
+    width: min(20rem, calc(100vw - 3rem));
+    height: 100%;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-inline-end: 1px solid var(--kind-color-border);
+    background: var(--kind-color-raised);
+    box-shadow: var(--kind-shadow-dialog);
+    outline: none;
+
+    &:where([data-side="end"]) {
+      inset-inline: auto 0;
+      border-inline-end: 0;
+      border-inline-start: 1px solid var(--kind-color-border);
+    }
+
+    &[hidden] {
+      display: none;
+    }
+
+    &::backdrop {
+      background: var(--kind-color-scrim);
+      backdrop-filter: blur(var(--kind-scrim-blur));
+    }
+
+    &:where([data-starting-style], [data-ending-style]) {
+      translate: -100%;
+
+      &::backdrop {
+        opacity: 0;
+      }
+    }
+
+    &:where([data-side="end"], :dir(rtl)):where([data-starting-style], [data-ending-style]) {
+      translate: 100%;
+    }
+
+    &:where([data-side="end"]:dir(rtl)):where([data-starting-style], [data-ending-style]) {
+      translate: -100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :where([data-sidebar-part="root"][data-motion="auto"]) [data-sidebar-part="panel"][data-overlay] {
+      transition: translate var(--kind-duration-panel) var(--kind-ease-enter);
+
+      &::backdrop {
+        transition: opacity var(--kind-duration-panel) var(--kind-ease-enter);
+      }
+
+      &:where([data-ending-style]) {
+        transition-timing-function: var(--kind-ease-exit);
+      }
+    }
+  }
+
   [data-slot="resizable-panel"]:has(> [data-sidebar-part="panel"]) {
     overflow: hidden;
   }
@@ -157,8 +221,8 @@
     }
   }
 
-  /* React keeps the Resizable while the panel is a drawer, so the page never mounts again: the panel's frame holds
-     only the drawer, and the inset takes the row. Before the root binds, a narrow window shows the same, so server
+  /* The Resizable stays while the panel is a drawer, so nothing mounts again: the panel's frame takes no width, since
+     the panel shows in the top layer, and the inset takes the row. Before the root binds, a narrow window shows the same, so server
      markup doesn't jump; a custom `overlayBelow` needs its own rule. */
   :where([data-sidebar-part="root"][data-overlay]) > [data-slot="resizable"] > [data-sidebar-frame="panel"] {
     flex: 0 0 0 !important;

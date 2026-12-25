@@ -40,6 +40,51 @@ const load = async (page: Page, name = "all", label = "Chats") => {
   await expect(trigger(page, label)).toBeVisible();
 };
 
+test("the panel's draft survives a trip through the narrow drawer", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await load(page, "end", "Assistant");
+  const prompt = page.getByRole("textbox", { name: "Prompt" });
+  await prompt.fill("Summarize the page");
+  await page.setViewportSize(narrow);
+  await expect(trigger(page, "Assistant")).toHaveAttribute("aria-expanded", "false");
+  await trigger(page, "Assistant").click();
+  await expect(page.getByRole("dialog", { name: "Assistant" })).toBeVisible();
+  await expect(prompt).toHaveText("Summarize the page");
+
+  await prompt.fill("Keep this draft");
+  await page.setViewportSize(wide);
+  await expect(panel(page, "Assistant")).toBeVisible();
+  await expect(prompt).toHaveText("Keep this draft");
+  await expect(prompt).toBeFocused();
+});
+
+test("the responsive panel and inset keep their DOM and panel scroll position", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await load(page);
+  await page.addStyleTag({ content: 'nav[aria-label="Recent chats"] { min-height: 150vh; }' });
+  const aside = panel(page);
+  const original = await aside.elementHandle();
+  const inset = await page.getByRole("main").elementHandle();
+  await aside.evaluate((el) => {
+    el.scrollTop = 150;
+  });
+  await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBe(150);
+
+  await page.setViewportSize(narrow);
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+  await trigger(page).click();
+  await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
+  await settled(page);
+  expect(await aside.evaluate((el, previous) => el === previous, original)).toBe(true);
+  await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBe(150);
+
+  await page.setViewportSize(wide);
+  await expect(aside).toBeVisible();
+  expect(await page.getByRole("main").evaluate((el, previous) => el === previous, inset)).toBe(true);
+  expect(await aside.evaluate((el, previous) => el === previous, original)).toBe(true);
+  await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBe(150);
+});
+
 test.describe("beside the page", () => {
   test.use({ viewport: wide });
 

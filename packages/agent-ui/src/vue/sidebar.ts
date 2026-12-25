@@ -7,7 +7,6 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type VNode } from "vue";
-import { KindDrawer, KindDrawerBackdrop, KindDrawerContent } from "./internal/drawer.js";
 import { KindResizable, KindResizableHandle, KindResizablePanel } from "./internal/resizable.js";
 
 const parts = createParts(sidebarPrimitive, {
@@ -30,8 +29,8 @@ const element = <State>(
 /**
  * A panel beside the page that a person resizes and collapses, and that turns into a modal drawer on a narrow
  * screen. Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` inside it in reading order, and a
- * `SidebarTrigger` anywhere inside. The Resizable stays mounted on a narrow screen, so the page in the inset never
- * mounts again; only the panel's content moves into the drawer.
+ * `SidebarTrigger` anywhere inside. Nothing mounts again across the breakpoint: the panel becomes the drawer where it
+ * stands.
  */
 export const Sidebar = defineComponent({
   name: "Sidebar",
@@ -45,7 +44,7 @@ export const Sidebar = defineComponent({
   },
 }) as unknown as typeof parts.Root;
 
-/** The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a drawer. */
+/** The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a modal drawer. */
 export const SidebarPanel = defineComponent({
   name: "SidebarPanel",
   inheritAttrs: false,
@@ -56,16 +55,7 @@ export const SidebarPanel = defineComponent({
         render: (scope: RenderScope<SidebarPanelState>) => {
           const { state } = scope;
           const panel = element("aside", scope, slots.render);
-          return [
-            h(KindResizablePanel, state.resizablePanel, () =>
-              state.overlay
-                ? h(KindDrawer, state.drawer, () => [
-                    h(KindDrawerBackdrop, { "data-agent-hidden": "" }),
-                    h(KindDrawerContent, state.drawerContent, () => panel),
-                  ])
-                : panel,
-            ),
-          ];
+          return [h(KindResizablePanel, state.resizablePanel, () => panel)];
         },
       });
   },

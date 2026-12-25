@@ -190,7 +190,6 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   "internal-checkbox": [on(question, "question")],
   "internal-collapsible": internal("collapsible", press("[aria-expanded]")),
   "internal-command": internal("command"),
-  "internal-drawer": [on(sidebar, "sidebar")],
   "internal-file-input": internal("file-input"),
   "internal-menu": [...internal("menu", openMenu), ...internal("menu-data", openMenu)],
   "internal-progress": internal("progress"),

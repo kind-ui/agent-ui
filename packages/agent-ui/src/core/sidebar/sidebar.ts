@@ -3,11 +3,16 @@ import {
   bindViewport,
   type ChangeDetails,
   createChange,
+  createPopup,
   css,
   formatShortcut,
+  type PopupState,
+  popupContent,
+  popupState,
   type SlotDefinition,
+  type Store,
 } from "@ui-sdk/core";
-import type { DrawerOpenChangeReason } from "@ui-sdk/core/drawer";
+import { type DialogOpenChangeReason, dialogPreset } from "@ui-sdk/core/dialog";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import {
   createResizableController,
@@ -25,7 +30,7 @@ import type { MotionMode } from "../motion/index.js";
 
 /**
  * Why the sidebar opened or closed. `"trigger-press"`: its trigger. `"handle"`: Enter, Home or End on the resize
- * handle, or a double-click on it. `"drag"`: the handle dragged past the panel's midpoint, or the drawer swiped shut.
+ * handle, or a double-click on it. `"drag"`: the handle dragged past the panel's midpoint.
  * `"shortcut"`: the `shortcut`. `"outside-press"` and `"escape-key"`: the drawer dismissed. `"breakpoint"`: the
  * window crossed `overlayBelow`, which closes the drawer the panel turns into and gives the panel back its own
  * state. `"imperative"`: an `api` call, like an agent's `expand`.
@@ -109,7 +114,7 @@ export type SidebarOptions = {
   motion?: MotionMode;
 };
 
-export type SidebarState = {
+export type SidebarState = PopupState & {
   /** Whether the panel, or on a narrow screen the drawer, is open. */
   expanded: boolean;
   /**
@@ -148,7 +153,6 @@ export type SidebarState = {
 };
 
 type LayoutCommitDetails = { reason: ResizableLayoutChangeReason; event?: Event | undefined };
-type DrawerChangeDetails = { reason: DrawerOpenChangeReason; event?: Event | undefined; cancel: () => void };
 
 /** What the root hands UI SDK Resizable, which it renders around the parts while the panel is beside the page. */
 export type SidebarRootState = {
@@ -163,9 +167,12 @@ export type SidebarRootState = {
   };
 };
 
-/** What the panel hands the Resizable panel or the Drawer it renders inside. */
+/**
+ * What the panel hands the Resizable panel it renders inside. On a narrow screen the panel stays there and turns into
+ * a modal dialog over the page, so it keeps its state across the breakpoint.
+ */
 export type SidebarPanelState = {
-  /** Whether the panel is a drawer: render it inside `drawer` and `drawerContent`, else inside `resizablePanel`. */
+  /** Whether the panel is a modal drawer over the page, on a narrow screen. */
   overlay: boolean;
   /** Whether the panel is open. */
   open: boolean;
@@ -179,15 +186,6 @@ export type SidebarPanelState = {
     collapsedSize: ResizableSize;
     "data-sidebar-frame": "panel";
   };
-  /** Pass every key to the Drawer. */
-  drawer: {
-    open: boolean;
-    side: SidebarSide;
-    modal: true;
-    onOpenChange: (open: boolean, details: DrawerChangeDetails) => void;
-  };
-  /** Pass every key to the Drawer's content, which stays in the page while closed so the panel keeps its state. */
-  drawerContent: { "aria-label": string; keepMounted: true };
 };
 
 /** What the inset hands the Resizable panel it renders inside while the panel is beside the page. */
@@ -225,20 +223,15 @@ export type SidebarApi = {
   toggle: (reason: "trigger-press" | "shortcut", event?: Event) => void;
   /** Reports a layout change a person made on the handle. Called by the Resizable's `onLayoutCommit`. */
   layoutCommit: (reason: ResizableLayoutChangeReason, event?: Event) => void;
-  /** Reports the drawer opening or closing itself. Called by the Drawer's `onOpenChange`. */
-  drawerChange: (
-    open: boolean,
-    reason: DrawerOpenChangeReason,
-    event: Event | undefined,
-    cancel: () => void,
-  ) => void;
-  /** Follows `overlayBelow`, the shortcut and, on Web Components, the composed Resizable's and Drawer's events. */
+  /** The popup that makes the panel a modal drawer on a narrow screen. */
+  internal: Popup["internal"];
+  /** Follows `overlayBelow`, the shortcut and, on Web Components, the composed Resizable's events. */
   bindRoot: (el: HTMLElement) => () => void;
   /** Brings a Resizable that just attached to `open`. Called as the panel binds. */
   bindPanel: () => void;
   /** The props the root hands the Resizable, the same object while they're unchanged. */
   rootState: (state: SidebarState) => SidebarRootState;
-  /** The props the panel hands the Resizable panel or the Drawer, the same object while they're unchanged. */
+  /** The props the panel hands the Resizable panel, the same object while they're unchanged. */
   panelState: (state: SidebarState) => SidebarPanelState;
   /** The props the inset hands its Resizable panel. */
   insetState: (state: SidebarState) => SidebarInsetState;
@@ -249,6 +242,14 @@ export type SidebarApi = {
 };
 
 type Slot<Extra> = SlotDefinition<SidebarState, SidebarApi, BaseSlotProps, Extra>;
+type PanelPart = Parameters<NonNullable<Slot<SidebarPanelState>["bind"]>>[1];
+// Popup content's definition, read with Sidebar's api, which carries the popup's `internal`.
+type PopupContent = Slot<SidebarPanelState> & {
+  attrs: (state: SidebarState, part: PanelPart) => Record<string, unknown>;
+  on: { keydown: (event: KeyboardEvent, part: PanelPart) => void };
+  bind: (el: HTMLElement, part: PanelPart) => (() => void) | undefined;
+};
+type Popup = ReturnType<typeof createPopup<SidebarOptions, SidebarState, typeof dialogPreset>>;
 
 type SidebarSlots = {
   root: Slot<SidebarRootState>;
@@ -267,7 +268,7 @@ export type SidebarPrimitive = ReturnType<
   typeof definePrimitive<SidebarOptions, SidebarState, SidebarApi, SidebarSlots>
 >;
 
-const DRAWER_REASONS = new Set<string>(["trigger-press", "outside-press", "escape-key", "shortcut"]);
+const DRAWER_REASONS = new Set<string>(["outside-press", "escape-key"]);
 const DEFAULT_OVERLAY = "(max-width: 767px)";
 
 const presentation = (options: SidebarOptions) => ({
@@ -327,6 +328,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     motion: "string",
   },
   state: (options) => ({
+    ...popupState({ open: false }),
     ...presentation(options),
     expanded: options.open ?? options.defaultOpen ?? true,
     open: false,
@@ -356,6 +358,28 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       const { expanded, overlay, open } = store.get();
       if (open !== (expanded && overlay)) store.set({ open: expanded && overlay });
     });
+    // On a narrow screen the panel is a modal dialog where it stands, rather than moving into a drawer, so nothing
+    // in it mounts again across the breakpoint. Its `open` is the drawer's, and a dismissal changes `expanded`.
+    const popup = createPopup<SidebarOptions, SidebarState, typeof dialogPreset>(
+      Object.create(context, {
+        options: {
+          value: () =>
+            Object.create(context.options(), {
+              open: { get: () => store.get().open },
+              modal: { value: true },
+              onOpenChange: {
+                value: (open: boolean, details: { reason: DialogOpenChangeReason; event?: Event }) => {
+                  const reason = DRAWER_REASONS.has(details.reason)
+                    ? (details.reason as SidebarOpenChangeReason)
+                    : "imperative";
+                  setOpen(open, details.event ? { reason, event: details.event } : { reason });
+                },
+              },
+            }),
+        },
+      }) as typeof context,
+      { preset: dialogPreset, slot: "heading" },
+    );
     const controller = createResizableController();
     // Saved layouts are keyed by the panels' ids, so a `storageKey` gives them ids that stay across visits.
     const base = context.options().storageKey ?? context.id;
@@ -480,8 +504,6 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       (
         overlay: boolean,
         open: boolean,
-        side: SidebarSide,
-        label: string,
         defaultSize: ResizableSize,
         minSize: ResizableSize,
         maxSize: ResizableSize,
@@ -498,14 +520,6 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
           collapsedSize,
           "data-sidebar-frame": "panel",
         },
-        drawer: {
-          open: overlay && open,
-          side,
-          modal: true,
-          onOpenChange: (next, details) =>
-            api.drawerChange(next, details.reason, details.event, details.cancel),
-        },
-        drawerContent: { "aria-label": label, keepMounted: true },
       }),
     );
     const insetState = memo((overlay: boolean) => ({
@@ -536,18 +550,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         if (!setOpen(open, event ? { reason: ours, event } : { reason: ours })) sync();
         else if (controlled()) later(sync);
       },
-      drawerChange: (open, reason, event, cancel) => {
-        if (open === store.get().expanded) return;
-        const ours: SidebarOpenChangeReason = DRAWER_REASONS.has(reason)
-          ? (reason as SidebarOpenChangeReason)
-          : reason === "swipe"
-            ? "drag"
-            : "imperative";
-        setOpen(open, event ? { reason: ours, event } : { reason: ours });
-        // `open` drives the drawer, so a change the owner didn't take is cancelled. One it took isn't: a web
-        // Drawer that `open` was written to while it reported keeps its old value when the report is cancelled.
-        if (store.get().expanded !== open) cancel();
-      },
+      internal: popup.internal,
       bindRoot: (el) => {
         store.set({ bound: true });
         checkOverlay(true);
@@ -564,17 +567,6 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
           layoutcommit: (detail, event) => {
             if (ours(event)) api.layoutCommit((detail as LayoutCommitDetails).reason, event);
           },
-          openchange: (detail, event) => {
-            if (!ours(event) || (event.target as Element).localName !== "ui-drawer") return;
-            const {
-              value,
-              reason,
-              event: cause,
-            } = detail as { value: boolean } & LayoutCommitDetails & {
-                reason: DrawerOpenChangeReason;
-              };
-            api.drawerChange(value, reason, cause, () => event.preventDefault());
-          },
         });
         return () => {
           unbindViewport();
@@ -588,8 +580,6 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         panelState(
           state.overlay,
           state.expanded,
-          state.side,
-          state.label,
           state.defaultSize,
           state.minSize,
           state.maxSize,
@@ -605,64 +595,101 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     };
     return api;
   },
-  slots: (slot) => ({
-    root: slot<BaseSlotProps, SidebarRootState>({
-      state: (state, { api }) => api.rootState(state),
-      attrs: (state) => ({
-        "data-sidebar-part": "root",
-        "data-side": state.side,
-        "data-open": state.expanded ? "" : undefined,
-        "data-overlay": state.overlay ? "" : undefined,
-        "data-bound": state.bound ? "" : undefined,
-        "data-animating": state.animating ? "" : undefined,
-        "data-motion": state.motion,
+  slots: (slot) => {
+    // Not its `connect`, which would count the panel beside the page as a popup for shortcuts.
+    const { connect: _connect, ...content } = popupContent(slot as never) as unknown as PopupContent;
+    return {
+      root: slot<BaseSlotProps, SidebarRootState>({
+        state: (state, { api }) => api.rootState(state),
+        attrs: (state) => ({
+          "data-sidebar-part": "root",
+          "data-side": state.side,
+          "data-open": state.expanded ? "" : undefined,
+          "data-overlay": state.overlay ? "" : undefined,
+          "data-bound": state.bound ? "" : undefined,
+          "data-animating": state.animating ? "" : undefined,
+          "data-motion": state.motion,
+        }),
+        bind: (el, { api }) => api.bindRoot(el),
       }),
-      bind: (el, { api }) => api.bindRoot(el),
-    }),
-    heading: slot<BaseSlotProps, SidebarPanelState>({
-      // React renders an `aside`; a web `kind-sidebar-panel` needs the role written.
-      role: "complementary",
-      state: (state, { api }) => api.panelState(state),
-      attrs: (state, part) => ({
-        id: `${part.id}-panel`,
-        "aria-label": state.label,
-        "data-sidebar-part": "panel",
-        "data-side": state.side,
-        "data-open": state.expanded ? "" : undefined,
-        "data-overlay": state.overlay ? "" : undefined,
-        "data-rail": Number.parseFloat(String(state.collapsedSize)) > 0 ? "" : undefined,
-        style: css({
-          "--kind-sidebar-slide-width": state.slideWidth === undefined ? undefined : `${state.slideWidth}px`,
+      heading: slot<BaseSlotProps, SidebarPanelState>({
+        ...content,
+        // A complementary region beside the page; on a narrow screen, the popup's modal dialog.
+        role: (state) => (state.overlay ? "dialog" : "complementary"),
+        roles: ["complementary", "dialog"],
+        present: () => true,
+        state: (state, { api }) => api.panelState(state),
+        attrs: (state, part) => ({
+          ...(state.overlay ? content.attrs(state, part) : {}),
+          id: `${part.id}-panel`,
+          "aria-label": state.label,
+          "data-sidebar-part": "panel",
+          "data-side": state.side,
+          "data-open": state.expanded ? "" : undefined,
+          "data-overlay": state.overlay ? "" : undefined,
+          "data-rail": Number.parseFloat(String(state.collapsedSize)) > 0 ? "" : undefined,
+          style: css({
+            "--kind-sidebar-slide-width":
+              state.slideWidth === undefined ? undefined : `${state.slideWidth}px`,
+          }),
+        }),
+        on: {
+          keydown: (event, part) => {
+            if ((part.api.internal.store as Store<SidebarState>).get().overlay)
+              content.on.keydown(event, part);
+          },
+        },
+        // The popup holds the panel only while it's a drawer, and gives it back to the page as it stops being one.
+        bind: (el, part) => {
+          part.api.bindPanel();
+          const { store } = part;
+          let unbind: (() => void) | undefined;
+          const follow = () => {
+            const { overlay } = store.get();
+            if (overlay && !unbind) unbind = content.bind(el, part) as (() => void) | undefined;
+            else if (!overlay && unbind) {
+              unbind();
+              unbind = undefined;
+              if (el.matches(":popover-open")) el.hidePopover();
+              el.removeAttribute("popover");
+              el.removeAttribute("hidden");
+            }
+          };
+          follow();
+          const unsubscribe = store.subscribe(follow);
+          return () => {
+            unsubscribe();
+            unbind?.();
+          };
+        },
+      }),
+      // Wraps UI SDK's Resizable handle, which is the separator.
+      handle: slot<BaseSlotProps, SidebarHandleState>({
+        present: (state) => !state.overlay,
+        state: (state, { api }) => api.handleState(state),
+        attrs: () => ({ "data-sidebar-part": "handle" }),
+      }),
+      inset: slot<BaseSlotProps, SidebarInsetState>({
+        state: (state, { api }) => api.insetState(state),
+        attrs: (state) => ({ "data-sidebar-part": "inset", "data-overlay": state.overlay ? "" : undefined }),
+      }),
+      trigger: slot<BaseSlotProps, SidebarTriggerState>({
+        role: "button",
+        focus: "native",
+        press: ({ api }, event) => api.toggle("trigger-press", event),
+        state: (state, { api }) => api.triggerState(state),
+        attrs: (state, part) => ({
+          type: "button",
+          "aria-label": `${state.expanded ? "Hide" : "Show"} ${state.label}`,
+          "aria-expanded": state.expanded ? "true" : "false",
+          "aria-controls": `${part.id}-panel`,
+          "aria-keyshortcuts": state.bound && state.shortcut ? ariaKeyshortcuts(state.shortcut) : undefined,
+          "data-sidebar-part": "trigger",
+          "data-side": state.side,
+          "data-open": state.expanded ? "" : undefined,
         }),
       }),
-      bind: (_el, { api }) => api.bindPanel(),
-    }),
-    // Wraps UI SDK's Resizable handle, which is the separator.
-    handle: slot<BaseSlotProps, SidebarHandleState>({
-      present: (state) => !state.overlay,
-      state: (state, { api }) => api.handleState(state),
-      attrs: () => ({ "data-sidebar-part": "handle" }),
-    }),
-    inset: slot<BaseSlotProps, SidebarInsetState>({
-      state: (state, { api }) => api.insetState(state),
-      attrs: (state) => ({ "data-sidebar-part": "inset", "data-overlay": state.overlay ? "" : undefined }),
-    }),
-    trigger: slot<BaseSlotProps, SidebarTriggerState>({
-      role: "button",
-      focus: "native",
-      press: ({ api }, event) => api.toggle("trigger-press", event),
-      state: (state, { api }) => api.triggerState(state),
-      attrs: (state, part) => ({
-        type: "button",
-        "aria-label": `${state.expanded ? "Hide" : "Show"} ${state.label}`,
-        "aria-expanded": state.expanded ? "true" : "false",
-        "aria-controls": `${part.id}-panel`,
-        "aria-keyshortcuts": state.bound && state.shortcut ? ariaKeyshortcuts(state.shortcut) : undefined,
-        "data-sidebar-part": "trigger",
-        "data-side": state.side,
-        "data-open": state.expanded ? "" : undefined,
-      }),
-    }),
-  }),
+    };
+  },
   agent: { actions: ["expand", "collapse"] },
 });
