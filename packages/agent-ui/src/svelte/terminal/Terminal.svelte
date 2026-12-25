@@ -3,8 +3,9 @@
   the output with its ANSI colors, following its end while it streams. Any `children` replace the default parts.
 -->
 <script lang="ts">
-  import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/svelte/resizable";
+  
   import type { TerminalResizeState } from "@kind-ui/agent-ui/core";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/svelte/resizable";
   import type { ComponentProps } from "svelte";
   import { untrack } from "svelte";
   import { parts } from "./parts.js";
