@@ -1,4 +1,5 @@
 import {
+  PICKER_SEARCH,
   type PickerApi,
   type PickerBaseApi,
   type PickerBaseState,
@@ -31,7 +32,7 @@ const viewports = new WeakMap<Element, Element>();
 // What each part was last drawn from, so a redraw for another part's change leaves it alone.
 const drawn = new WeakMap<Element, unknown>();
 
-const write = <Target extends object, Key extends keyof Target>(
+export const write = <Target extends object, Key extends keyof Target>(
   target: Target | null,
   key: Key,
   value: Target[Key],
@@ -39,7 +40,12 @@ const write = <Target extends object, Key extends keyof Target>(
   if (target && target[key] !== value) target[key] = value;
 };
 
-const element = (document: Document, tag: string, attributes: Record<string, string> = {}, text?: string) => {
+export const element = (
+  document: Document,
+  tag: string,
+  attributes: Record<string, string> = {},
+  text?: string,
+) => {
   const el = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
   if (text !== undefined) el.textContent = text;
@@ -80,6 +86,7 @@ const drawItem = (
   state: PickerItemState,
   icon: IconNodes,
   trailing: IconNodes | undefined,
+  virtual: boolean,
 ) => {
   if (drawn.get(part) === state) return;
   const previous = drawn.get(part) as PickerItemState | undefined;
@@ -88,7 +95,7 @@ const drawItem = (
   const { row } = state;
   if (previous?.row !== row) {
     const text = element(document, "span", { "data-picker-item-text": "" });
-    text.append(element(document, "ui-command-item-text", {}, row.label));
+    drawLabel(text, state, virtual);
     const icons = row.icon === undefined ? [] : icon(document, row);
     const iconEl = icons.length ? element(document, "ui-command-item-icon") : undefined;
     iconEl?.append(...icons);
@@ -113,6 +120,7 @@ const drawItem = (
     );
   }
   const text = part.querySelector("[data-picker-item-text]");
+  if (text) drawLabel(text, state, virtual);
   let description = text?.querySelector("[data-picker-description]");
   if (!state.description.length) description?.remove();
   else {
@@ -120,27 +128,46 @@ const drawItem = (
       description = element(document, "span", { "data-picker-description": "" });
       text?.append(description);
     }
-    description.replaceChildren(
-      ...state.description.map((segment) =>
-        segment.match ? element(document, "mark", {}, segment.text) : segment.text,
-      ),
-    );
+    description.replaceChildren(...marked(document, state.description));
   }
+};
+
+const marked = (document: Document, segments: PickerItemState["description"]) =>
+  segments.map((segment) => (segment.match ? element(document, "mark", {}, segment.text) : segment.text));
+
+// Command marks its own label, but not in a virtualized list, whose rows it doesn't render, so the row draws it there
+// from the start: a `ui-command-item-text` would be marked by Command just before being swapped out.
+const drawLabel = (text: Element, { row, labelSegments }: PickerItemState, virtual: boolean) => {
+  const document = text.ownerDocument;
+  const segments = labelSegments ?? (virtual ? [{ text: row.label, match: false }] : undefined);
+  let label = text.firstElementChild;
+  if (!label || (label.localName === "span") !== (segments !== undefined)) {
+    const next = segments
+      ? element(document, "span", { "data-slot": "command-item-text" })
+      : element(document, "ui-command-item-text", {}, row.label);
+    label?.replaceWith(next);
+    if (!label) text.prepend(next);
+    label = next;
+  }
+  if (segments) label.replaceChildren(...marked(document, segments));
 };
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 
 // Moves only what is out of place, so Command keeps the highlight on an item that stays. `moveBefore` doesn't
 // reconnect, where the browser has it.
-const place = (parent: Movable, child: Element, before: Element | null) => {
-  if (child.parentElement === parent && child.nextElementSibling === before) return;
+export const place = (parent: Movable, child: Element, before: Element | null) => {
+  if (child === before || (child.parentElement === parent && child.nextElementSibling === before)) return;
   if (parent.moveBefore && child.isConnected && parent.isConnected) parent.moveBefore(child, before);
   else parent.insertBefore(child, before);
 };
 
 type CommandItemElement = HTMLElement & { keywords: string[] | undefined };
 
-const drawRow = (document: Document, items: Map<string, Element>, row: PickerRow, itemTag: string) => {
+// The keywords each row last got, since reading the property back gives a new array every time.
+const keywordsOf = new WeakMap<Element, string[] | undefined>();
+
+export const drawRow = (document: Document, items: Map<string, Element>, row: PickerRow, itemTag: string) => {
   const { value, label, keywords, disabled, page } = row.option;
   let item = items.get(value) as CommandItemElement | undefined;
   items.delete(value);
@@ -154,7 +181,10 @@ const drawRow = (document: Document, items: Map<string, Element>, row: PickerRow
   item.toggleAttribute("disabled", disabled);
   if (page) item.setAttribute("page", page);
   else item.removeAttribute("page");
-  write(item, "keywords", keywords);
+  if (!keywordsOf.has(item) || keywordsOf.get(item) !== keywords) {
+    keywordsOf.set(item, keywords);
+    item.keywords = keywords;
+  }
   write(item, "ariaChecked", row.option["aria-checked"] ?? null);
   return item;
 };
@@ -228,6 +258,17 @@ export type PickerElementsConfig<P extends Primitive> = {
   trailing?: IconNodes;
   /** More parts, as `createParts` takes them. */
   parts?: Record<string, string | PartOptions<P>>;
+  /** Draws a virtualized list's rows, on every draw, before Command takes its props. */
+  list?: (
+    command: Element,
+    commandState: PickerCommandState,
+    state: PickerBaseState,
+    api: PickerBaseApi,
+  ) => void;
+  /** Draws the component's own parts on every draw, after the rows fill in. */
+  draw?: (el: Element, state: PickerBaseState, api: PickerBaseApi) => void;
+  /** More of the component's options, read as `createParts` reads them. */
+  options?: (el: Element) => Partial<OptionsOf<P>>;
 };
 
 const pickerTrigger = (button: Element, state: PickerBaseState, api: PickerBaseApi) => {
@@ -258,11 +299,14 @@ export function pickerElements<P extends Primitive>(
       kinds: Object.fromEntries(Object.keys(can).map((key) => [key, "boolean"])),
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) =>
-        Object.fromEntries(
-          Object.entries(can)
-            .filter(([key]) => !(el as unknown as Record<string, unknown>)[key])
-            .map(([, callback]) => [callback, undefined]),
-        ) as Partial<OptionsOf<P>>,
+        ({
+          ...Object.fromEntries(
+            Object.entries(can)
+              .filter(([key]) => !(el as unknown as Record<string, unknown>)[key])
+              .map(([, callback]) => [callback, undefined]),
+          ),
+          ...config.options?.(el),
+        }) as Partial<OptionsOf<P>>,
       state: config.state ?? {
         open: {
           get: (api) => (api as PickerBaseApi).isOpen(),
@@ -304,7 +348,7 @@ export function pickerElements<P extends Primitive>(
           for (const part of el.querySelectorAll(`${tag}-trigger > button, ${tag}-command`)) owned.add(part);
           const content = el.querySelector(`${tag}-content`);
           // Focus moves to the search field as the list opens.
-          content?.setAttribute("initial-focus", "input");
+          content?.setAttribute("initial-focus", PICKER_SEARCH);
           content?.setAttribute("side-offset", "6");
           content?.setAttribute("align", "start");
         }
@@ -315,10 +359,16 @@ export function pickerElements<P extends Primitive>(
           if (button && owned.has(button)) drawTriggerOf(button, state, api);
           const command = el.querySelector(`${tag}-command`);
           const commandState: PickerCommandState = api.commandState(state);
+          const virtual = config.list ? commandState.virtual : undefined;
+          // A virtualized list's rows are the component's, drawn before Command reads `items`: `ui-command` draws every
+          // item itself while its list has no rows of its own.
+          if (command && owned.has(command)) config.list?.(command, commandState, state, api);
           if (command && owned.has(command) && drawn.get(command) !== commandState) {
             drawn.set(command, commandState);
             const root = command.querySelector<Element & Record<string, unknown>>("ui-command");
-            if (root) for (const [key, value] of Object.entries(commandState.props)) write(root, key, value);
+            if (root)
+              for (const [key, value] of Object.entries((virtual ?? commandState).props))
+                write(root, key, value);
             const input = command.querySelector<HTMLInputElement>("ui-command-input > input");
             write(input, "ariaLabel", commandState.label);
             write(input, "placeholder", commandState.placeholder);
@@ -336,7 +386,7 @@ export function pickerElements<P extends Primitive>(
             if (empty && empty.textContent !== commandState.emptyText)
               empty.textContent = commandState.emptyText;
             const list = command.querySelector("ui-command-list");
-            if (list) drawList(list, commandState.pages, `${tag}-item`);
+            if (list && !virtual) drawList(list, commandState.pages, `${tag}-item`);
           }
           const note = el.querySelector(`${tag}-note`);
           if (note && (owned.has(note) || !note.firstChild)) {
@@ -348,8 +398,9 @@ export function pickerElements<P extends Primitive>(
             if (!owned.has(part) && part.firstChild) continue;
             owned.add(part);
             const item = api.itemState(state, part.getAttribute("value") ?? "");
-            if (item) drawItem(part, item, icon, config.trailing);
+            if (item) drawItem(part, item, icon, config.trailing, virtual !== undefined);
           }
+          config.draw?.(el, state, api);
         };
         draw();
         const unsubscribe = instance.subscribe(draw);

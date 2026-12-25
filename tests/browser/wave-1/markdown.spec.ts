@@ -152,6 +152,24 @@ test("a light-dark() token color follows color-scheme", async ({ page }) => {
   await expect(keyword).toHaveCSS("color", "rgb(0, 0, 200)");
 });
 
+test("colors streamed code with shiki, keeping the lines it colored", async ({ page }) => {
+  await open(page, "shiki");
+  const append = (chunk: string) =>
+    page.evaluate((next) => (window as unknown as Fixture).kindCode.append(next), chunk);
+  await append('const name = "kind";\nexp');
+  const keyword = code(page).locator('[style*="--kind-syntax-token-keyword"]').first();
+  await expect(keyword).toHaveText("const");
+  const plain = await code(page).evaluate((el) => getComputedStyle(el).color);
+  await expect(keyword).not.toHaveCSS("color", plain);
+  const first = await keyword.elementHandle();
+  await append("ort default name;\n");
+  await expect(
+    code(page).locator('[style*="--kind-syntax-token-keyword"]').filter({ hasText: "export" }),
+  ).toHaveCount(1);
+  await expect(code(page)).toHaveText('const name = "kind";export default name;');
+  expect(await first?.evaluate((el) => el.isConnected && el.textContent)).toBe("const");
+});
+
 test("streaming code follows its end", async ({ page }) => {
   await open(page, "code-stream");
   const viewport = page.locator('[data-slot="scroll-area-viewport"]');

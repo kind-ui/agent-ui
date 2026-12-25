@@ -1,4 +1,4 @@
-import type { MarkdownExtension } from "@kind-ui/agent-ui/core";
+import type { Highlight, MarkdownExtension } from "@kind-ui/agent-ui/core";
 import { createMemo, createSignal, flush, omit, onSettled, Show } from "solid-js";
 import { CodeBlock } from "../../../../src/solid/code-block.js";
 import {
@@ -19,6 +19,7 @@ import {
   recordedEngine,
   references,
   resolveReference,
+  shikiHighlight,
   unsafe,
   wideTable,
 } from "../../shared/markdown.js";
@@ -147,7 +148,7 @@ function Highlighted() {
   return <CodeBlock aria-label="Code" class={frame} code={code()} language="ts" highlight={highlight} />;
 }
 
-function Streaming() {
+function Streaming(props: { highlight?: Highlight }) {
   const [code, setCode] = createSignal("");
   onSettled(() =>
     expose({
@@ -159,7 +160,17 @@ function Streaming() {
       },
     }),
   );
-  return <CodeBlock aria-label="Code" class={frame} code={code()} language="ts" streaming lineNumbers />;
+  return (
+    <CodeBlock
+      aria-label="Code"
+      class={frame}
+      code={code()}
+      language="ts"
+      highlight={props.highlight}
+      streaming
+      lineNumbers
+    />
+  );
 }
 
 export const cases = {
@@ -172,4 +183,5 @@ export const cases = {
   components: () => <References />,
   highlight: () => <Highlighted />,
   "code-stream": () => <Streaming />,
+  shiki: () => <Streaming highlight={shikiHighlight} />,
 };

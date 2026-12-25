@@ -180,7 +180,10 @@ const cases = {
     },
   },
   modelControl: { options: { label: "Model", models, model: "m1", levels, settings } },
-  modelSelector: { options: { models, value: "m1", onValueChange: noop }, keys: { item: ["i:m1"] } },
+  modelSelector: {
+    options: { models, value: "m1", onValueChange: noop, providerRail: true, defaultFavorites: ["m1"] },
+    keys: { item: ["i:m1"], pin: ["i:m1"] },
+  },
   notice: { options: { variant: "info", label: "Heads up", onDismiss: noop } },
   picker: {
     options: { items: [{ value: "a", label: "A" }], actions: [{ id: "more", label: "More" }], value: "a" },

@@ -52,6 +52,11 @@ export const budgets = {
   changeReviewSelect: { writes: 14, renders: 94, notified: 93, layoutReads: 0 },
   changeReviewKeepAll: { writes: 10, renders: 57, notified: 11 },
 
+  // A virtualized model list renders only the rows near view, so an arrow key and a typed character cost the same at
+  // 200 models as at 5,000. A key that scrolls adds the row coming into view; a character ranks every model and draws
+  // the matches in view. StrictMode writes a few more, binding new rows twice.
+  modelMove: { writes: 12, renders: 43, notified: 5 },
+  modelSearch: { writes: 102, renders: 209, notified: 25 },
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its budgets right below its own line.
 
   // wave-6-task-2: Thread List

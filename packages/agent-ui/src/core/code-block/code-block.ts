@@ -9,7 +9,7 @@ import { definePrimitive } from "../define-primitive.js";
  */
 export type Token = { content: string; color?: string; fontStyle?: "italic" | "bold" };
 
-/** Resolves the tokens of `code`, whose contents joined are `code`. No highlighter ships with Kind UI. */
+/** Resolves the tokens of `code`, whose contents joined are `code`. `highlight` from `@kind-ui/agent-ui/highlight/shiki` is one. */
 export type Highlight = (code: string, language: string | undefined) => Promise<Token[]>;
 
 /** The colors and font a diagram is drawn in: the code block's own, as computed CSS values. */

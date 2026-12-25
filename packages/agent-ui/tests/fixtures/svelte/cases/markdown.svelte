@@ -9,6 +9,7 @@
     "components",
     "highlight",
     "code-stream",
+    "shiki",
   ];
 </script>
 
@@ -26,6 +27,7 @@
     mathAndDiagrams,
     recordedEngine,
     references,
+    shikiHighlight,
     unsafe,
     wideTable,
   } from "../../shared/markdown.js";
@@ -89,5 +91,13 @@
 {:else if variant === "highlight"}
   <CodeBlock aria-label="Code" class={frame} {code} language="ts" {highlight} />
 {:else}
-  <CodeBlock aria-label="Code" class={frame} {code} language="ts" streaming lineNumbers />
+  <CodeBlock
+    aria-label="Code"
+    class={frame}
+    {code}
+    language="ts"
+    highlight={variant === "shiki" ? shikiHighlight : undefined}
+    streaming
+    lineNumbers
+  />
 {/if}

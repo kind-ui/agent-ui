@@ -9,6 +9,7 @@ export const variants = [
   "components",
   "highlight",
   "code-stream",
+  "shiki",
 ] as const;
 </script>
 
@@ -33,6 +34,7 @@ import {
   recordedEngine,
   references,
   resolveReference,
+  shikiHighlight,
   unsafe,
   wideTable,
 } from "../../shared/markdown.js";
@@ -99,7 +101,7 @@ onMounted(() => {
     });
   if (props.variant === "highlight")
     expose({ kindCode: { requests, setCode: (next: string) => flush(() => (code.value = next)) } });
-  if (props.variant === "code-stream")
+  if (props.variant === "code-stream" || props.variant === "shiki")
     expose({ kindCode: { append: (chunk: string) => flush(() => (code.value += chunk)) } });
 });
 </script>
@@ -132,5 +134,14 @@ onMounted(() => {
     language="ts"
     :highlight="highlight"
   />
-  <CodeBlock v-else aria-label="Code" :class="frame" :code="code" language="ts" streaming line-numbers />
+  <CodeBlock
+    v-else
+    aria-label="Code"
+    :class="frame"
+    :code="code"
+    language="ts"
+    :highlight="variant === 'shiki' ? shikiHighlight : undefined"
+    streaming
+    line-numbers
+  />
 </template>

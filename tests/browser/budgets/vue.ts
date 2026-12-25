@@ -11,6 +11,8 @@ export const budgets: Partial<Budgets> = {
   conversationFollow: { layoutReads: 18 },
   conversationRestore: { writes: 28, renders: 22, notified: 0, layoutReads: 160 },
   markdownStream: { parses: 1, writes: 2, renders: 5, notified: 0 },
+  modelMove: { writes: 10, renders: 9, notified: 5 },
+  modelSearch: { writes: 72, renders: 116, notified: 25 },
   remount: { nodes: 0, listeners: 0 },
   // A chunk updates the conversation's content and the last row; the frame, the composer and earlier rows don't. The
   // content part updates once more while a sent turn's room below shrinks with the answer.
