@@ -1,5 +1,13 @@
-import type { DiffDecision, DiffFile } from "@kind-ui/agent-ui";
-import type { DiffActionDetails, DiffTarget, DiffView, Highlight } from "@kind-ui/agent-ui/core";
+import type { DiffDecision, DiffFile, DiffThread } from "@kind-ui/agent-ui";
+import type {
+  DiffActionDetails,
+  DiffCommentDetails,
+  DiffCommentDraft,
+  DiffResolveTarget,
+  DiffTarget,
+  DiffView,
+  Highlight,
+} from "@kind-ui/agent-ui/core";
 
 const lines = (count: number, line: (i: number) => string) =>
   `${Array.from({ length: count }, (_, i) => line(i + 1)).join("\n")}\n`;
@@ -334,5 +342,97 @@ export function createDiffHost(get: () => DiffFile[], set: (files: DiffFile[]) =
     onUndo: call("undo"),
     onOpenChange: (open: string[], details: { reason: string }) =>
       handle.opens.push({ open, reason: details.reason }),
+  };
+}
+
+/** A thread on an added line, a resolved one on a removed line, and one whose line has left the diff. */
+export const commentThreads: DiffThread[] = [
+  {
+    id: "unknown-user",
+    path: "src/lib/auth/sign-in.ts",
+    side: "new",
+    line: 21,
+    comments: [
+      { id: "c1", body: "Should this say `unknown-user` to the form?", author: { id: "ada", name: "Ada" } },
+      {
+        id: "c2",
+        body: "Yes, the form shows a sign-up link for it.",
+        author: { id: "agent", name: "Agent" },
+      },
+    ],
+  },
+  {
+    id: "compare",
+    path: "src/lib/auth/sign-in.ts",
+    side: "old",
+    line: 22,
+    resolved: true,
+    comments: [{ id: "c3", body: "`compare` wasn't constant time.", author: { id: "ada", name: "Ada" } }],
+  },
+  {
+    id: "gone",
+    path: "src/lib/auth/sign-in.ts",
+    side: "new",
+    line: 400,
+    comments: [{ id: "c4", body: "This line moved away.", author: { id: "ada", name: "Ada" } }],
+  },
+];
+
+/** Each call a host's `onComment` got. */
+export type CommentCall = DiffCommentDraft & { reason: string; source: string };
+
+export type CommentHandle = {
+  calls: CommentCall[];
+  resolves: (DiffResolveTarget & { reason: string })[];
+  /** Settles the oldest pending comment, adding it to `threads` as a host would. */
+  resolve(): void;
+  reject(): void;
+};
+
+/** The host every layer's comments page runs: comments wait for the test, Resolve applies at once. */
+export function createCommentHost(get: () => DiffThread[], set: (threads: DiffThread[]) => void) {
+  const pending: { resolve: () => void; reject: () => void }[] = [];
+  const handle: CommentHandle = {
+    calls: [],
+    resolves: [],
+    resolve: () => pending.shift()?.resolve(),
+    reject: () => pending.shift()?.reject(),
+  };
+  const add = ({ threadId, body, path, side, line, startLine }: DiffCommentDraft) => {
+    const id = `c${handle.calls.length + 10}`;
+    const threads = get();
+    set(
+      threadId
+        ? threads.map((thread) =>
+            thread.id === threadId ? { ...thread, comments: [...thread.comments, { id, body }] } : thread,
+          )
+        : [
+            ...threads,
+            { id: `t${id}`, path, side, line, ...(startLine && { startLine }), comments: [{ id, body }] },
+          ],
+    );
+  };
+  return {
+    handle,
+    onComment: (draft: DiffCommentDraft, details: DiffCommentDetails) => {
+      handle.calls.push({ ...draft, reason: details.reason, source: details.source });
+      return new Promise<void>((resolve, reject) =>
+        pending.push({
+          resolve: () => {
+            add(draft);
+            resolve();
+          },
+          reject: () => reject(new Error("x")),
+        }),
+      );
+    },
+    onResolve: (target: DiffResolveTarget, details: DiffCommentDetails) => {
+      handle.resolves.push({ ...target, reason: details.reason });
+      set(
+        get().map((thread) =>
+          thread.id === target.threadId ? { ...thread, resolved: target.resolved } : thread,
+        ),
+      );
+    },
   };
 }

@@ -1,13 +1,16 @@
-import type { DiffFile } from "@kind-ui/agent-ui";
+import type { DiffFile, DiffThread } from "@kind-ui/agent-ui";
 import type { DiffView } from "@kind-ui/agent-ui/core";
 import { useEffect, useMemo, useState } from "react";
 import { Diff } from "../../../../src/react/diff.js";
 import {
   bigPatch,
+  commentThreads,
+  createCommentHost,
   createDiffHost,
   createHighlighter,
   files,
   frames,
+  largeFile,
   run,
   streamedSession,
   viewCases,
@@ -97,6 +100,46 @@ function View({ params }: { params: URLSearchParams }) {
   );
 }
 
+function Comments() {
+  const [threads, setThreads] = useState<DiffThread[]>(commentThreads);
+  const [host] = useState(() => {
+    let current = commentThreads;
+    return createCommentHost(
+      () => current,
+      (next) => {
+        current = next;
+        setThreads(next);
+      },
+    );
+  });
+  useEffect(() => expose({ kindDiffComments: host.handle }), [host]);
+  return (
+    <div className="flex w-[48rem] max-w-full flex-col gap-4 p-6">
+      <Diff
+        id="comments"
+        files={[files.signIn]}
+        threads={threads}
+        onComment={host.onComment}
+        onResolve={host.onResolve}
+      />
+    </div>
+  );
+}
+
+function Large({ params }: { params: URLSearchParams }) {
+  const [file] = useState(() => largeFile(Number(params.get("lines") ?? 5000)));
+  return (
+    <div className="w-[48rem] p-6">
+      <Diff
+        id="large"
+        files={[file]}
+        defaultOpen={[file.path]}
+        onComment={params.has("comment") ? noop : undefined}
+      />
+    </div>
+  );
+}
+
 export const cases = {
   view: (params: URLSearchParams) => <View params={params} />,
   split: () => <View params={viewCases.split as URLSearchParams} />,
@@ -107,4 +150,6 @@ export const cases = {
   "no-line-numbers": () => <Live initial={[files.edited]} />,
   stream: () => <Live initial={[files.signIn, streamedSession(4)]} open={[files.session.path]} />,
   budget: (params: URLSearchParams) => <Budget params={params} />,
+  comments: () => <Comments />,
+  large: (params: URLSearchParams) => <Large params={params} />,
 };

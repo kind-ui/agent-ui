@@ -514,9 +514,10 @@ export function createComments(host: CommentsHost) {
       const path = pathOf(key.split("|")[0] as string);
       const number = selection && (selection.side === "new" ? line.newLine : line.oldLine);
       saveDraft();
+      // Lines picked with Shift and the arrows, before any composer, are the ones a press comments on.
       if (event?.shiftKey && selection?.path === path && typeof number === "number") {
         select(path, selection.side, number, true);
-      } else select(path, line.anchor.side, line.anchor.line, false);
+      } else if (target || !line.selected) select(path, line.anchor.side, line.anchor.line, false);
       open({ path }, key);
     },
 

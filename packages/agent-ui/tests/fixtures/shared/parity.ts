@@ -343,6 +343,13 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
       // UI SDK's stand-ins, which let find in page reach the lines that aren't drawn.
       ready: '[data-findable-layer] [hidden="until-found"] > [hidden="until-found"]',
     },
+    {
+      c: "diff",
+      case: "comments",
+      interaction: press('[data-slot="kind-diff-line-comment"]'),
+      // The comment parts load a moment after the threads arrive.
+      ready: '[data-slot="kind-diff-thread"]',
+    },
   ],
   "step-group": [
     { c: "step-group", case: "all", interaction: press('#done [data-slot="kind-step-group-trigger"]') },

@@ -437,6 +437,8 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 const fromFile = { value: { kind: "string", from: "file" } } as const;
 const fromLine = { value: { kind: "string", from: "line" } } as const;
 const fromChange = { value: { kind: "string", from: "change" } } as const;
+const fromThread = { value: { kind: "string", from: "thread" } } as const;
+const fromComposer = { value: { kind: "string", from: "composer" } } as const;
 
 // Each part hears only its own entry: a streamed line reaches the rows it changed and its file's table.
 const own = <Props extends { value?: string }>(
@@ -1954,7 +1956,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       bind: (el, { api, key }) => api.bindRow(el, key),
     }),
     "thread-cell": slot<FromLine, { thread: DiffThreadView | undefined }>({
-      props: fromLine,
+      props: fromThread,
       selects: ownThread,
       role: "cell",
       state: (state, { key }) => ({ thread: state.threads[key] }),
@@ -1962,7 +1964,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     }),
     // The thread's title, its status and how many comments, which opens and folds it.
     "thread-toggle": slot<FromLine, { title: string; status: string; count: string }>({
-      props: fromLine,
+      props: fromThread,
       selects: ownThread,
       role: "button",
       focus: "native",
@@ -1977,7 +1979,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       }),
     }),
     "thread-comments": slot<FromLine, { comments: readonly string[] }>({
-      props: fromLine,
+      props: fromThread,
       selects: ownThread,
       role: "list",
       present: (state, { key }) => state.threads[key]?.collapsed === false,
@@ -1990,7 +1992,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state, { key }) => state.comments[key] ?? { author: "", body: "" },
     }),
     "thread-reply": slot<FromLine, Text>({
-      props: fromLine,
+      props: fromThread,
       selects: ownThread,
       role: "button",
       focus: "native",
@@ -2001,7 +2003,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       attrs: () => buttonAttrs("ghost"),
     }),
     "thread-resolve": slot<FromLine, Text>({
-      props: fromLine,
+      props: fromThread,
       selects: ownThread,
       role: "button",
       focus: "native",
@@ -2031,7 +2033,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       FromLine,
       { composer: DiffComposerView | null; input: DiffComposerInputState | undefined }
     >({
-      props: fromLine,
+      props: fromComposer,
       selects: ofComposer,
       role: "cell",
       state: (state, { api }) => ({ composer: state.composer, input: api.comments?.input() }),
@@ -2061,7 +2063,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       },
     }),
     "composer-cancel": slot<FromLine, Text>({
-      props: fromLine,
+      props: fromComposer,
       selects: ofComposer,
       role: "button",
       focus: "native",
@@ -2070,7 +2072,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       attrs: () => buttonAttrs("ghost"),
     }),
     "composer-submit": slot<FromLine, Text>({
-      props: fromLine,
+      props: fromComposer,
       selects: ofComposer,
       role: "button",
       focus: "native",
