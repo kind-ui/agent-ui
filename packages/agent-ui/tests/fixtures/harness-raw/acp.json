@@ -1,0 +1,245 @@
+{
+  "adapter": {
+    "@ai-sdk/harness-acp": "1.0.166",
+    "@ai-sdk/harness": "2.0.14",
+    "@agentclientprotocol/sdk": "1.9.0"
+  },
+  "stream": [
+    {
+      "type": "raw",
+      "rawValue": {
+        "content": {
+          "text": "I'll run the tests first.",
+          "type": "text"
+        },
+        "sessionUpdate": "agent_message_chunk"
+      }
+    },
+    {
+      "type": "text-start",
+      "id": "acp-text-1"
+    },
+    {
+      "type": "text-delta",
+      "id": "acp-text-1",
+      "text": "I'll run the tests first."
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "entries": [
+          {
+            "content": "Run the test suite",
+            "priority": "high",
+            "status": "in_progress"
+          },
+          {
+            "content": "Fix the failing assertion",
+            "priority": "medium",
+            "status": "pending"
+          },
+          {
+            "content": "Run the tests again",
+            "priority": "low",
+            "status": "pending"
+          }
+        ],
+        "sessionUpdate": "plan"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "toolCallId": "call_1",
+        "title": "npm test",
+        "kind": "execute",
+        "status": "pending",
+        "content": [
+          {
+            "terminalId": "term_1",
+            "type": "terminal"
+          }
+        ],
+        "rawInput": {
+          "command": "npm test"
+        },
+        "sessionUpdate": "tool_call"
+      }
+    },
+    {
+      "type": "text-end",
+      "id": "acp-text-1"
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "toolCallId": "call_1",
+        "status": "in_progress",
+        "sessionUpdate": "tool_call_update"
+      }
+    },
+    {
+      "type": "tool-call",
+      "toolCallId": "call_1",
+      "toolName": "acp_tool_call_1",
+      "input": {
+        "command": "npm test"
+      },
+      "dynamic": true,
+      "invalid": true,
+      "error": {
+        "name": "AI_NoSuchToolError",
+        "toolName": "acp_tool_call_1"
+      },
+      "providerExecuted": true
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "used": 53000,
+        "size": 200000,
+        "cost": {
+          "amount": 0.42,
+          "currency": "USD"
+        },
+        "sessionUpdate": "usage_update"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "currentModeId": "code",
+        "sessionUpdate": "current_mode_update"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "title": "Fix the failing test",
+        "sessionUpdate": "session_info_update"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "toolCallId": "call_1",
+        "status": "failed",
+        "content": [
+          {
+            "terminalId": "term_1",
+            "type": "terminal"
+          }
+        ],
+        "sessionUpdate": "tool_call_update"
+      }
+    },
+    {
+      "type": "tool-error",
+      "toolCallId": "call_1",
+      "toolName": "acp_tool_call_1",
+      "input": {
+        "command": "npm test"
+      },
+      "error": [
+        {
+          "terminalId": "term_1",
+          "type": "terminal"
+        }
+      ],
+      "providerExecuted": true
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "entries": [
+          {
+            "content": "Run the test suite",
+            "priority": "high",
+            "status": "completed"
+          },
+          {
+            "content": "Fix the failing assertion",
+            "priority": "medium",
+            "status": "in_progress"
+          },
+          {
+            "content": "Run the tests again",
+            "priority": "low",
+            "status": "pending"
+          }
+        ],
+        "sessionUpdate": "plan"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "plan": {
+          "planId": "review",
+          "entries": [
+            {
+              "content": "Review the diff",
+              "priority": "medium",
+              "status": "pending"
+            }
+          ],
+          "type": "items"
+        },
+        "sessionUpdate": "plan_update"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "planId": "review",
+        "sessionUpdate": "plan_removed"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "used": 61000,
+        "size": 200000,
+        "cost": {
+          "amount": 0.51,
+          "currency": "USD"
+        },
+        "sessionUpdate": "usage_update"
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "content": {
+          "text": "Fixed.",
+          "type": "text"
+        },
+        "sessionUpdate": "agent_message_chunk"
+      }
+    },
+    {
+      "type": "text-start",
+      "id": "acp-text-2"
+    },
+    {
+      "type": "text-delta",
+      "id": "acp-text-2",
+      "text": "Fixed."
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "stopReason": "end_turn",
+        "usage": {
+          "totalTokens": 64000,
+          "inputTokens": 60000,
+          "outputTokens": 4000
+        }
+      }
+    },
+    {
+      "type": "text-end",
+      "id": "acp-text-2"
+    }
+  ]
+}

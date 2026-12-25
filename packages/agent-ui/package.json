@@ -109,6 +109,22 @@
       "types": "./dist/adapters/ai-sdk/genui/server.d.ts",
       "default": "./dist/adapters/ai-sdk/genui/server.js"
     },
+    "./adapters/ai-sdk/experimental/agent": {
+      "types": "./dist/adapters/ai-sdk/agent/index.d.ts",
+      "default": "./dist/adapters/ai-sdk/agent/index.js"
+    },
+    "./adapters/ai-sdk/experimental/agent/acp": {
+      "types": "./dist/adapters/ai-sdk/agent/acp.d.ts",
+      "default": "./dist/adapters/ai-sdk/agent/acp.js"
+    },
+    "./adapters/ai-sdk/experimental/agent/codex": {
+      "types": "./dist/adapters/ai-sdk/agent/codex.d.ts",
+      "default": "./dist/adapters/ai-sdk/agent/codex.js"
+    },
+    "./adapters/ai-sdk/experimental/agent/claude-code": {
+      "types": "./dist/adapters/ai-sdk/agent/claude-code.d.ts",
+      "default": "./dist/adapters/ai-sdk/agent/claude-code.js"
+    },
     "./markdown/math": {
       "types": "./dist/core/markdown/math.d.ts",
       "default": "./dist/core/markdown/math.js"
