@@ -33,7 +33,7 @@ import {
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { failedAfterText, retryAnnouncement, retryReason, retryText } from "../retry.js";
-import type { SpeechOutput } from "../speech.js";
+import { type SpeechOutput, takeSpeech } from "../speech.js";
 import { nearestTabStop } from "../tab-stop.js";
 import { textTargetNearby } from "../text-target.js";
 import { durationLabel, timeLabel, todayKey } from "../time.js";
@@ -505,9 +505,6 @@ export type MessagePrimitive = ReturnType<
 
 const EDITING = "message";
 
-// Stops the message reading out loud on the page, so starting another stops it.
-let active: (() => void) | undefined;
-
 const settled = (status: MessageStatus) => status !== "submitted" && status !== "streaming";
 
 const outcomeOf = (status: string): MessageOutcome | null =>
@@ -892,19 +889,19 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     };
 
     let reading: AbortController | undefined;
+    let release = () => {};
     const stopReading = () => {
       reading?.abort();
       reading = undefined;
-      if (active === stopReading) active = undefined;
+      release();
       store.set({ speaking: false });
     };
     const readAloud = () => {
       const { speech } = context.options();
       if (!speech) return;
-      active?.();
+      release = takeSpeech(stopReading);
       const controller = new AbortController();
       reading = controller;
-      active = stopReading;
       store.set({ speaking: true });
       new Promise<void>((resolve) => resolve(speech.speak(text(), controller.signal))).then(
         () => {
@@ -919,7 +916,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     };
     context.onDestroy(() => {
       reading?.abort();
-      if (active === stopReading) active = undefined;
+      release();
     });
     context.onOptions((options) => {
       if (!options.speech && reading) stopReading();

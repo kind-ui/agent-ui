@@ -218,6 +218,9 @@ const cases = {
   reasoning: { options: { ...step, text: "Thinking **hard**" } },
   selection: { options: { label: "Text", actions: [{ id: "ask", label: "Ask" }] }, keys: { item: ["ask"] } },
   settingsMenu: { options: { label: "Settings", settings, values: { web: true, tone: "low" } } },
+  kbd: { options: { keys: "mod+k" } },
+  shortcutsSheet: { options: { shortcut: "shift+?", defaultOpen: true } },
+  readAloud: { options: { text: "Hello there.", speech: { speak: async () => {} } } },
   connectors: {
     options: {
       connectors: [

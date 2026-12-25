@@ -82,7 +82,10 @@ import { defineConnectionStatus } from "./components/ui/web/connection-status.js
 
 // wave-6-task-8: Share Dialog
 
+import { defineKbd } from "./components/ui/web/kbd.js";
+import { defineReadAloud } from "./components/ui/web/read-aloud.js";
 import { defineShareDialog } from "./components/ui/web/share-dialog.js";
+import { defineShortcutsSheet } from "./components/ui/web/shortcuts-sheet.js";
 
 // wave-6-task-9: Message author, time and outcomes
 
@@ -189,6 +192,9 @@ for (const define of [
   // wave-6-task-8: Share Dialog
 
   defineShareDialog,
+  defineKbd,
+  defineShortcutsSheet,
+  defineReadAloud,
 
   // wave-6-task-9: Message author, time and outcomes
 
@@ -318,6 +324,9 @@ const items = {
   // wave-6-task-8: Share Dialog
 
   "share-dialog": `<kind-share-dialog link="https://example.com/s/abc" default-visibility="link"></kind-share-dialog>`,
+  kbd: `<kind-kbd keys="mod+k"></kind-kbd>`,
+  "shortcuts-sheet": `<kind-shortcuts-sheet></kind-shortcuts-sheet>`,
+  "read-aloud": `<kind-read-aloud text="Hello"></kind-read-aloud>`,
 
   // wave-6-task-9: Message author, time and outcomes
 

@@ -96,7 +96,10 @@ import { ConnectionStatus } from "./components/ui/connection-status.js";
 
 // wave-6-task-8: Share Dialog
 
+import { Kbd } from "./components/ui/kbd.js";
+import { ReadAloud } from "./components/ui/read-aloud.js";
 import { ShareDialog } from "./components/ui/share-dialog.js";
+import { ShortcutsSheet } from "./components/ui/shortcuts-sheet.js";
 
 // wave-6-task-9: Message author, time and outcomes
 
@@ -456,6 +459,9 @@ const items = {
   // wave-6-task-8: Share Dialog
 
   "share-dialog": <ShareDialog link="https://example.com/s/abc" defaultVisibility="link" />,
+  kbd: <Kbd keys="mod+k" />,
+  "shortcuts-sheet": <ShortcutsSheet items={[{ keys: "mod+enter", description: "Send" }]} />,
+  "read-aloud": <ReadAloud text="Hello" />,
 
   // wave-6-task-9: Message author, time and outcomes
 

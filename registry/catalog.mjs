@@ -512,6 +512,29 @@ export const components = {
       "A find bar over a conversation's messages that counts matches, moves between them and marks them on the scrollbar.",
     uses: [],
   },
+  kbd: {
+    group: "shell",
+    when: "a page shows a key or a shortcut, written as the person's platform writes it.",
+    title: "Kbd",
+    description: "A key or a shortcut, like mod+k, shown as ⌘K on a Mac and Ctrl+K elsewhere.",
+    uses: [],
+  },
+  "shortcuts-sheet": {
+    group: "shell",
+    when: "a person looks up which keyboard shortcuts the page has.",
+    title: "Shortcuts Sheet",
+    description:
+      "A Keyboard shortcuts button whose dialog lists every shortcut the page registered with a description, grouped.",
+    uses: [],
+  },
+  "read-aloud": {
+    group: "output",
+    when: "a person listens to an answer instead of reading it, pausing it and changing its speed.",
+    title: "Read Aloud",
+    description:
+      "A Read aloud button that speaks text through the browser or a server voice, with Pause and a speed.",
+    uses: [],
+  },
 
   // Generative UI markers (AGENTS.md "Generative UI shared-file markers"): each lane adds its item right below its own line.
 
