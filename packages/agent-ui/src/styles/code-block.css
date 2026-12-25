@@ -105,7 +105,7 @@
   }
 
   /* Full screen, the code or the diagram takes the window under the header. At 100% a diagram fits it whole. */
-  [data-slot="kind-code-block-surface"]:popover-open {
+  [data-slot="kind-code-block-surface"]:is(:popover-open, :fullscreen) {
     & [data-slot="scroll-area"] {
       flex: 1;
       min-height: 0;

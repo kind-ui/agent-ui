@@ -162,7 +162,15 @@ const STATUS = {
   navigated: "The app left its view",
 } as const;
 
-const APPROVE_LABELS: Record<FrameRequest["kind"], string> = { tool: "Run", message: "Send", link: "Open" };
+/** What the view asks a person for: a request to carry out, or to show it over the whole window. */
+type Asked = FrameRequest | { kind: "display" };
+
+const APPROVE_LABELS: Record<Asked["kind"], string> = {
+  tool: "Run",
+  message: "Send",
+  link: "Open",
+  display: "Show",
+};
 
 let requests = 0;
 
@@ -202,7 +210,8 @@ const shown = (text: string) =>
   text.replace(INVISIBLE, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`).replace(/`/g, "'");
 
 /** The Confirmation's question for a request, in full, its values as code. */
-const questionOf = (label: string, request: FrameRequest): string => {
+const questionOf = (label: string, request: Asked): string => {
+  if (request.kind === "display") return `Allow ${label} to show full screen?`;
   if (request.kind === "tool") {
     const args = JSON.stringify(request.arguments);
     return `Allow ${label} to run \`${shown(request.name)}\`${args === "{}" ? "" : ` with \`${shown(args)}\``}?`;
@@ -262,24 +271,48 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
     ...fullScreenState(),
   }),
   sync: presentation,
-  controlled: ["phase", "expanded", "zoom"],
+  controlled: ["phase"],
   api: (context) => {
     const { store } = context;
-    type Waiting = { request: FrameRequest; resolve: (details: ActionDetails | undefined) => void };
+    type Waiting = { request: Asked; resolve: (details: ActionDetails | undefined) => void };
     let queue: Waiting[] = [];
     let deciding: Waiting | undefined;
     let host: AppHost | undefined;
     let sent: { partial?: string; input?: boolean; done?: boolean; theme?: string | undefined } = {};
     let settlesAt = 0;
-    const fullScreen = createFullScreen(store, FRAME_ZOOM);
+    const fullScreen = createFullScreen(store, FRAME_ZOOM, { snap: true });
     let shownMode: "inline" | "fullscreen" = "inline";
+    // Whether the view's own request put it full screen, and whether a person has since said no to that, by denying
+    // it or by putting the view back: a view that asks again is refused until it's loaded again.
+    let byView = false;
+    let refused = false;
+    let collapsing = false;
+    const modeOf = () => (store.get().expanded ? "fullscreen" : "inline");
     // The view hears every change of display mode, whoever made it.
     store.subscribe(() => {
-      const mode = store.get().expanded ? "fullscreen" : "inline";
+      const mode = modeOf();
       if (mode === shownMode) return;
       shownMode = mode;
+      if (mode === "inline" && byView && !collapsing) refused = true;
+      if (mode === "inline") byView = false;
       host?.notify("ui/notifications/host-context-changed", { displayMode: mode });
     });
+    const displayMode = async (mode: unknown): Promise<"inline" | "fullscreen"> => {
+      if (mode === "inline") {
+        collapsing = true;
+        fullScreen.collapse();
+        collapsing = false;
+      } else if (mode === "fullscreen" && !store.get().expanded && !refused && fullScreen.bound()) {
+        if (queue.length >= MAX_WAITING) return modeOf();
+        const asking = host;
+        const details = await ask({ kind: "display" });
+        // The view that asked went away meanwhile; the next one starts unrefused.
+        if (host !== asking) return "inline";
+        if (!details) refused = true;
+        else if (fullScreen.expand()) byView = true;
+      }
+      return modeOf();
+    };
 
     const next = (afterDecision: boolean) => {
       deciding = queue.shift();
@@ -293,7 +326,7 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
       });
     };
 
-    const ask = (request: FrameRequest) =>
+    const ask = (request: Asked) =>
       new Promise<ActionDetails | undefined>((resolve) => {
         queue.push({ request, resolve });
         if (!deciding) next(false);
@@ -393,6 +426,7 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
         connect: (post) => {
           dropRequests();
           sent = {};
+          refused = false;
           host = createAppHost({
             post,
             capabilities: () => {
@@ -404,7 +438,7 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
               return {
                 ...(sent.theme && { theme: sent.theme }),
                 displayMode: shownMode,
-                availableDisplayModes: ["inline", "fullscreen"],
+                availableDisplayModes: fullScreen.bound() ? ["inline", "fullscreen"] : ["inline"],
                 platform: "web",
               };
             },
@@ -414,11 +448,7 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
               deliver();
             },
             onSize: (height) => store.set({ height }),
-            displayMode: (mode) => {
-              if (mode === "fullscreen") fullScreen.expand();
-              else if (mode === "inline") fullScreen.collapse();
-              return store.get().expanded ? "fullscreen" : "inline";
-            },
+            displayMode,
           });
           return host;
         },

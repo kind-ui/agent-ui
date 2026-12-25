@@ -64,9 +64,9 @@ A view can ask to call a tool, send a message to the chat or open a link. Each w
 
 ### Full screen and zoom
 
-**Full screen** shows the view over the whole window, where it is in the page, so the view keeps running and keeps its state. Escape, the button again or Tab past its last control puts it back, and the page keeps its place meanwhile, so nothing below it moves. While it's full screen, **Zoom out**, the zoom level and **Zoom in** step from 50% to 200%, and the view lays out again at each. `+`, `-` and `0` do the same, Ctrl and a scroll or a trackpad pinch zoom smoothly, and each step is announced. Zoom goes back to 100% when it leaves full screen.
+**Full screen** shows the view over the whole window, where it is in the page, so the view keeps running and keeps its state. Escape, even with focus inside the frame, the button again or Tab past its last control puts it back, and the page keeps its place meanwhile, so nothing below it moves. While it's full screen, **Zoom out**, the zoom level and **Zoom in** step from 50% to 200%, and the view lays out again at each. `+`, `-` and `0` do the same, Ctrl and a scroll or a trackpad pinch zoom too, settling on the nearest step, and each step is announced. Zoom goes back to 100% when it leaves full screen.
 
-The view can ask for it too: MCP Apps' `ui/request-display-mode` with `fullscreen` or `inline` shows it full screen or puts it back, and the view hears the mode it's in through `ui/notifications/host-context-changed`. Other modes, like `pip`, answer `inline`.
+The view can ask for it too, with MCP Apps' `ui/request-display-mode`. A request for `fullscreen` waits for a person, as its other requests do ("Allow Map to show full screen?"), and once they deny it or put the view back, the view's later requests are refused until it loads again. `inline` puts it back at once. Either way the view gets the mode it's in, and hears every change through `ui/notifications/host-context-changed`. Other modes, like `pip`, answer `inline`.
 
 ### Security
 

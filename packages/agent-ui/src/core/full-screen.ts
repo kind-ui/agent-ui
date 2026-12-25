@@ -21,7 +21,10 @@ type Store<State> = {
 };
 
 export type FullScreen = {
-  /** Shows the root over the whole window, where it is in the page, so a frame inside keeps running. */
+  /**
+   * Shows the root over the whole window, where it is in the page, so a frame inside keeps running. Refused while no
+   * surface is bound, since there would be nothing to show.
+   */
   expand: () => boolean;
   /** Puts it back in the page, at its own size. */
   collapse: () => boolean;
@@ -29,19 +32,28 @@ export type FullScreen = {
   zoomIn: () => boolean;
   zoomOut: () => boolean;
   resetZoom: () => boolean;
+  /** Whether a surface is bound, so it can go full screen. */
+  bound: () => boolean;
   /** Whether a zoom step in (1) or out (-1) is left: it's full screen and not at that end of the levels. */
   canZoom: (direction: 1 | -1) => boolean;
   /** The surface's `keydown`: + and − step the zoom, 0 resets it, while it's full screen. */
   keydown: (event: KeyboardEvent) => void;
-  /** The surface's `wheel`: Ctrl+wheel, and a trackpad pinch, zoom while it's full screen. */
+  /** The surface's `wheel`: Ctrl+wheel, and a trackpad pinch, zoom while it's full screen, once a frame. */
   wheel: (event: WheelEvent) => void;
   /** The surface's `focusout`: Tab past its last control puts it back, so focus never lands under it. */
   focusout: (event: FocusEvent, surface: Element | null) => void;
   /**
-   * Binds the surface, the part inside the root that holds everything else: it joins the top layer while full screen,
-   * where it is in the page, so a frame inside keeps its page, and the root keeps the surface's height meanwhile.
+   * Binds the surface, the part inside the root that holds everything else: it goes full screen through the
+   * Fullscreen API where the browser allows it, so Escape works with focus inside a frame, and joins the top layer as
+   * a popover otherwise, where it is in the page either way, so a frame inside keeps its page. The root keeps the
+   * surface's height meanwhile.
    */
   bind: (el: HTMLElement) => () => void;
+};
+
+export type FullScreenConfig = {
+  /** Ends a wheel or pinch zoom on the nearest level, for a frame whose page reflows at each zoom. */
+  snap?: boolean;
 };
 
 const percent = (zoom: number) => `${Math.round(zoom * 100)}%`;
@@ -49,15 +61,20 @@ const percent = (zoom: number) => `${Math.round(zoom * 100)}%`;
 const editable = (target: EventTarget | null) =>
   !!(target as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
 
+// How long after its last event a wheel or pinch counts as ended.
+const GESTURE_END_MS = 150;
+
 /** Full screen and zoom for a component's root, which a store holding `FullScreenState` keeps. */
 export function createFullScreen<State extends FullScreenState>(
   store: Store<State>,
   levels: readonly number[],
+  config: FullScreenConfig = {},
 ): FullScreen {
   const min = levels[0] ?? 1;
   const max = levels[levels.length - 1] ?? 1;
+  let surfaces = 0;
   const setExpanded = (expanded: boolean) => {
-    if (store.get().expanded === expanded) return false;
+    if (store.get().expanded === expanded || (expanded && surfaces === 0)) return false;
     store.set({ expanded, zoom: 1, ...(expanded ? {} : { held: undefined }) } as Partial<State>);
     return true;
   };
@@ -82,6 +99,29 @@ export function createFullScreen<State extends FullScreenState>(
   const zoomOut = () => step(-1);
   const resetZoom = () => zoomTo(1);
 
+  // A pinch sends many small deltas: they add up between frames and the zoom changes once a frame.
+  let delta = 0;
+  let frame: ReturnType<typeof requestAnimationFrame> | undefined;
+  let ending: ReturnType<typeof setTimeout> | undefined;
+  const applyWheel = () => {
+    frame = undefined;
+    const factor = Math.exp(-delta / 200);
+    delta = 0;
+    zoomTo(store.get().zoom * factor, false);
+  };
+  const endGesture = () => {
+    ending = undefined;
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      applyWheel();
+    }
+    const { zoom } = store.get();
+    const nearest = config.snap
+      ? levels.reduce((best, level) => (Math.abs(level - zoom) < Math.abs(best - zoom) ? level : best), 1)
+      : zoom;
+    if (!zoomTo(nearest)) announce(`Zoom ${percent(store.get().zoom)}`, { priority: "polite" });
+  };
+
   return {
     expand: () => setExpanded(true),
     collapse: () => setExpanded(false),
@@ -89,6 +129,7 @@ export function createFullScreen<State extends FullScreenState>(
     zoomIn,
     zoomOut,
     resetZoom,
+    bound: () => surfaces > 0,
     canZoom: (direction) => store.get().expanded && nextLevel(direction) !== undefined,
     keydown: (event) => {
       if (!store.get().expanded || event.ctrlKey || event.metaKey || event.altKey || editable(event.target))
@@ -101,8 +142,10 @@ export function createFullScreen<State extends FullScreenState>(
     wheel: (event) => {
       if (!store.get().expanded || !event.ctrlKey) return;
       event.preventDefault();
-      // A pinch sends many small deltas, so the zoom follows them smoothly rather than by level.
-      zoomTo(store.get().zoom * Math.exp(-event.deltaY / 200), false);
+      delta += event.deltaY;
+      frame ??= requestAnimationFrame(applyWheel);
+      clearTimeout(ending);
+      ending = setTimeout(endGesture, GESTURE_END_MS);
     },
     focusout: (event, surface) => {
       const next = event.relatedTarget;
@@ -110,27 +153,73 @@ export function createFullScreen<State extends FullScreenState>(
         setExpanded(false);
     },
     bind: (el) => {
+      const doc = el.ownerDocument;
+      surfaces += 1;
+      let shown: "fullscreen" | "popover" | undefined;
       let layer: (() => void) | undefined;
+      let returnTo: Element | null = null;
+      const popover = () => {
+        shown = "popover";
+        layer = bindLayer(el, { topLayer: true, modal: true, onDismiss: () => setExpanded(false) });
+      };
       const leave = () => {
+        if (shown === "fullscreen" && doc.fullscreenElement === el) void doc.exitFullscreen().catch(() => {});
         layer?.();
         layer = undefined;
+        shown = undefined;
         // bindLayer leaves `popover`, whose closed state is `display: none`, and the surface stays in the page.
         el.removeAttribute("popover");
+        const active = doc.activeElement;
+        if (returnTo?.isConnected && (!active || active === doc.body || el.contains(active)))
+          (returnTo as HTMLElement).focus?.({ preventScroll: true });
+        returnTo = null;
       };
+      // Escape, or the browser's own controls, leave the Fullscreen API's full screen without us.
+      const change = () => {
+        if (shown === "fullscreen" && doc.fullscreenElement !== el) setExpanded(false);
+      };
+      doc.addEventListener("fullscreenchange", change);
       const sync = () => {
         const { expanded } = store.get();
-        if (expanded === (layer !== undefined)) return;
+        if (expanded === (shown !== undefined)) return;
         if (!expanded) return leave();
-        // The surface is `display: contents` in the page, so its root has its size: read before it joins the top layer,
+        // Without a person's press the browser refuses the Fullscreen API, and iOS Safari lacks it for elements.
+        const native = doc.fullscreenEnabled && typeof el.requestFullscreen === "function";
+        // Set first, since writing `held` runs this again.
+        shown = native ? "fullscreen" : "popover";
+        // An expand that didn't start from inside, like an agent's or a view's, brings focus in and gives it back.
+        const active = doc.activeElement;
+        returnTo = active;
+        // The surface is `display: contents` in the page, so its root has its size: read before it leaves the page,
         // and the root keeps this height meanwhile.
         store.set({ held: (el.parentElement ?? el).getBoundingClientRect().height } as Partial<State>);
-        layer = bindLayer(el, { topLayer: true, modal: true, onDismiss: () => setExpanded(false) });
+        if (!active || !el.contains(active)) {
+          const toggle = el.querySelector<HTMLElement>('[data-kind-full-screen="full-screen"]');
+          (toggle ?? el).focus({ preventScroll: true });
+        }
+        if (!native) return popover();
+        el.requestFullscreen({ navigationUI: "hide" }).then(
+          // Collapsed while the browser was still entering it.
+          () =>
+            shown !== "fullscreen" &&
+            doc.fullscreenElement === el &&
+            void doc.exitFullscreen().catch(() => {}),
+          () => shown === "fullscreen" && popover(),
+        );
       };
       sync();
       const unsubscribe = store.subscribe(sync);
       return () => {
         unsubscribe();
-        if (layer) leave();
+        doc.removeEventListener("fullscreenchange", change);
+        surfaces -= 1;
+        if (shown) leave();
+        if (surfaces > 0) return;
+        clearTimeout(ending);
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        frame = undefined;
+        delta = 0;
+        setExpanded(false);
       };
     },
   };
@@ -246,7 +335,7 @@ export function fullScreenSlots<State extends FullScreenState, Api extends { ful
 /** The agent actions full screen offers, each only while it can run. */
 export type FullScreenApi = {
   fullScreen: FullScreen;
-  /** Shows the component over the whole window. Offered while it's in the page and has something to show. */
+  /** Shows the component over the whole window. Offered while it's in the page, with a surface, and has something to show. */
   readonly expand: (() => boolean) | undefined;
   /** Puts it back in the page. Offered while it's full screen. */
   readonly collapse: (() => boolean) | undefined;
@@ -276,7 +365,7 @@ export function withFullScreen<Api extends object, State extends FullScreenState
   });
   return Object.defineProperties(api, {
     fullScreen: { value: fullScreen, enumerable: true },
-    expand: when((state) => !state.expanded && available(state), fullScreen.expand),
+    expand: when((state) => !state.expanded && fullScreen.bound() && available(state), fullScreen.expand),
     collapse: when((state) => state.expanded, fullScreen.collapse),
     zoomIn: when(() => fullScreen.canZoom(1), fullScreen.zoomIn),
     zoomOut: when(() => fullScreen.canZoom(-1), fullScreen.zoomOut),

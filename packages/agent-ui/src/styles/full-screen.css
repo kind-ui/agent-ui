@@ -53,11 +53,11 @@
   }
 
   /* The root keeps the border-box height it had, so nothing after it moves. */
-  :has(> [data-kind-surface]:popover-open) {
+  :has(> [data-kind-surface]:is(:popover-open, :fullscreen)) {
     box-sizing: border-box;
   }
 
-  [data-kind-surface]:popover-open {
+  [data-kind-surface]:is(:popover-open, :fullscreen) {
     position: fixed;
     inset: 0;
     box-sizing: border-box;
@@ -88,7 +88,7 @@
   }
 
   /* A frame zooms by showing its page at a smaller size, scaled up, so the page reflows at each level. */
-  [data-kind-surface]:popover-open iframe {
+  [data-kind-surface]:is(:popover-open, :fullscreen) iframe {
     width: calc(100% / var(--kind-zoom, 1));
     height: calc(100% / var(--kind-zoom, 1));
     transform: scale(var(--kind-zoom, 1));

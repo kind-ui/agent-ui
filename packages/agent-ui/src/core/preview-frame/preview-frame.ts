@@ -176,7 +176,7 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
     ...fullScreenState(),
   }),
   sync: presentation,
-  controlled: ["phase", "viewport", "expanded", "zoom"],
+  controlled: ["phase", "viewport"],
   api: (context) => {
     const { store } = context;
     const copy = createCopy(context);
@@ -196,7 +196,7 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
           return url && phase !== "blocked" ? copyUrl : undefined;
         },
       },
-      createFullScreen(store, FRAME_ZOOM),
+      createFullScreen(store, FRAME_ZOOM, { snap: true }),
       store,
     ) as PreviewFrameApi;
   },

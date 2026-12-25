@@ -199,7 +199,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     ...presentation(options),
     ...(options.wrap === undefined ? {} : { wrap: options.wrap }),
   }),
-  controlled: ["wrap", "expanded", "zoom"],
+  controlled: ["wrap"],
   api: (context): CodeBlockApi => {
     const { store } = context;
     const change = createChange(context);
