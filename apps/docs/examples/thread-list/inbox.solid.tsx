@@ -83,7 +83,7 @@ export default function ThreadListInboxExample() {
     setRuns((list) => list.map((run) => (run.id === id ? { ...run, ...change } : run)));
 
   return (
-    <div style={{ height: "520px", width: "300px" }}>
+    <div style={{ height: "520px", width: "100%", "max-width": "300px" }}>
       <ThreadList
         label="Runs"
         threads={runs()}

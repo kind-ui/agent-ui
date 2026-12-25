@@ -1,0 +1,21 @@
+{
+  "title": "Composer",
+  "pages": [
+    "composer",
+    "attachments",
+    "uploader",
+    "suggestion",
+    "queue",
+    "add-menu",
+    "picker",
+    "model-selector",
+    "model-control",
+    "reasoning-effort",
+    "approval-mode",
+    "settings-menu",
+    "context-bar",
+    "context-meter",
+    "connectors",
+    "dictation"
+  ]
+}

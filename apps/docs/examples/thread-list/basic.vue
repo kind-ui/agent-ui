@@ -48,7 +48,7 @@ const onDelete = (id: string) => {
 </script>
 
 <template>
-  <div :style="{ height: '420px', width: '280px' }">
+  <div style="height: 420px; width: 100%; max-width: 280px">
     <ThreadList
       :threads="threads"
       :value="current"

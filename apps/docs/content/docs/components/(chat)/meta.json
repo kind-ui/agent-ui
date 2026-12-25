@@ -1,0 +1,14 @@
+{
+  "title": "Chat",
+  "pages": [
+    "conversation",
+    "message",
+    "markdown",
+    "day-separator",
+    "conversation-search",
+    "loader",
+    "thinking-indicator",
+    "typing-indicator",
+    "streaming-text"
+  ]
+}

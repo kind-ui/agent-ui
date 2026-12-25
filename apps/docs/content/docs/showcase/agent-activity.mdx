@@ -5,7 +5,7 @@ description: Watch one agent run go from thinking to a finished plan, built from
 
 import AgentActivityShowcase from "../../../examples/showcase/agent-activity";
 
-This run puts the step components together the way a host app would. The agent thinks with [Reasoning](../components/reasoning.mdx), calls two [Tools](../components/tool.mdx) at once, proposes a [Plan](../components/plan.mdx), hands the work to a [Subagent](../components/subagent.mdx) and keeps follow-up prompts in a [Queue](../components/queue.mdx). A [Status](../components/status.mdx) badge shows where the whole run stands.
+This run puts the step components together the way a host app would. The agent thinks with [Reasoning](../components/(agent-work)/reasoning.mdx), calls two [Tools](../components/(agent-work)/tool.mdx) at once, proposes a [Plan](../components/(agent-work)/plan.mdx), hands the work to a [Subagent](../components/(agent-work)/subagent.mdx) and keeps follow-up prompts in a [Queue](../components/(composer)/queue.mdx). A [Status](../components/(feedback-and-notices)/status.mdx) badge shows where the whole run stands.
 
 <Example caption="The run streams its thinking, waits on the delete_branch approval, then stops on the plan. Press Accept to let the subagent do the work, or Replay to start over. Drag a follow-up to reorder it, or press Delete to remove the focused one.">
   <AgentActivityShowcase />

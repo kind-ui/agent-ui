@@ -27,7 +27,7 @@
     (threads = threads.map((thread) => (thread.id === id ? { ...thread, ...change } : thread)));
 </script>
 
-<div style="height: 420px; width: 280px">
+<div style="height: 420px; width: 100%; max-width: 280px">
   <ThreadList
     {threads}
     value={current}

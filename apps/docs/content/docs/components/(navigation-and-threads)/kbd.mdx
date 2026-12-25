@@ -1,0 +1,52 @@
+---
+title: Kbd
+description: Show a key or a shortcut the way the reader's platform writes it.
+---
+
+import KbdExample from "../../../../examples/kbd/basic";
+
+Use a kbd wherever the page names keys, like a hint beside a button or a line of help text. Pass the keys once, in UI SDK's shortcut syntax, and a Mac shows `⌘K` while Windows and Linux show `Ctrl+K`.
+
+<Example caption="Read the shortcuts in the sentence. On a Mac the first reads ⌘K, elsewhere Ctrl+K.">
+  <KbdExample />
+
+  <ExampleCode example="kbd/basic" />
+</Example>
+
+## Installation
+
+<Install name="kbd" />
+
+## Composition
+
+```text
+Kbd
+```
+
+`Kbd` renders one `kbd` element holding the keys as text. To write the keys yourself, pass them as children.
+
+## Usage
+
+### Keys
+
+`keys` takes the same syntax as UI SDK's `registerShortcut`: keys joined with `+`, with `mod` for Command on a Mac and Control elsewhere, as in `"mod+shift+p"`. A symbol such as `?` matches whichever way the keyboard types it. The words come from UI SDK's `formatShortcut`, the same ones its shortcut hints use.
+
+Which platform the reader is on is only known in the browser, so server markup holds an empty `kbd` and the words appear as it hydrates.
+
+### Beside a Control
+
+A kbd is content: screen readers read it as text. When it sits beside a button that the same keys press, give the button `aria-keyshortcuts` and hide the kbd from screen readers with `aria-hidden`, so the shortcut isn't read twice. The [Shortcuts Sheet](./shortcuts-sheet.mdx) lists every shortcut a page registers with a kbd for each.
+
+## API Reference
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/kbd/kbd.ts" name="KbdOptions" />
+
+<FrameworkNames name="kbd" />
+
+### Agent
+
+A kbd offers agents nothing. The control it describes carries the shortcut.
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-kbd>`, `keys` is an attribute, and the element writes its words when it has no children.
+</Caption>
