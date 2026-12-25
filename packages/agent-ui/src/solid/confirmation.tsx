@@ -1,7 +1,7 @@
 import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { omit, Show } from "solid-js";
+import { For, omit, Show } from "solid-js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -12,6 +12,7 @@ const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  option: "button",
   approve: "button",
   always: "button",
   deny: "button",
@@ -107,6 +108,12 @@ export function ConfirmationReason(props: ConfirmationReasonProps) {
 
 export type ConfirmationApproveProps = ComponentProps<typeof parts.Approve>;
 
+export type ConfirmationOptionProps = ComponentProps<typeof parts.Option>;
+
+export function ConfirmationOption(props: ConfirmationOptionProps) {
+  return <parts.Option {...omit(props, "children")}>{props.children ?? withPendingMark}</parts.Option>;
+}
+
 /** Calls `onApprove`. Reads the `approveLabel` unless you pass children. Rendered only while `onApprove` is set. */
 export function ConfirmationApprove(props: ConfirmationApproveProps) {
   return <parts.Approve {...omit(props, "children")}>{props.children ?? withPendingMark}</parts.Approve>;
@@ -195,11 +202,18 @@ function DefaultParts() {
       <ConfirmationRisk />
       <ConfirmationReason />
       <ConfirmationChoices>
-        <ConfirmationCancel />
-        <ConfirmationDeny />
-        <ConfirmationAlways />
-        <ConfirmationApprove />
-        <ConfirmationError />
+        {(state) => (
+          <>
+            <ConfirmationCancel />
+            <ConfirmationDeny />
+            <ConfirmationAlways />
+            <ConfirmationApprove />
+            <For each={state.decisionOptions} keyed={(option) => option.id}>
+              {(option) => <ConfirmationOption value={option().id} />}
+            </For>
+            <ConfirmationError />
+          </>
+        )}
       </ConfirmationChoices>
       <ConfirmationDetail />
       <ConfirmationOutcome />

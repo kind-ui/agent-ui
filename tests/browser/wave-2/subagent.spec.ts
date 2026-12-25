@@ -29,6 +29,55 @@ const open = async (page: Page, name = "all") => {
   await expect(page.getByRole("button", { name: "Read file" })).toBeVisible();
 };
 
+test("the panel virtualizes long histories and can scroll to the last subagent", async ({ page }) => {
+  await page.goto("/?c=subagent&case=panel");
+  const list = page.getByRole("list", { name: "Subagents" });
+  const viewport = page.getByRole("region", { name: "Subagents" });
+  await expect(list.getByRole("listitem").first()).toHaveAttribute("aria-setsize", "500");
+  expect(await list.getByRole("listitem").count()).toBeLessThan(30);
+  await viewport.press("End");
+  await expect(list.getByRole("listitem").last()).toHaveAttribute("aria-posinset", "500");
+  await expect(list.getByRole("button", { name: /^Agent 500\b/ })).toBeVisible();
+});
+
+test("the web panel retains its viewport and visible rows after reconnecting", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "web", "Web Component reconnect");
+  await page.goto("/?c=subagent&case=panel");
+  const viewport = page.getByRole("region", { name: "Subagents" });
+  const last = viewport.getByRole("button", { name: /^Agent 500\b/ });
+  await viewport.press("End");
+  await expect(last).toBeVisible();
+  const previousViewport = await viewport.elementHandle();
+  const previousLast = await last.elementHandle();
+  const panel = await page.locator("kind-subagent-panel").elementHandle();
+  await panel.evaluate((el) => el.remove());
+  await panel.evaluate((el) => document.querySelector("#root")?.append(el));
+
+  await expect(last).toBeInViewport();
+  expect(await viewport.evaluate((el, previous) => el === previous, previousViewport)).toBe(true);
+  expect(await last.evaluate((el, previous) => el === previous, previousLast)).toBe(true);
+});
+
+test("the panel opens a hover card from the pointer or keyboard", async ({ page }) => {
+  await page.goto("/?c=subagent&case=panel");
+  const viewport = page.getByRole("region", { name: "Subagents" });
+  const first = viewport.getByRole("button", { name: /^Agent 1\b/ });
+  const card = page.locator('[data-slot="kind-subagent-preview-content"]').filter({
+    hasText: "Checking retry logic",
+  });
+  await first.hover();
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("GPT-5");
+  await expect(card).toContainText("review/retry");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await page.mouse.move(0, 400);
+  await viewport.focus();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await expect(card).toBeVisible();
+});
+
 test("shows the subagent's status mark, name, status and nested steps", async ({ page }) => {
   await open(page);
   const root = page.locator("#subagent");

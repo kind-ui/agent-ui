@@ -10,7 +10,7 @@
   let { children, ...props }: ComponentProps<typeof parts.Choices> = $props();
 </script>
 
-{#snippet option(kind: "single" | "multiple", option: QuestionOption)}
+{#snippet option(kind: "single" | "multiple", option: QuestionOption, index: number)}
   <!-- svelte-ignore a11y_label_has_associated_control: the label wraps UI SDK's radio or checkbox, which it names. -->
   <label data-question-option="">
     {#if kind === "single"}
@@ -38,7 +38,7 @@
     >
       <span>{option.label}</span
       >{#if option.description}<span data-question-option-description="">{option.description}</span>{/if}
-    </span>
+    </span>{#if index < 9}<span aria-hidden="true" data-question-digit="">{index + 1}</span>{/if}
   </label>
 {/snippet}
 
@@ -53,11 +53,11 @@
         defaultValue={state.defaultValue}
         readOnly={state.readOnly}
       >
-        {#each state.options as item (item.value)}{@render option("single", item)}{/each}
+        {#each state.options as item, index (item.value)}{@render option("single", item, index)}{/each}
       </KindRadioGroup>
     {:else}
       <KindCheckboxGroup controller={state.controller} defaultValue={state.defaultValue} readOnly={state.readOnly}>
-        {#each state.options as item (item.value)}{@render option("multiple", item)}{/each}
+        {#each state.options as item, index (item.value)}{@render option("multiple", item, index)}{/each}
       </KindCheckboxGroup>
     {/if}
   {/if}

@@ -1,11 +1,11 @@
 <script module lang="ts">
-  export const variants = ["all", "reduced"];
+  export const variants = ["all", "reduced", "panel"];
 </script>
 
 <script lang="ts">
   import type { StepStatus, ToolCall } from "@kind-ui/agent-ui";
   import { StepList, StepListItem } from "../../../../src/svelte/step/index.js";
-  import { Subagent } from "../../../../src/svelte/subagent/index.js";
+  import { Subagent, SubagentPanel } from "../../../../src/svelte/subagent/index.js";
   import {
     Tool,
     ToolContent,
@@ -15,6 +15,7 @@
     ToolTrigger,
   } from "../../../../src/svelte/tool/index.js";
   import { expose } from "../../shared/expose.js";
+  import { panelItems } from "../../shared/subagent-panel.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
@@ -44,6 +45,9 @@
   });
 </script>
 
+{#if variant === "panel"}
+  <SubagentPanel items={panelItems} />
+{:else}
 <div class="flex w-[28rem] flex-col gap-4 p-6"
   ><Subagent
     id="subagent"
@@ -78,3 +82,4 @@
   /><Subagent id="done" agentName="Release notes bot" status="complete" durationSeconds={4} result={RESULT}
   /><Subagent id="empty" agentName="Linter" status="complete"
 /></div>
+{/if}

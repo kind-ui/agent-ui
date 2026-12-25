@@ -186,6 +186,11 @@ export const tools = {
       yield { progress: 100 };
     },
   }),
+  tail_log: tool({
+    description: "Shows the end of a log file.",
+    inputSchema: object<{ file: string }>({ file: { type: "string" } }),
+    execute: async () => ({ lines: "" }),
+  }),
   run_command: tool({
     description: "Runs a shell command.",
     inputSchema: object<{ command: string }>({ command: { type: "string" } }),

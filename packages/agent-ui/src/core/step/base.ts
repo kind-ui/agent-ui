@@ -19,6 +19,8 @@ import {
   stalledText,
   watchStalled,
 } from "../stalled.js";
+import { durationLabel, instant } from "../time.js";
+import { everySecond } from "../today.js";
 import { type NextOpenInput, nextOpen, type StepAutoOpen } from "./auto-open.js";
 
 export type StepOpenChangeReason = "trigger-press" | "find-in-page" | "imperative" | "auto";
@@ -50,6 +52,8 @@ export type StepOptions = StalledOptions & {
   autoOpen?: StepAutoOpen;
   /** Written as `--kind-step-duration`. */
   durationSeconds?: number;
+  /** When the work started, as an ISO 8601 date-time. Shows elapsed time in the meta part while running. */
+  startedAt?: string;
   /**
    * `"auto"` follows `prefers-reduced-motion`.
    * @default "auto"
@@ -62,6 +66,9 @@ export type StepState = StalledState & {
   status: StepStatus;
   kind: string | undefined;
   durationSeconds: number | undefined;
+  startedAt: number | undefined;
+  /** Elapsed time in 15-second steps from 15 s, the trigger's description while running; the meta shows each second. */
+  elapsed: string | undefined;
   motion: MotionMode;
   userToggled: boolean;
   exiting: boolean;
@@ -84,6 +91,8 @@ export type StepApi = {
   trigger: () => HTMLElement | undefined;
   /** Follows `lastActivityAt` while running. Bound by the root. */
   bindStalled: () => () => void;
+  /** Internal: writes the elapsed time into the meta's `data-elapsed` while it's mounted. */
+  bindElapsed: (el: HTMLElement) => () => void;
 };
 
 export type StepBaseConfig<State extends StepState = StepState, Options extends StepOptions = StepOptions> = {
@@ -190,10 +199,12 @@ export const stepBase = <
   nextOpen: openAfter = nextOpen,
 }: StepBaseConfig<State, Options> = {}) => {
   const statusOf = (options: Options) => options.status ?? defaultStatus(options);
+  const startedAt = (value: string | undefined) => (value ? instant(value)?.getTime() : undefined);
   const presentation = (options: Options) => ({
     status: statusOf(options),
     kind: options.kind ?? kind,
     durationSeconds: options.durationSeconds,
+    startedAt: startedAt(options.startedAt),
     motion: options.motion ?? "auto",
   });
   return {
@@ -206,6 +217,7 @@ export const stepBase = <
       onOpenChange: "callback",
       autoOpen: "string",
       durationSeconds: "number",
+      startedAt: "string",
       motion: "string",
       ...STALLED_OPTIONS,
     } as const,
@@ -218,6 +230,7 @@ export const stepBase = <
         open: options.open ?? options.defaultOpen ?? autoOpened,
         userToggled: false,
         exiting: false,
+        elapsed: undefined,
         ...NOT_STALLED,
       };
     },
@@ -239,6 +252,41 @@ export const stepBase = <
         stalledAfter: options.stalledAfter,
       });
       const stalled = watchStalled(context.store, () => stalledInput(context.options()));
+      // Written on the element rather than through state, so a tick renders nothing and the primitive doesn't bundle
+      // UI SDK's `live` writer for one attribute.
+      let meta: HTMLElement | undefined;
+      let start: string | undefined;
+      let since: number | undefined;
+      let stopClock: (() => void) | undefined;
+      // Screen readers get the time from the trigger's description, which changes only every 15 seconds.
+      const describe = (elapsed: string | undefined) => {
+        if (context.store.get().elapsed !== elapsed) context.store.set({ elapsed });
+      };
+      const tick = () => {
+        const now = Date.now();
+        if (since === undefined || now < since) {
+          meta?.removeAttribute("data-elapsed");
+          describe(undefined);
+          return;
+        }
+        const seconds = Math.floor((now - since) / 1000);
+        meta?.setAttribute("data-elapsed", durationLabel(seconds));
+        describe(seconds < 15 ? undefined : durationLabel(seconds - (seconds % 15)));
+      };
+      const updateElapsed = (options: Options) => {
+        if (!meta) return;
+        const next = statusOf(options) === "running" ? options.startedAt : undefined;
+        if (next === start) return;
+        start = next;
+        since = startedAt(next);
+        if (since === undefined) {
+          stopClock?.();
+          stopClock = undefined;
+        } else {
+          stopClock ??= everySecond(tick);
+        }
+        tick();
+      };
 
       const setOpen = (open: boolean, { reason = "imperative", event }: Cause = {}) => {
         const auto = reason === "auto";
@@ -265,6 +313,7 @@ export const stepBase = <
 
       context.onOptions((options, synced) => {
         stalled.check(stalledInput(options));
+        updateElapsed(options);
         const status = statusOf(options);
         if (status === prevStatus) return;
         const { open, userToggled } = context.store.get();
@@ -291,6 +340,18 @@ export const stepBase = <
         toggle: (event?: Event) => setOpen(!context.store.get().open, { reason: "trigger-press", event }),
         trigger: () => context.element("trigger"),
         bindStalled: stalled.bind,
+        bindElapsed: (el) => {
+          meta = el;
+          updateElapsed(context.options());
+          return () => {
+            meta?.removeAttribute("data-elapsed");
+            describe(undefined);
+            meta = undefined;
+            start = undefined;
+            stopClock?.();
+            stopClock = undefined;
+          };
+        },
       };
     },
     slots: (slot: SlotFactory<State, Api>) => ({
@@ -325,6 +386,7 @@ export const stepBase = <
           type: "button",
           "aria-expanded": String(state.open),
           "aria-controls": `${part.id}-content`,
+          "aria-description": state.elapsed === undefined ? undefined : `${state.elapsed} elapsed`,
           "data-step-part": "trigger",
           "data-status": state.status,
           "data-motion": state.motion,
@@ -353,8 +415,10 @@ export const stepBase = <
         attrs: (state) => ({
           "data-step-part": "meta",
           "data-status": state.status,
+          "data-timing": state.status === "running" && state.startedAt !== undefined ? "" : undefined,
           "data-stalled": state.stalled ? stalledText(state.stalledMinutes) : undefined,
         }),
+        bind: (el, { api }) => api.bindElapsed(el),
       }),
       content: slot({
         attrs: (state, part) => ({

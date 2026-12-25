@@ -1,12 +1,12 @@
 <script lang="ts">
-export const variants = ["all", "live", "titles"] as const;
+export const variants = ["all", "live", "titles", "command", "large"] as const;
 </script>
 
 <script setup lang="ts">
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { onMounted, shallowRef } from "vue";
 import { StepList, StepListItem } from "../../../../src/vue/step.js";
-import { StepGroup } from "../../../../src/vue/step-group.js";
+import { StepGroup, StepGroupRow as VirtualRow, StepGroupRows, StepGroupViewport } from "../../../../src/vue/step-group.js";
 import {
   SubagentContent,
   SubagentIcon,
@@ -22,9 +22,12 @@ import {
   frames,
   kinds,
   live,
+  longCommand,
   type StepGroupHandle,
   type StepGroupRow,
   titled,
+  virtualWork,
+  virtualWorkLabels,
 } from "../../shared/step-group.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
@@ -137,5 +140,15 @@ onMounted(() => {
     <Tool id="titled-done" :call="titledDone" :heading="titled.heading" auto-open="never" />
     <Tool id="bare" :call="titled.bare" default-open />
   </div>
+  <Tool v-else-if="variant === 'command'" id="command" :call="titled.bare" :command="longCommand" default-open />
+  <StepGroup v-else-if="variant === 'large'" id="large" virtualize default-open :items="virtualWork" label="Large run">
+    <StepGroupViewport>
+      <StepGroupRows v-slot="{ state }">
+        <VirtualRow v-for="row in state.rows" :key="row.key" :value="row.key">
+          <button type="button">{{ virtualWorkLabels.get(row.key) }}</button>
+        </VirtualRow>
+      </StepGroupRows>
+    </StepGroupViewport>
+  </StepGroup>
   <p v-else data-no-case>No case</p>
 </template>

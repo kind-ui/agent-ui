@@ -4,7 +4,7 @@
 
   const { host, submit, skip, cancel } = questionHost();
 
-  export const variants = ["all", "reduced", "refused", "typed"];
+  export const variants = ["all", "steps", "reduced", "refused", "typed"];
   export const allow = (step: AgentAction) => !step.confirm || host.permit;
 </script>
 
@@ -12,7 +12,7 @@
   import type { Answers } from "@kind-ui/agent-ui";
   import { Question } from "../../../../src/svelte/question/index.js";
   import { expose } from "../../shared/expose.js";
-  import { deployQuestions, typedQuestions } from "../../shared/question.js";
+  import { deployQuestions, steppedQuestions, typedQuestions } from "../../shared/question.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
@@ -27,13 +27,14 @@
   });
 </script>
 
-{#if variant === "all" || variant === "reduced"}
-  <div class="flex w-[28rem] flex-col gap-4 p-6">
+{#if variant === "all" || variant === "steps" || variant === "reduced"}
+  <div class="flex w-[28rem] max-w-full flex-col gap-4 p-6">
     <p id="above">Above</p
     ><Question
       id="deploy"
       label="Deploy questions"
-      questions={deployQuestions}
+      questions={variant === "steps" ? steppedQuestions : deployQuestions}
+      stepByStep={variant === "steps"}
       {submitted}
       onSubmit={submit}
       onSkip={skip}

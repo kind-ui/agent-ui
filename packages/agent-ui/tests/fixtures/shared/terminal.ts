@@ -22,6 +22,18 @@ export const manyLines = (count: number) =>
     (_, i) => `${ESC}[90m${String(i + 1).padStart(4)}${ESC}[0m line of output`,
   ).join("\n");
 
+export const resizableTerminal = {
+  id: "stream",
+  command: "npm run build",
+  output: manyLines(1000),
+  resizable: true,
+  // Read in the page by `terminal.spec.ts`, which remounts the row with the last height as `outputHeight`.
+  onOutputHeightChange: (height: number) => {
+    const page = globalThis as { kindHeights?: number[] };
+    page.kindHeights = [...(page.kindHeights ?? []), height];
+  },
+};
+
 const ranTests = [
   `${ESC}[1m> agent-ui@0.9.0 test${ESC}[0m\n`,
   `${ESC}[32m✓${ESC}[0m sign-in.test.ts ${ESC}[90m(12 tests)${ESC}[0m\n`,

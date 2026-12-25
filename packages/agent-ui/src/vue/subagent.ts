@@ -1,7 +1,13 @@
-import { subagentPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type SubagentPanelItem,
+  subagentPanelDetails,
+  subagentPanelPrimitive,
+  subagentPreviewPrimitive,
+  subagentPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { Avatar, AvatarImage } from "@ui-sdk/vue/avatar";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
+import { type Component, computed, defineComponent, h, type PropType, type Slot, type VNodeChild } from "vue";
 import { Markdown } from "./markdown.js";
 
 const parts = createParts(subagentPrimitive, {
@@ -101,3 +107,74 @@ export const Subagent = defineComponent({
       });
   },
 });
+
+const panel = createParts(subagentPanelPrimitive, {
+  root: "div",
+  viewport: "div",
+  list: "div",
+  row: "div",
+  empty: "p",
+});
+const preview = createParts(subagentPreviewPrimitive, {
+  root: "div",
+  trigger: "button",
+  content: "div",
+  mark: "span",
+});
+
+const stable = (render: () => VNodeChild) => ({ default: render, $stable: true });
+
+const SubagentPanelRow = defineComponent({
+  name: "SubagentPanelRow",
+  props: { item: { type: Object as PropType<SubagentPanelItem>, required: true } },
+  setup(props) {
+    const details = computed(() => subagentPanelDetails(props.item));
+    return () =>
+      h(
+        panel.Row,
+        { value: props.item.id },
+        stable(() =>
+          h(
+            preview.Root,
+            { item: props.item },
+            stable(() => [
+              h(
+                preview.Trigger,
+                null,
+                stable(() => [
+                  h(preview.Mark),
+                  h("span", { "data-subagent-title": "" }, props.item.title),
+                  h("span", { "data-subagent-status": "" }, details.value.status),
+                ]),
+              ),
+              h(
+                preview.Content,
+                null,
+                stable(() => {
+                  const { status, model, workspace, summary } = details.value;
+                  return [
+                    h("strong", props.item.title),
+                    h("p", status),
+                    model && h("p", model),
+                    workspace && h("p", workspace),
+                    summary && h("p", { "data-subagent-preview": "" }, summary),
+                  ];
+                }),
+              ),
+            ]),
+          ),
+        ),
+      );
+  },
+});
+
+/** A scrollable history of subagents, with a detail card on each row. */
+export const SubagentPanel = withDefault(panel.Root, "SubagentPanel", () =>
+  h(panel.Viewport, null, () => [
+    h(panel.List as Component, null, {
+      default: ({ state }: { state: { items: readonly SubagentPanelItem[] } }) =>
+        state.items.map((item) => h(SubagentPanelRow, { key: item.id, item })),
+    }),
+    h(panel.Empty, null, () => "No subagents yet"),
+  ]),
+);
