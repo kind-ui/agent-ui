@@ -111,6 +111,7 @@ import { ConversationSearch } from "./components/ui/conversation-search.js";
 
 import { DataTable } from "./components/ui/data-table.js";
 import { Facts } from "./components/ui/facts.js";
+import { Toaster, toast } from "./components/ui/toaster.js";
 
 import "./index.css";
 
@@ -490,7 +491,11 @@ const items = {
       rows={[{ name: "unit", tests: 128 }]}
     />
   ),
+  toaster: <Toaster />,
 };
+
+// An empty Toaster draws nothing.
+toast("Saved");
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <main className="flex max-w-xl flex-col gap-6 p-6">

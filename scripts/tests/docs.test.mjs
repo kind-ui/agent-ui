@@ -11,6 +11,7 @@ const examples = new URL("examples/", docs);
 const components = catalog.items
   .filter((item) => item.layer === "react" && !item.hidden && !catalogComponents[item.name]?.guide)
   .map((item) => item.name);
+const READY_MADE = ["toaster"];
 // Components built on an experimental subpath have their pages in the Experimental group.
 const experimental = components.filter((name) =>
   readFileSync(new URL(`../../packages/agent-ui/src/react/${name}.tsx`, import.meta.url), "utf8").includes(
@@ -29,7 +30,9 @@ for (const name of components) {
     assert.ok(source.includes(`\n## Installation\n\n<Install name="${name}" />\n`));
     assert.ok(source.includes("\n## Usage\n"));
     assert.ok(source.includes("\n## API Reference\n\n<auto-type-table "));
-    assert.ok(source.includes(`\n<FrameworkNames name="${name}" />\n\n### Agent\n`));
+    // A wrapper of a ready-made UI SDK component has no primitive whose props each framework spells.
+    const names = READY_MADE.includes(name) ? "\n" : `\n<FrameworkNames name="${name}" />\n\n`;
+    assert.ok(source.includes(`${names}### Agent\n`));
     assert.match(
       source,
       /\n<Caption>\n {2}Runs in React, Vue, Svelte, Solid and Web Components\. .+\n<\/Caption>\n$/,

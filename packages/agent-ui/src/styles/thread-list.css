@@ -3,8 +3,8 @@
    menu's look and motion are `menu.css`'s. */
 @layer components {
   [data-slot="kind-thread-list"] {
-    /* Lucide "plus", "ellipsis", "pencil", "pin", "share", "archive", "trash-2" and "chevron-right", see
-       THIRD_PARTY_NOTICES.md. */
+    /* Lucide "plus", "ellipsis", "pencil", "pin", "share", "archive", "trash-2", "chevron-right", "arrow-up" and
+       "arrow-down", see THIRD_PARTY_NOTICES.md. */
     --kind-thread-list-icon-new: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M12 5v14'/%3E%3C/svg%3E");
     --kind-thread-list-icon-more: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='19' cy='12' r='1'/%3E%3Ccircle cx='5' cy='12' r='1'/%3E%3C/svg%3E");
     --kind-thread-list-icon-rename: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
@@ -13,6 +13,8 @@
     --kind-thread-list-icon-archive: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='5' x='2' y='3' rx='1'/%3E%3Cpath d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8'/%3E%3Cpath d='M10 12h4'/%3E%3C/svg%3E");
     --kind-thread-list-icon-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
     --kind-thread-list-icon-delete: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E");
+    --kind-thread-list-icon-move-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7'/%3E%3Cpath d='M12 19V5'/%3E%3C/svg%3E");
+    --kind-thread-list-icon-move-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14'/%3E%3Cpath d='m19 12-7 7-7-7'/%3E%3C/svg%3E");
     /* `--kind-list-row-height` in pixels, which the virtualizer reads as a number, so its rows and every budget hold
        whatever the fonts. */
     --kind-thread-row-height: 36px;
@@ -53,6 +55,12 @@
     }
     &:where([data-thread-list-icon="pin"]) {
       --kind-thread-list-icon: var(--kind-thread-list-icon-pin);
+    }
+    &:where([data-thread-list-icon="move-up"]) {
+      --kind-thread-list-icon: var(--kind-thread-list-icon-move-up);
+    }
+    &:where([data-thread-list-icon="move-down"]) {
+      --kind-thread-list-icon: var(--kind-thread-list-icon-move-down);
     }
     &:where([data-thread-list-icon="share"]) {
       --kind-thread-list-icon: var(--kind-thread-list-icon-share);
@@ -210,8 +218,8 @@
     height: 100%;
   }
 
-  /* The title and its mark, then the second line under them. */
-  [data-slot="kind-thread-list-link"] {
+  /* The title and its mark, then the second line under them. With `hoverPreview`, Web's trigger takes the slot. */
+  :is([data-slot="kind-thread-list-link"], :where(kind-thread-list-link > ui-hover-card-trigger) > a) {
     display: flex;
     flex: 1;
     flex-wrap: wrap;
@@ -287,7 +295,7 @@
   }
 
   [data-slot="kind-thread-list-row"][data-tall] {
-    & [data-slot="kind-thread-list-link"] {
+    & :is([data-slot="kind-thread-list-link"], :where(kind-thread-list-link > ui-hover-card-trigger) > a) {
       padding-block: 7px;
     }
     /* The time, More and Unarchive line up with the title. */
@@ -412,6 +420,92 @@
 
   [data-slot="kind-thread-list-retry"] {
     margin-inline-start: auto;
+  }
+
+  /* A dragged pinned row lifts under the pointer while the rows around it slide. */
+  [data-slot="kind-thread-list-row"][data-sortable] {
+    user-select: none;
+  }
+
+  [data-slot="kind-thread-list-row"][data-grabbed] {
+    z-index: 1;
+    /* Opaque, so rows don't show through as they cross. */
+    background-color: var(--kind-color-raised);
+    background-image: linear-gradient(var(--kind-color-selected) 0 0);
+  }
+
+  [data-slot="kind-thread-list-row"][data-dragging] {
+    z-index: 2;
+    translate: 0 var(--drag-y, 0);
+    background-color: var(--kind-color-raised);
+    background-image: none;
+    box-shadow: var(--kind-shadow-popover);
+    cursor: grabbing;
+    transition-property: background-color, box-shadow;
+  }
+
+  [data-slot="kind-thread-list-instructions"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  [data-slot="kind-thread-list-preview-card"],
+  [data-slot="kind-thread-list-preview-card"] ui-hover-card {
+    display: contents;
+  }
+
+  [data-slot="kind-thread-list-preview-card"] [data-slot="hover-card-content"] {
+    width: 18rem;
+    max-width: calc(100vw - 2rem);
+  }
+
+  [data-slot="kind-thread-list-preview"] {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px;
+    overflow-wrap: anywhere;
+
+    & [data-thread-list-preview="title"] {
+      font-weight: var(--kind-font-weight-medium);
+    }
+    & [data-thread-list-preview="meta"] {
+      font-size: var(--kind-text-xs);
+      line-height: var(--kind-text-xs-leading);
+      letter-spacing: var(--kind-text-xs-tracking);
+      color: var(--kind-color-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    & :is([data-thread-list-preview="summary"], [data-thread-list-preview="text"]) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      overflow: hidden;
+      font-size: var(--kind-text-sm);
+      line-height: var(--kind-text-sm-leading);
+      letter-spacing: var(--kind-text-sm-tracking);
+    }
+    & [data-thread-list-preview="text"] {
+      color: var(--kind-color-muted);
+    }
+    & code {
+      font-family: var(--kind-font-mono);
+    }
+  }
+
+  :where([data-slot="kind-thread-list-preview-card"][data-motion="reduced"])
+    [data-slot="hover-card-content"] {
+    transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+    scale: none;
+  }
+
+  :where([data-slot="kind-thread-list-preview-card"][data-motion="none"]) [data-slot="hover-card-content"] {
+    transition: none;
+    scale: none;
   }
 
   [data-slot="kind-thread-list-dialog"],
@@ -540,6 +634,7 @@
   :is(
     [data-slot="kind-thread-list-new"],
     [data-slot="kind-thread-list-link"],
+    kind-thread-list-link > ui-hover-card-trigger > a,
     [data-slot="kind-thread-list-status"],
     [data-slot="kind-thread-list-unread"],
     [data-slot="kind-thread-list-summary"],
@@ -550,7 +645,10 @@
     [data-slot="kind-thread-list-empty"],
     [data-slot="kind-thread-list-end"],
     [data-slot="kind-thread-list-retry"],
-    [data-slot="kind-thread-list-dialog-error"]
+    [data-slot="kind-thread-list-dialog-error"],
+    [data-slot="kind-thread-list-instructions"],
+    [data-slot="kind-thread-list-preview-card"],
+    [data-slot="kind-thread-list-preview"]
   )[hidden] {
     display: none;
   }
@@ -567,6 +665,10 @@
     }
     [data-slot="kind-thread-list-row"][data-current] {
       outline: 1px solid Highlight;
+    }
+    [data-slot="kind-thread-list-row"]:is([data-grabbed], [data-dragging]) {
+      outline: 2px dashed Highlight;
+      outline-offset: -2px;
     }
   }
 }

@@ -1,0 +1,187 @@
+/* Toaster: UI SDK's toast region as a stack that expands on hover or focus, following its styling hooks. The close
+   glyph is Lucide's x (see THIRD_PARTY_NOTICES.md). */
+@layer components {
+  [data-kind-toaster] {
+    --kind-toaster-width: 22rem;
+    --kind-toaster-gap: 8px;
+    --kind-toaster-peek: 10px;
+    --kind-toaster-direction: -1;
+    --kind-toaster-dismiss: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+
+    /* A popover's UA styles would stretch it over the page. */
+    inset: auto;
+    box-sizing: border-box;
+    width: min(var(--kind-toaster-width), 100vw - 2rem);
+    height: var(--toast-front-height);
+    margin: 1rem;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: inherit;
+  }
+
+  [data-kind-toaster][data-side="top"] {
+    --kind-toaster-direction: 1;
+    top: env(safe-area-inset-top, 0px);
+  }
+  [data-kind-toaster][data-side="bottom"] {
+    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+  [data-kind-toaster][data-align="start"] {
+    inset-inline-start: env(safe-area-inset-left, 0px);
+  }
+  [data-kind-toaster][data-align="end"] {
+    inset-inline-end: env(safe-area-inset-right, 0px);
+  }
+  [data-kind-toaster][data-align="center"] {
+    left: 50%;
+    margin-inline: 0;
+  }
+
+  [data-kind-toaster][data-expanded] {
+    height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * var(--kind-toaster-gap));
+  }
+
+  [data-kind-toaster] [data-slot="toast"] {
+    --kind-toast-y: calc(var(--toast-index) * var(--kind-toaster-peek) * var(--kind-toaster-direction));
+
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(100 - var(--toast-index));
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--toast-height);
+    overflow: hidden;
+    padding: 10px 8px 10px 14px;
+    border-radius: var(--kind-popup-radius);
+    background-color: var(--kind-color-raised);
+    box-shadow: var(--kind-shadow-popover);
+    color: var(--kind-color-fg);
+    font-size: var(--kind-text-md);
+    line-height: var(--kind-text-md-leading);
+    letter-spacing: var(--kind-text-md-tracking);
+    translate: var(--toast-swipe-x, 0px) calc(var(--kind-toast-y) + var(--toast-swipe-y, 0px));
+    scale: calc(1 - var(--toast-index) * 0.05);
+    transition:
+      translate var(--kind-duration-base) var(--kind-ease-enter),
+      scale var(--kind-duration-base) var(--kind-ease-enter),
+      opacity var(--kind-duration-base) var(--kind-ease-enter),
+      height var(--kind-duration-base) var(--kind-ease-enter);
+    user-select: none;
+
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset);
+    }
+  }
+
+  [data-kind-toaster][data-side="top"] [data-slot="toast"] {
+    top: 0;
+    bottom: auto;
+  }
+
+  /* Collapsed, the toasts behind show only their edge. */
+  [data-kind-toaster] [data-slot="toast"]:not([data-front], [data-expanded]) {
+    height: var(--toast-front-height);
+
+    > * {
+      opacity: 0;
+    }
+  }
+
+  [data-kind-toaster] [data-slot="toast"][data-expanded] {
+    --kind-toast-y: calc(
+      (var(--toast-offset) + var(--toast-index) * var(--kind-toaster-gap)) *
+      var(--kind-toaster-direction)
+    );
+    scale: 1;
+  }
+
+  [data-kind-toaster] [data-slot="toast"][data-starting-style] {
+    transition: none;
+  }
+
+  [data-kind-toaster] [data-slot="toast"][data-starting-style][data-front] {
+    --kind-toast-y: calc(-100% * var(--kind-toaster-direction));
+  }
+
+  [data-kind-toaster] [data-slot="toast"]:is([data-starting-style]:not([data-front]), [data-ending-style]) {
+    opacity: 0;
+  }
+
+  [data-kind-toaster] [data-slot="toast"][data-ending-style] {
+    transition-duration: var(--kind-duration-exit);
+    transition-timing-function: var(--kind-ease-exit);
+  }
+
+  [data-kind-toaster] [data-slot="toast"][data-swiping] {
+    transition: none;
+  }
+
+  [data-kind-toaster] [data-toast-text] {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  [data-kind-toaster] [data-slot="toast-title"] {
+    font-weight: var(--kind-font-weight-medium);
+  }
+
+  [data-kind-toaster] [data-slot="toast-description"] {
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-sm);
+    line-height: var(--kind-text-sm-leading);
+    letter-spacing: var(--kind-text-sm-tracking);
+  }
+
+  [data-kind-toaster] [data-toast-dismiss] {
+    color: var(--kind-color-muted);
+
+    &::after {
+      content: "";
+      width: 14px;
+      height: 14px;
+      background-color: currentColor;
+      mask: var(--kind-toaster-dismiss) center / contain no-repeat;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-kind-toaster][data-motion="auto"] [data-slot="toast"] {
+      transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+
+      /* The front toast's starting offset isn't transitioned, so it's hidden there. */
+      &[data-starting-style] {
+        opacity: 0;
+      }
+    }
+  }
+
+  [data-kind-toaster][data-motion="reduced"] [data-slot="toast"] {
+    transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+
+    &[data-starting-style] {
+      opacity: 0;
+    }
+  }
+
+  [data-kind-toaster][data-motion="none"] [data-slot="toast"] {
+    transition: none;
+  }
+
+  /* Forced colors replace a background, which is all a mask draws. */
+  @media (forced-colors: active) {
+    [data-kind-toaster] [data-slot="toast"] {
+      border: 1px solid CanvasText;
+    }
+    [data-kind-toaster] [data-toast-dismiss]::after {
+      forced-color-adjust: none;
+      background-color: ButtonText;
+    }
+  }
+}
