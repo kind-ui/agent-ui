@@ -58,13 +58,51 @@ test("changed words pair by similarity, and a line rewritten past the limit isn'
   ]);
 });
 
-test("the split layout sets a change's lines side by side, and leaves the longer side's rest alone", () => {
-  assert.deepEqual(drawn({ before: "a\nb\nc\n", after: "a\nX\nY\nc\n" }, { layout: "split" }), [
+test("the split layout sets an edited line beside its edit, and any other line beside nothing", () => {
+  const split = (before, after) => drawn({ before, after }, { layout: "split" });
+  assert.deepEqual(split("a\nfoo(1)\nc\n", "a\nzzz\nfoo(2)\nc\n"), [
     " a |  a",
-    "-b | +X",
-    " | +Y",
+    " | +zzz",
+    "-foo([1]) | +foo([2])",
     " c |  c",
   ]);
+  assert.deepEqual(split("one(1)\ngone\ntwo(1)\n", "one(2)\nQQQQ\ntwo(2)\n"), [
+    "-one([1]) | +one([2])",
+    "-gone | ",
+    " | +QQQQ",
+    "-two([1]) | +two([2])",
+  ]);
+});
+
+test("a block too long to pair splits by position, and marks each line against the one beside it", () => {
+  const lines = (list) => `${list.join("\n")}\n`;
+  const calls = Array.from({ length: 41 }, (_, i) => `call(${i}, old)`);
+  const rows = drawn(
+    { before: lines(calls), after: lines(["added()", ...calls.map((line) => line.replace("old", "new"))]) },
+    { layout: "split" },
+  );
+  assert.equal(rows.length, 42);
+  assert.equal(rows[0], "-call(0, old) | +added()");
+  assert.equal(rows[1], "-call([1], [old]) | +call([0], [new])");
+  assert.equal(rows[41], " | +call(40, new)");
+});
+
+test("a file's column headers keep their identity until its layout changes or it leaves", () => {
+  const files = [{ path: "a.ts", before: "", after: "x\n" }];
+  const instance = diffPrimitive({ files });
+  const first = instance.api.columns("a.ts");
+  assert.equal(instance.api.columns("a.ts"), first);
+  instance.api.setView({ layout: "split" });
+  assert.deepEqual(
+    instance.api.columns("a.ts").map(({ name }) => name),
+    ["Old line", "Old code", "New line", "New code"],
+  );
+  instance.api.setView({ layout: "unified" });
+  const kept = instance.api.columns("a.ts");
+  instance.setOptions({ files: [] });
+  instance.setOptions({ files });
+  assert.notEqual(instance.api.columns("a.ts"), kept);
+  instance.destroy();
 });
 
 test("whitespace ignored, a moved line reads as unchanged and an edited one marks only its edit", () => {

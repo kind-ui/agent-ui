@@ -10,7 +10,6 @@ export {
   type DiffTarget,
   type DiffViewReason,
   type DiffWindow,
-  diffColumns,
   diffPrimitive,
 } from "./diff.js";
 export { type DiffPiece, type DiffRow, type DiffRows, type DiffWord, diffRows } from "./rows.js";

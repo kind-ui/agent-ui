@@ -219,6 +219,8 @@ export type DiffApi = {
   bindRow: (el: HTMLElement, key: string) => () => void;
   /** Keeps the row with focus in the page while the rest scroll away. */
   holdRow: (key: string | undefined) => void;
+  /** A file's column headers in the layout it shows. */
+  columns: (path: string) => readonly DiffColumn[];
   /** The files' paths, for the agent's items. */
   getPaths: () => readonly string[];
   /** Whether `node` sits in a file's lines, where a change's header takes K and U. */
@@ -312,23 +314,6 @@ const LAYOUT_COLUMNS = {
 };
 
 export type DiffColumn = { key: string; name: string };
-
-// Each file's column headers, keyed `<path>#old` and so on, since a part's key is unique in the component.
-const columnHeaders = new Map<string, readonly DiffColumn[]>();
-/** A file's column headers in the layout it shows. */
-export const diffColumns = (path: string, state: DiffState): readonly DiffColumn[] => {
-  const layout = layoutOf(state);
-  const id = `${layout}\n${path}`;
-  let columns = columnHeaders.get(id);
-  if (!columns) {
-    columns = LAYOUT_COLUMNS[layout].map((column) => ({
-      key: `${path}#${column}`,
-      name: COLUMNS[column] as string,
-    }));
-    columnHeaders.set(id, columns);
-  }
-  return columns;
-};
 
 const SIGNS: Partial<Record<DiffLineView["kind"], string>> = { add: "+", remove: "\u2212" };
 
@@ -851,8 +836,22 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       both.old.version++;
       both.new.version++;
     };
+    // The same array while the layout stays, or a part that draws from it would draw again each time it's read.
+    const headers = new Map<string, { layout: "unified" | "split"; columns: readonly DiffColumn[] }>();
+    const columns = (path: string) => {
+      const layout = layoutOf(store.get());
+      const known = headers.get(path);
+      if (known?.layout === layout) return known.columns;
+      // Keyed by path too, since a part's key is unique in the component.
+      const next = LAYOUT_COLUMNS[layout].map((column) => ({
+        key: `${path}#${column}`,
+        name: COLUMNS[column] as string,
+      }));
+      headers.set(path, { layout, columns: next });
+      return next;
+    };
     const forget = (path: string) => {
-      for (const known of [sides, tables, laidOut]) known.delete(path);
+      for (const known of [sides, tables, laidOut, headers]) known.delete(path);
     };
     const tokensOf = (path: string, row: DiffRow) => {
       const line = sideOf(path, row.kind === "remove" ? "old" : "new").lines.get(row.key);
@@ -1136,6 +1135,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       holdRow: (key) => {
         held = key;
       },
+      columns,
       getPaths: () => store.get().paths,
       inContent: (path, node) => context.element("file-content", path)?.contains(node) ?? false,
       shortcut: (event, path, index) => {
@@ -1526,9 +1526,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       props: fromFile,
       selects: own<FromFile>("tables"),
       role: "table",
-      state: (state, { key }) => ({
+      state: (state, { api, key }) => ({
         rows: state.tables[key] ?? [],
-        columns: diffColumns(key, state),
+        columns: api.columns(key),
       }),
       attrs: (state, { key }) => {
         const window = ownValue(state.windows, key);

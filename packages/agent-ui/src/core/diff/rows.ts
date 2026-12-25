@@ -93,7 +93,7 @@ function mergeMarks(words: DiffWord[]): DiffWord[] {
 }
 
 /** The two lines' words, or `undefined` when they differ too much to mark. */
-function pairedWords(before: string, after: string) {
+export function pairedWords(before: string, after: string) {
   if (before.length > LONG_LINE || after.length > LONG_LINE) return undefined;
   const changes = diffWordsWithSpace(before, after);
   let removed = 0;
@@ -135,19 +135,33 @@ export function diffBlocks(rows: readonly DiffRow[]): ReadonlyMap<DiffRow, DiffB
   return blocks;
 }
 
-const blockWords = new WeakMap<DiffBlock, ReadonlyMap<DiffRow, readonly DiffWord[]>>();
+/** The lines of a block that read as edits of each other: each removed line's added one, and both lines' words. */
+export interface BlockPairs {
+  added: ReadonlyMap<DiffRow, DiffRow>;
+  words: ReadonlyMap<DiffRow, readonly DiffWord[]>;
+}
+
+const blockPairs = new WeakMap<DiffBlock, BlockPairs>();
+
+/** How many comparisons pairing a block takes, or `Infinity` for one too large to pair. */
+export const pairingCost = ({ removed, added }: DiffBlock): number =>
+  Math.max(removed.length, added.length) > PAIR_LIMIT
+    ? Number.POSITIVE_INFINITY
+    : removed.length * added.length;
 
 /**
- * The changed words of a block's lines that read as edits of each other: each removed line pairs with the most
- * similar added line after the last pair, not the one at its position, and a pair past the distance is skipped.
+ * Pairs each removed line with the most similar added line after the last pair, not the one at its position. A pair
+ * past the distance is skipped.
  */
-export function wordsOf(block: DiffBlock): ReadonlyMap<DiffRow, readonly DiffWord[]> {
-  const known = blockWords.get(block);
+export function pairsOf(block: DiffBlock): BlockPairs {
+  const known = blockPairs.get(block);
   if (known) return known;
+  const pairs = new Map<DiffRow, DiffRow>();
   const words = new Map<DiffRow, readonly DiffWord[]>();
-  blockWords.set(block, words);
+  const paired = { added: pairs, words };
+  blockPairs.set(block, paired);
+  if (pairingCost(block) === Number.POSITIVE_INFINITY) return paired;
   const { removed, added } = block;
-  if (removed.length > PAIR_LIMIT || added.length > PAIR_LIMIT) return words;
   let from = 0;
   for (const before of removed) {
     let best: { index: number; words: NonNullable<ReturnType<typeof pairedWords>> } | undefined;
@@ -156,11 +170,13 @@ export function wordsOf(block: DiffBlock): ReadonlyMap<DiffRow, readonly DiffWor
       if (pair && (!best || pair.changed < best.words.changed)) best = { index: j, words: pair };
     }
     if (!best) continue;
+    const after = added[best.index] as DiffRow;
+    pairs.set(before, after);
     words.set(before, best.words.before);
-    words.set(added[best.index] as DiffRow, best.words.after);
+    words.set(after, best.words.after);
     from = best.index + 1;
   }
-  return words;
+  return paired;
 }
 
 /** A run of unchanged lines folded into one row. */

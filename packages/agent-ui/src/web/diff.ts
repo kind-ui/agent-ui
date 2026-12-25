@@ -10,7 +10,6 @@ import {
   type DiffTarget,
   type DiffView,
   type DiffViewReason,
-  diffColumns,
   diffPrimitive,
   WORDS,
 } from "@kind-ui/agent-ui/core";
@@ -162,7 +161,7 @@ const drawLine = (row: Element | undefined, line: DiffLineView | undefined) => {
   draw(row?.querySelector(":scope > kind-diff-code"), line, code);
 };
 
-const drawFile = (file: Element, path: string, state: DiffState) => {
+const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi) => {
   const view = state.files[path];
   if (!view) return;
   const own = (tag: string) => file.querySelector(tag);
@@ -190,7 +189,7 @@ const drawFile = (file: Element, path: string, state: DiffState) => {
   const table = own("kind-diff-table");
   if (!table || (!owned.has(table) && table.firstElementChild)) return;
   owned.add(table);
-  const columns = diffColumns(path, state);
+  const columns = api.columns(path);
   let head = table.querySelector(":scope > kind-diff-head");
   if (!head) {
     head = element(table, "kind-diff-head");
@@ -336,7 +335,8 @@ export function defineDiff(): void {
           for (const file of el.querySelectorAll("kind-diff-file")) {
             if (!file.firstChild) fillWith(file, FILE_PARTS);
             const path = file.getAttribute("value");
-            if (path !== null && file.closest("kind-diff") === el) drawFile(file, path, state);
+            if (path !== null && file.closest("kind-diff") === el)
+              drawFile(file, path, state, instance.api as DiffApi);
           }
           placeTools(el, state.single);
         };

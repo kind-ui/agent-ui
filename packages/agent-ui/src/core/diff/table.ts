@@ -9,9 +9,11 @@ import {
   diffBlocks,
   diffPieces,
   LONG_LINE,
+  pairedWords,
+  pairingCost,
+  pairsOf,
   rowsIgnoringSpace,
   unfolded,
-  wordsOf,
 } from "./rows.js";
 
 /** How a Diff shows its lines. */
@@ -83,6 +85,8 @@ export interface TableEntry extends DiffTableRow {
   old?: DiffRow | undefined;
   new?: DiffRow | undefined;
   block?: DiffBlock | undefined;
+  /** Whether the two sides only share a position, so their words compare with each other rather than by the block. */
+  byPosition?: boolean;
   where: string;
 }
 
@@ -98,6 +102,26 @@ export interface TableOptions {
   isExpanded: (row: string) => boolean;
   /** Whether each change needs its header, for its own Keep and Undo, even one that only changes spacing. */
   perChange: boolean;
+}
+
+/** Line comparisons a file's split layout may take to pair its lines, about half a second at worst. */
+const PAIRING_BUDGET = 5000;
+
+/** A block's rows in the split layout: an edited line beside its edit, and any other line beside nothing. */
+function* splitRows({ removed, added }: DiffBlock, pairs: ReadonlyMap<DiffRow, DiffRow>) {
+  let next = 0;
+  for (const old of removed) {
+    const edit = pairs.get(old);
+    while (edit && added[next] !== edit) yield { old: undefined, new: added[next++] };
+    if (edit) next++;
+    yield { old, new: edit };
+  }
+  for (; next < added.length; next++) yield { old: undefined, new: added[next] };
+}
+
+/** A block's rows by position, for one that would take too long to pair. */
+function* rowsByPosition({ removed, added }: DiffBlock) {
+  for (let i = 0; i < Math.max(removed.length, added.length); i++) yield { old: removed[i], new: added[i] };
 }
 
 const TAB_SIZE = 2;
@@ -118,6 +142,7 @@ export function fileTable(path: string, rows: DiffRows, options: TableOptions): 
   const { hunks } = rows;
   const entries: TableEntry[] = [];
   let columns = 0;
+  let budget = PAIRING_BUDGET;
 
   const add = (source: readonly DiffRow[], where: string, change?: number) => {
     const blocks = diffBlocks(source);
@@ -142,10 +167,12 @@ export function fileTable(path: string, rows: DiffRows, options: TableOptions): 
         });
       } else if (block !== paired) {
         paired = block;
-        const { removed, added } = block;
-        for (let i = 0; i < Math.max(removed.length, added.length); i++) {
-          const key = `${path}#${(removed[i] ?? added[i])?.key}`;
-          entries.push({ key, kind: "pair", old: removed[i], new: added[i], ...shared });
+        const cost = pairingCost(block);
+        const byPosition = cost > budget;
+        if (!byPosition) budget -= cost;
+        for (const sides of byPosition ? rowsByPosition(block) : splitRows(block, pairsOf(block).added)) {
+          const key = `${path}#${(sides.old ?? sides.new)?.key}`;
+          entries.push({ key, kind: "pair", ...sides, ...shared, byPosition });
         }
       }
     }
@@ -224,6 +251,8 @@ export interface LineOptions {
 /** The views of an entry's lines, by key: one for a line, `<key>|old` and `<key>|new` for a pair. */
 export function entryLines(entry: TableEntry, options: LineOptions): [key: string, view: DiffLineView][] {
   const { numbers, ignoreWhitespace } = options;
+  const beside =
+    entry.byPosition && entry.old && entry.new ? pairedWords(entry.old.text, entry.new.text) : undefined;
   const view = (row: DiffRow | undefined, side?: "old" | "new"): DiffLineView => {
     if (!row) return { ...EMPTY, side };
     if (row.lines) {
@@ -239,7 +268,9 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
     // The old side of a line that changed only in spacing is that old line, which reads as unchanged too.
     const kind = side && entry.old !== entry.new && !entry.block ? "context" : row.kind;
     const undone = entry.change !== undefined && options.isUndone(entry.change);
-    let words = entry.block && wordsOf(entry.block).get(row);
+    let words = entry.byPosition
+      ? beside?.[side === "old" ? "before" : "after"]
+      : entry.block && pairsOf(entry.block).words.get(row);
     if (ignoreWhitespace) {
       words = words?.map((word) => (word.text.trim() === "" ? { ...word, changed: false } : word));
     }

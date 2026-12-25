@@ -903,7 +903,6 @@ export {
   type DiffViewReason,
   type DiffWindow,
   type DiffWord,
-  diffColumns,
   diffCounts,
   diffCountsName,
   diffPrimitive,
