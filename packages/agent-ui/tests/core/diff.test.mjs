@@ -58,7 +58,7 @@ test("changed words pair by similarity, and a line rewritten past the limit isn'
   ]);
 });
 
-test("the split layout sets an edited line beside its edit, and any other line beside nothing", () => {
+test("the split layout sets an edited line beside its edit, and the lines between edits by position", () => {
   const split = (before, after) => drawn({ before, after }, { layout: "split" });
   assert.deepEqual(split("a\nfoo(1)\nc\n", "a\nzzz\nfoo(2)\nc\n"), [
     " a |  a",
@@ -68,10 +68,16 @@ test("the split layout sets an edited line beside its edit, and any other line b
   ]);
   assert.deepEqual(split("one(1)\ngone\ntwo(1)\n", "one(2)\nQQQQ\ntwo(2)\n"), [
     "-one([1]) | +one([2])",
-    "-gone | ",
-    " | +QQQQ",
+    "-gone | +QQQQ",
     "-two([1]) | +two([2])",
   ]);
+});
+
+test("a line rewritten throughout stays on one row in the split layout, without word marks", () => {
+  assert.deepEqual(
+    drawn({ before: "a\nreturn x;\nc\n", after: "a\nthrow new Error();\nc\n" }, { layout: "split" }),
+    [" a |  a", "-return x; | +throw new Error();", " c |  c"],
+  );
 });
 
 test("a block too long to pair splits by position, and marks each line against the one beside it", () => {

@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 337500,
+  "./core": 337200,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -60,8 +60,8 @@
     "confirmationPrimitive": 45700,
     "toolPrimitive": 15000,
     "stepGroupPrimitive": 14000,
-    "diffPrimitive": 42750,
-    "changeReviewPrimitive": 18550,
+    "diffPrimitive": 42500,
+    "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43600,
     "conversationPrimitive": 52900,
     "markdownViewPrimitive": 62400,

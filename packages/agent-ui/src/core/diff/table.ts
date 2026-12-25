@@ -107,21 +107,25 @@ export interface TableOptions {
 /** Line comparisons a file's split layout may take to pair its lines, about half a second at worst. */
 const PAIRING_BUDGET = 5000;
 
-/** A block's rows in the split layout: an edited line beside its edit, and any other line beside nothing. */
-function* splitRows({ removed, added }: DiffBlock, pairs: ReadonlyMap<DiffRow, DiffRow>) {
-  let next = 0;
-  for (const old of removed) {
-    const edit = pairs.get(old);
-    while (edit && added[next] !== edit) yield { old: undefined, new: added[next++] };
-    if (edit) next++;
-    yield { old, new: edit };
-  }
-  for (; next < added.length; next++) yield { old: undefined, new: added[next] };
-}
-
-/** A block's rows by position, for one that would take too long to pair. */
+/** A block's rows by position. */
 function* rowsByPosition({ removed, added }: DiffBlock) {
   for (let i = 0; i < Math.max(removed.length, added.length); i++) yield { old: removed[i], new: added[i] };
+}
+
+/** A block's rows in the split layout: an edited line beside its edit, and the lines between edits by position. */
+function* splitRows({ removed, added }: DiffBlock, pairs: ReadonlyMap<DiffRow, DiffRow>) {
+  let start = 0;
+  let next = 0;
+  for (const [i, old] of removed.entries()) {
+    const edit = pairs.get(old);
+    if (!edit) continue;
+    const end = added.indexOf(edit, next);
+    yield* rowsByPosition({ removed: removed.slice(start, i), added: added.slice(next, end) });
+    yield { old, new: edit };
+    start = i + 1;
+    next = end + 1;
+  }
+  yield* rowsByPosition({ removed: removed.slice(start), added: added.slice(next) });
 }
 
 const TAB_SIZE = 2;
