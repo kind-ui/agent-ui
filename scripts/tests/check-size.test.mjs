@@ -37,3 +37,19 @@ test("a dynamic import of a chunk that also loads statically counts with the ent
   assert.equal(eager.length, 2);
   assert.equal(lazy.size, 0);
 });
+
+test("only separately budgeted chunks are excluded from a combined budget", () => {
+  const output = [
+    chunk("entry.js", { isEntry: true }),
+    chunk("sheet.js", { isDynamicEntry: true, facadeModuleId: "/dist/sheet.js", imports: ["shared.js"] }),
+    chunk("redact.js", { isDynamicEntry: true, facadeModuleId: "/dist/redact.js", imports: ["shared.js"] }),
+    chunk("shared.js"),
+  ];
+  const { eager, lazy } = splitChunks(output, new Set(["redact"]));
+  assert.deepEqual(eager.map(({ fileName }) => fileName).sort(), ["entry.js", "shared.js", "sheet.js"]);
+  assert.deepEqual([...lazy.keys()], ["redact"]);
+  assert.deepEqual(
+    lazy.get("redact").map(({ fileName }) => fileName),
+    ["redact.js"],
+  );
+});

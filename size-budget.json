@@ -19,6 +19,8 @@
   "./markdown/mermaid": 1728800,
   "./highlight/shiki": 180,
   "lazy": {
+    "./core redact": 4500,
+    "./core composerPrimitive redact": 4500,
     "./highlight/shiki shiki-engine": 73500,
     "./experimental/genui structure": 1606,
     "./experimental/genui regex": 4074,
@@ -29,7 +31,7 @@
   "imports": {
     "stepBase": 8400,
     "statusPrimitive": 7200,
-    "composerPrimitive": 54450,
+    "composerPrimitive": 55400,
     "contextMeterPrimitive": 58450,
     "sourcesPrimitive": 43950,
     "inlineCitationPrimitive": 55800,
