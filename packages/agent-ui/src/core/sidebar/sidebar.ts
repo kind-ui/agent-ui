@@ -556,6 +556,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         const unregister = registerShortcut(
           () => store.get().shortcut,
           (event) => api.toggle("shortcut", event),
+          { description: `Show or hide ${store.get().label.toLowerCase()}` },
         );
         const ours = (event: Event) =>
           event.target instanceof Element && event.target.closest("kind-sidebar") === el;

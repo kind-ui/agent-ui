@@ -9,4 +9,7 @@ export const parts = createParts(modelSelectorPrimitive, {
   command: "div",
   item: "span",
   note: "p",
+  rail: "div",
+  pin: "span",
+  rows: "div",
 });

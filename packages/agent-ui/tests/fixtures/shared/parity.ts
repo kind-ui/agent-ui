@@ -236,6 +236,13 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "model-selector", case: "logos" },
     { c: "model-selector", case: "composer", needs: ["composer"] },
     { c: "model-selector", case: "cost", interaction: press('[data-slot="kind-model-selector-trigger"]') },
+    { c: "model-selector", case: "pinned", interaction: press('[data-slot="kind-model-selector-trigger"]') },
+    {
+      c: "model-selector",
+      case: "sections",
+      interaction: press('[data-slot="kind-model-selector-trigger"]'),
+    },
+    { c: "model-selector", case: "large", interaction: press('[data-slot="kind-model-selector-trigger"]') },
   ],
   notice: [
     { c: "notice", case: "all" },
@@ -275,6 +282,15 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   "share-dialog": [
     { c: "share-dialog", case: "all", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
     { c: "share-dialog", case: "linked", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
+  ],
+  kbd: [{ c: "kbd", case: "all" }],
+  "shortcuts-sheet": [
+    { c: "shortcuts-sheet", case: "all", interaction: press('[data-slot="kind-shortcuts-sheet-trigger"]') },
+    { c: "shortcuts-sheet", case: "empty", interaction: press('[data-slot="kind-shortcuts-sheet-trigger"]') },
+  ],
+  "read-aloud": [
+    { c: "read-aloud", case: "all", interaction: press('[data-slot="kind-read-aloud-toggle"]') },
+    { c: "read-aloud", case: "no-speech" },
   ],
   sidebar: [sidebar, { c: "sidebar", case: "end" }, { c: "sidebar", case: "saved" }],
   sources: [{ c: "sources", case: "all", interaction: press('[data-slot="kind-sources-trigger"]') }],

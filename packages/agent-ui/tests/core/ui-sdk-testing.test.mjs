@@ -180,7 +180,10 @@ const cases = {
     },
   },
   modelControl: { options: { label: "Model", models, model: "m1", levels, settings } },
-  modelSelector: { options: { models, value: "m1", onValueChange: noop }, keys: { item: ["i:m1"] } },
+  modelSelector: {
+    options: { models, value: "m1", onValueChange: noop, providerRail: true, defaultFavorites: ["m1"] },
+    keys: { item: ["i:m1"], pin: ["i:m1"] },
+  },
   notice: { options: { variant: "info", label: "Heads up", onDismiss: noop } },
   picker: {
     options: { items: [{ value: "a", label: "A" }], actions: [{ id: "more", label: "More" }], value: "a" },
@@ -216,6 +219,9 @@ const cases = {
   reasoning: { options: { ...step, text: "Thinking **hard**" } },
   selection: { options: { label: "Text", actions: [{ id: "ask", label: "Ask" }] }, keys: { item: ["ask"] } },
   settingsMenu: { options: { label: "Settings", settings, values: { web: true, tone: "low" } } },
+  kbd: { options: { keys: "mod+k" } },
+  shortcutsSheet: { options: { shortcut: "shift+?", defaultOpen: true } },
+  readAloud: { options: { text: "Hello there.", speech: { speak: async () => {} } } },
   connectors: {
     options: {
       connectors: [

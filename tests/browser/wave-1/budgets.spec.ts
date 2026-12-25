@@ -574,6 +574,45 @@ for (const chips of [10, 200]) {
   });
 }
 
+// An arrow key and a typed character cost the same at 200 models as at 5,000: only the rows near view render.
+for (const models of [200, 5000]) {
+  const openModels = async (page: Page) => {
+    await page.goto(`/?c=model-selector&case=large&models=${models}`);
+    await page.locator('[data-slot="kind-model-selector-trigger"]').click();
+    await expect(page.locator('[data-picker-part="content"] [data-highlighted]')).toBeInViewport();
+    await expect(page.locator("[data-starting-style]")).toHaveCount(0);
+  };
+  const press = async (page: Page, times: number, keys: (run: number) => string) => {
+    const all: Counts[] = [];
+    for (let run = 0; run < times; run++) {
+      await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
+      await page.keyboard.press(keys(run));
+      await page.evaluate(frames);
+      all.push(await page.evaluate(() => (window as unknown as Fixture).kindCounts.read()));
+    }
+    const max = (key: keyof Counts) => Math.max(...all.map((counts) => counts[key]));
+    return { writes: max("writes"), renders: max("renders"), notified: max("notified") };
+  };
+
+  test(`moving down a list of ${models} models`, async ({ page }) => {
+    const limit = BUDGETS.modelMove;
+    await openModels(page);
+    const counts = await press(page, 12, () => "ArrowDown");
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+
+  test(`typing a search over ${models} models`, async ({ page }) => {
+    const limit = BUDGETS.modelSearch;
+    await openModels(page);
+    const counts = await press(page, 6, (run) => "model ".charAt(run) || "1");
+    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
+    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
+    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
+  });
+}
+
 // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its tests right below its own line.
 
 // wave-6-task-2: Thread List

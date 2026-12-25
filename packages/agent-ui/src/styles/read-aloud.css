@@ -1,0 +1,64 @@
+/* Read Aloud: a quiet button and, while it reads, a bar beside it with Pause and the speed. Keyed on
+   `data-read-aloud-part`; the shared buttons draw themselves. The bar slides in from the button once, as it mounts,
+   only fades under reduced motion and appears at once with `motion="none"`; it leaves at once, so Stop never waits. */
+@layer components {
+  [data-read-aloud-part="root"] {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  [data-read-aloud-part="toggle"] {
+    /* Lucide "volume-2", and "square" while it reads, see THIRD_PARTY_NOTICES.md. */
+    --kind-read-aloud-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z'/%3E%3Cpath d='M16 9a5 5 0 0 1 0 6'/%3E%3Cpath d='M19.364 18.364a9 9 0 0 0 0-12.728'/%3E%3C/svg%3E");
+
+    &[aria-pressed="true"] {
+      --kind-read-aloud-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3C/svg%3E");
+    }
+
+    /* The shared button keeps `::before` for its touch hit area, so the glyph is drawn on `::after`, placed first. */
+    &::after {
+      content: "";
+      order: -1;
+      width: var(--kind-icon-size-sm);
+      height: var(--kind-icon-size-sm);
+      background-color: currentColor;
+      mask: var(--kind-read-aloud-icon) center / contain no-repeat;
+    }
+  }
+
+  [data-read-aloud-part="bar"]:where(:not([hidden])) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    transition:
+      opacity var(--kind-duration-base) var(--kind-ease-enter),
+      translate var(--kind-duration-base) var(--kind-ease-enter);
+
+    @starting-style {
+      opacity: 0;
+      translate: -0.25rem 0;
+    }
+
+    &:where([data-motion="reduced"]) {
+      transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+      translate: none;
+    }
+    &:where([data-motion="none"]) {
+      transition: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      &:where([data-motion="auto"]) {
+        transition: opacity var(--kind-duration-reduced) var(--kind-ease-in-out);
+        translate: none;
+      }
+    }
+  }
+
+  /* The speed keeps the width of its longest words, so "1.25×" doesn't move what follows "1×". */
+  [data-read-aloud-part="speed"] {
+    min-width: 4rem;
+    font-variant-numeric: tabular-nums;
+  }
+}

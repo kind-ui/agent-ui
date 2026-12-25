@@ -16,6 +16,9 @@ export const budgets: Partial<Budgets> = {
   // Writes stay flat; UI SDK Svelte re-reads each chip's attributes on a store change (`notified`), which D12 doesn't
   // budget for Svelte, so it holds the count at 200 chips.
   contextChip: { writes: 13, renders: 0, notified: 412, layoutReads: 0 },
+  // As for a context chip, UI SDK Svelte re-reads every part's attributes on a store change.
+  modelMove: { writes: 18, renders: 0, notified: 67 },
+  modelSearch: { writes: 110, renders: 0, notified: 65 },
 
   // The first chunk also rewrites 11 unchanged `style` attributes on the Code Block's `pre` and scroll area parts:
   // `@ui-sdk/svelte` writes each part's merged inline style property by property and hands Svelte what the element

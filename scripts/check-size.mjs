@@ -60,7 +60,13 @@ async function bundle(code) {
         load: (id) => (id === ENTRY ? code : null),
       },
     ],
-    build: { write: false, minify: true, lib: { entry: ENTRY, formats: ["es"], fileName: "entry" } },
+    build: {
+      write: false,
+      minify: true,
+      lib: { entry: ENTRY, formats: ["es"], fileName: "entry" },
+      // shiki's `bundledLanguages` has a lazy chunk per grammar, about 12 MB of them; an app loads only what it shows.
+      rollupOptions: { external: /^@shikijs\/langs\// },
+    },
   });
   return { output: output.output, modules: output.output.flatMap((chunk) => chunk.moduleIds ?? []) };
 }

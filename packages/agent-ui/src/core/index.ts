@@ -403,10 +403,16 @@ export {
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,
+  type ModelSelectorLabels,
+  type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
+  type ModelSelectorPinState,
   type ModelSelectorPrimitive,
+  type ModelSelectorRailItem,
+  type ModelSelectorRailState,
   type ModelSelectorState,
   type ModelSelectorValueChangeReason,
+  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "./model-selector/index.js";
 export {
@@ -430,6 +436,7 @@ export {
 } from "./notice/index.js";
 export { createPendingAction, type PendingAction, type PendingActionOptions } from "./pending.js";
 export {
+  PICKER_SEARCH,
   type PickerApi,
   type PickerBaseApi,
   type PickerBaseConfig,
@@ -569,7 +576,15 @@ export {
   type SourcesState,
   sourcesPrimitive,
 } from "./sources/index.js";
-export { createSpeechSynthesis, type SpeechOutput, type SpeechSynthesisOptions } from "./speech.js";
+export {
+  type AudioSpeechOptions,
+  createAudioSpeech,
+  createSpeechSynthesis,
+  type SpeechAudio,
+  type SpeechOutput,
+  type SpeechReadOptions,
+  type SpeechSynthesisOptions,
+} from "./speech.js";
 export { isLibraryFrame, parseStack } from "./stack.js";
 export {
   type StackTraceApi,
@@ -908,8 +923,30 @@ export {
   diffPrimitive,
   diffRows,
 } from "./diff/index.js";
+export { type KbdOptions, type KbdPrimitive, type KbdState, kbdPrimitive } from "./kbd/index.js";
+export {
+  type ReadAloudApi,
+  type ReadAloudOptions,
+  type ReadAloudPhase,
+  type ReadAloudPrimitive,
+  type ReadAloudRateChangeReason,
+  type ReadAloudState,
+  readAloudPrimitive,
+} from "./read-aloud/index.js";
 export { leftText, type ResetOptions, type ResetStyle, resetWhen } from "./reset.js";
 export { failedAfterText, retryAnnouncement, retryReason, retryText } from "./retry.js";
+export {
+  type ShortcutsSheetApi,
+  type ShortcutsSheetEntry,
+  type ShortcutsSheetGroup,
+  type ShortcutsSheetItem,
+  type ShortcutsSheetOptions,
+  type ShortcutsSheetPresentation,
+  type ShortcutsSheetPrimitive,
+  type ShortcutsSheetState,
+  shortcutsSheetGroups,
+  shortcutsSheetPrimitive,
+} from "./shortcuts-sheet/index.js";
 export {
   NOT_STALLED,
   type StalledOptions,

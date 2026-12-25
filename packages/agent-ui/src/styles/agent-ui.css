@@ -38,6 +38,8 @@
 @import "./approval-mode.css";
 @import "./model-control.css";
 @import "./selection.css";
+@import "./shortcuts-sheet.css";
+@import "./read-aloud.css";
 @import "./suggestion.css";
 @import "./tool.css";
 @import "./chain-of-thought.css";
@@ -344,6 +346,22 @@
   --kind-ansi-bright-magenta: light-dark(oklch(0.48 0.22 330), oklch(0.8 0.14 330));
   --kind-ansi-bright-cyan: light-dark(oklch(0.48 0.1 210), oklch(0.85 0.1 210));
   --kind-ansi-bright-white: light-dark(oklch(0.38 0.01 286), oklch(0.98 0 0));
+}
+
+/* Highlighted code (the shiki `highlight`), on the ANSI hues so both schemes follow them. */
+@theme default static {
+  --kind-syntax-token-comment: var(--kind-color-muted);
+  --kind-syntax-token-punctuation: var(--kind-color-muted);
+  --kind-syntax-token-keyword: var(--kind-ansi-magenta);
+  --kind-syntax-token-string: var(--kind-ansi-green);
+  --kind-syntax-token-string-expression: var(--kind-ansi-green);
+  --kind-syntax-token-constant: var(--kind-ansi-cyan);
+  --kind-syntax-token-function: var(--kind-ansi-blue);
+  --kind-syntax-token-parameter: var(--kind-ansi-yellow);
+  --kind-syntax-token-link: var(--kind-color-accent);
+  --kind-syntax-token-inserted: var(--kind-ansi-green);
+  --kind-syntax-token-deleted: var(--kind-ansi-red);
+  --kind-syntax-token-changed: var(--kind-ansi-yellow);
 }
 
 /* The render layers, for apps that render them from the package source. */

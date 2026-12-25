@@ -117,6 +117,10 @@
       "types": "./dist/core/markdown/mermaid.d.ts",
       "default": "./dist/core/markdown/mermaid.js"
     },
+    "./highlight/shiki": {
+      "types": "./dist/core/code-block/shiki.d.ts",
+      "default": "./dist/core/code-block/shiki.js"
+    },
     "./styles.css": "./dist/styles/agent-ui.css"
   },
   "scripts": {
@@ -146,7 +150,8 @@
     "@a2ui/agent": "0.4.0",
     "@a2ui/web_core": "0.18.0",
     "ai": ">=7.0.173 <8",
-    "mermaid": "^12.0.0"
+    "mermaid": "^12.0.0",
+    "shiki": "^4.0.0"
   },
   "peerDependenciesMeta": {
     "@a2ui/agent": {
@@ -159,6 +164,9 @@
       "optional": true
     },
     "mermaid": {
+      "optional": true
+    },
+    "shiki": {
       "optional": true
     }
   },
@@ -176,6 +184,7 @@
     "@ui-sdk/vue": "0.1.0-beta.25",
     "@ui-sdk/web": "0.1.0-beta.25",
     "ai": "7.1.5",
-    "mermaid": "12.4.1"
+    "mermaid": "12.4.1",
+    "shiki": "4.6.1"
   }
 }

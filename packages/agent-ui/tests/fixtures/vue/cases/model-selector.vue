@@ -8,11 +8,16 @@ export const variants = [
   "composer",
   "reduced",
   "refusing",
+  "pinned",
+  "sections",
+  "large",
+  "large-rail",
 ] as const;
 </script>
 
 <script setup lang="ts">
 import type { ChangeDetails } from "@ui-sdk/core";
+import { createLocalStorage } from "@ui-sdk/core";
 import { h, onMounted, type VNode } from "vue";
 import {
   ModelSelector,
@@ -27,6 +32,7 @@ import {
   costModels,
   iconModels,
   levels,
+  manyModels,
   modelActions,
   models,
   selectionHost,
@@ -63,11 +69,45 @@ function onAction(id: string, details: ChangeDetails) {
   if (refusing) details.cancel();
 }
 
+const pinned = props.variant === "pinned" || props.variant === "sections";
+const large = props.variant === "large" || props.variant === "large-rail";
+const storage = pinned ? createLocalStorage("kind-models") : undefined;
+const many = large ? manyModels(Number(props.params.get("models") ?? 1000)) : [];
+const onPinnedModel = record("model");
+const onPinnedAction = record("action");
+const onFavorites = (favorites: string[], details: ChangeDetails) =>
+  record("favorites")(favorites.join(), details);
+
 onMounted(() => expose({ kindHost: host }));
 </script>
 
 <template>
-  <div v-if="variant === 'cost'" class="p-6">
+  <div v-if="pinned" class="p-6">
+    <ModelSelector
+      id="model"
+      :models="logoModels"
+      default-value="claude-sonnet-5.5"
+      :actions="modelActions"
+      :provider-rail="variant === 'pinned'"
+      :storage="storage"
+      :default-favorites="['gpt-6.1-sol', 'grok-4.7']"
+      :default-recents="['gemini-3.8-flash']"
+      @action="onPinnedAction"
+      @value-change="onPinnedModel"
+      @favorites-change="onFavorites"
+    />
+  </div>
+  <div v-else-if="large" class="p-6">
+    <ModelSelector
+      id="model"
+      :models="many"
+      default-value="model-1"
+      :provider-rail="variant === 'large-rail'"
+      :default-favorites="[]"
+      @value-change="onPinnedModel"
+    />
+  </div>
+  <div v-else-if="variant === 'cost'" class="p-6">
     <ModelSelector id="model" :models="costModels" default-value="claude-sonnet-5.5" />
   </div>
   <div v-else-if="variant === 'composer'" class="p-4">
