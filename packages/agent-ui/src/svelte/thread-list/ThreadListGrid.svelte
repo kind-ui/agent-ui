@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { ThreadListGridState } from "@kind-ui/agent-ui/core";
   import type { ComponentProps, Snippet } from "svelte";
+  import PreviewProvider from "./PreviewProvider.svelte";
   import { parts } from "./parts.js";
   import ThreadListFold from "./ThreadListFold.svelte";
   import ThreadListHeading from "./ThreadListHeading.svelte";
@@ -20,7 +21,8 @@
 
 <parts.Grid {...props}>
   {#snippet children(state: ThreadListGridState)}
-    {#if content}{@render content(state)}{:else}
+    <PreviewProvider preview={state.preview}
+      >{#if content}{@render content(state)}{:else}
       {#each state.visible as item (item.key)}
         {#if state.rows[item.index]?.type === "heading"}
           <ThreadListHeading value={String(item.key)} />
@@ -30,6 +32,7 @@
           <ThreadListRow value={String(item.key)} />
         {/if}
       {/each}
-    {/if}
+    {/if}</PreviewProvider
+    >
   {/snippet}
 </parts.Grid>

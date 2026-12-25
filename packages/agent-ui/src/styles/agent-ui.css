@@ -59,6 +59,7 @@
 @import "./thinking-indicator.css";
 @import "./typing-indicator.css";
 @import "./streaming-text.css";
+@import "./toaster.css";
 
 /* Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its stylesheet import right below its own line. */
 

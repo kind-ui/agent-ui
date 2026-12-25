@@ -1,5 +1,6 @@
-import { threadListPrimitive } from "@kind-ui/agent-ui/core";
+import { type ThreadListGridState, threadListPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
+import { getContext, setContext } from "svelte";
 
 export const parts = createParts(threadListPrimitive, {
   root: "nav",
@@ -31,4 +32,15 @@ export const parts = createParts(threadListPrimitive, {
   "dialog-delete": "button",
   end: "div",
   retry: "button",
+  instructions: "span",
+  "preview-card": "div",
+  preview: "div",
 });
+
+type PreviewController = () => ThreadListGridState["preview"];
+
+const key = Symbol("kind-thread-list-preview");
+
+/** The Hover Card each link joins, while `hoverPreview` is set. */
+export const setPreview = (controller: PreviewController) => setContext(key, controller);
+export const previewController = () => getContext<PreviewController | undefined>(key);

@@ -6,6 +6,7 @@ import {
   createFocusRecovery,
   createGridFocus,
   createInlineEdit,
+  createReorder,
   createTypeahead,
   createVirtualizer,
   css,
@@ -14,11 +15,15 @@ import {
   type GridFocus,
   type InlineEdit,
   isTypeaheadKey,
+  type ReorderDraft,
+  type ReorderReason,
   type SlotDefinition,
   selects,
+  type VirtualAnchor,
   type VirtualItem,
 } from "@ui-sdk/core";
 import { type AlertDialogController, createAlertDialogController } from "@ui-sdk/core/alert-dialog";
+import { createHoverCardController, type HoverCardController } from "@ui-sdk/core/hover-card";
 import type { MenuData } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { Thread } from "../../types/index.js";
@@ -37,9 +42,11 @@ import { createPendingAction } from "../pending.js";
 import { holdTransitions } from "../step/base.js";
 import { statusGroup, type ThreadGroupOptions, threadGroups } from "../thread-groups.js";
 import { threadMark } from "../thread-mark.js";
-import { compactTimeLabel, type RelativeTimeOptions, todayKey } from "../time.js";
+import { compactTimeLabel, type RelativeTimeOptions, timeLabel, todayKey } from "../time.js";
+import type { ToastQueue } from "../toaster.js";
 import { everyMinute } from "../today.js";
 import { codeSpans, plainText, WORDS } from "../words.js";
+import { createThreadActivity } from "./activity.js";
 
 /** `"item-press"`: a person pressed the link or a menu item. `"imperative"`: an `api` call, like an agent's. */
 export type ThreadListReason = "item-press" | "imperative";
@@ -48,7 +55,13 @@ export type ThreadListReason = "item-press" | "imperative";
 export type ThreadListLoadReason = "end-reached" | "retry-press";
 
 /** What a row's menu offers, by value. */
-export type ThreadListAction = "rename" | "pin" | "share" | "archive" | "delete";
+export type ThreadListAction = "rename" | "pin" | "move-up" | "move-down" | "share" | "archive" | "delete";
+
+/** How a pinned thread moved: its place among the pinned ones, and their new order. */
+export type ThreadListReorderDetails = ChangeDetails<ReorderReason | "item-press"> & {
+  index: number;
+  order: string[];
+};
 
 export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion"> & {
   /**
@@ -135,6 +148,24 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
   view?: "active" | "archived";
   /** Replaces the fixed groups' words ("Pinned", "Today", "Previous 7 days", "Needs you"), by key. */
   groupLabels?: ThreadGroupOptions["labels"];
+  /**
+   * The queue of your Toaster (`toast`, or one from `createToaster()`). Archive then offers Undo, which calls
+   * `onUnarchive`, and a thread other than `value` that needs the person or ends its run raises a toast with Open.
+   * Without it, those changes are announced to screen readers.
+   */
+  toaster?: ToastQueue;
+  /**
+   * Whether pointing at a row's link, or focusing it, shows a card with the full title, status, time, summary and
+   * `preview`. Touch never opens it.
+   * @default false
+   */
+  hoverPreview?: boolean;
+  /**
+   * Called when a person moves a pinned thread, by dragging it, with Space and the arrows, or by Move up and Move
+   * down in its menu. The order is the host's: put the pinned threads in `details.order` in `threads`. Pinned rows
+   * can be moved while it's set and there are two or more.
+   */
+  onReorder?: (id: string, details: ThreadListReorderDetails) => void;
 };
 
 /**
@@ -203,6 +234,17 @@ export type ThreadListState = MenuBaseState & {
   donePages: number;
   /** Threads Archive or Unarchive moved out, until the host's threads say so or the call fails. */
   moving: readonly string[];
+  /** The pinned threads' ids in the host's order, while they can be reordered. */
+  pinnedOrder: readonly string[];
+  /** The pinned threads a person can move, by id: two or more of them, while `onReorder` is set. */
+  sortable: Readonly<Record<string, true>>;
+  /** The pinned thread being moved and the order it's in now, until the host's threads show it. */
+  reorderDraft: ReorderDraft | null;
+  canReorder: boolean;
+  /** The `hoverPreview` option. */
+  hoverPreview: boolean;
+  /** The thread the preview card last showed, where `ui-hover-card` reports it (Web Components). */
+  previewFor: string | null;
   /** Grouped by status, with nothing waiting on the person and nothing running. */
   empty: boolean;
   /** The `confirmDelete` option. */
@@ -214,8 +256,44 @@ export type ThreadListState = MenuBaseState & {
   canLoadMore: boolean;
 };
 
-/** What the grid hands render functions: the rows to render, each a `ThreadListRow` of `rows` by its `index`. */
-export type ThreadListGridState = { visible: readonly VirtualItem[]; rows: readonly ThreadListRow[] };
+/**
+ * What the grid hands render functions: the rows to render, each a `ThreadListRow` of `rows` by its `index`, and
+ * with `hoverPreview` the card each link joins as a `HoverCardTrigger`, its thread's id as the payload.
+ */
+export type ThreadListGridState = {
+  visible: readonly VirtualItem[];
+  rows: readonly ThreadListRow[];
+  preview: HoverCardController<string> | null;
+};
+
+/** For a Hover Card around the rows, so the server renders each link's trigger the way the page does. */
+export type ThreadListRootState = {
+  previewController: HoverCardController<string>;
+  /** Refuses to open the card while a row is renamed, its menu is open or a thread is being moved. */
+  onPreviewOpenChange: (open: boolean, details: { cancel: () => void }) => void;
+};
+
+/** Pass it to the `HoverCard` that shows a row's preview. */
+export type ThreadListPreviewCardState = {
+  controller: HoverCardController<string>;
+  /** Pass it to `HoverCardContent`: the row's height at the list's edge, so the card never covers its buttons. */
+  anchor: VirtualAnchor;
+  /** While a row is renamed, its menu is open or a thread is being moved. */
+  disabled: boolean;
+};
+
+/** What the preview hands render functions: the card for one thread. */
+export type ThreadListPreviewState = {
+  title: string;
+  /** Its status in words and when it changed, like "Needs approval · Nov 18". */
+  meta: string;
+  /** Its `summary`, split on backticks, odd pieces being code. */
+  summary: string[];
+  text: string;
+};
+
+/** Said with a reorderable row's name. */
+export type ThreadListInstructionsState = { text: string };
 
 /** What a row's time hands render functions: how long ago the thread changed, like "2h". */
 export type ThreadListTimeState = { label: string };
@@ -280,6 +358,8 @@ export type ThreadListApi = {
    * Offered while `onDelete` is set and no delete is pending.
    */
   readonly delete: ((id: string) => boolean) | undefined;
+  /** Moves a pinned thread to `index` among the pinned ones through `onReorder`. Offered while they can be moved. */
+  readonly reorder: ((id: string, index: number) => boolean) | undefined;
   /** The threads by id and title, for agents. */
   threadItems: () => { value: string; label: string }[];
   /** The row menu, built on `menuBase`. */
@@ -314,6 +394,18 @@ export type ThreadListApi = {
   openMenu: (id: string, event?: Event) => void;
   /** Called by the link's `contextmenu`, which a right-click, Shift+F10 and the context-menu key fire: opens its menu. */
   openContextMenu: (id: string, event: MouseEvent) => void;
+  /** Called by a row: lets a mouse or pen drag it while it's pinned and reorderable. */
+  pressRow: (event: PointerEvent, id: string) => void;
+  /** Called by a row: joins the reorder while its thread can be moved. */
+  bindReorder: (el: HTMLElement, id: string) => () => void;
+  /** Whether a thread is picked up, and whether a pointer drags it. */
+  reorderMarks: (state: ThreadListState, id: string) => { grabbed: boolean; dragging: boolean };
+  /** Slot states, memoized per thread. */
+  previewState: (state: ThreadListState, id: string) => ThreadListPreviewState;
+  previewCardState: (state: ThreadListState) => ThreadListPreviewCardState;
+  rootState: ThreadListRootState;
+  /** Called as a `ui-hover-card` shows another thread. */
+  showPreview: (id: string) => void;
   /** Called by the dialog's Delete. */
   confirmDelete: (event?: Event) => void;
   /** Called by the dialog's Cancel. */
@@ -335,7 +427,7 @@ type Slot<
 type RowProps = BaseSlotProps & Cell;
 
 type ThreadListSlots = {
-  root: Slot;
+  root: Slot<BaseSlotProps, ThreadListRootState>;
   new: Slot;
   viewport: Slot;
   grid: Slot<BaseSlotProps, ThreadListGridState>;
@@ -364,6 +456,9 @@ type ThreadListSlots = {
   "dialog-delete": Slot<BaseSlotProps, { pending: boolean }>;
   end: Slot<BaseSlotProps, { status: ThreadListState["loadStatus"] }>;
   retry: Slot;
+  instructions: Slot<BaseSlotProps, ThreadListInstructionsState>;
+  "preview-card": Slot<BaseSlotProps, ThreadListPreviewCardState>;
+  preview: Slot<RowProps, ThreadListPreviewState>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -373,10 +468,12 @@ export type ThreadListPrimitive = ReturnType<
 
 const NO_THREADS: Thread[] = [];
 const NO_IDS: string[] = [];
+const NO_SORTABLE: Readonly<Record<string, true>> = {};
 // The rows' heights before the viewport binds and reads `--kind-thread-row-height` and `-tall`. A row with a second
 // line is measured, since it may wrap.
 const ROW_HEIGHT = 36;
 const TALL_ROW_HEIGHT = 52;
+const UNDO_DURATION = 8000;
 // "Done" shows its newest thread and unread ones, then a page at a time.
 const DONE_SHOWN = 1;
 const DONE_PAGE = 10;
@@ -519,24 +616,63 @@ const can = (options: ThreadListOptions) => ({
   canDelete: options.onDelete !== undefined,
   canArchive: options.onArchive !== undefined && options.view !== "archived",
   canUnarchive: options.onUnarchive !== undefined && options.view === "archived",
+  canReorder: options.onReorder !== undefined && options.view !== "archived",
 });
+
+// The pinned ids in the host's order, and which of them can move. The previous arrays stay while nothing changed.
+const pinnedOf = (
+  threads: readonly Thread[],
+  options: ThreadListOptions,
+  moving: readonly string[],
+  before?: Pick<ThreadListState, "pinnedOrder" | "sortable">,
+): Pick<ThreadListState, "pinnedOrder" | "sortable"> => {
+  const ids = can(options).canReorder
+    ? threads.filter((thread) => thread.pinned && !thread.archived && !moving.includes(thread.id))
+    : [];
+  if (
+    before &&
+    ids.length === before.pinnedOrder.length &&
+    ids.every((thread, index) => thread.id === before.pinnedOrder[index])
+  )
+    return before;
+  const pinnedOrder = ids.length ? ids.map((thread) => thread.id) : NO_IDS;
+  const sortable =
+    pinnedOrder.length > 1 ? Object.fromEntries(pinnedOrder.map((id) => [id, true as const])) : NO_SORTABLE;
+  return { pinnedOrder, sortable };
+};
+
+// Pinned threads in the order a move shows, the rest as they are; grouping keeps each group's relative order.
+const inOrder = (threads: readonly Thread[], order: readonly string[]) => {
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  return [...order.flatMap((id) => byId.get(id) ?? []), ...threads.filter((thread) => !thread.pinned)];
+};
 
 type Abilities = Pick<ThreadListState, "canRename" | "canPin" | "canShare" | "canArchive" | "canDelete">;
 
-const menuActions = (abilities: Abilities, pinned: boolean) => [
+const menuActions = (abilities: Abilities, pinned: boolean, up = false, down = false) => [
   ...(abilities.canRename ? [{ value: "rename" as const, label: "Rename" }] : []),
   ...(abilities.canPin ? [{ value: "pin" as const, label: pinned ? "Unpin" : "Pin" }] : []),
+  ...(up ? [{ value: "move-up" as const, label: "Move up" }] : []),
+  ...(down ? [{ value: "move-down" as const, label: "Move down" }] : []),
   ...(abilities.canShare ? [{ value: "share" as const, label: "Share" }] : []),
   ...(abilities.canArchive ? [{ value: "archive" as const, label: "Archive" }] : []),
   ...(abilities.canDelete ? [{ value: "delete" as const, label: "Delete" }] : []),
 ];
 
 // The archived view offers Unarchive in More's place, and no menu.
-const hasMenu = (state: Abilities & Pick<ThreadListState, "view">) =>
-  state.view !== "archived" &&
-  (state.canRename || state.canPin || state.canShare || state.canArchive || state.canDelete);
+const hasActions = (state: Abilities) =>
+  state.canRename || state.canPin || state.canShare || state.canArchive || state.canDelete;
+
+const hasMenu = (state: Abilities & Pick<ThreadListState, "view" | "canReorder">) =>
+  state.view !== "archived" && (hasActions(state) || state.canReorder);
+
+// Reordering alone gives a menu only to the rows it can move.
+const hasRowMenu = (state: ThreadListState, id: string) =>
+  hasMenu(state) && (hasActions(state) || !!state.sortable[id]);
 
 const hasSecondCell = (state: ThreadListState) => hasMenu(state) || state.canUnarchive;
+const previewBlocked = (state: ThreadListState) =>
+  !!(state.renaming || state.menuOpenFor || state.reorderDraft?.keys.length);
 
 // One array per set of actions, since `menuBase` asks for one array per input.
 const menuData = new Map<string, MenuData>();
@@ -579,6 +715,7 @@ const presentation = (options: ThreadListOptions) => ({
   canLoadMore: options.onLoadMore !== undefined,
   groupBy: options.groupBy ?? "date",
   view: options.view ?? "active",
+  hoverPreview: options.hoverPreview ?? false,
 });
 
 const threadOf = (state: ThreadListState, id: string | null) => {
@@ -614,6 +751,18 @@ const ownRow = (column?: number, { marks = true } = {}) =>
     donePages: [],
     moving: [],
     empty: [],
+    pinnedOrder: [],
+    sortable: byValue,
+    reorderDraft: {
+      values: byValue,
+      moved: (before, after, notify) => {
+        for (const key of new Set([...(before?.keys ?? []), ...(after?.keys ?? [])])) notify(key);
+        if (before?.pointer !== after?.pointer) for (const key of after?.keys ?? []) notify(key);
+      },
+    },
+    canReorder: [],
+    hoverPreview: [],
+    previewFor: [],
   });
 
 const threadIn = (entry: ThreadListEntry | undefined) =>
@@ -647,6 +796,12 @@ const ownTime = selects<ThreadListState, ThreadListApi, RowProps>({
   donePages: [],
   moving: [],
   empty: [],
+  pinnedOrder: [],
+  sortable: [],
+  reorderDraft: [],
+  canReorder: [],
+  hoverPreview: [],
+  previewFor: [],
 });
 
 const outsideRows = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
@@ -663,6 +818,42 @@ const outsideRows = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   renaming: [],
   donePages: [],
   moving: [],
+  pinnedOrder: [],
+  sortable: [],
+  reorderDraft: [],
+  previewFor: [],
+});
+
+// Parts that aren't rows: the instructions hear which threads can move, and the card hears what disables it.
+const selectsSortable = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
+  time: [],
+  rows: [],
+  entries: [],
+  visible: [],
+  starts: [],
+  size: [],
+  active: [],
+  focused: [],
+  value: [],
+  menuFor: [],
+  menuOpenFor: [],
+  renaming: [],
+  reorderDraft: [],
+  previewFor: [],
+});
+const selectsCard = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
+  time: [],
+  rows: [],
+  entries: [],
+  visible: [],
+  starts: [],
+  size: [],
+  active: [],
+  focused: [],
+  value: [],
+  sortable: [],
+  pinnedOrder: [],
+  previewFor: [],
 });
 
 const rowAttrs = (state: ThreadListState, value: string) => {
@@ -672,6 +863,10 @@ const rowAttrs = (state: ThreadListState, value: string) => {
     style: css({ "--kind-thread-row-start": start === undefined ? undefined : `${start}px` }),
   };
 };
+
+/** How to move a pinned thread from the keyboard. */
+export const reorderHelp =
+  "Press Space to move a pinned chat, then the arrows. Press Space again to drop it.";
 
 /** The fold row's words: "12 more done", or "Show less" once all of "Done" shows. */
 export const foldLabel = (count: number) => (count > 0 ? `${count} ${WORDS.moreDone}` : "Show less");
@@ -720,6 +915,9 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
     groupBy: "string",
     view: "string",
     groupLabels: "value",
+    toaster: "value",
+    hoverPreview: "boolean",
+    onReorder: "callback",
   },
   state: (options) => {
     const threads = options.threads ?? NO_THREADS;
@@ -738,6 +936,9 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       size: sizeOf(rows, groupBy),
       donePages: 0,
       moving: NO_IDS,
+      ...pinnedOf(threads, options, NO_IDS),
+      reorderDraft: null,
+      previewFor: null,
       empty: isEmpty(threads, options),
       active: null,
       focused: null,
@@ -788,8 +989,10 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         view: ThreadListOptions["view"],
         donePages: number,
         moving: readonly string[],
-      ) =>
-        threadListRows(moving.length ? threads.filter((thread) => !moving.includes(thread.id)) : threads, {
+        order: readonly string[] | undefined,
+      ) => {
+        const listed = moving.length ? threads.filter((thread) => !moving.includes(thread.id)) : threads;
+        return threadListRows(order ? inOrder(listed, order) : listed, {
           now,
           locale,
           timeZone,
@@ -797,7 +1000,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           groupBy,
           view,
           donePages,
-        }),
+        });
+      },
     );
     // Each row's second line by thread id, with what it was read from.
     const summaries = new Map<
@@ -815,11 +1019,13 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       estimate: (index) => (isTall(store.get().rows[index], store.get().groupBy) ? tallHeight : rowHeight),
       key: (index) => keyAt(index) ?? String(index),
       keep: () => {
-        const { active, entries, renaming, menuOpenFor } = store.get();
+        const { active, entries, renaming, menuOpenFor, sortable } = store.get();
         return [
           active?.row,
           renaming && entries[renaming]?.index,
           menuOpenFor && entries[menuOpenFor]?.index,
+          // Reorder needs every movable row in the page. Pinned rows are few and at the top.
+          ...Object.keys(sortable).map((id) => entries[id]?.index),
         ].filter((index): index is number => typeof index === "number");
       },
       onEnd: () => {
@@ -845,11 +1051,44 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       rows: () => store.get().rows.length,
       cols,
       pageSize: () => Math.max(1, Math.floor((viewport?.clientHeight ?? 0) / tallHeight)),
-      // The fold row has its button and nothing beside it.
-      disabled: (cell) => !isThread(cell.row) && !(isFold(cell.row) && cell.col === 0),
+      // The fold row has its button and nothing beside it, as does a row with no More.
+      disabled: (cell) =>
+        isThread(cell.row)
+          ? cell.col === 1 && !store.get().canUnarchive && !hasRowMenu(store.get(), keyAt(cell.row) ?? "")
+          : !(isFold(cell.row) && cell.col === 0),
       reveal: (cell) => virtual.scrollToIndex(cell.row),
       onMove: (cell) => store.set({ focused: `${keyAt(cell.row)}:${cell.col}` }),
     });
+
+    // A move from the menu or `reorder()`, which has no draft to name it.
+    let moved: { id: string; reason: "item-press" | "imperative"; event?: Event } | undefined;
+    const reorder = createReorder(context, {
+      slot: "row",
+      key: "pinnedOrder",
+      draft: "reorderDraft",
+      disabled: () => !store.get().canReorder,
+      label: (id) => plainText(threadOf(store.get(), id)?.title ?? ""),
+      set: (order, change) => {
+        const id = moved?.id ?? store.get().reorderDraft?.key;
+        return (
+          id !== undefined &&
+          !dispatch(context, "onReorder", id, { ...change, ...moved, index: order.indexOf(id), order })
+        );
+      },
+    });
+    const moveTo = (id: string, index: number, reason: "item-press" | "imperative", event?: Event) => {
+      if (!store.get().sortable[id]) return false;
+      moved = { id, reason, ...(event && { event }) };
+      try {
+        return reorder.move(id, index);
+      } finally {
+        moved = undefined;
+      }
+    };
+    // The pinned order as shown, which leads the host's while a move is pending.
+    const shownOrder = (state = store.get()) => state.reorderDraft?.order ?? state.pinnedOrder;
+    const moveBy = (id: string, step: number, event?: Event) =>
+      moveTo(id, shownOrder().indexOf(id) + step, "item-press", event);
 
     // The thread at or after `index` in the rows now, else the last one before it, else -1.
     const threadNear = (index: number) => {
@@ -887,6 +1126,9 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           store.set({ moving });
         }
       }
+      const { pinnedOrder, sortable } = store.get();
+      const pinned = pinnedOf(threads, options, moving, { pinnedOrder, sortable });
+      if (pinned.pinnedOrder !== pinnedOrder) store.set(pinned);
       const { now, locale, timeZone, labels } = groupOptions(options);
       const rows = rowsOf(
         threads,
@@ -898,6 +1140,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         options.view,
         donePages,
         moving,
+        store.get().reorderDraft?.order,
       );
       const empty = isEmpty(
         moving.length ? threads.filter((thread) => !moving.includes(thread.id)) : threads,
@@ -923,14 +1166,22 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       if (value !== store.get().value) store.set({ value });
       readTime(options);
       showRows(options);
+      tellActivity(options);
     });
 
     const known = (id: string) => threadOf(store.get(), id) !== undefined;
     const details = (event: Event | undefined) =>
       event ? { reason: "item-press" as const, event } : { reason: "imperative" as const };
 
+    const follow = (event: MouseEvent, id: string) => {
+      // A modified click opens the link elsewhere, which isn't a selection.
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (store.get().canSelect && !select(id, event)) event.preventDefault();
+    };
+    // A toast's Open may name a thread with no row: one folded under "Done", or an active one in the archived view.
+    const hostThread = (id: string) => context.options().threads?.find((thread) => thread.id === id);
     const select = (id: string, event?: Event) =>
-      known(id) && !dispatch(context, "onSelect", id, details(event));
+      !!hostThread(id) && !dispatch(context, "onSelect", id, details(event));
 
     const runRename = (id: string, title: string, source: ChangeSource) => {
       const { onRename } = context.options();
@@ -991,6 +1242,51 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
     const share = (id: string, event?: Event) =>
       known(id) && !dispatch(context, "onShare", id, details(event));
 
+    const restore = (id: string) => {
+      const { moving } = store.get();
+      if (!moving.includes(id)) return false;
+      const rest = moving.filter((each) => each !== id);
+      store.set({ moving: rest.length ? rest : NO_IDS });
+      showRows();
+      return true;
+    };
+
+    // Each thread's latest Archive or Unarchive, so an older one that settles late can't undo it.
+    const moves = new Map<string, Promise<unknown>>();
+
+    // Undo waits for the archive, so a slow one can't land after the unarchive.
+    const offerUndo = (thread: Thread, archiving: Promise<unknown>) => {
+      const { toaster, onUnarchive } = context.options();
+      if (!toaster || !onUnarchive) return;
+      const toastId = `kind-thread-archived-${thread.id}`;
+      const title = plainText(thread.title);
+      toaster(`${title} archived`, {
+        id: toastId,
+        duration: UNDO_DURATION,
+        action: {
+          label: WORDS.undo,
+          onAction: async (_event, { source }) => {
+            await archiving;
+            const restored = restore(thread.id);
+            try {
+              await context.options().onUnarchive?.(thread.id, { source });
+            } catch (error) {
+              // Still archived, so it leaves again.
+              if (restored && !store.get().moving.includes(thread.id)) {
+                store.set({ moving: [...store.get().moving, thread.id] });
+                showRows();
+              }
+              announce(`${title} was not restored`, { priority: "polite" });
+              throw error;
+            }
+          },
+        },
+      });
+      void archiving.catch(() => {
+        if (moves.get(thread.id) === archiving) toaster.dismiss(toastId);
+      });
+    };
+
     // Moves the thread out at once; a rejection brings it back and says so.
     const move = (id: string, callback: "onArchive" | "onUnarchive", source: ChangeSource) => {
       const run = context.options()[callback];
@@ -1004,13 +1300,12 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       } catch (error) {
         result = Promise.reject(error);
       }
-      void Promise.resolve(result).catch(() => {
-        const { moving } = store.get();
-        if (!moving.includes(id)) return;
-        const rest = moving.filter((each) => each !== id);
-        store.set({ moving: rest.length ? rest : NO_IDS });
-        showRows();
-        announce(`${plainText(thread.title)} ${WORDS.wasRestored}`, { priority: "polite" });
+      const running = Promise.resolve(result);
+      moves.set(id, running);
+      if (callback === "onArchive") offerUndo(thread, running);
+      void running.catch(() => {
+        if (moves.get(id) === running && restore(id))
+          announce(`${plainText(thread.title)} ${WORDS.wasRestored}`, { priority: "polite" });
       });
       return true;
     };
@@ -1031,8 +1326,21 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       if (action === "rename") afterClose = () => void inlineEdit.start(id);
       else if (action === "delete") afterClose = () => requestDelete(id, source);
       else if (action === "pin") pin(id, undefined, event);
+      else if (action === "move-up") afterClose = () => void moveBy(id, -1, event);
+      else if (action === "move-down") afterClose = () => void moveBy(id, 1, event);
       else if (action === "share") share(id, event);
       else if (action === "archive") move(id, "onArchive", source);
+    });
+    let drafted: ReorderDraft | null = null;
+    store.subscribe(() => {
+      const { reorderDraft } = store.get();
+      if (reorderDraft === drafted) return;
+      drafted = reorderDraft;
+      showRows();
+    });
+    // Disabling a Hover Card doesn't close an open one.
+    store.subscribe(() => {
+      if (previewBlocked(store.get()) && preview.isOpen()) preview.close();
     });
     let frame = 0;
     context.onDestroy(() => {
@@ -1081,12 +1389,55 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       });
 
     const menuContentState = memo(
-      (thread: Thread | undefined, abilities: Abilities): ThreadListMenuContentState => ({
+      (
+        thread: Thread | undefined,
+        abilities: Abilities,
+        up: boolean,
+        down: boolean,
+      ): ThreadListMenuContentState => ({
         finalFocus: () => (opener?.isConnected ? opener : thread ? rowFocus(thread.id, 1) : null),
         thread,
-        actions: menuActions(abilities, thread?.pinned ?? false),
+        actions: menuActions(abilities, thread?.pinned ?? false, up, down),
       }),
     );
+    const preview = createHoverCardController<string>();
+    const anchor: VirtualAnchor = {
+      getBoundingClientRect: () => {
+        const id = preview.getPayload();
+        const { y = 0, height = 0 } =
+          (id === undefined ? null : context.element("row", id))?.getBoundingClientRect() ?? {};
+        const { x = 0, width = 0 } = context.element("root")?.getBoundingClientRect() ?? {};
+        return { x, y, width, height };
+      },
+    };
+    const rootState: ThreadListRootState = {
+      previewController: preview,
+      onPreviewOpenChange: (open, details) => {
+        if (open && previewBlocked(store.get())) details.cancel();
+      },
+    };
+    const previewCardState = memo(
+      (disabled: boolean): ThreadListPreviewCardState => ({ controller: preview, anchor, disabled }),
+    );
+    // Each thread's preview card, with what it was read from.
+    const previews = new Map<
+      string,
+      { state: ThreadListPreviewState; from: Thread | undefined; time: RelativeTimeOptions }
+    >();
+    const activity = createThreadActivity();
+    context.onDestroy(activity.dispose);
+    const tellActivity = (options: ThreadListOptions) =>
+      activity.update({
+        threads: options.threads ?? NO_THREADS,
+        value: options.value ?? null,
+        toaster: options.toaster,
+        open: ({ id, href }) => {
+          if (href)
+            return { label: "Open", href, onAction: (event) => event && follow(event as MouseEvent, id) };
+          return options.onSelect && { label: "Open", onAction: (event) => void select(id, event) };
+        },
+      });
+    tellActivity(context.options());
     const abilities = memo(
       (
         canRename: boolean,
@@ -1113,7 +1464,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         if (!store.get().canSelect) return undefined;
         return (id: string) => {
           if (!select(id)) return false;
-          const href = threadOf(store.get(), id)?.href;
+          const href = hostThread(id)?.href;
           if (href) location.assign(href);
           return true;
         };
@@ -1161,6 +1512,59 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           return true;
         };
       },
+      get reorder() {
+        const { sortable } = store.get();
+        if (!Object.keys(sortable).length) return undefined;
+        return (id: string, index: number) => moveTo(id, index, "imperative");
+      },
+      pressRow: (event, id) => {
+        const target = event.composedPath()[0] as Element | undefined;
+        // Touch scrolls the list, so it moves threads from the menu instead.
+        if (!store.get().sortable[id] || event.pointerType === "touch" || target?.closest("button, input"))
+          return;
+        reorder.pointerdown(event, id);
+      },
+      bindReorder: (el, id) => {
+        let unbind: (() => void) | undefined;
+        const follow = () => {
+          const movable = !!store.get().sortable[id];
+          if (movable === !!unbind) return;
+          unbind?.();
+          unbind = movable ? reorder.bind(el, { key: id, props: { value: id } }) : undefined;
+        };
+        follow();
+        const unsubscribe = store.subscribe(follow);
+        return () => {
+          unsubscribe();
+          unbind?.();
+        };
+      },
+      reorderMarks: (state, id) => ({
+        grabbed: reorder.moving(state, id),
+        dragging: reorder.dragging(state, id),
+      }),
+      previewState: (state, id) => {
+        const thread = threadOf(state, id);
+        const found = previews.get(id);
+        if (found && found.from === thread && found.time === state.time) return found.state;
+        const status = thread && threadMark(thread, { unreadOnly: false })?.label;
+        const when = thread?.updatedAt && timeLabel(thread.updatedAt, state.time);
+        const next = {
+          state: {
+            title: thread?.title ?? "",
+            meta: [status, when].filter(Boolean).join(" · "),
+            summary: thread?.summary ? codeSpans(thread.summary) : [],
+            text: thread?.preview ?? "",
+          },
+          from: thread,
+          time: state.time,
+        };
+        previews.set(id, next);
+        return next.state;
+      },
+      showPreview: (id) => store.set({ previewFor: id }),
+      previewCardState: (state) => previewCardState(previewBlocked(state)),
+      rootState,
       threadItems: () =>
         store
           .get()
@@ -1271,6 +1675,10 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         if (cell.row >= 0 && !grid.isActive(store.get(), cell)) grid.focus(cell);
       },
       linkKeydown: (event, id) => {
+        const { reorderDraft, sortable } = store.get();
+        // Space picks a pinned thread up, unless a typeahead search is under way; while it's up, every key moves it.
+        const pickUp = event.key === " " && !typeahead.active() && !!sortable[id];
+        if ((reorderDraft?.keys.length || pickUp) && reorder.keydown(event, id)) return;
         if (grid.keydown(event)) return;
         if (event.key === "F2" && store.get().canRename) {
           event.preventDefault();
@@ -1290,11 +1698,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         const row = typeahead(event.key, titles, entries[id]?.index ?? -1);
         if (row !== -1) grid.focus({ row, col: 0 }, { reason: "list-navigation", event });
       },
-      follow: (event, id) => {
-        // A modified click opens the link elsewhere, which isn't a selection.
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        if (store.get().canSelect && !select(id, event)) event.preventDefault();
-      },
+      follow,
       openMenu: (id, event) => {
         const anchor = context.element("more", id);
         if (!anchor) return;
@@ -1309,7 +1713,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       // Not UI SDK's `MenuContextTrigger`, which becomes the menu's trigger and so presents every open as a popover,
       // a phone's sheet from More included. iOS fires no `contextmenu`; More always shows on touch screens.
       openContextMenu: (id, event) => {
-        if (!hasMenu(store.get())) return;
+        if (!hasRowMenu(store.get(), id)) return;
         event.preventDefault();
         const keyboard = event.button !== 2;
         const anchor = keyboard ? context.element("link", id) : { x: event.clientX, y: event.clientY };
@@ -1337,11 +1741,17 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           },
         }),
       },
-      menuContentState: (state) =>
-        menuContentState(
-          threadOf(state, state.menuFor),
+      menuContentState: (state) => {
+        const thread = threadOf(state, state.menuFor);
+        const order = shownOrder(state);
+        const at = thread && state.sortable[thread.id] ? order.indexOf(thread.id) : -1;
+        return menuContentState(
+          thread,
           abilities(state.canRename, state.canPin, state.canShare, state.canArchive, state.canDelete),
-        ),
+          at > 0,
+          at >= 0 && at < order.length - 1,
+        );
+      },
       dialogState: (state) =>
         dialogState(!state.deletePending, state.deleting, threadOf(state, state.deleting)),
     };
@@ -1357,6 +1767,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         "data-view": state.view,
       }),
       bind: (_el, { api }) => api.bindClock(),
+      state: (_state, { api }) => api.rootState,
     }),
     new: slot({
       role: "button",
@@ -1383,8 +1794,16 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         menuOpenFor: [],
         renaming: [],
         deleteOpen: [],
+        pinnedOrder: [],
+        sortable: [],
+        reorderDraft: [],
+        previewFor: [],
       }),
-      state: (state) => ({ visible: state.visible, rows: state.rows }),
+      state: (state, { api }) => ({
+        visible: state.visible,
+        rows: state.rows,
+        preview: state.hoverPreview ? api.previewCardState(state).controller : null,
+      }),
       attrs: (state) => ({
         "aria-label": state.label,
         "aria-rowcount": String(state.rows.length),
@@ -1416,21 +1835,27 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       role: "row",
       props: { value: "string" },
       selects: ownRow(),
-      attrs: (state, { props }) => ({
+      attrs: (state, { props, api }) => ({
         ...rowAttrs(state, props.value),
+        "data-sortable": state.sortable[props.value] ? "" : undefined,
+        "data-grabbed": api.reorderMarks(state, props.value).grabbed ? "" : undefined,
+        "data-dragging": api.reorderMarks(state, props.value).dragging ? "" : undefined,
         "data-current": state.value === props.value ? "" : undefined,
         "data-menu-open": state.menuOpenFor === props.value ? "" : undefined,
         "data-renaming": state.renaming === props.value ? "" : undefined,
         "data-unread": threadOf(state, props.value)?.unread ? "" : undefined,
         "data-tall": isTall(state.entries[props.value], state.groupBy) ? "" : undefined,
       }),
+      on: { pointerdown: (event, { api, props }) => api.pressRow(event as PointerEvent, props.value) },
       // Rows mount as the list scrolls, and a web row's parts get their attributes after it's styled.
       bind: (el, { api, props }) => {
         const release = holdTransitions(el);
         const unmeasure = api.measureRow(el, props.value);
+        const unsort = api.bindReorder(el, props.value);
         return () => {
           release();
           unmeasure();
+          unsort();
         };
       },
     }),
@@ -1449,7 +1874,15 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         href: threadOf(state, props.value)?.href,
         "aria-current": state.value === props.value ? "page" : undefined,
         // Grouped by status, the time is how long it has waited or run, which joins the row's name.
-        "aria-describedby": state.groupBy === "status" ? timeId(id, props.value) : undefined,
+        "aria-describedby":
+          [
+            state.groupBy === "status" && timeId(id, props.value),
+            state.sortable[props.value] && `${id}-instructions`,
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined,
+        // A drag would otherwise take the link's URL along.
+        draggable: state.sortable[props.value] ? "false" : undefined,
         tabindex: api.grid.tabIndex(state, cellOf(state, props.value, 0)),
       }),
       on: {
@@ -1542,7 +1975,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       focus: "native",
       props: { value: "string" },
       selects: ownRow(1),
-      present: hasMenu,
+      present: (state, { props }) => hasRowMenu(state, props.value),
       press: ({ api, props }, event) => api.openMenu(props.value, event),
       attrs: (state, { props, api }) => ({
         type: "button",
@@ -1706,6 +2139,32 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       press: ({ api }) => api.retry(),
       attrs: () => ({ type: "button", "data-kind-button": "", "data-kind-size": "sm" }),
     }),
+    // Outside the rows, since each reorderable link points here.
+    instructions: slot<BaseSlotProps, ThreadListInstructionsState>({
+      selects: selectsSortable,
+      present: (state) => Object.keys(state.sortable).length > 0,
+      state: () => ({ text: reorderHelp }),
+      attrs: (_state, { id }) => ({ id: `${id}-instructions` }),
+    }),
+    // Holds the Hover Card every row's link shares.
+    "preview-card": slot<BaseSlotProps, ThreadListPreviewCardState>({
+      selects: selectsCard,
+      present: (state) => state.hoverPreview,
+      state: (state, { api }) => api.previewCardState(state),
+      attrs: (state) => ({ "data-motion": state.motion }),
+      bind: (el, { api }) =>
+        hearComposed(el, {
+          payloadchange: (detail) => api.showPreview((detail as { value: string }).value),
+        }),
+    }),
+    // What the card shows: all of it is in the row or the thread, so agents skip it.
+    preview: slot<RowProps, ThreadListPreviewState>({
+      props: { value: "string" },
+      selects: ownTime,
+      present: (state, { props }) => threadOf(state, props.value) !== undefined,
+      state: (state, { api, props }) => api.previewState(state, props.value),
+      attrs: () => ({ "data-agent-hidden": "" }),
+    }),
   }),
   agent: {
     actions: [
@@ -1718,6 +2177,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       "unarchive",
       "showMoreDone",
       "delete",
+      "reorder",
     ],
     items: (api) => api.threadItems(),
     closed: true,

@@ -320,6 +320,7 @@ const cases = {
       onSelect: noop,
       onRename: noop,
       onDelete: noop,
+      hoverPreview: true,
     },
     keys: {
       heading: ["heading:pinned", "heading:done"],
@@ -332,6 +333,7 @@ const cases = {
       // Present only without a status mark, and in `view: "archived"`.
       unread: ["b"],
       unarchive: ["b"],
+      preview: ["a"],
       ...Object.fromEntries(["fold-row", "fold-cell", "fold"].map((slot) => [slot, ["fold:done"]])),
     },
   },

@@ -490,6 +490,13 @@ export const components = {
       "A Share button whose dialog chooses who can open the chat and shows the link the host makes, with Copy link.",
     uses: ["internal-segmented-control"],
   },
+  toaster: {
+    group: "shell",
+    when: "you confirm something briefly, like a copied link, offer Undo, or say a background chat finished.",
+    title: "Toast",
+    description: "Brief messages in a corner that stack, swipe away and take an action like Undo.",
+    uses: [],
+  },
 
   // wave-6-task-9: Message author, time and outcomes
 

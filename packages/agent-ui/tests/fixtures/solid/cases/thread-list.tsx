@@ -2,6 +2,7 @@ import type { Thread } from "@kind-ui/agent-ui";
 import type { AgentAction } from "@ui-sdk/solid/agent";
 import { createSignal, onSettled } from "solid-js";
 import { ThreadList } from "../../../../src/solid/thread-list.js";
+import { createToaster, Toaster } from "../../../../src/solid/toaster.js";
 import { expose } from "../../shared/expose.js";
 import {
   archivedThreads,
@@ -11,10 +12,13 @@ import {
   inboxThreads,
   manyThreads,
   NOW,
+  pinnedThreads,
+  reordered,
   threadListHost,
 } from "../../shared/thread-list.js";
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive } = threadListHost();
+const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
+const queue = createToaster();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
@@ -55,7 +59,43 @@ function Threads(props: { initial: Thread[]; confirmDelete?: boolean; inbox?: bo
   );
 }
 
+function Shell(props: { toasts?: boolean }) {
+  const [threads, setThreads] = createSignal(pinnedThreads);
+  const [value, setValue] = createSignal<string | null>("t3");
+  onSettled(() => expose({ kindHost: host, kindThreadList: { setThreads } }));
+  const change = (id: string, values: Partial<Thread>) =>
+    void setThreads((current) => current.map((each) => (each.id === id ? { ...each, ...values } : each)));
+  return (
+    <div class="flex h-[600px] w-[340px] flex-col p-2">
+      <ThreadList
+        id="threads"
+        threads={threads()}
+        value={value()}
+        now={NOW}
+        timeZone="UTC"
+        hoverPreview
+        toaster={props.toasts ? queue : undefined}
+        onSelect={(id, details) => {
+          select(id, details);
+          setValue(id);
+          details.cancel();
+        }}
+        onPinChange={(id, { pinned }) => change(id, { pinned })}
+        onReorder={(id, details) => {
+          move(id, details);
+          setThreads((current) => reordered(current, details.order));
+        }}
+        onArchive={(id, details) => archive(id, details).then(() => change(id, { archived: true }))}
+        onUnarchive={(id) => change(id, { archived: false })}
+      />
+      {props.toasts && <Toaster toaster={queue} />}
+    </div>
+  );
+}
+
 export const cases = {
+  pinned: () => <Shell toasts />,
+  background: () => <Shell />,
   all: () => <Threads initial={fixed} />,
   "no-confirm": () => <Threads initial={fixed} confirmDelete={false} />,
   ten: () => <Threads initial={manyThreads(10)} />,

@@ -93,6 +93,7 @@ import { defineShareDialog } from "./components/ui/web/share-dialog.js";
 import { defineConversationSearch } from "./components/ui/web/conversation-search.js";
 
 import { defineFacts } from "./components/ui/web/facts.js";
+import { defineToaster, toast } from "./components/ui/web/toaster.js";
 
 // SDK bindings: AI Chat
 
@@ -198,6 +199,7 @@ for (const define of [
   defineConversationSearch,
   defineDataTable,
   defineFacts,
+  defineToaster,
 ]) {
   define();
 }
@@ -326,6 +328,7 @@ const items = {
   "conversation-search": `<kind-conversation-search default-open></kind-conversation-search>`,
 
   facts: `<kind-facts></kind-facts>`,
+  toaster: `<kind-toaster></kind-toaster>`,
 
   // SDK bindings: AI Chat
 
@@ -482,3 +485,5 @@ Object.assign(main.querySelector("kind-data-table") as HTMLElement, {
 Object.assign(main.querySelector("kind-facts") as HTMLElement, {
   items: [{ label: "Weight", value: "1.2 kg" }],
 });
+// An empty Toaster draws nothing.
+toast("Saved");

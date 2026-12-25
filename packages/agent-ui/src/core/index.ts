@@ -768,17 +768,23 @@ export {
 
 export {
   foldLabel,
+  reorderHelp,
   type ThreadListAction,
   type ThreadListApi,
   type ThreadListDialogState,
   type ThreadListEntry,
   type ThreadListGridState,
+  type ThreadListInstructionsState,
   type ThreadListLinkState,
   type ThreadListLoadReason,
   type ThreadListMenuContentState,
   type ThreadListOptions,
+  type ThreadListPreviewCardState,
+  type ThreadListPreviewState,
   type ThreadListPrimitive,
   type ThreadListReason,
+  type ThreadListReorderDetails,
+  type ThreadListRootState,
   type ThreadListRow,
   type ThreadListRowsOptions,
   type ThreadListState,
@@ -843,6 +849,7 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
+export type { ToasterOptions, ToastQueue } from "./toaster.js";
 
 // wave-6-task-8: Share Dialog
 

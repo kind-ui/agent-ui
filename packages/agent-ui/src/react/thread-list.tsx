@@ -2,14 +2,17 @@
 
 import {
   type ThreadListGridState,
+  type ThreadListInstructionsState,
   type ThreadListLinkState,
   type ThreadListMenuContentState,
+  type ThreadListPreviewState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
 } from "@kind-ui/agent-ui/core";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import { createParts } from "@ui-sdk/react/primitive";
-import { type ComponentProps, Fragment, memo, type ReactNode } from "react";
+import { type ComponentProps, createContext, Fragment, memo, type ReactNode, useContext } from "react";
 import {
   KindAlertDialog,
   KindAlertDialogBackdrop,
@@ -49,6 +52,9 @@ const parts = createParts(threadListPrimitive, {
   "dialog-delete": "button",
   end: "div",
   retry: "button",
+  instructions: "span",
+  "preview-card": "div",
+  preview: "div",
 });
 
 export type ThreadListProps = ComponentProps<typeof parts.Root>;
@@ -59,7 +65,16 @@ export type ThreadListProps = ComponentProps<typeof parts.Root>;
  * row. Any `children` replace the default parts.
  */
 export function ThreadList({ children = DEFAULT_PARTS, ...props }: ThreadListProps) {
-  return <parts.Root {...props}>{children}</parts.Root>;
+  return (
+    <parts.Root {...props}>
+      {(state) => (
+        // Around the rows, so the server renders each preview trigger as the page does.
+        <HoverCard controller={state.previewController} onOpenChange={state.onPreviewOpenChange}>
+          {typeof children === "function" ? children(state) : children}
+        </HoverCard>
+      )}
+    </parts.Root>
+  );
 }
 
 export type ThreadListNewProps = ComponentProps<typeof parts.New>;
@@ -83,9 +98,20 @@ export const ThreadListViewport = parts.Viewport;
 
 export type ThreadListGridProps = ComponentProps<typeof parts.Grid>;
 
+// The Hover Card each link joins, while `hoverPreview` is set.
+const PreviewContext = createContext<ThreadListGridState["preview"]>(null);
+
 /** A `ThreadListHeading`, `ThreadListRow` or `ThreadListFold` for each row in view, unless you pass children. */
 export function ThreadListGrid({ children = DEFAULT_ROWS, ...props }: ThreadListGridProps) {
-  return <parts.Grid {...props}>{children}</parts.Grid>;
+  return (
+    <parts.Grid {...props}>
+      {(state) => (
+        <PreviewContext value={state.preview}>
+          {typeof children === "function" ? children(state) : children}
+        </PreviewContext>
+      )}
+    </parts.Grid>
+  );
 }
 
 const DEFAULT_ROWS = ({ visible, rows }: ThreadListGridState) =>
@@ -180,9 +206,14 @@ const UNARCHIVE = ({ label }: { label: string }) => label;
 
 export type ThreadListLinkProps = ComponentProps<typeof parts.Link>;
 
-/** A thread's link: its title and its one mark, then its second line, unless you pass children. */
+/**
+ * A thread's link: its title and its one mark, then its second line, unless you pass children. With `hoverPreview`,
+ * it opens the row's `ThreadListPreviewCard`.
+ */
 export function ThreadListLink({ children = DEFAULT_LINK, ...props }: ThreadListLinkProps) {
-  return <parts.Link {...props}>{children}</parts.Link>;
+  const preview = useContext(PreviewContext);
+  const link = <parts.Link {...props}>{children}</parts.Link>;
+  return preview ? <HoverCardTrigger payload={props.value} render={link} /> : link;
 }
 
 const DEFAULT_LINK = ({ value, title }: ThreadListLinkState) => (
@@ -194,14 +225,69 @@ const DEFAULT_LINK = ({ value, title }: ThreadListLinkState) => (
   </>
 );
 
+const codePieces = (pieces: string[]) =>
+  pieces.map((piece, index) =>
+    index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
+  );
+
 /** "Approval · Run `rm -rf dist`?": the lead, then the summary with its code. */
 const SUMMARY = ({ lead, pieces }: ThreadListSummaryState) => (
   <>
     {lead}
     {lead && pieces.length > 0 && " · "}
-    {pieces.map((piece, index) =>
-      index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
-    )}
+    {codePieces(pieces)}
+  </>
+);
+
+export type ThreadListInstructionsProps = ComponentProps<typeof parts.Instructions>;
+
+/** How to move a pinned thread from the keyboard, said with its row. Rendered only while rows can be moved. */
+export function ThreadListInstructions({ children = INSTRUCTIONS, ...props }: ThreadListInstructionsProps) {
+  return <parts.Instructions {...props}>{children}</parts.Instructions>;
+}
+
+const INSTRUCTIONS = ({ text }: ThreadListInstructionsState) => text;
+
+export type ThreadListPreviewCardProps = Omit<ComponentProps<typeof HoverCardContent>, "children"> & {
+  /** What the card shows for the thread whose link opened it, by its id: a `ThreadListPreview` by default. */
+  children?: (id: string) => ReactNode;
+};
+
+/** The one UI SDK Hover Card every row's link shares, with `hoverPreview`. Its props are `HoverCardContent`'s. */
+export function ThreadListPreviewCard({ children = PREVIEW, ...props }: ThreadListPreviewCardProps) {
+  return (
+    <parts.PreviewCard>
+      {({ anchor }) => (
+        <HoverCardContent
+          anchor={anchor}
+          side="right"
+          align="start"
+          sideOffset={8}
+          data-kind-popup=""
+          {...props}
+        >
+          {({ payload }) => (typeof payload === "string" ? children(payload) : null)}
+        </HoverCardContent>
+      )}
+    </parts.PreviewCard>
+  );
+}
+
+const PREVIEW = (id: string) => <ThreadListPreview value={id} />;
+
+export type ThreadListPreviewProps = ComponentProps<typeof parts.Preview>;
+
+/** A thread's full title, status, time, summary and `preview`, unless you pass children. */
+export function ThreadListPreview({ children = DEFAULT_PREVIEW, ...props }: ThreadListPreviewProps) {
+  return <parts.Preview {...props}>{children}</parts.Preview>;
+}
+
+const DEFAULT_PREVIEW = ({ title, meta, summary, text }: ThreadListPreviewState) => (
+  <>
+    <span data-thread-list-preview="title">{title}</span>
+    {meta && <span data-thread-list-preview="meta">{meta}</span>}
+    {summary.length > 0 && <span data-thread-list-preview="summary">{codePieces(summary)}</span>}
+    {text && <span data-thread-list-preview="text">{text}</span>}
   </>
 );
 
@@ -217,7 +303,7 @@ export type ThreadListMenuContentProps = Omit<ComponentProps<typeof KindMenuCont
   children?: (state: ThreadListMenuContentState) => ReactNode;
 };
 
-/** UI SDK's `MenuContent` with Rename, Pin or Unpin, Share and Delete, each while its callback is set. */
+/** UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, Archive and Delete, as set. */
 export function ThreadListMenuContent({ children = DEFAULT_ITEMS, ...props }: ThreadListMenuContentProps) {
   return (
     <parts.MenuContent>
@@ -351,5 +437,7 @@ const DEFAULT_PARTS = (
     </ThreadListViewport>
     <ThreadListMenu />
     <ThreadListDialog />
+    <ThreadListInstructions />
+    <ThreadListPreviewCard />
   </>
 );

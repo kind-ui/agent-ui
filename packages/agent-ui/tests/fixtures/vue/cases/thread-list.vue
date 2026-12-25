@@ -10,6 +10,8 @@ export const variants = [
   "inbox",
   "nothing-waiting",
   "archived",
+  "pinned",
+  "background",
 ] as const;
 
 const handlers = threadListHost();
@@ -21,6 +23,7 @@ export const allow = (step: AgentAction) => !step.confirm || handlers.host.permi
 import type { Thread } from "@kind-ui/agent-ui";
 import { onMounted, shallowRef } from "vue";
 import { ThreadList } from "../../../../src/vue/thread-list.js";
+import { createToaster, Toaster } from "../../../../src/vue/toaster.js";
 import { expose } from "../../shared/expose.js";
 import {
   archivedThreads,
@@ -30,11 +33,13 @@ import {
   inboxThreads,
   manyThreads,
   NOW,
+  pinnedThreads,
+  reordered,
 } from "../../shared/thread-list.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive } = handlers;
+const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = handlers;
 
 const sets: Record<string, () => Thread[]> = {
   ten: () => manyThreads(10),
@@ -43,18 +48,35 @@ const sets: Record<string, () => Thread[]> = {
   "nothing-waiting": () => doneThreads,
   archived: () => archivedThreads,
 };
-const initial = sets[props.variant]?.() ?? fixed;
+const shell = props.variant === "pinned" || props.variant === "background";
+const queue = createToaster();
+const initial = shell ? pinnedThreads : (sets[props.variant]?.() ?? fixed);
 const inbox = ["inbox", "nothing-waiting", "archived"].includes(props.variant);
 const view = props.variant === "archived" ? "archived" : undefined;
 const confirmDelete = props.variant === "no-confirm" ? false : undefined;
 
 const threads = shallowRef(initial);
-const value = shallowRef<string | null>(inbox ? null : (initial[1]?.id ?? null));
+const value = shallowRef<string | null>(shell ? "t3" : inbox ? null : (initial[1]?.id ?? null));
 const loadStatus = shallowRef<"idle" | "loading" | "error">();
 
 type Update<T> = T | ((previous: T) => T);
 const apply = <T,>(previous: T, next: Update<T>) =>
   typeof next === "function" ? (next as (previous: T) => T)(previous) : next;
+
+const change = (id: string, values: Partial<Thread>) => {
+  threads.value = threads.value.map((each) => (each.id === id ? { ...each, ...values } : each));
+};
+function onShellSelect(id: string, details: { reason: string; source?: string; cancel(): void }) {
+  select(id, details);
+  value.value = id;
+  details.cancel();
+}
+function onReorder(id: string, details: Parameters<typeof move>[1] & { order: string[] }) {
+  move(id, details);
+  threads.value = reordered(threads.value, details.order);
+}
+const onShellArchive = (id: string, details: { source: string }) =>
+  archive(id, details).then(() => change(id, { archived: true }));
 
 onMounted(() =>
   expose({
@@ -76,7 +98,24 @@ onMounted(() =>
 </script>
 
 <template>
-  <div class="flex h-[600px] w-[400px] flex-col p-2">
+  <div v-if="shell" class="flex h-[600px] w-[340px] flex-col p-2">
+    <ThreadList
+      id="threads"
+      :threads="threads"
+      :value="value"
+      :now="NOW"
+      time-zone="UTC"
+      hover-preview
+      :toaster="variant === 'pinned' ? queue : undefined"
+      :on-archive="onShellArchive"
+      :on-unarchive="(id: string) => change(id, { archived: false })"
+      :on-reorder="onReorder"
+      @select="onShellSelect"
+      @pin-change="(id: string, { pinned }: { pinned: boolean }) => change(id, { pinned })"
+    />
+    <Toaster v-if="variant === 'pinned'" :toaster="queue" />
+  </div>
+  <div v-else class="flex h-[600px] w-[400px] flex-col p-2">
     <ThreadList
       id="threads"
       :threads="threads"

@@ -90,6 +90,8 @@ export interface Thread {
   waitingSince?: string;
   /** The row's second line: "+120 −8 in 4 files", the latest step while running, or what it waits on. */
   summary?: string;
+  /** Longer text for Thread List's `hoverPreview` card, like the opening of the last reply. */
+  preview?: string;
   /** Whether it's archived: listed only in Thread List's `view: "archived"`. */
   archived?: boolean;
   unread?: boolean;

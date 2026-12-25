@@ -1,10 +1,11 @@
 ---
 title: Thread List
-description: List past chats by date, or background runs by what needs you, so people can open, rename, pin, archive or delete one.
+description: List past chats by date, or background runs by what needs you, so people can open, rename, pin, reorder, archive or delete one.
 ---
 
 import ThreadListExample from "../../../examples/thread-list/basic";
 import ThreadListInboxExample from "../../../examples/thread-list/inbox";
+import ThreadListShellExample from "../../../examples/thread-list/shell";
 
 Use a thread list beside a [conversation](./conversation.mdx) to move between chats. Each chat is a link, grouped under Pinned, then by when it last changed, with a More button that opens its menu. **New chat** sits above the list.
 
@@ -34,13 +35,16 @@ ThreadList
 │       └── ThreadListRetry
 ├── ThreadListMenu
 │   └── ThreadListMenuContent
-└── ThreadListDialog
-    ├── ThreadListDialogError
-    ├── ThreadListDialogCancel
-    └── ThreadListDialogDelete
+├── ThreadListDialog
+│   ├── ThreadListDialogError
+│   ├── ThreadListDialogCancel
+│   └── ThreadListDialogDelete
+├── ThreadListInstructions
+└── ThreadListPreviewCard
+    └── ThreadListPreview
 ```
 
-`ThreadList` renders these parts when you pass no children: a `nav` named by its `label`. `ThreadListNew` is the **New chat** button. `ThreadListViewport` scrolls the rows, and `ThreadListGrid` renders a `ThreadListHeading` for each group and a `ThreadListRow` for each chat in view. A row holds the chat's `ThreadListLink`, with its title, its one mark and its second line, how long ago it changed, and its More button. `ThreadListEmpty` and `ThreadListFold` show only when grouped by status. Pass a row a function of its link's `{ value, title }`, defined once outside a render, to replace what its link shows. `ThreadListEnd` shows after the rows while older chats load. `ThreadListMenu` is UI SDK's Menu, one for every row, and `ThreadListDialog` is the Alert Dialog that asks before a delete.
+`ThreadList` renders these parts when you pass no children: a `nav` named by its `label`. `ThreadListNew` is the **New chat** button. `ThreadListViewport` scrolls the rows, and `ThreadListGrid` renders a `ThreadListHeading` for each group and a `ThreadListRow` for each chat in view. A row holds the chat's `ThreadListLink`, with its title, its one mark and its second line, how long ago it changed, and its More button. `ThreadListEmpty` and `ThreadListFold` show only when grouped by status. Pass a row a function of its link's `{ value, title }`, defined once outside a render, to replace what its link shows. `ThreadListEnd` shows after the rows while older chats load. `ThreadListMenu` is UI SDK's Menu, one for every row, and `ThreadListDialog` is the Alert Dialog that asks before a delete. `ThreadListInstructions` says how to move a pinned chat, and `ThreadListPreviewCard` is the Hover Card every row's link shares.
 
 ## Usage
 
@@ -82,6 +86,30 @@ Pass `onArchive` to add **Archive** to the row menu. It moves the chat out of th
 <ThreadList threads={threads} view="archived" onUnarchive={(id) => update(id, { archived: false })} />
 ```
 
+### Undo and Background Chats
+
+Pass your Toaster's queue as `toaster` (`toast`, or one from `createToaster()`), with a [`Toaster`](./toaster.mdx) on the page. With `onArchive` and `onUnarchive`, archiving a chat then offers **Undo** for 8 seconds, which waits for the archive to finish and calls `onUnarchive`. If the archive is rejected, the toast goes and the chat comes back. If the undo is rejected, the toast stays, and screen readers hear the chat was not restored.
+
+A chat other than `value` that needs the person or ends its run raises a toast, "Fix the login redirect needs approval", with **Open**: one that waits stays up until it's opened or runs again, and finished and failed ones close on their own. Removing the list from the page closes its toasts. Without a `toaster`, the same changes are announced to screen readers, several at once joined into one message. Only changes count, so a chat's first `status` is silent. With [`createChatThreads`](../guides/ai-sdk-chat.mdx#keep-many-chats-running), its statuses drive this without more code.
+
+<Example caption="Press Ask for approval, then Open in the toast. Archive a chat and press Undo. Drag a pinned chat, or point at one to see its preview.">
+  <ThreadListShellExample />
+
+  <ExampleCode example="thread-list/shell" />
+</Example>
+
+### Reordering Pinned Chats
+
+Pass `onReorder` to let a person arrange two or more pinned chats. They drag a pinned row with a mouse or pen, or focus its link, press Space, move it with the Up and Down arrows and press Space to drop it; Escape puts it back. Each row's menu also has **Move up** and **Move down**, which is how a touch screen moves one. The order is yours: put the pinned chats in `details.order` in `threads`.
+
+```tsx
+onReorder={(id, { order }) => saveOrder(order)}
+```
+
+### Preview on Hover
+
+Set `hoverPreview` to show a card beside the list when the pointer rests on a chat, or its link has keyboard focus: the whole title, its status, when it changed, its `summary` and its `preview`, such as the start of the last reply. Everything in the card is also in the row or the chat, so it's hidden from agents, and touch never opens it.
+
 ### Opening a Chat
 
 A plain click on a link, or Enter, calls `onSelect` with the chat's `id`. Call `details.cancel()` to route inside your app instead; otherwise the link follows its `href`. A click with a modifier key opens the link elsewhere and doesn't call `onSelect`.
@@ -101,7 +129,7 @@ Pass `onNew` to show **New chat**, which calls it with `details.source` saying h
 
 ### The Row Menu
 
-The More button opens the row's menu, and so do a right-click or a long press on its link, Shift+F10 and the context-menu key. It offers **Rename** with `onRename`, **Pin** or **Unpin** with `onPinChange`, **Share** with `onShare`, **Archive** with `onArchive` and **Delete** with `onDelete`, each only while its callback is set. Without any of them, rows have no More button.
+The More button opens the row's menu, and so do a right-click or a long press on its link, Shift+F10 and the context-menu key. It offers **Rename** with `onRename`, **Pin** or **Unpin** with `onPinChange`, **Move up** and **Move down** on a pinned chat with `onReorder`, **Share** with `onShare`, **Archive** with `onArchive` and **Delete** with `onDelete`, each only while its callback is set. Without any of them, rows have no More button.
 
 **Rename** turns the title into a text field. Enter saves and Escape cancels, and an empty title doesn't save. `onRename` gets the chat's `id` and `details.title`, and the row keeps showing your `title` until you change it. Return a promise to keep renaming locked until it settles; a rejection is announced as "Chat not renamed". F2 on a focused link renames it too.
 
@@ -117,7 +145,7 @@ Set `confirmDelete={false}` to skip the dialog when you offer Undo instead. Eith
 
 ### Keyboard
 
-The list is one Tab stop. Up Arrow and Down Arrow move between chats and "N more done", skipping headings, and Left Arrow and Right Arrow move between a chat's link and its More button, mirrored in right-to-left. Home and End go to either end of the row, Ctrl+Home and Ctrl+End (Cmd on a Mac) to the first and last chat, and Page Up and Page Down by a screenful. Typing the first letters of a title moves to it.
+The list is one Tab stop. Up Arrow and Down Arrow move between chats and "N more done", skipping headings, and Left Arrow and Right Arrow move between a chat's link and its More button, mirrored in right-to-left. Home and End go to either end of the row, Ctrl+Home and Ctrl+End (Cmd on a Mac) to the first and last chat, and Page Up and Page Down by a screenful. Typing the first letters of a title moves to it. With `onReorder`, Space on a pinned chat picks it up.
 
 ### Long Histories
 
@@ -131,10 +159,10 @@ Only the rows in view render, at `--kind-thread-row-height` (36px), or at least 
 
 ### Agent
 
-An agent connected with `createAgent` finds the list by its label and reads `value`, the current chat. It lists the chats by `id` and title, and every action takes a chat's `id`, refusing an unknown one. Each action is offered only while its callback is set, and `rename` also only while no rename is pending. `select` calls `onSelect` and follows the link unless it's cancelled. `archive` and `unarchive` move a chat out as the buttons do, and `showMoreDone` shows the next page of Done while it holds runs back. `delete` opens the same dialog a person sees, whose **Delete** always needs a person to confirm, unless the host's `allow` lets it through; with `confirmDelete` off it calls `onDelete` at once.
+An agent connected with `createAgent` finds the list by its label and reads `value`, the current chat. It lists the chats by `id` and title, and every action takes a chat's `id`, refusing an unknown one. Each action is offered only while its callback is set, and `rename` also only while no rename is pending. `select` calls `onSelect` and follows the link unless it's cancelled. `archive` and `unarchive` move a chat out as the buttons do, `reorder(id, index)` moves a pinned chat to that place among them, and `showMoreDone` shows the next page of Done while it holds runs back. `delete` opens the same dialog a person sees, whose **Delete** always needs a person to confirm, unless the host's `allow` lets it through; with `confirmDelete` off it calls `onDelete` at once.
 
-<auto-type-table path="../../../../../packages/agent-ui/src/core/thread-list/thread-list.ts" name="ThreadListAgentActions" type='Pick<ThreadListApi, "select" | "newThread" | "rename" | "pin" | "share" | "archive" | "unarchive" | "showMoreDone" | "delete">' />
+<auto-type-table path="../../../../../packages/agent-ui/src/core/thread-list/thread-list.ts" name="ThreadListAgentActions" type='Pick<ThreadListApi, "select" | "newThread" | "rename" | "pin" | "share" | "archive" | "unarchive" | "showMoreDone" | "delete" | "reorder">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-thread-list>`, set `threads` as a property, and props are kebab-case attributes, so `confirmDelete` is `confirm-delete`. Each callback needs its attribute (`can-select`, `can-new`, `can-rename`, `can-pin`, `can-share`, `can-archive`, `can-unarchive`, `can-delete`, `can-load-more`) and fires an event: `threadselect`, `threadnew`, `threadrename`, `pinchange`, `threadshare`, `threadarchive`, `threadunarchive`, `threaddelete` and `loadmore`. In a `threadrename`, `threadarchive`, `threadunarchive` or `threaddelete` listener, call `event.detail.waitUntil(promise)` to hold the rename, bring the chat back on a rejection, or keep the dialog open.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-thread-list>`, set `threads` as a property, and props are kebab-case attributes, so `confirmDelete` is `confirm-delete`. Each callback needs its attribute (`can-select`, `can-new`, `can-rename`, `can-pin`, `can-share`, `can-archive`, `can-unarchive`, `can-delete`, `can-load-more`, `can-reorder`) and fires an event: `threadselect`, `threadnew`, `threadrename`, `pinchange`, `threadshare`, `threadarchive`, `threadunarchive`, `threaddelete`, `loadmore` and `threadreorder`, whose `detail.order` is the pinned chats' new order. Set `toaster` as a property, and `hover-preview` for the card. In a `threadrename`, `threadarchive`, `threadunarchive` or `threaddelete` listener, call `event.detail.waitUntil(promise)` to hold the rename, bring the chat back on a rejection, or keep the dialog open.
 </Caption>

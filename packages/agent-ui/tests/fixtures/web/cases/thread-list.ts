@@ -1,6 +1,7 @@
 import type { Thread } from "@kind-ui/agent-ui";
 import type { AgentAction } from "@ui-sdk/web/agent";
 import { defineThreadList } from "../../../../src/web/thread-list.js";
+import { createToaster, defineToaster } from "../../../../src/web/toaster.js";
 import {
   archivedThreads,
   doneThreads,
@@ -9,10 +10,13 @@ import {
   inboxThreads,
   manyThreads,
   NOW,
+  pinnedThreads,
+  reordered,
   threadListHost,
 } from "../../shared/thread-list.js";
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive } = threadListHost();
+const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
+const queue = createToaster();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
@@ -99,7 +103,73 @@ const threadList =
     });
   };
 
+const shell =
+  ({ toasts }: { toasts?: boolean } = {}) =>
+  (root: HTMLElement) => {
+    defineThreadList();
+    const container = document.createElement("div");
+    container.className = "flex h-[600px] w-[340px] flex-col p-2";
+    const list = document.createElement("kind-thread-list");
+    list.id = "threads";
+    list.threads = pinnedThreads;
+    list.value = "t3";
+    list.now = NOW;
+    list.timeZone = "UTC";
+    if (toasts) list.toaster = queue;
+    list.setAttribute("hover-preview", "");
+    Object.assign(list, {
+      canSelect: true,
+      canPin: true,
+      canArchive: true,
+      canUnarchive: true,
+      canReorder: true,
+    });
+    const update = (next: (threads: Thread[]) => Thread[]) => {
+      list.threads = next(list.threads ?? []);
+    };
+    const change = (id: string, values: Partial<Thread>) =>
+      update((threads) => threads.map((each) => (each.id === id ? { ...each, ...values } : each)));
+    list.addEventListener("threadselect", (event) => {
+      const { value, ...details } = event.detail;
+      select(value, { ...details, cancel: () => event.preventDefault() });
+      event.preventDefault();
+      list.value = value;
+    });
+    list.addEventListener("pinchange", (event) =>
+      change(event.detail.value, { pinned: event.detail.pinned }),
+    );
+    list.addEventListener("threadreorder", (event) => {
+      const { value, ...details } = event.detail;
+      move(value, details);
+      update((threads) => reordered(threads, details.order));
+    });
+    list.addEventListener("threadarchive", (event) => {
+      const { value, waitUntil, ...details } = event.detail;
+      waitUntil(archive(value, details).then(() => change(value, { archived: true })));
+    });
+    list.addEventListener("threadunarchive", (event) => change(event.detail.value, { archived: false }));
+    container.append(list);
+    if (toasts) {
+      defineToaster();
+      const toaster = document.createElement("kind-toaster");
+      toaster.toaster = queue;
+      container.append(toaster);
+    }
+    root.append(container);
+    Object.assign(window, {
+      kindHost: host,
+      kindThreadList: {
+        setThreads: (next: (threads: Thread[]) => Thread[]) => update(next),
+        setValue: (value: string | null) => {
+          list.value = value;
+        },
+      },
+    });
+  };
+
 export const cases = {
+  pinned: shell({ toasts: true }),
+  background: shell(),
   all: threadList({ initial: fixed }),
   "no-confirm": threadList({ initial: fixed, confirmDelete: false }),
   ten: threadList({ initial: manyThreads(10) }),

@@ -10,10 +10,13 @@ import ThreadListEnd from "./ThreadListEnd.svelte";
 import ThreadListFold from "./ThreadListFold.svelte";
 import ThreadListGrid from "./ThreadListGrid.svelte";
 import ThreadListHeading from "./ThreadListHeading.svelte";
+import ThreadListInstructions from "./ThreadListInstructions.svelte";
 import ThreadListLink from "./ThreadListLink.svelte";
 import ThreadListMenu from "./ThreadListMenu.svelte";
 import ThreadListMenuContent from "./ThreadListMenuContent.svelte";
 import ThreadListNew from "./ThreadListNew.svelte";
+import ThreadListPreview from "./ThreadListPreview.svelte";
+import ThreadListPreviewCard from "./ThreadListPreviewCard.svelte";
 import ThreadListRetry from "./ThreadListRetry.svelte";
 import ThreadListRow from "./ThreadListRow.svelte";
 
@@ -31,10 +34,13 @@ export {
   ThreadListFold,
   ThreadListGrid,
   ThreadListHeading,
+  ThreadListInstructions,
   ThreadListLink,
   ThreadListMenu,
   ThreadListMenuContent,
   ThreadListNew,
+  ThreadListPreview,
+  ThreadListPreviewCard,
   ThreadListRetry,
   ThreadListRow,
 };
@@ -53,4 +59,7 @@ export type ThreadListDialogErrorProps = ComponentProps<typeof ThreadListDialogE
 export type ThreadListDialogCancelProps = ComponentProps<typeof ThreadListDialogCancel>;
 export type ThreadListDialogDeleteProps = ComponentProps<typeof ThreadListDialogDelete>;
 export type ThreadListEndProps = ComponentProps<typeof ThreadListEnd>;
+export type ThreadListInstructionsProps = ComponentProps<typeof ThreadListInstructions>;
+export type ThreadListPreviewProps = ComponentProps<typeof ThreadListPreview>;
+export type ThreadListPreviewCardProps = ComponentProps<typeof ThreadListPreviewCard>;
 export type ThreadListRetryProps = ComponentProps<typeof ThreadListRetry>;
