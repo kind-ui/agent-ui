@@ -118,10 +118,12 @@ export const ConversationMarks = withDefault(
   conversation.Marks,
   ({ state }: { state: { marks: readonly number[]; turns: readonly number[] } }) => [
     ...state.marks.map((step) => h(ConversationMark, { key: step, value: String(step) })),
-    h(conversation.TurnRail, null, () =>
-      state.turns.map((index, i) =>
-        h(conversation.TurnMark, { key: index, value: String(index), ordinal: i + 1 }),
-      ),
-    ),
+    state.turns.length > 0
+      ? h(conversation.TurnRail, null, () =>
+          state.turns.map((index, i) =>
+            h(conversation.TurnMark, { key: index, value: String(index), ordinal: i + 1 }),
+          ),
+        )
+      : null,
   ],
 );

@@ -35,6 +35,18 @@ test("sets the direction of each prose block independently", async ({ page }) =>
   await expect(blocks.nth(2)).toHaveCSS("direction", "ltr");
 });
 
+test("a code block reads left to right even when its code starts in a right-to-left script", async ({
+  page,
+}) => {
+  await open(page, "stream");
+  await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as Fixture;
+    kindMarkdown.append("```\nשלום = 1\nprint(שלום)\n```\n\n");
+  });
+  await expect(page.locator("[data-block-key]")).toHaveCount(1);
+  await expect(code(page)).toHaveCSS("direction", "ltr");
+});
+
 test("streams the 10k-token answer: final blocks keep their nodes and place, and only open blocks parse", async ({
   page,
 }) => {

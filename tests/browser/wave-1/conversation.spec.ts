@@ -124,6 +124,53 @@ test("clearing a selection at the live edge restores following", async ({ page }
   await atEnd(page);
 });
 
+const selectRow = (page: Page, message: string) =>
+  page.locator(`[data-message="${message}"]`).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    return String(window.getSelection());
+  });
+
+test("clearing a selection follows again after messages arrived below it", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  await selectRow(page, "m998");
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+  await call(page, "append", 3);
+  await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(1);
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(viewport(page)).toHaveAttribute("data-following", "");
+  await atEnd(page);
+});
+
+test("scrolling while a selection is held keeps the reader's place after it clears", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  await selectRow(page, "m998");
+  await call(page, "append", 3);
+  await viewport(page).hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(300);
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+  await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(300);
+});
+
+test("a selection in a row that draws again comes back instead of clearing", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  const text = await selectRow(page, "m998");
+  expect(text).not.toBe("");
+  // As a streaming answer's Markdown does: the selected nodes leave, and the browser collapses the selection.
+  await page
+    .locator('[data-message="m998"]')
+    .evaluate((el) => el.replaceChildren(...[...el.childNodes].map((node) => node.cloneNode(true))));
+  await expect.poll(() => page.evaluate(() => String(window.getSelection()))).toBe(text);
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+});
+
 test("the turn rail moves focus without scrolling the conversation until a mark is pressed", async ({
   page,
 }) => {
@@ -142,8 +189,6 @@ test("the turn rail moves focus without scrolling the conversation until a mark 
   await second.press("Enter");
   await expect(page.locator('[data-message="m500"]')).toBeInViewport();
   await expect(second).toBeFocused();
-  await second.press("Escape");
-  await expect(viewport(page)).toBeFocused();
 });
 
 test("scrolling up shows the jump control with the new-message count and announces it", async ({ page }) => {

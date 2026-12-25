@@ -1,7 +1,7 @@
 import { conversationPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { For, omit } from "solid-js";
+import { For, omit, Show } from "solid-js";
 
 const conversation = createParts(conversationPrimitive, {
   root: "div",
@@ -145,11 +145,15 @@ export function ConversationMarks(props: ConversationMarksProps) {
         ((state) => (
           <>
             <For each={state.marks}>{(step) => <ConversationMark value={String(step)} />}</For>
-            <conversation.TurnRail>
-              <For each={state.turns}>
-                {(index, ordinal) => <conversation.TurnMark value={String(index)} ordinal={ordinal() + 1} />}
-              </For>
-            </conversation.TurnRail>
+            <Show when={state.turns.length > 0}>
+              <conversation.TurnRail>
+                <For each={state.turns}>
+                  {(index, ordinal) => (
+                    <conversation.TurnMark value={String(index)} ordinal={ordinal() + 1} />
+                  )}
+                </For>
+              </conversation.TurnRail>
+            </Show>
           </>
         ))}
     </conversation.Marks>

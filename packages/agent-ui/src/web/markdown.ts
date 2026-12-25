@@ -192,9 +192,14 @@ export function defineMarkdown(): void {
           // A final block is the same object on every append, so only the blocks after it are patched.
           blocks.forEach((block, index) => {
             if (block === drawn[index]) return;
-            const wrapper = el.children[index] ?? el.appendChild(document.createElement("div"));
+            let wrapper = el.children[index];
+            if (!wrapper) {
+              // Set before the block joins the page, so a new block is one write.
+              wrapper = document.createElement("div");
+              wrapper.setAttribute("dir", "auto");
+              el.appendChild(wrapper);
+            }
             attribute(wrapper, "data-block-key", block.key);
-            attribute(wrapper, "dir", "auto");
             const context = {
               highlight,
               streaming: streaming && !block.final,

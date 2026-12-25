@@ -44,6 +44,7 @@ import { type FileIntake, forwardFileInputEvents } from "../file-input-events.js
 import { memo } from "../memo.js";
 import { cancel, enter, exit, type MotionMode, resize } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
+import { noteSending } from "../sending.js";
 import { bindTextTarget, type TextInsertReason, takeBackText } from "../text-target.js";
 import { WORDS } from "../words.js";
 import {
@@ -591,6 +592,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     let destroyed = false;
     context.onDestroy(() => {
       destroyed = true;
+      noteSending(context, false);
     });
 
     const setValue = (value: ComposerDraft | string, event?: Event) => {
@@ -722,6 +724,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     const settle = (submitted: ComposerDraft, outcome: "resolved" | "rejected") => {
       if (destroyed) return;
+      noteSending(context, false);
       returningFromStop = store.get().canStop;
       store.set({ pending: false, uploading: false });
       if (outcome === "rejected") announce("Message not sent", { priority: "polite" });
@@ -1040,6 +1043,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (!isThenable(submission)) return settle(value, "resolved");
       store.set({ pending: true, uploading: value.attachments.length > 0 });
       announce("Sending", { priority: "polite" });
+      noteSending(context, true);
       submission.then(
         () => settle(value, "resolved"),
         () => settle(value, "rejected"),

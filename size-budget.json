@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 333350,
+  "./core": 333500,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -63,7 +63,7 @@
     "diffPrimitive": 32600,
     "changeReviewPrimitive": 17750,
     "checkpointPrimitive": 43600,
-    "conversationPrimitive": 57000,
+    "conversationPrimitive": 57250,
     "markdownViewPrimitive": 62400,
     "codeBlockPrimitive": 8000,
     "previewFramePrimitive": 7600,

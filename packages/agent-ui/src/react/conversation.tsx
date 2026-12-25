@@ -118,11 +118,13 @@ export function ConversationMarks({
       {marks.map((step) => (
         <ConversationMark key={step} value={String(step)} />
       ))}
-      <conversation.TurnRail>
-        {turns.map((index, i) => (
-          <conversation.TurnMark key={index} value={String(index)} ordinal={i + 1} />
-        ))}
-      </conversation.TurnRail>
+      {turns.length > 0 ? (
+        <conversation.TurnRail>
+          {turns.map((index, i) => (
+            <conversation.TurnMark key={index} value={String(index)} ordinal={i + 1} />
+          ))}
+        </conversation.TurnRail>
+      ) : null}
     </>
   ),
   ...props

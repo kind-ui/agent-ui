@@ -291,6 +291,8 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
       role: "group",
       attrs: (state) => ({
         "data-kind-code": "",
+        // Code reads left to right, whatever direction the text around it has.
+        dir: "ltr",
         "data-wrap": state.wrap ? "" : undefined,
         "data-streaming": state.streaming ? "" : undefined,
         "data-view": showsDiagram(state) ? "diagram" : undefined,
