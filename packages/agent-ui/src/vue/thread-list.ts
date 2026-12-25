@@ -2,15 +2,31 @@ import {
   type MenuPartState,
   type ThreadListDialogState,
   type ThreadListGridState,
+  type ThreadListInstructionsState,
   type ThreadListLinkState,
   type ThreadListMenuContentState,
+  type ThreadListPreviewCardState,
+  type ThreadListPreviewState,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
 } from "@kind-ui/agent-ui/core";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/vue/hover-card";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { defineComponent, h, type Slots, type SlotsType, type VNode, type VNodeChild } from "vue";
+import {
+  type Component,
+  defineComponent,
+  h,
+  type InjectionKey,
+  inject,
+  provide,
+  type Slots,
+  type SlotsType,
+  shallowRef,
+  type VNode,
+  type VNodeChild,
+} from "vue";
 import {
   KindAlertDialog,
   KindAlertDialogBackdrop,
@@ -21,8 +37,8 @@ import {
 import { KindMenu, KindMenuContent, KindMenuItem, menuProps } from "./internal/menu.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
-// the callbacks whose presence offers an action (New chat, the menu's items, `select`, loading more) are declared
-// function props instead, which `@select`, `@new`, `@pin-change`, `@share` and `@load-more` bind.
+// the callbacks whose presence offers an action (New chat, the menu's items, `select`, loading more, moving) are
+// declared function props instead, which `@select`, `@new`, `@pin-change`, `@share`, `@load-more` and `@reorder` bind.
 const primitive = Object.defineProperty(
   Object.assign((options: never) => threadListPrimitive(options), threadListPrimitive, {
     options: {
@@ -32,6 +48,7 @@ const primitive = Object.defineProperty(
       onPinChange: "action",
       onShare: "action",
       onLoadMore: "action",
+      onReorder: "action",
     },
   }),
   "name",
@@ -68,6 +85,9 @@ const parts = createParts(primitive, {
   "dialog-delete": "button",
   end: "div",
   retry: "button",
+  instructions: "span",
+  "preview-card": "div",
+  preview: "div",
 });
 
 // A part with default children, unless the host passes its own default slot.
@@ -159,23 +179,57 @@ export const ThreadListFold = defineComponent({
   },
 });
 
+const codePieces = (pieces: string[]) => pieces.map((piece, index) => (index % 2 ? h("code", piece) : piece));
+
 const summary = ({ state }: { state: ThreadListSummaryState }) => {
-  const pieces = state.pieces.map((piece, index) => (index % 2 ? h("code", piece) : piece));
+  const pieces = codePieces(state.pieces);
   if (!state.lead) return pieces;
   return pieces.length > 0 ? [state.lead, " · ", ...pieces] : state.lead;
 };
 
-/** A thread's link: its title and its one mark, then its second line, unless you pass a slot. */
-export const ThreadListLink = withDefault(
-  "ThreadListLink",
-  parts.Link,
-  ({ state }: { state: ThreadListLinkState }) => [
-    h("span", { "data-thread-list-title": "" }, state.title),
-    h(parts.Status, { value: state.value }),
-    h(parts.Unread, { value: state.value }),
-    h(parts.Summary, { value: state.value }, stable(summary)),
-  ],
-);
+const linkContent = ({ state }: { state: ThreadListLinkState }) => [
+  h("span", { "data-thread-list-title": "" }, state.title),
+  h(parts.Status, { value: state.value }),
+  h(parts.Unread, { value: state.value }),
+  h(parts.Summary, { value: state.value }, stable(summary)),
+];
+
+// The Hover Card each link joins, while `hoverPreview` is set.
+type PreviewController = ThreadListGridState["preview"];
+const PREVIEW: InjectionKey<() => PreviewController> = Symbol("kind-thread-list-preview");
+
+/**
+ * A thread's link: its title and its one mark, then its second line, unless you pass a slot. With `hoverPreview`, it
+ * opens the row's `ThreadListPreviewCard`.
+ */
+export const ThreadListLink = defineComponent({
+  name: "ThreadListLink",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    const preview = inject(PREVIEW, undefined);
+    const link = (extra?: Record<string, unknown>) =>
+      h(
+        parts.Link,
+        { ...attrs, ...extra } as never,
+        {
+          ...slots,
+          default: slots.default ?? linkContent,
+        } as Slots,
+      );
+    return () => {
+      const controller = preview?.();
+      if (!controller) return link();
+      return h(
+        HoverCardTrigger as Component,
+        // The host's attributes go through the trigger, which merges its listeners with theirs.
+        { ...attrs, controller, payload: attrs.value },
+        {
+          render: ({ props }: { props: Record<string, unknown> }) => [link(props)],
+        },
+      );
+    };
+  },
+}) as unknown as typeof parts.Link;
 
 const ellipsis = () => h("span", { "data-thread-list-icon": "more", "aria-hidden": "true" });
 const time = ({ state }: { state: ThreadListTimeState }) => state.label;
@@ -249,7 +303,20 @@ const rows = ({ state }: { state: ThreadListGridState }) =>
  * A `ThreadListHeading`, `ThreadListRow` or `ThreadListFold` for each row in view, unless you pass a slot, which gets
  * `{ state }`.
  */
-export const ThreadListGrid = withDefault("ThreadListGrid", parts.Grid, rows);
+export const ThreadListGrid = defineComponent({
+  name: "ThreadListGrid",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    // A ref, since reading the slot's state would render every link on each of the grid's updates.
+    const preview = shallowRef<PreviewController>(null);
+    provide(PREVIEW, () => preview.value);
+    const children = (scope: { state: ThreadListGridState }) => {
+      preview.value = scope.state.preview;
+      return slots.default ? slots.default(scope) : rows(scope as never);
+    };
+    return () => h(parts.Grid, attrs as never, { ...slots, default: children } as unknown as Slots);
+  },
+}) as unknown as typeof parts.Grid;
 
 const items = (state: ThreadListMenuContentState) =>
   state.actions.map((action) =>
@@ -265,7 +332,7 @@ const items = (state: ThreadListMenuContentState) =>
   );
 
 /**
- * UI SDK's `MenuContent` with Rename, Pin or Unpin, Share and Delete, each while its callback is set. A default slot,
+ * UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, Archive and Delete, as set. A default slot,
  * given `{ state: { finalFocus, thread, actions } }`, replaces the items. Attributes go to the `MenuContent`.
  */
 export const ThreadListMenuContent = defineComponent({
@@ -297,6 +364,60 @@ export const ThreadListMenuContent = defineComponent({
             },
           );
         },
+      });
+  },
+});
+
+/** How to move a pinned thread from the keyboard, said with its row. Rendered only while rows can be moved. */
+export const ThreadListInstructions = withDefault(
+  "ThreadListInstructions",
+  parts.Instructions,
+  ({ state }: { state: ThreadListInstructionsState }) => state.text,
+);
+
+const previewContent = ({ state }: { state: ThreadListPreviewState }) => [
+  h("span", { "data-thread-list-preview": "title" }, state.title),
+  state.meta ? h("span", { "data-thread-list-preview": "meta" }, state.meta) : null,
+  state.summary.length
+    ? h("span", { "data-thread-list-preview": "summary" }, codePieces(state.summary))
+    : null,
+  state.text ? h("span", { "data-thread-list-preview": "text" }, state.text) : null,
+];
+
+/** A thread's full title, status, time, summary and `preview`, unless you pass a slot. */
+export const ThreadListPreview = withDefault("ThreadListPreview", parts.Preview, previewContent);
+
+/**
+ * The one UI SDK Hover Card every row's link shares, with `hoverPreview`. A default slot, given the thread's `{ id }`,
+ * replaces the `ThreadListPreview`. Attributes go to the `HoverCardContent`.
+ */
+export const ThreadListPreviewCard = defineComponent({
+  name: "ThreadListPreviewCard",
+  inheritAttrs: false,
+  slots: Object as SlotsType<{ default?: { id: string }; render?: Record<string, unknown> }>,
+  setup(_, { attrs, slots }) {
+    const content = ({ state }: { state: { payload?: unknown } }) => {
+      const id = state.payload;
+      if (typeof id !== "string") return null;
+      return slots.default ? slots.default({ id }) : h(ThreadListPreview, { value: id });
+    };
+    return () =>
+      h(parts.PreviewCard, null, {
+        default: ({ state }: { state: ThreadListPreviewCardState }) =>
+          h(HoverCard as Component, { controller: state.controller, disabled: state.disabled }, () =>
+            h(
+              HoverCardContent as Component,
+              {
+                anchor: state.anchor,
+                side: "right",
+                align: "start",
+                sideOffset: 8,
+                "data-kind-popup": "",
+                ...attrs,
+              },
+              { default: content, render: slots.render } as Slots,
+            ),
+          ),
       });
   },
 });
@@ -395,6 +516,8 @@ const defaultParts = () => [
   ),
   h(ThreadListMenu),
   h(ThreadListDialog),
+  h(ThreadListInstructions),
+  h(ThreadListPreviewCard),
 ];
 
 /**

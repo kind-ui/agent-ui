@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 344400,
+  "./core": 347300,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -52,7 +52,7 @@
     "modelControlPrimitive": 17950,
     "contextBarPrimitive": 92350,
     "dictationButtonPrimitive": 10250,
-    "threadListPrimitive": 29450,
+    "threadListPrimitive": 39450,
     "sidebarPrimitive": 13400,
     "daySeparatorPrimitive": 6650,
     "connectionStatusPrimitive": 9550,

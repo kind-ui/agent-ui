@@ -99,7 +99,7 @@
 
 <!-- wave-6-task-2: Thread List -->
 
-  - `packages/agent-ui/src/styles/thread-list.css` (Thread List: New chat, More, the row menu's items and the "more done" row): `plus`, `ellipsis`, `pencil`, `pin`, `share`, `archive`, `trash-2` and `chevron-right`, unchanged; `plus`, `ellipsis` (`more-horizontal`), `share`, `archive`, `trash-2` and `chevron-right` derive from Feather.
+  - `packages/agent-ui/src/styles/thread-list.css` (Thread List: New chat, More, the row menu's items and the "more done" row): `plus`, `ellipsis`, `pencil`, `pin`, `share`, `archive`, `trash-2`, `chevron-right`, `arrow-up` and `arrow-down`, unchanged; `plus`, `ellipsis` (`more-horizontal`), `share`, `archive`, `trash-2`, `chevron-right`, `arrow-up` and `arrow-down` derive from Feather.
 
 <!-- wave-6-task-3: Thread Search -->
 
@@ -134,6 +134,8 @@
 - `packages/agent-ui/src/styles/connectors.css` (Connectors' trigger): `plug`, unchanged; it derives from Feather.
 
 - Lucide (ISC, as above): `chevron-left` and `chevron-right` inline in `packages/agent-ui/src/solid/suggestion.tsx` and `check` inline in `packages/agent-ui/src/solid/question.tsx`, unchanged, as in the React layer.
+
+- `packages/agent-ui/src/styles/toaster.css` (Toaster's Dismiss): `x`, unchanged.
 
 - `packages/agent-ui/src/styles/preview-frame.css` (Preview Frame's toolbar): `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link`, unchanged; `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link` derive from Feather.
 

@@ -366,10 +366,25 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "thread-list", case: "inbox", interaction: press('[data-slot="kind-thread-list-fold"]') },
     { c: "thread-list", case: "nothing-waiting" },
     { c: "thread-list", case: "archived" },
+    {
+      c: "thread-list",
+      case: "pinned",
+      interaction: [{ hover: '[data-slot="kind-thread-list-link"]' }],
+      needs: ["toaster"],
+    },
+    {
+      c: "thread-list",
+      case: "background",
+      interaction: press('[data-slot="kind-thread-list-more"]'),
+    },
   ],
   "thread-search": [
     { c: "thread-search", case: "all", interaction: press('[data-slot="kind-thread-search-trigger"]') },
     { c: "thread-search", case: "owned" },
+  ],
+  toaster: [
+    { c: "toaster", case: "stack" },
+    { c: "toaster", case: "all", interaction: press("#archived") },
   ],
   tool: [
     { c: "tool", case: "all", interaction: press('[data-slot="kind-tool-trigger"]') },
