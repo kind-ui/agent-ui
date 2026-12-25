@@ -1,0 +1,91 @@
+---
+title: Tool Frame
+description: Show an MCP Apps view for a tool call in a sandboxed frame, and ask a person before it calls a tool, sends a message or opens a link.
+---
+
+import ToolFrameExample from "../../../../examples/tool-frame/basic";
+
+Use a tool frame when an MCP server ships its own view for a tool, a `ui://` resource from [MCP Apps](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx) (specification 2026-01-26).
+
+<Example caption="The view shows the tool's result. Press Refresh in it: the frame asks you first, and the view shows the new result once you press Run.">
+  <ToolFrameExample />
+
+  <ExampleCode example="tool-frame/basic" />
+</Example>
+
+## Installation
+
+<Install name="tool-frame" />
+
+## Composition
+
+```text
+ToolFrame
+└── ToolFrameSurface
+    ├── ToolFrameToolbar
+    │   ├── ToolFrameZoomOut
+    │   ├── ToolFrameZoomReset
+    │   ├── ToolFrameZoomIn
+    │   └── ToolFrameFullScreen
+    ├── ToolFrameView
+    ├── ToolFrameStatus
+    ├── ToolFrameReload
+    └── ToolFrameApproval
+```
+
+`ToolFrameView` holds the `iframe`. `ToolFrameStatus` takes its place while the view starts, if it doesn't start in 10 seconds and when it's refused, with `ToolFrameReload`. `ToolFrameApproval` is a [Confirmation](../(agent-work)/confirmation.mdx) for what the view asks for. `ToolFrameSurface` is what goes full screen. To arrange the parts yourself, render them inside `ToolFrameRoot`, in a `ToolFrameSurface`.
+
+## Usage
+
+### The view and the call
+
+Pass `resource`, the `contents` entry your MCP client's `resources/read` returns for the tool's `_meta.ui.resourceUri`, and `call`, the tool call it belongs to. The view hears the call's input as it streams and once it's whole, then its result, or that it was cancelled or failed. Pass `theme` to tell it the page's.
+
+```tsx
+const { contents } = await client.readResource({ uri: tool._meta.ui.resourceUri });
+
+<ToolFrame label="Forecast" resource={contents[0]} call={call} theme="dark" />
+```
+
+A resource that isn't `ui://` and `text/html;profile=mcp-app` is refused. The view grows to the height it reports, up to `--kind-tool-frame-max-height`.
+
+### What the view asks for
+
+A view can ask to call a tool, send a message to the chat or open a link. Each waits for a person to press **Run**, **Send** or **Open** in a Confirmation, one at a time, which shows the whole request with invisible characters escaped. A request too long to show is refused. Pass `onToolCall` and return the tool's result to send it back to the view, and `onMessage` to take a message. Without them, the view can't ask. A denial answers the view with an error.
+
+```tsx
+<ToolFrame
+  resource={resource}
+  call={call}
+  onToolCall={({ name, arguments: args }) => client.callTool({ name, arguments: args })}
+  onMessage={(text) => sendMessage({ text })}
+/>
+```
+
+### Full screen and zoom
+
+**Full screen** shows the view over the whole window, where it is in the page, so the view keeps running and keeps its state. Escape, even with focus inside the frame, the button again or Tab past its last control puts it back, and the page keeps its place meanwhile, so nothing below it moves. While it's full screen, **Zoom out**, the zoom level and **Zoom in** step from 50% to 200%, and the view lays out again at each. `+`, `-` and `0` do the same, Ctrl and a scroll or a trackpad pinch zoom too, settling on the nearest step, and each step is announced. Zoom goes back to 100% when it leaves full screen.
+
+The view can ask for it too, with MCP Apps' `ui/request-display-mode`. A request for `fullscreen` waits for a person, as its other requests do ("Allow Map to show full screen?"), and once they deny it or put the view back, the view's later requests are refused until it loads again. `inline` puts it back at once. Either way the view gets the mode it's in, and hears every change through `ui/notifications/host-context-changed`. Other modes, like `pip`, answer `inline`.
+
+### Security
+
+The view runs in an opaque origin, with scripts and forms only, behind the content security policy its `_meta.ui.csp` declares, which allows nothing beyond the view by default. It can't read your page, cookies or storage. The frame takes messages only from the view's own window and origin, and once the view navigates away it hears nothing more. Chromium also refuses to load a page that doesn't accept the policy. No policy stops a view from putting data in the URL of a page it navigates to.
+
+MCP Apps asks web hosts to load views through a sandbox proxy on another origin, which lets a view keep storage and use the permissions it asks for. Serve one, like the [reference proxy](https://github.com/modelcontextprotocol/ext-apps/blob/main/examples/basic-host/src/sandbox.ts), and pass its URL as `proxy`. The view's `_meta.ui.permissions` aren't granted. A proxy on your page's own origin is refused.
+
+## API Reference
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/tool-frame/tool-frame.ts" name="ToolFrameOptions" />
+
+<FrameworkNames name="tool-frame" />
+
+### Agent
+
+An agent connected with `createAgent` finds the frame by its `label` and sees its `phase`. It can reload the view, show it full screen and zoom it there. What's inside the view is closed to agents. The Confirmation is an entry of its own, and an agent's approval needs a person.
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/tool-frame/tool-frame.ts" name="ToolFrameAgentActions" type='Pick<ToolFrameApi, "reload" | "expand" | "collapse" | "zoomIn" | "zoomOut" | "resetZoom">' />
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-tool-frame>`, `resource` and `call` are properties. The `can-call-tools` and `can-send-messages` attributes let the view ask, which fire `frametoolcall` and `framemessage` once a person approves: call `event.detail.waitUntil(promise)` with the tool's result.
+</Caption>

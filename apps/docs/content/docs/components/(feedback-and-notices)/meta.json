@@ -1,0 +1,4 @@
+{
+  "title": "Feedback and Notices",
+  "pages": ["feedback", "notice", "guardrail-notice", "toaster", "status", "connection-status"]
+}

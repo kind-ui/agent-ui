@@ -18,8 +18,13 @@ const experimental = components.filter((name) =>
     "@kind-ui/agent-ui/experimental/",
   ),
 );
-const folder = (name) => (experimental.includes(name) ? "experimental" : "components");
-const page = (name) => readFileSync(new URL(`${folder(name)}/${name}.mdx`, content), "utf8");
+const metaPages = (dir) => JSON.parse(readFileSync(new URL(`${dir}/meta.json`, content), "utf8")).pages;
+const componentPaths = metaPages("components").flatMap((group) =>
+  metaPages(`components/${group}`).map((name) => [name, `components/${group}/${name}`]),
+);
+const componentPath = new Map(componentPaths);
+const pagePath = (name) => (experimental.includes(name) ? `experimental/${name}` : componentPath.get(name));
+const page = (name) => readFileSync(new URL(`${pagePath(name)}.mdx`, content), "utf8");
 
 for (const name of components) {
   test(`${name} has a component page with every section`, () => {
@@ -84,13 +89,14 @@ test("the Agents page creates the bridge from each layer's agent entry", () => {
 });
 
 test("the sidebar lists every component page, experimental ones in their own group", () => {
-  for (const group of ["components", "experimental"]) {
-    const meta = JSON.parse(readFileSync(new URL(`${group}/meta.json`, content), "utf8"));
-    const pages = components.filter((name) => folder(name) === group);
-    assert.deepEqual([...meta.pages].sort(), pages.sort());
-  }
-  const root = JSON.parse(readFileSync(new URL("meta.json", content), "utf8"));
-  assert.ok(root.pages.includes("...experimental"), "meta.json doesn't list the Experimental group");
+  assert.deepEqual(
+    componentPaths.map(([name]) => name).sort(),
+    components.filter((name) => !experimental.includes(name)).sort(),
+  );
+  assert.deepEqual(metaPages("experimental").sort(), [...experimental].sort());
+  const root = metaPages(".");
+  assert.ok(root.includes("components"), "meta.json doesn't list the Components folder");
+  assert.ok(root.includes("...experimental"), "meta.json doesn't list the Experimental group");
 });
 
 for (const name of experimental) {
@@ -121,14 +127,11 @@ const indexed = {
 
 for (const [group, names] of Object.entries(indexed)) {
   test(`the docs index links every ${group} page`, () => {
-    const meta = JSON.parse(readFileSync(new URL("components/meta.json", content), "utf8"));
     const index = readFileSync(new URL("index.mdx", content), "utf8");
     for (const name of names) {
-      assert.ok(meta.pages.includes(name), `${name} is missing from components/meta.json`);
-      assert.ok(
-        index.includes(`](./components/${name}.mdx)`),
-        `index.mdx doesn't link components/${name}.mdx`,
-      );
+      const path = componentPath.get(name);
+      assert.ok(path, `${name} is missing from the Components sidebar`);
+      assert.ok(index.includes(`](./${path}.mdx)`), `index.mdx doesn't link ${path}.mdx`);
     }
   });
 }

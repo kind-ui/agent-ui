@@ -1,0 +1,91 @@
+---
+title: Step
+description: Show what the agent did, one collapsible step at a time.
+---
+
+import StepExample from "../../../../examples/step/basic";
+import StepStalledExample from "../../../../examples/step/stalled";
+
+Use a step for each thing the agent does, like reading a file or running a command. Its icon shows the status, and its panel holds the details.
+
+<Example caption="Press Read the logs, or focus it and press Enter or Space, to show its details.">
+  <StepExample />
+
+  <ExampleCode example="step/basic" />
+</Example>
+
+## Installation
+
+<Install name="step" />
+
+## Composition
+
+```text
+Step
+├── StepTrigger
+│   ├── StepIcon
+│   ├── StepTitle
+│   └── StepMeta
+├── StepContent
+└── StepChildren
+```
+
+The trigger renders a native button that shows or hides the content. Put a duration or a count in `StepMeta`, and nested steps in `StepChildren`, which stays visible while the step is closed.
+
+## Usage
+
+### Status
+
+Set `status` as the work moves along: `pending`, `running`, `awaiting-input`, `complete`, `error` or `cancelled`. A step opens on its own while it's running or waiting for input, and closes when it completes. Once someone opens or closes it, it stays that way. Pass `autoOpen="never"` to leave every step closed until someone opens it.
+
+When a step completes, fails, is cancelled or needs input, it tells screen readers politely. The content stays in the page while it's closed, so the browser's find in page still reaches it.
+
+### Elapsed Time
+
+Pass `startedAt` as an ISO 8601 date-time and include `StepMeta` in the trigger to show how long the step has been running. The timer starts when the component mounts, updates once a second, and stops when the status changes. Screen readers hear the time from the trigger's description instead, in 15-second steps once 15 seconds have passed, so the button's name doesn't change every second. A stalled message takes its place when there hasn't been an update.
+
+The default [Tool](./tool.mdx) and [Subagent](./subagent.mdx) layouts already include the meta part.
+
+### Stalled
+
+Is it still working, or has it hung? Pass `lastActivityAt`, an ISO 8601 date-time, whenever an update arrives. Once a running step has had none for `stalledAfter` seconds, 120 by default, its meta reads "No update for 2 min" in warning words, updated each minute. The mark keeps running, since the work hasn't stopped. It's announced once as it starts, and "Working again" once an update arrives. Every Step-based component takes the same options, and so do [Status](../(feedback-and-notices)/status.mdx) and the [Thinking Indicator](../(chat)/thinking-indicator.mdx). Put a Stop of your own beside it if the person should be able to end the work.
+
+<Example caption="The last update came three minutes ago, so each one says how long nothing has arrived.">
+  <StepStalledExample />
+
+  <ExampleCode example="step/stalled" />
+</Example>
+
+The browser's clock decides, so server markup is never stalled.
+
+### A List of Steps
+
+Put steps in a `StepList` so the keyboard moves between them with the arrow keys, and Tab leaves the list in one press. Render each trigger through a `StepListItem`:
+
+```tsx
+<StepList aria-label="Agent steps">
+  <Step status="complete">
+    <StepListItem value="logs" render={<StepTrigger />}>
+      <StepIcon />
+      <StepTitle>Read the logs</StepTitle>
+    </StepListItem>
+    <StepContent>Three requests timed out.</StepContent>
+  </Step>
+</StepList>
+```
+
+## API Reference
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/step/base.ts" name="StepOptions" />
+
+<FrameworkNames name="step" />
+
+### Agent
+
+An agent connected with `createAgent` reads each step's `open` and `status`. It can run these actions, and press the trigger like a person would:
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/step/base.ts" name="StepAgentActions" type='Pick<StepApi, "expand" | "collapse">' />
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-step>`, each prop is a kebab-case attribute, so `autoOpen` is `auto-open`, and each callback is a lowercase event, so `onOpenChange` fires `openchange`.
+</Caption>

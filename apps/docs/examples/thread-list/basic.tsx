@@ -29,7 +29,7 @@ export default function ThreadListExample() {
     setThreads((threads) => threads.map((thread) => (thread.id === id ? { ...thread, ...change } : thread)));
 
   return (
-    <div style={{ height: 420, width: 280 }}>
+    <div style={{ height: 420, width: "100%", maxWidth: 280 }}>
       <ThreadList
         threads={threads}
         value={current}
