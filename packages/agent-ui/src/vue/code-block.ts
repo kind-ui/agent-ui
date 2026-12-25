@@ -11,6 +11,7 @@ import {
 
 const parts = createParts(codeBlockPrimitive, {
   root: "div",
+  surface: "div",
   header: "div",
   language: "span",
   view: "button",
@@ -18,6 +19,11 @@ const parts = createParts(codeBlockPrimitive, {
   copy: "button",
   code: "pre",
   diagram: "div",
+  retry: "button",
+  "full-screen": "button",
+  "zoom-out": "button",
+  "zoom-reset": "button",
+  "zoom-in": "button",
 });
 
 const tokenStyle = (token: Token) => (token.color ? { "--kind-code-block-token": token.color } : undefined);
@@ -49,7 +55,10 @@ const scrollContent = () => [
   h(KindScrollAreaScrollbar, { orientation: "vertical" }, () => h(KindScrollAreaThumb)),
 ];
 
-/** A code block with its language, a wrap toggle and a copy button. Name it with `aria-label`. */
+/**
+ * A code block with its language, a wrap toggle and a copy button, or a `diagram` of it, which shows full screen with
+ * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
+ */
 export const CodeBlock = defineComponent({
   name: "CodeBlock",
   inheritAttrs: false,
@@ -65,19 +74,25 @@ export const CodeBlock = defineComponent({
         { ...attrs, streaming: props.streaming },
         {
           ...slots,
-          default: () => [
-            props.header &&
-              h(parts.Header, null, () => [
-                h(parts.Language, null, {
-                  default: ({ state }: { state: { language: string | undefined } }) => state.language,
-                }),
-                h(parts.View),
-                h(parts.Wrap),
-                h(parts.Copy),
-              ]),
-            h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
-            h(parts.Diagram),
-          ],
+          default: () =>
+            h(parts.Surface, null, () => [
+              props.header &&
+                h(parts.Header, null, () => [
+                  h(parts.Language, null, {
+                    default: ({ state }: { state: { language: string | undefined } }) => state.language,
+                  }),
+                  h(parts.Retry, null, () => "Retry"),
+                  h(parts.ZoomOut),
+                  h(parts.ZoomReset),
+                  h(parts.ZoomIn),
+                  h(parts.View),
+                  h(parts.Wrap),
+                  h(parts.Copy),
+                  h(parts.FullScreen),
+                ]),
+              h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
+              h(parts.Diagram),
+            ]),
         },
       );
   },

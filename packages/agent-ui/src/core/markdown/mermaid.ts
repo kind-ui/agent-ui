@@ -52,7 +52,11 @@ function variables(theme: DiagramTheme) {
 
 const draw: Diagram = (code, theme) => {
   const drawing = queue.then(async () => {
-    library ??= import("mermaid");
+    // A failed load isn't kept, so drawing again, as Retry does, loads it again.
+    library ??= import("mermaid").catch((error: unknown) => {
+      library = undefined;
+      throw error;
+    });
     const { default: mermaid } = await library;
     mermaid.initialize({
       startOnLoad: false,

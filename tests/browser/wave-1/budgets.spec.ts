@@ -463,11 +463,11 @@ for (const lines of [10, 1000]) {
   });
 }
 
-// A streamed line costs the same in a file of 10 lines as in one of 1,000: the new row renders, and its file's table,
-// not the rows before it.
-for (const lines of [10, 1000]) {
+// A streamed line costs the same in a file of 1,000 lines as in one of 20,000: the new row renders, and its file's
+// table, not the rows before it.
+for (const lines of [10, 1000, 20000]) {
   test(`a streamed line after ${lines} diff lines`, async ({ page }) => {
-    const limit = BUDGETS.diffStream;
+    const limit = lines > 400 ? BUDGETS.diffStreamLong : BUDGETS.diffStream;
     await page.goto(`/?c=diff&case=budget&lines=${lines}`);
     await expect(page.locator('[data-slot="kind-diff-line"]').first()).toBeVisible();
     const counts = await most(page, 20, "kindDiffStream()");

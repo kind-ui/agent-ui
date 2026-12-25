@@ -1,7 +1,18 @@
 import type { DiffFile } from "@kind-ui/agent-ui";
-import type { DiffActionDetails } from "@kind-ui/agent-ui/core";
+import type { DiffActionDetails, DiffView } from "@kind-ui/agent-ui/core";
 import { defineDiff } from "../../../../src/web/diff.js";
-import { bigPatch, createDiffHost, files, frames, run, streamedSession } from "../../shared/diff.js";
+import {
+  bigPatch,
+  createDiffHost,
+  createHighlighter,
+  files,
+  frames,
+  run,
+  streamedSession,
+  viewCases,
+  viewFile,
+  viewOf,
+} from "../../shared/diff.js";
 import { expose } from "../../shared/expose.js";
 
 const page = (root: HTMLElement, className: string) => {
@@ -51,6 +62,18 @@ const live = (root: HTMLElement, initial: DiffFile[], open?: string[]) => {
   expose({ kindDiff: host.handle });
 };
 
+const view = (root: HTMLElement, params: URLSearchParams) => {
+  defineDiff();
+  const file = viewFile(params);
+  const { requests, highlight } = createHighlighter();
+  const views: DiffView[] = [];
+  const el = diff("view", params.has("several") ? [file, files.signIn] : [file], [file.path]);
+  Object.assign(el, { defaultView: viewOf(params), highlight, canKeep: params.has("review") });
+  el.addEventListener("viewchange", (event) => views.push(event.detail.value));
+  expose({ kindDiffView: { requests, views } });
+  page(root, "w-[56rem] max-w-full p-6").append(el);
+};
+
 export const cases = {
   all: (root: HTMLElement) => {
     defineDiff();
@@ -69,6 +92,9 @@ export const cases = {
   single: (root: HTMLElement) => live(root, [files.packageJson]),
   "no-line-numbers": (root: HTMLElement) => live(root, [files.edited]),
   stream: (root: HTMLElement) => live(root, [files.signIn, streamedSession(4)], [files.session.path]),
+  view: (root: HTMLElement, params: URLSearchParams) => view(root, params),
+  split: (root: HTMLElement) => view(root, viewCases.split as URLSearchParams),
+  long: (root: HTMLElement) => view(root, viewCases.long as URLSearchParams),
   budget: (root: HTMLElement, params: URLSearchParams) => {
     defineDiff();
     const count = Number(params.get("lines") ?? 10);

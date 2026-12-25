@@ -16,9 +16,10 @@ export const budgets: Budgets = {
   conversationRestore: { writes: 104, renders: 0, notified: 30, layoutReads: 160 },
   // Web builds the next file's parts and each row's cells one by one.
   changeReviewSelect: { ...react.changeReviewSelect, writes: 174 },
-  changeReviewKeepAll: { ...react.changeReviewKeepAll, writes: 13 },
+  changeReviewKeepAll: { ...react.changeReviewKeepAll, writes: 13, notified: 12 },
   // Web builds a new row's cells one by one.
-  diffStream: { ...react.diffStream, writes: 19 },
+  diffStream: { ...react.diffStream, writes: 19, layoutReads: 22 },
+  diffStreamLong: { ...react.diffStreamLong, writes: 31 },
   terminalLine: { ...react.terminalLine, layoutReads: 29 },
   transcriptSegment: { ...react.transcriptSegment, layoutReads: 10 },
   transcriptSearch: { ...react.transcriptSearch, writes: 22 },

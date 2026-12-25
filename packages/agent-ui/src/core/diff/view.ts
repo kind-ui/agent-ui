@@ -1,7 +1,7 @@
 import type { DiffDecision, DiffFile } from "../../types/index.js";
-import type { Token } from "../code-block/code-block.js";
 import { WORDS } from "../words.js";
-import { type DiffPiece, type DiffRow, type DiffRows, diffPieces } from "./rows.js";
+import { type DiffRows, rowsIgnoringSpace } from "./rows.js";
+import { isSpacingOnly } from "./table.js";
 
 /** What a person can do to an edit that's already applied. */
 export type DiffAction = "keep" | "undo";
@@ -38,11 +38,12 @@ export interface DiffFileView {
   lineNumbers: boolean;
   /** The widest line number's digits, so the number columns don't move as lines stream. */
   digits: number;
-  /** How many rows a cut-off file leaves out, for "Show full diff". 0 when every row shows. */
-  hidden: number;
 }
 
-/** A change's header: "Change 1 of 2 · line 19", or "Change 1 of 2" without line numbers, with its own Keep and Undo. */
+/**
+ * A change's header: "Change 1 of 2 · line 19", or "Change 1 of 2" without line numbers, with its own Keep and Undo.
+ * With whitespace ignored, "Change 1 of 2 · line 19 · only spacing" for one that changes nothing else.
+ */
 export interface DiffChangeView {
   path: string;
   index: number;
@@ -52,35 +53,6 @@ export interface DiffChangeView {
   outcome: string;
   error: string;
   actionable: boolean;
-}
-
-/** A row of a file's table. */
-export interface DiffLineView {
-  kind: "change" | DiffRow["kind"];
-  /** The row's key in the file's rows, for `expand`. */
-  row: string;
-  /** `undefined` where the side has no line, or the file shows no line numbers. */
-  oldLine: number | undefined;
-  newLine: number | undefined;
-  /** The code, without its sign. */
-  text: string;
-  pieces: readonly DiffPiece[];
-  /** Visually hidden words before the line: "Added:", "Removed:", "Undone, added:"; "blank" for an empty line. */
-  prefix: string;
-  /** Whether the line's change was undone: it dims in place. */
-  undone: boolean;
-  /** A collapsed run's "Show 12 lines". */
-  show: string;
-  /** Where a collapsed run is, for its name: "unchanged lines after change 2". */
-  where: string;
-  /** A collapsed run's lines, hidden until find in page matches one. */
-  hiddenText: string;
-}
-
-/** The rows of a file's table, in order. `change` rows are change headers. */
-export interface DiffTableRow {
-  key: string;
-  change: boolean;
 }
 
 export interface DiffSummaryView {
@@ -99,16 +71,10 @@ export interface DiffSummaryView {
   question: string;
 }
 
-export interface DiffViewInput {
+export interface DiffContentsInput {
   files: readonly DiffFile[];
   parsed: ReadonlyMap<string, DiffRows>;
-  /** The highlighter's tokens for each line of each side, by path and row key. */
-  tokens: ReadonlyMap<
-    string,
-    { old: Readonly<Record<string, Token[]>>; new: Readonly<Record<string, Token[]>> }
-  >;
-  expanded: ReadonlySet<string>;
-  full: ReadonlySet<string>;
+  ignoreWhitespace: boolean;
   working: Readonly<Record<string, DiffAction>>;
   errors: Readonly<Record<string, string>>;
   perChange: boolean;
@@ -116,18 +82,14 @@ export interface DiffViewInput {
   canUndo: boolean;
 }
 
-export interface DiffView {
+/** Everything the parts show but the lines. */
+export interface DiffContents {
   paths: readonly string[];
   files: Record<string, DiffFileView>;
   changes: Record<string, DiffChangeView>;
-  lines: Record<string, DiffLineView>;
-  tables: Record<string, readonly DiffTableRow[]>;
   summary: DiffSummaryView;
   streaming: boolean;
 }
-
-/** Rows a file shows before "Show full diff". */
-export const ROW_LIMIT = 2000;
 
 const STATUS_TEXT: Record<DiffFileView["status"], string> = {
   added: "Added",
@@ -184,72 +146,32 @@ const outcomeText = (decision: DiffDecision | undefined, working: DiffAction | u
   return "";
 };
 
+/** A change's decision, or its file's. A file whose changes are numbered another way than the host's has only its own. */
+export const changeDecision = (
+  file: DiffFile,
+  rows: DiffRows | undefined,
+  change: number,
+): DiffDecision | undefined =>
+  file.decision ?? (rows?.approximate ? undefined : file.changes?.[change]?.decision);
+
 /** Whether a file is decided: by its own decision, or every change of it. */
-export const fileDecision = (file: DiffFile, changeCount: number): DiffDecision | undefined => {
+export const fileDecision = (file: DiffFile, rows: DiffRows | undefined): DiffDecision | undefined => {
   if (file.decision) return file.decision;
-  if (changeCount === 0) return undefined;
-  const decisions = Array.from({ length: changeCount }, (_, i) => file.changes?.[i]?.decision);
+  if (!rows?.hunks.length) return undefined;
+  const decisions = rows.hunks.map((_, i) => changeDecision(file, rows, i));
   if (decisions.some((decision) => decision === undefined)) return undefined;
   // A file with any change kept still holds edits.
   return decisions.includes("kept") ? "kept" : "undone";
 };
 
-export const changeDecision = (file: DiffFile, change: number): DiffDecision | undefined =>
-  file.decision ?? file.changes?.[change]?.decision;
+/** A record's own value: a file can be named `constructor`, which every object has. */
+export const ownValue = <Value>(record: Readonly<Record<string, Value>>, key: string): Value | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined;
 
 const noteOf = (file: DiffFile, rows: DiffRows | undefined, status: DiffFileView["status"]) => {
   if (!rows || rows.hunks.length > 0 || file.streaming) return "";
   if (rows.binary) return "Binary file, not shown";
   return status === "renamed" ? "Renamed, no changes" : "No changes";
-};
-
-const prefixOf = (row: DiffRow, undone: boolean) => {
-  const blank = row.text === "" ? " blank" : "";
-  if (row.kind === "add") return `${undone ? "Undone, added" : "Added"}:${blank}`;
-  if (row.kind === "remove") return `${undone ? "Undone, removed" : "Removed"}:${blank}`;
-  if (undone) return `${WORDS.undone}:${blank}`;
-  return blank.trim();
-};
-
-// One view per row, kept while its row, tokens and decision hold, so an unchanged row keeps its object.
-const lineViews = new WeakMap<
-  DiffRow,
-  { tokens: Token[] | undefined; undone: boolean; where: string; numbers: boolean; view: DiffLineView }
->();
-
-const lineView = (
-  row: DiffRow,
-  tokens: Token[] | undefined,
-  undone: boolean,
-  where: string,
-  numbers: boolean,
-): DiffLineView => {
-  const cached = lineViews.get(row);
-  if (
-    cached &&
-    cached.tokens === tokens &&
-    cached.undone === undone &&
-    cached.where === where &&
-    cached.numbers === numbers
-  )
-    return cached.view;
-  const collapsed = row.kind === "collapsed";
-  const count = row.lines?.length ?? 0;
-  const view: DiffLineView = {
-    kind: row.kind,
-    row: row.key,
-    oldLine: !numbers || collapsed || row.kind === "add" ? undefined : row.oldLine,
-    newLine: !numbers || collapsed || row.kind === "remove" ? undefined : row.newLine,
-    text: row.text,
-    pieces: collapsed ? [] : diffPieces(row.text, tokens, row.words),
-    prefix: collapsed ? "" : prefixOf(row, undone),
-    undone,
-    show: collapsed ? `Show ${plural(count, "line")}` : "",
-    where: collapsed ? where : "",
-    hiddenText: collapsed ? (row.lines ?? []).map((line) => line.text).join("\n") : "",
-  };
-  lineViews.set(row, { tokens, undone, where, numbers, view });
-  return view;
 };
 
 const shallowSame = (a: unknown, b: unknown): boolean => {
@@ -283,14 +205,21 @@ export function keepSame<Value>(
   return changed ? next : previous;
 }
 
-/** Everything the parts show, computed from the files and what the component holds. */
-export function diffView(input: DiffViewInput): DiffView {
-  const { files: list, parsed, tokens, expanded, full, working, errors, perChange } = input;
+/** The digits of the widest line number, a folded line's included, so showing one moves nothing. */
+const digitsOf = ({ hunks, end }: DiffRows) => {
+  let last = 1;
+  for (const row of [...(hunks.at(-1)?.rows ?? []), ...end]) {
+    const line = row.lines?.at(-1) ?? row;
+    last = Math.max(last, line.oldLine ?? 0, line.newLine ?? 0);
+  }
+  return String(last).length;
+};
+
+export function diffContents(input: DiffContentsInput): DiffContents {
+  const { files: list, parsed, working, errors, perChange } = input;
   const streaming = list.some((file) => file.streaming);
   const files: Record<string, DiffFileView> = {};
   const changes: Record<string, DiffChangeView> = {};
-  const lines: Record<string, DiffLineView> = {};
-  const tables: Record<string, readonly DiffTableRow[]> = {};
   const paths: string[] = [];
   let added = 0;
   let removed = 0;
@@ -306,8 +235,8 @@ export function diffView(input: DiffViewInput): DiffView {
     const hunks = rows?.hunks ?? [];
     const status = file.status ?? rows?.file.status ?? (file.oldPath ? "renamed" : "modified");
     const oldPath = file.oldPath ?? rows?.file.oldPath;
-    const decision = fileDecision(file, hunks.length);
-    const fileWorking = working[path];
+    const decision = fileDecision(file, rows);
+    const fileWorking = ownValue(working, path);
     const canDecide = !streaming && (input.canKeep || input.canUndo);
     const numbers = file.lineNumbers !== false;
     const fileAdded = rows?.added ?? 0;
@@ -320,74 +249,35 @@ export function diffView(input: DiffViewInput): DiffView {
       else undone++;
     }
 
-    const side = tokens.get(path);
-    const table: DiffTableRow[] = [];
-    let maxLine = 1;
-    const push = (key: string, view: DiffLineView, change = false) => {
-      lines[key] = view;
-      table.push({ key, change });
-      maxLine = Math.max(maxLine, view.oldLine ?? 0, view.newLine ?? 0);
-    };
-    const addRows = (source: readonly DiffRow[], where: string, isUndone: boolean) => {
-      for (const row of source) {
-        if (row.kind === "collapsed" && expanded.has(`${path}#${row.key}`)) {
-          addRows(row.lines ?? [], where, isUndone);
-          continue;
-        }
-        const rowTokens = (row.kind === "remove" ? side?.old : side?.new)?.[row.key];
-        push(
-          `${path}#${row.key}`,
-          lineView(row, rowTokens, isUndone && row.kind !== "collapsed", where, numbers),
-        );
-      }
-    };
-
-    hunks.forEach((hunk, index) => {
-      addRows(
-        hunk.gap,
-        index === 0 ? `unchanged lines before change 1` : `unchanged lines after change ${index}`,
-        false,
-      );
-      const changeUndone = changeDecision(file, index) === "undone";
-      if (hunks.length > 1) {
-        const key = `${path}#h${index}`;
+    if (hunks.length > 1) {
+      hunks.forEach((hunk, index) => {
         const changeWorking = working[targetKey(path, index)] ?? fileWorking;
-        const changeOwn = file.decision ? undefined : file.changes?.[index]?.decision;
+        const changeOwn = file.decision ? undefined : changeDecision(file, rows, index);
         const shownWorking = file.decision || changeOwn ? undefined : changeWorking;
-        changes[key] = {
+        const title = [
+          `Change ${index + 1} of ${hunks.length}`,
+          numbers && `line ${hunk.line}`,
+          input.ignoreWhitespace && isSpacingOnly(rowsIgnoringSpace(hunk)) && "only spacing",
+        ];
+        changes[`${path}#h${index}`] = {
           path,
           index,
-          title: `Change ${index + 1} of ${hunks.length}${numbers ? ` · line ${hunk.line}` : ""}`,
+          title: title.filter(Boolean).join(" · "),
           decision: changeOwn,
           working: shownWorking,
           outcome: outcomeText(changeOwn, shownWorking),
           error: errors[targetKey(path, index)] ?? "",
-          actionable: canDecide && perChange && !decision && !changeOwn && !changeWorking && !fileWorking,
+          actionable:
+            canDecide &&
+            perChange &&
+            !rows?.approximate &&
+            !decision &&
+            !changeOwn &&
+            !changeWorking &&
+            !fileWorking,
         };
-        push(
-          key,
-          {
-            kind: "change",
-            row: `h${index}`,
-            oldLine: undefined,
-            newLine: undefined,
-            text: "",
-            pieces: [],
-            prefix: "",
-            undone: changeUndone,
-            show: "",
-            where: "",
-            hiddenText: "",
-          },
-          true,
-        );
-      }
-      addRows(hunk.rows, `unchanged lines in change ${index + 1}`, changeUndone);
-    });
-    addRows(rows?.end ?? [], `unchanged lines after change ${hunks.length}`, false);
-
-    const cut = !full.has(path) && table.length > ROW_LIMIT ? table.length - ROW_LIMIT : 0;
-    tables[path] = cut > 0 ? table.slice(0, ROW_LIMIT) : table;
+      });
+    }
     files[path] = {
       path,
       oldPath: oldPath && oldPath !== path ? oldPath : undefined,
@@ -403,11 +293,10 @@ export function diffView(input: DiffViewInput): DiffView {
       decision,
       working: decision ? undefined : fileWorking,
       outcome: outcomeText(decision, decision ? undefined : fileWorking),
-      error: errors[path] ?? "",
+      error: ownValue(errors, path) ?? "",
       actionable: canDecide && !decision && !fileWorking,
       lineNumbers: numbers,
-      digits: String(maxLine).length,
-      hidden: cut,
+      digits: rows ? digitsOf(rows) : 1,
     };
   }
 
@@ -418,8 +307,6 @@ export function diffView(input: DiffViewInput): DiffView {
     paths,
     files,
     changes,
-    lines,
-    tables,
     streaming,
     summary: {
       title: streaming

@@ -6,6 +6,11 @@ import { parts } from "./parts.js";
 
 /** The bare root, for arranging the parts yourself. */
 export const PreviewFrameRoot = parts.Root;
+export const PreviewFrameSurface = parts.Surface;
+export const PreviewFrameFullScreen = parts.FullScreen;
+export const PreviewFrameZoomOut = parts.ZoomOut;
+export const PreviewFrameZoomReset = parts.ZoomReset;
+export const PreviewFrameZoomIn = parts.ZoomIn;
 export const PreviewFrameToolbar = parts.Toolbar;
 export const PreviewFrameViewport = parts.Viewport;
 export const PreviewFrameReload = parts.Reload;

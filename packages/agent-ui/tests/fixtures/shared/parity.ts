@@ -11,12 +11,16 @@ export type KnownDifference = {
   note: string;
 };
 
-/** `needs` names the other components the page renders, so a layer checks it only once its manifest lists them. */
+/**
+ * `needs` names the other components the page renders, so a layer checks it only once its manifest lists them. `ready`
+ * selects what the page adds from a module it loads late, which has to be there before its tree is read.
+ */
 export type ParityPage = {
   c: string;
   case: string;
   interaction?: readonly ParityStep[];
   needs?: readonly string[];
+  ready?: string;
   known?: readonly KnownDifference[];
 };
 
@@ -331,6 +335,14 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "diff", case: "live", interaction: press('[data-slot="kind-diff-collapsed"]') },
     { c: "diff", case: "single" },
     { c: "diff", case: "no-line-numbers" },
+    { c: "diff", case: "split", interaction: press('[data-slot="kind-diff-whitespace-toggle"]') },
+    {
+      c: "diff",
+      case: "long",
+      interaction: press('[data-slot="kind-diff-wrap-toggle"]'),
+      // UI SDK's stand-ins, which let find in page reach the lines that aren't drawn.
+      ready: '[data-findable-layer] [hidden="until-found"] > [hidden="until-found"]',
+    },
   ],
   "step-group": [
     { c: "step-group", case: "all", interaction: press('#done [data-slot="kind-step-group-trigger"]') },

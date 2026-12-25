@@ -1,4 +1,7 @@
-<!-- A code block with its language, a wrap toggle and a copy button. Name it with `aria-label`. -->
+<!--
+  A code block with its language, a wrap toggle and a copy button, or a `diagram` of it, which shows full screen with
+  zoom and offers Retry when it fails to draw. Name it with `aria-label`.
+-->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import {
@@ -22,11 +25,17 @@
 </script>
 
 <parts.Root {...props} bind:wrap
+  ><parts.Surface
   >{#if header}<parts.Header
       ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
-      ><parts.View
+      ><parts.Retry>Retry</parts.Retry
+      ><parts.ZoomOut
+      /><parts.ZoomReset
+      /><parts.ZoomIn
+      /><parts.View
       /><parts.Wrap
       /><parts.Copy
+      /><parts.FullScreen
     /></parts.Header
   >{/if}<KindScrollArea stickToEnd={props.streaming ?? false}
     ><KindScrollAreaViewport
@@ -50,4 +59,4 @@
     /></KindScrollAreaScrollbar
   ></KindScrollArea
   ><parts.Diagram
-/></parts.Root>
+/></parts.Surface></parts.Root>

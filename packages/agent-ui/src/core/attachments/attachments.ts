@@ -80,7 +80,7 @@ export type AttachmentsState = {
   /** Whether `onRetry` is set. */
   canRetry: boolean;
   motion: MotionMode;
-  /** Object URLs for image files, by item id, made once each item binds. */
+  /** Object URLs for image and video files, by item id, made once each item binds. */
   previews: Readonly<Record<string, string>>;
 };
 
@@ -93,6 +93,8 @@ export type AttachmentState = {
   item: AttachmentItem | undefined;
   /** An image's preview URL. */
   preview: string | undefined;
+  /** A video's URL, whose first frame the chip shows in place of an icon. */
+  video: string | undefined;
   /** The error, else the size, for people. */
   detail: string;
 };
@@ -102,13 +104,18 @@ export type AttachmentsApi = {
   getItems: () => readonly AttachmentItem[];
   /** Removes an item by its `id`, through `onRemove`. Offered only while `onRemove` is set. */
   readonly remove: ((id: string, event?: Event) => void) | undefined;
-  /** Retries a failed upload by its item's `id`, through `onRetry`. Offered only while one has failed. */
+  /**
+   * Retries a failed upload by its item's `id`, through `onRetry`. Offered only while one has failed. An item retried
+   * takes no second request until the host changes its `error` or `progress`.
+   */
   readonly retry: ((id: string, event?: Event) => void) | undefined;
   roving: ReturnType<typeof createRovingFocus<AttachmentsState, ItemProps>>;
   recovery: ReturnType<typeof createFocusRecovery<ItemProps>>;
   /** A host `url`, else the object URL made for an image file once its item bound. */
   previewOf: (item: AttachmentItem) => string | undefined;
-  /** Makes an image file's object URL in the browser, so the server and hydration render the icon. */
+  /** A video's host `url`, else the object URL made for its file once its item bound. */
+  videoOf: (item: AttachmentItem) => string | undefined;
+  /** Makes an image or video file's object URL in the browser, so the server and hydration render the icon. */
   bindPreview: (id: string) => void;
   /** Plays an item's entrance when it's added, joins it to focus, and plays its exit once it's removed. */
   bindItem: (el: HTMLElement, part: Part<AttachmentsState, AttachmentsApi, ItemProps>) => () => void;
@@ -148,6 +155,7 @@ const presentation = (options: AttachmentsOptions) => ({
 });
 
 const isImage = (item: AttachmentItem) => item.mediaType?.startsWith("image/") ?? false;
+const isVideo = (item: AttachmentItem) => item.mediaType?.startsWith("video/") ?? false;
 
 const rowOf = (state: AttachmentsState, id: string) => state.rows.find((row) => row.item.id === id);
 
@@ -222,11 +230,17 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       for (const id of gone) delete previews[id];
       store.set({ rows, previews });
     };
+    // As Uploader's: an item asked to retry takes no second request until the host changes its error or progress.
+    const requested = new Map<string, string>();
+    const uploadOf = (item: AttachmentItem | undefined) => `${item?.error}:${item?.progress}`;
     let lastItems = store.get().items;
     context.onOptions((options) => {
       const items = options.items ?? NO_ITEMS;
       if (items === lastItems) return;
       lastItems = items;
+      for (const [id, upload] of requested) {
+        if (uploadOf(items.find((item) => item.id === id)) !== upload) requested.delete(id);
+      }
       setRows(leavingRows(store.get().rows, items, options.motion));
     });
     context.onDestroy(() => void revokeGone(NO_ITEMS));
@@ -240,7 +254,8 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       );
 
     const retry = (id: string, event?: Event) => {
-      if (!retryable(store.get(), id)) return;
+      if (!retryable(store.get(), id) || requested.has(id)) return;
+      requested.set(id, uploadOf(store.get().items.find((item) => item.id === id)));
       dispatch(context, "onRetry", id, event ? { reason: "retry-press", event } : { reason: "imperative" });
     };
 
@@ -256,9 +271,15 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       roving,
       recovery,
       previewOf: (item) => (isImage(item) ? (item.url ?? store.get().previews[item.id]) : undefined),
+      videoOf: (item) => (isVideo(item) ? (item.url ?? store.get().previews[item.id]) : undefined),
       bindPreview: (id) => {
         const item = store.get().items.find((entry) => entry.id === id);
-        if (!item?.file || item.url !== undefined || !isImage(item) || made.get(id)?.file === item.file)
+        if (
+          !item?.file ||
+          item.url !== undefined ||
+          !(isImage(item) || isVideo(item)) ||
+          made.get(id)?.file === item.file
+        )
           return;
         const url = URL.createObjectURL(item.file);
         made.set(id, { file: item.file, url });
@@ -308,6 +329,7 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       props: { value: "string" },
       focus: "roving",
       attrs: (state, part) => {
+        const { api } = part;
         const row = rowOf(state, part.props.value);
         const item = row?.item;
         return {
@@ -320,7 +342,7 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
           style: css({
             "--kind-attachment-progress": item?.progress === undefined ? undefined : `${item.progress}%`,
           }),
-          "data-image": item && isImage(item) ? "" : undefined,
+          "data-image": item && (isImage(item) || (isVideo(item) && api.videoOf(item))) ? "" : undefined,
           "data-file-kind": item && fileKind(item.name, item.mediaType),
           "aria-keyshortcuts":
             [state.canRemove && "Delete", retryable(state, part.props.value) && "Enter"]
@@ -333,6 +355,7 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
         return {
           item,
           preview: item && api.previewOf(item),
+          video: item && api.videoOf(item),
           detail: item ? attachmentDetail(item) : "",
         };
       },

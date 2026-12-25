@@ -100,6 +100,33 @@
     display: none;
   }
 
+  [data-slot="kind-code-block-retry"][hidden] {
+    display: none;
+  }
+
+  /* Full screen, the code or the diagram takes the window under the header. At 100% a diagram fits it whole. */
+  [data-slot="kind-code-block-surface"]:is(:popover-open, :fullscreen) {
+    & [data-slot="scroll-area"] {
+      flex: 1;
+      min-height: 0;
+    }
+    & [data-slot="scroll-area-viewport"] {
+      max-height: none;
+      height: 100%;
+    }
+    & [data-slot="kind-code-block-diagram"] {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+    & [data-slot="kind-code-block-diagram"] svg {
+      width: calc(var(--kind-zoom, 1) * 100%);
+      height: calc(var(--kind-zoom, 1) * 100%);
+      /* Mermaid writes its drawing's width as an inline `max-width`. */
+      max-width: none !important;
+    }
+  }
+
   [data-slot="kind-code-block-diagram"] {
     display: block;
     padding: 0.25rem 1rem 1rem;

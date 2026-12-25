@@ -10,7 +10,7 @@ import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 import { defineConfirmation, type KindConfirmationElement, writeApproval } from "./confirmation.js";
 
-const DEFAULT_PARTS = `<kind-tool-frame-view></kind-tool-frame-view><kind-tool-frame-status><p></p></kind-tool-frame-status><kind-tool-frame-reload><button>Reload</button></kind-tool-frame-reload><kind-tool-frame-approval><kind-confirmation></kind-confirmation></kind-tool-frame-approval>`;
+const DEFAULT_PARTS = `<kind-tool-frame-surface><kind-tool-frame-toolbar><kind-tool-frame-zoom-out><button></button></kind-tool-frame-zoom-out><kind-tool-frame-zoom-reset><button></button></kind-tool-frame-zoom-reset><kind-tool-frame-zoom-in><button></button></kind-tool-frame-zoom-in><kind-tool-frame-full-screen><button></button></kind-tool-frame-full-screen></kind-tool-frame-toolbar><kind-tool-frame-view></kind-tool-frame-view><kind-tool-frame-status><p></p></kind-tool-frame-status><kind-tool-frame-reload><button>Reload</button></kind-tool-frame-reload><kind-tool-frame-approval><kind-confirmation></kind-confirmation></kind-tool-frame-approval></kind-tool-frame-surface>`;
 
 const fill = (el: Element | null, text: string) => {
   if (el && el.textContent !== text) el.textContent = text;
@@ -18,7 +18,7 @@ const fill = (el: Element | null, text: string) => {
 
 /**
  * `<kind-tool-frame>` shows an MCP Apps view: set `resource` and `call` as properties. It fills in its frame, status,
- * Reload and a `kind-confirmation` for the view's requests when it has no children. The `can-call-tools` and
+ * Reload, Full screen with zoom and a `kind-confirmation` for the view's requests when it has no children. The `can-call-tools` and
  * `can-send-messages` attributes let the view ask, which fire `frametoolcall` and `framemessage` once a person approved:
  * call `event.detail.waitUntil(promise)` with the tool's result.
  */
@@ -55,6 +55,12 @@ export function defineToolFrame(): void {
         return instance.subscribe(draw);
       },
     },
+    surface: "kind-tool-frame-surface",
+    "full-screen": { tag: "kind-tool-frame-full-screen", target: wrappedButton, display: "contents" },
+    "zoom-out": { tag: "kind-tool-frame-zoom-out", target: wrappedButton, display: "contents" },
+    "zoom-reset": { tag: "kind-tool-frame-zoom-reset", target: wrappedButton, display: "contents" },
+    "zoom-in": { tag: "kind-tool-frame-zoom-in", target: wrappedButton, display: "contents" },
+    toolbar: "kind-tool-frame-toolbar",
     view: "kind-tool-frame-view",
     status: { tag: "kind-tool-frame-status", target: wrappedChild("p"), display: "contents" },
     reload: { tag: "kind-tool-frame-reload", target: wrappedButton, display: "contents" },
@@ -82,6 +88,12 @@ export interface KindToolFrameElement
 declare global {
   interface HTMLElementTagNameMap {
     "kind-tool-frame": KindToolFrameElement;
+    "kind-tool-frame-surface": HTMLElement;
+    "kind-tool-frame-full-screen": HTMLElement;
+    "kind-tool-frame-zoom-out": HTMLElement;
+    "kind-tool-frame-zoom-reset": HTMLElement;
+    "kind-tool-frame-zoom-in": HTMLElement;
+    "kind-tool-frame-toolbar": HTMLElement;
     "kind-tool-frame-view": HTMLElement;
     "kind-tool-frame-status": HTMLElement;
     "kind-tool-frame-reload": HTMLElement;

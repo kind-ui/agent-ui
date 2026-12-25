@@ -127,6 +127,10 @@ export function normalizedTree(page: Page, omit: readonly Omitted[] = []): Promi
 /** Attributes left out of a tree on the elements `selector` matches. */
 export type Omitted = { selector: string; attributes: readonly string[] };
 
+/** Waits for what a parity page's `ready` selects, in each of `pages`. */
+export const waitUntilReady = (ready: string | undefined, pages: readonly Page[]) =>
+  Promise.all(pages.map((page) => ready && page.locator(ready).first().waitFor({ state: "attached" })));
+
 /** The tree once animations have settled and two reads a frame apart agree. */
 export async function stableTree(page: Page, omit: readonly Omitted[] = []) {
   await settled(page);
