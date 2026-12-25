@@ -17,6 +17,18 @@ const call = (fields) => ({
 });
 const approval = (state, fields) => ({ approvalId: "a1", generation: 1, state, ...fields });
 
+test("a command disclosure is opt-in and collapses again for a replacement command", () => {
+  const tool = toolPrimitive({ call: call() });
+  assert.equal(tool.get().command, "");
+  tool.setOptions({ call: call(), command: "pwd\nls\nwhoami\nuname\nprintf done" });
+  assert.equal(tool.get().command, "pwd\nls\nwhoami\nuname\nprintf done");
+  tool.api.toggleCommand();
+  assert.equal(tool.get().commandExpanded, true);
+  tool.setOptions({ call: call(), command: "printf next" });
+  assert.equal(tool.get().commandExpanded, false);
+  tool.destroy();
+});
+
 test("status follows the call", () => {
   assert.equal(toolStatus(call({ input: { state: "streaming", value: {} } })), "running");
   assert.equal(toolStatus(call({ approval: approval("requested") })), "awaiting-input");

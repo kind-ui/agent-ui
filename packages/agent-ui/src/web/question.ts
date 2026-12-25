@@ -20,7 +20,7 @@ import { defineInternalTextarea } from "./internal/textarea.js";
 type Question = NonNullable<QuestionOptions["questions"]>[number];
 
 const PENDING_MARK = `<span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>`;
-const DEFAULT_PARTS = `<kind-question-actions><kind-question-submit><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-submit><kind-question-skip><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-skip><kind-question-status><span data-question-label></span></kind-question-status><kind-question-error>Answers not sent. Try again.</kind-question-error></kind-question-actions><kind-question-summary><span data-question-outcome><kind-question-summary-icon></kind-question-summary-icon><span data-question-label></span></span><dl></dl></kind-question-summary>`;
+const DEFAULT_PARTS = `<kind-question-actions><kind-question-back><button>Back</button></kind-question-back><kind-question-submit><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-submit><kind-question-skip><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-skip><kind-question-status><span data-question-label></span></kind-question-status><kind-question-error>Answers not sent. Try again.</kind-question-error></kind-question-actions><kind-question-summary><span data-question-outcome><kind-question-summary-icon></kind-question-summary-icon><span data-question-label></span></span><dl></dl></kind-question-summary>`;
 const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 
 // Parts this element wrote text into, and questions it added. A part someone wrote text into keeps it, and a question
@@ -121,7 +121,7 @@ const questionParts = (document: Document, question: Question, kind: FieldKind |
   }
   const single = question.kind === "single";
   const group = element(document, single ? "ui-radio-group" : "ui-checkbox-group");
-  for (const option of question.options ?? []) {
+  for (const [index, option] of (question.options ?? []).entries()) {
     const control = element(document, single ? "ui-radio" : "ui-checkbox", { value: option.value });
     const indicator = element(document, single ? "ui-radio-indicator" : "ui-checkbox-indicator");
     if (!single) indicator.innerHTML = CHECK;
@@ -132,6 +132,10 @@ const questionParts = (document: Document, question: Question, kind: FieldKind |
       text.append(element(document, "span", { "data-question-option-description": "" }, option.description));
     const label = element(document, "label", { "data-question-option": "" });
     label.append(control, text);
+    if (index < 9)
+      label.append(
+        element(document, "span", { "aria-hidden": "true", "data-question-digit": "" }, String(index + 1)),
+      );
     group.append(label);
   }
   const wrapper = element(document, single ? "kind-internal-radio" : "kind-internal-checkbox");
@@ -300,7 +304,10 @@ export function defineQuestion(): void {
         const form = ownForm(el);
         if (!form.querySelector(":scope > kind-question-actions")) {
           form.insertAdjacentHTML("beforeend", DEFAULT_PARTS);
-          form.prepend(el.ownerDocument.createElement("kind-question-description"));
+          form.prepend(
+            el.ownerDocument.createElement("kind-question-description"),
+            el.ownerDocument.createElement("kind-question-progress"),
+          );
         }
         const api = instance.api as QuestionApi;
         const draw = () => {
@@ -363,7 +370,9 @@ export function defineQuestion(): void {
           }
           api.syncAnswers();
           fill(form.querySelector("kind-question-description"), state.description ?? "");
-          fill(label(form.querySelector("kind-question-submit button")), state.submitLabel);
+          const navigation = api.navigationState(state);
+          fill(form.querySelector("kind-question-progress"), navigation.progress);
+          fill(label(form.querySelector("kind-question-submit button")), navigation.label);
           fill(label(form.querySelector("kind-question-skip button")), state.skipLabel);
           fill(
             form.querySelector("kind-question-status [data-question-label]"),
@@ -400,6 +409,7 @@ export function defineQuestion(): void {
       },
     },
     description: "kind-question-description",
+    progress: "kind-question-progress",
     item: "kind-question-item",
     prompt: "kind-question-prompt",
     "item-description": "kind-question-item-description",
@@ -408,6 +418,7 @@ export function defineQuestion(): void {
     field: "kind-question-field",
     "item-error": "kind-question-item-error",
     actions: "kind-question-actions",
+    back: { tag: "kind-question-back", target: wrappedButton, display: "contents" },
     submit: { tag: "kind-question-submit", target: wrappedButton, display: "contents" },
     skip: { tag: "kind-question-skip", target: wrappedButton, display: "contents" },
     status: "kind-question-status",
@@ -450,6 +461,7 @@ declare global {
     "kind-question": KindQuestionElement;
     "kind-question-item": UiPartElement<typeof questionPrimitive, "item", "value">;
     "kind-question-description": HTMLElement;
+    "kind-question-progress": HTMLElement;
     "kind-question-prompt": HTMLElement;
     "kind-question-item-description": HTMLElement;
     "kind-question-choices": HTMLElement;
@@ -457,6 +469,7 @@ declare global {
     "kind-question-field": HTMLElement;
     "kind-question-item-error": HTMLElement;
     "kind-question-actions": HTMLElement;
+    "kind-question-back": HTMLElement;
     "kind-question-submit": HTMLElement;
     "kind-question-skip": HTMLElement;
     "kind-question-status": HTMLElement;

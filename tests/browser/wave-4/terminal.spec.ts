@@ -284,6 +284,30 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+test("a resized output keeps its height when the terminal mounts again with outputHeight", async ({
+  page,
+}) => {
+  await page.goto("/?c=terminal&case=resizable");
+  const panel = () => part(page, "stream", "resize").locator("[data-terminal-resize-panel]");
+  const grip = part(page, "stream", "resize").getByRole("separator", { name: "Resize output" });
+  await expect(grip).toBeVisible();
+  const before = (await panel().boundingBox())?.height ?? 0;
+  await grip.focus();
+  for (let i = 0; i < 10; i++) await grip.press("ArrowDown");
+  const heights = () => page.evaluate(() => (window as { kindHeights?: number[] }).kindHeights ?? []);
+  // Reported once per key, as each key's press ends; never per frame of the change.
+  await expect.poll(async () => (await heights()).length).toBe(10);
+  const height = (await heights()).at(-1) ?? 0;
+  expect(height).toBeGreaterThan(before + 20);
+  expect(Math.abs(((await panel().boundingBox())?.height ?? 0) - height)).toBeLessThanOrEqual(1);
+
+  // A new id is a new mount, as a virtualized row that scrolls back in, or a thread opened again.
+  await set(page, "stream", { id: "again", outputHeight: height });
+  const remounted = terminal(page, "again").locator("[data-terminal-resize-panel]");
+  await expect(remounted).toBeVisible();
+  await expect.poll(async () => Math.round((await remounted.boundingBox())?.height ?? 0)).toBe(height);
+});
+
 test("kind-terminal put back in the page draws its lines and keeps open", async ({ page }, testInfo) => {
   test.skip(!isWebElements(testInfo), "web elements only");
   await open(page);

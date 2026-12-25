@@ -1,6 +1,6 @@
-import { codeSpans, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
+import { codeSpans, type StepGroupOptions, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
+import { type Component, defineComponent, h, type PropType, type Slot, type VNodeChild } from "vue";
 
 const parts = createParts(stepGroupPrimitive, {
   root: "div",
@@ -10,6 +10,9 @@ const parts = createParts(stepGroupPrimitive, {
   meta: "span",
   content: "div",
   children: "div",
+  viewport: "div",
+  rows: "div",
+  row: "div",
 });
 
 // A part whose default slot falls back to `fallback`, as React's default `children` do.
@@ -36,6 +39,9 @@ export const StepGroupTrigger = parts.Trigger;
 export const StepGroupIcon = parts.Icon;
 export const StepGroupContent = parts.Content;
 export const StepGroupChildren = parts.Children;
+export const StepGroupViewport = parts.Viewport;
+export const StepGroupRows = parts.Rows;
+export const StepGroupRow = parts.Row;
 
 /** The work in words, with code as `code`, unless you fill the slot. */
 export const StepGroupTitle = withDefault<{ title: string }>(parts.Title, "StepGroupTitle", ({ state }) =>
@@ -56,14 +62,22 @@ export const StepGroupMeta = withDefault<{ meta: string }>(
 export const StepGroup = defineComponent({
   name: "StepGroup",
   inheritAttrs: false,
-  setup(_, { attrs, slots }) {
+  props: {
+    virtualize: Boolean,
+    onRowsChange: Function as PropType<StepGroupOptions["onRowsChange"]>,
+  },
+  setup(props, { attrs, slots }) {
     return () =>
-      h(parts.Root, attrs, {
-        ...slots,
-        default: () => [
-          h(StepGroupTrigger, null, () => [h(StepGroupIcon), h(StepGroupTitle), h(StepGroupMeta)]),
-          h(StepGroupContent, null, () => h(StepGroupChildren, null, () => slots.default?.())),
-        ],
-      });
+      h(
+        parts.Root,
+        { ...attrs, ...props },
+        {
+          ...slots,
+          default: () => [
+            h(StepGroupTrigger, null, () => [h(StepGroupIcon), h(StepGroupTitle), h(StepGroupMeta)]),
+            h(StepGroupContent, null, () => h(StepGroupChildren, null, () => slots.default?.())),
+          ],
+        },
+      );
   },
 });

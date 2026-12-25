@@ -1,6 +1,12 @@
 "use client";
 
-import { subagentPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type SubagentPanelItem,
+  subagentPanelDetails,
+  subagentPanelPrimitive,
+  subagentPreviewPrimitive,
+  subagentPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { Avatar, AvatarImage } from "@ui-sdk/react/avatar";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
@@ -115,3 +121,51 @@ const DEFAULT_END = (
     <SubagentResult />
   </>
 );
+
+const panel = createParts(subagentPanelPrimitive, {
+  root: "div",
+  viewport: "div",
+  list: "div",
+  row: "div",
+  empty: "p",
+});
+const preview = createParts(subagentPreviewPrimitive, {
+  root: "div",
+  trigger: "button",
+  content: "div",
+  mark: "span",
+});
+
+function PanelRow({ item }: { item: SubagentPanelItem }) {
+  const { status, model, workspace, summary } = subagentPanelDetails(item);
+  return (
+    <panel.Row value={item.id}>
+      <preview.Root item={item}>
+        <preview.Trigger>
+          <preview.Mark />
+          <span data-subagent-title="">{item.title}</span>
+          <span data-subagent-status="">{status}</span>
+        </preview.Trigger>
+        <preview.Content>
+          <strong>{item.title}</strong>
+          <p>{status}</p>
+          {model && <p>{model}</p>}
+          {workspace && <p>{workspace}</p>}
+          {summary && <p data-subagent-preview="">{summary}</p>}
+        </preview.Content>
+      </preview.Root>
+    </panel.Row>
+  );
+}
+
+/** A scrollable history of subagents, with a detail card on each row. */
+export function SubagentPanel(props: Omit<ComponentProps<typeof panel.Root>, "children">) {
+  return (
+    <panel.Root {...props}>
+      <panel.Viewport>
+        <panel.List>{({ items }) => items.map((item) => <PanelRow key={item.id} item={item} />)}</panel.List>
+        <panel.Empty>No subagents yet</panel.Empty>
+      </panel.Viewport>
+    </panel.Root>
+  );
+}

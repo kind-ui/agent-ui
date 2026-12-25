@@ -1,9 +1,69 @@
-import { subagentPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type SubagentPanelItem,
+  subagentPanelDetails,
+  subagentPanelPrimitive,
+  subagentPreviewPrimitive,
+  subagentPrimitive,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { Avatar, AvatarImage } from "@ui-sdk/solid/avatar";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { omit, Show } from "solid-js";
+import { createMemo, For, omit, Show } from "solid-js";
 import { Markdown } from "./markdown.js";
+
+const panel = createParts(subagentPanelPrimitive, {
+  root: "div",
+  viewport: "div",
+  list: "div",
+  row: "div",
+  empty: "p",
+});
+const preview = createParts(subagentPreviewPrimitive, {
+  root: "div",
+  trigger: "button",
+  content: "div",
+  mark: "span",
+});
+
+function PanelRow(props: { item: SubagentPanelItem }) {
+  const details = createMemo(() => subagentPanelDetails(props.item));
+  return (
+    <panel.Row value={props.item.id}>
+      <preview.Root item={props.item}>
+        <preview.Trigger>
+          <preview.Mark />
+          <span data-subagent-title="">{props.item.title}</span>
+          <span data-subagent-status="">{details().status}</span>
+        </preview.Trigger>
+        <preview.Content>
+          <strong>{props.item.title}</strong>
+          <p>{details().status}</p>
+          <Show when={details().model}>{(text) => <p>{text()}</p>}</Show>
+          <Show when={details().workspace}>{(text) => <p>{text()}</p>}</Show>
+          <Show when={details().summary}>{(text) => <p data-subagent-preview="">{text()}</p>}</Show>
+        </preview.Content>
+      </preview.Root>
+    </panel.Row>
+  );
+}
+
+/** A scrollable history of subagents, with a detail card on each row. */
+export function SubagentPanel(props: Omit<ComponentProps<typeof panel.Root>, "children">) {
+  return (
+    <panel.Root {...props}>
+      <panel.Viewport>
+        <panel.List>
+          {(state) => (
+            <For each={state.items} keyed={(item) => item.id}>
+              {(item) => <PanelRow item={item()} />}
+            </For>
+          )}
+        </panel.List>
+        <panel.Empty>No subagents yet</panel.Empty>
+      </panel.Viewport>
+    </panel.Root>
+  );
+}
 
 const parts = createParts(subagentPrimitive, {
   root: "div",

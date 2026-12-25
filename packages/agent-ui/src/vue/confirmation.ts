@@ -16,6 +16,7 @@ const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  option: "button",
   approve: "button",
   always: "button",
   deny: "button",
@@ -98,6 +99,7 @@ export const ConfirmationReason = withDefault<ConfirmationReasonState>(
 
 /** Calls `onApprove`. Reads the `approveLabel` unless you fill the slot. Rendered only while `onApprove` is set. */
 export const ConfirmationApprove = withDefault(parts.Approve, "ConfirmationApprove", withPendingMark);
+export const ConfirmationOption = withDefault(parts.Option, "ConfirmationOption", withPendingMark);
 
 /**
  * Calls `onAlwaysAllow`, which approves and asks the host to remember. Reads the `alwaysLabel` and `alwaysTarget`
@@ -141,13 +143,16 @@ const defaultParts = () => [
   h(ConfirmationMeta),
   h(ConfirmationRisk),
   h(ConfirmationReason),
-  h(ConfirmationChoices, null, () => [
-    h(ConfirmationCancel),
-    h(ConfirmationDeny),
-    h(ConfirmationAlways),
-    h(ConfirmationApprove),
-    h(ConfirmationError),
-  ]),
+  h(ConfirmationChoices, null, {
+    default: ({ state }: { state: { decisionOptions: readonly { id: string }[] } }) => [
+      h(ConfirmationCancel),
+      h(ConfirmationDeny),
+      h(ConfirmationAlways),
+      h(ConfirmationApprove),
+      ...state.decisionOptions.map(({ id }) => h(ConfirmationOption, { key: id, value: id })),
+      h(ConfirmationError),
+    ],
+  }),
   h(ConfirmationDetail),
   h(ConfirmationOutcome),
 ];

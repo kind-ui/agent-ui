@@ -9,4 +9,7 @@ export const parts = createParts(stepGroupPrimitive, {
   meta: "span",
   content: "div",
   children: "div",
+  viewport: "div",
+  rows: "div",
+  row: "div",
 });

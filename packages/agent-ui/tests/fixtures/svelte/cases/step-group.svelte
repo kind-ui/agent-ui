@@ -1,11 +1,17 @@
 <script module lang="ts">
-  export const variants = ["all", "live", "titles"];
+  export const variants = ["all", "live", "titles", "command", "large"];
 </script>
 
 <script lang="ts">
   import type { StepStatus } from "@kind-ui/agent-ui";
+  import type { StepGroupState } from "@kind-ui/agent-ui/core";
   import { StepList, StepListItem } from "../../../../src/svelte/step/index.js";
-  import { StepGroup } from "../../../../src/svelte/step-group/index.js";
+  import {
+    StepGroup,
+    StepGroupRow as VirtualRow,
+    StepGroupRows,
+    StepGroupViewport,
+  } from "../../../../src/svelte/step-group/index.js";
   import {
     SubagentContent,
     SubagentIcon,
@@ -29,9 +35,12 @@
     frames,
     kinds,
     live,
+    longCommand,
     type StepGroupHandle,
     type StepGroupRow,
     titled,
+    virtualWork,
+    virtualWorkLabels,
   } from "../../shared/step-group.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
@@ -113,4 +122,18 @@
       autoOpen="never"
     /><Tool id="bare" call={titled.bare} defaultOpen
   /></div
->{/if}
+>{:else if variant === "command"}
+  <Tool id="command" call={titled.bare} command={longCommand} defaultOpen />
+{:else if variant === "large"}
+  <StepGroup id="large" virtualize defaultOpen items={virtualWork} label="Large run">
+    <StepGroupViewport>
+      <StepGroupRows>
+        {#snippet children({ rows }: { rows: StepGroupState["virtualRows"] })}
+          {#each rows as row (row.key)}
+            <VirtualRow value={row.key}><button type="button">{virtualWorkLabels.get(row.key)}</button></VirtualRow>
+          {/each}
+        {/snippet}
+      </StepGroupRows>
+    </StepGroupViewport>
+  </StepGroup>
+{/if}

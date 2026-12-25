@@ -7,6 +7,7 @@ import ConfirmationDeny from "./ConfirmationDeny.svelte";
 import ConfirmationDetail from "./ConfirmationDetail.svelte";
 import ConfirmationError from "./ConfirmationError.svelte";
 import ConfirmationMeta from "./ConfirmationMeta.svelte";
+import ConfirmationOption from "./ConfirmationOption.svelte";
 import ConfirmationOutcome from "./ConfirmationOutcome.svelte";
 import ConfirmationReason from "./ConfirmationReason.svelte";
 import ConfirmationRisk from "./ConfirmationRisk.svelte";
@@ -22,6 +23,7 @@ export {
   ConfirmationDetail,
   ConfirmationError,
   ConfirmationMeta,
+  ConfirmationOption,
   ConfirmationOutcome,
   ConfirmationReason,
   ConfirmationRisk,
@@ -43,3 +45,4 @@ export type ConfirmationCancelProps = ComponentProps<typeof ConfirmationCancel>;
 export type ConfirmationErrorProps = ComponentProps<typeof ConfirmationError>;
 export type ConfirmationDetailProps = ComponentProps<typeof ConfirmationDetail>;
 export type ConfirmationOutcomeProps = ComponentProps<typeof ConfirmationOutcome>;
+export type ConfirmationOptionProps = ComponentProps<typeof ConfirmationOption>;

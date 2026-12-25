@@ -9,6 +9,8 @@ export const parts = createParts(toolPrimitive, {
   meta: "span",
   approval: "span",
   content: "div",
+  command: "pre",
+  "command-toggle": "button",
   input: "div",
   "input-copy": "button",
   output: "div",

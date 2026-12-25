@@ -1,8 +1,9 @@
 // biome-ignore lint/suspicious/noTsIgnore: `ai` resolves when installed, so `@ts-expect-error` would fail.
 /** @ts-ignore `ai` is an optional peer; without it these types are `any`. Kept in the emitted `.d.ts`. */
 import type { UIDataTypes, UIMessage } from "ai";
-import type { Answers, DiffFile, PlanItem, Question, StepStatus } from "../../types/index.js";
+import type { Answers, DiffFile, PlanItem, Question, StepStatus, ToolCall } from "../../types/index.js";
 import type { ChatActions, ToolView } from "./chat.js";
+import { type FileSearchMatch, fileSearchMarkdown } from "./file-search.js";
 import { fromUIMessagePart } from "./parts.js";
 import type {
   ChatViewPart,
@@ -21,7 +22,24 @@ export interface TerminalToolMap<UI extends UIMessage = UIMessage, Name extends 
   output?: (output: ToolOutputOf<UI, Name>) => string | undefined;
   /** The command's exit code, from the final output. A code other than 0 shows "Exit N". */
   exitCode?: (output: ToolOutputOf<UI, Name>) => number | undefined;
+  /**
+   * Adds a grip under the output. The height a person picks is kept per call for the page's life, so a terminal
+   * that scrolls out of the virtualized conversation and back, or whose thread is opened again, keeps it.
+   */
+  resizable?: boolean;
 }
+
+// Each resizable call's output height, for the page's life, as Conversation keeps each chat's scroll position.
+const terminalHeights = new Map<string, number>();
+const keepHeight = new Map<string, (height: number) => void>();
+const heightKeeper = (id: string) => {
+  let keep = keepHeight.get(id);
+  if (!keep) {
+    keep = (height) => terminalHeights.set(id, height);
+    keepHeight.set(id, keep);
+  }
+  return keep;
+};
 
 /**
  * How `diffTool` reads a call: a `patch`, or `before` and `after`, and the file's `path`, from the input; or `files`
@@ -113,6 +131,8 @@ export interface ToolRenderer<
   terminal?: TerminalToolMap<UI, Name>;
   /** Shows the call's file as a Diff inside Tool. Set by `diffTool`. */
   diff?: DiffToolMap<UI, Name>;
+  /** Shows grouped matches inside Tool. Set by `fileSearchTool`. */
+  fileSearch?: FileSearchToolMap<UI, Name>;
   /** Shows the call as a Plan. Set by `planTool`. */
   plan?: PlanToolMap<UI, Name>;
   /** Shows the call as a Subagent. Set by `subagentTool`. */
@@ -150,6 +170,21 @@ type Shared<UI extends UIMessage, Name extends ToolName<UI>> = Pick<
   "heading" | "hidden" | "always" | "risk" | "riskText" | "summary"
 >;
 
+export type FileSearchToolMap<UI extends UIMessage, Name extends ToolName<UI>> = {
+  /** Reads a tool's output. Return `undefined` to leave it unchanged. */
+  results: (
+    output: NonNullable<ToolRendererProps<UI, Name>["call"]["output"]>["value"],
+  ) => readonly FileSearchMatch[] | undefined;
+};
+
+/** Shows file search results grouped by path, with literal line numbers and snippets. */
+export function fileSearchTool<UI extends UIMessage, Name extends ToolName<UI>, Node>({
+  results,
+  ...rest
+}: FileSearchToolMap<UI, Name> & Shared<UI, Name>): ToolRenderer<UI, Name, Node> {
+  return { ...rest, fileSearch: { results } };
+}
+
 /**
  * Shows a tool as a Terminal: its command as the title, then what it printed and its exit code. While the call waits
  * for approval, Terminal asks "Run `cmd`?".
@@ -158,11 +193,13 @@ export function terminalTool<UI extends UIMessage, Name extends ToolName<UI>, No
   command,
   output,
   exitCode,
+  resizable,
   ...rest
 }: TerminalToolMap<UI, Name> & Shared<UI, Name>): ToolRenderer<UI, Name, Node> {
   const terminal: TerminalToolMap<UI, Name> = { command };
   if (output) terminal.output = output;
   if (exitCode) terminal.exitCode = exitCode;
+  if (resizable) terminal.resizable = true;
   return { ...rest, terminal };
 }
 
@@ -291,7 +328,15 @@ export function terminalProps(
   map: TerminalToolMap,
   { call, status }: ToolStep,
   error?: { message: string },
-): { command: string; output: string; exitCode: number | undefined; status: StepStatus } {
+): {
+  command: string;
+  output: string;
+  exitCode: number | undefined;
+  status: StepStatus;
+  resizable?: boolean | undefined;
+  outputHeight?: number | undefined;
+  onOutputHeightChange?: ((height: number) => void) | undefined;
+} {
   const output = call.output?.value;
   // Preliminary output is still streaming, so its exit code isn't final.
   const exitCode = call.output?.state === "available" ? map.exitCode?.(output as never) : undefined;
@@ -309,6 +354,11 @@ export function terminalProps(
     exitCode,
     status:
       exitCode !== undefined ? (exitCode === 0 ? "complete" : "error") : declined ? "cancelled" : status,
+    ...(map.resizable && {
+      resizable: true,
+      outputHeight: terminalHeights.get(call.toolCallId),
+      onOutputHeightChange: heightKeeper(call.toolCallId),
+    }),
   };
 }
 
@@ -410,6 +460,8 @@ export type ToolDisplay =
       kind: "tool";
       /** Diff's files in place of Tool's input, from a `diff` preset. */
       files: DiffFile[] | undefined;
+      /** A display-only call with formatted file-search output. */
+      call?: ToolCall;
       /** The renderer has an `output`, which replaces Tool's output once there is one. */
       output: boolean;
     };
@@ -495,6 +547,12 @@ export function toolDisplay(
   }
   if (renderer.row) {
     return { kind: "row", detail: output !== undefined ? renderer.row.detail?.(output) : undefined };
+  }
+  if (renderer.fileSearch && !renderer.output && call.output !== undefined) {
+    const matches = renderer.fileSearch.results(output);
+    if (matches) {
+      return { ...plain, call: { ...call, output: { ...call.output, value: fileSearchMarkdown(matches) } } };
+    }
   }
   const files = renderer.diff ? diffFiles(renderer.diff, step) : undefined;
   if (files && files.length === 0 && !streaming)

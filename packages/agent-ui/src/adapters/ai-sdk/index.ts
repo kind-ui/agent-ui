@@ -27,6 +27,7 @@ export type {
 export { createChatView, summarizeTurn } from "./chat.js";
 export type { ElicitationContent, ElicitationForm, ElicitationParams } from "./elicitation.js";
 export { elicitationContent, elicitationForm } from "./elicitation.js";
+export type { FileSearchMatch } from "./file-search.js";
 export type { PartContext, ToolTitleInput, ToolTitles } from "./parts.js";
 export { fromUIMessagePart } from "./parts.js";
 export type {
@@ -34,6 +35,7 @@ export type {
   DataRenderers,
   DiffToolMap,
   DynamicToolRenderers,
+  FileSearchToolMap,
   PlanToolMap,
   QuestionToolMap,
   RowToolMap,
@@ -45,6 +47,7 @@ export type {
 export {
   defineToolRenderers,
   diffTool,
+  fileSearchTool,
   planTool,
   questionTool,
   rowTool,

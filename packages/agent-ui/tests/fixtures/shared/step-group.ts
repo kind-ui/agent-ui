@@ -1,6 +1,13 @@
 import type { StepGroupItem, StepStatus, ToolCall } from "@kind-ui/agent-ui";
 import type { StepGroupKinds, StepGroupOptions } from "@kind-ui/agent-ui/core";
 
+export const longCommand = "pwd\nprintf one\nprintf two\nprintf three\nprintf four\nprintf five";
+export const virtualWork = Array.from({ length: 500 }, (_, index) => ({
+  id: `work-${index}`,
+  status: "complete" as const,
+}));
+export const virtualWorkLabels = new Map(virtualWork.map(({ id }, index) => [id, `Work item ${index + 1}`]));
+
 export const kinds: StepGroupKinds = {
   read: { live: "Reading", done: "Read", one: "file", many: "files" },
   edit: { live: "Editing", done: "Edited", one: "file", many: "files" },

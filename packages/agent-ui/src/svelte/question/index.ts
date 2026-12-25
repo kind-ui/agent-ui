@@ -8,6 +8,7 @@ import QuestionField from "./QuestionField.svelte";
 import QuestionItem from "./QuestionItem.svelte";
 import QuestionItemDescription from "./QuestionItemDescription.svelte";
 import QuestionItemError from "./QuestionItemError.svelte";
+import QuestionProgress from "./QuestionProgress.svelte";
 import QuestionPrompt from "./QuestionPrompt.svelte";
 import QuestionSkip from "./QuestionSkip.svelte";
 import QuestionStatus from "./QuestionStatus.svelte";
@@ -24,6 +25,7 @@ export {
   QuestionItem,
   QuestionItemDescription,
   QuestionItemError,
+  QuestionProgress,
   QuestionPrompt,
   QuestionSkip,
   QuestionStatus,
@@ -32,6 +34,7 @@ export {
   QuestionText,
 };
 export const QuestionActions = parts.Actions;
+export const QuestionBack = parts.Back;
 export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
 

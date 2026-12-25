@@ -4,6 +4,7 @@ import { createParts } from "@ui-sdk/svelte/primitive";
 export const parts = createParts(questionPrimitive, {
   root: "form",
   description: "p",
+  progress: "p",
   item: "fieldset",
   prompt: "legend",
   "item-description": "p",
@@ -12,6 +13,7 @@ export const parts = createParts(questionPrimitive, {
   field: "div",
   "item-error": "p",
   actions: "div",
+  back: "button",
   submit: "button",
   skip: "button",
   status: "span",

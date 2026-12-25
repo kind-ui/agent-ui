@@ -68,6 +68,77 @@ const answerRequired = (page: Page) =>
     .getByRole("radio", { name: /Production/ })
     .click();
 
+test("digit shortcuts stay inside the focused choice group", async ({ page }) => {
+  await open(page);
+  const staging = form(page).getByRole("radio", { name: /Staging/ });
+  const production = form(page).getByRole("radio", { name: /Production/ });
+  const unit = form(page).getByRole("checkbox", { name: "Unit tests" });
+  const note = form(page).getByRole("textbox");
+
+  await staging.focus();
+  await page.keyboard.press("Shift+Digit2");
+  await expect(production).not.toBeChecked();
+  await page.keyboard.press("2");
+  await expect(production).toBeChecked();
+  await expect(unit).not.toBeChecked();
+
+  await unit.focus();
+  await page.keyboard.press("1");
+  await expect(unit).toBeChecked();
+  await page.keyboard.press("1");
+  await expect(unit).not.toBeChecked();
+  await note.focus();
+  await page.keyboard.press("1");
+  await expect(note).toHaveValue("1");
+  await expect(production).toBeChecked();
+});
+
+test("step mode validates, preserves answers and locks navigation on submit", async ({ page }) => {
+  await page.goto("/?c=question&case=steps");
+  const next = form(page).getByRole("button", { name: "Next" });
+  const back = form(page).getByRole("button", { name: "Back" });
+  const production = form(page).getByRole("radio", { name: /Production/ });
+  const unit = form(page).getByRole("checkbox", { name: "Unit tests" });
+  const secret = form(page).locator('input[type="password"]');
+  await expect(part(page, "progress")).toHaveText("Question 1 of 4");
+  await expect(next).toBeDisabled();
+  await expect(unit).toHaveCount(0);
+  await production.focus();
+  await page.keyboard.press("2");
+  await page.keyboard.press("Enter");
+  await expect(part(page, "progress")).toHaveText("Question 2 of 4");
+  const checksPrompt = form(page).getByText("Which checks should run first?", { exact: true });
+  await expect(checksPrompt).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(unit).toBeFocused();
+  await page.keyboard.press("Space");
+  await back.click();
+  await expect(production).toBeChecked();
+  await next.click();
+  await expect(checksPrompt).toBeFocused();
+  await expect(unit).toBeChecked();
+  await next.click();
+  await form(page).getByRole("textbox").fill("Ready");
+  await next.click();
+  await expect(part(page, "progress")).toHaveText("Question 4 of 4");
+  await secret.fill("private-key");
+  await back.click();
+  await expect(form(page).getByRole("textbox")).toHaveValue("Ready");
+  await next.click();
+  await expect(secret).toHaveValue("private-key");
+  await submit(page).click();
+  await expect(back).toBeDisabled();
+  await expect
+    .poll(() => calls(page))
+    .toEqual([
+      {
+        action: "submit",
+        answers: { env: "prod", checks: ["unit"], notes: "Ready", key: "private-key" },
+        source: "mouse",
+      },
+    ]);
+});
+
 test("a form named by its label, with a group named by each prompt", async ({ page }) => {
   await open(page);
   await expect(form(page)).toHaveAttribute("data-agent-confirm", /.+/);

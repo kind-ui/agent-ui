@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Confirmation } from "../../../../src/react/confirmation.js";
 import { confirmationHost, moreConfirmations, request } from "../../shared/confirmation.js";
 
-const { host, approve, deny, always } = confirmationHost();
+const { host, approve, deny, always, decide } = confirmationHost();
 const more = moreConfirmations();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
@@ -62,6 +62,7 @@ function Confirmations({ motion }: { motion?: ConfirmationOptions["motion"] }) {
           onApprove={approve}
           onDeny={deny}
           onAlwaysAllow={options.alwaysTarget ? always : undefined}
+          onDecision={options.decisionOptions ? decide : undefined}
           motion={motion}
         />
       ))}

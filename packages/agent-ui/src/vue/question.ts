@@ -20,6 +20,7 @@ import { KindTextarea } from "./internal/textarea.js";
 const parts = createParts(questionPrimitive, {
   root: "form",
   description: "p",
+  progress: "p",
   item: "fieldset",
   prompt: "legend",
   "item-description": "p",
@@ -28,6 +29,7 @@ const parts = createParts(questionPrimitive, {
   field: "div",
   "item-error": "p",
   actions: "div",
+  back: "button",
   submit: "button",
   skip: "button",
   status: "span",
@@ -79,8 +81,15 @@ const check = () =>
   );
 
 export const QuestionActions = parts.Actions;
+export const QuestionBack = parts.Back;
 export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
+
+export const QuestionProgress = withDefault<{ label: string }>(
+  parts.Progress,
+  "QuestionProgress",
+  ({ state }) => state.label,
+);
 
 /** The question's prompt, marked "Required" when it is, unless you fill the slot. */
 export const QuestionPrompt = withDefault<{ prompt: string; required: boolean }>(
@@ -114,7 +123,7 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
     // The slot's state proxy answers reads but not `in`.
     if (!state.kind) return null;
     const options = () =>
-      state.options.map((option) =>
+      state.options.map((option, index) =>
         h("label", { key: option.value, "data-question-option": "" }, [
           state.kind === "single"
             ? h(KindRadio, { value: option.value }, () => h(KindRadioIndicator))
@@ -125,6 +134,7 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
               ? h("span", { "data-question-option-description": "" }, option.description)
               : null,
           ]),
+          index < 9 ? h("span", { "aria-hidden": "true", "data-question-digit": "" }, index + 1) : null,
         ]),
       );
     return state.kind === "single"
@@ -299,8 +309,15 @@ export const QuestionDescription = withDefault<{ label: string }>(
 
 const defaultParts = ({ state }: { state: { questions: QuestionData[] } }) => [
   h(QuestionDescription),
+  h(QuestionProgress),
   ...state.questions.map((question) => h(QuestionItem, { key: question.id, value: question.id })),
-  h(QuestionActions, null, () => [h(QuestionSubmit), h(QuestionSkip), h(QuestionStatus), h(QuestionError)]),
+  h(QuestionActions, null, () => [
+    h(QuestionBack, null, () => "Back"),
+    h(QuestionSubmit),
+    h(QuestionSkip),
+    h(QuestionStatus),
+    h(QuestionError),
+  ]),
   h(QuestionSummary),
 ];
 

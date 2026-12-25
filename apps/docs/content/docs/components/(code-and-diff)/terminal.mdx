@@ -5,6 +5,7 @@ description: Show a command the agent ran and its output, in color, as it stream
 
 import TerminalApprovalExample from "../../../../examples/terminal/approval";
 import TerminalExample from "../../../../examples/terminal/basic";
+import ResizableTerminalExample from "../../../../examples/terminal/resizable";
 
 Use a terminal when the agent runs a shell command, so readers can follow its output while it runs and check its exit code once it's done. It's a step: a header with the command, its exit code and how long it took, over a screen with the output.
 
@@ -72,6 +73,18 @@ Record the decision on `approval`, as with a Confirmation. The choices turn into
 ### Following the End
 
 While new output arrives, the view stays at the end. Scroll up and it stays where you are while lines keep arriving, and **Jump to latest** appears; press it to go back to the end and follow again. Only the lines in view are rendered, so thousands of lines scroll as smoothly as ten. The screen grows with the output up to `--kind-terminal-max-height` (20rem), then scrolls.
+
+### Resizing Output
+
+Pass `resizable` when mounting Terminal with its default parts. With Web Components, set it before the element connects. Changing it later has no effect. The output starts at a height based on the window and scrolls instead of growing with new lines. Drag the grip below the log, or focus **Resize output** and press ArrowUp or ArrowDown. Double-click the grip to reset the height. Scrolling away from the end still pauses following.
+
+A new mount starts at the default height again, as when a virtualized message scrolls back into view, a thread opens again or the page reloads. To keep a person's height, save what `onOutputHeightChange` reports and pass it back as `outputHeight`, in pixels. It reports once a drag, a key or a double-click ends, never during one; on Web Components it's the `outputheightchange` event. In an [AI SDK chat](../../guides/ai-sdk-chat.mdx), `terminalTool({ resizable: true, … })` keeps each call's height for you, by its tool call id, for the life of the page.
+
+<Example caption="Drag the grip below the output, or focus it and press ArrowUp or ArrowDown. Double-click it to reset.">
+  <ResizableTerminalExample />
+
+  <ExampleCode example="terminal/resizable" />
+</Example>
 
 ### Copying
 

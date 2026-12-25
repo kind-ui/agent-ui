@@ -32,6 +32,7 @@ Confirmation
 │   ├── ConfirmationDeny
 │   ├── ConfirmationAlways
 │   ├── ConfirmationApprove
+│   ├── ConfirmationOption (one per host choice)
 │   └── ConfirmationError
 ├── ConfirmationDetail
 └── ConfirmationOutcome
@@ -56,6 +57,27 @@ Pass the host's request as `approval`: an `approvalId`, a `generation` and a `st
 ```
 
 An `auto` request shows its outcome, like "Approved automatically", and no choices.
+
+### Host Decision Options
+
+Pass `decisionOptions` and `onDecision` when your host offers choices other than the built-in ones. For example, a request can offer **Not now**, **Allow for this session**, and **Allow once**. Give each option a unique `id` and a `label`. Set `variant` to `primary` or `danger` for emphasis, `warning` to describe the effect on hover and to screen readers, or `disabled` to show an unavailable choice.
+
+```tsx
+<Confirmation
+  label="Sync account preferences?"
+  approval={approval}
+  decisionOptions={[
+    { id: "skip", label: "Not now" },
+    { id: "session", label: "Allow for this session", warning: "Covers future syncs in this session." },
+    { id: "once", label: "Allow once", variant: "primary" },
+  ]}
+  onDecision={({ approvalId, generation, optionId }) =>
+    respondToOption({ approvalId, generation, optionId })
+  }
+/>
+```
+
+The options replace Deny, Always allow, and Approve, even when the list is empty. Omit `decisionOptions` to keep the built-in choices. Confirmation returns the selected ID and locks the choices while the host responds. Your host decides what each ID does and reports the new `approval` state to show the recorded outcome.
 
 ### Always Allow
 
@@ -85,7 +107,7 @@ Pass `reason` to ask why before a denial. Approve stays one press. The first pre
 
 ### Outcome
 
-While the host sends a decision, the outcome reads "Sending decision". Once it's recorded, it reads "Approved", "Always allowed", "Approved automatically", "Denied" (with the reason), "Expired before a decision" or "Cancelled before a decision", each after its own mark: a check, a slash in a ring, a clock or a minus. It has the same height as the choices, so nothing above or below moves. If a choice had focus when it went away, focus moves to the outcome, or to the element `focusFallback` returns.
+While the host sends a decision, the outcome reads "Sending decision". Once it's recorded, it reads "Approved", "Always allowed", "Approved automatically", "Denied" (with the reason), "Expired before a decision" or "Cancelled before a decision", each after its own mark: a check, a slash in a ring, a clock or a minus. It takes the place of the choices. If a choice had focus when it went away, focus moves to the outcome, or to the element `focusFallback` returns.
 
 Screen readers hear "Decision not sent" when a decision fails, and the outcome when it's recorded.
 
@@ -101,10 +123,10 @@ The choices and the outcome fade in when they swap, and the reason box expands a
 
 ### Agent
 
-An agent connected with `createAgent` finds the confirmation by its label and reads its `approvalState`. It can approve, always allow or deny while those choices show, and `deny` takes a reason, which it sends at once without opening the reason box. Every decision waits for a person to confirm, unless the host's `allow` lets it through; this can't be turned off.
+An agent connected with `createAgent` finds a confirmation with built-in choices by its label and reads its `approvalState`. It can approve, always allow or deny while those choices show, and `deny` takes a reason, which it sends at once without opening the reason box. Every built-in decision waits for a person to confirm, unless the host's `allow` lets it through; this can't be turned off. Only a person can choose a host-defined option.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/confirmation/confirmation.ts" name="ConfirmationAgentActions" type='Pick<ConfirmationApi, "approve" | "alwaysAllow" | "deny">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-confirmation>`, `approval` and `focusFallback` are properties only, and other props are kebab-case attributes, so `approveLabel` is `approve-label`. Deny, Always allow and Approve need the `can-deny`, `can-always-allow` and `can-approve` attributes and fire `deny`, `alwaysallow` and `approve` with the decision as `detail.value`: call `event.detail.waitUntil(promise)` to keep the choices disabled. The element fills in its parts when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-confirmation>`, `approval`, `decisionOptions` and `focusFallback` are properties only. Other props are kebab-case attributes, so `approveLabel` is `approve-label`. Deny, Always allow and Approve need the `can-deny`, `can-always-allow` and `can-approve` attributes and fire `deny`, `alwaysallow` and `approve`. For host options, set `can-decide` and listen for `decision`. Each event carries the decision as `detail.value`: call `event.detail.waitUntil(promise)` to keep the choices disabled. The element fills in its parts when it has no children.
 </Caption>

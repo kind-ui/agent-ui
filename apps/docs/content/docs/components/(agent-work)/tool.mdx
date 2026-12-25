@@ -62,11 +62,21 @@ The title says what the call does, in words. Pass `heading`, a string or a funct
 
 The status comes from the call. An error outcome is `error`, a denied or cancelled one is `cancelled`, an approval that's waiting is `awaiting-input`, final output is `complete`, and anything else is `running`. Pass `status` to set it yourself.
 
+Pass `startedAt` as an ISO 8601 date-time to show elapsed time while the tool runs. Pass `durationSeconds` to show the finished duration once it stops.
+
 ### Input and Output
 
 The input shows as JSON, an object of up to three plain values on one line, labeled **Partial** while it streams. Output appears once the call has some: text renders as Markdown, and any other value as JSON, so `0`, `false`, `""` and `null` show as themselves. Output that may still change is labeled **Preliminary**. JSON longer than its block scrolls inside it, and nothing above a value moves while it streams.
 
 Each has a copy button, shown once there's a value while the pointer is over its section or focus is in it (always on touch screens), that copies it as shown, checks for 2 seconds and announces "Copied". The buttons and code blocks are named after the tool, like "Copy search_docs input" and "search_docs input", so people and agents can tell two tools apart. Pass `highlight` to color both, as Code Block's does.
+
+### Long Commands
+
+Pass `command` to show the command above the input code. It wraps and stops after four lines. When there's more, **Show more** reveals the full command and **Show less** collapses it again. If you write your own input parts, place `ToolCommand` before `ToolCommandToggle`.
+
+### File Search Results
+
+In [AI SDK Chat](../../guides/ai-sdk-chat.mdx), use `fileSearchTool({ results })` as the renderer for a search tool. Have `results` return an array of `{ path, line?, preview? }` from the tool's output. Tool groups matches by path and shows line numbers and snippets as literal text. Return `undefined` to keep the normal output, or an empty array to show **No matching files.**
 
 ### Approvals and Errors
 

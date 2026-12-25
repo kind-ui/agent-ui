@@ -12,6 +12,9 @@ const parts = createParts(stepGroupPrimitive, {
   meta: "span",
   content: "div",
   children: "div",
+  viewport: "div",
+  rows: "div",
+  row: "div",
 });
 
 export type StepGroupProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
@@ -40,6 +43,9 @@ export const StepGroupTrigger = parts.Trigger;
 export const StepGroupIcon = parts.Icon;
 export const StepGroupContent = parts.Content;
 export const StepGroupChildren = parts.Children;
+export const StepGroupViewport = parts.Viewport;
+export const StepGroupRows = parts.Rows;
+export const StepGroupRow = parts.Row;
 
 // Text with its backticks as `code`.
 const withCode = (text: string) =>

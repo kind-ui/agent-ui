@@ -70,9 +70,36 @@ A group opens while it runs, and by itself whenever a step waits for a person, e
 
 With fewer than `minItems` items (3 by default), there's no group line: the rows show flat, since grouping two rows hides more than it saves.
 
+### Large Groups
+
+To render only the rows in view, pass `virtualize` when the group mounts. Put `StepGroupRows` inside `StepGroupViewport`. Render each visible item inside `StepGroupRow`, using the item's ID as both the framework key and the row's `value`. Look up the item by ID so a row keeps the right content when items are inserted or reordered.
+
+```tsx
+const itemsById = new Map(items.map((item) => [item.id, item]));
+
+<StepGroup items={items} virtualize defaultOpen>
+  <StepGroupViewport>
+    <StepGroupRows>
+      {({ rows }) => rows.map(({ key }) => {
+        const item = itemsById.get(key);
+        return item ? (
+          <StepGroupRow key={key} value={key}>
+            {renderWorkItem(item)}
+          </StepGroupRow>
+        ) : null;
+      })}
+    </StepGroupRows>
+  </StepGroupViewport>
+</StepGroup>
+```
+
+The viewport scrolls independently and measures the rows as they open or resize. A focused row stays mounted when it's scrolled out of view. Find in page only sees mounted rows. On Web Components, read `group.api.getRows()` after mounting and render the new window on `rowschange`.
+
 ### Motion
 
 The group opens and closes like a [Step](./step.mdx), and a row that arrives while it's open rises in once; nothing plays when it opens. Under `prefers-reduced-motion`, or with `motion="reduced"`, the content fades over 120 ms instead, and with `motion="none"` everything changes at once.
+
+Virtualized rows appear without an entrance, so scrolling a row back into view doesn't replay it.
 
 ## API Reference
 

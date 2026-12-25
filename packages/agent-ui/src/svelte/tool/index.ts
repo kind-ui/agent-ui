@@ -2,6 +2,8 @@ import type { ComponentProps } from "svelte";
 import { parts } from "./parts.js";
 import Tool from "./Tool.svelte";
 import ToolApproval from "./ToolApproval.svelte";
+import ToolCommand from "./ToolCommand.svelte";
+import ToolCommandToggle from "./ToolCommandToggle.svelte";
 import ToolError from "./ToolError.svelte";
 import ToolInput from "./ToolInput.svelte";
 import ToolMeta from "./ToolMeta.svelte";
@@ -9,7 +11,18 @@ import ToolOutput from "./ToolOutput.svelte";
 import ToolRetry from "./ToolRetry.svelte";
 import ToolTitle from "./ToolTitle.svelte";
 
-export { Tool, ToolApproval, ToolError, ToolInput, ToolMeta, ToolOutput, ToolRetry, ToolTitle };
+export {
+  Tool,
+  ToolApproval,
+  ToolCommand,
+  ToolCommandToggle,
+  ToolError,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolRetry,
+  ToolTitle,
+};
 export const ToolTrigger = parts.Trigger;
 export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;

@@ -1,7 +1,8 @@
-import { type AnsiSpan, terminalPrimitive } from "@kind-ui/agent-ui/core";
+import { type AnsiSpan, type TerminalResizeState, terminalPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { For, omit } from "solid-js";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/solid/resizable";
+import { For, omit, untrack } from "solid-js";
 import { Confirmation } from "./confirmation.js";
 
 const parts = createParts(terminalPrimitive, {
@@ -15,6 +16,7 @@ const parts = createParts(terminalPrimitive, {
   content: "div",
   command: "div",
   copy: "button",
+  resize: "div",
   viewport: "div",
   output: "div",
   line: "div",
@@ -28,6 +30,7 @@ export type TerminalProps = ComponentProps<typeof parts.Root>;
  * the output with its ANSI colors, following its end while it streams. Any `children` replace the default parts.
  */
 export function Terminal(props: TerminalProps) {
+  const resizable = untrack(() => props.resizable);
   return (
     <parts.Root {...omit(props, "children")}>
       {props.children ?? (
@@ -45,9 +48,34 @@ export function Terminal(props: TerminalProps) {
                 <TerminalCommand />
                 <TerminalCopy />
               </div>
-              <TerminalViewport>
-                <TerminalOutput />
-              </TerminalViewport>
+              {resizable ? (
+                <parts.Resize>
+                  {(state: TerminalResizeState) => (
+                    <Resizable
+                      orientation="vertical"
+                      step={4}
+                      onLayoutCommit={state.onLayoutCommit}
+                      data-terminal-resize-track=""
+                    >
+                      <ResizablePanel
+                        defaultSize={state.defaultSize}
+                        minSize="2.5rem"
+                        data-terminal-resize-panel=""
+                      >
+                        <TerminalViewport>
+                          <TerminalOutput />
+                        </TerminalViewport>
+                      </ResizablePanel>
+                      <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
+                      <ResizablePanel inert />
+                    </Resizable>
+                  )}
+                </parts.Resize>
+              ) : (
+                <TerminalViewport>
+                  <TerminalOutput />
+                </TerminalViewport>
+              )}
               <TerminalJump />
             </div>
           </TerminalContent>

@@ -1,8 +1,9 @@
 import type { StepStatus, ToolCall } from "@kind-ui/agent-ui";
 import type { SubagentOptions } from "@kind-ui/agent-ui/core";
 import { defineStepList } from "../../../../src/web/step.js";
-import { defineSubagent } from "../../../../src/web/subagent.js";
+import { defineSubagent, defineSubagentPanel } from "../../../../src/web/subagent.js";
 import { defineTool } from "../../../../src/web/tool.js";
+import { panelItems } from "../../shared/subagent-panel.js";
 
 const call = (name: string): ToolCall => ({
   toolCallId: name,
@@ -81,4 +82,13 @@ const subagents = (motion?: SubagentOptions["motion"]) => (root: HTMLElement) =>
   });
 };
 
-export const cases = { all: subagents(), reduced: subagents("reduced") };
+export const cases = {
+  all: subagents(),
+  reduced: subagents("reduced"),
+  panel: (root: HTMLElement) => {
+    defineSubagentPanel();
+    const panel = document.createElement("kind-subagent-panel");
+    panel.items = panelItems;
+    root.append(panel);
+  },
+};

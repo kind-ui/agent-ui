@@ -30,6 +30,7 @@
 
 <Question
   label="Deploy questions"
+  stepByStep
   {questions}
   {submitted}
   onSubmit={(answers: Answers) => (submitted = answers)}
