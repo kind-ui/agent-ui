@@ -39,6 +39,8 @@ Markdown follows GitHub Flavored Markdown: headings, paragraphs, emphasis, strik
 
 Links and images keep relative, `http`, `https` and `mailto` URLs; any other URL renders as its text, with no link.
 
+Each block takes its direction from its own text, so an Arabic or Hebrew paragraph can sit between English paragraphs without changing their direction.
+
 ### Highlighting
 
 No highlighter ships with Markdown. Pass a `highlight` function and every code block uses it to color its code; [Code Block](../(code-and-diff)/code-block.mdx#highlighting) explains what it returns.

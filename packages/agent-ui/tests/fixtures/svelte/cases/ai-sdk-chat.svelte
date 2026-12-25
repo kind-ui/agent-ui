@@ -94,6 +94,7 @@
 <!-- `defaults` is wide, to show the reading width. -->
 <div class="m-4 flex h-[32rem] flex-col gap-3 {view.starters ? 'w-[min(64rem,calc(100vw-2rem))]' : 'w-[36rem]'}">
   <ChatConversation
+    announceActivity={variant === "activity"}
     {chat}
     tools={shownTools}
     dynamic={coding ? harness.dynamic : undefined}

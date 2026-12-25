@@ -254,7 +254,7 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
 
 function Block(props: { block: MarkdownBlock; context: Context }) {
   return (
-    <div data-block-key={props.block.key}>
+    <div data-block-key={props.block.key} dir="auto">
       <Children node={props.block.node as Parent} context={props.context} />
     </div>
   );

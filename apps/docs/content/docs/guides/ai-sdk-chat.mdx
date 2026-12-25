@@ -119,6 +119,8 @@ Each default can be turned off or changed:
 
 **Send** stays pending until the answer ends, and **Stop** takes its place while the chat runs. When a request fails, the last message shows the error with **Retry**, which continues a turn that failed after a tool ran or an approval, so nobody is asked again.
 
+Set `announceActivity` on `ChatConversation` (or in the options for `bindChat` on Web Components) to announce "Responding" when an answer starts and "Response complete" when it ends. An answer the composer sent is already announced as "Sending", and Message announces a stop or a failure, so neither is said twice. Switching chats and streaming chunks announce nothing.
+
 ## Let the Person Pick the Model and Approvals
 
 Keep what the person picks in `createTurnSettings` and send it with each request, as the example does:

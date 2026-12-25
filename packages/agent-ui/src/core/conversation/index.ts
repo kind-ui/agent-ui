@@ -1,4 +1,5 @@
 export {
+  type ConversationActivity,
   type ConversationApi,
   type ConversationController,
   type ConversationOptions,

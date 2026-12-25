@@ -57,6 +57,12 @@
     grid-column: 2;
   }
 
+  [data-notice-part="copy"] {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 6px;
+  }
+
   [data-notice-part="title"] {
     font-weight: var(--kind-font-weight-semibold);
   }

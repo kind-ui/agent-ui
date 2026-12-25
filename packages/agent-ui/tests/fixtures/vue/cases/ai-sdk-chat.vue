@@ -90,6 +90,7 @@ const chat = useChat<FixtureMessage>({
     </ChatConversation>
     <ChatConversation
       v-else
+      :announce-activity="variant === 'activity'"
       :chat="chat"
       :tools="shownTools"
       :dynamic="coding ? harness.dynamic : undefined"

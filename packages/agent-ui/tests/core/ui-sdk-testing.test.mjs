@@ -112,8 +112,8 @@ const cases = {
     options: { used: 57600, total: 128000, usage: { input: 50000, output: 7600 }, locale: "en" },
   },
   conversation: {
-    options: { messageCount: 2, marks: [1], newSince: 1, onLoadEarlier: noop },
-    keys: { row: ["0", "1"], mark: ["1"], "new-since": ["1"] },
+    options: { messageCount: 2, marks: [1], turnMarks: [0], newSince: 1, onLoadEarlier: noop },
+    keys: { row: ["0", "1"], mark: ["1"], "turn-mark": ["0"], "new-since": ["1"] },
   },
   previewFrame: {
     options: { src: "https://preview.example.dev/" },

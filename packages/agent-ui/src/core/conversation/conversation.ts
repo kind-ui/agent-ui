@@ -16,10 +16,13 @@ import {
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
+import { createListFocus, type ListFocus } from "../list-focus.js";
 import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
+import { isSending } from "../sending.js";
 import { nextFollowState } from "./follow.js";
 import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
+import { bindConversationSelection } from "./selection.js";
 
 export type ConversationController = {
   /** Scrolls to the newest message and follows new content again. */
@@ -63,7 +66,26 @@ const STATUSES: readonly ConversationStatus[] = ["ready", "loading", "error"];
 /** What `onRetry` gets: `"retry-press"` for Retry, `"imperative"` for the api and agents, and who caused it. */
 export type ConversationRetryDetails = ActionDetails & { reason: "retry-press" | "imperative" };
 
+/** A thread's response activity, for the `activity` option. */
+export type ConversationActivity = {
+  /** The thread the status belongs to. A new thread's first status is read without an announcement. */
+  thread: string;
+  /** The chat's status, with `"aborted"` for a response that was stopped. */
+  status: "ready" | "submitted" | "streaming" | "error" | "aborted";
+};
+
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+const isRunning = (status: ConversationActivity["status"]) =>
+  status === "submitted" || status === "streaming";
+
 export type ConversationOptions = {
+  /**
+   * Announces a thread's response activity politely: "Responding" when a response starts, unless a Composer's
+   * "Sending" already said so, and "Response complete" when it ends. Message announces a stop or a failure. A
+   * thread's first status, and a change of `thread`, announce nothing.
+   */
+  activity?: ConversationActivity;
   /**
    * How many messages the conversation holds. Drives the new-message count, the empty part and virtualization.
    * @default 0
@@ -115,6 +137,12 @@ export type ConversationOptions = {
    * @default []
    */
   marks?: readonly number[];
+  /**
+   * Indexes of messages that start a turn, drawn by `ConversationMarks` as a rail of "Turn N" buttons, one Tab stop
+   * with arrow keys, Home and End between them. Pressing one scrolls its message into view.
+   * @default []
+   */
+  turnMarks?: readonly number[];
   /**
    * `"auto"` follows `prefers-reduced-motion`.
    * @default "auto"
@@ -192,6 +220,10 @@ export type ConversationState = {
   marks: readonly number[];
   /** Where each mark sits, as its 4px step down the track: one per step that holds a marked message. */
   markSteps: readonly number[];
+  /** The `turnMarks` option. Not synced, so a new turn renders only the rail. */
+  turnMarks: readonly number[];
+  /** The value of the turn mark holding the rail's Tab stop. */
+  turnFocused: string | undefined;
   /** The height of the marks' track, in pixels. */
   trackHeight: number;
   /** Room under the last message, in pixels, that keeps a new turn at the top of the view while its answer is short. */
@@ -209,14 +241,20 @@ export type ConversationApi = ConversationController & {
   bindRow: (el: HTMLElement, index: number) => () => void;
   /** Notes the row holding focus, to keep it rendered with `virtualize`. Called by the content part. */
   noteFocus: (event: FocusEvent) => void;
+  /** Keeps the virtual rows covered by the browser's native text selection. */
+  bindSelection: (el: HTMLElement) => () => void;
   /** Restores the saved position for `positionKey` as the viewport binds, and saves it as it unbinds. */
   bindPosition: () => () => void;
   /** Keeps the last scroll position, to save it once the viewport has left the page. Called by the viewport part. */
   noteScroll: () => void;
+  /** Notes a wheel, touch or scrolling key while a selection holds the view, so clearing it doesn't follow again. */
+  noteUserScroll: () => void;
   /** Watches the content for `observe`. Called by the content part. */
   bindContent: (el: HTMLElement) => () => void;
   /** Measures the marks' track and places the marks. Called by the marks part. */
   bindMarks: (el: HTMLElement) => () => void;
+  /** Roving focus over the turn marks, for the turn mark slot. */
+  turnFocus: ListFocus<ConversationState, MarkProps>;
   /** Asks for older messages when the earlier part nears the view. Called by the earlier part. */
   bindEarlier: (el: HTMLElement) => () => void;
   /** Calls `onRetry`. Offered while `status` is `"error"`, `onRetry` is set and no retry is pending. */
@@ -225,6 +263,7 @@ export type ConversationApi = ConversationController & {
 
 type RowProps = { value: string; index: number };
 type MarkProps = { value: string };
+type TurnMarkProps = MarkProps & { ordinal: number };
 
 type ConversationSlot<Props extends object, Public extends object = Record<never, never>> = SlotDefinition<
   ConversationState,
@@ -256,8 +295,10 @@ export type ConversationPrimitive = ReturnType<
       retry: ConversationSlot<BaseSlotProps, { retrying: boolean }>;
       earlier: ConversationSlot<BaseSlotProps, { label: string }>;
       "new-since": ConversationSlot<{ index: number } & BaseSlotProps>;
-      marks: ConversationSlot<BaseSlotProps, { marks: readonly number[] }>;
+      marks: ConversationSlot<BaseSlotProps, { marks: readonly number[]; turns: readonly number[] }>;
       mark: ConversationSlot<MarkProps & BaseSlotProps>;
+      "turn-rail": ConversationSlot<BaseSlotProps>;
+      "turn-mark": ConversationSlot<TurnMarkProps & BaseSlotProps>;
     }
   >
 >;
@@ -330,7 +371,7 @@ const MARK_STEP = 4;
 const NO_MARKS: readonly number[] = [];
 
 const sameNumbers = (a: readonly number[], b: readonly number[]) =>
-  a.length === b.length && a.every((value, index) => value === b[index]);
+  a === b || (a.length === b.length && a.every((value, index) => value === b[index]));
 
 /** The 4px steps down a track of `height` that the marks at `positions` (0 to 1) fall on, each once, in order. */
 const markSteps = (positions: readonly number[], height: number) => {
@@ -345,6 +386,8 @@ const outsideMarks = <Props extends object>() =>
   selects<ConversationState, ConversationApi, Props>({
     marks: [],
     markSteps: [],
+    turnMarks: [],
+    turnFocused: [],
     trackHeight: [],
     reserve: [],
   });
@@ -376,6 +419,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     error: "string",
     onRetry: "action",
     marks: "value",
+    turnMarks: "value",
+    activity: "value",
     positionKey: "string",
     positions: "value",
     turnStart: "value",
@@ -395,6 +440,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     ...seededRows(options),
     marks: options.marks ?? NO_MARKS,
     markSteps: NO_MARKS,
+    turnMarks: options.turnMarks ?? NO_MARKS,
+    turnFocused: undefined,
     trackHeight: 0,
     reserve: 0,
   }),
@@ -402,6 +449,12 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   controlled: ["following", "newCount"],
   api: (context): ConversationApi => {
     const { store } = context;
+    const turnFocus = createListFocus<ConversationState, MarkProps>(context, {
+      slot: "turn-mark",
+      key: "turnFocused",
+      fallback: () => context.element("viewport"),
+    });
+    let activity = context.options().activity;
     let follow = { following: store.get().following, newCount: 0, count: store.get().messageCount };
     // Rows up to this index have entered already, so a row that remounts (virtualized, or re-rendered) stays still.
     let newestEntered = follow.count - 1;
@@ -441,6 +494,12 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     // restored, and the last row, which is the one that streams.
     let focused: number | undefined;
     let kept: number | undefined;
+    let selectedStart: number | undefined;
+    let selectedEnd: number | undefined;
+    let resumeAfterSelection = false;
+    // Whether the reader scrolled while a selection held the view still, and where the view was when it started.
+    let scrolledDuringSelection = false;
+    let selectionTop = 0;
     let restoring: { index: number; offset: number; scrolled: boolean; at: ConversationPosition } | undefined;
     let positionKey = context.options().positionKey;
     // A saved position held until the conversation has messages to restore it among.
@@ -468,9 +527,12 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       key: (index) => keyOf(index),
       keep: () => {
         const last = (context.options().messageCount ?? 0) - 1;
-        return [focused, kept, restoring?.index, anchor, last].filter(
+        const rows = [focused, kept, restoring?.index, anchor, last].filter(
           (index): index is number => index !== undefined && index >= 0,
         );
+        if (selectedStart !== undefined && selectedEnd !== undefined)
+          for (let index = selectedStart; index <= Math.min(last, selectedEnd); index++) rows.push(index);
+        return rows;
       },
     });
     virtual.subscribe(() => {
@@ -608,8 +670,30 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     });
 
     context.onOptions((options) => {
+      const previousActivity = activity;
+      activity = options.activity;
+      if (
+        activity &&
+        previousActivity?.thread === activity.thread &&
+        previousActivity.status !== activity.status
+      ) {
+        const wasRunning = isRunning(previousActivity.status);
+        const running = isRunning(activity.status);
+        // Message speaks a stop or a failure, and Composer's "Sending" stands for a response it started.
+        const text =
+          running && !wasRunning
+            ? isSending()
+              ? undefined
+              : "Responding"
+            : wasRunning && activity.status === "ready"
+              ? "Response complete"
+              : undefined;
+        if (text) announce(text, { priority: "polite" });
+      }
       const marks = options.marks ?? NO_MARKS;
       if (!sameNumbers(marks, store.get().marks)) store.set({ marks });
+      const turns = options.turnMarks ?? NO_MARKS;
+      if (!sameNumbers(turns, store.get().turnMarks)) store.set({ turnMarks: turns });
       const count = options.messageCount ?? 0;
       const next = statusOf(options);
       const loaded = next === "ready" && status !== "ready";
@@ -631,6 +715,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
             switched = false;
           });
         focused = kept = undefined;
+        selectedStart = selectedEnd = undefined;
+        resumeAfterSelection = scrolledDuringSelection = false;
         endTurn(true);
         prepending = false;
         newestEntered = count - 1;
@@ -666,6 +752,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           newestEntered += added;
           if (focused !== undefined) focused += added;
           if (kept !== undefined) kept += added;
+          if (selectedStart !== undefined) selectedStart += added;
+          if (selectedEnd !== undefined) selectedEnd += added;
           if (anchor !== undefined) anchor += added;
           follow = nextFollowState(follow, { type: "prepend", count });
         } else {
@@ -821,6 +909,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     };
 
     return {
+      turnFocus,
       scrollToEnd: () => {
         const instant = resolveMotion(store.get().motion, prefersReduced()) !== "full";
         stick.scrollToBottom({ behavior: instant ? "instant" : "smooth" });
@@ -851,16 +940,41 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         if (event.type === "focusin") focused = rowOf(event.target);
         else if (rowOf(event.relatedTarget) === undefined) focused = undefined;
       },
+      bindSelection: (el) =>
+        bindConversationSelection(el, rowElements, (start, end) => {
+          if (start === selectedStart && end === selectedEnd) return;
+          if (selectedStart === undefined && start !== undefined) {
+            resumeAfterSelection = stick.get().following;
+            scrolledDuringSelection = false;
+            selectionTop = scrollTopOf(el);
+            if (resumeAfterSelection) stick.release();
+          }
+          selectedStart = start;
+          selectedEnd = end;
+          if (start === undefined) {
+            // The answer may have grown below meanwhile, so the view follows again unless the reader moved it.
+            if (resumeAfterSelection && !scrolledDuringSelection)
+              stick.scrollToBottom({ behavior: "instant" });
+            resumeAfterSelection = false;
+          }
+          virtual.refresh();
+        }),
       bindPosition: () => {
         if (savedAway(context.options())) restore(saved(context.options()));
         return save;
       },
       noteScroll: () => {
-        // Read only for `positionKey`, so a conversation that saves nothing reads no layout as it scrolls.
+        // Read only for `positionKey` or a selection, so a conversation that saves nothing reads no layout as it scrolls.
         const viewport = context.element("viewport");
-        if (!viewport || positionKey === undefined) return;
+        if (!viewport) return;
+        if (resumeAfterSelection && !scrolledDuringSelection && scrollTopOf(viewport) < selectionTop - 1)
+          scrolledDuringSelection = true;
+        if (positionKey === undefined) return;
         lastTop = scrollTopOf(viewport);
         if (pad === undefined) padding();
+      },
+      noteUserScroll: () => {
+        if (resumeAfterSelection) scrolledDuringSelection = true;
       },
       observe: (listener) => {
         listeners.add(listener);
@@ -976,13 +1090,22 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       // A tab stop, so the keyboard can scroll it in every browser, as UI SDK Scroll Area's viewport is.
       focus: "tab-stop",
       attrs: (state) => ({ tabindex: "0", "data-following": state.following ? "" : undefined }),
-      on: { scroll: (_event, { api }) => api.noteScroll() },
+      on: {
+        scroll: (_event, { api }) => api.noteScroll(),
+        wheel: (_event, { api }) => api.noteUserScroll(),
+        touchmove: (_event, { api }) => api.noteUserScroll(),
+        keydown: (event, { api }) => {
+          if (SCROLL_KEYS.has(event.key) && !event.shiftKey) api.noteUserScroll();
+        },
+      },
       bind: (el, { api, store }) => {
         const disconnectStick = api.stick.connect(el);
         const disconnectVirtual = store.get().virtualize ? api.virtual.connect(el) : undefined;
+        const unbindSelection = disconnectVirtual ? api.bindSelection(el) : undefined;
         const unbindPosition = api.bindPosition();
         return () => {
           unbindPosition();
+          unbindSelection?.();
           disconnectVirtual?.();
           disconnectStick();
         };
@@ -992,6 +1115,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       selects: selects<ConversationState, ConversationApi, BaseSlotProps>({
         marks: [],
         markSteps: [],
+        turnMarks: [],
+        turnFocused: [],
         trackHeight: [],
       }),
       state: (state) => ({ rows: state.rows }),
@@ -1137,10 +1262,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       selects: outsideMarks(),
       present: (state, { props }) => state.newSince === props.index && state.messageCount > props.index,
     }),
-    marks: slot<BaseSlotProps, { marks: readonly number[] }>({
+    marks: slot<BaseSlotProps, { marks: readonly number[]; turns: readonly number[] }>({
       selects: outsideRows(),
-      state: (state) => ({ marks: state.markSteps }),
-      attrs: () => ({ "aria-hidden": "true" }),
+      state: (state) => ({ marks: state.markSteps, turns: state.turnMarks }),
       bind: (el, { api }) => api.bindMarks(el),
     }),
     mark: slot<MarkProps>({
@@ -1156,12 +1280,43 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         pending: [],
         reserve: [],
       }),
+      // An empty mark is skipped by screen readers, so it needs no `aria-hidden` (a write for each new mark on web).
       attrs: (state, { props }) => ({
         style: css({
           "--kind-conversation-mark":
             state.trackHeight > 0 ? String((Number(props.value) * MARK_STEP) / state.trackHeight) : undefined,
         }),
       }),
+    }),
+    "turn-rail": slot({
+      role: "group",
+      present: (state) => state.turnMarks.length > 0,
+      attrs: () => ({ "aria-label": "Conversation turns" }),
+    }),
+    "turn-mark": slot<TurnMarkProps>({
+      props: { value: "string", ordinal: "number" },
+      role: "button",
+      focus: "roving",
+      attrs: (state, part) => ({
+        type: "button",
+        "aria-label": `Turn ${part.props.ordinal}`,
+        title: `Turn ${part.props.ordinal}`,
+        tabindex: part.api.turnFocus.roving.tabIndex(state, part),
+      }),
+      press: ({ api, props }) => api.scrollToIndex(Number(props.value)),
+      on: {
+        keydown: (event, { api, el }) => {
+          if (el) api.turnFocus.roving.keydown(event, el);
+        },
+      },
+      bind: (el, part) => {
+        const unbind = part.api.turnFocus.roving.bind(el, part);
+        const recover = part.api.turnFocus.recovery.bind(el, part);
+        return () => {
+          unbind();
+          recover();
+        };
+      },
     }),
   }),
   agent: { actions: ["scrollToEnd", "retry"] },

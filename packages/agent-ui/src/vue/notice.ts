@@ -16,6 +16,7 @@ const parts = createParts(noticePrimitive, {
   description: "div",
   reset: "p",
   actions: "div",
+  copy: "button",
   dismiss: "button",
 });
 
@@ -24,6 +25,7 @@ export const NoticeRoot = parts.Root;
 export const NoticeIcon = parts.Icon;
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;
+export const NoticeCopy = parts.Copy;
 export const NoticeDismiss = parts.Dismiss;
 
 /** The `label`, unless you fill the default slot. Rendered only with a `label`. */
@@ -71,6 +73,7 @@ export const Notice = defineComponent({
           h(NoticeReset),
           h(NoticeDescription, null, () => slots.default?.()),
           h(NoticeActions, null, () => slots.actions?.()),
+          h(NoticeCopy, null, () => "Copy error"),
           h(NoticeDismiss),
         ],
       });

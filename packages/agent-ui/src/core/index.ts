@@ -200,6 +200,7 @@ export {
   limitAmount,
 } from "./context-meter/index.js";
 export {
+  type ConversationActivity,
   type ConversationApi,
   type ConversationController,
   type ConversationOptions,

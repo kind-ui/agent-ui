@@ -39,6 +39,7 @@ function Page(props: { motion?: MotionMode; fallback?: boolean }) {
             id={`notice-${item().id}`}
             variant={item().variant}
             label={item().label}
+            copyText={item().copyText}
             motion={props.motion}
             onDismiss={item().dismissible ? dismiss(item()) : undefined}
             dismissible={item().dismissible || undefined}

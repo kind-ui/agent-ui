@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 340900,
+  "./core": 342800,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -31,7 +31,7 @@
     "./experimental/genui/surface icons": 2870
   },
   "total": {
-    "./core": 362650
+    "./core": 364500
   },
   "imports": {
     "stepBase": 8400,
@@ -72,7 +72,7 @@
     "diffPrimitive": 42500,
     "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43600,
-    "conversationPrimitive": 52900,
+    "conversationPrimitive": 57450,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
     "codeBlockPrimitive": 11750,

@@ -134,6 +134,8 @@ export interface ChatViewState<UI extends UIMessage = UIMessage> {
   messages: ChatViewMessage<UI>[];
   /** The chat's own status. */
   status: ChatStatus;
+  /** The chat status for narration, including a stop before any assistant message arrived. */
+  activityStatus: ChatStatus | "aborted";
   /** The chat is sending or streaming a turn, so Composer shows Stop. */
   running: boolean;
   /** The messages waiting in the AI SDK's queue, as Queue's items. Each keeps its object while its message does. */
@@ -687,6 +689,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
   const cache = new WeakMap<UIMessage, { mapped: ChatViewMessage<UI>[]; key: unknown[]; until?: number }>();
   let aborted: string | undefined;
   let stopping = false;
+  let stopped = false;
 
   const view = (message: UIMessage, last?: Parameters<typeof fromUIMessage>[1]): ChatViewMessage<UI> => {
     const mapped = fromUIMessage(message, last, titles);
@@ -1080,7 +1083,10 @@ export function createChatView<UI extends UIMessage = UIMessage>(
       const { messages, status, error } = chat;
       const running = isRunning(status);
       // A turn that started after the stop, from here or by the host, ends "Stopped".
-      if (running && !stopping) aborted = undefined;
+      if (running && !stopping) {
+        aborted = undefined;
+        stopped = false;
+      }
       settleSteers(chat, running);
       const lastIndex = messages.length - 1;
       const mapped = messages.flatMap((message, index) => {
@@ -1095,6 +1101,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         connection: current.connection?.read(chat, changed),
         messages: withSteers(branched(rows, tree?.branches ?? NO_BRANCHES, running)),
         status,
+        activityStatus: status === "ready" && stopped ? "aborted" : status,
         running,
         // Read only when asked, so a binding that reads the messages doesn't follow the queue too.
         get queued() {
@@ -1188,6 +1195,7 @@ export function createChatView<UI extends UIMessage = UIMessage>(
         async stop() {
           if (!isRunning(chat.status)) return chat.stop();
           stopping = true;
+          stopped = true;
           aborted = lastAssistant(chat);
           try {
             await chat.stop();

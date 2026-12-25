@@ -57,6 +57,7 @@
         variant={item.variant}
         label={item.label}
         {motion}
+        copyText={item.copyText}
         onDismiss={item.dismissible ? dismiss(item) : undefined}
         dismissible={item.dismissible || undefined}
         focusFallback={fallback ? () => document.getElementById("above") : undefined}

@@ -168,7 +168,13 @@ function drawBlocks(parent: Element, blocks: MarkdownBlock[], context: Context):
   if (kept === blocks) return;
   blocks.forEach((block, index) => {
     if (block === kept[index]) return;
-    const wrapper = parent.children[index] ?? parent.appendChild(document.createElement("div"));
+    let wrapper = parent.children[index];
+    if (!wrapper) {
+      // Set before the block joins the page, so a new block is one write.
+      wrapper = document.createElement("div");
+      wrapper.setAttribute("dir", "auto");
+      parent.appendChild(wrapper);
+    }
     attribute(wrapper, "data-block-key", block.key);
     patchChildren(wrapper, (block.node as { children: MdNode[] }).children, {
       ...context,

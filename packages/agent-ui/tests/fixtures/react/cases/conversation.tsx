@@ -11,6 +11,7 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -106,6 +107,7 @@ function Chat({
       rowKey={(index) => all[index]?.id ?? String(index)}
       controller={controller}
       {...(turns && { turnStart: (index: number) => all[index]?.role === "user" })}
+      {...(turns && virtualize && { turnMarks: [0, 500, 998] })}
       className="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -120,6 +122,7 @@ function Chat({
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      {turns && virtualize ? <ConversationMarks /> : null}
     </Conversation>
   );
 }

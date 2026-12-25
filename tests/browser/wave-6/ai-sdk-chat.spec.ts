@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-type Fixture = { kindAiChat: { failNext(message?: string): void; push(text: string): void } };
+type Fixture = { kindAiChat: { failNext(message?: string): void; push(text: string): void; end(): void } };
 
 const assistant = (page: Page) => page.getByRole("article", { name: "Assistant message" });
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt" });
@@ -24,6 +24,43 @@ test("a sent prompt streams its answer as Markdown", async ({ page }) => {
   await expect(assistant(page)).toContainText("Here is a short answer in a few words.");
   await expect(assistant(page)).toHaveAttribute("data-status", "complete");
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("activity narration speaks each response once, never over Composer or Message", async ({ page }) => {
+  // Every text the announcer regions show, unfiltered, so one announcement replacing another shows as a gap.
+  await page.addInitScript(() => {
+    const writes: string[] = [];
+    const last = new Map<Element, string>();
+    Object.assign(window, { writes });
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        const element = target instanceof Element ? target : target.parentElement;
+        const region = element?.closest("[data-ui-sdk-announcer]");
+        if (!region) continue;
+        const text = region.textContent?.trim() ?? "";
+        if (text && text !== last.get(region)) writes.push(text);
+        last.set(region, text);
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  const writes = () => page.evaluate(() => (window as Window & { writes?: string[] }).writes);
+  await open(page, "activity");
+  expect(await writes()).toEqual([]);
+  await send(page, "endless");
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.push("A streamed chunk"));
+  await expect(assistant(page)).toContainText("A streamed chunk");
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  await expect(assistant(page)).toHaveAttribute("data-status", "aborted");
+  await expect.poll(writes).toEqual(["Sending", "Response stopped"]);
+  await assistant(page).getByRole("button", { name: "Regenerate" }).click();
+  await expect.poll(writes).toEqual(["Sending", "Response stopped", "Responding"]);
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.end());
+  await expect.poll(writes).toEqual(["Sending", "Response stopped", "Responding", "Response complete"]);
+  await page.evaluate(() => (window as unknown as Fixture).kindAiChat.failNext());
+  await send(page, "text");
+  // The scripted failure comes within the announcer's 100 ms window, so Message's words may replace "Sending".
+  await expect.poll(async () => (await writes())?.at(-1)).toBe("Response failed");
+  expect((await writes())?.slice(4).filter((text) => text !== "Sending")).toEqual(["Response failed"]);
 });
 
 test("a sent message rises to the top of the chat and its answer streams below it", async ({ page }) => {

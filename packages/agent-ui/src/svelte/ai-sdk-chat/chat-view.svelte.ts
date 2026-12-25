@@ -51,6 +51,9 @@ export function useChatView<UI extends UIMessage>(
     get messages() {
       return messages;
     },
+    get activityStatus() {
+      return read.activityStatus;
+    },
     get status() {
       return status;
     },

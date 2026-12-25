@@ -10,6 +10,7 @@ import {
   ConversationError,
   ConversationJump,
   ConversationLoading,
+  ConversationMarks,
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
@@ -96,6 +97,7 @@ function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
       rowKey={(index) => all()[index]?.id ?? String(index)}
       controller={controller}
       turnStart={props.turns ? (index) => all()[index]?.role === "user" : undefined}
+      turnMarks={props.turns && props.virtualize ? [0, 500, 998] : undefined}
       class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -117,6 +119,9 @@ function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      <Show when={props.turns && props.virtualize}>
+        <ConversationMarks />
+      </Show>
     </Conversation>
   );
 }

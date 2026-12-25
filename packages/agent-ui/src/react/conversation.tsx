@@ -21,6 +21,8 @@ const conversation = createParts(conversationPrimitive, {
   retry: "button",
   marks: "div",
   mark: "span",
+  "turn-rail": "div",
+  "turn-mark": "button",
   earlier: "div",
   "new-since": "div",
 });
@@ -108,10 +110,23 @@ export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
 
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
- * one, unless you pass children. Hidden from assistive technology.
+ * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
  */
 export function ConversationMarks({
-  children = ({ marks }) => marks.map((step) => <ConversationMark key={step} value={String(step)} />),
+  children = ({ marks, turns }) => (
+    <>
+      {marks.map((step) => (
+        <ConversationMark key={step} value={String(step)} />
+      ))}
+      {turns.length > 0 ? (
+        <conversation.TurnRail>
+          {turns.map((index, i) => (
+            <conversation.TurnMark key={index} value={String(index)} ordinal={i + 1} />
+          ))}
+        </conversation.TurnRail>
+      ) : null}
+    </>
+  ),
   ...props
 }: ConversationMarksProps) {
   return <conversation.Marks {...props}>{children}</conversation.Marks>;

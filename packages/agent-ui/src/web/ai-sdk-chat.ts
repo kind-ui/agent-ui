@@ -310,6 +310,8 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * @default chat.id
    */
   positionKey?: string | false;
+  /** Announces when the assistant starts, finishes, stops, or fails. */
+  announceActivity?: boolean;
   /**
    * A message the person sends rises to the top of the view and the answer streams in below it, until it passes the
    * fold and is followed. `false` follows the end from the start, as a log does.
@@ -543,6 +545,7 @@ export function bindChat<UI extends UIMessage>(
     followUps,
     search = true,
     positionKey,
+    announceActivity = false,
     anchorTurns = true,
     lastSeenAt,
     lastSeenId,
@@ -1160,9 +1163,16 @@ export function bindChat<UI extends UIMessage>(
   let wasRunning: boolean | undefined;
   let wasWaiting = false;
   let destroyed = false;
+  let activityStatus: NonNullable<KindConversationElement["activity"]>["status"] | undefined;
   const update = () => {
     if (destroyed) return;
-    const { messages, running, queued, connection: stream } = view.read(chat);
+    const { messages, running, queued, activityStatus: status, connection: stream } = view.read(chat);
+    if (announceActivity) {
+      if (status !== activityStatus) {
+        activityStatus = status;
+        conversation.activity = { thread: chat.id, status };
+      }
+    }
     shown = messages;
     if (link && stream) {
       if (link.state !== stream.state) link.state = stream.state;
@@ -1473,11 +1483,14 @@ export function bindChat<UI extends UIMessage>(
     bar.addEventListener("markschange", (event) => (conversation.marks = event.detail.value), { signal });
     conversation.prepend(bar);
     added.push(bar);
-    if (!conversation.querySelector(":scope > kind-conversation-marks")) {
-      const marks = document.createElement("kind-conversation-marks");
-      conversation.append(marks);
-      added.push(marks);
-    }
+  }
+  if (
+    (bar || conversation.turnMarks?.length) &&
+    !conversation.querySelector(":scope > kind-conversation-marks")
+  ) {
+    const marks = document.createElement("kind-conversation-marks");
+    conversation.append(marks);
+    added.push(marks);
   }
 
   // Many writes land per chunk (the message, then the status); draw once after them.
@@ -1511,6 +1524,7 @@ export function bindChat<UI extends UIMessage>(
       unfollow?.();
       // The reader's place is saved under the chat's key before its rows go.
       if (keepsPlace) conversation.positionKey = undefined;
+      if (announceActivity) conversation.activity = undefined;
       for (const element of added) element.remove();
       if (bar) conversation.marks = [];
       if (ownController) conversation.controller = undefined;

@@ -1,7 +1,7 @@
 import { conversationPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { For, omit } from "solid-js";
+import { For, omit, Show } from "solid-js";
 
 const conversation = createParts(conversationPrimitive, {
   root: "div",
@@ -20,6 +20,8 @@ const conversation = createParts(conversationPrimitive, {
   retry: "button",
   marks: "div",
   mark: "span",
+  "turn-rail": "div",
+  "turn-mark": "button",
   earlier: "div",
   "new-since": "div",
 });
@@ -134,13 +136,26 @@ export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
 
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
- * one, unless you pass children. Hidden from assistive technology.
+ * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
  */
 export function ConversationMarks(props: ConversationMarksProps) {
   return (
     <conversation.Marks {...omit(props, "children")}>
       {props.children ??
-        ((state) => <For each={state.marks}>{(step) => <ConversationMark value={String(step)} />}</For>)}
+        ((state) => (
+          <>
+            <For each={state.marks}>{(step) => <ConversationMark value={String(step)} />}</For>
+            <Show when={state.turns.length > 0}>
+              <conversation.TurnRail>
+                <For each={state.turns}>
+                  {(index, ordinal) => (
+                    <conversation.TurnMark value={String(index)} ordinal={ordinal() + 1} />
+                  )}
+                </For>
+              </conversation.TurnRail>
+            </Show>
+          </>
+        ))}
     </conversation.Marks>
   );
 }

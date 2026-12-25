@@ -79,6 +79,7 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
           class={`m-4 flex h-[32rem] flex-col gap-3 ${view.starters ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[36rem]"}`}
         >
           <ChatConversation<FixtureMessage>
+            announceActivity={variant === "activity"}
             chat={instance}
             tools={coding ? harness.tools : tools}
             dynamic={coding ? harness.dynamic : undefined}

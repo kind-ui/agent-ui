@@ -3,6 +3,7 @@
   "src/core/composer/page-focus.ts": "Composer page paste",
   "src/core/conversation-search/highlights.ts": "Conversation search highlights",
   "src/core/conversation/position.ts": "Conversation position restore",
+  "src/core/conversation/selection.ts": "Conversation text selection",
   "src/core/dictation.ts": "Dictation audio and speech",
   "src/core/full-screen.ts": "Full screen",
   "src/core/motion/index.ts": "Motion helper presets (\u00a76)",

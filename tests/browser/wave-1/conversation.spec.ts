@@ -57,6 +57,140 @@ test("starts at the end and follows appended messages", async ({ page }) => {
   await expect(jump(page)).toHaveCount(0);
 });
 
+test("keeps virtual rows covered by the native selection until it clears", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  const selected = page.locator('[data-message="m996"], [data-message="m997"], [data-message="m998"]');
+  await expect(selected).toHaveCount(3);
+  await selected.evaluateAll(([first, , last]) => {
+    if (!first || !last) throw new Error("The selection endpoints must be rendered");
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+  await viewport(page).evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
+  await expect(page.locator('[data-message="m500"]')).toBeAttached();
+  await expect(selected).toHaveCount(3);
+  await expect.poll(() => page.evaluate(() => String(window.getSelection()))).not.toBe("");
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(selected).toHaveCount(0);
+});
+
+test("dragging a text selection past the viewport edge scrolls and extends it", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  const start = await page.locator('[data-message="m998"]').evaluate((el) => {
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().toJSON() as DOMRect;
+  });
+  const view = await viewport(page).boundingBox();
+  if (!view) throw new Error("Conversation viewport is not visible");
+  await page.mouse.move(start.x + 10, start.y + start.height / 2);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(start.x + 10, view.y - 5, { steps: 12 });
+    await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(view.height);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const node = window.getSelection()?.focusNode;
+          const el = node instanceof Element ? node : node?.parentElement;
+          return Number(el?.closest("[data-message]")?.getAttribute("data-message")?.slice(1));
+        }),
+      )
+      .toBeLessThan(990);
+  } finally {
+    await page.mouse.up();
+  }
+});
+
+test("clearing a selection at the live edge restores following", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  await page.locator('[data-message="m998"]').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection()?.addRange(range);
+  });
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(viewport(page)).toHaveAttribute("data-following", "");
+  await call(page, "append", 3);
+  await atEnd(page);
+});
+
+const selectRow = (page: Page, message: string) =>
+  page.locator(`[data-message="${message}"]`).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    return String(window.getSelection());
+  });
+
+test("clearing a selection follows again after messages arrived below it", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  await selectRow(page, "m998");
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+  await call(page, "append", 3);
+  await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(1);
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(viewport(page)).toHaveAttribute("data-following", "");
+  await atEnd(page);
+});
+
+test("scrolling while a selection is held keeps the reader's place after it clears", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  await selectRow(page, "m998");
+  await call(page, "append", 3);
+  await viewport(page).hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(300);
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+  await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(300);
+});
+
+test("a selection in a row that draws again comes back instead of clearing", async ({ page }) => {
+  await open(page, "virtual");
+  await atEnd(page);
+  const text = await selectRow(page, "m998");
+  expect(text).not.toBe("");
+  // As a streaming answer's Markdown does: the selected nodes leave, and the browser collapses the selection.
+  await page
+    .locator('[data-message="m998"]')
+    .evaluate((el) => el.replaceChildren(...[...el.childNodes].map((node) => node.cloneNode(true))));
+  await expect.poll(() => page.evaluate(() => String(window.getSelection()))).toBe(text);
+  await expect(viewport(page)).not.toHaveAttribute("data-following");
+});
+
+test("the turn rail moves focus without scrolling the conversation until a mark is pressed", async ({
+  page,
+}) => {
+  await open(page, "turns-virtual");
+  await atEnd(page);
+  const rail = page.getByRole("group", { name: "Conversation turns" });
+  const first = rail.getByRole("button", { name: "Turn 1" });
+  const second = rail.getByRole("button", { name: "Turn 2" });
+  const third = rail.getByRole("button", { name: "Turn 3" });
+  await first.focus();
+  await first.press("End");
+  await expect(third).toBeFocused();
+  await third.press("ArrowUp");
+  await expect(second).toBeFocused();
+  await atEnd(page);
+  await second.press("Enter");
+  await expect(page.locator('[data-message="m500"]')).toBeInViewport();
+  await expect(second).toBeFocused();
+});
+
 test("scrolling up shows the jump control with the new-message count and announces it", async ({ page }) => {
   await open(page);
   await atEnd(page);

@@ -19,6 +19,8 @@ const conversation = createParts(conversationPrimitive, {
   retry: "button",
   marks: "div",
   mark: "span",
+  "turn-rail": "div",
+  "turn-mark": "button",
   earlier: "div",
   "new-since": "div",
 });
@@ -109,11 +111,19 @@ export const ConversationError = withDefault("ConversationError", conversation.E
 
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
- * one, unless you pass children. Hidden from assistive technology.
+ * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
  */
 export const ConversationMarks = withDefault(
   "ConversationMarks",
   conversation.Marks,
-  ({ state }: { state: { marks: readonly number[] } }) =>
-    state.marks.map((step) => h(ConversationMark, { key: step, value: String(step) })),
+  ({ state }: { state: { marks: readonly number[]; turns: readonly number[] } }) => [
+    ...state.marks.map((step) => h(ConversationMark, { key: step, value: String(step) })),
+    state.turns.length > 0
+      ? h(conversation.TurnRail, null, () =>
+          state.turns.map((index, i) =>
+            h(conversation.TurnMark, { key: index, value: String(index), ordinal: i + 1 }),
+          ),
+        )
+      : null,
+  ],
 );

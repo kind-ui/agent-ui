@@ -27,6 +27,7 @@ Notice
 ├── NoticeReset
 ├── NoticeDescription
 ├── NoticeActions
+├── NoticeCopy
 └── NoticeDismiss
 ```
 
@@ -43,6 +44,10 @@ Pass `variant` as `"info"` (the default), `"success"`, `"warning"` or `"error"`.
   Check your connection and try again.
 </Notice>
 ```
+
+### Copy Error Details
+
+On an error notice, pass `copyText` to show **Copy error**. The button copies exactly that string, not the notice's visible contents. Pass only details the person can safely share, such as a reference code, and omit `copyText` if there's nothing safe to copy.
 
 ### Dismiss
 
@@ -103,15 +108,15 @@ A notice added later rises and fades in, and **Dismiss** fades it out. Under `pr
 
 ## API Reference
 
-<auto-type-table path="../../../../../../packages/agent-ui/src/core/notice/base.ts" name="NoticeOptions" />
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/notice/notice.ts" name="NoticeOptions" />
 
 <FrameworkNames name="notice" />
 
 ### Agent
 
-An agent connected with `createAgent` finds the notice by its label. `dismiss()` does what **Dismiss** does, offered while `onDismiss` is set and the notice isn't already leaving. It doesn't ask a person first.
+An agent connected with `createAgent` finds the notice by its label. `dismiss()` does what **Dismiss** does, offered while `onDismiss` is set and the notice isn't already leaving. `copy()` is offered when **Copy error** is available.
 
-<auto-type-table path="../../../../../../packages/agent-ui/src/core/notice/base.ts" name="NoticeAgentActions" type='Pick<NoticeApi, "dismiss">' />
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/notice/notice.ts" name="NoticeAgentActions" type='Pick<NoticeApi, "dismiss" | "copy">' />
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-notice>`, props are kebab-case attributes, like `resets-at`, and `focusFallback` is a property. Write the text inside a `<kind-notice-description>` and buttons inside a `<kind-notice-actions>`; the element adds its mark, title and Dismiss. The `can-dismiss` attribute shows Dismiss, which fires `dismiss` once the notice has faded: remove it then, or call `event.detail.waitUntil(promise)`.

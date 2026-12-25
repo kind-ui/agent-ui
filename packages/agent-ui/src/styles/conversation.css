@@ -56,6 +56,18 @@
     outline-offset: var(--kind-focus-offset-inset);
   }
 
+  [data-slot="kind-conversation"]:has(
+    > [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-turn-rail"]:not([hidden])
+  ) {
+    padding-inline-end: calc(var(--kind-conversation-turn-target, 24px) + 0.625rem);
+  }
+
+  @media (pointer: coarse) {
+    [data-slot="kind-conversation"] {
+      --kind-conversation-turn-target: 44px;
+    }
+  }
+
   /* The edges fade with the scroll position, through a scroll timeline: no script, and no fade
      where there's nothing more to scroll to. */
   @supports (animation-timeline: scroll()) {
@@ -331,7 +343,53 @@
     background-color: color-mix(in oklab, var(--kind-color-warning) 75%, var(--kind-color-fg));
   }
 
+  [data-slot="kind-conversation-turn-rail"]:not([hidden]) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    pointer-events: auto;
+    padding: 2px;
+  }
+
+  [data-slot="kind-conversation-turn-mark"] {
+    flex: 1 0 var(--kind-conversation-turn-target, 24px);
+    display: grid;
+    place-items: center;
+    inline-size: var(--kind-conversation-turn-target, 24px);
+    border-radius: var(--kind-radius-sm);
+    color: var(--kind-color-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &::after {
+      content: "";
+      inline-size: 8px;
+      block-size: 2px;
+      border-radius: var(--kind-radius-full);
+      background: currentColor;
+    }
+
+    &:hover {
+      background: var(--kind-color-hover);
+    }
+
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset-inset);
+    }
+  }
+
   @media (forced-colors: active) {
+    [data-slot="kind-conversation-turn-mark"]::after {
+      forced-color-adjust: none;
+      background: ButtonText;
+    }
+
     [data-slot="kind-conversation-mark"] {
       forced-color-adjust: none;
       background-color: Highlight;
