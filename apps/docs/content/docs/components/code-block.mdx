@@ -4,6 +4,7 @@ description: Show code with its language, a wrap toggle and a copy button.
 ---
 
 import CodeBlockExample from "../../../examples/code-block/basic";
+import CodeBlockHighlightExample from "../../../examples/code-block/highlight";
 
 Use a code block for a file, a command or a snippet the agent wrote. Markdown renders fenced code in one, and you can use it on its own. Name it with `aria-label`, like the file name.
 
@@ -37,7 +38,23 @@ Pass `header={false}` to leave out the language, the wrap button, the copy butto
 
 ### Highlighting
 
-No highlighter ships with it. Pass `highlight`, a function that resolves the code as a list of tokens whose contents, joined, are the code. Each token can have a `color`, any CSS color, and a `fontStyle` of `italic` or `bold`:
+Code shows plain until you pass `highlight`. To color it with [Shiki](https://shiki.style), install `shiki` and pass the `highlight` from `@kind-ui/agent-ui/highlight/shiki`:
+
+<Example caption="The code shows plain until Shiki and the TypeScript grammar have loaded, then takes color in place.">
+  <CodeBlockHighlightExample />
+
+  <ExampleCode example="code-block/highlight" />
+</Example>
+
+Shiki loads at the first highlighted block, and each grammar the first time its language shows, so a page without code pays nothing. Your build emits a chunk for every grammar Shiki bundles, several megabytes in all, and a page downloads only the ones it shows. Any language Shiki bundles works, by name or alias; others stay plain. While code streams in, only the last line is highlighted again. The colors are the `--kind-syntax-token-*` tokens, which follow the light and dark ANSI colors, so set them to change the theme:
+
+```css
+:root {
+  --kind-syntax-token-keyword: light-dark(#7c3aed, #c4b5fd);
+}
+```
+
+For another highlighter, `highlight` is a function that resolves the code as a list of tokens whose contents, joined, are the code. Each token can have a `color`, any CSS color, and a `fontStyle` of `italic` or `bold`:
 
 ```tsx
 import type { Highlight } from "@kind-ui/agent-ui/core";

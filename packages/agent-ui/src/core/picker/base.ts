@@ -225,6 +225,13 @@ export type PickerCommandState = {
   statusText: string | undefined;
   /** Every page of rows: render each in a `CommandPage` with its `page` as the value. */
   pages: PickerPage[];
+  /** The search field's `aria-keyshortcuts`, for a shortcut that acts on the highlighted row. */
+  keyshortcuts?: string;
+  /**
+   * For Model Selector's large catalogs: render the default rows with these `props` and `pages`, and only those near
+   * view. Rows of your own render in full, with `props` and `pages` as above.
+   */
+  virtual?: { props: PickerCommandState["props"]; pages: PickerPage[] };
 };
 
 /** What a row's `item` part shows. */
@@ -232,6 +239,8 @@ export type PickerItemState = {
   row: PickerRow;
   /** The description, split into what the search matched and what it didn't, while the label didn't match. */
   description: MatchSegment[];
+  /** The label, split likewise, where Command can't mark it itself, as in a virtualized list. */
+  labelSegments?: MatchSegment[];
   /** Whether it's the chosen item. */
   chosen: boolean;
   /** Whether the picker marks the chosen item. */
@@ -356,6 +365,17 @@ export type PickerBaseConfig<Options extends PickerBaseOptions> = {
   ) => { items: PickerItem<unknown>[]; actions: PickerAction<unknown>[]; matched: boolean };
   /** A line under the list, read whenever the options change; empty renders none. */
   note?: (options: Options) => string;
+  /**
+   * Makes each instance's rows for the first page from its state, in place of the items, to filter or regroup them.
+   * The items stay what can be chosen.
+   */
+  view?: () => (state: PickerBaseState) => PickerItem<unknown>[];
+  /** Runs after a person or `setValue` chooses an item. */
+  chosen?: (
+    context: PrimitiveContext<Options, PickerBaseState, string>,
+    value: string,
+    event?: Event,
+  ) => void;
   /** The footer rows and what running one calls, in place of the `actions` and `onAction` options. */
   actions?: {
     /** The footer rows, read whenever the options change. */
@@ -370,6 +390,9 @@ export type PickerBaseConfig<Options extends PickerBaseOptions> = {
 };
 
 const noActions: PickerAction<unknown>[] = [];
+
+/** Where focus goes as the list opens: the search field, not a control before it, like Model Selector's rail. */
+export const PICKER_SEARCH = 'input:not([type="radio"])';
 
 /**
  * Everything but the name of a picker: a button whose popover holds UI SDK Command, for Picker and Model Selector to
@@ -510,8 +533,18 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         const state = store.get();
         const item = leafOf(state, value);
         if (!item || item.disabled || state.disabled) return false;
-        if (value === state.value) return true;
-        return change("value", value, event ? { reason: "item-press", event } : { reason: "imperative" });
+        // Choosing the chosen item changes nothing, but still counts as choosing it.
+        if (value === state.value) {
+          config.chosen?.(context, value, event);
+          return true;
+        }
+        const chosen = change(
+          "value",
+          value,
+          event ? { reason: "item-press", event } : { reason: "imperative" },
+        );
+        if (chosen) config.chosen?.(context, value, event);
+        return chosen;
       };
 
       const run = (id: string, event?: Event) => {
@@ -577,12 +610,13 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         (items: PickerItem<unknown>[], actions: PickerAction<unknown>[], query: string) =>
           config.rank?.(items, actions, query.trim()) ?? { items, actions, matched: true },
       );
+      const viewOf = config.view?.() ?? ((state: PickerBaseState) => state.items);
       const rowsOf = (state: PickerBaseState) =>
         !state.query.trim()
-          ? { items: state.emptyItems ?? state.items, actions: state.actions, matched: true }
+          ? { items: state.emptyItems ?? viewOf(state), actions: state.actions, matched: true }
           : state.filter
-            ? ranked(state.items, state.actions, state.query)
-            : { items: state.items, actions: state.actions, matched: true };
+            ? ranked(viewOf(state), state.actions, state.query)
+            : { items: viewOf(state), actions: state.actions, matched: true };
       const pagesOf = (state: PickerBaseState) => {
         const { items, actions } = rowsOf(state);
         return pages(items, actions, state.value, state.backLabel);

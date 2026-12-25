@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  PICKER_SEARCH,
   type PickerCommandState,
+  type PickerItemState,
   type PickerOptions,
   type PickerRow,
   type PickerSection,
@@ -84,7 +86,8 @@ export type PickerParts = Pick<
  * The trigger, popover, list and rows of a picker, rendered through `parts`, for Model Selector and the other
  * components that spread `pickerBase` to share Picker's markup, each part named `<name><Part>` in React's tools.
  * `Default` is the trigger and the popover. `icon` draws a row's icon (an image URL or an element by default; `null`
- * draws none), and `trailing` what follows its `meta`.
+ * draws none), `trailing` what follows its `meta`, and `virtual` the list's default rows while only those near view
+ * render.
  */
 export function pickerParts(
   parts: PickerParts,
@@ -92,7 +95,12 @@ export function pickerParts(
   {
     icon = (row: PickerRow) => iconOf(row.icon),
     trailing,
-  }: { icon?: (row: PickerRow) => ReactNode; trailing?: (row: PickerRow) => ReactNode } = {},
+    virtual: VirtualRows,
+  }: {
+    icon?: (row: PickerRow) => ReactNode;
+    trailing?: (row: PickerRow) => ReactNode;
+    virtual?: () => ReactNode;
+  } = {},
 ) {
   function Trigger({
     children = ({ text, icon }) => (
@@ -110,7 +118,7 @@ export function pickerParts(
   function Content({ children = DEFAULT_LIST, render, ...props }: PickerContentProps) {
     return (
       <parts.Content
-        initialFocus="input"
+        initialFocus={PICKER_SEARCH}
         sideOffset={6}
         align="start"
         {...props}
@@ -128,16 +136,24 @@ export function pickerParts(
   function List({ children = DEFAULT_ROWS, ...props }: PickerListProps) {
     return (
       <parts.Command {...props}>
-        {(state) => (
-          <KindCommand {...state.props}>
-            <KindCommandInput aria-label={state.label} placeholder={state.placeholder} data-agent-hidden="" />
-            {state.statusText !== undefined ? (
-              <KindCommandStatus>{state.statusText}</KindCommandStatus>
-            ) : null}
-            <KindCommandEmpty>{state.emptyText}</KindCommandEmpty>
-            <KindCommandList>{children(state)}</KindCommandList>
-          </KindCommand>
-        )}
+        {(state) => {
+          const virtual = children === DEFAULT_ROWS && VirtualRows ? state.virtual : undefined;
+          return (
+            <KindCommand {...(virtual ?? state).props}>
+              <KindCommandInput
+                aria-label={state.label}
+                aria-keyshortcuts={state.keyshortcuts}
+                placeholder={state.placeholder}
+                data-agent-hidden=""
+              />
+              {state.statusText !== undefined ? (
+                <KindCommandStatus>{state.statusText}</KindCommandStatus>
+              ) : null}
+              <KindCommandEmpty>{state.emptyText}</KindCommandEmpty>
+              <KindCommandList>{virtual && VirtualRows ? <VirtualRows /> : children(state)}</KindCommandList>
+            </KindCommand>
+          );
+        }}
       </parts.Command>
     );
   }
@@ -184,18 +200,13 @@ export function pickerParts(
   }
 
   function Item({
-    children = ({ row, description }) => (
+    children = ({ row, description, labelSegments }) => (
       <>
         {iconOfRow(row)}
         <span data-picker-item-text="">
-          <KindCommandItemText>{row.label}</KindCommandItemText>
-          {description.length ? (
-            <span data-picker-description="">
-              {description.map((segment, index) =>
-                segment.match ? <mark key={index}>{segment.text}</mark> : segment.text,
-              )}
-            </span>
-          ) : null}
+          {/* A function child replaces Command's own marks, which it draws none of when it doesn't filter. */}
+          <KindCommandItemText>{labelSegments ? () => marked(labelSegments) : row.label}</KindCommandItemText>
+          {description.length ? <span data-picker-description="">{marked(description)}</span> : null}
         </span>
         {row.meta ? (
           <span data-picker-meta="" aria-hidden={row.metaLabel ? "true" : undefined}>
@@ -216,6 +227,11 @@ export function pickerParts(
     const drawn = row.icon === undefined ? null : icon(row);
     return drawn == null ? null : <KindCommandItemIcon>{drawn}</KindCommandItemIcon>;
   };
+
+  const marked = (segments: PickerItemState["description"]) =>
+    segments.map((segment, index) =>
+      segment.match ? <mark key={index}>{segment.text}</mark> : segment.text,
+    );
 
   /** A line under the list, like what a model's cost means. Rendered only with one. */
   function Note({ children = ({ note }) => note, ...props }: ComponentProps<typeof parts.Note>) {

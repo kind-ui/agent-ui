@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["stream", "extensions", "answer", "unsafe", "table", "highlight", "code-stream"];
+  export const variants = ["stream", "extensions", "answer", "unsafe", "table", "highlight", "code-stream", "shiki"];
 </script>
 
 <script lang="ts">
@@ -14,6 +14,7 @@
     longAnswer,
     mathAndDiagrams,
     recordedEngine,
+    shikiHighlight,
     unsafe,
     wideTable,
   } from "../../shared/markdown.js";
@@ -55,5 +56,13 @@
 {:else if variant === "highlight"}
   <CodeBlock aria-label="Code" class={frame} {code} language="ts" {highlight} />
 {:else}
-  <CodeBlock aria-label="Code" class={frame} {code} language="ts" streaming lineNumbers />
+  <CodeBlock
+    aria-label="Code"
+    class={frame}
+    {code}
+    language="ts"
+    highlight={variant === "shiki" ? shikiHighlight : undefined}
+    streaming
+    lineNumbers
+  />
 {/if}

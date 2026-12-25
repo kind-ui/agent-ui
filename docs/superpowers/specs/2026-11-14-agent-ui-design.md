@@ -459,7 +459,7 @@ This is the hardest piece. `core` owns a framework-agnostic engine built from fr
 4. **Sanitize.** Raw HTML renders as text. Link and image URLs allow `http:`, `https:`, `mailto:`, and relative URLs, checked with micromark's `sanitizeUri`; any other URL renders its label as plain text. Generated code is never evaluated.
 5. **Render.** The engine emits a neutral AST. The React layer maps it to elements keyed by block key. The Web Components layer maps it to DOM nodes and patches only the tail block.
 
-Code highlighting is pluggable through `highlight?: (code, lang) => Promise<Token[]>`. No highlighter ships by default. Code Block renders plain text until tokens resolve and discards results for outdated code.
+Code highlighting is pluggable through `highlight?: (code, lang) => Promise<Token[]>`. Code Block renders plain text until tokens resolve and discards results for outdated code. No highlighter is on by default: `./highlight/shiki` (`shiki`, an optional peer) is one a host passes in, highlighting only the last line again while code streams.
 
 **Acceptance:** streaming a 10,000-token fixture in 20-character chunks parses only the tail block per append, and final blocks keep DOM node identity, in both render layers.
 

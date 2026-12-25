@@ -1,5 +1,6 @@
 <!-- The popover: the search field, the list and its note, unless you pass children. Focus moves to the search field. -->
 <script lang="ts">
+  import { PICKER_SEARCH } from "@kind-ui/agent-ui/core";
   import type { ComponentProps } from "svelte";
   import PickerList from "./PickerList.svelte";
   import PickerNote from "./PickerNote.svelte";
@@ -12,7 +13,7 @@
   const { parts } = pickerConfig();
 </script>
 
-<parts.Content initialFocus="input" sideOffset={6} align="start" {...props}>
+<parts.Content initialFocus={PICKER_SEARCH} sideOffset={6} align="start" {...props}>
   <!-- A sheet sits in a full-screen viewport, which renders only while the content presents as one. -->
   {#snippet render(handed: Parameters<NonNullable<ContentProps["render"]>>[0])}
     {#if handed.state.presentation === "sheet"}
