@@ -55,6 +55,20 @@ const scrollContent = () => [
   h(KindScrollAreaScrollbar, { orientation: "vertical" }, () => h(KindScrollAreaThumb)),
 ];
 
+export const toolCodeBlock = defineComponent({
+  name: "ToolCodeBlock",
+  inheritAttrs: false,
+  props: {
+    streaming: { type: Boolean, default: undefined },
+  },
+  setup(props, { attrs }) {
+    return () =>
+      h(parts.Root, { ...attrs, streaming: props.streaming }, () =>
+        h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
+      );
+  },
+});
+
 /**
  * A code block with its language, a wrap toggle and a copy button, or a `diagram` of it, which shows full screen with
  * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
@@ -68,31 +82,30 @@ export const CodeBlock = defineComponent({
     streaming: { type: Boolean, default: undefined },
   },
   setup(props, { attrs, slots }) {
+    const body = () => [
+      props.header &&
+        h(parts.Header, null, () => [
+          h(parts.Language, null, {
+            default: ({ state }: { state: { language: string | undefined } }) => state.language,
+          }),
+          h(parts.Retry, null, () => "Retry"),
+          h(parts.ZoomOut),
+          h(parts.ZoomReset),
+          h(parts.ZoomIn),
+          h(parts.View),
+          h(parts.Wrap),
+          h(parts.Copy),
+          h(parts.FullScreen),
+        ]),
+      h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
+    ];
     return () =>
       h(
         parts.Root,
         { ...attrs, streaming: props.streaming },
         {
           ...slots,
-          default: () =>
-            h(parts.Surface, null, () => [
-              props.header &&
-                h(parts.Header, null, () => [
-                  h(parts.Language, null, {
-                    default: ({ state }: { state: { language: string | undefined } }) => state.language,
-                  }),
-                  h(parts.Retry, null, () => "Retry"),
-                  h(parts.ZoomOut),
-                  h(parts.ZoomReset),
-                  h(parts.ZoomIn),
-                  h(parts.View),
-                  h(parts.Wrap),
-                  h(parts.Copy),
-                  h(parts.FullScreen),
-                ]),
-              h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
-              h(parts.Diagram),
-            ]),
+          default: () => h(parts.Surface, null, () => [...body(), attrs.diagram && h(parts.Diagram)]),
         },
       );
   },

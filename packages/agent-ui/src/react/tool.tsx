@@ -3,7 +3,7 @@
 import { toolPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
-import { CodeBlock } from "./code-block.js";
+import { toolCodeBlock as ToolCodeBlock } from "./code-block.js";
 import { Confirmation, withCode } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
 
@@ -97,9 +97,8 @@ export function ToolInput({
           <ToolCommandToggle />
         </>
       )}
-      <CodeBlock
+      <ToolCodeBlock
         aria-label={label}
-        header={false}
         code={code}
         language="json"
         streaming={streaming}
@@ -131,9 +130,8 @@ export function ToolOutput({
       {kind === "markdown" ? (
         <Markdown source={text} streaming={preliminary} highlight={highlight} />
       ) : (
-        <CodeBlock
+        <ToolCodeBlock
           aria-label={label}
-          header={false}
           code={text}
           language="json"
           streaming={preliminary}

@@ -39,7 +39,7 @@ export type VideoBlock = { url: string | undefined; posterUrl: string | undefine
 export type AudioPlayerBlock = { url: string | undefined; description: string | undefined };
 export type Justify = "start" | "center" | "end" | "spaceBetween" | "spaceAround" | "spaceEvenly" | "stretch";
 export type Align = "start" | "center" | "end" | "stretch";
-export type RowBlock = { children: NodeRef[]; justify: Justify; align: Align };
+export type RowBlock = { children: NodeRef[]; justify: Justify; align: Align; explicitAlignment?: boolean };
 export type ListBlock = { children: NodeRef[]; direction: "vertical" | "horizontal"; align: Align };
 export type CardBlock = { child: NodeRef | null };
 export type TabsBlock = { tabs: { title: string; child: NodeRef | null }[] };
@@ -122,6 +122,7 @@ export const basicReaders: Readonly<Record<string, BlockReader>> = {
     children: refs(props.children),
     justify: oneOf(props.justify, JUSTIFY, "start"),
     align: oneOf(props.align, ALIGN, "stretch"),
+    explicitAlignment: props.justify !== undefined || props.align !== undefined,
   }),
   Column: (props): RowBlock => ({
     children: refs(props.children),
