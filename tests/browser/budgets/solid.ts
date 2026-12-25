@@ -13,6 +13,8 @@ export const budgets: Partial<Budgets> = {
 
   // 5 writes, or 13 when the new chip's first measure lands inside the counted window, as it does under load.
   contextChip: { writes: 13, renders: 0, notified: 0, layoutReads: 0 },
+  modelMove: { writes: 10, renders: 0, notified: 5 },
+  modelSearch: { writes: 76, renders: 0, notified: 25 },
 
   toolStream: { writes: 6, renders: 0, notified: 3 },
   // A chunk updates only the last row's Markdown text: earlier messages keep their objects, so their rows aren't touched.

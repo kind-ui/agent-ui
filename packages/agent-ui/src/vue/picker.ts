@@ -1,4 +1,5 @@
 import {
+  PICKER_SEARCH,
   type PickerCommandState,
   type PickerItemState,
   type PickerOptions,
@@ -67,8 +68,9 @@ export type PickerParts = Pick<
 /**
  * The trigger, popover, list and rows of a picker, rendered through `parts`, for Model Selector and the other
  * components that spread `pickerBase` to share Picker's markup, each part named `<name><Part>` in Vue's tools.
- * `Default` renders the trigger and the popover. `icon` draws a row's icon (an image URL or a node by default;
- * `null` draws none), and `trailing` what follows its `meta`.
+ * `Default` renders the trigger and the popover. `icon` draws a row's icon (an image URL or a node by default; `null`
+ * draws none), `trailing` what follows its `meta`, and `virtual` the list's default rows while only those near view
+ * render.
  */
 export function pickerParts<P extends PickerParts>(
   parts: P,
@@ -76,7 +78,12 @@ export function pickerParts<P extends PickerParts>(
   {
     icon = (row: PickerRow) => iconOf(row.icon),
     trailing,
-  }: { icon?: (row: PickerRow) => unknown; trailing?: (row: PickerRow) => unknown } = {},
+    virtual: VirtualRows,
+  }: {
+    icon?: (row: PickerRow) => unknown;
+    trailing?: (row: PickerRow) => unknown;
+    virtual?: Component;
+  } = {},
 ) {
   const Part = parts as unknown as Record<keyof PickerParts, Component>;
 
@@ -107,17 +114,26 @@ export function pickerParts<P extends PickerParts>(
       return () =>
         h(Part.Command, attrs, {
           ...slots,
-          default: ({ state }: { state: PickerCommandState }) =>
-            h(KindCommand, state.props, () => [
+          default: ({ state }: { state: PickerCommandState }) => {
+            const virtual = !slots.default && VirtualRows ? state.virtual : undefined;
+            return h(KindCommand, (virtual ?? state).props, () => [
               h(KindCommandInput, {
                 "aria-label": state.label,
+                "aria-keyshortcuts": state.keyshortcuts,
                 placeholder: state.placeholder,
                 "data-agent-hidden": "",
               }),
               state.statusText !== undefined ? h(KindCommandStatus, null, () => state.statusText) : null,
               h(KindCommandEmpty, null, () => state.emptyText),
-              h(KindCommandList, null, () => (slots.default ? slots.default({ state }) : defaultRows(state))),
-            ]),
+              h(KindCommandList, null, () =>
+                virtual && VirtualRows
+                  ? h(VirtualRows)
+                  : slots.default
+                    ? slots.default({ state })
+                    : defaultRows(state),
+              ),
+            ]);
+          },
         });
     },
   });
@@ -181,6 +197,9 @@ export function pickerParts<P extends PickerParts>(
     return drawn == null ? null : h(KindCommandItemIcon, null, () => drawn);
   };
 
+  const marked = (segments: PickerItemState["description"]) =>
+    segments.map((segment) => (segment.match ? h("mark", segment.text) : segment.text));
+
   const Item = defineComponent({
     name: `${name}Item`,
     inheritAttrs: false,
@@ -190,17 +209,12 @@ export function pickerParts<P extends PickerParts>(
           ...slots,
           default:
             slots.default ??
-            (({ state: { row, description } }: { state: PickerItemState }) => [
+            (({ state: { row, description, labelSegments } }: { state: PickerItemState }) => [
               iconOfRow(row),
               h("span", { "data-picker-item-text": "" }, [
-                h(KindCommandItemText, null, () => row.label),
-                description.length
-                  ? h(
-                      "span",
-                      { "data-picker-description": "" },
-                      description.map((segment) => (segment.match ? h("mark", segment.text) : segment.text)),
-                    )
-                  : null,
+                // Marks of our own replace Command's, which draws none when it doesn't filter.
+                h(KindCommandItemText, null, () => (labelSegments ? marked(labelSegments) : row.label)),
+                description.length ? h("span", { "data-picker-description": "" }, marked(description)) : null,
               ]),
               row.meta
                 ? h(
@@ -237,7 +251,7 @@ export function pickerParts<P extends PickerParts>(
       return () =>
         h(
           Part.Content,
-          { initialFocus: "input", sideOffset: 6, align: "start", ...attrs },
+          { initialFocus: PICKER_SEARCH, sideOffset: 6, align: "start", ...attrs },
           {
             default: slots.default ?? (() => [h(List), h(Note)]),
             // A sheet sits in a full-screen viewport, which renders only while the content presents as one.

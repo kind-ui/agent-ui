@@ -6,10 +6,12 @@ export type ModelSelectorModel = Omit<NonNullable<ModelSelectorOptions["models"]
   icon?: string | Snippet;
 };
 
-export { default as ModelSelectorContent } from "../picker/PickerContent.svelte";
 export { default as ModelSelectorItem } from "../picker/PickerItem.svelte";
 export { default as ModelSelectorList } from "../picker/PickerList.svelte";
 export { default as ModelSelectorRowItem } from "../picker/PickerRowItem.svelte";
 export { default as ModelSelectorSectionRows } from "../picker/PickerSectionRows.svelte";
 export { default as ModelSelectorTrigger } from "../picker/PickerTrigger.svelte";
 export { default as ModelSelector } from "./ModelSelector.svelte";
+export { default as ModelSelectorContent } from "./ModelSelectorContent.svelte";
+export { default as ModelSelectorPin } from "./ModelSelectorPin.svelte";
+export { default as ModelSelectorRail } from "./ModelSelectorRail.svelte";

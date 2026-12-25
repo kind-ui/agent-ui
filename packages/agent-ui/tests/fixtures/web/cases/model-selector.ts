@@ -1,4 +1,5 @@
 import type { MotionMode } from "@kind-ui/agent-ui/core";
+import { createLocalStorage } from "@ui-sdk/core";
 import { defineComposer } from "../../../../src/web/composer.js";
 import { defineModelSelector } from "../../../../src/web/model-selector.js";
 import { defineReasoningEffort } from "../../../../src/web/reasoning-effort.js";
@@ -7,6 +8,7 @@ import {
   costModels,
   iconModels,
   levels,
+  manyModels,
   modelActions,
   models,
   selectionHost,
@@ -142,7 +144,49 @@ const cost = (root: HTMLElement) => {
   root.append(wrapper);
 };
 
+const pinned = (rail: boolean) => (root: HTMLElement) => {
+  defineModelSelector();
+  const wrapper = Object.assign(document.createElement("div"), { className: "p-6" });
+  const selector = document.createElement("kind-model-selector");
+  selector.id = "model";
+  selector.models = iconModels(logo);
+  selector.defaultValue = "claude-sonnet-5.5";
+  selector.actions = modelActions;
+  selector.canRun = true;
+  selector.providerRail = rail;
+  selector.storage = createLocalStorage("kind-models");
+  selector.defaultFavorites = ["gpt-6.1-sol", "grok-4.7"];
+  selector.defaultRecents = ["gemini-3.8-flash"];
+  selector.addEventListener("modelchange", (event) => record("model")(event.detail.value, event.detail));
+  selector.addEventListener("modelaction", (event) => record("action")(event.detail.value, event.detail));
+  selector.addEventListener("favoriteschange", (event) =>
+    record("favorites")(event.detail.value.join(), event.detail),
+  );
+  wrapper.append(selector);
+  root.append(wrapper);
+  Object.assign(window, { kindHost: host });
+};
+
+const large = (rail: boolean) => (root: HTMLElement, params: URLSearchParams) => {
+  defineModelSelector();
+  const wrapper = Object.assign(document.createElement("div"), { className: "p-6" });
+  const selector = document.createElement("kind-model-selector");
+  selector.id = "model";
+  selector.models = manyModels(Number(params.get("models") ?? 1000));
+  selector.defaultValue = "model-1";
+  selector.providerRail = rail;
+  selector.defaultFavorites = [];
+  selector.addEventListener("modelchange", (event) => record("model")(event.detail.value, event.detail));
+  wrapper.append(selector);
+  root.append(wrapper);
+  Object.assign(window, { kindHost: host });
+};
+
 export const cases = {
+  pinned: pinned(true),
+  sections: pinned(false),
+  large: large(false),
+  "large-rail": large(true),
   cost,
   all: toolbar(),
   plain: toolbar({ plain: true }),

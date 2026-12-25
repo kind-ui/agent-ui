@@ -8,7 +8,9 @@ Last reviewed: f76e4d5b
 
 - **The shiki `highlight` leaves lines over 5,000 characters plain without advancing the grammar state** (Wave 13 E): a full highlight does the same, so streamed and full results match; a construct closed on such a line stays open after it.
 - **The shiki `highlight` returns the token objects it caches** (Wave 13 E): copying every token on each streamed chunk would cost more than the guard is worth, and Code Block copies what it shows.
-
+- **Model Selector reads the virtual row height as its rows bind, as Thread List does** (Wave 13 G1): a font size changed while the list is open shows once it reopens.
+- **`favorites` and `recents` are in Model Selector's `controlled` even with their lists off** (Wave 13 G1): the list is static, so agents see `[]`.
+- **Model Selector virtualizes only its default rows above 100 models** (Wave 13 G1): lists of 100 or fewer, and rows a host writes itself, render in full, as before.
 - Data Table (GenUI G4a): the sort buttons are one roving Tab stop (`createListFocus`), not the APG sortable-table example's Tab stop per heading, so a keyboard reaches the rows' links in one Tab. The caption names both the root `group` (the agent bridge names a component by its root) and the `table`. Date columns read ISO dates and date-times only, not SQL's space-separated form. Without a `timeZone`, a date-time reads in UTC in server markup and in the browser's zone once bound.
 - Data Table (GenUI G4a): a `sort` by a column that isn't there is kept and sorts nothing until the column arrives, as an owner's `sort` option does, so Web's `sort` property can be set before `columns`. `sortBy` checks only the direction; the agent bridge's `closed` items check the key.
 - Always allow reads from any approved decision whose reason is "Always allowed <scope>", the person's own included (the view sends that reason), not only `isAutomatic` ones as spec R4 words it. A steered message's metadata stays on the piece with the message's id only, so per-message sums count it once (AI SDK native Task 1).
