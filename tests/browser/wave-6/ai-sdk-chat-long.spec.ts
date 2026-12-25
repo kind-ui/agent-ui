@@ -153,7 +153,9 @@ test("a resized terminal keeps its height when its row scrolls away and back", a
   await atEnd(page);
   await expect(panel).toHaveCount(0);
 
+  const trigger = page.getByRole("button", { name: "tail -n 80 build.log" });
   await scrollTo(page, 0);
+  await trigger.click();
   await expect(grip).toBeVisible();
   const before = (await panel.boundingBox())?.height ?? 0;
   await grip.focus();
@@ -161,12 +163,14 @@ test("a resized terminal keeps its height when its row scrolls away and back", a
   await expect.poll(async () => (await panel.boundingBox())?.height ?? 0).toBeGreaterThan(before + 20);
   const resized = Math.round((await panel.boundingBox())?.height ?? 0);
 
-  // Far enough that the virtualized conversation drops the row, then back.
+  // The conversation keeps the focused row, so focus leaves it first. Then far enough that the row is dropped, and back.
+  await prompt(page).focus();
   await viewport(page).evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
   await expect(panel).toHaveCount(0);
   await scrollTo(page, 0);
+  await trigger.click();
   await expect(grip).toBeVisible();
   await expect.poll(async () => Math.round((await panel.boundingBox())?.height ?? 0)).toBe(resized);
 });

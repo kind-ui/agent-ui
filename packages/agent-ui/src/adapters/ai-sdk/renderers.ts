@@ -193,11 +193,13 @@ export function terminalTool<UI extends UIMessage, Name extends ToolName<UI>, No
   command,
   output,
   exitCode,
+  resizable,
   ...rest
 }: TerminalToolMap<UI, Name> & Shared<UI, Name>): ToolRenderer<UI, Name, Node> {
   const terminal: TerminalToolMap<UI, Name> = { command };
   if (output) terminal.output = output;
   if (exitCode) terminal.exitCode = exitCode;
+  if (resizable) terminal.resizable = true;
   return { ...rest, terminal };
 }
 
