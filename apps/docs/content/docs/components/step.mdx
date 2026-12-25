@@ -42,7 +42,7 @@ When a step completes, fails, is cancelled or needs input, it tells screen reade
 
 ### Elapsed Time
 
-Pass `startedAt` as an ISO 8601 date-time and include `StepMeta` in the trigger to show how long the step has been running. The timer starts when the component mounts, updates once a second, and stops when the status changes. A stalled message takes its place when there hasn't been an update.
+Pass `startedAt` as an ISO 8601 date-time and include `StepMeta` in the trigger to show how long the step has been running. The timer starts when the component mounts, updates once a second, and stops when the status changes. Screen readers hear the time from the trigger's description instead, in 15-second steps once 15 seconds have passed, so the button's name doesn't change every second. A stalled message takes its place when there hasn't been an update.
 
 The default [Tool](./tool.mdx) and [Subagent](./subagent.mdx) layouts already include the meta part.
 

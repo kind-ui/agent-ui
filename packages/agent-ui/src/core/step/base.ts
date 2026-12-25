@@ -67,6 +67,8 @@ export type StepState = StalledState & {
   kind: string | undefined;
   durationSeconds: number | undefined;
   startedAt: number | undefined;
+  /** Elapsed time in 15-second steps from 15 s, the trigger's description while running; the meta shows each second. */
+  elapsed: string | undefined;
   motion: MotionMode;
   userToggled: boolean;
   exiting: boolean;
@@ -228,6 +230,7 @@ export const stepBase = <
         open: options.open ?? options.defaultOpen ?? autoOpened,
         userToggled: false,
         exiting: false,
+        elapsed: undefined,
         ...NOT_STALLED,
       };
     },
@@ -255,10 +258,20 @@ export const stepBase = <
       let start: string | undefined;
       let since: number | undefined;
       let stopClock: (() => void) | undefined;
+      // Screen readers get the time from the trigger's description, which changes only every 15 seconds.
+      const describe = (elapsed: string | undefined) => {
+        if (context.store.get().elapsed !== elapsed) context.store.set({ elapsed });
+      };
       const tick = () => {
         const now = Date.now();
-        if (since === undefined || now < since) meta?.removeAttribute("data-elapsed");
-        else meta?.setAttribute("data-elapsed", durationLabel(Math.floor((now - since) / 1000)));
+        if (since === undefined || now < since) {
+          meta?.removeAttribute("data-elapsed");
+          describe(undefined);
+          return;
+        }
+        const seconds = Math.floor((now - since) / 1000);
+        meta?.setAttribute("data-elapsed", durationLabel(seconds));
+        describe(seconds < 15 ? undefined : durationLabel(seconds - (seconds % 15)));
       };
       const updateElapsed = (options: Options) => {
         if (!meta) return;
@@ -332,6 +345,7 @@ export const stepBase = <
           updateElapsed(context.options());
           return () => {
             meta?.removeAttribute("data-elapsed");
+            describe(undefined);
             meta = undefined;
             start = undefined;
             stopClock?.();
@@ -372,6 +386,7 @@ export const stepBase = <
           type: "button",
           "aria-expanded": String(state.open),
           "aria-controls": `${part.id}-content`,
+          "aria-description": state.elapsed === undefined ? undefined : `${state.elapsed} elapsed`,
           "data-step-part": "trigger",
           "data-status": state.status,
           "data-motion": state.motion,

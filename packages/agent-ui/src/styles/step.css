@@ -117,7 +117,8 @@
     line-height: 0;
 
     &::after {
-      content: attr(data-elapsed);
+      /* Out of the trigger's name, which would change every second; its description says it every 15 seconds. */
+      content: attr(data-elapsed) / "";
       font-size: var(--kind-text-xs);
       line-height: var(--kind-text-xs-leading);
       min-inline-size: 19ch;
