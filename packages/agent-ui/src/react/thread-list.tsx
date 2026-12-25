@@ -59,6 +59,9 @@ const parts = createParts(threadListPrimitive, {
 
 export type ThreadListProps = ComponentProps<typeof parts.Root>;
 
+// Memoized, so it renders when the preview is blocked or unblocked, not with every change to the list.
+const RootHoverCard = /* @__PURE__ */ memo(HoverCard);
+
 /**
  * The threads as a navigation grid, grouped by pinned, the host's groups and date, or by what each run needs from the
  * person with `groupBy="status"`, with New chat above and one menu of Rename, Pin, Share, Archive and Delete for every
@@ -70,9 +73,9 @@ export function ThreadList({ children = DEFAULT_PARTS, ...props }: ThreadListPro
       {(state) => (
         // Around the whole list: a trigger outside its Hover Card renders unconnected on the server, so hydration
         // would replace its link.
-        <HoverCard controller={state.controller} disabled={state.disabled}>
+        <RootHoverCard controller={state.controller} disabled={state.disabled}>
           {typeof children === "function" ? children(state) : children}
-        </HoverCard>
+        </RootHoverCard>
       )}
     </parts.Root>
   );
