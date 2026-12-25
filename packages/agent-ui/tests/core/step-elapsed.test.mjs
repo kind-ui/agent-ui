@@ -8,22 +8,28 @@ test("running steps tick from the host timestamp only while mounted", (t) => {
   for (const primitive of [stepPrimitive, toolPrimitive, subagentPrimitive]) {
     const options = { status: "running", startedAt };
     const step = primitive(options);
-    assert.equal(step.get().elapsed, "");
-    const stop = step.api.bindElapsed();
+    const attrs = new Map();
+    const meta = {
+      setAttribute: (name, value) => attrs.set(name, value),
+      removeAttribute: (name) => attrs.delete(name),
+    };
+    const elapsed = () => attrs.get("data-elapsed") ?? "";
+    const stop = step.api.bindElapsed(meta);
     try {
-      assert.equal(step.get().elapsed, "4 sec");
+      assert.equal(elapsed(), "4 sec");
       t.mock.timers.tick(1_000);
-      assert.equal(step.get().elapsed, "5 sec");
+      assert.equal(elapsed(), "5 sec");
 
       step.setOptions({ ...options, status: "complete", durationSeconds: 5 });
-      assert.equal(step.get().elapsed, "");
+      assert.equal(elapsed(), "");
       t.mock.timers.tick(1_000);
-      assert.equal(step.get().elapsed, "");
+      assert.equal(elapsed(), "");
 
       step.setOptions(options);
-      assert.equal(step.get().elapsed, "6 sec");
+      assert.equal(elapsed(), "6 sec");
     } finally {
       stop();
+      assert.equal(elapsed(), "");
       step.destroy();
       t.mock.timers.setTime(10_000);
     }

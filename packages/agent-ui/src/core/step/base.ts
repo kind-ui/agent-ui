@@ -5,7 +5,6 @@ import {
   createChange,
   css,
   hiddenAttrs,
-  live,
   openAttrs,
   type PrimitiveContext,
   type SlotFactory,
@@ -68,7 +67,6 @@ export type StepState = StalledState & {
   kind: string | undefined;
   durationSeconds: number | undefined;
   startedAt: number | undefined;
-  elapsed: string;
   motion: MotionMode;
   userToggled: boolean;
   exiting: boolean;
@@ -91,8 +89,8 @@ export type StepApi = {
   trigger: () => HTMLElement | undefined;
   /** Follows `lastActivityAt` while running. Bound by the root. */
   bindStalled: () => () => void;
-  /** Internal: updates the elapsed label while the root is mounted. */
-  bindElapsed: () => () => void;
+  /** Internal: writes the elapsed time into the meta's `data-elapsed` while it's mounted. */
+  bindElapsed: (el: HTMLElement) => () => void;
 };
 
 export type StepBaseConfig<State extends StepState = StepState, Options extends StepOptions = StepOptions> = {
@@ -230,7 +228,6 @@ export const stepBase = <
         open: options.open ?? options.defaultOpen ?? autoOpened,
         userToggled: false,
         exiting: false,
-        elapsed: "",
         ...NOT_STALLED,
       };
     },
@@ -241,7 +238,6 @@ export const stepBase = <
         ...(options.open === undefined ? {} : { open: options.open }),
       }) as Partial<State>,
     controlled: ["open", "status"] as ("open" | "status")[],
-    live: ["elapsed"] as "elapsed"[],
     api: (context: PrimitiveContext<Options, StepState, string>): StepApi => {
       // `createChange` reads open change reasons from the options type, which a generic `Options` hides.
       const change = createChange(context as PrimitiveContext<StepOptions, StepState, string>);
@@ -253,18 +249,19 @@ export const stepBase = <
         stalledAfter: options.stalledAfter,
       });
       const stalled = watchStalled(context.store, () => stalledInput(context.options()));
-      let bound = false;
+      // Written on the element rather than through state, so a tick renders nothing and the primitive doesn't bundle
+      // UI SDK's `live` writer for one attribute.
+      let meta: HTMLElement | undefined;
       let start: string | undefined;
       let since: number | undefined;
       let stopClock: (() => void) | undefined;
       const tick = () => {
         const now = Date.now();
-        const elapsed =
-          since === undefined || now < since ? "" : durationLabel(Math.floor((now - since) / 1000));
-        if (context.store.get().elapsed !== elapsed) context.store.set({ elapsed });
+        if (since === undefined || now < since) meta?.removeAttribute("data-elapsed");
+        else meta?.setAttribute("data-elapsed", durationLabel(Math.floor((now - since) / 1000)));
       };
       const updateElapsed = (options: Options) => {
-        if (!bound) return;
+        if (!meta) return;
         const next = statusOf(options) === "running" ? options.startedAt : undefined;
         if (next === start) return;
         start = next;
@@ -330,11 +327,12 @@ export const stepBase = <
         toggle: (event?: Event) => setOpen(!context.store.get().open, { reason: "trigger-press", event }),
         trigger: () => context.element("trigger"),
         bindStalled: stalled.bind,
-        bindElapsed: () => {
-          bound = true;
+        bindElapsed: (el) => {
+          meta = el;
           updateElapsed(context.options());
           return () => {
-            bound = false;
+            meta?.removeAttribute("data-elapsed");
+            meta = undefined;
             start = undefined;
             stopClock?.();
             stopClock = undefined;
@@ -360,11 +358,9 @@ export const stepBase = <
         bind: (el, { api }) => {
           const release = holdTransitions(el);
           const unwatch = api.bindStalled();
-          const stopElapsed = api.bindElapsed();
           return () => {
             release();
             unwatch();
-            stopElapsed();
           };
         },
       }),
@@ -407,7 +403,7 @@ export const stepBase = <
           "data-timing": state.status === "running" && state.startedAt !== undefined ? "" : undefined,
           "data-stalled": state.stalled ? stalledText(state.stalledMinutes) : undefined,
         }),
-        live: live((state) => ({ "data-elapsed": state.elapsed || undefined })),
+        bind: (el, { api }) => api.bindElapsed(el),
       }),
       content: slot({
         attrs: (state, part) => ({
