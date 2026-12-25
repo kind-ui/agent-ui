@@ -45,54 +45,62 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
 export function CodeBlock(props: CodeBlockProps) {
   return (
     <parts.Root {...omit(props, "header")}>
-      <parts.Surface>
-        <Show when={props.header !== false}>
-          <parts.Header>
-            <parts.Language>{(state) => state.language}</parts.Language>
-            <parts.Retry>Retry</parts.Retry>
-            <parts.ZoomOut />
-            <parts.ZoomReset />
-            <parts.ZoomIn />
-            <parts.View />
-            <parts.Wrap />
-            <parts.Copy />
-            <parts.FullScreen />
-          </parts.Header>
-        </Show>
-        <KindScrollArea stickToEnd={props.streaming ?? false}>
-          <KindScrollAreaViewport>
-            <KindScrollAreaContent>
-              <parts.Code>
-                {(state) => (
-                  <code>
-                    {/* Keyed by place, so a streamed chunk updates the last line in place. */}
-                    <For each={state.lines} keyed={false}>
-                      {(line) => (
-                        <span data-line="">
-                          <For each={line()} keyed={false}>
-                            {(token) => (
-                              <span data-font-style={token().fontStyle} style={tokenStyle(token())}>
-                                {token().content}
-                              </span>
-                            )}
-                          </For>
-                        </span>
-                      )}
-                    </For>
-                  </code>
-                )}
-              </parts.Code>
-            </KindScrollAreaContent>
-          </KindScrollAreaViewport>
-          <KindScrollAreaScrollbar orientation="horizontal">
-            <KindScrollAreaThumb />
-          </KindScrollAreaScrollbar>
-          <KindScrollAreaScrollbar orientation="vertical">
-            <KindScrollAreaThumb />
-          </KindScrollAreaScrollbar>
-        </KindScrollArea>
-        <parts.Diagram />
-      </parts.Surface>
+      <Show when={props.header !== false || props.diagram} fallback={scrollArea()}>
+        <parts.Surface>
+          <Show when={props.header !== false}>
+            <parts.Header>
+              <parts.Language>{(state) => state.language}</parts.Language>
+              <parts.Retry>Retry</parts.Retry>
+              <parts.ZoomOut />
+              <parts.ZoomReset />
+              <parts.ZoomIn />
+              <parts.View />
+              <parts.Wrap />
+              <parts.Copy />
+              <parts.FullScreen />
+            </parts.Header>
+          </Show>
+          {scrollArea()}
+          <parts.Diagram />
+        </parts.Surface>
+      </Show>
     </parts.Root>
   );
+
+  function scrollArea() {
+    return (
+      <KindScrollArea stickToEnd={props.streaming ?? false}>
+        <KindScrollAreaViewport>
+          <KindScrollAreaContent>
+            <parts.Code>
+              {(state) => (
+                <code>
+                  {/* Keyed by place, so a streamed chunk updates the last line in place. */}
+                  <For each={state.lines} keyed={false}>
+                    {(line) => (
+                      <span data-line="">
+                        <For each={line()} keyed={false}>
+                          {(token) => (
+                            <span data-font-style={token().fontStyle} style={tokenStyle(token())}>
+                              {token().content}
+                            </span>
+                          )}
+                        </For>
+                      </span>
+                    )}
+                  </For>
+                </code>
+              )}
+            </parts.Code>
+          </KindScrollAreaContent>
+        </KindScrollAreaViewport>
+        <KindScrollAreaScrollbar orientation="horizontal">
+          <KindScrollAreaThumb />
+        </KindScrollAreaScrollbar>
+        <KindScrollAreaScrollbar orientation="vertical">
+          <KindScrollAreaThumb />
+        </KindScrollAreaScrollbar>
+      </KindScrollArea>
+    );
+  }
 }

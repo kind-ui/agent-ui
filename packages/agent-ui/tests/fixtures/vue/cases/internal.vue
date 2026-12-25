@@ -16,10 +16,18 @@ export const variants = [
   "slider",
   "switch",
   "menu-data",
+  "tabs",
+  "select",
+  "dialog",
+  "time-input",
 ] as const;
 </script>
 
 <script setup lang="ts">
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@ui-sdk/vue/dialog";
+import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@ui-sdk/vue/select";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/vue/tabs";
+import { TimeInput } from "@ui-sdk/vue/time-input";
 import { ref } from "vue";
 import { KindAvatar, KindAvatarFallback, KindAvatarImage } from "../../../../src/vue/internal/avatar.js";
 import { KindButton } from "../../../../src/vue/internal/button.js";
@@ -115,6 +123,31 @@ const presses = ref(0);
     <KindButton @click="presses++">Save</KindButton>
     <output>Pressed {{ presses }}</output>
   </template>
+  <Tabs v-else-if="variant === 'tabs'" default-value="preview">
+    <TabsList aria-label="View">
+      <TabsTab value="preview">Preview</TabsTab>
+      <TabsTab value="source">Source</TabsTab>
+    </TabsList>
+    <TabsPanel value="preview">The rendered page.</TabsPanel>
+    <TabsPanel value="source">The markup behind it.</TabsPanel>
+  </Tabs>
+  <Select v-else-if="variant === 'select'" placeholder="Choose a role">
+    <SelectLabel>Role</SelectLabel>
+    <SelectTrigger><SelectValue /></SelectTrigger>
+    <SelectContent>
+      <SelectItem value="viewer">Viewer</SelectItem>
+      <SelectItem value="editor">Editor</SelectItem>
+    </SelectContent>
+  </Select>
+  <Dialog v-else-if="variant === 'dialog'">
+    <DialogTrigger>Rename chat</DialogTrigger>
+    <DialogContent>
+      <DialogTitle>Rename chat</DialogTitle>
+      <DialogDescription>The new name shows in the sidebar.</DialogDescription>
+      <DialogClose>Done</DialogClose>
+    </DialogContent>
+  </Dialog>
+  <TimeInput v-else-if="variant === 'time-input'" aria-label="Meeting time" :hour-cycle="24" locale="en-US" />
   <KindCollapsible v-else-if="variant === 'collapsible'">
     <KindCollapsibleTrigger>Details</KindCollapsibleTrigger>
     <KindCollapsiblePanel>Hidden details</KindCollapsiblePanel>

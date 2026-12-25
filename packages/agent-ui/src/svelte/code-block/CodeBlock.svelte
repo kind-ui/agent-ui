@@ -24,20 +24,8 @@
   let { header = true, wrap = $bindable(), ...props }: Props = $props();
 </script>
 
-<parts.Root {...props} bind:wrap
-  ><parts.Surface
-  >{#if header}<parts.Header
-      ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
-      ><parts.Retry>Retry</parts.Retry
-      ><parts.ZoomOut
-      /><parts.ZoomReset
-      /><parts.ZoomIn
-      /><parts.View
-      /><parts.Wrap
-      /><parts.Copy
-      /><parts.FullScreen
-    /></parts.Header
-  >{/if}<KindScrollArea stickToEnd={props.streaming ?? false}
+{#snippet scrollArea()}
+  <KindScrollArea stickToEnd={props.streaming ?? false}
     ><KindScrollAreaViewport
       ><KindScrollAreaContent
         ><parts.Code
@@ -57,6 +45,21 @@
     ><KindScrollAreaScrollbar orientation="vertical"
       ><KindScrollAreaThumb
     /></KindScrollAreaScrollbar
-  ></KindScrollArea
-  ><parts.Diagram
-/></parts.Surface></parts.Root>
+  ></KindScrollArea>
+{/snippet}
+
+<parts.Root {...props} bind:wrap
+  >{#if header || props.diagram}<parts.Surface
+    >{#if header}<parts.Header
+        ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
+        ><parts.Retry>Retry</parts.Retry
+        ><parts.ZoomOut
+        /><parts.ZoomReset
+        /><parts.ZoomIn
+        /><parts.View
+        /><parts.Wrap
+        /><parts.Copy
+        /><parts.FullScreen
+      /></parts.Header
+    >{/if}{@render scrollArea()}<parts.Diagram
+  /></parts.Surface>{:else}{@render scrollArea()}{/if}</parts.Root>

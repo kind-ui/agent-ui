@@ -68,6 +68,7 @@ export const CodeBlock = defineComponent({
     streaming: { type: Boolean, default: undefined },
   },
   setup(props, { attrs, slots }) {
+    const scrollArea = () => h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent);
     return () =>
       h(
         parts.Root,
@@ -75,24 +76,26 @@ export const CodeBlock = defineComponent({
         {
           ...slots,
           default: () =>
-            h(parts.Surface, null, () => [
-              props.header &&
-                h(parts.Header, null, () => [
-                  h(parts.Language, null, {
-                    default: ({ state }: { state: { language: string | undefined } }) => state.language,
-                  }),
-                  h(parts.Retry, null, () => "Retry"),
-                  h(parts.ZoomOut),
-                  h(parts.ZoomReset),
-                  h(parts.ZoomIn),
-                  h(parts.View),
-                  h(parts.Wrap),
-                  h(parts.Copy),
-                  h(parts.FullScreen),
-                ]),
-              h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
-              h(parts.Diagram),
-            ]),
+            props.header || attrs.diagram
+              ? h(parts.Surface, null, () => [
+                  props.header &&
+                    h(parts.Header, null, () => [
+                      h(parts.Language, null, {
+                        default: ({ state }: { state: { language: string | undefined } }) => state.language,
+                      }),
+                      h(parts.Retry, null, () => "Retry"),
+                      h(parts.ZoomOut),
+                      h(parts.ZoomReset),
+                      h(parts.ZoomIn),
+                      h(parts.View),
+                      h(parts.Wrap),
+                      h(parts.Copy),
+                      h(parts.FullScreen),
+                    ]),
+                  scrollArea(),
+                  h(parts.Diagram),
+                ])
+              : scrollArea(),
         },
       );
   },

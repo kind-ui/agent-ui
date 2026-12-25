@@ -128,7 +128,7 @@
     &:is([data-flow="text"], [data-flow="columns"]) {
       align-items: baseline;
     }
-    &:is([data-flow="center"], [data-flow="lead"], [data-flow="actions"]) {
+    &:is([data-flow="center"], [data-flow="lead"], [data-flow="actions"], [data-flow="button-stack"]) {
       align-items: center;
     }
   }
@@ -166,6 +166,12 @@
   /* On a narrow surface, buttons that don't fit beside their text or link go under it together, at the start as every
      other row of buttons does; those that fit still end the row. */
   @container kind-surface (width < 30rem) {
+    [data-slot="kind-surface-row"][data-flow="button-stack"] {
+      flex-direction: column;
+      &[data-align="stretch"] {
+        align-items: flex-start;
+      }
+    }
     [data-slot="kind-surface-row"][data-flow="actions"] {
       &[data-justify="spaceBetween"] {
         justify-content: flex-start;

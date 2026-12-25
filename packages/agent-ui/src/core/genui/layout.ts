@@ -162,6 +162,7 @@ export function layoutOf(
       place(child, attrs, { promotes });
     }
     if (children.length > 0 && laysOutBlocks(children)) return "layout";
+    if (pills.length > 2 && pills.length === children.length) return "button-stack";
     if (texts.length > 0 && pills.length > 1) return "actions";
     const marks = children.filter(({ type }) => type === "Icon" || type === "Image" || type === "CheckBox");
     const columns = children.filter((child) => child.type === "Column").length;

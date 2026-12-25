@@ -67,6 +67,9 @@ test("on a phone, every row of buttons that wraps starts at the card's edge", as
   const title = await box(text(page, "Move the project"));
   expect((await box(button(page, "See the details"))).x).toBeGreaterThan(title.x + 200);
   await phone(page);
+  await page.addStyleTag({
+    content: '[data-slot="kind-surface-button"] { font-family: Arial, sans-serif; letter-spacing: -1px; }',
+  });
   const start = (await box(text(page, "Move the project"))).x;
   const [undo, details] = [await box(button(page, "Undo")), await box(button(page, "See the details"))];
   expect(undo.y).toBeGreaterThan((await box(text(page, "Maya moved it"))).y);

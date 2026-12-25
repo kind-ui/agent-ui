@@ -403,6 +403,7 @@ export type ComposerRootState = {
 };
 
 export type ComposerInputState = {
+  hasLengthLimit: boolean;
   /** Props for the Token Input inside the input part. */
   tokenInput: Pick<
     TokenInputOptions,
@@ -909,7 +910,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         submitOn: ComposerState["submitOn"],
         disabled: boolean,
         redactSecrets: boolean,
+        hasLengthLimit: boolean,
       ): ComposerInputState => ({
+        hasLengthLimit,
         tokenInput: {
           controller: tokenInput,
           defaultValue: initialText,
@@ -1450,7 +1453,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       },
       partState: {
         root: (state) => root(state.disabled, state.accept, state.maxSize),
-        input: (state) => input(state.submitOn, state.disabled, state.redactSecrets),
+        input: (state) =>
+          input(state.submitOn, state.disabled, state.redactSecrets, state.maxLength !== undefined),
         triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
         attachments: (state) =>
           attachments(state.value.attachments, state.uploads, state.motion, state.disabled, state.canUpload),

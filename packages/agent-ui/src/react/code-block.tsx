@@ -44,25 +44,30 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
  * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
  */
 export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
+  const scrollArea = <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>;
   return (
     <parts.Root {...props}>
-      <parts.Surface>
-        {header && (
-          <parts.Header>
-            <parts.Language>{({ language }) => language}</parts.Language>
-            <parts.Retry>Retry</parts.Retry>
-            <parts.ZoomOut />
-            <parts.ZoomReset />
-            <parts.ZoomIn />
-            <parts.View />
-            <parts.Wrap />
-            <parts.Copy />
-            <parts.FullScreen />
-          </parts.Header>
-        )}
-        <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
-        <parts.Diagram />
-      </parts.Surface>
+      {header || props.diagram ? (
+        <parts.Surface>
+          {header && (
+            <parts.Header>
+              <parts.Language>{({ language }) => language}</parts.Language>
+              <parts.Retry>Retry</parts.Retry>
+              <parts.ZoomOut />
+              <parts.ZoomReset />
+              <parts.ZoomIn />
+              <parts.View />
+              <parts.Wrap />
+              <parts.Copy />
+              <parts.FullScreen />
+            </parts.Header>
+          )}
+          {scrollArea}
+          <parts.Diagram />
+        </parts.Surface>
+      ) : (
+        scrollArea
+      )}
     </parts.Root>
   );
 }

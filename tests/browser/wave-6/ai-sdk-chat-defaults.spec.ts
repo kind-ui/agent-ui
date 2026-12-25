@@ -137,7 +137,11 @@ test("Read aloud reads an answer's plain text with the browser's voices", async 
       },
     });
     Object.defineProperty(window, "speechSynthesis", {
-      value: { cancel: () => {}, speak: (utterance: { text: string }) => void spoken.push(utterance.text) },
+      value: {
+        cancel: () => {},
+        resume: () => {},
+        speak: (utterance: { text: string }) => void spoken.push(utterance.text),
+      },
     });
   });
   await page.goto("/?c=ai-sdk-chat&case=read-aloud");
