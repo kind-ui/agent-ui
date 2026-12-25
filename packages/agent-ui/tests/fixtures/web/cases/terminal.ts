@@ -25,9 +25,9 @@ const terminals = (rows: Row[]) => (root: HTMLElement) => {
       if (keepClipboard) event.preventDefault();
     });
     if (onOutputHeightChange) {
-      terminal.addEventListener("outputheightchange", (event) =>
-        onOutputHeightChange(event.detail.value, event.detail),
-      );
+      // The shared fixture reads only the height.
+      const report = onOutputHeightChange as (height: number) => void;
+      terminal.addEventListener("outputheightchange", (event) => report(event.detail.value));
     }
     if (row.open !== undefined) terminal.addEventListener("openchange", (event) => event.preventDefault());
     return terminal;
