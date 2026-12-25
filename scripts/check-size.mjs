@@ -28,8 +28,9 @@ const gzipped = (chunks) =>
 /**
  * Splits a build's output into what loads with the entry (its chunk and every chunk it imports statically) and
  * each dynamic chunk with the chunks only it brings, named by the module it loads (`regex` for `regex.js`).
+ * When given a set of separately budgeted module names, count the other chunks with the entry.
  */
-export function splitChunks(output) {
+export function splitChunks(output, separate) {
   const byName = new Map(output.map((chunk) => [chunk.fileName, chunk]));
   const closure = (chunk, seen = new Set()) => {
     if (seen.has(chunk)) return seen;
@@ -37,11 +38,15 @@ export function splitChunks(output) {
     for (const name of chunk.imports ?? []) closure(byName.get(name), seen);
     return seen;
   };
-  const eager = new Set(output.filter((chunk) => chunk.isEntry).flatMap((chunk) => [...closure(chunk)]));
+  const nameOf = (chunk) => basename(chunk.facadeModuleId).replace(/\.[^.]+$/, "");
+  const eager = new Set();
+  for (const chunk of output)
+    if (chunk.isEntry || (separate && chunk.isDynamicEntry && !separate.has(nameOf(chunk))))
+      closure(chunk, eager);
   const lazy = new Map();
   for (const chunk of output.filter((each) => each.isDynamicEntry && !eager.has(each)))
     lazy.set(
-      basename(chunk.facadeModuleId).replace(/\.[^.]+$/, ""),
+      nameOf(chunk),
       [...closure(chunk)].filter((each) => !eager.has(each)),
     );
   const assets = output.filter((chunk) => chunk.type === "asset");
@@ -78,18 +83,16 @@ async function main() {
     console.log(`${size > limit ? "over" : "ok"}: ${name} ${size} B gzip (limit ${limit} B)`);
   };
 
-  for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
-    const limit = budget[entry];
-    if (limit === undefined) {
-      console.log(`missing: ${entry} has no limit in size-budget.json`);
-      over = true;
-      continue;
-    }
-    const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
-    const lazyBudgets = Object.keys(budget.lazy ?? {}).filter((name) => name.startsWith(`${entry} `));
+  const checkBundle = (entry, output, limit) => {
+    const lazyBudgets = Object.keys(budget.lazy ?? {}).filter(
+      (name) => name.startsWith(`${entry} `) && !name.slice(entry.length + 1).includes(" "),
+    );
     if (lazyBudgets.length === 0) check(entry, gzipped(output), limit);
     else {
-      const { eager, lazy } = splitChunks(output);
+      // Core's existing dynamic chunks remain in its combined budget.
+      const separate =
+        entry === "./core" ? new Set(lazyBudgets.map((key) => key.slice(entry.length + 1))) : undefined;
+      const { eager, lazy } = splitChunks(output, separate);
       check(entry, gzipped(eager), limit);
       for (const [name, chunks] of lazy) {
         const key = `${entry} ${name}`;
@@ -103,6 +106,17 @@ async function main() {
         over = true;
       }
     }
+  };
+
+  for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
+    const limit = budget[entry];
+    if (limit === undefined) {
+      console.log(`missing: ${entry} has no limit in size-budget.json`);
+      over = true;
+      continue;
+    }
+    const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
+    checkBundle(entry, output, limit);
     const serverOnly = SERVER_ENTRIES.has(entry) ? [] : modules.filter((id) => SERVER_ONLY.test(id));
     if (serverOnly.length) {
       over = true;
@@ -110,9 +124,9 @@ async function main() {
     }
   }
   for (const [name, limit] of Object.entries(budget.imports)) {
-    check(
+    checkBundle(
       `./core ${name}`,
-      gzipped((await bundle(`export { ${name} } from "${pkg.name}/core";`)).output),
+      (await bundle(`export { ${name} } from "${pkg.name}/core";`)).output,
       limit,
     );
   }

@@ -4,6 +4,7 @@ import { createParts } from "@ui-sdk/svelte/primitive";
 export const parts = createParts(composerPrimitive, {
   root: "form",
   input: "div",
+  "length-alert": "div",
   "trigger-menu": "div",
   "trigger-heading": "div",
   "trigger-back": "span",
