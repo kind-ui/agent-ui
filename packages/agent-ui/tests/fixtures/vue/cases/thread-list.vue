@@ -106,6 +106,7 @@ onMounted(() =>
       :now="NOW"
       time-zone="UTC"
       hover-preview
+      :on-rename="rename"
       :toaster="variant === 'pinned' ? queue : undefined"
       :on-archive="onShellArchive"
       :on-unarchive="(id: string) => change(id, { archived: false })"

@@ -7,7 +7,6 @@ import {
   type ThreadListMenuContentState,
   type ThreadListPreviewCardState,
   type ThreadListPreviewState,
-  type ThreadListRootState,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
@@ -71,9 +70,10 @@ export type ThreadListProps = ComponentProps<typeof parts.Root>;
 export function ThreadList(props: ThreadListProps) {
   return (
     <parts.Root {...omit(props, "children")}>
-      {(state: ThreadListRootState) => (
-        // Around the rows, so the server renders each preview trigger as the page does.
-        <HoverCard controller={state.previewController} onOpenChange={state.onPreviewOpenChange}>
+      {(state: ThreadListPreviewCardState) => (
+        // Around the whole list: a trigger outside its Hover Card renders unconnected on the server, so hydration
+        // would replace its link.
+        <HoverCard controller={state.controller} disabled={state.disabled}>
           {ownChildren(props.children, state) ?? <DefaultParts />}
         </HoverCard>
       )}

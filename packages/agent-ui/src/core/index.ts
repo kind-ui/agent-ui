@@ -784,7 +784,6 @@ export {
   type ThreadListPrimitive,
   type ThreadListReason,
   type ThreadListReorderDetails,
-  type ThreadListRootState,
   type ThreadListRow,
   type ThreadListRowsOptions,
   type ThreadListState,

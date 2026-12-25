@@ -266,17 +266,13 @@ export type ThreadListGridState = {
   preview: HoverCardController<string> | null;
 };
 
-/** For a Hover Card around the rows, so the server renders each link's trigger the way the page does. */
-export type ThreadListRootState = {
-  previewController: HoverCardController<string>;
-  /** Refuses to open the card while a row is renamed, its menu is open or a thread is being moved. */
-  onPreviewOpenChange: (open: boolean, details: { cancel: () => void }) => void;
-};
-
-/** Pass it to the `HoverCard` that shows a row's preview. */
+/**
+ * Pass `controller` and `disabled` to the `HoverCard` that shows a row's preview, and `anchor` to its content. The root
+ * hands it out too, for a `HoverCard` around the whole list.
+ */
 export type ThreadListPreviewCardState = {
   controller: HoverCardController<string>;
-  /** Pass it to `HoverCardContent`: the row's height at the list's edge, so the card never covers its buttons. */
+  /** The row's height at the list's edge, so the card never covers its buttons. */
   anchor: VirtualAnchor;
   /** While a row is renamed, its menu is open or a thread is being moved. */
   disabled: boolean;
@@ -403,7 +399,6 @@ export type ThreadListApi = {
   /** Slot states, memoized per thread. */
   previewState: (state: ThreadListState, id: string) => ThreadListPreviewState;
   previewCardState: (state: ThreadListState) => ThreadListPreviewCardState;
-  rootState: ThreadListRootState;
   /** Called as a `ui-hover-card` shows another thread. */
   showPreview: (id: string) => void;
   /** Called by the dialog's Delete. */
@@ -427,7 +422,7 @@ type Slot<
 type RowProps = BaseSlotProps & Cell;
 
 type ThreadListSlots = {
-  root: Slot<BaseSlotProps, ThreadListRootState>;
+  root: Slot<BaseSlotProps, ThreadListPreviewCardState>;
   new: Slot;
   viewport: Slot;
   grid: Slot<BaseSlotProps, ThreadListGridState>;
@@ -824,7 +819,8 @@ const outsideRows = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   previewFor: [],
 });
 
-// Parts that aren't rows: the instructions hear which threads can move, and the card hears what disables it.
+// Parts that aren't rows: the instructions hear which threads can move, and the card, which the root hands out too,
+// hears what disables it.
 const selectsSortable = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   time: [],
   rows: [],
@@ -1410,12 +1406,6 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         return { x, y, width, height };
       },
     };
-    const rootState: ThreadListRootState = {
-      previewController: preview,
-      onPreviewOpenChange: (open, details) => {
-        if (open && previewBlocked(store.get())) details.cancel();
-      },
-    };
     const previewCardState = memo(
       (disabled: boolean): ThreadListPreviewCardState => ({ controller: preview, anchor, disabled }),
     );
@@ -1564,7 +1554,6 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       },
       showPreview: (id) => store.set({ previewFor: id }),
       previewCardState: (state) => previewCardState(previewBlocked(state)),
-      rootState,
       threadItems: () =>
         store
           .get()
@@ -1759,7 +1748,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
   slots: (slot) => ({
     root: slot({
       role: "navigation",
-      selects: outsideRows,
+      selects: selectsCard,
       attrs: (state) => ({
         "aria-label": state.label,
         "data-motion": state.motion,
@@ -1767,7 +1756,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         "data-view": state.view,
       }),
       bind: (_el, { api }) => api.bindClock(),
-      state: (_state, { api }) => api.rootState,
+      state: (state, { api }) => api.previewCardState(state),
     }),
     new: slot({
       role: "button",

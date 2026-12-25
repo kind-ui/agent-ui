@@ -119,6 +119,7 @@ const shell =
     list.setAttribute("hover-preview", "");
     Object.assign(list, {
       canSelect: true,
+      canRename: true,
       canPin: true,
       canArchive: true,
       canUnarchive: true,

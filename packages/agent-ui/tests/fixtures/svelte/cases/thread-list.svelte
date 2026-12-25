@@ -86,6 +86,7 @@
       now={NOW}
       timeZone="UTC"
       hoverPreview
+      onRename={rename}
       toaster={variant === "pinned" ? queue : undefined}
       onSelect={(id, details) => {
         select(id, details);

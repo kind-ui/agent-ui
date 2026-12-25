@@ -74,6 +74,7 @@ function Shell(props: { toasts?: boolean }) {
         now={NOW}
         timeZone="UTC"
         hoverPreview
+        onRename={rename}
         toaster={props.toasts ? queue : undefined}
         onSelect={(id, details) => {
           select(id, details);

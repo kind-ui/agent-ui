@@ -68,8 +68,9 @@ export function ThreadList({ children = DEFAULT_PARTS, ...props }: ThreadListPro
   return (
     <parts.Root {...props}>
       {(state) => (
-        // Around the rows, so the server renders each preview trigger as the page does.
-        <HoverCard controller={state.previewController} onOpenChange={state.onPreviewOpenChange}>
+        // Around the whole list: a trigger outside its Hover Card renders unconnected on the server, so hydration
+        // would replace its link.
+        <HoverCard controller={state.controller} disabled={state.disabled}>
           {typeof children === "function" ? children(state) : children}
         </HoverCard>
       )}

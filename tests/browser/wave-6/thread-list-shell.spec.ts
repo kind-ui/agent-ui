@@ -112,19 +112,19 @@ test("dragging a pinned row moves it without opening it", async ({ page }) => {
 test("the row menu offers Move up and Move down where a pinned thread can go", async ({ page }) => {
   await load(page);
   await more(page, "Release checklist").click({ force: true });
-  await expect(page.getByRole("menuitem")).toHaveText(["Unpin", "Move down", "Archive"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Unpin", "Move down", "Archive"]);
   await page.keyboard.press("Escape");
   await more(page, "Incident follow-up").click({ force: true });
   await page.getByRole("menuitem", { name: "Move up" }).click();
   await expect.poll(() => titles(page)).toEqual(["Release", "Incident", "Design", "Fix", "Draft"]);
   await expect.poll(() => host(page, "moves")).toEqual([expect.objectContaining({ reason: "item-press" })]);
   await more(page, "Draft the launch post").click({ force: true });
-  await expect(page.getByRole("menuitem")).toHaveText(["Pin", "Archive"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Pin", "Archive"]);
 });
 
 test("an agent can reorder pinned threads", async ({ page }) => {
   await load(page);
-  await expectAgentActions(page, "Chats", ["archive", "pin", "reorder", "select"]);
+  await expectAgentActions(page, "Chats", ["archive", "pin", "rename", "reorder", "select"]);
   await page.evaluate(() =>
     (window as unknown as Fixture).agent.act({
       steps: [{ ref: "Chats", action: "reorder", args: ["p3", 0] }],
@@ -236,6 +236,35 @@ test("hovering or focusing a link shows its preview beside the list, clear of Mo
   await link(page, "Design review notes").focus();
   await page.keyboard.press("ArrowDown");
   await expect(card).toContainText("Incident follow-up");
+});
+
+test("an open row menu or a rename blocks the preview", async ({ page }) => {
+  await page.clock.install();
+  await load(page);
+  const card = page.locator('[data-slot="kind-thread-list-preview"]');
+  // Rests on a link well past the Hover Card's opening delay.
+  const rest = async (name: string) => {
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(2000);
+    await link(page, name).hover({ position: { x: 8, y: 8 } });
+    await page.clock.runFor(2000);
+  };
+  await rest("Design review notes");
+  await expect(card).toBeVisible();
+
+  await more(page, "Incident follow-up").click({ force: true });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await rest("Design review notes");
+  await expect(card).toBeHidden();
+
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await expect(page.getByRole("textbox")).toBeFocused();
+  await rest("Design review notes");
+  await expect(card).toBeHidden();
+
+  await page.keyboard.press("Escape");
+  await rest("Design review notes");
+  await expect(card).toBeVisible();
 });
 
 test("with the preview, a pinned row keeps its layout", async ({ page }) => {
