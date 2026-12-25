@@ -1143,6 +1143,7 @@ const ChatPart = defineComponent({
       const { part, actions } = props;
       if (part.type === "text")
         return h(Markdown, {
+          "data-message-text": "",
           source: part.text,
           streaming: part.state === "streaming",
           extensions: props.extensions,

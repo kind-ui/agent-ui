@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
   import {
+    type MarkdownBlock as Block,
     type Diagram,
     type Highlight,
-    type MarkdownBlock,
     type MdNode,
     markdownCode,
     markdownImage,
@@ -17,6 +17,7 @@
   import { CodeBlock } from "../code-block/index.js";
   import { MarkdownTable } from "../markdown-table/index.js";
   import type { MarkdownComponents } from "./index.js";
+  import MarkdownBlock from "./MarkdownBlock.svelte";
   import { details, math } from "./parts.js";
 
   type Row = { children: MdNode[] };
@@ -30,7 +31,7 @@
     diagrams,
     components,
   }: {
-    block: MarkdownBlock;
+    block: Block;
     highlight: Highlight | undefined;
     streaming: boolean;
     typeset: Typeset | undefined;
@@ -92,7 +93,16 @@
       defaultOpen={node.open}
       ><details.Trigger
         ><details.Summary>{@render nodes(node.summary, highlight, streaming)}</details.Summary></details.Trigger
-      ><details.Content><div>{@render nodes(node.children, highlight, streaming)}</div></details.Content
+      ><details.Content><div
+          >{#each node.blocks as inner}<MarkdownBlock
+              block={inner}
+              {highlight}
+              streaming={streaming && !inner.final}
+              {typeset}
+              {diagrams}
+              {components}
+            />{/each}</div
+        ></details.Content
       ></details.Root
     >{:else if node.type === "list"}{#if node.ordered}<ol start={node.start}
         >{@render nodes(node.children, highlight, streaming)}</ol

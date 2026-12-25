@@ -1010,6 +1010,7 @@ function ChatPart({
   if (part.type === "text")
     return (
       <Markdown
+        data-message-text=""
         source={part.text}
         streaming={part.state === "streaming"}
         extensions={renderers.extensions}

@@ -7,7 +7,7 @@ Read [`../README.md`](../README.md) first; it says how every expert works. Spec 
 - `split.ts` splits with `marked`'s `Lexer#blockTokens`, folds `space` tokens into the block before, and marks a block final once it ends in `\n\n` with two blocks after it. Only text after the final blocks is lexed again.
 - Documents with link definitions outside code stay one block so references resolve. Footnotes split like other blocks.
 - `remend` repairs only the streaming last block (`katex: false`, `linkMode: "text-only"`). Open code fences need no repair: micromark runs them to the end.
-- URLs pass `sanitizeUri(url, /^(https?|mailto)$/i)` and fail closed; `source` keeps the target as written for a host's component. Raw HTML renders as text but `<details>`/`<summary>`, which `details.ts` finds in an HTML block, `ast.ts` marks in that block's `Flow` and `engine.ts` nests across blocks, so each source block keeps its cached parse while a `<details>` is still open. Math is an extension; no highlighter ships.
+- URLs pass `sanitizeUri(url, /^(https?|mailto)$/i)` and fail closed; `source` keeps the target as written for a host's component. Raw HTML renders as text but `<details>`/`<summary>`, which `details.ts` finds in an HTML block, `ast.ts` marks in that block's `Flow` and `engine.ts` nests across blocks, so each source block keeps its cached parse, and each block inside a `<details>` its identity, while it's still open. Math is an extension; no highlighter ships.
 - Parse results are cached by block text without trailing newlines.
 
 ## Review checklist

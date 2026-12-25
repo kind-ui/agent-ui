@@ -228,6 +228,20 @@ test("a component that renders other text keeps the matches after it lined up", 
   expect(inList).toBe(1);
 });
 
+test("a plain row's author name before its text doesn't shift its matches", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    for (const text of document.querySelectorAll("[data-message]")) {
+      const author = document.createElement("strong");
+      author.textContent = "Ada";
+      text.before(author);
+    }
+  });
+  await field(page).fill("rollout");
+  await expect(count(page)).toHaveText("17 of 17");
+  await expect.poll(async () => (await painted(page, "kind-search"))?.length).toBe(17);
+});
+
 test("moving to a match inside closed details opens them, and the reader can close them again", async ({
   page,
 }) => {

@@ -363,6 +363,43 @@ test("components render links, images and code, and finished blocks keep theirs 
   for (const el of finished) expect(await el.evaluate((node) => node.isConnected)).toBe(true);
 });
 
+test("text streaming into details renders none of the blocks before it again", async ({ page }) => {
+  await open(page, "components");
+  const renders = await page.evaluate(() => {
+    const { kindMarkdown } = window as unknown as {
+      kindMarkdown: { renders: string[]; append(text: string): void };
+    };
+    kindMarkdown.append(
+      "\n<details open>\n<summary>Steps</summary>\n\n[one](thread:1)\n\nTwo.\n\nThree.\n\n",
+    );
+    kindMarkdown.renders.length = 0;
+    for (const word of ["Four ", "[five](thread:5) ", "six ", "seven"]) kindMarkdown.append(word);
+    return [...new Set(kindMarkdown.renders)];
+  });
+  expect(renders).toEqual(["thread:5"]);
+  await expect(page.getByRole("link", { name: "one" })).toHaveAttribute("href", "/threads/1");
+});
+
+test("a table copied as HTML keeps safe URLs only", async ({ page, context, browserName }) => {
+  await allowClipboard(context, browserName);
+  await open(page, "table");
+  await page
+    .locator('[data-slot="kind-markdown-table"] td')
+    .first()
+    .evaluate((cell) => {
+      cell.innerHTML =
+        '<a href="javascript:alert(1)">a</a><a href="https://example.com/b">b</a><img src="data:text/html,c" alt="c"><img src="/d.svg" alt="d"><template><b>e</b></template>';
+    });
+  await page.getByRole("button", { name: "Copy as", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Copy as HTML" }).press("Enter");
+  await expect
+    .poll(() => readClipboard(page, browserName))
+    .toContain(
+      '<td><a>a</a><a href="https://example.com/b">b</a><img alt="c"><img src="/d.svg" alt="d"></td>',
+    );
+});
+
 test("a function component may wrap its last element, and a link keeps its unchanged image", async ({
   page,
 }, testInfo) => {

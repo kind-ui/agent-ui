@@ -9,14 +9,8 @@ import { gfm } from "micromark-extension-gfm";
 import remend from "remend";
 import type { Diagram } from "../code-block/code-block.js";
 import type { Typeset } from "../markdown-math/markdown-math.js";
-import { type Flow, type MdNode, nest, openDetails, toFlow } from "./ast.js";
+import { type MarkdownBlock, nest, openDetails, type Piece, toFlow } from "./ast.js";
 import { countFinalBlocks, type Split, splitBlocks } from "./split.js";
-
-export interface MarkdownBlock {
-  key: string;
-  final: boolean;
-  node: MdNode;
-}
 
 /** Adds syntax to the engine and renders it, like `math()` and `mermaid()` from `@kind-ui/agent-ui/markdown/*`. */
 export interface MarkdownExtension {
@@ -63,74 +57,63 @@ export function createMarkdownEngine({
   const read = (text: string) => fromMarkdown(text, parse);
   let parses = 0;
   let split: Split | undefined;
-  let flows = new Map<string, Flow[]>();
+  let pieces: (Piece & { source: string; text: string })[] = [];
   let blocks: MarkdownBlock[] = [];
-  // What each block was made from: one source block, or those a `<details>` runs through.
-  let made: { sources: string[]; flows: Flow[][]; closed: boolean }[] = [];
+  // The pieces each block was made from: one, or those a `<details>` runs through.
+  let made: (typeof pieces)[] = [];
 
   return {
     set(source, streaming) {
       split = splitBlocks(source, split, blockExtensions);
       const { blocks: sources } = split;
       const finalCount = streaming ? countFinalBlocks(sources) : sources.length;
-      const nextFlows = new Map<string, Flow[]>();
-      const flowOf = (index: number): Flow[] => {
+      pieces = sources.map((block, index) => {
+        const final = index < finalCount;
+        const previous = pieces[index];
+        if (final && previous?.final && previous.source === block) return previous;
         // Trailing blank lines don't change a block's tree, so a block that just ended is not parsed again.
-        const trimmed = (sources[index] ?? "").replace(/\n+$/, "");
+        const trimmed = block.replace(/\n+$/, "");
         // remend never touches final blocks (spec §6).
         const text =
           streaming && index === sources.length - 1
             ? remend(trimmed, { katex: false, linkMode: "text-only" })
             : trimmed;
-        let flow = flows.get(text) ?? nextFlows.get(text);
+        let flow = previous?.text === text ? previous.flow : undefined;
+        if (flow && previous?.source === block && previous.final === final) return previous;
         if (!flow) {
           parses += 1;
           flow = toFlow(text, read);
         }
-        nextFlows.set(text, flow);
-        return flow;
-      };
+        return { source: block, text, flow, final, hash: fnv1a32hex(text) };
+      });
 
       const next: MarkdownBlock[] = [];
       const nextMade: typeof made = [];
-      for (let start = 0; start < sources.length; ) {
+      for (let start = 0; start < pieces.length; ) {
         const index = next.length;
         const previous = blocks[index];
         const last = made[index];
-        const end = start + (last?.sources.length ?? 0);
-        if (
-          previous?.final &&
-          (last?.closed || end === sources.length) &&
-          last?.sources.every((block, at) => sources[start + at] === block) &&
-          end <= finalCount
-        ) {
-          next.push(previous);
-          nextMade.push(last);
-          start = end;
-          continue;
-        }
-        const from: Flow[][] = [];
         const first = start;
         let open = 0;
         do {
-          const flow = flowOf(start);
-          from.push(flow);
-          open = openDetails(flow, open);
+          open = openDetails(pieces[start]?.flow ?? [], open);
           start += 1;
-        } while (open > 0 && start < sources.length);
-        const own = sources.slice(first, start);
+        } while (open > 0 && start < pieces.length);
+        const own = pieces.slice(first, start);
+        nextMade.push(own);
         const final = start <= finalCount && (open === 0 || !streaming);
-        const key = `${index}:${fnv1a32hex(own.join(""))}`;
-        const same = last?.flows.length === from.length && last.flows.every((flow, at) => flow === from[at]);
-        if (previous && same && previous.key === key && previous.final === final) next.push(previous);
-        else {
-          const node =
-            previous && same ? previous.node : { type: "root" as const, children: nest(from.flat()) };
-          next.push({ key, final, node });
+        const unchanged = last?.length === own.length;
+        if (previous?.final === final && unchanged && last.every((piece, at) => piece === own[at])) {
+          next.push(previous);
+          continue;
         }
-        nextMade.push({ sources: own, flows: from, closed: open === 0 });
+        // A block whose text didn't change keeps its tree.
+        const node =
+          previous && unchanged && last[0]?.flow === own[0]?.flow && own.length === 1
+            ? previous.node
+            : nest(own);
+        next.push({ key: `${index}:${own.at(-1)?.hash}`, final, node });
       }
-      flows = nextFlows;
       blocks = next;
       made = nextMade;
       return blocks;

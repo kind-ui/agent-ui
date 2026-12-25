@@ -873,6 +873,7 @@ export function bindChat<UI extends UIMessage>(
       const order_ = working.has(part) ? folded : order;
       if (part.type === "text") {
         const markdown = element(entry, part.id, "kind-markdown");
+        markdown.toggleAttribute("data-message-text", true);
         // Read as it connects, so it's set before the element goes in.
         if (extensions && markdown.extensions !== extensions) markdown.extensions = extensions;
         if (markdownComponents && markdown.components !== markdownComponents)

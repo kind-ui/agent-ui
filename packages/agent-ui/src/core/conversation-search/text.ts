@@ -37,7 +37,9 @@ function textOf(node: MdNode): string {
     case "math":
       return "";
     case "details":
-      return [node.summary.map(textOf).join(""), ...node.children.map(textOf)].join(BREAK);
+      return [node.summary.map(textOf).join(""), ...node.blocks.map((block) => textOf(block.node))].join(
+        BREAK,
+      );
     default:
       return node.children
         .map(textOf)

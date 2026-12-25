@@ -13,6 +13,9 @@ const CHROME =
   "[data-slot='kind-code-block-header'], [data-slot='kind-markdown-table-header'], [data-slot='kind-markdown-math'], [data-slot='kind-code-block-diagram'], [aria-hidden='true']";
 
 const MARKDOWN = "[data-slot='kind-markdown']";
+// Markdown in a row that isn't the message's text, so its search never reads it.
+const ASIDE =
+  "[data-slot^='kind-reasoning'], [data-slot^='kind-tool'], [data-slot^='kind-subagent'], [data-slot^='kind-action']";
 
 // Elements whose text `searchText` puts on lines of its own.
 const LINES =
@@ -20,51 +23,64 @@ const LINES =
 
 type Span = { node: Text; start: number };
 
+/** The row's Markdown that shows the message's text: what the chat marked `data-message-text`, else any that isn't an aside. */
+function textRoots(row: HTMLElement): Element[] {
+  const roots = [...row.querySelectorAll(MARKDOWN)].filter((root) => !root.closest(ASIDE));
+  const marked = roots.filter((root) => root.hasAttribute("data-message-text"));
+  return marked.length > 0 ? marked : roots;
+}
+
 /**
  * Lines each of the row's text nodes up with `text`, in order: a node sits at the next place `text` continues with
  * it, past the line breaks between blocks, and a node it doesn't continue with (a message's author or time) is left
- * out. Only nodes inside the row's Markdown count, when it has any. There, a host's component may show other text than
- * the message holds, so each block starts from its own offset, and the rest of a line that did is skipped.
+ * out. In Markdown, a host's component may show other text than the message holds, so each block starts from its own
+ * offset and the rest of a line that did is skipped. A message in several Markdown parts may read as fewer blocks than
+ * it renders, and then its blocks follow one another.
  */
 function spansOf({ row, text, blocks }: PaintedRow): Span[] {
-  const scoped = row.querySelector(MARKDOWN) !== null;
-  const wrappers = [...row.querySelectorAll("[data-block-key]")];
-  const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  const roots = textRoots(row);
+  const rendered = roots.flatMap((root) =>
+    [...root.children].filter((el) => el.hasAttribute("data-block-key")),
+  );
+  // A row whose Markdown is all asides shows none of the message's text.
+  const markdown = row.querySelector(MARKDOWN) !== null;
+  const aligned = rendered.length === blocks.length;
   const spans: Span[] = [];
   let cursor = 0;
-  let block: Element | null = null;
   let line: Element | null = null;
   let missed = false;
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    const { data, parentElement } = node;
-    if (!data || !parentElement || parentElement.closest(CHROME)) continue;
-    if (scoped ? !parentElement.closest(MARKDOWN) : parentElement.closest("button")) continue;
-    const within = parentElement.closest("[data-block-key]");
-    const container = parentElement.closest(LINES);
-    if (within !== block) {
-      cursor = (within && blocks[wrappers.indexOf(within)]) ?? cursor;
-    } else if (container !== line && missed) {
-      while (text[cursor] === "\n") cursor += 1;
-      const end = text.indexOf("\n", cursor);
-      cursor = end < 0 ? text.length : end;
+  (markdown ? rendered : [row]).forEach((container, index) => {
+    if (markdown && aligned) {
+      cursor = blocks[index] ?? cursor;
+      missed = false;
     }
-    if (within !== block || container !== line) missed = false;
-    block = within;
-    line = container;
-    let at = cursor;
-    while (text[at] === "\n" && !text.startsWith(data, at)) at += 1;
-    if (!text.startsWith(data, at)) {
-      // Markup between elements, which renders nothing.
-      if (!data.trim()) continue;
-      const end = text.indexOf("\n", at);
-      const further: number = missed ? text.slice(at, end < 0 ? undefined : end).indexOf(data) : -1;
-      missed = further < 0;
-      if (missed) continue;
-      at += further;
+    const walker = row.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      const { data, parentElement } = node;
+      if (!data || !parentElement || parentElement.closest(markdown ? CHROME : `${CHROME}, button`)) continue;
+      const own = parentElement.closest(LINES);
+      if (own !== line && missed) {
+        while (text[cursor] === "\n") cursor += 1;
+        const end = text.indexOf("\n", cursor);
+        cursor = end < 0 ? text.length : end;
+        missed = false;
+      }
+      line = own;
+      let at = cursor;
+      while (text[at] === "\n" && !text.startsWith(data, at)) at += 1;
+      if (!text.startsWith(data, at)) {
+        // Markup between elements, which renders nothing, or a plain row's author or time.
+        if (!markdown || !data.trim()) continue;
+        const end = text.indexOf("\n", at);
+        const further: number = missed ? text.slice(at, end < 0 ? undefined : end).indexOf(data) : -1;
+        missed = further < 0;
+        if (missed) continue;
+        at += further;
+      }
+      spans.push({ node, start: at });
+      cursor = at + data.length;
     }
-    spans.push({ node, start: at });
-    cursor = at + data.length;
-  }
+  });
   return spans;
 }
 

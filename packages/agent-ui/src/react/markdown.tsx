@@ -133,7 +133,11 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
             <details.Summary>{children({ children: node.summary }, context)}</details.Summary>
           </details.Trigger>
           <details.Content>
-            <div>{children(node, context)}</div>
+            <div>
+              {node.blocks.map((block, index) => (
+                <Block key={index} block={block} {...context} streaming={context.streaming && !block.final} />
+              ))}
+            </div>
           </details.Content>
         </details.Root>
       );
@@ -177,8 +181,9 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
   }
 }
 
-// A final block is the same object on every append, so it renders again only with other `components`. Code blocks read `highlight`
-// when they ask for tokens, so a new function each render doesn't render them again either.
+// A final block is the same object on every append, inside a `<details>` too, so it renders again only with other
+// `components`. Code blocks read `highlight` when they ask for tokens, so a new function each render doesn't render
+// them again either.
 const Block = memo(
   function Block({ block, ...context }: { block: MarkdownBlock } & Context) {
     return <div data-block-key={block.key}>{children(block.node as { children: MdNode[] }, context)}</div>;

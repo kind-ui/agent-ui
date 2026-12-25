@@ -1,4 +1,5 @@
 import { cellsToText } from "@ui-sdk/core";
+import { sanitizeUrl } from "../markdown/url.js";
 
 export type MarkdownTableFormat = "markdown" | "csv" | "html";
 
@@ -10,13 +11,17 @@ function plainTable(table: HTMLTableElement): HTMLTableElement {
   for (const math of copy.querySelectorAll("[data-slot='kind-markdown-math']")) {
     math.replaceWith(math.querySelector("annotation")?.textContent ?? math.textContent ?? "");
   }
-  for (const embed of copy.querySelectorAll("embed, iframe, object, script, style")) embed.remove();
+  for (const embed of copy.querySelectorAll("embed, iframe, object, script, style, template")) embed.remove();
   for (const button of copy.querySelectorAll("button")) button.replaceWith(...button.childNodes);
   for (const cell of copy.querySelectorAll<HTMLElement>("[data-align]")) {
     cell.setAttribute("align", cell.dataset.align ?? "");
   }
   for (const el of [copy, ...copy.querySelectorAll("*")]) {
     for (const name of el.getAttributeNames()) if (!kept.has(name)) el.removeAttribute(name);
+    // A host's own link or image may hold a URL Markdown would have refused.
+    for (const name of ["href", "src"]) {
+      if (sanitizeUrl(el.getAttribute(name) ?? "") === null) el.removeAttribute(name);
+    }
   }
   return copy;
 }

@@ -18,7 +18,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { type ComponentProps, Dynamic, type JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { type Component, createMemo, For, untrack } from "solid-js";
+import { type Component, createMemo, For, merge, untrack } from "solid-js";
 import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
@@ -193,7 +193,9 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
             </details.Summary>
           </details.Trigger>
           <details.Content>
-            <div>{children()}</div>
+            <div>
+              <Blocks blocks={node<"details">().blocks} context={props.context} />
+            </div>
           </details.Content>
         </details.Root>
       );
@@ -258,6 +260,24 @@ function Block(props: { block: MarkdownBlock; context: Context }) {
   );
 }
 
+// Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
+function Blocks(props: { blocks: MarkdownBlock[]; context: Context }) {
+  return (
+    <For each={props.blocks} keyed={false}>
+      {(block) => (
+        <Block
+          block={block()}
+          context={merge(props.context, {
+            get streaming() {
+              return props.context.streaming && !block().final;
+            },
+          })}
+        />
+      )}
+    </For>
+  );
+}
+
 export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" | "components"> & {
   components?: MarkdownComponents;
 };
@@ -270,31 +290,26 @@ export function Markdown(props: MarkdownProps) {
   return (
     <parts.Root {...props}>
       {(state) => (
-        // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
-        <For each={state.blocks} keyed={false}>
-          {(block) => (
-            <Block
-              block={block()}
-              context={{
-                get highlight() {
-                  return state.highlight;
-                },
-                get streaming() {
-                  return state.streaming && !block().final;
-                },
-                get typeset() {
-                  return state.typeset;
-                },
-                get diagrams() {
-                  return state.diagrams;
-                },
-                get components() {
-                  return state.components as MarkdownComponents;
-                },
-              }}
-            />
-          )}
-        </For>
+        <Blocks
+          blocks={state.blocks}
+          context={{
+            get highlight() {
+              return state.highlight;
+            },
+            get streaming() {
+              return state.streaming;
+            },
+            get typeset() {
+              return state.typeset;
+            },
+            get diagrams() {
+              return state.diagrams;
+            },
+            get components() {
+              return state.components as MarkdownComponents;
+            },
+          }}
+        />
       )}
     </parts.Root>
   );

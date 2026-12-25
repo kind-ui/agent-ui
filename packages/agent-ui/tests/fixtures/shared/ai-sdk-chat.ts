@@ -97,6 +97,20 @@ export function seed(variant: string): FixtureMessage[] {
         ],
       },
     ];
+  // Text in two parts, after reasoning that says the same words, for search.
+  if (variant === "search-parts")
+    return [
+      text("q", "user", "How far is the rollout?"),
+      {
+        id: "a",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "Check the rollout.\n\nThe rollout is at 40%.", state: "done" },
+          { type: "text", text: "First rollout.\n\nMiddle.", state: "done" },
+          { type: "text", text: "Second rollout.\n\n- Last rollout.", state: "done" },
+        ],
+      },
+    ];
   if (variant.startsWith("actions-") || variant === "read-aloud") return seed("history-4");
   const count = /^history-(\d+)$/.exec(variant)?.[1];
   if (count) return history(Number(count));
@@ -552,6 +566,7 @@ export const AI_CHAT_VARIANTS = [
   "composer",
   "usage",
   "math",
+  "search-parts",
   "defaults",
   "starters",
   "file",

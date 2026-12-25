@@ -158,6 +158,27 @@ function patchChildren(parent: Element, nodes: MdNode[], context: Context, offse
   while (parent.childNodes.length > offset + nodes.length) parent.lastChild?.remove();
 }
 
+// What each parent's blocks were last drawn from.
+const drawnBlocks = new WeakMap<Element, { blocks: MarkdownBlock[]; components: MarkdownComponents }>();
+
+/** A final block is the same object on every append, so only the blocks after it are drawn again. */
+function drawBlocks(parent: Element, blocks: MarkdownBlock[], context: Context): void {
+  const last = drawnBlocks.get(parent);
+  const kept = last?.components === context.components ? last.blocks : [];
+  if (kept === blocks) return;
+  blocks.forEach((block, index) => {
+    if (block === kept[index]) return;
+    const wrapper = parent.children[index] ?? parent.appendChild(document.createElement("div"));
+    attribute(wrapper, "data-block-key", block.key);
+    patchChildren(wrapper, (block.node as { children: MdNode[] }).children, {
+      ...context,
+      streaming: context.streaming && !block.final,
+    });
+  });
+  while (parent.children.length > blocks.length) parent.lastElementChild?.remove();
+  drawnBlocks.set(parent, { blocks, components: context.components });
+}
+
 function update(el: Element, node: MdNode, context: Context): void {
   switch (node.type) {
     case "inlineCode":
@@ -222,7 +243,7 @@ function update(el: Element, node: MdNode, context: Context): void {
         node.summary,
         context,
       );
-      patchChildren(part("kind-markdown-details-content > div"), node.children, context);
+      drawBlocks(part("kind-markdown-details-content > div"), node.blocks, context);
       return;
     }
     case "table": {
@@ -283,31 +304,17 @@ export function defineMarkdown(): void {
         for (const child of [...el.childNodes]) {
           if (!(child instanceof HTMLElement && child.dataset.blockKey)) child.remove();
         }
-        let drawn: MarkdownBlock[] = [];
-        let drawnWith: MarkdownState["components"] | undefined;
         const draw = () => {
           const { blocks, highlight, streaming, typeset, diagrams, components } =
             instance.get() as MarkdownState;
-          const kept = components === drawnWith;
-          if (kept && blocks === drawn) return;
-          // A final block is the same object on every append, so only the blocks after it are patched.
-          blocks.forEach((block, index) => {
-            if (kept && block === drawn[index]) return;
-            const wrapper = el.children[index] ?? el.appendChild(document.createElement("div"));
-            attribute(wrapper, "data-block-key", block.key);
-            const context = {
-              highlight,
-              streaming: streaming && !block.final,
-              typeset,
-              diagrams,
-              components: components as MarkdownComponents,
-              cell: "td",
-            } as const;
-            patchChildren(wrapper, (block.node as { children: MdNode[] }).children, context);
+          drawBlocks(el, blocks, {
+            highlight,
+            streaming,
+            typeset,
+            diagrams,
+            components: components as MarkdownComponents,
+            cell: "td",
           });
-          while (el.children.length > blocks.length) el.lastElementChild?.remove();
-          drawn = blocks;
-          drawnWith = components;
         };
         draw();
         return instance.subscribe(draw);

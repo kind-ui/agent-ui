@@ -129,7 +129,19 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
         h(details.Trigger, null, () =>
           h(details.Summary, null, () => children({ children: node.summary }, context)),
         ),
-        h(details.Content, null, () => h("div", children(node, context))),
+        h(details.Content, null, () =>
+          h(
+            "div",
+            node.blocks.map((block, index) =>
+              h(Block, {
+                key: index,
+                block,
+                streaming: context.streaming && !block.final,
+                components,
+              }),
+            ),
+          ),
+        ),
       ]);
     case "list":
       return node.ordered

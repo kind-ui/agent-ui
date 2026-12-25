@@ -50,7 +50,7 @@
   const always = (decision: { reason?: string }) => approval && actions.alwaysAllow(approval, decision);
 </script>
 
-{#if part.type === "text"}<Markdown source={part.text} streaming={part.state === "streaming"} {extensions} components={markdownComponents} />{:else if part.type === "reasoning"}<Reasoning
+{#if part.type === "text"}<Markdown data-message-text="" source={part.text} streaming={part.state === "streaming"} {extensions} components={markdownComponents} />{:else if part.type === "reasoning"}<Reasoning
     status={part.state === "streaming" ? "running" : "complete"}
     text={part.text}
     {extensions}

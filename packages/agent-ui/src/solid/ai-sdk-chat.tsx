@@ -1133,6 +1133,7 @@ function ChatPart(props: { part: ChatViewPart; actions: ChatActions } & Renderer
       <Match when={of("text")}>
         {(part) => (
           <Markdown
+            data-message-text=""
             source={part().text}
             streaming={part().state === "streaming"}
             extensions={props.extensions}
