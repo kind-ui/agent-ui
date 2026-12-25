@@ -19,17 +19,22 @@
   };
 
   let { children: rows, ...props }: Props = $props();
-  const { parts } = pickerConfig();
+  const { parts, virtual: VirtualRows } = pickerConfig();
 </script>
 
 <parts.Command {...props}>
   {#snippet children(state: PickerCommandState)}
-    <KindCommand {...state.props}>
-      <KindCommandInput aria-label={state.label} placeholder={state.placeholder} data-agent-hidden=""
+    {@const virtual = !rows && VirtualRows ? state.virtual : undefined}
+    <KindCommand {...(virtual ?? state).props}>
+      <KindCommandInput
+        aria-label={state.label}
+        aria-keyshortcuts={state.keyshortcuts}
+        placeholder={state.placeholder}
+        data-agent-hidden=""
       />{#if state.statusText !== undefined}<KindCommandStatus>{state.statusText}</KindCommandStatus>{/if}<KindCommandEmpty
       >{state.emptyText}</KindCommandEmpty
       ><KindCommandList>
-        {#if rows}{@render rows(state)}{:else}
+        {#if virtual && VirtualRows}<VirtualRows />{:else if rows}{@render rows(state)}{:else}
           {#each state.pages as { page, sections } (page ?? "")}
             <KindCommandPage value={page}>
               {#each sections as section, index (section.footer ? "\u0000footer" : (section.label ?? ""))}

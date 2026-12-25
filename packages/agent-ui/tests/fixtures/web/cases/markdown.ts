@@ -8,6 +8,7 @@ import {
   longAnswer,
   mathAndDiagrams,
   recordedEngine,
+  shikiHighlight,
   unsafe,
   wideTable,
 } from "../../shared/markdown.js";
@@ -56,6 +57,16 @@ function stream(root: HTMLElement, text: string, added?: MarkdownExtension[]) {
   });
 }
 
+function streamCode(root: HTMLElement): CodeElement {
+  const el = code(root, 'code="" streaming line-numbers');
+  Object.assign(window, {
+    kindCode: {
+      append: (chunk: string) => el.setAttribute("code", (el.getAttribute("code") ?? "") + chunk),
+    },
+  });
+  return el;
+}
+
 export const cases = {
   stream: (root: HTMLElement) => stream(root, longAnswer),
   extensions: (root: HTMLElement) => stream(root, mathAndDiagrams, extensions),
@@ -70,12 +81,8 @@ export const cases = {
       kindCode: { requests, setCode: (next: string) => el.setAttribute("code", next) },
     });
   },
-  "code-stream": (root: HTMLElement) => {
-    const el = code(root, 'code="" streaming line-numbers');
-    Object.assign(window, {
-      kindCode: {
-        append: (chunk: string) => el.setAttribute("code", (el.getAttribute("code") ?? "") + chunk),
-      },
-    });
+  "code-stream": (root: HTMLElement) => void streamCode(root),
+  shiki: (root: HTMLElement) => {
+    streamCode(root).highlight = shikiHighlight;
   },
 };

@@ -1,5 +1,6 @@
 import type { MotionMode } from "@kind-ui/agent-ui/core";
-import { type ReactElement, useEffect } from "react";
+import { createLocalStorage } from "@ui-sdk/core";
+import { type ReactElement, useEffect, useState } from "react";
 import { Composer, ComposerInput, ComposerSubmit } from "../../../../src/react/composer.js";
 import {
   ModelSelector,
@@ -12,6 +13,7 @@ import {
   costModels,
   iconModels,
   levels,
+  manyModels,
   modelActions,
   models,
   selectionHost,
@@ -136,7 +138,55 @@ function Cost() {
   );
 }
 
+// A selector with pins, recents and a rail, kept in local storage.
+function Pinned({ rail = true }: { rail?: boolean }) {
+  useEffect(() => {
+    Object.assign(window, { kindHost: host });
+  }, []);
+  const [storage] = useState(() => createLocalStorage("kind-models"));
+  return (
+    <div className="p-6">
+      <ModelSelector
+        id="model"
+        models={iconModels(logo)}
+        defaultValue="claude-sonnet-5.5"
+        actions={modelActions}
+        onAction={record("action")}
+        providerRail={rail}
+        storage={storage}
+        defaultFavorites={["gpt-6.1-sol", "grok-4.7"]}
+        defaultRecents={["gemini-3.8-flash"]}
+        onValueChange={record("model")}
+        onFavoritesChange={(favorites, details) => record("favorites")(favorites.join(), details)}
+      />
+    </div>
+  );
+}
+
+function Large({ rail, params }: { rail?: boolean; params: URLSearchParams }) {
+  useEffect(() => {
+    Object.assign(window, { kindHost: host });
+  }, []);
+  const [models] = useState(() => manyModels(Number(params.get("models") ?? 1000)));
+  return (
+    <div className="p-6">
+      <ModelSelector
+        id="model"
+        models={models}
+        defaultValue="model-1"
+        providerRail={rail}
+        defaultFavorites={[]}
+        onValueChange={record("model")}
+      />
+    </div>
+  );
+}
+
 export const cases = {
+  pinned: () => <Pinned />,
+  sections: () => <Pinned rail={false} />,
+  large: (params: URLSearchParams) => <Large params={params} />,
+  "large-rail": (params: URLSearchParams) => <Large params={params} rail />,
   cost: () => <Cost />,
   all: () => <Toolbar />,
   plain: () => <Toolbar plain />,

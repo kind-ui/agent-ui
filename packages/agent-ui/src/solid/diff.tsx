@@ -18,6 +18,10 @@ const parts = createParts(diffPrimitive, {
   "undo-all-cancel": "button",
   "undo-all-confirm": "button",
   "summary-error": "div",
+  tools: "div",
+  "split-toggle": "button",
+  "wrap-toggle": "button",
+  "whitespace-toggle": "button",
   list: "div",
   file: "div",
   "file-trigger": "button",
@@ -43,6 +47,7 @@ const parts = createParts(diffPrimitive, {
   "change-keep": "button",
   "change-outcome": "span",
   "change-error": "span",
+  pair: "div",
   line: "div",
   "old-number": "span",
   "new-number": "span",
@@ -50,7 +55,6 @@ const parts = createParts(diffPrimitive, {
   code: "span",
   collapsed: "button",
   "collapsed-text": "span",
-  "show-all": "button",
 });
 
 // Text with its backticks as `code`.
@@ -74,6 +78,18 @@ export function DiffSummary(props: DiffSummaryProps) {
   return <parts.Summary {...omit(props, "children")}>{props.children ?? <SummaryParts />}</parts.Summary>;
 }
 
+export type DiffToolsProps = ComponentProps<typeof parts.Tools>;
+
+/** How the lines show: split or unified, wrapped, whitespace ignored. */
+export function DiffTools(props: DiffToolsProps) {
+  return <parts.Tools {...omit(props, "children")}>{props.children ?? <Toggles />}</parts.Tools>;
+}
+/** Shows the old file beside the new one. Absent where there's no room for both. */
+export const DiffSplitToggle = parts.SplitToggle;
+/** Wraps long lines. Absent in the split layout, which always wraps. */
+export const DiffWrapToggle = parts.WrapToggle;
+/** Shows lines that changed only in spacing as unchanged. */
+export const DiffWhitespaceToggle = parts.WhitespaceToggle;
 /** The running mark while a patch streams. */
 export const DiffSummaryMark = parts.SummaryMark;
 /** Holds Undo all and Keep all, or Undo all's question. */
@@ -245,7 +261,11 @@ export type DiffFileProps = ComponentProps<typeof parts.File>;
 
 /** The file whose path is `value`: its row and its lines, unless you pass children. */
 export function DiffFile(props: DiffFileProps) {
-  return <parts.File {...omit(props, "children")}>{props.children ?? <FileParts />}</parts.File>;
+  return (
+    <parts.File {...omit(props, "children")}>
+      {props.children ?? ((state) => <FileParts single={state.single} />)}
+    </parts.File>
+  );
 }
 
 /** Opens and closes the file's lines. Holds its path, status and counts. */
@@ -356,7 +376,10 @@ export function DiffColumn(props: DiffColumnProps) {
 
 export type DiffTableProps = ComponentProps<typeof parts.Table>;
 
-/** The column headers, then a `DiffChange` or `DiffLine` for each row, keyed by its key, unless you pass children. */
+/**
+ * The column headers, then a `DiffChange`, `DiffLine` or `DiffPair` for each row, keyed by its key, unless you pass
+ * children.
+ */
 export function DiffTable(props: DiffTableProps) {
   return (
     <parts.Table {...omit(props, "children")}>
@@ -364,13 +387,20 @@ export function DiffTable(props: DiffTableProps) {
         ((state) => (
           <>
             <DiffHead>
-              <For each={state.columns}>{(column) => <DiffColumn value={column} />}</For>
+              <For each={state.columns} keyed={(column) => column.key}>
+                {(column) => <DiffColumn value={column().key} />}
+              </For>
             </DiffHead>
             <For each={state.rows} keyed={(row) => row.key}>
               {(row) => (
-                <Show when={row().change} fallback={<DiffLine value={row().key} />}>
-                  <DiffChange value={row().key} />
-                </Show>
+                <Switch fallback={<DiffLine value={row().key} />}>
+                  <Match when={row().kind === "change"}>
+                    <DiffChange value={row().key} />
+                  </Match>
+                  <Match when={row().kind === "pair"}>
+                    <DiffPair value={row().key} />
+                  </Match>
+                </Switch>
               )}
             </For>
           </>
@@ -442,11 +472,32 @@ export function DiffChangeError(props: DiffChangeErrorProps) {
   );
 }
 
+export type DiffPairProps = ComponentProps<typeof parts.Pair>;
+
+/** In the split layout, an old line beside the new one, unless you pass children. */
+export function DiffPair(props: DiffPairProps) {
+  return (
+    <parts.Pair {...omit(props, "children")}>
+      {props.children ??
+        ((state) => (
+          <>
+            <DiffLine value={state.old} />
+            <DiffLine value={state.new} />
+          </>
+        ))}
+    </parts.Pair>
+  );
+}
+
 export type DiffLineProps = ComponentProps<typeof parts.Line>;
 
 /** A line: its numbers, its sign and its code, unless you pass children. */
 export function DiffLine(props: DiffLineProps) {
-  return <parts.Line {...omit(props, "children")}>{props.children ?? <LineCells />}</parts.Line>;
+  return (
+    <parts.Line {...omit(props, "children")}>
+      {props.children ?? ((state) => <LineCells side={state.side} />)}
+    </parts.Line>
+  );
 }
 
 /** The line's number in the old file, drawn from `data-line`, so a copy holds only code. */
@@ -535,27 +586,35 @@ export function DiffCollapsedText(props: DiffCollapsedTextProps) {
   );
 }
 
-export type DiffShowAllProps = ComponentProps<typeof parts.ShowAll>;
-
-/** "Show full diff (6,400 lines)" for a file cut off at 2,000 rows, unless you pass children. */
-export function DiffShowAll(props: DiffShowAllProps) {
-  return (
-    <parts.ShowAll {...omit(props, "children")}>{props.children ?? ((state) => state.text)}</parts.ShowAll>
-  );
-}
-
-function LineCells() {
+// A side of a pair shows its own number, and draws its sign in its code.
+function LineCells(props: { side: DiffLineView["side"] }) {
   return (
     <>
-      <DiffOldNumber />
-      <DiffNewNumber />
-      <DiffSign />
+      <Show when={props.side !== "new"}>
+        <DiffOldNumber />
+      </Show>
+      <Show when={props.side !== "old"}>
+        <DiffNewNumber />
+      </Show>
+      <Show when={!props.side}>
+        <DiffSign />
+      </Show>
       <DiffCode />
     </>
   );
 }
 
-function FileParts() {
+function Toggles() {
+  return (
+    <>
+      <DiffSplitToggle />
+      <DiffWrapToggle />
+      <DiffWhitespaceToggle />
+    </>
+  );
+}
+
+function FileParts(props: { single: boolean }) {
   return (
     <>
       <DiffFileTrigger>
@@ -567,6 +626,10 @@ function FileParts() {
         <DiffFileCounts />
         <DiffFileMark />
       </DiffFileTrigger>
+      {/* A single file has no summary above it to hold the tools. */}
+      <Show when={props.single}>
+        <DiffTools />
+      </Show>
       <DiffFileActions>
         <DiffFileError />
         <DiffFileUndo />
@@ -577,7 +640,6 @@ function FileParts() {
         <DiffFileNote />
         <DiffViewport>
           <DiffTable />
-          <DiffShowAll />
         </DiffViewport>
       </DiffFileContent>
     </>
@@ -594,6 +656,7 @@ function SummaryParts() {
         <DiffSummaryOutcome />
       </div>
       <DiffSummaryMark />
+      <DiffTools />
       <DiffSummaryActions>
         <DiffUndoAllQuestion />
         <DiffUndoAll />

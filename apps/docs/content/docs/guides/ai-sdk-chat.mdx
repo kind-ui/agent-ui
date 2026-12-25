@@ -251,7 +251,7 @@ Pass your chat store to `useChatThreads` and the result to `ChatThreads`. Each c
 
 The store is your routes: `list()` returns `{ id, title, updatedAt }` newest first, `load(id)` a chat's `UIMessage`s, and the optional `rename`, `remove` and `search` offer **Rename**, **Delete** and [Thread Search](../components/thread-search.mdx). Save each chat in your route's `onFinish`, so it's stored even if the page closes.
 
-Give `threads.chat` to the conversation and the composer (in React through `useChat({ chat: threads.chat })`), and key the conversation by `threads.value`. While a chat loads, `threads.loading` is true and the chat shown before stays, so disable the composer until it's done; if it fails, `threads.error` says why. Pass `groupBy="status"` to put chats that need the person first.
+Give `threads.chat` to the conversation and the composer (in React through `useChat({ chat: threads.chat })`), and key the conversation by `threads.value`. While a chat loads, `threads.loading` is true and the chat shown before stays, so disable the composer until it's done; if it fails, `threads.error` says why. Pass `groupBy="status"` to put chats that need the person first. With a [`Toaster`](../components/toaster.mdx) on the page and its queue as `toaster`, `ChatThreads` also raises a toast when a chat in the background needs approval or finishes.
 
 Each open chat's row also carries its `usage` and `cost`, every answer's summed, once your route writes them with `usageMetadata`, for your own row content.
 

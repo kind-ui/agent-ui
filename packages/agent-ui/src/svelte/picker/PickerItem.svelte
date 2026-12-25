@@ -20,7 +20,10 @@
     {#if !state.row}{:else if content}{@render content(state)}{:else}{#if state.row.icon !== undefined && icon !== null}<KindCommandItemIcon
           >{#if icon}{@render icon(state.row)}{:else}<PickerIcon icon={state.row.icon} />{/if}</KindCommandItemIcon
         >{/if}<span data-picker-item-text=""
-        ><KindCommandItemText>{state.row.label}</KindCommandItemText
+        ><KindCommandItemText
+          >{#if state.labelSegments}{#each state.labelSegments as segment, index (index)}{#if segment.match}<mark
+                  >{segment.text}</mark
+                >{:else}{segment.text}{/if}{/each}{:else}{state.row.label}{/if}</KindCommandItemText
         >{#if state.description.length}<span data-picker-description=""
             >{#each state.description as segment, index (index)}{#if segment.match}<mark>{segment.text}</mark
                 >{:else}{segment.text}{/if}{/each}</span

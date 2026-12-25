@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 336500,
+  "./core": 347300,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -17,7 +17,9 @@
   "./adapters/ai-sdk/experimental/genui/server": 231448,
   "./markdown/math": 87150,
   "./markdown/mermaid": 1728800,
+  "./highlight/shiki": 180,
   "lazy": {
+    "./highlight/shiki shiki-engine": 73500,
     "./experimental/genui structure": 1606,
     "./experimental/genui regex": 4074,
     "./experimental/genui/surface structure": 1606,
@@ -42,7 +44,7 @@
     "actionPrimitive": 14550,
     "menuBase": 4050,
     "pickerPrimitive": 64200,
-    "modelSelectorPrimitive": 65800,
+    "modelSelectorPrimitive": 75200,
     "addMenuPrimitive": 8700,
     "settingsMenuPrimitive": 9150,
     "approvalModePrimitive": 9150,
@@ -50,7 +52,7 @@
     "modelControlPrimitive": 17950,
     "contextBarPrimitive": 92350,
     "dictationButtonPrimitive": 10250,
-    "threadListPrimitive": 29450,
+    "threadListPrimitive": 39450,
     "sidebarPrimitive": 13400,
     "daySeparatorPrimitive": 6650,
     "connectionStatusPrimitive": 9550,
@@ -60,8 +62,8 @@
     "confirmationPrimitive": 46000,
     "toolPrimitive": 17850,
     "stepGroupPrimitive": 22800,
-    "diffPrimitive": 32600,
-    "changeReviewPrimitive": 17750,
+    "diffPrimitive": 42500,
+    "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43600,
     "conversationPrimitive": 52900,
     "markdownViewPrimitive": 62400,
@@ -69,6 +71,9 @@
     "previewFramePrimitive": 7600,
     "toolFramePrimitive": 9850,
     "questionPrimitive": 51500,
-    "connectorsPrimitive": 9300
+    "connectorsPrimitive": 9300,
+    "kbdPrimitive": 5600,
+    "shortcutsSheetPrimitive": 48550,
+    "readAloudPrimitive": 8150
   }
 }
