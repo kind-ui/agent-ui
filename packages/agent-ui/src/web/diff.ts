@@ -223,13 +223,13 @@ let textarea: Promise<void> | undefined;
 
 const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () => void) => {
   const { composer } = state;
-  if (!composer) return;
+  const input = api.comments?.input();
+  if (!composer || !input) return;
   // Loaded with the first composer, so a Diff without comments carries none of it.
   if (!textarea)
     textarea = import("./internal/textarea.js").then(({ defineInternalTextarea }) =>
       defineInternalTextarea(),
     );
-  const input = api.composerInput();
   const field = row.querySelector<Element & { controller?: unknown }>("ui-textarea");
   const box = row.querySelector("textarea");
   if (box) {
@@ -308,7 +308,8 @@ const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi, r
       row.append(...sides);
     } else if (kind === "composer") {
       fillWith(row, COMPOSER_PARTS);
-      row.querySelector("ui-textarea")?.setAttribute("default-value", api.composerInput().defaultValue);
+      const input = api.comments?.input();
+      if (input) row.querySelector("ui-textarea")?.setAttribute("default-value", input.defaultValue);
     } else fillWith(row, kind === "change" ? CHANGE_PARTS : kind === "thread" ? THREAD_PARTS : LINE_CELLS);
     return row;
   });

@@ -328,13 +328,3 @@ export const entryText = (entry: TableEntry): string | readonly string[] => {
   }
   return entry.row?.lines ? entry.row.lines.map((line) => line.text) : (entry.row?.text ?? "");
 };
-
-/** The lines a comment can sit on in an entry: a line of the old file, of the new one, or of both when unchanged. */
-export function* entryAnchors(entry: TableEntry): Generator<DiffAnchor> {
-  const old = entry.kind === "pair" ? entry.old : entry.row;
-  const next = entry.kind === "pair" ? entry.new : entry.row;
-  if (old?.oldLine !== undefined && old.kind !== "add" && !old.lines)
-    yield { side: "old", line: old.oldLine };
-  if (next?.newLine !== undefined && next.kind !== "remove" && !next.lines)
-    yield { side: "new", line: next.newLine };
-}

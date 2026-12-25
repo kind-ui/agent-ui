@@ -92,7 +92,7 @@ test("a resolved thread starts folded and opens on its toggle", async () => {
   const key = "a.ts#t:t1";
   assert.equal(instance.get().threads[key].collapsed, true);
   assert.equal(instance.get().threads[key].status, "Resolved");
-  instance.api.toggleThread(key);
+  instance.api.comments.toggleThread(key);
   assert.equal(instance.get().threads[key].collapsed, false);
   instance.destroy();
 });
@@ -101,9 +101,9 @@ test("pressing a line opens the composer under it, and Shift extends the range o
   const comments = [];
   const instance = await mount({ onComment: (comment, details) => comments.push([comment, details.reason]) });
   assert.equal(instance.get().canComment, true);
-  instance.api.pressLine(keyOf(instance, "line 8"));
+  instance.api.comments.pressLine(keyOf(instance, "line 8"));
   assert.equal(instance.get().composer.label, "Comment on line 8");
-  instance.api.pressLine(keyOf(instance, "edited 10"), { shiftKey: true });
+  instance.api.comments.pressLine(keyOf(instance, "edited 10"), { shiftKey: true });
   assert.deepEqual(drawn(instance).slice(2, 8), [
     " line 8 *",
     " line 9 *",
@@ -112,8 +112,8 @@ test("pressing a line opens the composer under it, and Shift extends the range o
     "[Comment on lines 8 to 10]",
     " line 11",
   ]);
-  instance.api.writeComment("Rename `x`");
-  instance.api.submitComment();
+  instance.api.comments.writeComment("Rename `x`");
+  instance.api.comments.submitComment();
   assert.deepEqual(comments, [
     [{ path: "a.ts", side: "new", line: 10, startLine: 8, body: "Rename `x`" }, "imperative"],
   ]);
@@ -128,31 +128,31 @@ test("a sent comment closes the composer once its promise resolves, and a failed
         settle = { resolve, reject };
       }),
   });
-  instance.api.pressLine(keyOf(instance, "line 9"));
-  instance.api.writeComment("Why?");
-  instance.api.submitComment();
+  instance.api.comments.pressLine(keyOf(instance, "line 9"));
+  instance.api.comments.writeComment("Why?");
+  instance.api.comments.submitComment();
   assert.equal(instance.get().composer.working, true);
   settle.reject(new Error("offline"));
   await loaded();
   assert.equal(instance.get().composer.error, "Couldn't add comment");
-  assert.equal(instance.api.commentText(), "Why?");
-  instance.api.submitComment();
+  assert.equal(instance.api.comments.commentText(), "Why?");
+  instance.api.comments.submitComment();
   settle.resolve();
   await loaded();
   assert.equal(instance.get().composer, null);
-  assert.equal(instance.get().selection, null);
+  assert.ok(Object.values(instance.get().lines).every((line) => !line.selected));
   instance.destroy();
 });
 
 test("Escape closes the composer, and opening it on the same lines brings the draft back", async () => {
   const instance = await mount({ onComment() {} });
   const key = keyOf(instance, "line 9");
-  instance.api.pressLine(key);
-  instance.api.writeComment("Draft");
-  instance.api.closeComposer();
+  instance.api.comments.pressLine(key);
+  instance.api.comments.writeComment("Draft");
+  instance.api.comments.closeComposer();
   assert.equal(instance.get().composer, null);
-  instance.api.pressLine(key);
-  assert.equal(instance.api.commentText(), "Draft");
+  instance.api.comments.pressLine(key);
+  assert.equal(instance.api.comments.commentText(), "Draft");
   instance.destroy();
 });
 
@@ -162,10 +162,10 @@ test("a reply opens under its thread and names it", async () => {
     threads: [thread("t1", "new", 9)],
     onComment: (comment) => comments.push(comment),
   });
-  instance.api.openReply("a.ts#t:t1");
+  instance.api.comments.openReply("a.ts#t:t1");
   assert.deepEqual(drawn(instance).slice(3, 6), [" line 9", "[Line 9]", "[Reply on line 9]"]);
-  instance.api.writeComment("Fixed");
-  instance.api.submitComment();
+  instance.api.comments.writeComment("Fixed");
+  instance.api.comments.submitComment();
   assert.deepEqual(comments, [{ path: "a.ts", side: "new", line: 9, threadId: "t1", body: "Fixed" }]);
   instance.destroy();
 });
@@ -175,8 +175,8 @@ test("resolving stays locked until the host reports it", async () => {
   const threads = [thread("t1", "new", 9)];
   const instance = await mount({ threads, onResolve: (target) => calls.push(target) });
   const key = "a.ts#t:t1";
-  instance.api.resolveThread(key);
-  instance.api.resolveThread(key);
+  instance.api.comments.resolveThread(key);
+  instance.api.comments.resolveThread(key);
   assert.deepEqual(calls, [{ threadId: "t1", resolved: true }]);
   await loaded();
   assert.equal(instance.get().threads[key].working, true);

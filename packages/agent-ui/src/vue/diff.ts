@@ -373,17 +373,18 @@ export const DiffComposerSubmit = withDefault(parts.ComposerSubmit, "DiffCompose
 export const DiffComposerCell = withDefault(
   parts.ComposerCell,
   "DiffComposerCell",
-  (state: { composer: DiffComposerView | null; input: DiffComposerInputState }) => {
+  (state: { composer: DiffComposerView | null; input: DiffComposerInputState | undefined }) => {
     const { input } = state;
     return [
-      h(KindTextarea, {
-        controller: input.controller,
-        defaultValue: input.defaultValue,
-        readOnly: input.readOnly,
-        "aria-label": input.label,
-        placeholder: "Leave a comment",
-        rows: 3,
-      }),
+      input &&
+        h(KindTextarea, {
+          controller: input.controller,
+          defaultValue: input.defaultValue,
+          readOnly: input.readOnly,
+          "aria-label": input.label,
+          placeholder: "Leave a comment",
+          rows: 3,
+        }),
       state.composer?.error ? h("span", { "data-diff-error": "" }, state.composer.error) : null,
       h("span", { "data-diff-composer-actions": "" }, [h(DiffComposerCancel), h(DiffComposerSubmit)]),
     ];

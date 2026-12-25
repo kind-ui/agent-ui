@@ -1,11 +1,12 @@
-import { type ActionDetails, announce } from "@ui-sdk/core";
-import { createInputController } from "@ui-sdk/core/input";
+import type { ActionDetails, announce, createFocusRecovery, PrimitiveContext } from "@ui-sdk/core";
+import type { createInputController, InputController } from "@ui-sdk/core/input";
 import type { DiffThread } from "../../types/index.js";
-import { actionSource } from "../action-source.js";
-import { plainText } from "../words.js";
+import type { actionSource } from "../action-source.js";
+import type { createListFocus } from "../list-focus.js";
+import type { plainText } from "../words.js";
 import type { DiffOptions, DiffState } from "./diff.js";
 import type { DiffRows } from "./rows.js";
-import { entryAnchors, type TableEntry } from "./table.js";
+import type { DiffAnchor, TableEntry } from "./table.js";
 
 /** What a comment is on: lines of one side, or a thread it replies to. */
 export type DiffCommentDraft = {
@@ -71,9 +72,18 @@ export interface DiffComposerView {
   error: string;
 }
 
+export type DiffComposerInputState = {
+  /** Pass it to the Textarea as its `controller`. */
+  controller: InputController;
+  /** What was written before, when it opens there again. */
+  defaultValue: string;
+  /** Names the Textarea: "Comment on lines 8 to 10". */
+  label: string;
+  readOnly: boolean;
+};
+
 export interface CommentsHost {
-  get: () => DiffState;
-  options: () => DiffOptions;
+  context: PrimitiveContext<DiffOptions, DiffState, string>;
   /** A file's rows, threads and composer placed. */
   entries: (path: string) => readonly TableEntry[];
   /** Puts the threads and composer in state, and the rows they moved. */
@@ -81,6 +91,23 @@ export interface CommentsHost {
   /** Scrolls a long file's row into the page. */
   reveal: (path: string, index: number) => void;
   destroyed: () => boolean;
+  // Passed in rather than imported: a module both chunks import would split into a chunk of its own.
+  announce: typeof announce;
+  actionSource: typeof actionSource;
+  plainText: typeof plainText;
+  createInputController: typeof createInputController;
+  createListFocus: typeof createListFocus;
+  createFocusRecovery: typeof createFocusRecovery;
+}
+
+/** The lines a comment can sit on in an entry: a line of the old file, of the new one, or of both when unchanged. */
+export function* entryAnchors(entry: TableEntry): Generator<DiffAnchor> {
+  const old = entry.kind === "pair" ? entry.old : entry.row;
+  const next = entry.kind === "pair" ? entry.new : entry.row;
+  if (old?.oldLine !== undefined && old.kind !== "add" && !old.lines)
+    yield { side: "old", line: old.oldLine };
+  if (next?.newLine !== undefined && next.kind !== "remove" && !next.lines)
+    yield { side: "new", line: next.newLine };
 }
 
 type Target = { path: string; thread?: string };
@@ -115,7 +142,7 @@ const findLine = (entries: readonly TableEntry[], side: string, line: number) =>
 
 /** Everything about comments, loaded once a Diff takes `threads` or `onComment`. */
 export function createComments(host: CommentsHost) {
-  const controller = createInputController();
+  const controller = host.createInputController();
   let text = "";
   // Drafts closed unsent, by what they're on, so the composer opening there again brings them back.
   const drafts = new Map<string, string>();
@@ -137,7 +164,7 @@ export function createComments(host: CommentsHost) {
   let version = 0;
   const placed = new Map<string, { base: readonly TableEntry[]; version: number; entries: TableEntry[] }>();
 
-  const threads = () => host.options().threads ?? [];
+  const threads = () => host.context.options().threads ?? [];
   const byKey = (key: string) => threads().find((thread) => threadKey(thread) === key);
   const byId = (id: string) => threads().find((thread) => thread.id === id);
   const isCollapsed = (thread: DiffThread) => (thread.resolved === true) !== toggled.has(threadKey(thread));
@@ -192,12 +219,12 @@ export function createComments(host: CommentsHost) {
 
   const detailsOf = (reason: DiffCommentDetails["reason"], event: Event | undefined): DiffCommentDetails => ({
     reason,
-    source: actionSource(event, reason),
+    source: host.actionSource(event, reason),
   });
 
   /** Calls `onComment`, and with `done`, waits on it: a failure keeps the composer and its text. */
   const send = (draft: DiffCommentDraft, details: DiffCommentDetails, done?: () => void) => {
-    const handler = host.options().onComment;
+    const handler = host.context.options().onComment;
     if (!handler) return;
     new Promise((resolve) => resolve(handler(draft, details))).then(
       () => {
@@ -208,7 +235,7 @@ export function createComments(host: CommentsHost) {
         working = false;
         error = "Couldn't add comment";
         host.show();
-        announce(error, { priority: "polite" });
+        host.announce(error, { priority: "polite" });
       },
     );
   };
@@ -223,7 +250,7 @@ export function createComments(host: CommentsHost) {
   });
 
   const setResolved = (thread: DiffThread, resolved: boolean, event?: Event) => {
-    const handler = host.options().onResolve;
+    const handler = host.context.options().onResolve;
     const key = threadKey(thread);
     if (!handler || locks.has(key) || (thread.resolved === true) === resolved) return;
     locks.set(key, resolved);
@@ -238,14 +265,113 @@ export function createComments(host: CommentsHost) {
         const message = resolved ? "Couldn't resolve" : "Couldn't reopen";
         errors.set(key, message);
         host.show();
-        announce(message, { priority: "polite" });
+        host.announce(message, { priority: "polite" });
       },
     );
   };
 
+  /**
+   * Arrow keys between the lines' comment buttons, through rows that aren't drawn: Up and Down along the file,
+   * Left and Right between the sides of a split row. With Shift, the lines between join the selection.
+   */
+  const move = (event: KeyboardEvent, from: string): string | undefined => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return undefined;
+    const [base, side] = from.split("|") as [string, "old" | "new" | undefined];
+    const path = pathOf(base);
+    const entries = host.entries(path);
+    const index = entries.findIndex((entry) => entry.key === base);
+    const on = (entry: TableEntry, wanted: string | undefined) => {
+      for (const anchor of entryAnchors(entry))
+        if (wanted === undefined || anchor.side === wanted) return anchor;
+      return undefined;
+    };
+    let to: { key: string; index: number } | undefined;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const other = event.key === "ArrowLeft" ? "old" : "new";
+      const entry = entries[index];
+      if (!side || !entry) return undefined;
+      if (side !== other && on(entry, other)) to = { key: `${base}|${other}`, index };
+    } else {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (step === undefined) return undefined;
+      for (let i = index + step; i >= 0 && i < entries.length; i += step) {
+        const entry = entries[i] as TableEntry;
+        if ((entry.kind === "line" || entry.kind === "pair") && !entry.row?.lines && on(entry, side)) {
+          to = { key: side ? `${entry.key}|${side}` : entry.key, index: i };
+          break;
+        }
+      }
+    }
+    if (!to) return from;
+    host.reveal(path, to.index);
+    if (event.shiftKey) {
+      const wanted = selection?.path === path ? selection.side : side;
+      const start = on(entries[index] as TableEntry, wanted);
+      const end = on(entries[to.index] as TableEntry, start?.side);
+      if (start && end) {
+        if (selection?.path !== path || selection.side !== start.side)
+          select(path, start.side, start.line, false);
+        select(path, end.side, end.line, true);
+        if (target && !target.thread) target = { path };
+        changed();
+      }
+    }
+    return to.key;
+  };
+
+  const { context } = host;
+  // The same object while the composer stays, or its Textarea would render each time.
+  let shownInput: DiffComposerInputState | undefined;
+  const closeComposer = () => {
+    saveDraft();
+    if (target && !target.thread) selection = null;
+    target = null;
+    text = "";
+    error = "";
+    changed();
+  };
+
   return {
-    controller,
-    focusComposer: () => controller.focus(),
+    /** One Tab stop for the lines' comment buttons. */
+    lineFocus: host.createListFocus<DiffState, { value?: string }>(context, {
+      slot: "line-comment",
+      key: "focusedLine",
+      move: (event, { from }) => move(event, from.key),
+    }),
+    /** From the composer back to the line or Reply it opened from. */
+    composerRecovery: host.createFocusRecovery<{ value?: string }>({
+      fallback: ({ key }) =>
+        context.element("line-comment", returnTo ?? "") ??
+        context.element("thread-reply", returnTo ?? "") ??
+        context.element("thread-toggle", returnTo ?? "") ??
+        context.element("viewport", pathOf(key)),
+    }),
+    /** From Resolve to its thread's title, when the thread folds. */
+    threadRecovery: host.createFocusRecovery<{ value?: string }>({
+      fallback: ({ key }) => context.element("thread-toggle", key),
+    }),
+    /** Moves focus into the composer as it opens. The Textarea may load after its row, so it waits for it. */
+    bindComposer: (el: HTMLElement) => {
+      let frames = 0;
+      let frame = 0;
+      const focus = () => {
+        controller.focus();
+        if (!el.contains(el.ownerDocument.activeElement) && ++frames < 30)
+          frame = requestAnimationFrame(focus);
+      };
+      queueMicrotask(focus);
+      return () => cancelAnimationFrame(frame);
+    },
+    /** The Textarea's props. */
+    input: (): DiffComposerInputState => {
+      const composer = host.context.store.get().composer;
+      const label = composer?.label ?? "";
+      const readOnly = composer?.working === true;
+      if (shownInput?.label !== label || shownInput.readOnly !== readOnly) {
+        shownInput = { controller, defaultValue: text, label, readOnly };
+      }
+      return shownInput;
+    },
 
     /** Follows the host's threads: a resolve it reported unlocks, and its thread folds or opens. */
     update: () => {
@@ -263,7 +389,7 @@ export function createComments(host: CommentsHost) {
         resolvedBefore.set(key, resolved);
       }
       if (target?.thread && !targetThread()) target = null;
-      if (words.length > 0) announce(words.join(". "), { priority: "polite" });
+      if (words.length > 0) host.announce(words.join(". "), { priority: "polite" });
       version++;
     },
 
@@ -378,13 +504,13 @@ export function createComments(host: CommentsHost) {
               error,
             }
           : null;
-      return { threads: views, comments, composer, selection };
+      return { threads: views, comments, composer };
     },
 
     /** Opens the composer on a line, or with Shift, on the lines from where the range started. */
     pressLine: (key: string, event?: Pick<KeyboardEvent, "shiftKey">) => {
-      const line = host.get().lines[key];
-      if (!line?.anchor || !host.options().onComment) return;
+      const line = host.context.store.get().lines[key];
+      if (!line?.anchor || !host.context.options().onComment) return;
       const path = pathOf(key.split("|")[0] as string);
       const number = selection && (selection.side === "new" ? line.newLine : line.oldLine);
       saveDraft();
@@ -392,55 +518,6 @@ export function createComments(host: CommentsHost) {
         select(path, selection.side, number, true);
       } else select(path, line.anchor.side, line.anchor.line, false);
       open({ path }, key);
-    },
-
-    /**
-     * Arrow keys between the lines' comment buttons, through rows that aren't drawn: Up and Down along the file,
-     * Left and Right between the sides of a split row. With Shift, the lines between join the selection.
-     */
-    move: (event: KeyboardEvent, from: string): string | undefined => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return undefined;
-      const [base, side] = from.split("|") as [string, "old" | "new" | undefined];
-      const path = pathOf(base);
-      const entries = host.entries(path);
-      const index = entries.findIndex((entry) => entry.key === base);
-      const on = (entry: TableEntry, wanted: string | undefined) => {
-        for (const anchor of entryAnchors(entry))
-          if (wanted === undefined || anchor.side === wanted) return anchor;
-        return undefined;
-      };
-      let to: { key: string; index: number } | undefined;
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        const other = event.key === "ArrowLeft" ? "old" : "new";
-        const entry = entries[index];
-        if (!side || !entry) return undefined;
-        if (side !== other && on(entry, other)) to = { key: `${base}|${other}`, index };
-      } else {
-        const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-        if (step === undefined) return undefined;
-        for (let i = index + step; i >= 0 && i < entries.length; i += step) {
-          const entry = entries[i] as TableEntry;
-          if ((entry.kind === "line" || entry.kind === "pair") && !entry.row?.lines && on(entry, side)) {
-            to = { key: side ? `${entry.key}|${side}` : entry.key, index: i };
-            break;
-          }
-        }
-      }
-      if (!to) return from;
-      host.reveal(path, to.index);
-      if (event.shiftKey) {
-        const wanted = selection?.path === path ? selection.side : side;
-        const start = on(entries[index] as TableEntry, wanted);
-        const end = on(entries[to.index] as TableEntry, start?.side);
-        if (start && end) {
-          if (selection?.path !== path || selection.side !== start.side)
-            select(path, start.side, start.line, false);
-          select(path, end.side, end.line, true);
-          if (target && !target.thread) target = { path };
-          changed();
-        }
-      }
-      return to.key;
     },
 
     /** Escape on a line: forgets lines selected without a composer open. */
@@ -453,19 +530,18 @@ export function createComments(host: CommentsHost) {
 
     openReply: (key: string) => {
       const thread = byKey(key);
-      if (!thread || !host.options().onComment) return;
+      if (!thread || !host.context.options().onComment) return;
       saveDraft();
       open({ path: thread.path, thread: key }, key);
     },
 
     /** Closes the composer, keeping what's written for when it opens there again. */
-    closeComposer: () => {
-      saveDraft();
-      if (target && !target.thread) selection = null;
-      target = null;
+    closeComposer,
+
+    /** Closes the composer and throws away what's written. */
+    cancelComment: () => {
       text = "";
-      error = "";
-      changed();
+      closeComposer();
     },
 
     writeComment: (value: string) => {
@@ -494,7 +570,7 @@ export function createComments(host: CommentsHost) {
         working = false;
         text = "";
         changed();
-        announce(thread ? "Reply added" : "Comment added", { priority: "polite" });
+        host.announce(thread ? "Reply added" : "Comment added", { priority: "polite" });
       });
     },
 
@@ -509,9 +585,6 @@ export function createComments(host: CommentsHost) {
       if (thread) setResolved(thread, !thread.resolved, event);
     },
 
-    /** The line or Reply the composer opened from, where focus goes back when it closes. */
-    returnTo: () => returnTo,
-
     comment: (path: string, side: "old" | "new", line: number, body: string, startLine?: number) =>
       send(
         draftOf({ side, start: startLine ?? line, end: line }, path, body),
@@ -524,18 +597,27 @@ export function createComments(host: CommentsHost) {
         send(draftOf(rangeOf(thread), thread.path, body, threadId), detailsOf("imperative", undefined));
     },
 
-    setResolved: (threadId: string, resolved: boolean) => {
+    resolve: (threadId: string) => {
       const thread = byId(threadId);
-      if (thread) setResolved(thread, resolved);
+      if (thread) setResolved(thread, true);
     },
 
-    hasThreads: (resolved: boolean) => threads().some((thread) => (thread.resolved === true) === resolved),
+    reopen: (threadId: string) => {
+      const thread = byId(threadId);
+      if (thread) setResolved(thread, false);
+    },
+
+    /** Whether there's a thread, or one resolved or not. */
+    hasThreads: (resolved?: boolean) =>
+      threads().some((thread) => resolved === undefined || (thread.resolved === true) === resolved),
 
     /** Each thread for agents, as "a.ts, line 12: the first comment". */
     items: () =>
       threads().map((thread) => ({
         value: thread.id,
-        label: plainText(`${thread.path}, ${lineName(rangeOf(thread))}: ${thread.comments[0]?.body ?? ""}`),
+        label: host.plainText(
+          `${thread.path}, ${lineName(rangeOf(thread))}: ${thread.comments[0]?.body ?? ""}`,
+        ),
       })),
   };
 }

@@ -607,16 +607,18 @@ export type DiffComposerCellProps = ComponentProps<typeof parts.ComposerCell>;
 export function DiffComposerCell({
   children = ({ composer, input }) => (
     <>
-      <Suspense fallback={<span data-diff-composer-fallback="" />}>
-        <KindTextarea
-          controller={input.controller}
-          defaultValue={input.defaultValue}
-          readOnly={input.readOnly}
-          aria-label={input.label}
-          placeholder="Leave a comment"
-          rows={3}
-        />
-      </Suspense>
+      {input && (
+        <Suspense fallback={<span data-diff-composer-fallback="" />}>
+          <KindTextarea
+            controller={input.controller}
+            defaultValue={input.defaultValue}
+            readOnly={input.readOnly}
+            aria-label={input.label}
+            placeholder="Leave a comment"
+            rows={3}
+          />
+        </Suspense>
+      )}
       {composer?.error && <span data-diff-error="">{composer.error}</span>}
       <span data-diff-composer-actions="">
         <DiffComposerCancel />

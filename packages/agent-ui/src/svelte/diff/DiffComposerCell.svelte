@@ -12,7 +12,7 @@
   const textarea = import("../internal/textarea/index.js");
 </script>
 
-{#snippet fallback({ composer, input }: { composer: DiffComposerView | null; input: DiffComposerInputState })}{#await textarea}<span
+{#snippet fallback({ composer, input }: { composer: DiffComposerView | null; input: DiffComposerInputState | undefined })}{#if input}{#await textarea}<span
       data-diff-composer-fallback=""
     ></span>{:then { KindTextarea }}<KindTextarea
       controller={input.controller}
@@ -21,7 +21,7 @@
       aria-label={input.label}
       placeholder="Leave a comment"
       rows={3}
-    />{/await}{#if composer?.error}<span data-diff-error="">{composer.error}</span>{/if}<span
+    />{/await}{/if}{#if composer?.error}<span data-diff-error="">{composer.error}</span>{/if}<span
     data-diff-composer-actions=""><DiffComposerCancel /><DiffComposerSubmit /></span
   >{/snippet}
 

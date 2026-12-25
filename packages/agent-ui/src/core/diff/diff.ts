@@ -14,7 +14,7 @@ import {
   type VirtualItem,
   type Virtualizer,
 } from "@ui-sdk/core";
-import type { InputController } from "@ui-sdk/core/input";
+import { createInputController } from "@ui-sdk/core/input";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createTwoFilesPatch } from "diff";
 import type { DiffFile, DiffThread } from "../../types/index.js";
@@ -31,9 +31,9 @@ import type {
   DiffCommentDetails,
   DiffCommentDraft,
   DiffCommentView,
+  DiffComposerInputState,
   DiffComposerView,
   DiffResolveTarget,
-  DiffSelection,
   DiffThreadView,
 } from "./comments.js";
 import { type DiffRow, type DiffRows, fileRows, LONG_LINE, tokenLines, unfolded } from "./rows.js";
@@ -195,8 +195,6 @@ export type DiffState = {
   comments: Readonly<Record<string, DiffCommentView>>;
   /** The open composer: one at a time. */
   composer: DiffComposerView | null;
-  /** The lines a new comment is on. */
-  selection: DiffSelection | null;
   /** The line whose comment button has the Tab stop. */
   focusedLine: string | null;
 };
@@ -258,8 +256,6 @@ export type DiffApi = {
   columns: (path: string) => readonly DiffColumn[];
   /** The files' paths, for the agent's items. */
   getPaths: () => readonly string[];
-  /** The threads, for the agent's items. */
-  threadItems: () => readonly { value: string; label: string }[];
   /** Whether `node` sits in a file's lines, where a change's header takes K and U. */
   inContent: (path: string, node: Node) => boolean;
   /** K keeps and U undoes the file or change a focused row holds. */
@@ -274,44 +270,8 @@ export type DiffApi = {
   readonly resolve: ((threadId: string) => void) | undefined;
   /** Reopens a resolved thread, by its id. */
   readonly reopen: ((threadId: string) => void) | undefined;
-  /** Opens the composer on a line, by its key, or with Shift on the lines from the one pressed before. */
-  pressLine: (key: string, event?: Pick<KeyboardEvent, "shiftKey">) => void;
-  /** Opens or folds a thread, by its key. */
-  toggleThread: (key: string) => void;
-  /** Opens the composer under a thread, by its key. */
-  openReply: (key: string) => void;
-  /** Forgets lines selected with no composer open, and says whether there were any. */
-  clearSelection: () => boolean;
-  /** Closes the composer, keeping what's written for when it opens there again. */
-  closeComposer: () => void;
-  /** Closes the composer and throws away what's written. */
-  cancelComment: () => void;
-  writeComment: (text: string) => void;
-  commentText: () => string;
-  /** Sends what's written, as a comment on the selected lines or a reply. */
-  submitComment: (event?: Event, shortcut?: boolean) => void;
-  /** Resolves a thread or reopens it, by its key. */
-  resolveThread: (key: string, event?: Event) => void;
-  /** The Textarea's props. */
-  composerInput: () => DiffComposerInputState;
-  /** One Tab stop for the lines' comment buttons. */
-  lineFocus: ListFocus<DiffState, FileProps>;
-  /** From the composer back to the line or Reply it opened from. */
-  composerRecovery: ReturnType<typeof createFocusRecovery>;
-  /** From Resolve to its thread's title, when the thread folds. */
-  threadRecovery: ReturnType<typeof createFocusRecovery>;
-  /** Moves focus into the composer as it opens. */
-  bindComposer: (el: HTMLElement) => () => void;
-};
-
-export type DiffComposerInputState = {
-  /** Pass it to the Textarea as its `controller`. */
-  controller: InputController | undefined;
-  /** What was written before, when it opens there again. */
-  defaultValue: string;
-  /** Names the Textarea: "Comment on lines 8 to 10". */
-  label: string;
-  readOnly: boolean;
+  /** What the comment parts call, once comments load. */
+  readonly comments: Comments | undefined;
 };
 
 type FileProps = { value?: string };
@@ -387,7 +347,10 @@ type DiffSlots = {
   "thread-reply": DiffSlot<FromLine, Text>;
   "thread-resolve": DiffSlot<FromLine, Text>;
   composer: DiffSlot<FromLine>;
-  "composer-cell": DiffSlot<FromLine, { composer: DiffComposerView | null; input: DiffComposerInputState }>;
+  "composer-cell": DiffSlot<
+    FromLine,
+    { composer: DiffComposerView | null; input: DiffComposerInputState | undefined }
+  >;
   "composer-cancel": DiffSlot<FromLine, Text>;
   "composer-submit": DiffSlot<FromLine, Text>;
 };
@@ -456,8 +419,6 @@ const flags = (options: DiffOptions) => ({
   undoLabel: options.undoLabel ?? WORDS.undo,
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
-  canComment: options.onComment !== undefined,
-  canResolve: options.onResolve !== undefined,
 });
 
 /** Whether a patch only grew, so what it held before reads as it did. */
@@ -479,7 +440,7 @@ const fromChange = { value: { kind: "string", from: "change" } } as const;
 
 // Each part hears only its own entry: a streamed line reaches the rows it changed and its file's table.
 const own = <Props extends { value?: string }>(
-  record: "files" | "lines" | "changes" | "tables" | "places" | "threads" | "comments",
+  record: "files" | "lines" | "changes" | "tables" | "places" | "threads" | "comments" | "composer",
 ) =>
   selects<DiffState, DiffApi, Props>({
     paths: [],
@@ -488,15 +449,17 @@ const own = <Props extends { value?: string }>(
     changes: record === "changes" ? ({ key }) => [key] : [],
     tables: record === "tables" ? ({ key }) => [key] : [],
     windows: record === "tables" ? ({ key }) => [key] : [],
-    places: record === "places" || record === "lines" || record === "changes" ? ({ key }) => [key] : [],
+    places:
+      record === "places" || record === "lines" || record === "changes" || record === "composer"
+        ? ({ key }) => [key]
+        : [],
     summary: [],
     open: record === "files" ? ({ key }) => [key] : [],
     closing: record === "files" ? ({ key }) => [key] : [],
     threads: record === "threads" ? ({ key }) => [key] : [],
     comments: record === "comments" ? ({ key }) => [key] : [],
-    // A thread's Reply leaves while the composer replies in it.
-    ...(record !== "threads" && { composer: [] }),
-    selection: [],
+    // A thread's Reply leaves while the composer replies in it, and the composer's parts read only it.
+    ...(record !== "threads" && record !== "composer" && { composer: [] }),
     focusedLine: record === "lines" ? ({ key }) => [key, null] : [],
   });
 
@@ -504,23 +467,7 @@ const ownFile = own<FromFile>("files");
 const ownLine = own<FromLine>("lines");
 const ownChange = own<FromLine>("changes");
 const ownThread = own<FromLine>("threads");
-// The composer's parts read only it.
-const ofComposer = selects<DiffState, DiffApi, FromLine>({
-  paths: [],
-  files: [],
-  lines: [],
-  changes: [],
-  tables: [],
-  windows: [],
-  places: ({ key }) => [key],
-  summary: [],
-  open: [],
-  closing: [],
-  threads: [],
-  comments: [],
-  selection: [],
-  focusedLine: [],
-});
+const ofComposer = own<FromLine>("composer");
 
 // The summary reads no file, line or change.
 const unread = {
@@ -535,7 +482,6 @@ const unread = {
   threads: [],
   comments: [],
   composer: [],
-  selection: [],
   focusedLine: [],
 } as const;
 const outside = selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, files: [] });
@@ -634,8 +580,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       threads: {},
       comments: {},
       composer: null,
-      selection: null,
       focusedLine: null,
+      canComment: false,
+      canResolve: false,
     };
   },
   // The files reach state in `api`, which keeps the rows it parsed before.
@@ -689,6 +636,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         label: labelOf(options, paths),
         single: paths.length === 1,
         pending: locks.size > 0 && [...locks.values()].some((lock) => lock.call > 0),
+        // Only once comments load, so no comment part shows before its code is in.
+        canComment: comments !== undefined && options.onComment !== undefined,
+        canResolve: comments !== undefined && options.onResolve !== undefined,
       };
     };
 
@@ -804,7 +754,6 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           threads: keepSame(state.threads, views.threads),
           comments: keepSame(state.comments, views.comments),
           composer: keepSame({ c: state.composer }, { c: views.composer }).c as DiffComposerView | null,
-          selection: views.selection,
         }),
         lines: keepSame(state.lines, lines),
         tables: keepSame(state.tables, rows),
@@ -838,15 +787,20 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       void import("./comments.js").then(({ createComments }) => {
         if (destroyed) return;
         comments = createComments({
-          get: store.get,
-          options: context.options,
           entries: entriesOf,
           show: () => show(),
           reveal: (path, index) => virtuals.get(path)?.scrollToIndex(index),
           destroyed: () => destroyed,
+          announce,
+          actionSource,
+          plainText,
+          createInputController,
+          context,
+          createListFocus,
+          createFocusRecovery,
         });
         comments.update();
-        show();
+        show(contents());
       });
     };
 
@@ -1144,30 +1098,6 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     };
 
     const list = createListFocus<DiffState, FileProps>(context, { slot: "file-trigger" });
-    const lineFocus = createListFocus<DiffState, FileProps>(context, {
-      slot: "line-comment",
-      key: "focusedLine",
-      move: (event, { from }) => comments?.move(event, from.key),
-    });
-    // The same object while the composer stays, or its Textarea would render each time.
-    let shownInput: DiffComposerInputState | undefined;
-    const composerInput = (composer: DiffComposerView | null): DiffComposerInputState => {
-      const next = {
-        controller: comments?.controller,
-        defaultValue: comments?.commentText() ?? "",
-        label: composer?.label ?? "",
-        readOnly: composer?.working === true,
-      };
-      if (
-        shownInput === undefined ||
-        shownInput.controller !== next.controller ||
-        shownInput.label !== next.label ||
-        shownInput.readOnly !== next.readOnly
-      ) {
-        shownInput = next;
-      }
-      return shownInput;
-    };
 
     return {
       get keep() {
@@ -1357,62 +1287,19 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         run(action, { path, ...(index !== undefined && { change: index }) }, event, true);
       },
       get comment() {
-        return comments && store.get().canComment ? comments.comment : undefined;
+        return store.get().canComment ? comments?.comment : undefined;
       },
       get reply() {
-        return comments && store.get().canComment && Object.keys(store.get().threads).length > 0
-          ? comments.reply
-          : undefined;
+        return store.get().canComment && comments?.hasThreads() ? comments.reply : undefined;
       },
       get resolve() {
-        return comments?.hasThreads(false) && store.get().canResolve
-          ? (threadId: string) => comments?.setResolved(threadId, true)
-          : undefined;
+        return store.get().canResolve && comments?.hasThreads(false) ? comments.resolve : undefined;
       },
       get reopen() {
-        return comments?.hasThreads(true) && store.get().canResolve
-          ? (threadId: string) => comments?.setResolved(threadId, false)
-          : undefined;
+        return store.get().canResolve && comments?.hasThreads(true) ? comments.reopen : undefined;
       },
-      pressLine: (key, event) => comments?.pressLine(key, event),
-      toggleThread: (key) => comments?.toggleThread(key),
-      openReply: (key) => comments?.openReply(key),
-      threadItems: () => comments?.items() ?? [],
-      clearSelection: () => comments?.clearSelection() ?? false,
-      closeComposer: () => comments?.closeComposer(),
-      cancelComment: () => {
-        comments?.writeComment("");
-        comments?.closeComposer();
-      },
-      writeComment: (text) => comments?.writeComment(text),
-      commentText: () => comments?.commentText() ?? "",
-      submitComment: (event, shortcut) => comments?.submitComment(event, shortcut),
-      resolveThread: (key, event) => comments?.resolveThread(key, event),
-      composerInput: () => composerInput(store.get().composer),
-      lineFocus,
-      composerRecovery: createFocusRecovery({
-        fallback: ({ key }) => {
-          const from = comments?.returnTo() ?? "";
-          return (
-            context.element("line-comment", from) ??
-            context.element("thread-reply", from) ??
-            context.element("thread-toggle", from) ??
-            context.element("viewport", lineKey(key))
-          );
-        },
-      }),
-      threadRecovery: createFocusRecovery({ fallback: ({ key }) => context.element("thread-toggle", key) }),
-      bindComposer: (el) => {
-        // The Textarea may load after its row, so focus waits for it to attach.
-        let frames = 0;
-        let frame = 0;
-        const focus = () => {
-          comments?.focusComposer();
-          if (!el.contains(el.ownerDocument.activeElement) && ++frames < 30)
-            frame = requestAnimationFrame(focus);
-        };
-        queueMicrotask(focus);
-        return () => cancelAnimationFrame(frame);
+      get comments() {
+        return comments;
       },
     };
   },
@@ -2015,7 +1902,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: "button",
       focus: "roving",
       present: (state, { key }) => state.canComment && state.lines[key]?.anchor !== undefined,
-      press: ({ api, key }, event) => api.pressLine(key, event as MouseEvent),
+      press: ({ api, key }, event) => api.comments?.pressLine(key, event as MouseEvent),
       attrs: (state, part) => {
         const line = state.lines[part.key];
         const anchor = line?.anchor;
@@ -2023,22 +1910,24 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           type: "button",
           "aria-label": anchor && `Comment on ${anchor.side === "old" ? "old line" : "line"} ${anchor.line}`,
           "aria-pressed": line?.selected ? "true" : "false",
-          tabindex: part.api.lineFocus.roving.tabIndex(state, part),
+          tabindex: part.api.comments?.lineFocus.roving.tabIndex(state, part),
         };
       },
       on: {
         keydown: (event, { el, api }) => {
           const key = event as KeyboardEvent;
           if (key.key === "Escape") {
-            if (api.clearSelection()) key.preventDefault();
+            if (api.comments?.clearSelection()) key.preventDefault();
             return;
           }
-          if (el) api.lineFocus.roving.keydown(key, el);
+          if (el) api.comments?.lineFocus.roving.keydown(key, el);
         },
       },
       bind: (el, part) => {
-        const unbindFocus = part.api.lineFocus.roving.bind(el, part);
-        const unbindRecovery = part.api.lineFocus.recovery.bind(el, part);
+        const focus = part.api.comments?.lineFocus;
+        if (!focus) return;
+        const unbindFocus = focus.roving.bind(el, part);
+        const unbindRecovery = focus.recovery.bind(el, part);
         return () => {
           unbindFocus();
           unbindRecovery();
@@ -2077,7 +1966,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       selects: ownThread,
       role: "button",
       focus: "native",
-      press: ({ api, key }) => api.toggleThread(key),
+      press: ({ api, key }) => api.comments?.toggleThread(key),
       state: (state, { key }) => {
         const thread = state.threads[key];
         return { title: thread?.title ?? "", status: thread?.status ?? "", count: thread?.count ?? "" };
@@ -2107,7 +1996,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       present: (state, { key }) =>
         state.canComment && state.threads[key]?.collapsed === false && state.composer?.thread !== key,
-      press: ({ api, key }) => api.openReply(key),
+      press: ({ api, key }) => api.comments?.openReply(key),
       state: () => ({ text: "Reply" }),
       attrs: () => buttonAttrs("ghost"),
     }),
@@ -2117,10 +2006,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: "button",
       focus: "native",
       present: (state, { key }) => state.canResolve && state.threads[key]?.collapsed === false,
-      press: ({ api, key }, event) => api.resolveThread(key, event),
+      press: ({ api, key }, event) => api.comments?.resolveThread(key, event),
       state: (state, { key }) => ({ text: state.threads[key]?.resolved ? "Reopen" : "Resolve" }),
       attrs: (state, { key }) => buttonAttrs("ghost", state.threads[key]?.working === true),
-      bind: (el, part) => part.api.threadRecovery.bind(el, part),
+      bind: (el, part) => part.api.comments?.threadRecovery.bind(el, part),
     }),
     composer: slot<FromLine>({
       props: { value: "string" },
@@ -2138,28 +2027,33 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       bind: (el, { api, key }) => api.bindRow(el, key),
     }),
     // Holds the Textarea, which the render layers load with the comments, and its buttons.
-    "composer-cell": slot<FromLine, { composer: DiffComposerView | null; input: DiffComposerInputState }>({
+    "composer-cell": slot<
+      FromLine,
+      { composer: DiffComposerView | null; input: DiffComposerInputState | undefined }
+    >({
       props: fromLine,
       selects: ofComposer,
       role: "cell",
-      state: (state, { api }) => ({ composer: state.composer, input: api.composerInput() }),
+      state: (state, { api }) => ({ composer: state.composer, input: api.comments?.input() }),
       attrs: () => ({ "aria-colspan": "4" }),
       on: {
-        input: (event, { api }) => api.writeComment((event.target as HTMLTextAreaElement).value),
+        input: (event, { api }) => api.comments?.writeComment((event.target as HTMLTextAreaElement).value),
         keydown: (event, { api }) => {
           const key = event as KeyboardEvent;
           if (key.key === "Enter" && (key.metaKey || key.ctrlKey)) {
             key.preventDefault();
-            api.submitComment(key, true);
+            api.comments?.submitComment(key, true);
           } else if (key.key === "Escape") {
             key.preventDefault();
-            api.closeComposer();
+            api.comments?.closeComposer();
           }
         },
       },
       bind: (el, part) => {
-        const unbindFocus = part.api.bindComposer(el);
-        const unbindRecovery = part.api.composerRecovery.bind(el, part);
+        const { comments } = part.api;
+        if (!comments) return;
+        const unbindFocus = comments.bindComposer(el);
+        const unbindRecovery = comments.composerRecovery.bind(el, part);
         return () => {
           unbindFocus();
           unbindRecovery();
@@ -2171,7 +2065,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       selects: ofComposer,
       role: "button",
       focus: "native",
-      press: ({ api }) => api.cancelComment(),
+      press: ({ api }) => api.comments?.cancelComment(),
       state: () => ({ text: "Cancel" }),
       attrs: () => buttonAttrs("ghost"),
     }),
@@ -2180,7 +2074,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       selects: ofComposer,
       role: "button",
       focus: "native",
-      press: ({ api }, event) => api.submitComment(event),
+      press: ({ api }, event) => api.comments?.submitComment(event),
       state: (state) => ({
         text: state.composer?.working ? "Sending…" : state.composer?.thread ? "Reply" : "Comment",
       }),
@@ -2194,7 +2088,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     actions: ["keep", "undo", "open", "expandAll", "copy", "comment", "reply", "resolve", "reopen"],
     items: (api: DiffApi) => [
       ...api.getPaths().map((path) => ({ value: path, label: path })),
-      ...api.threadItems(),
+      ...(api.comments?.items() ?? []),
     ],
     closed: true,
   },
