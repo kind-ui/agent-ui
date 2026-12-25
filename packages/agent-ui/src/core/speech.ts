@@ -2,16 +2,22 @@
  * Reads text out loud. `speak` resolves once it has finished, or as soon as `signal` aborts, and rejects when it
  * can't read. Message and Read Aloud never have one of their own: the host passes one, so it decides which voice
  * reads, and where. `pause`, `resume` and `setRate` are optional: Read Aloud offers Pause and a speed only with them.
+ * A speed belongs to one reading: a `speak` without `rate` reads at 1, whatever another reader chose.
  */
 export interface SpeechOutput {
-  speak(text: string, signal: AbortSignal): Promise<void>;
+  speak(text: string, signal: AbortSignal, options?: SpeechReadOptions): Promise<void>;
   /** Pauses what `speak` is reading. */
   pause?(): void;
   /** Goes on reading from where `pause` stopped. */
   resume?(): void;
-  /** Reads at this speed, 1 being normal, from now on or from the next sentence. */
+  /** Changes the speed of what `speak` is reading, 1 being normal, at once or from the next sentence. */
   setRate?(rate: number): void;
 }
+
+export type SpeechReadOptions = {
+  /** The speed this reading starts at, 1 being normal. */
+  rate?: number;
+};
 
 // The reader speaking on the page: Message's Read aloud or a Read Aloud. Starting another stops it.
 let speaking: (() => void) | undefined;
@@ -61,13 +67,20 @@ const pieces = (text: string): string[] => {
  * time, so a new speed takes effect from the next of them.
  */
 export const createSpeechSynthesis = ({ lang }: SpeechSynthesisOptions = {}): SpeechOutput => {
-  let rate = 1;
+  let current: { rate: number } | undefined;
   return {
-    speak: (text, signal) =>
+    speak: (text, signal, options) =>
       new Promise((resolve, reject) => {
         const synthesis = globalThis.speechSynthesis;
         if (!synthesis || typeof SpeechSynthesisUtterance === "undefined")
           return reject(new Error("unsupported"));
+        // Chrome and Safari keep a pause through `cancel()`, which would leave every later reading silent.
+        const silence = () => {
+          synthesis.cancel();
+          synthesis.resume();
+        };
+        const reading = { rate: options?.rate ?? 1 };
+        current = reading;
         const queue = pieces(text);
         if (signal.aborted || !queue.length) return resolve();
         const next = () => {
@@ -75,7 +88,7 @@ export const createSpeechSynthesis = ({ lang }: SpeechSynthesisOptions = {}): Sp
           if (piece === undefined || signal.aborted) return resolve();
           const utterance = new SpeechSynthesisUtterance(piece);
           utterance.lang = lang || document.documentElement.lang;
-          utterance.rate = rate;
+          utterance.rate = reading.rate;
           utterance.onend = next;
           utterance.onerror = (event) =>
             STOPPED.has(event.error) ? resolve() : reject(new Error(event.error));
@@ -83,17 +96,17 @@ export const createSpeechSynthesis = ({ lang }: SpeechSynthesisOptions = {}): Sp
         };
         // The signal is the reader's own, so nothing else listens to it.
         signal.onabort = () => {
-          synthesis.cancel();
+          silence();
           resolve();
         };
         // One voice at a time: whatever another reader left speaking stops first.
-        synthesis.cancel();
+        silence();
         next();
       }),
     pause: () => globalThis.speechSynthesis?.pause(),
     resume: () => globalThis.speechSynthesis?.resume(),
     setRate: (value) => {
-      rate = value;
+      if (current) current.rate = value;
     },
   };
 };
@@ -114,10 +127,12 @@ export const createAudioSpeech = (
   load: (text: string, signal: AbortSignal) => Promise<SpeechAudio>,
   { mediaType }: AudioSpeechOptions = {},
 ): SpeechOutput => {
-  let rate = 1;
+  let current: { rate: number } | undefined;
   let audio: HTMLAudioElement | undefined;
   return {
-    speak: async (text, signal) => {
+    speak: async (text, signal, options) => {
+      const reading = { rate: options?.rate ?? 1 };
+      current = reading;
       const source = await load(text, signal);
       if (signal.aborted) return;
       const url =
@@ -130,7 +145,7 @@ export const createAudioSpeech = (
             );
       const player = new Audio(url);
       audio = player;
-      player.playbackRate = rate;
+      player.playbackRate = reading.rate;
       try {
         await new Promise<void>((resolve, reject) => {
           player.onended = () => resolve();
@@ -149,7 +164,7 @@ export const createAudioSpeech = (
     pause: () => audio?.pause(),
     resume: () => void audio?.play(),
     setRate: (value) => {
-      rate = value;
+      if (current) current.rate = value;
       if (audio) audio.playbackRate = value;
     },
   };

@@ -96,8 +96,9 @@ test.describe("Read Aloud", () => {
     await expect(toggle(page)).toHaveAccessibleName("Read aloud");
     await expect(bar(page)).toBeHidden();
     await toggle(page).click();
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(toggle(page)).toHaveAccessibleName("Stop reading");
+    // The name says what a press does, so a pressed state would read as "Stop reading, pressed".
+    await expect(toggle(page)).not.toHaveAttribute("aria-pressed");
     await expect(bar(page)).toBeVisible();
     expect((await speech(page)).find((call) => call.startsWith("speak:"))).toMatch(
       /^speak:Retries now back off/,
@@ -115,8 +116,12 @@ test.describe("Read Aloud", () => {
     await bar(page).getByRole("button", { name: "Pause" }).focus();
     await speech(page, "finish");
     await expect(bar(page)).toBeHidden();
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle(page)).toHaveAccessibleName("Read aloud");
     await expect(toggle(page)).toBeFocused();
+
+    // The next reading starts at the speed chosen.
+    await toggle(page).click();
+    expect((await speech(page)).at(-1)).toBe("start:1.25");
   });
 
   test("a failed voice goes back to Read aloud and says so", async ({ page }) => {

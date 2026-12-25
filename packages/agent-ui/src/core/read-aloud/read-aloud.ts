@@ -188,9 +188,10 @@ export const readAloudPrimitive: ReadAloudPrimitive = definePrimitive<
       const controller = new AbortController();
       reading = controller;
       readingText = text;
-      speech.setRate?.(store.get().rate);
       store.set({ phase: "reading" });
-      new Promise<void>((resolve) => resolve(speech.speak(text, controller.signal))).then(
+      new Promise<void>((resolve) =>
+        resolve(speech.speak(text, controller.signal, { rate: store.get().rate })),
+      ).then(
         () => {
           if (reading === controller) stop();
         },
@@ -295,7 +296,6 @@ export const readAloudPrimitive: ReadAloudPrimitive = definePrimitive<
         }),
         attrs: (state) => ({
           type: "button",
-          "aria-pressed": state.phase === "idle" ? "false" : "true",
           "aria-disabled": state.canRead || state.phase !== "idle" ? undefined : "true",
           "data-kind-button": "",
           "data-read-aloud-part": "toggle",

@@ -575,6 +575,7 @@ export {
   createSpeechSynthesis,
   type SpeechAudio,
   type SpeechOutput,
+  type SpeechReadOptions,
   type SpeechSynthesisOptions,
 } from "./speech.js";
 export { isLibraryFrame, parseStack } from "./stack.js";

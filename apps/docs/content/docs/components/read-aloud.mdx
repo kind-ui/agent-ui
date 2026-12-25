@@ -73,7 +73,7 @@ const speech = createAudioSpeech(async (text, signal) => {
 
 ### Pause and Speed
 
-**Pause** shows only when the `speech` can pause and resume, and the speed only when it can change speed; both of the built-in ones can. Each press of the speed moves to the next of `rates` (1×, 1.25×, 1.5× and 2× by default), and after the last back to the first. The browser's voices take a new speed from the next sentence, and a server voice at once. Pass `defaultRate`, or `rate` with `onRateChange`, to keep the speed yourself, for example to remember it.
+**Pause** shows only when the `speech` can pause and resume, and the speed only when it can change speed; both of the built-in ones can. Each press of the speed moves to the next of `rates` (1×, 1.25×, 1.5× and 2× by default), and after the last back to the first. The browser's voices take a new speed from the next sentence, and a server voice at once. The speed belongs to this Read Aloud: a message's **Read aloud** on the same page still reads at 1×. For a `speech` of your own, `speak(text, signal, { rate })` gets the speed to start at, and `setRate` a new one while it reads. Pass `defaultRate`, or `rate` with `onRateChange`, to keep the speed yourself, for example to remember it.
 
 When Pause or the speed leaves as reading stops, focus moves to **Read aloud**.
 

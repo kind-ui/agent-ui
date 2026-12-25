@@ -36,9 +36,9 @@ export function fakeSpeech(): SpeechOutput {
     },
   });
   return {
-    speak: (text, signal) =>
+    speak: (text, signal, options) =>
       new Promise<void>((resolve, reject) => {
-        calls.push(`speak:${text}`);
+        calls.push(`speak:${text}`, `start:${options?.rate ?? 1}`);
         settle = { resolve, reject };
         signal.addEventListener("abort", () => resolve(), { once: true });
       }),

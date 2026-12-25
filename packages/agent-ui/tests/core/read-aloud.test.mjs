@@ -7,9 +7,9 @@ const voice = ({ pausable = true } = {}) => {
   const calls = [];
   const runs = [];
   const speech = {
-    speak: (text, signal) =>
+    speak: (text, signal, options) =>
       new Promise((resolve, reject) => {
-        runs.push({ text, signal, resolve, reject });
+        runs.push({ text, signal, rate: options?.rate, resolve, reject });
         signal.addEventListener("abort", () => resolve());
       }),
     setRate: (rate) => calls.push(["rate", rate]),
@@ -26,7 +26,7 @@ test("reads, pauses, resumes and stops, offering each action only when it applie
   assert.equal(reader.api.read(), true);
   assert.equal(reader.get().phase, "reading");
   assert.equal(runs[0].text, "Hello there.");
-  assert.deepEqual(calls, [["rate", 1]]);
+  assert.equal(runs[0].rate, 1);
   assert.equal(reader.api.read, undefined);
   reader.api.pause();
   assert.equal(reader.get().phase, "paused");
@@ -36,7 +36,7 @@ test("reads, pauses, resumes and stops, offering each action only when it applie
   reader.api.stop();
   assert.equal(reader.get().phase, "idle");
   assert.equal(runs[0].signal.aborted, true);
-  assert.deepEqual(calls.slice(1), [["pause"], ["resume"]]);
+  assert.deepEqual(calls, [["pause"], ["resume"]]);
 });
 
 test("ends by itself when the voice finishes, and a failure goes back to idle", async () => {
@@ -74,7 +74,7 @@ test("the speed steps through rates, reaches the voice while reading, and a cont
   ]);
   assert.deepEqual(
     calls.filter(([name]) => name === "rate").map(([, rate]) => rate),
-    [1, 1.5, 2, 1],
+    [1.5, 2, 1],
   );
   assert.equal(reader.api.setRate(3), false, "a speed outside rates is refused");
 
@@ -101,9 +101,11 @@ test("one reader speaks at a time, Message's Read aloud included", () => {
   second.api.read();
   assert.equal(first.get().phase, "idle");
   assert.equal(runs[0].signal.aborted, true);
+  second.api.nextRate();
   const message = messagePrimitive({ text: "Three", speech });
   message.api.readAloud();
   assert.equal(second.get().phase, "idle");
+  assert.equal(runs.at(-1).rate, undefined, "Message reads at the voice's own speed, not Read Aloud's");
   first.api.read();
   assert.equal(message.get().speaking, false);
 });

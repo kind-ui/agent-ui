@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createAudioSpeech, createSpeechSynthesis, messagePrimitive } from "@kind-ui/agent-ui/core";
 
-// A browser's speech synthesis: `spoken` holds each utterance, which ends when the test calls `onend`.
+// A browser's speech synthesis: `spoken` holds each utterance, which ends when the test calls `onend`. As in Chrome
+// and Safari, `cancel()` keeps a pause, and a paused synthesis reads nothing it's given.
 const install = () => {
   const spoken = [];
+  let paused = false;
   globalThis.SpeechSynthesisUtterance = class {
     lang = "";
     constructor(text) {
@@ -12,8 +14,14 @@ const install = () => {
     }
   };
   globalThis.speechSynthesis = {
-    speak: (utterance) => void spoken.push(utterance),
+    speak: (utterance) => void (paused || spoken.push(utterance)),
     cancel: () => spoken.at(-1)?.onerror?.({ error: "interrupted" }),
+    pause: () => {
+      paused = true;
+    },
+    resume: () => {
+      paused = false;
+    },
   };
   globalThis.document = { documentElement: { lang: "en-GB" } };
   return { spoken };
@@ -62,21 +70,34 @@ test("long text is read a few sentences at a time, one after another, and ends w
   );
 });
 
-test("a new speed reaches the next piece, and pause and resume reach the browser", () => {
+test("a reading starts at its own speed, and a new one reaches its next piece", () => {
   const { spoken } = install();
-  const calls = [];
-  globalThis.speechSynthesis.pause = () => calls.push("pause");
-  globalThis.speechSynthesis.resume = () => calls.push("resume");
   const speech = createSpeechSynthesis();
-  speech.setRate(1.5);
-  void speech.speak("One. ".repeat(60), new AbortController().signal);
+  const first = new AbortController();
+  void speech.speak("One. ".repeat(60), first.signal, { rate: 1.5 });
   assert.equal(spoken[0].rate, 1.5);
   speech.setRate(2);
-  speech.pause();
-  speech.resume();
   spoken[0].onend();
   assert.equal(spoken[1].rate, 2);
-  assert.deepEqual(calls, ["pause", "resume"]);
+  first.abort();
+  // Another reader, like Message's Read aloud, passes no speed and reads at 1.
+  void speech.speak("Two.", new AbortController().signal);
+  assert.equal(spoken.at(-1).rate, 1);
+});
+
+test("a reading stopped while paused doesn't leave the next one silent", () => {
+  const { spoken } = install();
+  const speech = createSpeechSynthesis();
+  const first = new AbortController();
+  void speech.speak("One.", first.signal);
+  speech.pause();
+  first.abort();
+  void speech.speak("Two.", new AbortController().signal);
+  assert.equal(spoken.at(-1).text, "Two.");
+  // A pause another reader left behind is cleared too.
+  speech.pause();
+  void speech.speak("Three.", new AbortController().signal);
+  assert.equal(spoken.at(-1).text, "Three.");
 });
 
 test("audio speech plays what load makes at the speed it's given, and stops when aborted", async () => {
@@ -107,8 +128,7 @@ test("audio speech plays what load makes at the speed it's given, and stops when
     },
     { mediaType: "audio/mpeg" },
   );
-  speech.setRate(1.25);
-  const done = speech.speak("Hi", new AbortController().signal);
+  const done = speech.speak("Hi", new AbortController().signal, { rate: 1.25 });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(loads[0].text, "Hi");
   assert.equal(played[0].src, "blob:audio/mpeg");
