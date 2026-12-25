@@ -4,6 +4,7 @@
     "conversation",
     "message",
     "markdown",
+    "markdown-table",
     "day-separator",
     "conversation-search",
     "loader",

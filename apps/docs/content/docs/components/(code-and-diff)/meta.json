@@ -1,13 +1,4 @@
 {
   "title": "Code and Diff",
-  "pages": [
-    "code-block",
-    "markdown-table",
-    "diff",
-    "change-review",
-    "file-tree",
-    "terminal",
-    "stack-trace",
-    "test-results"
-  ]
+  "pages": ["code-block", "diff", "change-review", "file-tree", "terminal", "stack-trace", "test-results"]
 }
