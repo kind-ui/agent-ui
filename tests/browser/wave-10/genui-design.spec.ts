@@ -67,6 +67,9 @@ test("on a phone, every row of buttons that wraps starts at the card's edge", as
   const title = await box(text(page, "Move the project"));
   expect((await box(button(page, "See the details"))).x).toBeGreaterThan(title.x + 200);
   await phone(page);
+  await page.addStyleTag({
+    content: '[data-slot="kind-surface-button"] { font-family: Arial, sans-serif; letter-spacing: -1px; }',
+  });
   const start = (await box(text(page, "Move the project"))).x;
   const [undo, details] = [await box(button(page, "Undo")), await box(button(page, "See the details"))];
   expect(undo.y).toBeGreaterThan((await box(text(page, "Maya moved it"))).y);
@@ -80,6 +83,24 @@ test("on a phone, every row of buttons that wraps starts at the card's edge", as
     "Make a copy instead",
   ])
     expect((await box(button(page, name))).x, name).toBe(start);
+});
+
+test("compact icon controls stay side by side on a phone", async ({ page }) => {
+  await phone(page);
+  await design(page, "aligned-buttons");
+  const controls = page.locator('[data-slot="kind-surface-row"]').first().getByRole("button");
+  await expect(controls).toHaveCount(3);
+  const first = await box(controls.first());
+  const last = await box(controls.last());
+  expect(last.y).toBe(first.y);
+  expect(last.x).toBeGreaterThan(end(first));
+});
+
+test("a phone row with explicit end alignment keeps its actions at the end", async ({ page }) => {
+  await phone(page);
+  await design(page, "aligned-buttons");
+  const row = page.locator('[data-slot="kind-surface-row"]').last();
+  expect(end(await box(button(page, "Close")))).toBeCloseTo(end(await box(row)), 0);
 });
 
 test("a photo that opens a card is at most 240px tall on a wide surface, and keeps its ratio on a phone", async ({

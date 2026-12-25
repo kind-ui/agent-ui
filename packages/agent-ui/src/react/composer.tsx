@@ -86,13 +86,13 @@ export type ComposerInputProps = ComponentProps<typeof TokenInputEditor> & { chi
 export function ComposerInput({ children, ...props }: ComposerInputProps) {
   return (
     <parts.Input>
-      {({ tokenInput }) => (
+      {({ tokenInput, hasLengthLimit }) => (
         <>
           <TokenInput {...tokenInput} renderToken={renderToken}>
             <TokenInputEditor {...props} />
             {children}
           </TokenInput>
-          <parts.LengthAlert />
+          {hasLengthLimit && <parts.LengthAlert />}
         </>
       )}
     </parts.Input>
