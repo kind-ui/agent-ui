@@ -23,7 +23,7 @@ import DiffFileUndo from "./DiffFileUndo.svelte";
 import DiffKeepAll from "./DiffKeepAll.svelte";
 import DiffLine from "./DiffLine.svelte";
 import DiffList from "./DiffList.svelte";
-import DiffShowAll from "./DiffShowAll.svelte";
+import DiffPair from "./DiffPair.svelte";
 import DiffSummary from "./DiffSummary.svelte";
 import DiffSummaryCounts from "./DiffSummaryCounts.svelte";
 import DiffSummaryError from "./DiffSummaryError.svelte";
@@ -31,6 +31,7 @@ import DiffSummaryOutcome from "./DiffSummaryOutcome.svelte";
 import DiffSummaryProgress from "./DiffSummaryProgress.svelte";
 import DiffSummaryTitle from "./DiffSummaryTitle.svelte";
 import DiffTable from "./DiffTable.svelte";
+import DiffTools from "./DiffTools.svelte";
 import DiffUndoAll from "./DiffUndoAll.svelte";
 import DiffUndoAllCancel from "./DiffUndoAllCancel.svelte";
 import DiffUndoAllConfirm from "./DiffUndoAllConfirm.svelte";
@@ -39,6 +40,12 @@ import { parts } from "./parts.js";
 
 /** The running mark while a patch streams. */
 export const DiffSummaryMark = parts.SummaryMark;
+/** Shows the old file beside the new one. Absent where there's no room for both. */
+export const DiffSplitToggle = parts.SplitToggle;
+/** Wraps long lines. Absent in the split layout, which always wraps. */
+export const DiffWrapToggle = parts.WrapToggle;
+/** Shows lines that changed only in spacing as unchanged. */
+export const DiffWhitespaceToggle = parts.WhitespaceToggle;
 /** Holds Undo all and Keep all, or Undo all's question. */
 export const DiffSummaryActions = parts.SummaryActions;
 /** Holds a file's Keep, Undo, outcome and error, at one width. */
@@ -85,7 +92,7 @@ export {
   DiffKeepAll,
   DiffLine,
   DiffList,
-  DiffShowAll,
+  DiffPair,
   DiffSummary,
   DiffSummaryCounts,
   DiffSummaryError,
@@ -93,6 +100,7 @@ export {
   DiffSummaryProgress,
   DiffSummaryTitle,
   DiffTable,
+  DiffTools,
   DiffUndoAll,
   DiffUndoAllCancel,
   DiffUndoAllConfirm,
@@ -134,4 +142,5 @@ export type DiffLineProps = ComponentProps<typeof DiffLine>;
 export type DiffCodeProps = ComponentProps<typeof DiffCode>;
 export type DiffCollapsedProps = ComponentProps<typeof DiffCollapsed>;
 export type DiffCollapsedTextProps = ComponentProps<typeof DiffCollapsedText>;
-export type DiffShowAllProps = ComponentProps<typeof DiffShowAll>;
+export type DiffPairProps = ComponentProps<typeof DiffPair>;
+export type DiffToolsProps = ComponentProps<typeof DiffTools>;

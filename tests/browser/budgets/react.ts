@@ -21,8 +21,10 @@ export const budgets = {
   terminalLine: { writes: 8, renders: 8, notified: 5, layoutReads: 37 },
   // The fixture's segments fit on one line and their header has a set height, so how many are in view doesn't depend
   // on the platform's fonts.
-  // A streamed line adds its row and renders its file's parts, whatever the file's length.
+  // A streamed line adds its row and renders its file's parts. Past 400 rows, the table also grows and the rows leaving
+  // the view are dropped, as many in a file of 1,000 lines as in one of 20,000.
   diffStream: { writes: 1, renders: 21, notified: 21, layoutReads: 18 },
+  diffStreamLong: { writes: 4, renders: 31, notified: 31, layoutReads: 38 },
   transcriptWord: { writes: 3, renders: 3, notified: 3, layoutReads: 4 },
   // 10 layout reads since UI SDK 0.1.0-beta.25 (9 on React and 8 on Web before), 11 under StrictMode, which binds the
   // segment it scrolls into view twice, so the virtualizer measures it twice.

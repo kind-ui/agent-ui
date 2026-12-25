@@ -10,19 +10,20 @@
   import DiffFilePath from "./DiffFilePath.svelte";
   import DiffFileStatus from "./DiffFileStatus.svelte";
   import DiffFileUndo from "./DiffFileUndo.svelte";
-  import DiffShowAll from "./DiffShowAll.svelte";
   import DiffTable from "./DiffTable.svelte";
+  import DiffTools from "./DiffTools.svelte";
   import { parts } from "./parts.js";
 
   let { children, ...props }: ComponentProps<typeof parts.File> = $props();
 </script>
 
-{#snippet fallback()}<parts.FileTrigger
+<!-- A single file has no summary above it to hold the tools. -->
+{#snippet fallback({ single }: { single: boolean })}<parts.FileTrigger
     ><span data-diff-name=""><DiffFilePath /><DiffFileOldPath /></span><DiffFileStatus /><DiffFileCounts
     /><parts.FileMark /></parts.FileTrigger
-  ><parts.FileActions><DiffFileError /><DiffFileUndo /><DiffFileKeep /><DiffFileOutcome /></parts.FileActions
+  >{#if single}<DiffTools />{/if}<parts.FileActions><DiffFileError /><DiffFileUndo /><DiffFileKeep /><DiffFileOutcome /></parts.FileActions
   ><parts.FileContent
-    ><DiffFileNote /><parts.Viewport><DiffTable /><DiffShowAll /></parts.Viewport></parts.FileContent
+    ><DiffFileNote /><parts.Viewport><DiffTable /></parts.Viewport></parts.FileContent
   >{/snippet}
 
 <parts.File {...props} children={children ?? fallback} />

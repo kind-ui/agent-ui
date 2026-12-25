@@ -7,6 +7,8 @@ import {
   changeReviewPrimitive,
   type DiffActionDetails,
   type DiffTarget,
+  type DiffView,
+  type DiffViewReason,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
@@ -69,6 +71,7 @@ export function defineChangeReview(): void {
         return { ...(canKeep ? {} : { onKeep: undefined }), ...(canUndo ? {} : { onUndo: undefined }) };
       },
       state: {
+        view: { get: (api) => api.getView(), set: (api, view) => api.setView(view as DiffView) },
         selected: {
           get: (api) => api.getSelected(),
           set: (api, path) => api.select(path as string),
@@ -122,10 +125,11 @@ export function defineChangeReview(): void {
           }
           const diff = el.querySelector<KindDiffElement>("kind-change-review-diff > kind-diff");
           if (!diff) return;
-          const { current, onKeep, onUndo, onOpenChange, ...props } = api.diffState(state);
+          const { current, onKeep, onUndo, onOpenChange, onViewChange, ...props } = api.diffState(state);
           write(diff, "keepHandler", onKeep);
           write(diff, "undoHandler", onUndo);
           write(diff, "openHandler", onOpenChange);
+          write(diff, "viewHandler", onViewChange);
           Object.assign(diff, props);
           const file = diff.querySelector(":scope > kind-change-review-file");
           if (current === null) {
@@ -161,6 +165,7 @@ export function defineChangeReview(): void {
 export type KindChangeReviewEvents = {
   selectedchange: UiChangeEvent<string, ChangeReviewSelectedChangeReason>;
   expandedchange: UiChangeEvent<boolean, ChangeReviewExpandedChangeReason>;
+  viewchange: UiChangeEvent<Required<DiffView>, DiffViewReason>;
   keep: CustomEvent<{ value: DiffTarget } & DiffActionDetails & Pick<UiActionDetail, "waitUntil">>;
   undo: CustomEvent<{ value: DiffTarget } & DiffActionDetails & Pick<UiActionDetail, "waitUntil">>;
 };
@@ -171,6 +176,8 @@ export interface KindChangeReviewElement
   canKeep: boolean;
   canUndo: boolean;
   files?: ChangeReviewOptions["files"];
+  view?: ChangeReviewOptions["view"];
+  defaultView?: ChangeReviewOptions["defaultView"];
   get selected(): string | null;
   set selected(path: string);
   get expanded(): boolean;
