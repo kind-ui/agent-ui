@@ -86,6 +86,7 @@ const drawItem = (
   state: PickerItemState,
   icon: IconNodes,
   trailing: IconNodes | undefined,
+  virtual: boolean,
 ) => {
   if (drawn.get(part) === state) return;
   const previous = drawn.get(part) as PickerItemState | undefined;
@@ -94,7 +95,7 @@ const drawItem = (
   const { row } = state;
   if (previous?.row !== row) {
     const text = element(document, "span", { "data-picker-item-text": "" });
-    text.append(element(document, "ui-command-item-text", {}, row.label));
+    drawLabel(text, state, virtual);
     const icons = row.icon === undefined ? [] : icon(document, row);
     const iconEl = icons.length ? element(document, "ui-command-item-icon") : undefined;
     iconEl?.append(...icons);
@@ -119,7 +120,7 @@ const drawItem = (
     );
   }
   const text = part.querySelector("[data-picker-item-text]");
-  if (text) drawLabel(text, state);
+  if (text) drawLabel(text, state, virtual);
   let description = text?.querySelector("[data-picker-description]");
   if (!state.description.length) description?.remove();
   else {
@@ -134,19 +135,21 @@ const drawItem = (
 const marked = (document: Document, segments: PickerItemState["description"]) =>
   segments.map((segment) => (segment.match ? element(document, "mark", {}, segment.text) : segment.text));
 
-// Command marks its own label, but not where it doesn't filter, as in a virtualized list, so the row draws the marks.
-const drawLabel = (text: Element, { row, labelSegments }: PickerItemState) => {
+// Command marks its own label, but not in a virtualized list, whose rows it doesn't render, so the row draws it there
+// from the start: a `ui-command-item-text` would be marked by Command just before being swapped out.
+const drawLabel = (text: Element, { row, labelSegments }: PickerItemState, virtual: boolean) => {
   const document = text.ownerDocument;
+  const segments = labelSegments ?? (virtual ? [{ text: row.label, match: false }] : undefined);
   let label = text.firstElementChild;
-  if (!label || (label.localName === "span") !== (labelSegments !== undefined)) {
-    const next = labelSegments
+  if (!label || (label.localName === "span") !== (segments !== undefined)) {
+    const next = segments
       ? element(document, "span", { "data-slot": "command-item-text" })
       : element(document, "ui-command-item-text", {}, row.label);
     label?.replaceWith(next);
     if (!label) text.prepend(next);
     label = next;
   }
-  if (labelSegments) label.replaceChildren(...marked(document, labelSegments));
+  if (segments) label.replaceChildren(...marked(document, segments));
 };
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
@@ -356,13 +359,13 @@ export function pickerElements<P extends Primitive>(
           if (button && owned.has(button)) drawTriggerOf(button, state, api);
           const command = el.querySelector(`${tag}-command`);
           const commandState: PickerCommandState = api.commandState(state);
+          const virtual = config.list ? commandState.virtual : undefined;
           // A virtualized list's rows are the component's, drawn before Command reads `items`: `ui-command` draws every
           // item itself while its list has no rows of its own.
           if (command && owned.has(command)) config.list?.(command, commandState, state, api);
           if (command && owned.has(command) && drawn.get(command) !== commandState) {
             drawn.set(command, commandState);
             const root = command.querySelector<Element & Record<string, unknown>>("ui-command");
-            const virtual = config.list ? commandState.virtual : undefined;
             if (root)
               for (const [key, value] of Object.entries((virtual ?? commandState).props))
                 write(root, key, value);
@@ -395,7 +398,7 @@ export function pickerElements<P extends Primitive>(
             if (!owned.has(part) && part.firstChild) continue;
             owned.add(part);
             const item = api.itemState(state, part.getAttribute("value") ?? "");
-            if (item) drawItem(part, item, icon, config.trailing);
+            if (item) drawItem(part, item, icon, config.trailing, virtual !== undefined);
           }
           config.draw?.(el, state, api);
         };

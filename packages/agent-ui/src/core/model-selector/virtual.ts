@@ -7,8 +7,8 @@ export const VIRTUAL_THRESHOLD = 100;
 
 /** The section label's and footer separator's heights in picker.css, and a row's until the list reads its own. */
 export const ROW_HEIGHT = 44;
-export const LABEL_HEIGHT = 28;
-export const SEPARATOR_HEIGHT = 9;
+const LABEL_HEIGHT = 28;
+const SEPARATOR_HEIGHT = 9;
 const FIRST_ROWS = 10;
 
 /** A line of the virtual list. `position` is a row's place among the rows, which Command counts them by. */
