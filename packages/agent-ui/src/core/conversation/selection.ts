@@ -8,13 +8,14 @@ const offsetIn = (row: HTMLElement, node: Node, offset: number) => {
   return range.toString().length;
 };
 
-// The text node and offset `offset` characters into `row`, clamped to its end.
-const pointIn = (row: HTMLElement, offset: number): [Node, number] => {
+// The text node and offset `offset` characters into `row`, clamped to its end. A start at the edge between two text
+// nodes goes to the next one, or the selection would begin in the block before and take its line break.
+const pointIn = (row: HTMLElement, offset: number, start = false): [Node, number] => {
   const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
   let last: Text | undefined;
   let left = offset;
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    if (left <= node.length) return [node, left];
+    if (left < node.length || (left === node.length && !start)) return [node, left];
     left -= node.length;
     last = node;
   }
@@ -48,7 +49,7 @@ export function bindConversationSelection(
     const endRow = saved && rows.get(saved.end.index);
     if (!saved || !startRow?.isConnected || !endRow?.isConnected) return;
     const range = doc.createRange();
-    range.setStart(...pointIn(startRow, saved.start.offset));
+    range.setStart(...pointIn(startRow, saved.start.offset, true));
     range.setEnd(...pointIn(endRow, saved.end.offset));
     selection.removeAllRanges();
     selection.addRange(range);
