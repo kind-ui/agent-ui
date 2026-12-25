@@ -21,8 +21,10 @@ export const budgets = {
   terminalLine: { writes: 8, renders: 8, notified: 5, layoutReads: 37 },
   // The fixture's segments fit on one line and their header has a set height, so how many are in view doesn't depend
   // on the platform's fonts.
-  // A streamed line adds its row and renders its file's parts, whatever the file's length.
+  // A streamed line adds its row and renders its file's parts. Past 400 rows, the table also grows and the rows leaving
+  // the view are dropped, as many in a file of 1,000 lines as in one of 20,000.
   diffStream: { writes: 1, renders: 21, notified: 21, layoutReads: 18 },
+  diffStreamLong: { writes: 4, renders: 31, notified: 31, layoutReads: 38 },
   transcriptWord: { writes: 3, renders: 3, notified: 3, layoutReads: 4 },
   // 10 layout reads since UI SDK 0.1.0-beta.25 (9 on React and 8 on Web before), 11 under StrictMode, which binds the
   // segment it scrolls into view twice, so the virtualizer measures it twice.
@@ -52,6 +54,11 @@ export const budgets = {
   changeReviewSelect: { writes: 14, renders: 94, notified: 93, layoutReads: 0 },
   changeReviewKeepAll: { writes: 10, renders: 57, notified: 11 },
 
+  // A virtualized model list renders only the rows near view, so an arrow key and a typed character cost the same at
+  // 200 models as at 5,000. A key that scrolls adds the row coming into view; a character ranks every model and draws
+  // the matches in view. StrictMode writes a few more, binding new rows twice.
+  modelMove: { writes: 12, renders: 43, notified: 5 },
+  modelSearch: { writes: 102, renders: 209, notified: 25 },
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its budgets right below its own line.
 
   // wave-6-task-2: Thread List

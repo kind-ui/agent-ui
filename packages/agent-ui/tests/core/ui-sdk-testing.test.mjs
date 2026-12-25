@@ -132,6 +132,7 @@ const cases = {
     keys: {
       file: ["a.ts", "b.ts"],
       line: ["a.ts#0.0", "a.ts#0.1", "a.ts#0.2", "a.ts#1.0"],
+      pair: ["a.ts#0.0"],
       change: ["a.ts#h0", "a.ts#h1"],
       column: ["old", "new", "sign", "code"],
     },
@@ -179,7 +180,10 @@ const cases = {
     },
   },
   modelControl: { options: { label: "Model", models, model: "m1", levels, settings } },
-  modelSelector: { options: { models, value: "m1", onValueChange: noop }, keys: { item: ["i:m1"] } },
+  modelSelector: {
+    options: { models, value: "m1", onValueChange: noop, providerRail: true, defaultFavorites: ["m1"] },
+    keys: { item: ["i:m1"], pin: ["i:m1"] },
+  },
   notice: { options: { variant: "info", label: "Heads up", onDismiss: noop } },
   picker: {
     options: { items: [{ value: "a", label: "A" }], actions: [{ id: "more", label: "More" }], value: "a" },
@@ -215,6 +219,9 @@ const cases = {
   reasoning: { options: { ...step, text: "Thinking **hard**" } },
   selection: { options: { label: "Text", actions: [{ id: "ask", label: "Ask" }] }, keys: { item: ["ask"] } },
   settingsMenu: { options: { label: "Settings", settings, values: { web: true, tone: "low" } } },
+  kbd: { options: { keys: "mod+k" } },
+  shortcutsSheet: { options: { shortcut: "shift+?", defaultOpen: true } },
+  readAloud: { options: { text: "Hello there.", speech: { speak: async () => {} } } },
   connectors: {
     options: {
       connectors: [
@@ -317,6 +324,7 @@ const cases = {
       onSelect: noop,
       onRename: noop,
       onDelete: noop,
+      hoverPreview: true,
     },
     keys: {
       heading: ["heading:pinned", "heading:done"],
@@ -329,6 +337,7 @@ const cases = {
       // Present only without a status mark, and in `view: "archived"`.
       unread: ["b"],
       unarchive: ["b"],
+      preview: ["a"],
       ...Object.fromEntries(["fold-row", "fold-cell", "fold"].map((slot) => [slot, ["fold:done"]])),
     },
   },

@@ -364,6 +364,7 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
             () => store.get().shortcut,
             (event) => api.setOpen(true, { reason: "shortcut", event }),
             {
+              description: store.get().label,
               // Checked before the key press is taken, so a disabled or open search leaves the keys to the page.
               when: () => {
                 const { open, disabled } = store.get();

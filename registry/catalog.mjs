@@ -110,7 +110,7 @@ export const components = {
     when: "a person picks the model from a searchable list grouped by provider.",
     title: "Model Selector",
     description:
-      "A button that opens a searchable list of models grouped by provider, with their logos, costs and footer actions.",
+      "A button that opens a searchable list of models grouped by provider, with their logos, costs, favorites, a provider rail and footer actions.",
     uses: ["picker"],
   },
   "reasoning-effort": {
@@ -490,6 +490,13 @@ export const components = {
       "A Share button whose dialog chooses who can open the chat and shows the link the host makes, with Copy link.",
     uses: ["internal-segmented-control"],
   },
+  toaster: {
+    group: "shell",
+    when: "you confirm something briefly, like a copied link, offer Undo, or say a background chat finished.",
+    title: "Toast",
+    description: "Brief messages in a corner that stack, swipe away and take an action like Undo.",
+    uses: [],
+  },
 
   // wave-6-task-9: Message author, time and outcomes
 
@@ -503,6 +510,29 @@ export const components = {
     title: "Conversation Search",
     description:
       "A find bar over a conversation's messages that counts matches, moves between them and marks them on the scrollbar.",
+    uses: [],
+  },
+  kbd: {
+    group: "shell",
+    when: "a page shows a key or a shortcut, written as the person's platform writes it.",
+    title: "Kbd",
+    description: "A key or a shortcut, like mod+k, shown as ⌘K on a Mac and Ctrl+K elsewhere.",
+    uses: [],
+  },
+  "shortcuts-sheet": {
+    group: "shell",
+    when: "a person looks up which keyboard shortcuts the page has.",
+    title: "Shortcuts Sheet",
+    description:
+      "A Keyboard shortcuts button whose dialog lists every shortcut the page registered with a description, grouped.",
+    uses: [],
+  },
+  "read-aloud": {
+    group: "output",
+    when: "a person listens to an answer instead of reading it, pausing it and changing its speed.",
+    title: "Read Aloud",
+    description:
+      "A Read aloud button that speaks text through the browser or a server voice, with Pause and a speed.",
     uses: [],
   },
 

@@ -45,7 +45,7 @@ test("the widths show the page at a phone's and a tablet's width, and Reload loa
   await expect.poll(async () => (await view(page).boundingBox())?.width).toBe(390);
   await button(page, "Tablet").click();
   await expect.poll(async () => (await view(page).boundingBox())?.width).toBe(768);
-  await expectAgentActions(page, "Landing page", ["reload", "setViewport"]);
+  await expectAgentActions(page, "Landing page", ["reload", "setViewport", "expand"]);
   const checks = page.frameLocator("#preview iframe").locator("#checks");
   await checks.evaluate((el) => {
     el.textContent = "changed";
@@ -77,7 +77,7 @@ test("a page on another origin keeps its own origin, with Open in new tab and Co
   await expect(open).toHaveAttribute("rel", "noopener noreferrer");
   await button(page, "Copy URL").click();
   await expect.poll(() => readClipboard(page, browserName)).toBe(src);
-  await expectAgentActions(page, "Preview", ["reload", "setViewport", "copy"]);
+  await expectAgentActions(page, "Preview", ["reload", "setViewport", "copy", "expand"]);
 });
 
 test("a page on this origin is refused, since its scripts could reach the page", async ({ page }) => {

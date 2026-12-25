@@ -1,6 +1,6 @@
 import { type PickerRow, pickerPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
-import { getContext, type Snippet, setContext } from "svelte";
+import { type Component, getContext, type Snippet, setContext } from "svelte";
 
 export const parts = createParts(pickerPrimitive, {
   root: "div",
@@ -20,12 +20,14 @@ export type PickerParts = Pick<
 
 /**
  * How a picker draws its parts, which its root hands the parts inside it. `icon` draws a row's icon (an image URL
- * or a snippet by default; `null` draws none), and `trailing` what follows its `meta`.
+ * or a snippet by default; `null` draws none), `trailing` what follows its `meta`, and `virtual` the list's rows while
+ * it renders only those in view.
  */
 export type PickerConfig = {
   parts: PickerParts;
   icon?: Snippet<[PickerRow]> | null;
   trailing?: Snippet<[PickerRow]>;
+  virtual?: Component;
 };
 
 const key = Symbol("kind-picker");

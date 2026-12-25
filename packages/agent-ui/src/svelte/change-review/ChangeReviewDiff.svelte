@@ -22,6 +22,8 @@
         onKeep={diff.onKeep}
         onUndo={diff.onUndo}
         perChange={diff.perChange}
+        bind:view={() => diff.view, keep}
+        onViewChange={diff.onViewChange}
         highlight={diff.highlight}
         keepLabel={diff.keepLabel}
         undoLabel={diff.undoLabel}

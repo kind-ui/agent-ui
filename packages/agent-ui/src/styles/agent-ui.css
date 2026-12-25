@@ -1,5 +1,6 @@
 @import "./density.css";
 @import "./controls.css";
+@import "./full-screen.css";
 @import "./status-mark.css";
 @import "./step.css";
 @import "./step-group.css";
@@ -38,6 +39,8 @@
 @import "./approval-mode.css";
 @import "./model-control.css";
 @import "./selection.css";
+@import "./shortcuts-sheet.css";
+@import "./read-aloud.css";
 @import "./suggestion.css";
 @import "./tool.css";
 @import "./chain-of-thought.css";
@@ -59,6 +62,7 @@
 @import "./thinking-indicator.css";
 @import "./typing-indicator.css";
 @import "./streaming-text.css";
+@import "./toaster.css";
 
 /* Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its stylesheet import right below its own line. */
 

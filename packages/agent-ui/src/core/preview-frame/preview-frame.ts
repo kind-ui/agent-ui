@@ -3,6 +3,17 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createCopy } from "../clipboard.js";
 import { definePrimitive } from "../define-primitive.js";
 import {
+  createFullScreen,
+  FRAME_ZOOM,
+  FULL_SCREEN_ACTIONS,
+  type FullScreenApi,
+  type FullScreenState,
+  fullScreenRootAttrs,
+  fullScreenSlots,
+  fullScreenState,
+  withFullScreen,
+} from "../full-screen.js";
+import {
   type FrameBlock,
   type FrameSource,
   frameBlock,
@@ -44,7 +55,7 @@ export type PreviewFrameOptions = {
   defaultViewport?: PreviewViewport;
 };
 
-export type PreviewFrameState = {
+export type PreviewFrameState = FullScreenState & {
   /** The `label` option, else "Preview". */
   label: string;
   /** What the frame loads, `undefined` without `src` or `html`. */
@@ -70,7 +81,7 @@ export type PreviewFrameApi = {
   setViewport: (viewport: PreviewViewport) => boolean;
   /** Copies the URL. Offered only while there's one that isn't refused. */
   readonly copy: (() => Promise<boolean>) | undefined;
-};
+} & FullScreenApi;
 
 type ViewportProps = { value: PreviewViewport };
 
@@ -81,6 +92,7 @@ type Slot<
 
 type PreviewFrameSlots = {
   root: Slot;
+  surface: Slot;
   toolbar: Slot;
   address: Slot<BaseSlotProps, { text: string }>;
   viewport: Slot<ViewportProps & BaseSlotProps>;
@@ -90,6 +102,10 @@ type PreviewFrameSlots = {
   stage: Slot;
   view: Slot;
   status: Slot<BaseSlotProps, { text: string }>;
+  "full-screen": Slot;
+  "zoom-out": Slot;
+  "zoom-reset": Slot;
+  "zoom-in": Slot;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -134,8 +150,8 @@ const presentation = (options: PreviewFrameOptions) => {
 const phaseState = (phase: Exclude<FramePhase, "blocked">) => ({ phase, status: STATUS[phase] });
 
 /**
- * A live page or generated HTML in a sandboxed frame, with a toolbar to reload it, open or copy its URL and show it
- * at a tablet's or a phone's width. The frame's sandbox and policy come from `mountFrame`.
+ * A live page or generated HTML in a sandboxed frame, with a toolbar to reload it, open or copy its URL, show it
+ * at a tablet's or a phone's width, and show it full screen and zoomed. The frame's sandbox and policy come from `mountFrame`.
  */
 export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
   PreviewFrameOptions,
@@ -157,6 +173,7 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
     viewport: isViewport(options.defaultViewport) ? options.defaultViewport : "desktop",
     loads: 0,
     copied: false,
+    ...fullScreenState(),
   }),
   sync: presentation,
   controlled: ["phase", "viewport"],
@@ -164,20 +181,24 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
     const { store } = context;
     const copy = createCopy(context);
     const copyUrl = () => copy(store.get().url ?? "");
-    return {
-      reload: () => {
-        if (store.get().source) store.set({ ...phaseState("loading"), loads: store.get().loads + 1 });
+    return withFullScreen(
+      {
+        reload: () => {
+          if (store.get().source) store.set({ ...phaseState("loading"), loads: store.get().loads + 1 });
+        },
+        setViewport: (viewport) => {
+          if (!isViewport(viewport)) return false;
+          store.set({ viewport });
+          return true;
+        },
+        get copy() {
+          const { url, phase } = store.get();
+          return url && phase !== "blocked" ? copyUrl : undefined;
+        },
       },
-      setViewport: (viewport) => {
-        if (!isViewport(viewport)) return false;
-        store.set({ viewport });
-        return true;
-      },
-      get copy() {
-        const { url, phase } = store.get();
-        return url && phase !== "blocked" ? copyUrl : undefined;
-      },
-    };
+      createFullScreen(store, FRAME_ZOOM, { snap: true }),
+      store,
+    ) as PreviewFrameApi;
   },
   slots: (slot) => ({
     root: slot({
@@ -187,8 +208,14 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
         "data-preview-frame-part": "root",
         "data-state": state.phase,
         "data-viewport": state.viewport,
+        ...fullScreenRootAttrs(state),
       }),
     }),
+    ...fullScreenSlots<PreviewFrameState, PreviewFrameApi>(
+      slot,
+      (name) => ({ "data-preview-frame-part": name }),
+      FRAME_ZOOM,
+    ),
     toolbar: slot({
       attrs: () => ({ "data-preview-frame-part": "toolbar" }),
     }),
@@ -307,7 +334,7 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
     }),
   }),
   agent: {
-    actions: ["reload", "setViewport", "copy"],
+    actions: ["reload", "setViewport", "copy", ...FULL_SCREEN_ACTIONS],
     items: () => PREVIEW_VIEWPORTS.map((viewport) => ({ ...viewport })),
     closed: true,
   },

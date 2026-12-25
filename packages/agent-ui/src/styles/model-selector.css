@@ -1,5 +1,5 @@
-/* Model Selector (spec §7) is a Picker (`picker.css`); only its trigger's widest width has a name of its own, read on
-   the trigger so it can be set there too, as in 0.4. */
+/* Model Selector (spec §7) is a Picker (`picker.css`); its trigger's widest width has a name of its own, read on the
+   trigger so it can be set there too, as in 0.4. Pins, the provider rail and the virtualized list are its own. */
 @layer components {
   [data-slot="kind-model-selector-trigger"] {
     --kind-picker-trigger-width: var(--kind-model-selector-width, 14rem);
@@ -19,6 +19,211 @@
       & > :not([data-picker-icon]) {
         display: none;
       }
+    }
+  }
+
+  :where([data-kind="model-selector"]) {
+    /* Lucide "star" and "layout-grid", see THIRD_PARTY_NOTICES.md. */
+    --kind-model-selector-icon-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z'/%3E%3C/svg%3E");
+    --kind-model-selector-icon-star-filled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z'/%3E%3C/svg%3E");
+    --kind-model-selector-icon-all: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='7' height='7' x='3' y='3' rx='1'/%3E%3Crect width='7' height='7' x='14' y='3' rx='1'/%3E%3Crect width='7' height='7' x='14' y='14' rx='1'/%3E%3Crect width='7' height='7' x='3' y='14' rx='1'/%3E%3C/svg%3E");
+  }
+
+  /* A row's pin shows while the row is highlighted, and always once pinned or on a touch screen. */
+  [data-picker-part="pin"] {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  [data-picker-pin-mark] {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--kind-radius-sm);
+    cursor: pointer;
+    opacity: 0;
+
+    &::before {
+      content: "";
+      width: var(--kind-icon-size-sm);
+      height: var(--kind-icon-size-sm);
+      background-color: var(--kind-color-muted);
+      mask: var(--kind-model-selector-icon-star) center / contain no-repeat;
+    }
+    &:hover {
+      background: var(--kind-color-hover);
+
+      &::before {
+        background-color: var(--kind-color-fg);
+      }
+    }
+  }
+  [data-picker-part="pin"][data-pinned] [data-picker-pin-mark] {
+    opacity: 1;
+
+    &::before {
+      background-color: var(--kind-color-fg);
+      mask-image: var(--kind-model-selector-icon-star-filled);
+    }
+  }
+  [data-slot="command-item"]:is(:hover, [data-highlighted]) [data-picker-pin-mark] {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    [data-picker-pin-mark] {
+      opacity: 1;
+    }
+  }
+  @media (pointer: coarse) {
+    [data-picker-pin-mark] {
+      width: var(--kind-picker-row-height, 44px);
+      height: var(--kind-picker-row-height, 44px);
+    }
+  }
+
+  /* The rail sits beside the list, whose height then holds still, so choosing a provider never moves the popup. */
+  [data-picker-part="content"]:has(> [data-picker-part="rail"]) {
+    width: calc(var(--kind-picker-content-width, 20rem) + var(--kind-model-selector-rail-width, 3rem));
+    padding-inline-start: var(--kind-model-selector-rail-width, 3rem);
+
+    & [data-slot="command"] {
+      height: calc(var(--kind-command-input-height) + var(--kind-command-list-max-height));
+    }
+    & [data-slot="command"] > [data-slot="command-list"] {
+      flex: 1;
+      min-height: 0;
+    }
+  }
+  [data-picker-part="rail"] {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    width: var(--kind-model-selector-rail-width, 3rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-inline-end: 1px solid var(--kind-color-hairline);
+
+    & [data-slot="segmented-control"] {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 0;
+    }
+    & [data-slot="segmented-control-item"] {
+      display: inline-grid;
+      flex-shrink: 0;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--kind-radius-md);
+      color: var(--kind-color-muted);
+      outline: none;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--kind-color-hover);
+        color: var(--kind-color-fg);
+      }
+      &[data-checked] {
+        background: var(--kind-color-selected);
+        color: var(--kind-color-fg);
+      }
+      &:focus-visible {
+        outline: var(--kind-focus-ring);
+        outline-offset: var(--kind-focus-offset-inset);
+      }
+      &[data-disabled] {
+        opacity: var(--kind-disabled-opacity);
+        cursor: not-allowed;
+      }
+    }
+  }
+  [data-picker-tab-icon] {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    font-size: var(--kind-text-xs);
+    font-weight: 600;
+
+    & > :is(img, svg) {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  }
+  :is([data-picker-tab="all"], [data-picker-tab="favorites"]) [data-picker-tab-icon] {
+    background-color: currentColor;
+    mask: var(--kind-model-selector-icon-all) center / contain no-repeat;
+  }
+  [data-picker-tab="favorites"] [data-picker-tab-icon] {
+    mask-image: var(--kind-model-selector-icon-star);
+  }
+
+  @media (pointer: coarse) {
+    [data-picker-part="rail"] [data-slot="segmented-control-item"] {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  /* A sheet lays the rail in a row above the search field. */
+  [data-picker-part="content"][data-presentation="sheet"]:has(> [data-picker-part="rail"]) {
+    width: 100%;
+    padding-inline-start: 0;
+    /* The list gives up height for the rail on a short screen. */
+    --kind-command-list-max-height: min(
+      20rem,
+      calc(var(--available-height, 22.5rem) - var(--kind-command-input-height) - 55px)
+    );
+
+    & > [data-picker-part="rail"] {
+      position: relative;
+      width: auto;
+      overflow-x: auto;
+      border-inline-end: 0;
+      border-block-end: 1px solid var(--kind-color-hairline);
+
+      & [data-slot="segmented-control"] {
+        flex-direction: row;
+        padding: 4px 8px;
+      }
+    }
+  }
+
+  /* The virtualized list: the `rows` part is as tall as every row, and holds only those near view. */
+  [data-picker-part="rows"] {
+    position: relative;
+    display: block;
+    height: var(--kind-model-selector-rows);
+
+    & :is([data-slot="command-item"], [data-picker-virtual-label], [data-slot="command-separator"]) {
+      position: absolute;
+      inset-inline: 0;
+    }
+  }
+  [data-picker-virtual-label] {
+    padding: 6px 10px 4px;
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    font-weight: 500;
+    line-height: 1rem;
+  }
+
+  @media (forced-colors: active) {
+    [data-picker-pin-mark]::before,
+    :is([data-picker-tab="all"], [data-picker-tab="favorites"]) [data-picker-tab-icon] {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+    [data-picker-part="rail"] [data-slot="segmented-control-item"][data-checked]:not(:focus-visible) {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
     }
   }
 }

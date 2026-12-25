@@ -17,6 +17,7 @@ const pages = [
   "terminal&case=all",
   "context-bar&case=all",
   "dictation&case=default",
+  "toaster&case=stack",
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its pages right below its own line.
 

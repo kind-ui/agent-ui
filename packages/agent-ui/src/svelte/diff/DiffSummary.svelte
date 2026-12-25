@@ -7,6 +7,7 @@
   import DiffSummaryOutcome from "./DiffSummaryOutcome.svelte";
   import DiffSummaryProgress from "./DiffSummaryProgress.svelte";
   import DiffSummaryTitle from "./DiffSummaryTitle.svelte";
+  import DiffTools from "./DiffTools.svelte";
   import DiffUndoAll from "./DiffUndoAll.svelte";
   import DiffUndoAllCancel from "./DiffUndoAllCancel.svelte";
   import DiffUndoAllConfirm from "./DiffUndoAllConfirm.svelte";
@@ -18,7 +19,7 @@
 
 {#snippet fallback()}<div data-diff-heading=""
     ><DiffSummaryTitle /><DiffSummaryCounts /><DiffSummaryProgress /><DiffSummaryOutcome /></div
-  ><parts.SummaryMark /><parts.SummaryActions
+  ><parts.SummaryMark /><DiffTools /><parts.SummaryActions
     ><DiffUndoAllQuestion /><DiffUndoAll /><DiffKeepAll /><DiffUndoAllCancel /><DiffUndoAllConfirm
     /></parts.SummaryActions
   ><DiffSummaryError />{/snippet}

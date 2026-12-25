@@ -1,18 +1,21 @@
 import {
   foldLabel,
+  reorderHelp,
   type ThreadListApi,
   type ThreadListEntry,
   type ThreadListLoadReason,
   type ThreadListMenuContentState,
   type ThreadListOptions,
+  type ThreadListPreviewState,
   type ThreadListReason,
+  type ThreadListReorderDetails,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
   WORDS,
 } from "@kind-ui/agent-ui/core";
-import type { ActionDetails, ChangeDetails } from "@ui-sdk/core";
+import type { ActionDetails, ChangeDetails, VirtualAnchor } from "@ui-sdk/core";
 import type { AlertDialogOpenChangeReason } from "@ui-sdk/core/alert-dialog";
 import type { MenuOpenChangeReason } from "@ui-sdk/core/menu";
 import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@ui-sdk/web";
@@ -22,10 +25,11 @@ import type {
   UiDetailedChangeEvent,
   UiElement,
 } from "@ui-sdk/web/events";
+import "@ui-sdk/web/hover-card";
 import { defineInternalAlertDialog } from "./internal/alert-dialog.js";
 import { defineInternalMenu, menuElement as element, placeMenuChild as place } from "./internal/menu.js";
 
-const DEFAULT_PARTS = `<kind-thread-list-new><button><span data-thread-list-icon="new" aria-hidden="true"></span>New chat</button></kind-thread-list-new><kind-thread-list-empty></kind-thread-list-empty><kind-thread-list-viewport><kind-thread-list-grid><div></div></kind-thread-list-grid><kind-thread-list-end></kind-thread-list-end></kind-thread-list-viewport><kind-thread-list-menu><kind-internal-menu><ui-menu><kind-thread-list-menu-content><ui-menu-content align="end" side-offset="4" data-agent-hidden></ui-menu-content></kind-thread-list-menu-content></ui-menu></kind-internal-menu></kind-thread-list-menu><kind-thread-list-dialog><kind-internal-alert-dialog><ui-alert-dialog><ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop><ui-alert-dialog-content hidden><ui-alert-dialog-title></ui-alert-dialog-title><ui-alert-dialog-description></ui-alert-dialog-description><div data-thread-list-answers><kind-thread-list-dialog-error>Couldn't delete. Try again.</kind-thread-list-dialog-error><kind-thread-list-dialog-cancel><button>Cancel</button></kind-thread-list-dialog-cancel><kind-thread-list-dialog-delete><button>Delete</button></kind-thread-list-dialog-delete></div></ui-alert-dialog-content></ui-alert-dialog></kind-internal-alert-dialog></kind-thread-list-dialog>`;
+const DEFAULT_PARTS = `<kind-thread-list-new><button><span data-thread-list-icon="new" aria-hidden="true"></span>New chat</button></kind-thread-list-new><kind-thread-list-empty></kind-thread-list-empty><kind-thread-list-viewport><kind-thread-list-grid><div></div></kind-thread-list-grid><kind-thread-list-end></kind-thread-list-end></kind-thread-list-viewport><kind-thread-list-menu><kind-internal-menu><ui-menu><kind-thread-list-menu-content><ui-menu-content align="end" side-offset="4" data-agent-hidden></ui-menu-content></kind-thread-list-menu-content></ui-menu></kind-internal-menu></kind-thread-list-menu><kind-thread-list-dialog><kind-internal-alert-dialog><ui-alert-dialog><ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop><ui-alert-dialog-content hidden><ui-alert-dialog-title></ui-alert-dialog-title><ui-alert-dialog-description></ui-alert-dialog-description><div data-thread-list-answers><kind-thread-list-dialog-error>Couldn't delete. Try again.</kind-thread-list-dialog-error><kind-thread-list-dialog-cancel><button>Cancel</button></kind-thread-list-dialog-cancel><kind-thread-list-dialog-delete><button>Delete</button></kind-thread-list-dialog-delete></div></ui-alert-dialog-content></ui-alert-dialog></kind-internal-alert-dialog></kind-thread-list-dialog><kind-thread-list-instructions></kind-thread-list-instructions><kind-thread-list-preview-card></kind-thread-list-preview-card>`;
 
 // Parts this element wrote into. A part someone wrote into keeps what they wrote, as React's children do. Kept across
 // instances, because UI SDK rebuilds one when the element returns to the page.
@@ -95,6 +99,10 @@ const drawnTimes = new WeakMap<Element, ThreadListTimeState>();
 const rowSummaries = new WeakMap<Element, Element>();
 const drawnSummaries = new WeakMap<Element, ThreadListSummaryState>();
 
+// Summary and preview text, split on backticks, odd pieces being code.
+const codeNodes = (document: Document, pieces: string[]) =>
+  pieces.map((piece, index) => (index % 2 ? element(document, "code", {}, piece) : piece));
+
 /** "Approval · Run `rm -rf dist`?": the lead, then the summary with its code. */
 const drawSummary = (row: Element, summary: ThreadListSummaryState) => {
   const target = rowSummaries.get(row);
@@ -102,11 +110,7 @@ const drawSummary = (row: Element, summary: ThreadListSummaryState) => {
   drawnSummaries.set(target, summary);
   const document = target.ownerDocument;
   const { lead, pieces } = summary;
-  target.replaceChildren(
-    lead,
-    lead && pieces.length ? " · " : "",
-    ...pieces.map((piece, index) => (index % 2 ? element(document, "code", {}, piece) : piece)),
-  );
+  target.replaceChildren(lead, lead && pieces.length ? " · " : "", ...codeNodes(document, pieces));
 };
 
 const drawTime = (row: Element, time: ThreadListTimeState) => {
@@ -116,7 +120,8 @@ const drawTime = (row: Element, time: ThreadListTimeState) => {
   if (target.textContent !== time.label) target.textContent = time.label;
 };
 
-const newRow = (document: Document, id: string) => {
+// `card` is the preview card's id, which each link names as its `ui-hover-card-trigger`.
+const newRow = (document: Document, id: string, card: string | undefined) => {
   const anchor = element(document, "a");
   anchor.append(
     element(document, "span", { "data-thread-list-title": "" }),
@@ -126,7 +131,12 @@ const newRow = (document: Document, id: string) => {
   const summary = element(document, "kind-thread-list-summary", { value: id });
   anchor.append(summary);
   const link = element(document, "kind-thread-list-link", { value: id });
-  link.append(anchor);
+  if (card) {
+    // The payload is read as the trigger connects.
+    const trigger = Object.assign(element(document, "ui-hover-card-trigger", { for: card }), { payload: id });
+    trigger.append(anchor);
+    link.append(trigger);
+  } else link.append(anchor);
   const cell = element(document, "kind-thread-list-link-cell", { value: id });
   const editor = element(document, "kind-thread-list-editor", { value: id });
   editor.append(element(document, "input", { type: "text" }));
@@ -180,14 +190,21 @@ const drawEntry = (row: Element, entry: ThreadListEntry) => {
   if (text && text.textContent !== entry.thread.title) text.textContent = entry.thread.title;
 };
 
-// Each grid's row elements by key, so drawing reads no attributes.
-const gridRows = new WeakMap<Element, Map<string, Element>>();
+// Each grid's row elements by key, so drawing reads no attributes, and the preview card they were made for.
+const gridRows = new WeakMap<Element, { card: string | undefined; rows: Map<string, Element> }>();
 
 /** Draws a heading or a row for each row in view, reusing each key's element and removing those that left. */
-const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi) => {
+const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi, card: string | undefined) => {
   const document = grid.ownerDocument;
-  const rows = gridRows.get(grid) ?? new Map<string, Element>();
-  gridRows.set(grid, rows);
+  let drawn = gridRows.get(grid);
+  // Turning `hoverPreview` on or off makes the rows again.
+  if (drawn?.card !== card) {
+    for (const row of drawn?.rows.values() ?? []) row.remove();
+    drawn = undefined;
+  }
+  drawn ??= { card, rows: new Map() };
+  gridRows.set(grid, drawn);
+  const { rows } = drawn;
   const wanted = new Set(state.visible.map((item) => item.key));
   // Rows that left go first, so the rest are already in order.
   for (const [key, row] of rows) {
@@ -206,7 +223,7 @@ const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi) => 
           ? newHeading(document, item.key)
           : entry.type === "fold"
             ? newFold(document, item.key)
-            : newRow(document, item.key);
+            : newRow(document, item.key, card);
       rows.set(item.key, row);
     }
     drawEntry(row, entry);
@@ -269,17 +286,74 @@ const drawEnd = (end: Element | null, status: ThreadListState["loadStatus"]) => 
   }
 };
 
+const drawnPreviews = new WeakMap<Element, ThreadListPreviewState>();
+
+const drawPreview = (part: Element, preview: ThreadListPreviewState) => {
+  if (!ownedOrEmpty(part) || drawnPreviews.get(part) === preview) return;
+  drawnPreviews.set(part, preview);
+  const document = part.ownerDocument;
+  const span = (name: string, content: (string | Node)[]) => {
+    const line = element(document, "span", { "data-thread-list-preview": name });
+    line.append(...content);
+    return line;
+  };
+  const { title, meta, summary, text } = preview;
+  part.replaceChildren(
+    span("title", [title]),
+    ...(meta ? [span("meta", [meta])] : []),
+    ...(summary.length ? [span("summary", codeNodes(document, summary))] : []),
+    ...(text ? [span("text", [text])] : []),
+  );
+};
+
+type HoverCardElement = Element & { controller?: unknown; disabled?: boolean };
 type MenuElement = Element & { controller?: unknown; presentation?: unknown; open?: boolean };
 type FocusElement = Element & { initialFocus?: unknown; finalFocus?: unknown };
 type DialogElement = Element & { controller?: unknown; dismissible?: boolean };
+
+let previewCards = 0;
+
+/** Fills the preview card, shared by every row's link, and returns its id, which the links name. */
+const drawPreviewCard = (el: Element, state: ThreadListState, api: ThreadListApi) => {
+  const host = el.querySelector("kind-thread-list-preview-card");
+  if (!state.hoverPreview || !host) return undefined;
+  const document = el.ownerDocument;
+  if (!host.querySelector("ui-hover-card")) {
+    if (!ownedOrEmpty(host)) return undefined;
+    const card = element(document, "ui-hover-card", { id: `kind-thread-list-preview-${++previewCards}` });
+    const content = element(document, "ui-hover-card-content", {
+      side: "right",
+      align: "start",
+      "side-offset": "8",
+      "data-kind-popup": "",
+      hidden: "",
+    });
+    content.append(element(document, "kind-thread-list-preview"));
+    card.append(content);
+    host.append(card);
+  }
+  const card = host.querySelector<HoverCardElement>("ui-hover-card");
+  if (card && !card.id) card.id = `kind-thread-list-preview-${++previewCards}`;
+  const { controller, anchor, disabled } = api.previewCardState(state);
+  write(card, "controller", controller);
+  write(card, "disabled", disabled);
+  write(host.querySelector<Element & { anchor?: VirtualAnchor }>("ui-hover-card-content"), "anchor", anchor);
+  const part = host.querySelector("kind-thread-list-preview");
+  if (part && state.previewFor) {
+    if (part.getAttribute("value") !== state.previewFor) part.setAttribute("value", state.previewFor);
+    drawPreview(part, api.previewState(state, state.previewFor));
+  }
+  return card?.id;
+};
 
 /**
  * `<kind-thread-list>` fills in its parts when it has no children and draws the rows in view into its grid. Set
  * `threads` (and `groupLabels`) as properties. Callbacks are events, each offered by its attribute: `can-select`
  * (`threadselect`, cancel it to route without following the link), `can-new` (`threadnew`), `can-rename`
  * (`threadrename`, with the title as `detail.title`), `can-pin` (`pinchange`), `can-share` (`threadshare`),
- * `can-archive` (`threadarchive`), `can-unarchive` (`threadunarchive`), `can-delete` (`threaddelete`) and
- * `can-load-more` (`loadmore`). Call `event.detail.waitUntil(promise)` on `threadrename` and `threaddelete` to lock
+ * `can-archive` (`threadarchive`), `can-unarchive` (`threadunarchive`), `can-delete` (`threaddelete`),
+ * `can-load-more` (`loadmore`) and `can-reorder` (`threadreorder`, with `detail.order`). Set `toaster` to your
+ * Toaster's queue for Undo after archive, and `hover-preview` for the preview card. Call `event.detail.waitUntil(promise)` on `threadrename` and `threaddelete` to lock
  * renaming, or keep the dialog open, until it settles, and on `threadarchive` and `threadunarchive` to bring the
  * thread back if it rejects.
  */
@@ -302,6 +376,7 @@ export function defineThreadList(): void {
         canUnarchive: "boolean",
         canDelete: "boolean",
         canLoadMore: "boolean",
+        canReorder: "boolean",
       },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
@@ -315,6 +390,7 @@ export function defineThreadList(): void {
           canUnarchive,
           canDelete,
           canLoadMore,
+          canReorder,
         } = el as KindThreadListElement;
         return {
           ...(!canSelect && { onSelect: undefined }),
@@ -326,6 +402,7 @@ export function defineThreadList(): void {
           ...(!canUnarchive && { onUnarchive: undefined }),
           ...(!canDelete && { onDelete: undefined }),
           ...(!canLoadMore && { onLoadMore: undefined }),
+          ...(!canReorder && { onReorder: undefined }),
         };
       },
       // Native `select` bubbles from the rename field, and the inner menu and dialog fire events of their own.
@@ -339,6 +416,7 @@ export function defineThreadList(): void {
         onUnarchive: "threadunarchive",
         onDelete: "threaddelete",
         onLoadMore: "loadmore",
+        onReorder: "threadreorder",
       },
       render: (el, instance) => {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
@@ -354,10 +432,12 @@ export function defineThreadList(): void {
             // `open` calls `setOpen`, which would open it again without one, at the page's corner.
             if (!open) write(menu, "open", false);
           }
+          // Before the rows, whose triggers look the card up by id as they connect.
+          const card = drawPreviewCard(el, state, api);
           const host = el.querySelector("kind-thread-list-grid");
           if (host && !host.firstElementChild) host.replaceChildren(element(host.ownerDocument, "div"));
           const grid = host?.firstElementChild ?? null;
-          if (ownedOrEmpty(grid)) drawRows(grid, state, api);
+          if (ownedOrEmpty(grid)) drawRows(grid, state, api, card);
           const content = el.querySelector<FocusElement>("kind-thread-list-menu-content > ui-menu-content");
           if (content) {
             const { finalFocus, actions } = api.menuContentState(state);
@@ -378,6 +458,7 @@ export function defineThreadList(): void {
           fill(el.querySelector("kind-thread-list-dialog ui-alert-dialog-description"), description);
           drawEnd(el.querySelector("kind-thread-list-end"), state.loadStatus);
           fill(el.querySelector("kind-thread-list-empty"), WORDS.nothingWaiting);
+          fill(el.querySelector("kind-thread-list-instructions"), reorderHelp);
         };
         draw();
         return instance.subscribe(draw);
@@ -392,7 +473,14 @@ export function defineThreadList(): void {
     "heading-cell": "kind-thread-list-heading-cell",
     row: "kind-thread-list-row",
     "link-cell": "kind-thread-list-link-cell",
-    link: { tag: "kind-thread-list-link", target: wrappedChild("a"), display: "contents" },
+    // The `a` sits in a `ui-hover-card-trigger` with `hover-preview`.
+    link: {
+      tag: "kind-thread-list-link",
+      target: (el) =>
+        el.querySelector<HTMLElement>(":scope > a, :scope > ui-hover-card-trigger > a") ??
+        (el.firstElementChild as HTMLElement | null),
+      display: "contents",
+    },
     status: "kind-thread-list-status",
     unread: "kind-thread-list-unread",
     summary: "kind-thread-list-summary",
@@ -412,6 +500,9 @@ export function defineThreadList(): void {
     "dialog-delete": { tag: "kind-thread-list-dialog-delete", target: wrappedButton, display: "contents" },
     end: "kind-thread-list-end",
     retry: { tag: "kind-thread-list-retry", target: wrappedButton, display: "contents" },
+    instructions: "kind-thread-list-instructions",
+    "preview-card": "kind-thread-list-preview-card",
+    preview: "kind-thread-list-preview",
   });
 }
 
@@ -427,14 +518,16 @@ export type KindThreadListEvents = {
   threadunarchive: CustomEvent<{ value: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">>;
   threaddelete: CustomEvent<{ value: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">>;
   loadmore: CustomEvent<{ reason: ThreadListLoadReason }>;
+  threadreorder: CustomEvent<{ value: string } & ThreadListReorderDetails>;
   openchange: UiChangeEvent<boolean, MenuOpenChangeReason | AlertDialogOpenChangeReason>;
 };
 
 export interface KindThreadListElement
   extends UiElement<KindThreadListEvents>,
-    AttributeProperties<typeof threadListPrimitive, "threads" | "groupLabels"> {
+    AttributeProperties<typeof threadListPrimitive, "threads" | "groupLabels" | "toaster"> {
   threads?: ThreadListOptions["threads"];
   groupLabels?: ThreadListOptions["groupLabels"];
+  toaster?: ThreadListOptions["toaster"];
   /** Whether following a link fires `threadselect`, and agents may `select`. */
   canSelect: boolean;
   /** Shows New chat, which fires `threadnew`. */
@@ -453,6 +546,8 @@ export interface KindThreadListElement
   canDelete: boolean;
   /** Whether nearing the end and Retry fire `loadmore`. */
   canLoadMore: boolean;
+  /** Lets pinned threads be moved, which fires `threadreorder`. */
+  canReorder: boolean;
 }
 
 declare global {
@@ -486,5 +581,8 @@ declare global {
     "kind-thread-list-dialog-delete": HTMLElement;
     "kind-thread-list-end": HTMLElement;
     "kind-thread-list-retry": HTMLElement;
+    "kind-thread-list-instructions": HTMLElement;
+    "kind-thread-list-preview-card": HTMLElement;
+    "kind-thread-list-preview": HTMLElement;
   }
 }

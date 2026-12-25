@@ -50,7 +50,7 @@ The list's first file shows at first. Pressing a file in the list, or Enter on i
 
 ### Keep and Undo
 
-Pass `onKeep` and `onUndo` to offer Keep and Undo on each file and change, and Keep all and Undo all. They work as on [Diff](./diff.mdx#keep-and-undo): each gets the target, `{ path, change }`, `{ path }` or `{}` for every undecided file, and a returned promise shows **Keeping…** or **Undoing…** until it settles. A file stays locked until you report its `decision`, whether it shows or not, so Keep all keeps every file locked until each is reported. Without either handler there are no buttons and K and U do nothing. `perChange`, `highlight`, `keepLabel`, `undoLabel` and `agentConfirm` reach the Diff.
+Pass `onKeep` and `onUndo` to offer Keep and Undo on each file and change, and Keep all and Undo all. They work as on [Diff](./diff.mdx#keep-and-undo): each gets the target, `{ path, change }`, `{ path }` or `{}` for every undecided file, and a returned promise shows **Keeping…** or **Undoing…** until it settles. A file stays locked until you report its `decision`, whether it shows or not, so Keep all keeps every file locked until each is reported. Without either handler there are no buttons and K and U do nothing. `perChange`, `highlight`, `keepLabel`, `undoLabel` and `agentConfirm` reach the Diff. So does `view`, [how the lines show](./diff.mdx#split-wrap-and-whitespace), which holds from one file to the next.
 
 ### Keyboard
 
@@ -77,5 +77,5 @@ An agent connected with `createAgent` finds the review by its `label`, "Review c
 <auto-type-table path="../../../../../packages/agent-ui/src/core/change-review/change-review.ts" name="ChangeReviewAgentActions" type='Pick<ChangeReviewApi, "select" | "next" | "previous" | "expand" | "collapse">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-change-review>`, set `files` as a property; the other props are kebab-case attributes. `onSelectedChange` is the `selectedchange` event and `onExpandedChange` is `expandedchange`. Add `can-keep` and `can-undo` to offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-change-review>`, set `files` as a property; the other props are kebab-case attributes. `onSelectedChange` is the `selectedchange` event, `onExpandedChange` is `expandedchange` and `onViewChange` is `viewchange`; `view` is a property. Add `can-keep` and `can-undo` to offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value`.
 </Caption>
