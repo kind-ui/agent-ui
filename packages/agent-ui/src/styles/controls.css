@@ -421,6 +421,33 @@
     line-height: var(--kind-code-line-height);
   }
 
+  /* A key: a quiet cap a key wide at least, in the text's size and weight, so a shortcut reads beside its words. Its
+     words are written as it binds, so its width is a key's until then. */
+  :where([data-kind-kbd]) {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    margin: 0;
+    padding: 0 0.375rem;
+    border-radius: var(--kind-radius-sm);
+    background-color: var(--kind-color-hover);
+    box-shadow: inset 0 -1px 0 var(--kind-color-hairline);
+    color: var(--kind-color-muted);
+    font: inherit;
+    font-size: var(--kind-text-xs);
+    font-weight: var(--kind-font-weight-medium);
+    font-variant-numeric: tabular-nums;
+    /* Key symbols like ↩ have an emoji form, which a keycap never wants. */
+    font-variant-emoji: text;
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
+    white-space: nowrap;
+  }
+
   /* A button's default markup holds its running mark, which shows only while the button is pending, over its label,
      in the color the label would have, since a pending label is drawn clear. */
   :where([data-kind-button]) {

@@ -287,6 +287,15 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "share-dialog", case: "all", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
     { c: "share-dialog", case: "linked", interaction: press('[data-slot="kind-share-dialog-trigger"]') },
   ],
+  kbd: [{ c: "kbd", case: "all" }],
+  "shortcuts-sheet": [
+    { c: "shortcuts-sheet", case: "all", interaction: press('[data-slot="kind-shortcuts-sheet-trigger"]') },
+    { c: "shortcuts-sheet", case: "empty", interaction: press('[data-slot="kind-shortcuts-sheet-trigger"]') },
+  ],
+  "read-aloud": [
+    { c: "read-aloud", case: "all", interaction: press('[data-slot="kind-read-aloud-toggle"]') },
+    { c: "read-aloud", case: "no-speech" },
+  ],
   sidebar: [sidebar, { c: "sidebar", case: "end" }, { c: "sidebar", case: "saved" }],
   sources: [{ c: "sources", case: "all", interaction: press('[data-slot="kind-sources-trigger"]') }],
   "stack-trace": [

@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 341500,
+  "./core": 344200,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -72,6 +72,9 @@
     "previewFramePrimitive": 7650,
     "toolFramePrimitive": 9850,
     "questionPrimitive": 47750,
-    "connectorsPrimitive": 9300
+    "connectorsPrimitive": 9300,
+    "kbdPrimitive": 5600,
+    "shortcutsSheetPrimitive": 48550,
+    "readAloudPrimitive": 8150
   }
 }
