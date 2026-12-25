@@ -1,13 +1,16 @@
 import {
   codeSpans,
   type DiffColumn as DiffColumnView,
+  type DiffComposerInputState,
+  type DiffComposerView,
   type DiffLineView,
   type DiffPiece,
   type DiffTableRow,
+  type DiffThreadView,
   diffPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { defineComponent, h } from "vue";
+import { defineAsyncComponent, defineComponent, h } from "vue";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -61,7 +64,24 @@ const parts = createParts(diffPrimitive, {
   code: "span",
   collapsed: "button",
   "collapsed-text": "span",
+  "line-comment": "button",
+  thread: "div",
+  "thread-cell": "div",
+  "thread-toggle": "button",
+  "thread-comments": "ul",
+  comment: "li",
+  "thread-reply": "button",
+  "thread-resolve": "button",
+  composer: "div",
+  "composer-cell": "div",
+  "composer-cancel": "button",
+  "composer-submit": "button",
 });
+
+// Loaded with the first composer, so a Diff without comments carries none of it.
+const KindTextarea = defineAsyncComponent(() =>
+  import("./internal/textarea.js").then(({ KindTextarea }) => KindTextarea),
+);
 
 // `$stable` tells Vue these slots never change, so a part that renders again doesn't render the parts inside it.
 const stable = (slot: () => unknown) => ({ default: slot, $stable: true });
@@ -263,13 +283,14 @@ const code = (line: DiffLineView | undefined) => {
   if (line.kind === "collapsed") return [h(DiffCollapsed), h(DiffCollapsedText)];
   const pieces = line.pieces.map(piece);
   return [
+    h(DiffLineComment),
     line.prefix ? h("span", { "data-diff-hidden": "" }, `${line.prefix} `) : null,
     line.kind === "add" ? h("ins", pieces) : line.kind === "remove" ? h("del", pieces) : pieces,
   ];
 };
 
 /**
- * The line's code, in `ins` or `del` with its changed words marked and hidden words for screen readers, or a
+ * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for screen readers, or a
  * collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you fill the default slot.
  */
 export const DiffCode = withDefault(parts.Code, "DiffCode", (state: { line: DiffLineView | undefined }) =>
@@ -289,10 +310,100 @@ export const DiffPair = withDefault(parts.Pair, "DiffPair", (state: { old: strin
   h(DiffLine, { key: "new", value: state.new }),
 ]);
 
-const ROWS = { line: DiffLine, change: DiffChange, pair: DiffPair };
+/** Opens the composer on its line, or with Shift on the lines from the one before. Present while `onComment` is set. */
+export const DiffLineComment = parts.LineComment;
+
+/** "Line 12", its status and "2 comments", which opens and folds the thread, unless you fill the default slot. */
+export const DiffThreadToggle = withDefault(
+  parts.ThreadToggle,
+  "DiffThreadToggle",
+  (state: { title: string; status: string | undefined; count: string }) => [
+    h("span", { "data-diff-thread-title": "" }, state.title),
+    state.status ? h("span", { "data-diff-thread-status": "" }, state.status) : null,
+    h("span", { "data-diff-thread-count": "" }, state.count),
+  ],
+);
+
+/** Its author's name and its text, unless you fill the default slot. */
+export const DiffComment = withDefault(
+  parts.Comment,
+  "DiffComment",
+  (state: { author: string | undefined; body: string }) => [
+    state.author ? h("span", { "data-diff-comment-author": "" }, state.author) : null,
+    h("span", { "data-diff-comment-body": "" }, state.body),
+  ],
+);
+
+/** A `DiffComment` for each comment, while the thread is open, unless you fill the default slot. */
+export const DiffThreadComments = withDefault(
+  parts.ThreadComments,
+  "DiffThreadComments",
+  (state: { comments: readonly string[] }) =>
+    state.comments.map((key) => h(DiffComment, { key, value: key })),
+);
+
+/** "Reply", unless you fill the default slot. */
+export const DiffThreadReply = withDefault(parts.ThreadReply, "DiffThreadReply", text);
+
+/** "Resolve" or "Reopen", unless you fill the default slot. Present while `onResolve` is set. */
+export const DiffThreadResolve = withDefault(parts.ThreadResolve, "DiffThreadResolve", text);
+
+/** The thread's title, comments, error, Reply and Resolve, unless you fill the default slot. */
+export const DiffThreadCell = withDefault(
+  parts.ThreadCell,
+  "DiffThreadCell",
+  (state: { thread: DiffThreadView | undefined }) => [
+    h(DiffThreadToggle),
+    h(DiffThreadComments),
+    state.thread?.error ? h("span", { "data-diff-error": "" }, state.thread.error) : null,
+    h("span", { "data-diff-thread-actions": "" }, [h(DiffThreadReply), h(DiffThreadResolve)]),
+  ],
+);
+
+/** A comment thread's row, under the line it's on, unless you fill the default slot. */
+export const DiffThread = withDefault(parts.Thread, "DiffThread", () => h(DiffThreadCell));
+
+/** "Cancel", which closes the composer and drops what's written, unless you fill the default slot. */
+export const DiffComposerCancel = withDefault(parts.ComposerCancel, "DiffComposerCancel", text);
+
+/** "Comment", "Reply" or "Sending…", unless you fill the default slot. */
+export const DiffComposerSubmit = withDefault(parts.ComposerSubmit, "DiffComposerSubmit", text);
+
+/** The text box, its error, Cancel and Comment, unless you fill the default slot. Mod+Enter sends, Escape closes. */
+export const DiffComposerCell = withDefault(
+  parts.ComposerCell,
+  "DiffComposerCell",
+  (state: { composer: DiffComposerView | null; input: DiffComposerInputState }) => {
+    const { input } = state;
+    return [
+      h(KindTextarea, {
+        controller: input.controller,
+        defaultValue: input.defaultValue,
+        readOnly: input.readOnly,
+        "aria-label": input.label,
+        placeholder: "Leave a comment",
+        rows: 3,
+      }),
+      state.composer?.error ? h("span", { "data-diff-error": "" }, state.composer.error) : null,
+      h("span", { "data-diff-composer-actions": "" }, [h(DiffComposerCancel), h(DiffComposerSubmit)]),
+    ];
+  },
+);
+
+/** The row a comment or reply is written in, unless you fill the default slot. */
+export const DiffComposer = withDefault(parts.Composer, "DiffComposer", () => h(DiffComposerCell));
+
+const ROWS = {
+  line: DiffLine,
+  change: DiffChange,
+  pair: DiffPair,
+  thread: DiffThread,
+  composer: DiffComposer,
+};
 
 /**
- * The column headers, then a `DiffChange`, `DiffLine` or `DiffPair` for each row, unless you fill the default slot.
+ * The column headers, then a `DiffChange`, `DiffLine`, `DiffPair`, `DiffThread` or `DiffComposer` for each row,
+ * unless you fill the default slot.
  */
 export const DiffTable = withDefault(
   parts.Table,

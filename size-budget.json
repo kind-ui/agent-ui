@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 342800,
+  "./core": 347000,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -28,10 +28,13 @@
     "./experimental/genui regex": 4074,
     "./experimental/genui/surface structure": 1606,
     "./experimental/genui/surface regex": 4074,
-    "./experimental/genui/surface icons": 2870
+    "./experimental/genui/surface icons": 2870,
+    "./core comments": 3600,
+    "./core diffPrimitive findable-rows": 2400,
+    "./core diffPrimitive comments": 3600
   },
   "total": {
-    "./core": 364500
+    "./core": 372000
   },
   "imports": {
     "stepBase": 8400,
@@ -69,7 +72,7 @@
     "confirmationPrimitive": 46000,
     "toolPrimitive": 15900,
     "stepGroupPrimitive": 20650,
-    "diffPrimitive": 42500,
+    "diffPrimitive": 44500,
     "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43600,
     "conversationPrimitive": 57450,

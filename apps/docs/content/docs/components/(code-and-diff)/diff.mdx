@@ -4,6 +4,7 @@ description: Show what an agent changed, one file or a whole run, and keep or un
 ---
 
 import DiffExample from "../../../../examples/diff/basic";
+import DiffCommentsExample from "../../../../examples/diff/comments";
 import DiffSingleExample from "../../../../examples/diff/single";
 import DiffSplitExample from "../../../../examples/diff/split";
 import DiffStreamingExample from "../../../../examples/diff/streaming";
@@ -64,16 +65,28 @@ Diff
                     │   └── DiffChangeTitle
                     ├── DiffPair
                     │   └── DiffLine
-                    └── DiffLine
-                        ├── DiffOldNumber
-                        ├── DiffNewNumber
-                        ├── DiffSign
-                        └── DiffCode
-                            ├── DiffCollapsed
-                            └── DiffCollapsedText
+                    ├── DiffLine
+                    │   ├── DiffOldNumber
+                    │   ├── DiffNewNumber
+                    │   ├── DiffSign
+                    │   └── DiffCode
+                    │       ├── DiffLineComment
+                    │       ├── DiffCollapsed
+                    │       └── DiffCollapsedText
+                    ├── DiffThread
+                    │   └── DiffThreadCell
+                    │       ├── DiffThreadToggle
+                    │       ├── DiffThreadComments
+                    │       │   └── DiffComment
+                    │       ├── DiffThreadReply
+                    │       └── DiffThreadResolve
+                    └── DiffComposer
+                        └── DiffComposerCell
+                            ├── DiffComposerCancel
+                            └── DiffComposerSubmit
 ```
 
-`Diff` renders all of these. `DiffPair` is a row of the split layout. With one file, `DiffTools` sits in its row, since there's no summary. The root is a region named "Changes", or by the path of a one-file diff. Each file's trigger is a native button that opens its lines, named by the path, its status and its counts, like "src/lib/auth/session.ts Added 38 additions". The lines are a table with column headers for screen readers; added and removed lines are `ins` and `del`, with hidden words before them. Line numbers and signs are drawn from attributes, so copying lines copies only code.
+`Diff` renders all of these. `DiffPair` is a row of the split layout, and `DiffThread` and `DiffComposer` are rows under the lines they're on. With one file, `DiffTools` sits in its row, since there's no summary. The root is a region named "Changes", or by the path of a one-file diff. Each file's trigger is a native button that opens its lines, named by the path, its status and its counts, like "src/lib/auth/session.ts Added 38 additions". The lines are a table with column headers for screen readers; added and removed lines are `ins` and `del`, with hidden words before them. Line numbers and signs are drawn from attributes, so copying lines copies only code.
 
 ## Usage
 
@@ -141,9 +154,27 @@ Set a file's `streaming` while its patch arrives and pass the whole patch on eac
   <ExampleCode example="diff/streaming" />
 </Example>
 
+### Comments
+
+Pass `threads` to show review comments under the lines they're on, and `onComment` to let a person write them. The diff keeps nothing: comments come in through `threads`, and each new one goes out through `onComment`, so you can save it, or hand it to the model as feedback on its edit.
+
+<Example caption="Hover a line and press + to comment on it, or press + on one line, then Shift and + on another, to comment on the lines between. Reply or resolve the thread under line 3.">
+  <DiffCommentsExample />
+
+  <ExampleCode example="diff/comments" />
+</Example>
+
+A thread is `{ id, path, side, line, startLine?, comments, resolved? }`: `side` is `"new"` for a line of the new file and `"old"` for one only in the old file, like a removed line, and `line` is its number there, or the range's last line with `startLine` its first. Each comment is `{ id, body, author? }`, with `author` a `MessageAuthor`. Lines with threads never fold into **Show N lines**.
+
+With `onComment` set, each line gets a comment button, shown while you hover or focus the line. Pressing it opens a composer under the line; with Shift, the composer opens on the lines from the one pressed before, which stay tinted. **Comment** calls `onComment` with the draft, `{ path, side, line, startLine?, body }`, or with `threadId` for a reply, and `details`, whose `reason` is `"comment-press"`, `"shortcut"` or `"imperative"`. Return a promise: the composer shows **Sending…** until it settles, then closes once it resolves, so add the comment to `threads` then. If it rejects, the composer says "Couldn't add comment" and keeps what was written.
+
+Pass `onResolve` to offer **Resolve** and **Reopen** on each thread. It gets `{ threadId, resolved }` and stays locked until you change the thread's `resolved`. A resolved thread folds to its title, "Line 3 · Resolved · 2 comments", which opens it again. A thread whose line isn't in the diff any more, after the file changed, says "Outdated" and moves to the top of its file.
+
+Without `threads` and `onComment`, the diff loads none of the comment code.
+
 ### Keyboard
 
-File rows are one Tab stop: Up and Down arrow keys move between them, Home and End jump to the first and last, and Enter or Space opens and closes one. A row's Undo and Keep follow it in Tab order. On a focused row or change, K keeps and U undoes. Each open file's lines scroll from the keyboard once you Tab to them. Pass `open` with `onOpenChange` to control which files are open.
+File rows are one Tab stop: Up and Down arrow keys move between them, Home and End jump to the first and last, and Enter or Space opens and closes one. A row's Undo and Keep follow it in Tab order. On a focused row or change, K keeps and U undoes. With `onComment`, the lines' comment buttons are one more Tab stop: Up and Down arrow keys move between lines, Enter opens the composer, Shift+Enter takes the lines from the one before, and Escape forgets them. In the composer, Control+Enter or Command+Enter sends and Escape closes it, returning focus to the line it opened from. Each open file's lines scroll from the keyboard once you Tab to them. Pass `open` with `onOpenChange` to control which files are open.
 
 ## API Reference
 
@@ -153,10 +184,10 @@ File rows are one Tab stop: Up and Down arrow keys move between them, Home and E
 
 ### Agent
 
-An agent connected with `createAgent` finds the diff by its name and can run these actions; files are listed by path. While `onUndo` is set, every action needs a person to confirm it, unless `agentConfirm` is `false`.
+An agent connected with `createAgent` finds the diff by its name and can run these actions; files are listed by path, and threads by their id and line. While `onUndo` is set, every action needs a person to confirm it, unless `agentConfirm` is `false`.
 
-<auto-type-table path="../../../../../../packages/agent-ui/src/core/diff/diff.ts" name="DiffAgentActions" type='Pick<DiffApi, "keep" | "undo" | "open" | "expandAll" | "copy">' />
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/diff/diff.ts" name="DiffAgentActions" type='Pick<DiffApi, "keep" | "undo" | "open" | "expandAll" | "copy" | "comment" | "reply" | "resolve" | "reopen">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-diff>`, `files` is a property; the `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value` (call `event.detail.waitUntil(promise)` to show Keeping… until it settles), and `onOpenChange` fires `openchange`. `view` and `defaultView` are properties too, and `onViewChange` fires `viewchange`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-diff>`, `files` is a property; the `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value` (call `event.detail.waitUntil(promise)` to show Keeping… until it settles), and `onOpenChange` fires `openchange`. `view` and `defaultView` are properties too, and `onViewChange` fires `viewchange`. `threads` is a property, and the `can-comment` and `can-resolve` attributes offer comments and Resolve, which fire `comment` and `resolve` with the draft or target as `detail.value`.
 </Caption>

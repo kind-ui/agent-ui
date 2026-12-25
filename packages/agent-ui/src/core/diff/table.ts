@@ -44,10 +44,16 @@ export const diffView = ({
   return view;
 };
 
-/** A line, a change's header, or in the split layout a pair of lines side by side. */
+/** A line, a change's header, in the split layout a pair of lines side by side, a comment thread, or the composer. */
 export interface DiffTableRow {
   key: string;
-  kind: "line" | "change" | "pair";
+  kind: "line" | "change" | "pair" | "thread" | "composer";
+}
+
+/** A line a comment can sit on: its number in the old or the new file. */
+export interface DiffAnchor {
+  side: "old" | "new";
+  line: number;
 }
 
 /** A line as its parts show it. In the split layout each side of a pair is one. */
@@ -74,6 +80,10 @@ export interface DiffLineView {
   where: string;
   /** A collapsed run's lines, hidden until find in page matches one. */
   hiddenText: string;
+  /** Where a comment on the line sits: the new file's line, else the old file's. `undefined` without numbers. */
+  anchor: DiffAnchor | undefined;
+  /** Whether it's in the lines a comment is being written on. */
+  selected: boolean;
 }
 
 /** A row of a file's table before it's drawn. */
@@ -88,6 +98,8 @@ export interface TableEntry extends DiffTableRow {
   /** Whether the two sides only share a position, so their words compare with each other rather than by the block. */
   byPosition?: boolean;
   where: string;
+  /** A thread's or the composer's estimated height, until it's measured. */
+  size?: number;
 }
 
 export interface FileTable {
@@ -240,6 +252,8 @@ const EMPTY: DiffLineView = {
   show: "",
   where: "",
   hiddenText: "",
+  anchor: undefined,
+  selected: false,
 };
 
 const textOf = (row: DiffRow): string => (row.lines ?? []).map((line) => line.text).join("\n");
@@ -278,20 +292,28 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
     if (ignoreWhitespace) {
       words = words?.map((word) => (word.text.trim() === "" ? { ...word, changed: false } : word));
     }
+    const oldLine = numbers && side !== "new" ? row.oldLine : undefined;
+    const newLine = numbers && side !== "old" ? row.newLine : undefined;
     return {
       ...EMPTY,
       kind,
       side,
       row: row.key,
-      oldLine: numbers && side !== "new" ? row.oldLine : undefined,
-      newLine: numbers && side !== "old" ? row.newLine : undefined,
+      oldLine,
+      newLine,
       text: row.text,
       pieces: diffPieces(row.text, row.text.length > LONG_LINE ? undefined : options.tokens(row), words),
       prefix: prefixOf({ ...row, kind }, undone),
       undone,
+      anchor:
+        newLine !== undefined && row.kind !== "remove"
+          ? { side: "new", line: newLine }
+          : oldLine !== undefined
+            ? { side: "old", line: oldLine }
+            : undefined,
     };
   };
-  if (entry.kind === "change") return [];
+  if (entry.kind !== "line" && entry.kind !== "pair") return [];
   if (entry.kind === "line") return [[entry.key, view(entry.row)]];
   return [
     [`${entry.key}|old`, view(entry.old, "old")],
@@ -306,3 +328,13 @@ export const entryText = (entry: TableEntry): string | readonly string[] => {
   }
   return entry.row?.lines ? entry.row.lines.map((line) => line.text) : (entry.row?.text ?? "");
 };
+
+/** The lines a comment can sit on in an entry: a line of the old file, of the new one, or of both when unchanged. */
+export function* entryAnchors(entry: TableEntry): Generator<DiffAnchor> {
+  const old = entry.kind === "pair" ? entry.old : entry.row;
+  const next = entry.kind === "pair" ? entry.new : entry.row;
+  if (old?.oldLine !== undefined && old.kind !== "add" && !old.lines)
+    yield { side: "old", line: old.oldLine };
+  if (next?.newLine !== undefined && next.kind !== "remove" && !next.lines)
+    yield { side: "new", line: next.newLine };
+}

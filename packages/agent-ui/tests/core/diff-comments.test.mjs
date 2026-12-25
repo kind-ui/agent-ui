@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { diffPrimitive } from "@kind-ui/agent-ui/core";
+
+const numbered = (count, edit) =>
+  `${Array.from({ length: count }, (_, i) => (i + 1 === edit ? `edited ${i + 1}` : `line ${i + 1}`)).join("\n")}\n`;
+// Line 10 edited, with a run of unchanged lines folded on each side.
+const file = { path: "a.ts", before: numbered(20), after: numbered(20, 10) };
+const thread = (id, side, line, more = {}) => ({
+  id,
+  path: "a.ts",
+  side,
+  line,
+  comments: [{ id: `${id}-1`, body: `about ${side} ${line}` }],
+  ...more,
+});
+
+// Comment code loads on first use.
+const loaded = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const mount = async (options) => {
+  const instance = diffPrimitive({ files: [file], ...options });
+  await loaded();
+  return instance;
+};
+
+// The file's rows as drawn: lines by sign and text, a thread by its title, the composer by its label.
+const drawn = (instance) => {
+  const state = instance.get();
+  const signs = { add: "+", remove: "-", context: " " };
+  const line = (key) => {
+    const view = state.lines[key];
+    if (view.kind === "collapsed") return view.show;
+    if (view.kind === "empty") return "";
+    return `${signs[view.kind]}${view.text}${view.selected ? " *" : ""}`;
+  };
+  return state.tables["a.ts"].map(({ kind, key }) => {
+    if (kind === "thread") return `[${state.threads[key].title}]`;
+    if (kind === "composer") return `[${state.composer.label}]`;
+    if (kind === "pair") return `${line(`${key}|old`)} | ${line(`${key}|new`)}`;
+    return line(key);
+  });
+};
+
+const keyOf = (instance, text) =>
+  Object.entries(instance.get().lines).find(([, view]) => view.text === text && view.kind !== "remove")?.[0];
+
+test("without threads or onComment, nothing about comments is drawn", () => {
+  const instance = diffPrimitive({ files: [file] });
+  const state = instance.get();
+  assert.equal(state.canComment, false);
+  assert.deepEqual(state.threads, {});
+  assert.ok(state.tables["a.ts"].every(({ kind }) => kind === "line"));
+  instance.destroy();
+});
+
+test("a thread sits under its line, on the side its numbers count in", async () => {
+  const instance = await mount({
+    threads: [thread("t1", "new", 10), thread("t2", "old", 10), thread("t3", "old", 12)],
+  });
+  assert.deepEqual(drawn(instance).slice(1, 10), [
+    " line 7",
+    " line 8",
+    " line 9",
+    "-line 10",
+    "[Old line 10]",
+    "+edited 10",
+    "[Line 10]",
+    " line 11",
+    " line 12",
+  ]);
+  assert.equal(drawn(instance)[10], "[Old line 12]");
+  instance.setOptions({ files: [file], threads: [thread("t1", "new", 10)], view: { layout: "split" } });
+  await loaded();
+  assert.deepEqual(drawn(instance).slice(4, 6), ["-line 10 | +edited 10", "[Line 10]"]);
+  instance.destroy();
+});
+
+test("a thread on a folded line opens its run, and one outside the diff shows first as outdated", async () => {
+  const instance = await mount({ threads: [thread("t1", "new", 18), thread("t2", "new", 40)] });
+  const rows = drawn(instance);
+  assert.equal(rows[0], "[Line 40]");
+  assert.equal(instance.get().threads["a.ts#t:t2"].status, "Outdated");
+  assert.ok(!rows.includes("Show 7 lines"));
+  assert.equal(rows[rows.indexOf(" line 18") + 1], "[Line 18]");
+  assert.equal(instance.get().files["a.ts"].comments, "2 comments");
+  instance.destroy();
+});
+
+test("a resolved thread starts folded and opens on its toggle", async () => {
+  const instance = await mount({ threads: [thread("t1", "new", 10, { resolved: true })] });
+  const key = "a.ts#t:t1";
+  assert.equal(instance.get().threads[key].collapsed, true);
+  assert.equal(instance.get().threads[key].status, "Resolved");
+  instance.api.toggleThread(key);
+  assert.equal(instance.get().threads[key].collapsed, false);
+  instance.destroy();
+});
+
+test("pressing a line opens the composer under it, and Shift extends the range on its side", async () => {
+  const comments = [];
+  const instance = await mount({ onComment: (comment, details) => comments.push([comment, details.reason]) });
+  assert.equal(instance.get().canComment, true);
+  instance.api.pressLine(keyOf(instance, "line 8"));
+  assert.equal(instance.get().composer.label, "Comment on line 8");
+  instance.api.pressLine(keyOf(instance, "edited 10"), { shiftKey: true });
+  assert.deepEqual(drawn(instance).slice(2, 8), [
+    " line 8 *",
+    " line 9 *",
+    "-line 10 *",
+    "+edited 10 *",
+    "[Comment on lines 8 to 10]",
+    " line 11",
+  ]);
+  instance.api.writeComment("Rename `x`");
+  instance.api.submitComment();
+  assert.deepEqual(comments, [
+    [{ path: "a.ts", side: "new", line: 10, startLine: 8, body: "Rename `x`" }, "imperative"],
+  ]);
+  instance.destroy();
+});
+
+test("a sent comment closes the composer once its promise resolves, and a failed one keeps its text", async () => {
+  let settle;
+  const instance = await mount({
+    onComment: () =>
+      new Promise((resolve, reject) => {
+        settle = { resolve, reject };
+      }),
+  });
+  instance.api.pressLine(keyOf(instance, "line 9"));
+  instance.api.writeComment("Why?");
+  instance.api.submitComment();
+  assert.equal(instance.get().composer.working, true);
+  settle.reject(new Error("offline"));
+  await loaded();
+  assert.equal(instance.get().composer.error, "Couldn't add comment");
+  assert.equal(instance.api.commentText(), "Why?");
+  instance.api.submitComment();
+  settle.resolve();
+  await loaded();
+  assert.equal(instance.get().composer, null);
+  assert.equal(instance.get().selection, null);
+  instance.destroy();
+});
+
+test("Escape closes the composer, and opening it on the same lines brings the draft back", async () => {
+  const instance = await mount({ onComment() {} });
+  const key = keyOf(instance, "line 9");
+  instance.api.pressLine(key);
+  instance.api.writeComment("Draft");
+  instance.api.closeComposer();
+  assert.equal(instance.get().composer, null);
+  instance.api.pressLine(key);
+  assert.equal(instance.api.commentText(), "Draft");
+  instance.destroy();
+});
+
+test("a reply opens under its thread and names it", async () => {
+  const comments = [];
+  const instance = await mount({
+    threads: [thread("t1", "new", 9)],
+    onComment: (comment) => comments.push(comment),
+  });
+  instance.api.openReply("a.ts#t:t1");
+  assert.deepEqual(drawn(instance).slice(3, 6), [" line 9", "[Line 9]", "[Reply on line 9]"]);
+  instance.api.writeComment("Fixed");
+  instance.api.submitComment();
+  assert.deepEqual(comments, [{ path: "a.ts", side: "new", line: 9, threadId: "t1", body: "Fixed" }]);
+  instance.destroy();
+});
+
+test("resolving stays locked until the host reports it", async () => {
+  const calls = [];
+  const threads = [thread("t1", "new", 9)];
+  const instance = await mount({ threads, onResolve: (target) => calls.push(target) });
+  const key = "a.ts#t:t1";
+  instance.api.resolveThread(key);
+  instance.api.resolveThread(key);
+  assert.deepEqual(calls, [{ threadId: "t1", resolved: true }]);
+  await loaded();
+  assert.equal(instance.get().threads[key].working, true);
+  instance.setOptions({ files: [file], threads: [{ ...threads[0], resolved: true }], onResolve() {} });
+  assert.equal(instance.get().threads[key].working, false);
+  assert.equal(instance.get().threads[key].collapsed, true);
+  instance.destroy();
+});
+
+test("agents comment, reply and resolve by name", async () => {
+  const sent = [];
+  const instance = await mount({
+    threads: [thread("t1", "new", 9)],
+    onComment: (comment, details) => sent.push([comment, details.reason]),
+    onResolve: (target) => sent.push(target),
+  });
+  instance.api.comment("a.ts", "old", 10, "Removed on purpose?");
+  instance.api.reply("t1", "Yes");
+  instance.api.resolve("t1");
+  assert.equal(instance.api.reopen, undefined);
+  assert.deepEqual(sent, [
+    [{ path: "a.ts", side: "old", line: 10, body: "Removed on purpose?" }, "imperative"],
+    [{ path: "a.ts", side: "new", line: 9, threadId: "t1", body: "Yes" }, "imperative"],
+    { threadId: "t1", resolved: true },
+  ]);
+  instance.destroy();
+});
