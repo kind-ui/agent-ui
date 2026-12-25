@@ -252,11 +252,14 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
   }
 }
 
+// Created with `createElement` rather than cloned from a template: Chromium never updates the direction of a
+// `dir="auto"` element cloned from `<template>` content when the text inside it changes, so a streamed block
+// would keep the direction of its first characters.
 function Block(props: { block: MarkdownBlock; context: Context }) {
   return (
-    <div data-block-key={props.block.key} dir="auto">
+    <Dynamic component="div" data-block-key={props.block.key} dir="auto">
       <Children node={props.block.node as Parent} context={props.context} />
-    </div>
+    </Dynamic>
   );
 }
 
