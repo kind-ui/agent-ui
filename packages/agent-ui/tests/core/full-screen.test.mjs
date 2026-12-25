@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mock, test } from "node:test";
 import { attachmentsPrimitive, previewFramePrimitive, toolFramePrimitive } from "@kind-ui/agent-ui/core";
 
@@ -240,4 +241,30 @@ test("Retry on a failed upload takes no second request until the host changes th
   attachments.api.retry("a");
   assert.deepEqual(retries, ["a", "a"]);
   attachments.destroy();
+});
+
+// UI SDK's development build lists an instance's controlled keys, which the agent snapshot reads as the host's.
+const controlledScript = `
+import { codeBlockPrimitive, previewFramePrimitive, toolFramePrimitive } from "@kind-ui/agent-ui/core";
+const controlled = {};
+globalThis[Symbol.for("ui-sdk.devtools@1")] = {
+  emit: (event) => {
+    if (event.type === "instance" && event.action === "create") controlled[event.component] = event.controlled;
+  },
+};
+for (const primitive of [codeBlockPrimitive, previewFramePrimitive, toolFramePrimitive]) primitive({ id: "x" }).destroy();
+process.stdout.write(JSON.stringify(controlled));
+`;
+
+test("full screen and zoom aren't listed as controlled, since no option sets them", () => {
+  const output = execFileSync(
+    process.execPath,
+    ["--conditions=development", "--input-type=module", "-e", controlledScript],
+    { cwd: new URL("../..", import.meta.url), encoding: "utf8" },
+  );
+  const lists = Object.values(JSON.parse(output));
+  assert.equal(lists.length, 3);
+  for (const keys of lists) {
+    assert.ok(!keys.includes("expanded") && !keys.includes("zoom"), keys.join(", "));
+  }
 });
