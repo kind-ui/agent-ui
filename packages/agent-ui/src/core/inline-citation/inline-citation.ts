@@ -210,12 +210,28 @@ export const inlineCitationPrimitive: InlineCitationPrimitive = definePrimitive<
     const { store } = context;
     const carousel = createCarouselController();
     // The controller returns `undefined` until a Carousel attaches it. A closed card's Carousel shows no slides, so
-    // it reads page 1 then; the card keeps the page it showed.
+    // it reads page 1 then, and one that stays in the page (Web Components) moves itself there. The card keeps the
+    // page it showed, and as it opens hands it back once the Carousel has measured enough pages to show it.
+    let restoring = false;
     const syncPage = () => {
+      const { open, page: shown } = store.get();
       const page = carousel.getPage();
-      if (store.get().open && typeof page === "number" && page !== store.get().page) store.set({ page });
+      if (!open || typeof page !== "number") return;
+      if (restoring) {
+        const count = carousel.getPageCount();
+        if (count === null || count < shown) return;
+        restoring = false;
+        if (page !== shown && carousel.setPage(shown)) return;
+      }
+      if (page !== shown) store.set({ page });
     };
     context.onDestroy(carousel.subscribe(syncPage));
+    let wasOpen = store.get().open;
+    store.subscribe(() => {
+      const { open } = store.get();
+      if (open && !wasOpen) restoring = true;
+      wasOpen = open;
+    });
     // The Carousel clamps its page when sources go, so "N of M" follows.
     context.onOptions((options) => {
       const count = Math.max(options.sources?.length ?? 0, 1);
