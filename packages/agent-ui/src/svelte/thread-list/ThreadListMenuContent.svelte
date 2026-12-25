@@ -1,4 +1,4 @@
-<!-- UI SDK's `MenuContent` with Rename, Pin or Unpin, Share and Delete, each while its callback is set. -->
+<!-- UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, Archive and Delete, as set. -->
 <script lang="ts">
   import type { ThreadListMenuContentState } from "@kind-ui/agent-ui/core";
   import type { ComponentProps, Snippet } from "svelte";

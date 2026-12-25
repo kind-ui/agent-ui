@@ -1,10 +1,17 @@
-<!-- A thread's link: its title and its one mark, then its second line, unless you pass children. -->
+<!--
+  A thread's link: its title and its one mark, then its second line, unless you pass children. With `hoverPreview`, it
+  opens the row's `ThreadListPreviewCard`.
+-->
 <script lang="ts">
   import type { ThreadListLinkState, ThreadListSummaryState } from "@kind-ui/agent-ui/core";
+  import { HoverCardTrigger } from "@ui-sdk/svelte/hover-card";
   import type { ComponentProps } from "svelte";
-  import { parts } from "./parts.js";
+  import { parts, previewController } from "./parts.js";
 
   let { children, ...props }: ComponentProps<typeof parts.Link> = $props();
+
+  const preview = previewController();
+  const joined = $derived(!!preview?.());
 </script>
 
 {#snippet fallback({ value, title }: ThreadListLinkState)}<span data-thread-list-title="">{title}</span><parts.Status
@@ -15,4 +22,10 @@
         >{piece}</code
       >{:else}{piece}{/if}{/each}{/snippet}
 
-<parts.Link {...props} children={children ?? fallback} />
+{#if joined}<HoverCardTrigger payload={props.value}>
+    {#snippet render({ props: trigger }: { props: Record<string, unknown> })}<parts.Link
+        {...props}
+        {...trigger}
+        children={children ?? fallback}
+      />{/snippet}
+  </HoverCardTrigger>{:else}<parts.Link {...props} children={children ?? fallback} />{/if}

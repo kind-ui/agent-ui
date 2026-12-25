@@ -128,6 +128,37 @@ export const manyThreads = (count: number, from = 0): Thread[] =>
     };
   });
 
+/** Pinned rows to move and preview, and runs that change while another thread is open. */
+export const pinnedThreads: Thread[] = [
+  {
+    id: "p1",
+    title: "Release checklist for the billing export service rewrite",
+    updatedAt: "2026-11-18T09:00:00Z",
+    pinned: true,
+    summary: "3 of 5 steps done",
+    preview: "Tag the build once CI is green, then publish the notes and tell support.",
+    href: "#p1",
+  },
+  { id: "p2", title: "Design review notes", updatedAt: "2026-11-17T09:00:00Z", pinned: true, href: "#p2" },
+  { id: "p3", title: "Incident follow-up", updatedAt: "2026-11-16T09:00:00Z", pinned: true, href: "#p3" },
+  {
+    id: "t2",
+    title: "Fix the login redirect",
+    updatedAt: "2026-11-18T10:30:00Z",
+    status: "running",
+    href: "#t2",
+  },
+  { id: "t3", title: "Draft the launch post", updatedAt: "2026-11-18T08:00:00Z", href: "#t3" },
+];
+
+/** The host's threads with its pinned ones in `order`. */
+export const reordered = (threads: readonly Thread[], order: readonly string[]) => [
+  ...order.flatMap((id) => threads.filter((thread) => thread.id === id)),
+  ...threads.filter((thread) => !order.includes(thread.id)),
+];
+
+type Move = { id: string; index: number; order: string[]; reason: string; source?: string };
+
 type Deferred = { id: string; title?: string; source: string; resolve(): void; reject(): void };
 
 export function threadListHost() {
@@ -135,7 +166,8 @@ export function threadListHost() {
   const renames: Deferred[] = [];
   const deletes: Deferred[] = [];
   const archives: Deferred[] = [];
-  const host = { calls, renames, deletes, archives, route: false, permit: false };
+  const moves: Move[] = [];
+  const host = { calls, renames, deletes, archives, moves, route: false, permit: false };
   const record = (
     name: string,
     id?: string,
@@ -165,6 +197,8 @@ export function threadListHost() {
     remove: (id: string, details: { source: string }) =>
       new Promise<void>((resolve, reject) => deletes.push({ id, source: details.source, resolve, reject })),
     loadMore: (details: { reason: string }) => record("loadMore", undefined, details),
+    move: (id: string, { index, order, reason, source }: Omit<Move, "id">) =>
+      moves.push({ id, index, order, reason, ...(source !== undefined && { source }) }),
     archive: (id: string, details: { source: string }) =>
       new Promise<void>((resolve, reject) => archives.push({ id, source: details.source, resolve, reject })),
   };
