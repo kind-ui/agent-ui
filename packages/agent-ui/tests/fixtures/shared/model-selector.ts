@@ -46,6 +46,18 @@ export function selectionHost() {
   return { host: { changes }, record };
 }
 
+/** `count` models across four providers, to check the list past the size where it renders only what's in view. */
+export const manyModels = (count: number): ModelOption[] =>
+  Array.from({ length: count }, (_, index) => {
+    const group = ["Anthropic", "OpenAI", "Google", "Mistral"][index % 4] as string;
+    return {
+      id: `model-${index + 1}`,
+      name: `${group} model ${index + 1}`,
+      group,
+      ...(index % 10 === 0 ? { description: "Long context" } : {}),
+    };
+  });
+
 /** Models with a relative cost at the end of each row (Wave 7 spec §15). */
 export const costModels: ModelOption[] = [
   { id: "claude-opus-5.5", name: "Claude Opus 5.5", group: "Anthropic", cost: "3×" },

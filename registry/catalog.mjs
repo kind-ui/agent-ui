@@ -110,7 +110,7 @@ export const components = {
     when: "a person picks the model from a searchable list grouped by provider.",
     title: "Model Selector",
     description:
-      "A button that opens a searchable list of models grouped by provider, with their logos, costs and footer actions.",
+      "A button that opens a searchable list of models grouped by provider, with their logos, costs, favorites, a provider rail and footer actions.",
     uses: ["picker"],
   },
   "reasoning-effort": {

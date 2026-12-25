@@ -348,6 +348,22 @@
   --kind-ansi-bright-white: light-dark(oklch(0.38 0.01 286), oklch(0.98 0 0));
 }
 
+/* Highlighted code (the shiki `highlight`), on the ANSI hues so both schemes follow them. */
+@theme default static {
+  --kind-syntax-token-comment: var(--kind-color-muted);
+  --kind-syntax-token-punctuation: var(--kind-color-muted);
+  --kind-syntax-token-keyword: var(--kind-ansi-magenta);
+  --kind-syntax-token-string: var(--kind-ansi-green);
+  --kind-syntax-token-string-expression: var(--kind-ansi-green);
+  --kind-syntax-token-constant: var(--kind-ansi-cyan);
+  --kind-syntax-token-function: var(--kind-ansi-blue);
+  --kind-syntax-token-parameter: var(--kind-ansi-yellow);
+  --kind-syntax-token-link: var(--kind-color-accent);
+  --kind-syntax-token-inserted: var(--kind-ansi-green);
+  --kind-syntax-token-deleted: var(--kind-ansi-red);
+  --kind-syntax-token-changed: var(--kind-ansi-yellow);
+}
+
 /* The render layers, for apps that render them from the package source. */
 @source "../react";
 @source "../web";

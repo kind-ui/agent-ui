@@ -40,6 +40,9 @@ export default defineConfig({
     include: [
       "katex",
       "mermaid",
+      "shiki/core",
+      "shiki/engine/javascript",
+      "shiki/langs",
       "vue",
       "ai",
       "ai/test",

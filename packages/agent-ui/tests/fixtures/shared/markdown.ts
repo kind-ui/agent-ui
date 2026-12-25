@@ -8,6 +8,7 @@ import { math } from "../../../src/core/markdown/math.js";
 import { mermaid } from "../../../src/core/markdown/mermaid.js";
 import longAnswer from "../../core/fixtures/long-answer.md?raw";
 
+export { highlight as shikiHighlight } from "../../../src/core/code-block/shiki.js";
 export { longAnswer };
 
 export const extensions = [math(), mermaid()];

@@ -403,10 +403,16 @@ export {
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,
+  type ModelSelectorLabels,
+  type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
+  type ModelSelectorPinState,
   type ModelSelectorPrimitive,
+  type ModelSelectorRailItem,
+  type ModelSelectorRailState,
   type ModelSelectorState,
   type ModelSelectorValueChangeReason,
+  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "./model-selector/index.js";
 export {
@@ -430,6 +436,7 @@ export {
 } from "./notice/index.js";
 export { createPendingAction, type PendingAction, type PendingActionOptions } from "./pending.js";
 export {
+  PICKER_SEARCH,
   type PickerApi,
   type PickerBaseApi,
   type PickerBaseConfig,

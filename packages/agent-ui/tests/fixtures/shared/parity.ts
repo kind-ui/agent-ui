@@ -232,6 +232,13 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "model-selector", case: "logos" },
     { c: "model-selector", case: "composer", needs: ["composer"] },
     { c: "model-selector", case: "cost", interaction: press('[data-slot="kind-model-selector-trigger"]') },
+    { c: "model-selector", case: "pinned", interaction: press('[data-slot="kind-model-selector-trigger"]') },
+    {
+      c: "model-selector",
+      case: "sections",
+      interaction: press('[data-slot="kind-model-selector-trigger"]'),
+    },
+    { c: "model-selector", case: "large", interaction: press('[data-slot="kind-model-selector-trigger"]') },
   ],
   notice: [
     { c: "notice", case: "all" },
