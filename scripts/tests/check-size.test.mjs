@@ -99,3 +99,18 @@ test("the total size check counts a chunk shared by two lazy entries once", () =
     [`over: ./core total ${total} B gzip (limit ${total - 1} B)`],
   );
 });
+
+test("a single-export lazy budget is checked separately from the full core entry", () => {
+  const budget = {
+    "./core": eagerBytes,
+    lazy: { "./core sheet": sheetBytes, "./core composerPrimitive sheet": sheetBytes - 1 },
+  };
+  const lines = [];
+  const report = (line) => lines.push(line);
+  assert.equal(checkEntryBudget("./core", core, budget, report), true);
+  assert.equal(checkEntryBudget("./core composerPrimitive", core, budget, report, eagerBytes), false);
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("over:")),
+    [`over: ./core composerPrimitive sheet ${sheetBytes} B gzip (limit ${sheetBytes - 1} B)`],
+  );
+});

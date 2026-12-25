@@ -123,6 +123,18 @@ Pass `focusOnOpen` to focus the prompt as the composer mounts and whenever `draf
 
 Pass earlier prompts as `history`, oldest first. ArrowUp at the start of the prompt brings back the previous one, and ArrowDown moves forward again, back to what was being typed.
 
+### Prompt Limits and Suggestions
+
+Set `maxLength` to the maximum number of visible characters in the draft. A combined emoji counts as one character, and tokens count by their displayed labels. The composer announces an alert and blocks sending while over the limit, without trimming the draft or blocking edits.
+
+Pass `suggestion` to preview a prompt in the empty, focused editor. Press Tab to insert it without sending. Shift+Tab still moves focus back; Tab moves focus normally when there's no suggestion to accept.
+
+### Pasted Secrets
+
+Set `redactSecrets` to check pasted text for supported GitHub tokens, AWS secret access key assignments and private key blocks. Matches become **Secret redacted** chips before the editor stores them, and screen readers hear that a secret was removed. This also checks text taken through `focusOnPaste`. If the scanner hasn't loaded, scanning fails, or the paste is over 256 Ki UTF-16 code units, the composer inserts a placeholder instead of the original text and announces why.
+
+This only checks pasted text and can miss credentials. It doesn't inspect attachments, text someone types, or drafts your app supplies.
+
 ### Draft Restore
 
 Pass `draftKey` and `draftStorage` to keep an unsent draft across reloads. `draftKey` names the conversation, and `draftStorage` is a storage from UI SDK's `createLocalStorage` or `createSessionStorage`. One storage holds the drafts of every key, so create it once, outside render, and share it across conversations:

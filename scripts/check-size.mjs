@@ -37,11 +37,13 @@ export function splitChunks(output) {
     for (const name of chunk.imports ?? []) closure(byName.get(name), seen);
     return seen;
   };
-  const eager = new Set(output.filter((chunk) => chunk.isEntry).flatMap((chunk) => [...closure(chunk)]));
+  const nameOf = (chunk) => basename(chunk.facadeModuleId).replace(/\.[^.]+$/, "");
+  const eager = new Set();
+  for (const chunk of output) if (chunk.isEntry) closure(chunk, eager);
   const lazy = new Map();
   for (const chunk of output.filter((each) => each.isDynamicEntry && !eager.has(each)))
     lazy.set(
-      basename(chunk.facadeModuleId).replace(/\.[^.]+$/, ""),
+      nameOf(chunk),
       [...closure(chunk)].filter((each) => !eager.has(each)),
     );
   const assets = output.filter((chunk) => chunk.type === "asset");
@@ -54,11 +56,13 @@ function checkSize(name, size, limit, report = console.log) {
   return passes;
 }
 
-export function checkEntryBudget(entry, output, budget, report = console.log) {
-  const lazyBudgets = Object.keys(budget.lazy ?? {}).filter((name) => name.startsWith(`${entry} `));
+export function checkEntryBudget(entry, output, budget, report = console.log, limit = budget[entry]) {
+  const lazyBudgets = Object.keys(budget.lazy ?? {}).filter(
+    (name) => name.startsWith(`${entry} `) && !name.slice(entry.length + 1).includes(" "),
+  );
   const { eager, lazy } = lazyBudgets.length ? splitChunks(output) : { eager: output, lazy: new Map() };
   const eagerSize = gzipped(eager);
-  let passes = checkSize(entry, eagerSize, budget[entry], report);
+  let passes = checkSize(entry, eagerSize, limit, report);
   for (const [name, chunks] of lazy) {
     const key = `${entry} ${name}`;
     const lazyLimit = budget.lazy[key];
@@ -121,7 +125,7 @@ async function main() {
   }
   for (const [name, limit] of Object.entries(budget.imports)) {
     const { output } = await bundle(`export { ${name} } from "${pkg.name}/core";`);
-    if (!checkSize(`./core ${name}`, gzipped(output), limit)) over = true;
+    if (!checkEntryBudget(`./core ${name}`, output, budget, console.log, limit)) over = true;
   }
   if (over) process.exit(1);
 }

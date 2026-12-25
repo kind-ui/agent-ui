@@ -11,6 +11,7 @@ import {
   type SlotDefinition,
 } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import type { QueueItem } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -20,7 +21,7 @@ import { memo } from "../memo.js";
 import { cancel, enter, exit, layout, type MotionMode, resolvedMotion } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { bindStepPanel } from "../step/base.js";
-import { bindTextSource, canInsertText, insertText } from "../text-target.js";
+import { bindTextSource, canInsertText, insertText, TAKE_BACK_SHORTCUT } from "../text-target.js";
 import { WORDS } from "../words.js";
 
 /** The section an item shows in: Queued while `pending`, Completed once `complete`. */
@@ -118,6 +119,7 @@ export type QueueState = {
   sendPending: boolean;
   /** Whether the Queue sits inside a Composer, docked to its top edge. */
   docked: boolean;
+  takeBackEnabled: boolean;
   /** Whether the Composer it's docked in has a turn running. */
   running: boolean;
   /** Whether the docked Queue is collapsing after its last queued item left; it stays shown until it ends. */
@@ -322,6 +324,7 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       sending: null,
       sendPending: false,
       docked: false,
+      takeBackEnabled: false,
       running: false,
       closing: false,
     };
@@ -486,7 +489,8 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       bindDock: (el) => {
         const unlink = bindTextSource(el, {
           takeBack,
-          dock: (running) => store.set({ docked: running !== null, running: running ?? false }),
+          dock: (running, takeBackEnabled) =>
+            store.set({ docked: running !== null, running: running ?? false, takeBackEnabled }),
         });
         let filled = store.get().order.length > 0;
         const unsubscribe = store.subscribe(() => {
@@ -798,13 +802,17 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
         state.canEdit && state.docked && state.rowsById[key]?.item.status === "pending",
       press: ({ api, key }, event) => api.edit?.(key, event),
       on: { pointerdown: (event) => event.preventDefault() },
-      attrs: (state, part) => ({
-        type: "button",
-        tabindex: part.api.roving.tabIndex(state, { ...part, props: { value: part.key } }),
-        "aria-label": "Edit",
-        title: "Edit",
-        "data-queue-action": "edit",
-      }),
+      attrs: (state, part) => {
+        const shortcut = state.takeBackEnabled && state.order.at(-1) === part.key;
+        return {
+          type: "button",
+          tabindex: part.api.roving.tabIndex(state, { ...part, props: { value: part.key } }),
+          "aria-label": "Edit",
+          "aria-keyshortcuts": shortcut ? ariaKeyshortcuts(TAKE_BACK_SHORTCUT) : undefined,
+          title: shortcut ? `Edit (${formatShortcut(TAKE_BACK_SHORTCUT)})` : "Edit",
+          "data-queue-action": "edit",
+        };
+      },
     }),
     "item-remove": slot<InnerProps>({
       role: "button",

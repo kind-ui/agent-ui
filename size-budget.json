@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 336400,
+  "./core": 336500,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -21,6 +21,8 @@
   "lazy": {
     "./core findable-rows": 2400,
     "./core sheet-presentation": 16200,
+    "./core redact": 3500,
+    "./core composerPrimitive redact": 4500,
     "./highlight/shiki shiki-engine": 73500,
     "./experimental/genui structure": 1606,
     "./experimental/genui regex": 4074,
@@ -29,12 +31,12 @@
     "./experimental/genui/surface icons": 2870
   },
   "total": {
-    "./core": 355100
+    "./core": 358300
   },
   "imports": {
     "stepBase": 8000,
     "statusPrimitive": 7200,
-    "composerPrimitive": 54450,
+    "composerPrimitive": 55400,
     "contextMeterPrimitive": 58450,
     "sourcesPrimitive": 43950,
     "inlineCitationPrimitive": 55800,
