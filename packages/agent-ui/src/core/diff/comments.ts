@@ -163,6 +163,7 @@ export function createComments(host: CommentsHost) {
       if (el.querySelector(`[data-slot="textarea"]`)) {
         if (++tries > 30) return;
         controller.focus();
+        if (el.contains(root.activeElement)) return;
       }
       focusFrame = requestAnimationFrame(focus);
     };
