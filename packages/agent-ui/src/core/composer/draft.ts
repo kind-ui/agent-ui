@@ -1,7 +1,12 @@
 import type { ValueStorage } from "@ui-sdk/core";
 
-/** A mention or command inside the draft, inserted from the Trigger Menu or with `insertToken`. */
-export type ComposerToken = { id: string; kind: "mention" | "command"; value: string; label: string };
+/** A mention, command, or a placeholder for text removed from a paste. */
+export type ComposerToken = {
+  id: string;
+  kind: "mention" | "command" | "redacted";
+  value: string;
+  label: string;
+};
 
 /**
  * A file attached to the draft. `error` marks one the host's `accept` or `maxSize` rules out, or whose `upload`

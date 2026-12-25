@@ -24,10 +24,13 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import {
   createTokenInputController,
+  defaultCodec,
   fromText,
+  type TokenCodec,
   type TokenInputController,
   type TokenInputOptions,
   type TokenInputValue,
+  toLabel,
   toText,
 } from "@ui-sdk/core/token-input";
 import {
@@ -45,7 +48,7 @@ import { memo } from "../memo.js";
 import { cancel, enter, exit, type MotionMode, resize } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { noteSending } from "../sending.js";
-import { bindTextTarget, type TextInsertReason, takeBackText } from "../text-target.js";
+import { bindTextTarget, TAKE_BACK_SHORTCUT, type TextInsertReason, takeBackText } from "../text-target.js";
 import { WORDS } from "../words.js";
 import {
   type ComposerAttachment,
@@ -80,6 +83,7 @@ export type ComposerValueChangeReason =
   | "input-change"
   | "upload"
   | "history-key"
+  | "suggestion"
   | FileInputValueChangeReason
   | "submit"
   | "restore"
@@ -151,6 +155,12 @@ export type ComposerOptions = {
    * @default "enter"
    */
   submitOn?: "enter" | "mod-enter";
+  /** Maximum visible characters (grapheme clusters), including token labels. An over-limit draft stays editable. */
+  maxLength?: number;
+  /** A prompt preview for an empty editor. Tab inserts it without sending. */
+  suggestion?: string;
+  /** Replaces supported credential formats in pasted text with non-revealable chips. */
+  redactSecrets?: boolean;
   /** What typing `@` suggests. A category, an item with `items`, lists its own items once chosen. */
   mentions?: readonly (ComposerTriggerItem | ComposerMentionCategory)[];
   /** What typing `/` at the start of a line suggests. */
@@ -209,6 +219,9 @@ export type ComposerOptions = {
 };
 
 export type ComposerState = {
+  maxLength: number | undefined;
+  suggestion: string | undefined;
+  redactSecrets: boolean;
   /** The draft: its text, tokens and attachments. */
   value: ComposerDraft;
   /** Whether a submission is in flight; Send is locked until it settles. */
@@ -391,7 +404,10 @@ export type ComposerRootState = {
 
 export type ComposerInputState = {
   /** Props for the Token Input inside the input part. */
-  tokenInput: Pick<TokenInputOptions, "controller" | "defaultValue" | "submitShortcut" | "disabled">;
+  tokenInput: Pick<
+    TokenInputOptions,
+    "controller" | "defaultValue" | "submitShortcut" | "disabled" | "codec"
+  >;
 };
 
 /** Props for the Trigger Menu. */
@@ -426,6 +442,7 @@ export type ComposerPrimitive = ReturnType<
     {
       root: ComposerSlot<ComposerRootState>;
       input: ComposerSlot<ComposerInputState>;
+      "length-alert": ComposerSlot;
       "trigger-menu": ComposerSlot<ComposerTriggerMenuState>;
       "trigger-heading": ComposerSlot<{ label: string }>;
       "trigger-back": ComposerSlot;
@@ -454,7 +471,8 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 // A token parsed from text has no id until the Token Input holds it.
 const tokensOf = (segments: TokenInputValue): ComposerToken[] =>
   segments.flatMap((segment, index) =>
-    typeof segment !== "string" && (segment.type === "mention" || segment.type === "command")
+    typeof segment !== "string" &&
+    (segment.type === "mention" || segment.type === "command" || segment.type === "redacted")
       ? [{ id: segment.id ?? String(index), kind: segment.type, value: segment.value, label: segment.label }]
       : [],
   );
@@ -486,6 +504,12 @@ const presentation = (options: ComposerOptions) => {
     focusOnPaste: options.focusOnPaste ?? false,
     disabled: options.disabled ?? false,
     submitOn: options.submitOn ?? "enter",
+    maxLength:
+      Number.isSafeInteger(options.maxLength) && (options.maxLength as number) >= 0
+        ? options.maxLength
+        : undefined,
+    suggestion: options.suggestion?.trim() || undefined,
+    redactSecrets: loadsScanner(options.redactSecrets),
     agentConfirm: options.agentConfirm ?? true,
     mentions: options.mentions,
     commands: options.commands,
@@ -525,9 +549,42 @@ const keysOf = (submitOn: ComposerState["submitOn"], mode: ComposerState["steerM
 const offers = (state: ComposerState, mode: ComposerSteerMode) =>
   mode === "stop-and-send" ? state.stopAndSend : state.steerModes.includes(mode);
 
-/** Whether the draft has something to send and no file still uploading. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const pastLimit = memo((text: string, limit: number) => {
+  for (const _ of graphemes.segment(toLabel(fromText(text)))) if (--limit < 0) return true;
+  return false;
+});
+const exceedsLength = ({ maxLength, value }: ComposerState) =>
+  maxLength !== undefined && pastLimit(value.text, maxLength);
+
+let scan: typeof import("./redact.js").scanPaste | undefined;
+let scannerRequested = false;
+function loadsScanner(enabled: boolean | undefined) {
+  if (enabled && !scannerRequested) {
+    scannerRequested = true;
+    import("./redact.js").then(
+      (module) => {
+        scan = module.scanPaste;
+      },
+      () => {},
+    );
+  }
+  return !!enabled;
+}
+const say = (message: string) => announce(message, { priority: "assertive" });
+// Until the scanner loads, a paste fails closed as one chip.
+const scanPaste = (text: string, decode?: TokenCodec["parse"]): TokenInputValue => {
+  if (scan || !text) return scan ? scan(text, say, decode) : [];
+  const label = "Paste could not be scanned";
+  say(label);
+  return [{ type: "redacted", value: "secret", label }];
+};
+
+const redactingCodec = { ...defaultCodec, parse: (text: string) => scanPaste(text, defaultCodec.parse) };
+
+/** Whether the draft fits, has something to send and has no file still uploading. */
 const sendable = (state: ComposerState) =>
-  isSubmittable(state.value) && Object.keys(state.uploads).length === 0;
+  !exceedsLength(state) && isSubmittable(state.value) && Object.keys(state.uploads).length === 0;
 
 /** Whether Send shows beside Stop: a turn runs, `onSteer` is set and there's something to send. */
 const showsSend = (state: ComposerState) => state.canSteer && isSubmittable(state.value);
@@ -546,6 +603,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     steerModes: "value",
     stopAndSend: "boolean",
     submitOn: "string",
+    maxLength: "number",
+    suggestion: "string",
+    redactSecrets: "boolean",
     mentions: "value",
     commands: "value",
     accept: "string",
@@ -845,12 +905,17 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       }),
     );
     const input = memo(
-      (submitOn: ComposerState["submitOn"], disabled: boolean): ComposerInputState => ({
+      (
+        submitOn: ComposerState["submitOn"],
+        disabled: boolean,
+        redactSecrets: boolean,
+      ): ComposerInputState => ({
         tokenInput: {
           controller: tokenInput,
           defaultValue: initialText,
           submitShortcut: submitOn === "mod-enter" ? "mod+enter" : "enter",
           disabled,
+          ...(redactSecrets && { codec: redactingCodec }),
         },
       }),
     );
@@ -884,7 +949,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       triggerScopes
         .get(category === undefined ? (triggerController.getMatch()?.trigger ?? "") : `@${category}`)
         ?.get(value);
+    let triggerOpen = false;
     const onTriggerOpen = (open: boolean) => {
+      triggerOpen = open;
       if (!open) setCategory(undefined);
     };
     const triggerMenu = memo(
@@ -987,17 +1054,17 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         });
       focusOpened();
       const stopPaste = listenForPagePaste(el, (event) => {
-        const { focusOnPaste, disabled, value } = store.get();
+        const { focusOnPaste, disabled, value, redactSecrets } = store.get();
         if (!focusOnPaste || disabled) return;
         event.preventDefault();
         const text = event.clipboardData?.getData("text/plain") ?? "";
         // Text goes at the end, escaped as the editor writes it; files go through File Input's checks.
         if (text) {
-          const joined = value.text + toText([text]);
+          const joined = toText([...fromText(value.text), ...(redactSecrets ? scanPaste(text) : [text])]);
           change(
             "value",
             { ...value, text: joined, tokens: tokensOf(fromText(joined)) },
-            { reason: "paste", event },
+            redactSecrets ? { reason: "paste" } : { reason: "paste", event },
           );
         }
         const files = event.clipboardData?.files;
@@ -1180,8 +1247,15 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     const sendKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return false;
-      const { canSteer, value, disabled } = store.get();
-      if (matchesShortcut(event, "alt+ArrowUp")) {
+      const { canSteer, value, disabled, suggestion } = store.get();
+      if (matchesShortcut(event, "Tab")) {
+        if (disabled || triggerOpen || !suggestion || value.text !== "") return false;
+        const text = toText([suggestion]);
+        if (!change("value", { ...value, text, tokens: [] }, { reason: "suggestion", event })) return false;
+        event.preventDefault();
+        return true;
+      }
+      if (matchesShortcut(event, TAKE_BACK_SHORTCUT)) {
         const root = context.element("root");
         if (disabled || !root || isSubmittable(value) || !takeBackText(root, "keyboard")) return false;
         event.preventDefault();
@@ -1376,7 +1450,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       },
       partState: {
         root: (state) => root(state.disabled, state.accept, state.maxSize),
-        input: (state) => input(state.submitOn, state.disabled),
+        input: (state) => input(state.submitOn, state.disabled, state.redactSecrets),
         triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
         attachments: (state) =>
           attachments(state.value.attachments, state.uploads, state.motion, state.disabled, state.canUpload),
@@ -1410,19 +1484,24 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         const stopForwarding = forwardFileInputEvents(el, api.intake);
         const unbindDraft = api.bindDraft();
         const unbindFocus = api.bindPageFocus(el);
+        const canTakeBack = () => !store.get().disabled && !isSubmittable(store.get().value);
         const text = bindTextTarget(
           el,
           api.appendText,
           () => store.get().running,
           () => !store.get().disabled,
+          canTakeBack,
         );
         // Key labels depend on the platform, so they're written once the page has hydrated.
         const { submitOn, steerMode } = store.get();
         store.set({ keys: keysOf(submitOn, steerMode) });
         let { running } = store.get();
+        let takeBack = canTakeBack();
         const unsubscribe = store.subscribe(() => {
-          if (store.get().running === running) return;
+          const nextTakeBack = canTakeBack();
+          if (store.get().running === running && takeBack === nextTakeBack) return;
           running = store.get().running;
+          takeBack = nextTakeBack;
           text.update();
         });
         return () => {
@@ -1436,9 +1515,18 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     }),
     // Wraps the Token Input and hears its keys bubble for ArrowUp history, as the skill's "wrap ours" seam does.
     input: slot<BaseSlotProps, ComposerInputState>({
-      attrs: (state) => ({ "data-pending": state.pending ? "" : undefined }),
+      attrs: (state) => ({
+        "data-pending": state.pending ? "" : undefined,
+        "data-length-limit": state.maxLength !== undefined ? "" : undefined,
+        "data-suggestion": !state.disabled && state.value.text === "" ? state.suggestion : undefined,
+      }),
       state: (state, { api }) => api.partState.input(state),
       on: {
+        focusin: (_, { store }) => {
+          const { suggestion, disabled, value } = store.get();
+          if (suggestion && !disabled && value.text === "")
+            announce(`Suggestion: ${suggestion}. Press Tab to insert.`, { priority: "polite" });
+        },
         keydown: (event, { api }) => {
           const press = event as KeyboardEvent;
           if (!api.sendKeydown(press) && !press.defaultPrevented) api.history.keydown(press);
@@ -1457,6 +1545,18 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           disconnect();
           unbindHeight();
         };
+      },
+    }),
+    "length-alert": slot({
+      role: "alert",
+      bind: (el, { store }) => {
+        const update = () => {
+          const state = store.get();
+          const text = exceedsLength(state) ? `Prompt exceeds the ${state.maxLength}-character limit.` : "";
+          if (el.textContent !== text) el.textContent = text;
+        };
+        update();
+        return store.subscribe(update);
       },
     }),
     "trigger-menu": slot<BaseSlotProps, ComposerTriggerMenuState>({

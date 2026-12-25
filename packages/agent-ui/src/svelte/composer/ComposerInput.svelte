@@ -41,6 +41,6 @@
     <TokenInput {...tokenInput} {token}>
       <TokenInputEditor {...props}
       />{@render content?.()}
-    </TokenInput><ComposerEditorBound onbound={() => (editorBound = true)} onunbound={() => (editorBound = false)} />
+    </TokenInput><parts.LengthAlert /><ComposerEditorBound onbound={() => (editorBound = true)} onunbound={() => (editorBound = false)} />
   {/snippet}
 </parts.Input>

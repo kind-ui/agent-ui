@@ -52,6 +52,7 @@ const primitive = Object.defineProperty(
 const parts = createParts(primitive, {
   root: "form",
   input: "div",
+  "length-alert": "div",
   "trigger-menu": "div",
   "trigger-heading": "div",
   "trigger-back": "span",
@@ -83,6 +84,7 @@ const tokenInputProps = (tokenInput: ComposerInputState["tokenInput"]) => ({
   defaultValue: tokenInput.defaultValue,
   submitShortcut: tokenInput.submitShortcut,
   disabled: tokenInput.disabled,
+  codec: tokenInput.codec,
 });
 
 /**
@@ -119,11 +121,13 @@ export const ComposerInput = defineComponent({
     return () =>
       h(parts.Input, null, {
         render: slots.render,
-        default: ({ state }: { state: ComposerInputState }) =>
+        default: ({ state }: { state: ComposerInputState }) => [
           h(TokenInput, tokenInputProps(state.tokenInput), {
             default: () => [h(TokenInputEditor, attrs), slots.default?.()],
             token,
           }),
+          h(parts.LengthAlert),
+        ],
       });
   },
 });

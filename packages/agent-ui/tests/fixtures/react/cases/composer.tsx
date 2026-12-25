@@ -11,6 +11,7 @@ import {
   ComposerSubmit,
   ComposerTriggerMenu,
 } from "../../../../src/react/composer.js";
+import { Queue } from "../../../../src/react/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
@@ -102,6 +103,26 @@ function AttachmentsCase({ params }: { params: URLSearchParams }) {
 }
 
 export const cases = {
+  safeguards: () => (
+    <div className="mx-auto max-w-xl p-6">
+      <Composer
+        maxLength={100}
+        suggestion="Explain the changes in this branch"
+        redactSecrets
+        onSubmit={() => {}}
+      >
+        <Queue
+          items={[
+            { id: "review", title: "Review the updated tests", status: "pending" },
+            { id: "summary", title: "Summarize the changes", status: "pending" },
+          ]}
+          onEdit={() => {}}
+        />
+        <ComposerInput aria-label="Prompt" placeholder="Ask a question" />
+        <ComposerSubmit />
+      </Composer>
+    </div>
+  ),
   shell: () => (
     <Composer
       aria-label="Message"
