@@ -378,7 +378,6 @@ export const commentThreads: DiffThread[] = [
   },
 ];
 
-/** Each call a host's `onComment` got. */
 export type CommentCall = DiffCommentDraft & { reason: string; source: string };
 
 export type CommentHandle = {
