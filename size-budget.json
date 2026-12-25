@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 355100,
+  "./core": 336400,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -19,12 +19,17 @@
   "./markdown/mermaid": 1728800,
   "./highlight/shiki": 180,
   "lazy": {
+    "./core findable-rows": 2400,
+    "./core sheet-presentation": 16200,
     "./highlight/shiki shiki-engine": 73500,
     "./experimental/genui structure": 1606,
     "./experimental/genui regex": 4074,
     "./experimental/genui/surface structure": 1606,
     "./experimental/genui/surface regex": 4074,
     "./experimental/genui/surface icons": 2870
+  },
+  "total": {
+    "./core": 355100
   },
   "imports": {
     "stepBase": 8000,

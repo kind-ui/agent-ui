@@ -3,8 +3,8 @@
 // size-budget.json, or when an app importing one export of `./core` (`imports`) does: those prove the entry
 // tree-shakes, so one component doesn't bring in every other, or when a client entry bundles zod or Lit. An entry
 // with a `lazy` budget for one of its dynamic chunks (`"./experimental/genui regex"`) counts only what loads with
-// it, and each such chunk, with what it alone brings, against its own; any other entry counts every chunk. Reads
-// the built dist, so run it after `npm run build`.
+// it, and each such chunk, with what it alone brings, against its own; any other entry counts every chunk.
+// An entry with a `total` budget also counts every output chunk once. Reads the built dist.
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,37 @@ export function splitChunks(output) {
   return { eager: [...eager, ...assets], lazy };
 }
 
+function checkSize(name, size, limit, report = console.log) {
+  const passes = size <= limit;
+  report(`${passes ? "ok" : "over"}: ${name} ${size} B gzip (limit ${limit} B)`);
+  return passes;
+}
+
+export function checkEntryBudget(entry, output, budget, report = console.log) {
+  const lazyBudgets = Object.keys(budget.lazy ?? {}).filter((name) => name.startsWith(`${entry} `));
+  const { eager, lazy } = lazyBudgets.length ? splitChunks(output) : { eager: output, lazy: new Map() };
+  const eagerSize = gzipped(eager);
+  let passes = checkSize(entry, eagerSize, budget[entry], report);
+  for (const [name, chunks] of lazy) {
+    const key = `${entry} ${name}`;
+    const lazyLimit = budget.lazy[key];
+    if (lazyLimit === undefined) {
+      report(`missing: ${key} has no limit in size-budget.json's lazy`);
+      passes = false;
+    } else passes = checkSize(key, gzipped(chunks), lazyLimit, report) && passes;
+  }
+  for (const key of lazyBudgets.filter((key) => !lazy.has(key.slice(entry.length + 1)))) {
+    report(`unused: ${key} names no lazy chunk of ${entry}`);
+    passes = false;
+  }
+  const totalLimit = budget.total?.[entry];
+  if (totalLimit !== undefined)
+    passes =
+      checkSize(`${entry} total`, eager === output ? eagerSize : gzipped(output), totalLimit, report) &&
+      passes;
+  return passes;
+}
+
 /** Bundles `code` as an app's only module would be, and returns its chunks and the modules it holds. */
 async function bundle(code) {
   const [output] = await build({
@@ -73,11 +104,6 @@ async function bundle(code) {
 
 async function main() {
   let over = false;
-  const check = (name, size, limit) => {
-    over ||= size > limit;
-    console.log(`${size > limit ? "over" : "ok"}: ${name} ${size} B gzip (limit ${limit} B)`);
-  };
-
   for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
     const limit = budget[entry];
     if (limit === undefined) {
@@ -86,23 +112,7 @@ async function main() {
       continue;
     }
     const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
-    const lazyBudgets = Object.keys(budget.lazy ?? {}).filter((name) => name.startsWith(`${entry} `));
-    if (lazyBudgets.length === 0) check(entry, gzipped(output), limit);
-    else {
-      const { eager, lazy } = splitChunks(output);
-      check(entry, gzipped(eager), limit);
-      for (const [name, chunks] of lazy) {
-        const key = `${entry} ${name}`;
-        if (budget.lazy[key] === undefined) {
-          console.log(`missing: ${key} has no limit in size-budget.json's lazy`);
-          over = true;
-        } else check(key, gzipped(chunks), budget.lazy[key]);
-      }
-      for (const key of lazyBudgets.filter((key) => !lazy.has(key.slice(entry.length + 1)))) {
-        console.log(`unused: ${key} names no lazy chunk of ${entry}`);
-        over = true;
-      }
-    }
+    if (!checkEntryBudget(entry, output, budget)) over = true;
     const serverOnly = SERVER_ENTRIES.has(entry) ? [] : modules.filter((id) => SERVER_ONLY.test(id));
     if (serverOnly.length) {
       over = true;
@@ -110,11 +120,8 @@ async function main() {
     }
   }
   for (const [name, limit] of Object.entries(budget.imports)) {
-    check(
-      `./core ${name}`,
-      gzipped((await bundle(`export { ${name} } from "${pkg.name}/core";`)).output),
-      limit,
-    );
+    const { output } = await bundle(`export { ${name} } from "${pkg.name}/core";`);
+    if (!checkSize(`./core ${name}`, gzipped(output), limit)) over = true;
   }
   if (over) process.exit(1);
 }
