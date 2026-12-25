@@ -6,7 +6,7 @@ import { KindResizable, KindResizableHandle, KindResizablePanel } from "./intern
 
 const parts = createParts(sidebarPrimitive, {
   root: "div",
-  heading: "aside",
+  heading: "section",
   handle: "div",
   inset: "div",
   trigger: "button",
@@ -37,7 +37,7 @@ export function Sidebar(props: SidebarProps) {
   );
 }
 
-/** The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a modal drawer. */
+/** The panel, a `section` named by the sidebar's `label`, a `complementary` landmark: a Resizable panel beside the page, else a modal drawer. */
 export function SidebarPanel(props: SidebarPanelProps) {
   const render = (
     panel: Record<string, unknown>,
@@ -46,7 +46,7 @@ export function SidebarPanel(props: SidebarPanelProps) {
     const own = props.render as Render | undefined;
     return (
       <KindResizablePanel {...state.resizablePanel}>
-        {own ? own(panel, state) : <aside {...panel} />}
+        {own ? own(panel, state) : <section {...panel} />}
       </KindResizablePanel>
     );
   };

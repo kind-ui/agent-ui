@@ -1,4 +1,4 @@
-<!-- The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a modal drawer. -->
+<!-- The panel, a `section` named by the sidebar's `label`, a `complementary` landmark: a Resizable panel beside the page, else a modal drawer. -->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import { KindResizablePanel } from "../internal/resizable/index.js";
@@ -13,7 +13,7 @@
 <parts.Heading {...props}>
   {#snippet render(handed: Handed)}
     <KindResizablePanel {...handed.state.resizablePanel}>
-      {#if own}{@render own(handed)}{:else}<aside {...handed.props}>{@render handed.children?.(handed.state)}</aside>{/if}
+      {#if own}{@render own(handed)}{:else}<section {...handed.props}>{@render handed.children?.(handed.state)}</section>{/if}
     </KindResizablePanel>
   {/snippet}
 </parts.Heading>

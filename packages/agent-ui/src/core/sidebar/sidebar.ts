@@ -180,7 +180,7 @@ export type SidebarPanelState = {
     defaultSize: ResizableSize;
     minSize: ResizableSize;
     maxSize: ResizableSize;
-    collapsible: true;
+    collapsible: boolean;
     collapsedSize: ResizableSize;
     "data-sidebar-frame": "panel";
   };
@@ -260,7 +260,7 @@ export type SidebarOverlay = {
   attrs: OverlayContent["attrs"];
   keydown: OverlayContent["on"]["keydown"];
   bind: OverlayContent["bind"];
-  swipe: (el: HTMLElement, down: PointerEvent) => void;
+  swipe: (down: PointerEvent) => void;
 };
 
 type SidebarSlots = {
@@ -523,9 +523,11 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         resizablePanel: {
           id: panelId,
           defaultSize,
-          minSize,
+          // A collapsed frame is `inert`, which would reach the drawer inside it, so under `overlayBelow` it can't
+          // collapse; `sidebar.css` gives it no width there.
+          minSize: overlay ? "0px" : minSize,
           maxSize,
-          collapsible: true,
+          collapsible: !overlay,
           collapsedSize,
           "data-sidebar-frame": "panel",
         },
@@ -649,8 +651,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
             if (part.store.get().overlay) part.api.overlay()?.keydown(event, part);
           },
           pointerdown: (event, part) => {
-            if (part.store.get().overlay)
-              part.api.overlay()?.swipe(event.currentTarget as HTMLElement, event);
+            if (part.store.get().overlay) part.api.overlay()?.swipe(event as PointerEvent);
           },
         },
         // The popup holds the panel only while it's a drawer, and gives it back to the page as it stops being one.

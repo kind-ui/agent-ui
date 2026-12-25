@@ -62,7 +62,8 @@ test("the responsive panel and inset keep their DOM and panel scroll position", 
   await page.setViewportSize(wide);
   await load(page);
   await page.addStyleTag({ content: 'nav[aria-label="Recent chats"] { min-height: 150vh; }' });
-  const aside = panel(page);
+  // By its part, since it's a dialog rather than a landmark while narrow.
+  const aside = page.locator('[data-sidebar-part="panel"]');
   const original = await aside.elementHandle();
   const inset = await page.getByRole("main").elementHandle();
   await aside.evaluate((el) => {

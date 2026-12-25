@@ -11,7 +11,7 @@ import { KindResizable, KindResizableHandle, KindResizablePanel } from "./intern
 
 const parts = createParts(sidebarPrimitive, {
   root: "div",
-  heading: "aside",
+  heading: "section",
   handle: "div",
   inset: "div",
   trigger: "button",
@@ -44,7 +44,7 @@ export const Sidebar = defineComponent({
   },
 }) as unknown as typeof parts.Root;
 
-/** The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a modal drawer. */
+/** The panel, a `section` named by the sidebar's `label`, a `complementary` landmark: a Resizable panel beside the page, else a modal drawer. */
 export const SidebarPanel = defineComponent({
   name: "SidebarPanel",
   inheritAttrs: false,
@@ -54,7 +54,7 @@ export const SidebarPanel = defineComponent({
         ...slots,
         render: (scope: RenderScope<SidebarPanelState>) => {
           const { state } = scope;
-          const panel = element("aside", scope, slots.render);
+          const panel = element("section", scope, slots.render);
           return [h(KindResizablePanel, state.resizablePanel, () => panel)];
         },
       });

@@ -38,27 +38,30 @@ export const createOverlay = ({ context, open, setOpen }: OverlayContext): Sideb
   const tracker = createVelocityTracker();
 
   // A swipe toward the panel's own edge closes it: past half its width, or a flick that would carry it there.
-  const swipe = (el: HTMLElement, down: PointerEvent) => {
-    if (down.button !== 0 || !open()) return;
+  // The panel the popup holds, not the event's `currentTarget`, which is React's root when React hands the event.
+  let el: HTMLElement | undefined;
+  const swipe = (down: PointerEvent) => {
+    const panel = el;
+    if (!panel || down.button !== 0 || !open()) return;
     // 1 when the panel sits on the left, where moving left carries it toward its edge.
-    const toEdge = (getComputedStyle(el).direction === "rtl") === (el.dataset.side === "end") ? 1 : -1;
-    const width = el.offsetWidth;
+    const toEdge = (getComputedStyle(panel).direction === "rtl") === (panel.dataset.side === "end") ? 1 : -1;
+    const width = panel.offsetWidth;
     let moved = 0;
     tracker.reset();
-    bindDrag(el, down, {
+    bindDrag(panel, down, {
       threshold: dragThreshold,
       onStart: (event) => {
         if (Math.abs(event.clientY - down.clientY) > Math.abs(event.clientX - down.clientX)) return false;
-        el.setAttribute("data-swiping", "");
+        panel.setAttribute("data-swiping", "");
       },
       onMove: ({ x, event }) => {
         moved = Math.max(0, (down.clientX - x) * toEdge);
         tracker.add(event.timeStamp, moved);
-        el.style.setProperty("--kind-sidebar-swipe", `${moved * -toEdge}px`);
+        panel.style.setProperty("--kind-sidebar-swipe", `${moved * -toEdge}px`);
       },
       onEnd: (event, canceled) => {
-        el.removeAttribute("data-swiping");
-        el.style.removeProperty("--kind-sidebar-swipe");
+        panel.removeAttribute("data-swiping");
+        panel.style.removeProperty("--kind-sidebar-swipe");
         const carried = moved + projectDistance(tracker.velocity(event.timeStamp), 0.994);
         if (!canceled && carried > width / 2) setOpen(false, { reason: "drag", event });
       },
@@ -69,7 +72,14 @@ export const createOverlay = ({ context, open, setOpen }: OverlayContext): Sideb
     internal: popup.internal,
     attrs: (state, part) => content.attrs(state, withInternal(part, popup.internal)),
     keydown: (event, part) => content.on.keydown(event, withInternal(part, popup.internal)),
-    bind: (el, part) => content.bind(el, withInternal(part, popup.internal)),
+    bind: (element, part) => {
+      el = element;
+      const unbind = content.bind(element, withInternal(part, popup.internal));
+      return () => {
+        el = undefined;
+        unbind?.();
+      };
+    },
     swipe,
   };
 };
