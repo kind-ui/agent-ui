@@ -1,11 +1,19 @@
-import { type MarkdownTableApi, markdownTablePrimitive } from "@kind-ui/agent-ui/core";
+import {
+  MARKDOWN_TABLE_FORMATS,
+  type MarkdownTableApi,
+  type MarkdownTableOptions,
+  type MarkdownTableState,
+  markdownTablePrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts, wrappedButton, wrappedChild } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
+import { defineInternalMenu, drawMenuItemContent, menuElement } from "./internal/menu.js";
 import { defineInternalScrollArea } from "./internal/scroll-area.js";
 
 const parts = `
   <kind-markdown-table-header>
     <kind-markdown-table-copy><button></button></kind-markdown-table-copy>
+    <kind-markdown-table-formats></kind-markdown-table-formats>
   </kind-markdown-table-header>
   <kind-internal-scroll-area>
     <ui-scroll-area>
@@ -14,34 +22,71 @@ const parts = `
     </ui-scroll-area>
   </kind-internal-scroll-area>`;
 
+// Hidden from agents, which use the table's own `copy`.
+const formats = `<kind-internal-menu><ui-menu><kind-markdown-table-formats-trigger><ui-menu-trigger><button type="button" data-kind-size="sm" data-agent-hidden><span data-menu-trigger-icon aria-hidden="true"></span></button></ui-menu-trigger></kind-markdown-table-formats-trigger><kind-markdown-table-formats-content><ui-menu-content side-offset="6" align="end" data-agent-hidden></ui-menu-content></kind-markdown-table-formats-content></ui-menu></kind-internal-menu>`;
+
 /**
  * `<kind-markdown-table aria-label="Table"><table>…</table></kind-markdown-table>` moves its table into a
- * scroll area beside a copy button, unless those parts are already written. Set `--kind-markdown-table-columns`
+ * scroll area under a copy button and a menu that copies it as Markdown, CSV or HTML, unless those parts are already written. Set `--kind-markdown-table-columns`
  * to the column count so it scrolls sideways rather than squeezing its columns.
  */
 export function defineMarkdownTable(): void {
   if (customElements.get("kind-markdown-table")) return;
   defineInternalScrollArea();
+  defineInternalMenu();
   createParts(markdownTablePrimitive, {
     root: {
       tag: "kind-markdown-table",
       api: ["copy"],
-      render: (el) => {
-        if (el.querySelector("kind-markdown-table-table")) return;
-        const table = el.querySelector("table");
-        el.innerHTML = parts;
-        if (table) el.querySelector("kind-markdown-table-table")?.append(table);
+      render: (el, instance) => {
+        if (!el.querySelector("kind-markdown-table-table")) {
+          const table = el.querySelector("table");
+          el.innerHTML = parts;
+          if (table) el.querySelector("kind-markdown-table-table")?.append(table);
+        }
+        const root = el.querySelector("kind-markdown-table-formats");
+        if (!root) return;
+        const { formatsMenu } = instance.api as MarkdownTableApi;
+        if (!root.firstElementChild) root.innerHTML = formats;
+        const button = root.querySelector("ui-menu-trigger > button");
+        const trigger = formatsMenu.partState.trigger(instance.get() as MarkdownTableState);
+        if (button) button.ariaLabel = trigger["aria-label"];
+        button?.toggleAttribute("data-kind-icon-button", trigger["data-kind-icon-button"] === "");
+        const content = root.querySelector("ui-menu-content");
+        if (content && !content.firstChild) {
+          for (const { value, label } of MARKDOWN_TABLE_FORMATS) {
+            const item = menuElement(el.ownerDocument, "ui-menu-item", { value, label });
+            drawMenuItemContent(item, { label });
+            content.append(item);
+          }
+        }
+        const menu = root.querySelector("ui-menu");
+        const draw = () => {
+          if (!menu) return;
+          const { controller, presentation, open } = formatsMenu.partState.menu(
+            instance.get() as MarkdownTableState,
+          );
+          if (menu.controller !== controller) menu.controller = controller;
+          if (menu.presentation !== presentation) menu.presentation = presentation;
+          if (menu.open !== open) menu.open = open;
+        };
+        draw();
+        return instance.subscribe(draw);
       },
     },
     header: "kind-markdown-table-header",
     copy: { tag: "kind-markdown-table-copy", target: wrappedButton, display: "contents" },
+    formats: "kind-markdown-table-formats",
+    "formats-trigger": { tag: "kind-markdown-table-formats-trigger", display: "contents" },
+    "formats-content": { tag: "kind-markdown-table-formats-content", display: "contents" },
     table: { tag: "kind-markdown-table-table", target: wrappedChild("table"), display: "contents" },
   });
 }
 
 export interface KindMarkdownTableElement
   extends UiElement<Record<never, never>>,
-    AttributeProperties<typeof markdownTablePrimitive, "api"> {
+    AttributeProperties<typeof markdownTablePrimitive, "api" | "markdown"> {
+  markdown?: MarkdownTableOptions["markdown"];
   api: Pick<MarkdownTableApi, "copy">;
 }
 
@@ -50,6 +95,9 @@ declare global {
     "kind-markdown-table": KindMarkdownTableElement;
     "kind-markdown-table-header": HTMLElement;
     "kind-markdown-table-copy": HTMLElement;
+    "kind-markdown-table-formats": HTMLElement;
+    "kind-markdown-table-formats-trigger": HTMLElement;
+    "kind-markdown-table-formats-content": HTMLElement;
     "kind-markdown-table-table": HTMLElement;
   }
 }

@@ -322,6 +322,14 @@ export {
   type MdNode,
 } from "./markdown/index.js";
 export {
+  type MarkdownDetailsApi,
+  type MarkdownDetailsOpenChangeReason,
+  type MarkdownDetailsOptions,
+  type MarkdownDetailsPrimitive,
+  type MarkdownDetailsState,
+  markdownDetailsPrimitive,
+} from "./markdown-details/index.js";
+export {
   type MarkdownMathApi,
   type MarkdownMathOptions,
   type MarkdownMathPrimitive,
@@ -330,15 +338,27 @@ export {
   type Typeset,
 } from "./markdown-math/index.js";
 export {
+  MARKDOWN_TABLE_FORMATS,
   type MarkdownTableApi,
+  type MarkdownTableFormat,
+  type MarkdownTableOptions,
   type MarkdownTablePrimitive,
   type MarkdownTableState,
   markdownTablePrimitive,
 } from "./markdown-table/index.js";
 export {
+  type MarkdownCode,
+  type MarkdownComponentMap,
+  type MarkdownImage,
+  type MarkdownInlineCode,
+  type MarkdownLink,
   type MarkdownOptions,
   type MarkdownState,
   type MarkdownViewPrimitive,
+  markdownCode,
+  markdownImage,
+  markdownInlineCode,
+  markdownLink,
   markdownViewPrimitive,
 } from "./markdown-view/index.js";
 export {

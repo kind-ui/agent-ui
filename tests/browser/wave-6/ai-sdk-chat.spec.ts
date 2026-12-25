@@ -67,7 +67,7 @@ test("a returning reader sees what's new since their last visit, and where the c
   );
 });
 
-test("extensions reach an answer's text and its reasoning", async ({ page }) => {
+test("extensions and components reach an answer's text and its reasoning", async ({ page }) => {
   await open(page, "math");
   const answer = assistant(page);
   await expect(
@@ -75,6 +75,31 @@ test("extensions reach an answer's text and its reasoning", async ({ page }) => 
   ).toBeVisible();
   await answer.getByRole("button", { name: /^Thought/ }).click();
   await expect(answer.locator('[data-slot="kind-reasoning-content"] math')).toBeVisible();
+  await expect(answer.locator('[data-slot="kind-markdown"] kbd')).toHaveText(Array(2).fill("integrate(x^2)"));
+});
+
+test("find paints an answer's own words, in both its parts, and none of its reasoning's", async ({
+  page,
+}) => {
+  await open(page, "search-parts");
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("search", { name: "Search in conversation" }).getByRole("searchbox").fill("rollout");
+  const painted = () =>
+    page.evaluate(() =>
+      [...(CSS.highlights.get("kind-search") ?? [])].map((range) => {
+        const { startContainer } = range as Range;
+        const reasoning = startContainer.parentElement?.closest('[data-slot="kind-reasoning"]');
+        return `${reasoning ? "reasoning: " : ""}${startContainer.textContent} -> ${range}`;
+      }),
+    );
+  await expect
+    .poll(painted)
+    .toEqual([
+      "How far is the rollout? -> rollout",
+      "First rollout. -> rollout",
+      "Second rollout. -> rollout",
+      "Last rollout. -> rollout",
+    ]);
 });
 
 test("Stop ends the answer, which reads Stopped until the next send", async ({ page }) => {

@@ -2,23 +2,52 @@ import {
   type Diagram,
   type Highlight,
   type MarkdownBlock,
+  type MarkdownCode,
+  type MarkdownImage,
+  type MarkdownInlineCode,
+  type MarkdownLink,
   type MarkdownOptions,
   type MarkdownState,
   type MdNode,
+  markdownCode,
+  markdownDetailsPrimitive,
+  markdownImage,
+  markdownInlineCode,
+  markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
-import { createParts } from "@ui-sdk/web";
+import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 import { defineCodeBlock } from "./code-block.js";
 import { defineMarkdownTable } from "./markdown-table.js";
+
+/**
+ * Makes the element for a node. It's called again only when that node changes, with the element it made last as
+ * `current`: update and return that one, or return another to replace it.
+ */
+export type MarkdownComponent<Props> = (props: Props, current?: Element) => Element;
+
+export type MarkdownLinkProps = MarkdownLink & { children: Node[] };
+export type MarkdownImageProps = MarkdownImage;
+export type MarkdownInlineCodeProps = MarkdownInlineCode;
+export type MarkdownCodeProps = MarkdownCode;
+
+/** What makes each kind of node instead of the default. Keep each function: a new one makes every block again. */
+export type MarkdownComponents = {
+  link?: MarkdownComponent<MarkdownLinkProps>;
+  image?: MarkdownComponent<MarkdownImageProps>;
+  inlineCode?: MarkdownComponent<MarkdownInlineCodeProps>;
+  code?: MarkdownComponent<MarkdownCodeProps>;
+};
 
 type Context = {
   highlight: Highlight | undefined;
   streaming: boolean;
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
+  components: MarkdownComponents;
   cell: "th" | "td";
 };
 
@@ -32,6 +61,7 @@ const tags: Partial<Record<MdNode["type"], string>> = {
   inlineCode: "code",
   code: "kind-code-block",
   math: "kind-markdown-math",
+  details: "kind-markdown-details",
   table: "kind-markdown-table",
   tableRow: "tr",
   thematicBreak: "hr",
@@ -55,38 +85,98 @@ function tagOf(node: MdNode, context: Context): string | undefined {
   }
 }
 
+const DETAILS_PARTS = `<kind-markdown-details-trigger><button><kind-markdown-details-summary></kind-markdown-details-summary></button></kind-markdown-details-trigger><kind-markdown-details-content><div></div></kind-markdown-details-content>`;
+
 const attribute = (el: Element, name: string, value: string | undefined) => {
   if (value === undefined) el.removeAttribute(name);
   else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 };
 
+// What a host's component made an element from, and a link's children as it got them.
+type Made = { component: unknown; from: string; children: ChildNode[] };
+const made = new WeakMap<Node, Made>();
+
+/** Draws `node` with the host's component for it, if there is one, reusing `current` when that component made it. */
+function drawCustom(node: MdNode, context: Context, current: ChildNode | undefined): Element | undefined {
+  const { components } = context;
+  const component = components[node.type as keyof MarkdownComponents];
+  if (!component) return undefined;
+  const entry = current && made.get(current);
+  const last = entry?.component === component ? entry : undefined;
+  const own = last && (current as Element);
+  const from = JSON.stringify([node, node.type === "code" && context.streaming]);
+  const children =
+    node.type === "link"
+      ? node.children.map((child, index) => draw(child, context, last?.children[index]))
+      : [];
+  if (last?.from === from && children.every((child, index) => child === last.children[index])) return own;
+  let el: Element | undefined;
+  switch (node.type) {
+    case "link":
+      el = components.link?.({ ...markdownLink(node), children }, own);
+      break;
+    case "image":
+      el = components.image?.(markdownImage(node), own);
+      break;
+    case "inlineCode":
+      el = components.inlineCode?.(markdownInlineCode(node), own);
+      break;
+    case "code":
+      el = components.code?.(markdownCode(node, context), own);
+  }
+  if (el) made.set(el, { component, from, children });
+  return el;
+}
+
+/** The node to show for `node`: `current` updated in place where it can be, else a new one. */
+function draw(node: MdNode, context: Context, current?: ChildNode): ChildNode {
+  if (node.type === "text") {
+    if (!(current instanceof Text)) return document.createTextNode(node.value);
+    if (current.data !== node.value) current.data = node.value;
+    return current;
+  }
+  const custom = drawCustom(node, context, current);
+  if (custom) return custom;
+  const tag = tagOf(node, context) as string;
+  const el =
+    current instanceof Element && current.localName === tag && !made.has(current)
+      ? current
+      : document.createElement(tag);
+  update(el, node, context);
+  return el;
+}
+
 function patchChildren(parent: Element, nodes: MdNode[], context: Context, offset = 0): void {
   nodes.forEach((node, index) => {
     const current = parent.childNodes[offset + index];
-    if (current && patch(current, node, context)) return;
-    const next = create(node, context);
-    if (current) current.replaceWith(next);
-    else parent.append(next);
+    const next = draw(node, context, current);
+    if (next === current) return;
+    // A host's component may have moved `current` into the element it returned.
+    if (current?.parentNode === parent) current.replaceWith(next);
+    else parent.insertBefore(next, parent.childNodes[offset + index] ?? null);
   });
   while (parent.childNodes.length > offset + nodes.length) parent.lastChild?.remove();
 }
 
-function patch(dom: ChildNode, node: MdNode, context: Context): boolean {
-  if (node.type === "text") {
-    if (!(dom instanceof Text)) return false;
-    if (dom.data !== node.value) dom.data = node.value;
-    return true;
-  }
-  if (!(dom instanceof Element) || dom.localName !== tagOf(node, context)) return false;
-  update(dom, node, context);
-  return true;
-}
+// What each parent's blocks were last drawn from.
+const drawnBlocks = new WeakMap<Element, { blocks: MarkdownBlock[]; components: MarkdownComponents }>();
 
-function create(node: MdNode, context: Context): ChildNode {
-  if (node.type === "text") return document.createTextNode(node.value);
-  const el = document.createElement(tagOf(node, context) as string);
-  update(el, node, context);
-  return el;
+/** A final block is the same object on every append, so only the blocks after it are drawn again. */
+function drawBlocks(parent: Element, blocks: MarkdownBlock[], context: Context): void {
+  const last = drawnBlocks.get(parent);
+  const kept = last?.components === context.components ? last.blocks : [];
+  if (kept === blocks) return;
+  blocks.forEach((block, index) => {
+    if (block === kept[index]) return;
+    const wrapper = parent.children[index] ?? parent.appendChild(document.createElement("div"));
+    attribute(wrapper, "data-block-key", block.key);
+    patchChildren(wrapper, (block.node as { children: MdNode[] }).children, {
+      ...context,
+      streaming: context.streaming && !block.final,
+    });
+  });
+  while (parent.children.length > blocks.length) parent.lastElementChild?.remove();
+  drawnBlocks.set(parent, { blocks, components: context.components });
 }
 
 function update(el: Element, node: MdNode, context: Context): void {
@@ -95,13 +185,13 @@ function update(el: Element, node: MdNode, context: Context): void {
       if (el.textContent !== node.value) el.textContent = node.value;
       return;
     case "code": {
+      const { code, language, streaming, highlight, diagram } = markdownCode(node, context);
       attribute(el, "aria-label", "Code");
-      attribute(el, "code", node.value);
-      attribute(el, "language", node.lang);
-      attribute(el, "streaming", context.streaming ? "" : undefined);
+      attribute(el, "code", code);
+      attribute(el, "language", language);
+      attribute(el, "streaming", streaming ? "" : undefined);
       const block = el as HTMLElement & { highlight?: Highlight; diagram?: Diagram };
-      if (block.highlight !== context.highlight) block.highlight = context.highlight;
-      const diagram = node.open || !node.lang ? undefined : context.diagrams[node.lang];
+      if (block.highlight !== highlight) block.highlight = highlight;
       if (block.diagram !== diagram) block.diagram = diagram;
       return;
     }
@@ -142,8 +232,23 @@ function update(el: Element, node: MdNode, context: Context): void {
       patchChildren(el, node.children, context, box ? 1 : 0);
       return;
     }
+    case "details": {
+      if (!el.firstChild) {
+        attribute(el, "default-open", node.open ? "" : undefined);
+        el.innerHTML = DETAILS_PARTS;
+      }
+      const part = (selector: string) => el.querySelector(`:scope > ${selector}`) as Element;
+      patchChildren(
+        part("kind-markdown-details-trigger > button > kind-markdown-details-summary"),
+        node.summary,
+        context,
+      );
+      drawBlocks(part("kind-markdown-details-content > div"), node.blocks, context);
+      return;
+    }
     case "table": {
       attribute(el, "aria-label", "Table");
+      (el as HTMLElement & { markdown?: string }).markdown = node.markdown;
       (el as HTMLElement).style.setProperty("--kind-markdown-table-columns", String(node.align.length));
       let table = el.querySelector("table");
       if (!table) {
@@ -169,14 +274,28 @@ function update(el: Element, node: MdNode, context: Context): void {
 }
 
 /**
- * `<kind-markdown source="…" streaming>` renders its blocks into itself. Set `highlight`, and `extensions` before it
- * joins the page, as properties.
+ * `<kind-markdown source="…" streaming>` renders its blocks into itself. Set `highlight` and `components`, and
+ * `extensions` before it joins the page, as properties.
  */
 export function defineMarkdown(): void {
   if (customElements.get("kind-markdown")) return;
   defineCodeBlock();
   defineMarkdownTable();
   createParts(markdownMathPrimitive, { root: "kind-markdown-math" });
+  createParts(markdownDetailsPrimitive, {
+    root: {
+      tag: "kind-markdown-details",
+      state: {
+        open: {
+          get: (api) => api.isOpen(),
+          set: (api, open) => api.setOpen(!!open),
+        },
+      },
+    },
+    trigger: { tag: "kind-markdown-details-trigger", target: wrappedButton, display: "contents" },
+    summary: "kind-markdown-details-summary",
+    content: "kind-markdown-details-content",
+  });
   createParts(markdownViewPrimitive, {
     root: {
       tag: "kind-markdown",
@@ -185,26 +304,17 @@ export function defineMarkdown(): void {
         for (const child of [...el.childNodes]) {
           if (!(child instanceof HTMLElement && child.dataset.blockKey)) child.remove();
         }
-        let drawn: MarkdownBlock[] = [];
         const draw = () => {
-          const { blocks, highlight, streaming, typeset, diagrams } = instance.get() as MarkdownState;
-          if (blocks === drawn) return;
-          // A final block is the same object on every append, so only the blocks after it are patched.
-          blocks.forEach((block, index) => {
-            if (block === drawn[index]) return;
-            const wrapper = el.children[index] ?? el.appendChild(document.createElement("div"));
-            attribute(wrapper, "data-block-key", block.key);
-            const context = {
-              highlight,
-              streaming: streaming && !block.final,
-              typeset,
-              diagrams,
-              cell: "td",
-            } as const;
-            patchChildren(wrapper, (block.node as { children: MdNode[] }).children, context);
+          const { blocks, highlight, streaming, typeset, diagrams, components } =
+            instance.get() as MarkdownState;
+          drawBlocks(el, blocks, {
+            highlight,
+            streaming,
+            typeset,
+            diagrams,
+            components: components as MarkdownComponents,
+            cell: "td",
           });
-          while (el.children.length > blocks.length) el.lastElementChild?.remove();
-          drawn = blocks;
         };
         draw();
         return instance.subscribe(draw);
@@ -215,15 +325,20 @@ export function defineMarkdown(): void {
 
 export interface KindMarkdownElement
   extends UiElement<Record<never, never>>,
-    AttributeProperties<typeof markdownViewPrimitive, "engine" | "highlight" | "extensions"> {
+    AttributeProperties<typeof markdownViewPrimitive, "engine" | "highlight" | "extensions" | "components"> {
   highlight?: MarkdownOptions["highlight"];
   extensions?: MarkdownOptions["extensions"];
   engine?: MarkdownOptions["engine"];
+  components?: MarkdownComponents;
 }
 
 declare global {
   interface HTMLElementTagNameMap {
     "kind-markdown": KindMarkdownElement;
     "kind-markdown-math": HTMLElement;
+    "kind-markdown-details": HTMLElement;
+    "kind-markdown-details-trigger": HTMLElement;
+    "kind-markdown-details-summary": HTMLElement;
+    "kind-markdown-details-content": HTMLElement;
   }
 }

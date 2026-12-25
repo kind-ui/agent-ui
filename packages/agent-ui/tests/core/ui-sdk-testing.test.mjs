@@ -166,6 +166,7 @@ const cases = {
   },
   inlineCitation: { options: { sources: [source] }, keys: { item: ["s1"] } },
   loader: { options: { label: "Loading" } },
+  markdownDetails: { options: { defaultOpen: true } },
   markdownMath: { options: { tex: "x^2", display: true } },
   markdownTable: { options: {} },
   markdownView: { options: { source: "# Title\n\nSome **text**.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n" } },

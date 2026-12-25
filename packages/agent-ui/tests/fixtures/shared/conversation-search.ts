@@ -21,6 +21,7 @@ export const markdownMessage: ConversationSearchMessage = {
     "A **rollout** plan with a [rollout link](https://example.test/rollout) and `rollout` code.",
     "- first rollout step\n- second step",
     "| Stage | Note |\n| --- | --- |\n| rollout | staged rollout |",
+    "<details>\n<summary>Rollout notes</summary>\n\nA hidden rollout.\n\n</details>",
     "![rollout diagram](https://example.test/rollout.png)",
     "```ts\nconst rollout = start();\n```",
   ].join("\n\n"),

@@ -17,10 +17,15 @@ import { defineConversation, type KindConversationElement } from "../../../../sr
 import { basicBlocks } from "../../../../src/web/genui/blocks.basic.js";
 import { kindBlocks } from "../../../../src/web/genui/blocks.kind.js";
 import { defineSurface, type KindSurfaceElement } from "../../../../src/web/genui/surface.js";
+import type { MarkdownComponents } from "../../../../src/web/markdown.js";
 import { defineModelControl } from "../../../../src/web/model-control.js";
 import { defineNotice } from "../../../../src/web/notice.js";
 import type { FixtureMessage } from "../../shared/ai-sdk.js";
 import { AI_CHAT_VARIANTS, fixtureChat, fixtureTools } from "../../shared/ai-sdk-chat.js";
+
+const hostComponents: MarkdownComponents = {
+  inlineCode: ({ code }) => Object.assign(document.createElement("kbd"), { textContent: code }),
+};
 
 const paragraph = (attribute: string, text: string) => {
   const p = document.createElement("p");
@@ -188,6 +193,7 @@ function chat(root: HTMLElement, variant: string) {
     conversation,
     composer: root.querySelector("kind-composer") as KindComposerElement,
     ...view,
+    ...(view.extensions && { markdownComponents: hostComponents }),
     ...(view.starters
       ? { messageActions: shareAction, messageFooter: footer }
       : { emptyTitle: "Ask anything" }),

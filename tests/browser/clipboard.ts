@@ -13,6 +13,10 @@ export async function allowClipboard(context: BrowserContext, browserName: strin
     navigator.clipboard.writeText = async (text) => {
       (window as Recorded).kindClipboard = text;
     };
+    navigator.clipboard.write = async ([item]) => {
+      const text = await item?.getType("text/plain");
+      (window as Recorded).kindClipboard = await text?.text();
+    };
   });
 }
 
