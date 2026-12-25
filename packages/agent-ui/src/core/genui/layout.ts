@@ -125,7 +125,12 @@ export function layoutOf(
   };
 
   /** Places a Row's children and returns what the Row holds, which `genui.css` aligns and wraps by. */
-  const placeRow = (children: NodeRef[], { justify }: RowBlock, { promotes }: Place, waiting: boolean) => {
+  const placeRow = (
+    children: NodeRef[],
+    { justify, explicitAlignment }: RowBlock,
+    { promotes }: Place,
+    waiting: boolean,
+  ) => {
     const buttons = children.filter((child) => child.type === "Button");
     const texts = children.filter(isText);
     const links = buttons.filter((button) => {
@@ -162,7 +167,8 @@ export function layoutOf(
       place(child, attrs, { promotes });
     }
     if (children.length > 0 && laysOutBlocks(children)) return "layout";
-    if (pills.length > 2 && pills.length === children.length) return "button-stack";
+    if (!explicitAlignment && pills.length >= 3 && pills.length === children.length && pills.every(hasWords))
+      return "button-stack";
     if (texts.length > 0 && pills.length > 1) return "actions";
     const marks = children.filter(({ type }) => type === "Icon" || type === "Image" || type === "CheckBox");
     const columns = children.filter((child) => child.type === "Column").length;

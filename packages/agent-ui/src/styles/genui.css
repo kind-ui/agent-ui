@@ -171,6 +171,9 @@
       &[data-align="stretch"] {
         align-items: flex-start;
       }
+      @media (pointer: coarse) {
+        row-gap: max(var(--kind-genui-space-2), calc(var(--kind-hit-area) - var(--kind-control-height)));
+      }
     }
     [data-slot="kind-surface-row"][data-flow="actions"] {
       &[data-justify="spaceBetween"] {

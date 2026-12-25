@@ -2,7 +2,7 @@ import { codeSpans, toolPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
-import { CodeBlock } from "./code-block.js";
+import { toolCodeBlock as ToolCodeBlock } from "./code-block.js";
 import { Confirmation } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
 
@@ -130,9 +130,8 @@ export function ToolInput(props: ToolInputProps) {
               <ToolCommand />
               <ToolCommandToggle />
             </Show>
-            <CodeBlock
+            <ToolCodeBlock
               aria-label={state.label}
-              header={false}
               code={state.code}
               language="json"
               streaming={state.streaming}
@@ -166,9 +165,8 @@ export function ToolOutput(props: ToolOutputProps) {
             <Show
               when={state.kind === "markdown"}
               fallback={
-                <CodeBlock
+                <ToolCodeBlock
                   aria-label={state.label}
-                  header={false}
                   code={state.text}
                   language="json"
                   streaming={state.preliminary}
