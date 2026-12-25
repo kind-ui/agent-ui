@@ -48,6 +48,9 @@
     background: var(--kind-color-raised);
     box-shadow: var(--kind-shadow-dialog);
     outline: none;
+    /* A horizontal swipe toward its edge closes it, and the panel follows the finger until then. */
+    touch-action: pan-y;
+    translate: var(--kind-sidebar-swipe, 0);
 
     &:where([data-side="end"]) {
       inset-inline: auto 0;
@@ -72,7 +75,10 @@
       }
     }
 
-    &:where([data-side="end"], :dir(rtl)):where([data-starting-style], [data-ending-style]) {
+    &:where([data-side="end"]:not(:dir(rtl)), [data-side="start"]:dir(rtl)):where(
+      [data-starting-style],
+      [data-ending-style]
+    ) {
       translate: 100%;
     }
 
@@ -91,6 +97,10 @@
 
       &:where([data-ending-style]) {
         transition-timing-function: var(--kind-ease-exit);
+      }
+
+      &[data-swiping] {
+        transition: none;
       }
     }
   }

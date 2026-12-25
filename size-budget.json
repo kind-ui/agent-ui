@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 342800,
+  "./core": 346600,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 15900,
   "./experimental/genui/facts": 6110,
@@ -20,9 +20,12 @@
   "./highlight/shiki": 180,
   "lazy": {
     "./core findable-rows": 2400,
-    "./core sheet-presentation": 16200,
+    "./core sheet-presentation": 16350,
     "./core redact": 3500,
     "./core composerPrimitive redact": 4500,
+    "./core overlay": 2100,
+    "./core sidebarPrimitive overlay": 21700,
+    "./core sidebarPrimitive sheet-presentation": 37000,
     "./highlight/shiki shiki-engine": 73500,
     "./experimental/genui structure": 1606,
     "./experimental/genui regex": 4074,
@@ -31,7 +34,7 @@
     "./experimental/genui/surface icons": 2870
   },
   "total": {
-    "./core": 364500
+    "./core": 369500
   },
   "imports": {
     "stepBase": 8400,
@@ -60,7 +63,7 @@
     "contextBarPrimitive": 92350,
     "dictationButtonPrimitive": 10250,
     "threadListPrimitive": 39450,
-    "sidebarPrimitive": 50700,
+    "sidebarPrimitive": 17400,
     "daySeparatorPrimitive": 6650,
     "connectionStatusPrimitive": 9550,
     "shareDialogPrimitive": 48350,

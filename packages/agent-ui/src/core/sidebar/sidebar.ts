@@ -3,16 +3,11 @@ import {
   bindViewport,
   type ChangeDetails,
   createChange,
-  createPopup,
   css,
   formatShortcut,
   type PopupState,
-  popupContent,
-  popupState,
   type SlotDefinition,
-  type Store,
 } from "@ui-sdk/core";
-import { type DialogOpenChangeReason, dialogPreset } from "@ui-sdk/core/dialog";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import {
   createResizableController,
@@ -30,7 +25,7 @@ import type { MotionMode } from "../motion/index.js";
 
 /**
  * Why the sidebar opened or closed. `"trigger-press"`: its trigger. `"handle"`: Enter, Home or End on the resize
- * handle, or a double-click on it. `"drag"`: the handle dragged past the panel's midpoint.
+ * handle, or a double-click on it. `"drag"`: the handle dragged past the panel's midpoint, or the drawer swiped shut.
  * `"shortcut"`: the `shortcut`. `"outside-press"` and `"escape-key"`: the drawer dismissed. `"breakpoint"`: the
  * window crossed `overlayBelow`, which closes the drawer the panel turns into and gives the panel back its own
  * state. `"imperative"`: an `api` call, like an agent's `expand`.
@@ -114,7 +109,8 @@ export type SidebarOptions = {
   motion?: MotionMode;
 };
 
-export type SidebarState = PopupState & {
+// The popup's own state joins once the drawer's module loads, since `popupState` shares its module with `createPopup`.
+export type SidebarState = Partial<Omit<PopupState, "open">> & {
   /** Whether the panel, or on a narrow screen the drawer, is open. */
   expanded: boolean;
   /**
@@ -124,6 +120,8 @@ export type SidebarState = PopupState & {
   open: boolean;
   /** Whether the window is under `overlayBelow`, so the panel is a drawer. Read in the browser. */
   overlay: boolean;
+  /** Whether the drawer's module has loaded, which the first `overlay` starts. */
+  overlayReady: boolean;
   /** The `side` option, else `"start"`. */
   side: SidebarSide;
   /** The `label` option, else "Sidebar". */
@@ -223,8 +221,8 @@ export type SidebarApi = {
   toggle: (reason: "trigger-press" | "shortcut", event?: Event) => void;
   /** Reports a layout change a person made on the handle. Called by the Resizable's `onLayoutCommit`. */
   layoutCommit: (reason: ResizableLayoutChangeReason, event?: Event) => void;
-  /** The popup that makes the panel a modal drawer on a narrow screen. */
-  internal: Popup["internal"];
+  /** The modal drawer the panel becomes on a narrow screen, once its module has loaded. */
+  overlay: () => SidebarOverlay | undefined;
   /** Follows `overlayBelow`, the shortcut and, on Web Components, the composed Resizable's events. */
   bindRoot: (el: HTMLElement) => () => void;
   /** Brings a Resizable that just attached to `open`. Called as the panel binds. */
@@ -242,14 +240,28 @@ export type SidebarApi = {
 };
 
 type Slot<Extra> = SlotDefinition<SidebarState, SidebarApi, BaseSlotProps, Extra>;
-type PanelPart = Parameters<NonNullable<Slot<SidebarPanelState>["bind"]>>[1];
-// Popup content's definition, read with Sidebar's api, which carries the popup's `internal`.
-type PopupContent = Slot<SidebarPanelState> & {
-  attrs: (state: SidebarState, part: PanelPart) => Record<string, unknown>;
-  on: { keydown: (event: KeyboardEvent, part: PanelPart) => void };
-  bind: (el: HTMLElement, part: PanelPart) => (() => void) | undefined;
+/** @internal What `overlay.ts` gets to make the panel a modal drawer. */
+export type OverlayContext = {
+  context: Parameters<
+    Parameters<typeof definePrimitive<SidebarOptions, SidebarState, SidebarApi, SidebarSlots>>[0]["api"]
+  >[0];
+  open: () => boolean;
+  setOpen: (open: boolean, details: { reason: SidebarOpenChangeReason; event?: Event }) => void;
 };
-type Popup = ReturnType<typeof createPopup<SidebarOptions, SidebarState, typeof dialogPreset>>;
+/** @internal Popup content's definition, as `overlay.ts` reads it. */
+export type OverlayContent = {
+  attrs: (state: SidebarState, part: { api: SidebarApi }) => Record<string, unknown>;
+  on: { keydown: (event: KeyboardEvent, part: { api: SidebarApi }) => void };
+  bind: (el: HTMLElement, part: { api: SidebarApi }) => (() => void) | undefined;
+};
+/** @internal The modal drawer `overlay.ts` makes of the panel. */
+export type SidebarOverlay = {
+  internal: unknown;
+  attrs: OverlayContent["attrs"];
+  keydown: OverlayContent["on"]["keydown"];
+  bind: OverlayContent["bind"];
+  swipe: (el: HTMLElement, down: PointerEvent) => void;
+};
 
 type SidebarSlots = {
   root: Slot<SidebarRootState>;
@@ -268,7 +280,6 @@ export type SidebarPrimitive = ReturnType<
   typeof definePrimitive<SidebarOptions, SidebarState, SidebarApi, SidebarSlots>
 >;
 
-const DRAWER_REASONS = new Set<string>(["outside-press", "escape-key"]);
 const DEFAULT_OVERLAY = "(max-width: 767px)";
 
 const presentation = (options: SidebarOptions) => ({
@@ -328,11 +339,11 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     motion: "string",
   },
   state: (options) => ({
-    ...popupState({ open: false }),
     ...presentation(options),
     expanded: options.open ?? options.defaultOpen ?? true,
     open: false,
     overlay: false,
+    overlayReady: false,
     bound: false,
     animating: false,
     slideWidth: undefined,
@@ -354,32 +365,27 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         },
       }) as typeof context,
     );
+    // The drawer opens only once its module has loaded, so its popup sees `open` change.
     store.subscribe(() => {
-      const { expanded, overlay, open } = store.get();
-      if (open !== (expanded && overlay)) store.set({ open: expanded && overlay });
+      const { expanded, overlay, overlayReady, open } = store.get();
+      const drawer = expanded && overlay && overlayReady;
+      if (open !== drawer) store.set({ open: drawer });
     });
-    // On a narrow screen the panel is a modal dialog where it stands, rather than moving into a drawer, so nothing
-    // in it mounts again across the breakpoint. Its `open` is the drawer's, and a dismissal changes `expanded`.
-    const popup = createPopup<SidebarOptions, SidebarState, typeof dialogPreset>(
-      Object.create(context, {
-        options: {
-          value: () =>
-            Object.create(context.options(), {
-              open: { get: () => store.get().open },
-              modal: { value: true },
-              onOpenChange: {
-                value: (open: boolean, details: { reason: DialogOpenChangeReason; event?: Event }) => {
-                  const reason = DRAWER_REASONS.has(details.reason)
-                    ? (details.reason as SidebarOpenChangeReason)
-                    : "imperative";
-                  setOpen(open, details.event ? { reason, event: details.event } : { reason });
-                },
-              },
-            }),
-        },
-      }) as typeof context,
-      { preset: dialogPreset, slot: "heading" },
-    );
+    let drawer: SidebarOverlay | undefined;
+    let loading = false;
+    const loadOverlay = () => {
+      if (loading) return;
+      loading = true;
+      void import("./overlay.js").then(({ createOverlay }) => {
+        if (destroyed) return;
+        drawer = createOverlay({
+          context,
+          open: () => store.get().open,
+          setOpen: (open, details) => setOpen(open, details),
+        });
+        store.set({ overlayReady: true });
+      });
+    };
     const controller = createResizableController();
     // Saved layouts are keyed by the panels' ids, so a `storageKey` gives them ids that stay across visits.
     const base = context.options().storageKey ?? context.id;
@@ -472,7 +478,10 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     // A sidebar that binds under `overlayBelow` starts with its drawer closed, which only a controlling owner hears.
     const setOverlay = (overlay: boolean, binding = false) => {
       if (overlay === store.get().overlay) return;
-      if (overlay) wideOpen = store.get().expanded;
+      if (overlay) {
+        wideOpen = store.get().expanded;
+        loadOverlay();
+      }
       store.set({ overlay });
       const open = overlay ? false : wideOpen;
       if (store.get().expanded === open) return;
@@ -550,7 +559,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         if (!setOpen(open, event ? { reason: ours, event } : { reason: ours })) sync();
         else if (controlled()) later(sync);
       },
-      internal: popup.internal,
+      overlay: () => drawer,
       bindRoot: (el) => {
         store.set({ bound: true });
         checkOverlay(true);
@@ -596,8 +605,6 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     return api;
   },
   slots: (slot) => {
-    // Not its `connect`, which would count the panel beside the page as a popup for shortcuts.
-    const { connect: _connect, ...content } = popupContent(slot as never) as unknown as PopupContent;
     return {
       root: slot<BaseSlotProps, SidebarRootState>({
         state: (state, { api }) => api.rootState(state),
@@ -613,14 +620,18 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         bind: (el, { api }) => api.bindRoot(el),
       }),
       heading: slot<BaseSlotProps, SidebarPanelState>({
-        ...content,
         // A complementary region beside the page; on a narrow screen, the popup's modal dialog.
         role: (state) => (state.overlay ? "dialog" : "complementary"),
         roles: ["complementary", "dialog"],
         present: () => true,
         state: (state, { api }) => api.panelState(state),
         attrs: (state, part) => ({
-          ...(state.overlay ? content.attrs(state, part) : {}),
+          // Hidden under `overlayBelow` until the drawer's module has loaded, since it's closed until then.
+          ...(state.overlay
+            ? state.overlayReady
+              ? part.api.overlay()?.attrs(state, part)
+              : { hidden: "" }
+            : {}),
           id: `${part.id}-panel`,
           "aria-label": state.label,
           "data-sidebar-part": "panel",
@@ -635,8 +646,11 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         }),
         on: {
           keydown: (event, part) => {
-            if ((part.api.internal.store as Store<SidebarState>).get().overlay)
-              content.on.keydown(event, part);
+            if (part.store.get().overlay) part.api.overlay()?.keydown(event, part);
+          },
+          pointerdown: (event, part) => {
+            if (part.store.get().overlay)
+              part.api.overlay()?.swipe(event.currentTarget as HTMLElement, event);
           },
         },
         // The popup holds the panel only while it's a drawer, and gives it back to the page as it stops being one.
@@ -645,8 +659,8 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
           const { store } = part;
           let unbind: (() => void) | undefined;
           const follow = () => {
-            const { overlay } = store.get();
-            if (overlay && !unbind) unbind = content.bind(el, part) as (() => void) | undefined;
+            const { overlay, overlayReady } = store.get();
+            if (overlay && overlayReady && !unbind) unbind = part.api.overlay()?.bind(el, part);
             else if (!overlay && unbind) {
               unbind();
               unbind = undefined;

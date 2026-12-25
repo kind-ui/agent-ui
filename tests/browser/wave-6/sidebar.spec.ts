@@ -280,6 +280,34 @@ test.describe("on a narrow screen", () => {
       expect(await reasons(page)).toEqual(["true trigger-press", "false escape-key", "true breakpoint"]);
       expect(errors).toEqual([]);
     });
+
+  for (const [name, label, toEdge] of [
+    ["all", "Chats", -1],
+    ["end", "Assistant", 1],
+  ] as const)
+    test(`a swipe toward its edge closes the drawer and a short one doesn't, ${name}`, async ({ page }) => {
+      await load(page, name, label);
+      await trigger(page, label).click();
+      const drawer = page.getByRole("dialog", { name: label });
+      await expect(drawer).toBeVisible();
+      await settled(page);
+      const box = await drawer.boundingBox();
+      const y = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+      const swipe = async (distance: number) => {
+        const x = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        for (let step = 1; step <= 10; step++) await page.mouse.move(x + (toEdge * distance * step) / 10, y);
+        // Held still before letting go, so it isn't a flick.
+        await page.waitForTimeout(100);
+        await page.mouse.up();
+      };
+      await swipe(30);
+      await expect(drawer).toBeVisible();
+      await swipe((box?.width ?? 0) * 0.6);
+      await expect(drawer).toBeHidden();
+      expect(await reasons(page)).toEqual(["true trigger-press", "false drag"]);
+    });
 });
 
 for (const scheme of ["light", "dark"] as const)
