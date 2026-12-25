@@ -115,6 +115,7 @@ const COMPONENT_EVENTS = [
   "approve",
   "deny",
   "alwaysallow",
+  "outputheightchange",
   "send",
   "edit",
   "regenerate",

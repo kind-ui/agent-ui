@@ -40,6 +40,12 @@ Set `status` as the work moves along: `pending`, `running`, `awaiting-input`, `c
 
 When a step completes, fails, is cancelled or needs input, it tells screen readers politely. The content stays in the page while it's closed, so the browser's find in page still reaches it.
 
+### Elapsed Time
+
+Pass `startedAt` as an ISO 8601 date-time and include `StepMeta` in the trigger to show how long the step has been running. The timer starts when the component mounts, updates once a second, and stops when the status changes. Screen readers hear the time from the trigger's description instead, in 15-second steps once 15 seconds have passed, so the button's name doesn't change every second. A stalled message takes its place when there hasn't been an update.
+
+The default [Tool](./tool.mdx) and [Subagent](./subagent.mdx) layouts already include the meta part.
+
 ### Stalled
 
 Is it still working, or has it hung? Pass `lastActivityAt`, an ISO 8601 date-time, whenever an update arrives. Once a running step has had none for `stalledAfter` seconds, 120 by default, its meta reads "No update for 2 min" in warning words, updated each minute. The mark keeps running, since the work hasn't stopped. It's announced once as it starts, and "Working again" once an update arrives. Every Step-based component takes the same options, and so do [Status](./status.mdx) and the [Thinking Indicator](./thinking-indicator.mdx). Put a Stop of your own beside it if the person should be able to end the work.

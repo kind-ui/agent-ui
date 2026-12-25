@@ -4,6 +4,7 @@ description: Show a subagent's run, from the steps it takes to the answer it ret
 ---
 
 import SubagentExample from "../../../examples/subagent/basic";
+import SubagentPanelExample from "../../../examples/subagent/panel";
 
 Use a subagent when an agent hands part of its work to another agent. It reads like every step: its status mark, an avatar if you have one, its name and its status in words, then the steps it takes nested under it, a Stop button while you offer one, and its result once it's done.
 
@@ -35,6 +36,32 @@ Subagent
 `Subagent` renders these parts, and puts its children, the subagent's steps, in `SubagentChildren`. The trigger is a native button that shows or hides them. `SubagentIcon` is the status mark. `SubagentAvatar` is a small round UI SDK Avatar of `avatarSrc`, and renders only when you pass one. `SubagentTitle` shows the `label`, else the `agentName`, and `SubagentMeta` the status in words, like "Working" or "Done in 14 s". `SubagentCancel` renders only while the subagent can be stopped, and `SubagentResult` only once it's complete. To arrange the parts yourself, render them inside `SubagentRoot`.
 
 ## Usage
+
+### List Every Subagent
+
+Use `SubagentPanel` beside the conversation to show every subagent, including ones that finished. Pass an `items` array in display order, with a stable `id` for each item. For long lists the panel mounts only rows near the scroll position, plus the focused row.
+
+<Example caption="Hover Review retry logic, focus it with Tab, or press it to see the model, effort, workspace and latest progress.">
+  <SubagentPanelExample />
+
+  <ExampleCode example="subagent/panel" />
+</Example>
+
+The card shows `result` when present, otherwise `progress`, as plain text. Opening a card leaves the list in place. Press Escape to close it. To change the maximum height of the scroller, set `--kind-subagent-panel-max-height` on the panel.
+
+For Web Components, call `defineSubagentPanel()` from the Subagent module, then set `items` as a property:
+
+```html
+<kind-subagent-panel label="Review agents"></kind-subagent-panel>
+<script type="module">
+  import { defineSubagentPanel } from "./subagent.js";
+
+  defineSubagentPanel();
+  document.querySelector("kind-subagent-panel").items = [
+    { id: "tests", title: "Run retry tests", status: "complete", result: "All 12 tests passed." },
+  ];
+</script>
+```
 
 ### Steps
 
@@ -82,6 +109,10 @@ The mark morphs between statuses, the steps grow open and shut, and the result f
 ## API Reference
 
 <auto-type-table path="../../../../../packages/agent-ui/src/core/subagent/subagent.ts" name="SubagentOptions" />
+
+### Panel
+
+<auto-type-table path="../../../../../packages/agent-ui/src/core/subagent/panel.ts" name="SubagentPanelOptions" />
 
 <FrameworkNames name="subagent" />
 

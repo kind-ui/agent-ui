@@ -30,6 +30,7 @@ export default function QuestionExample() {
   return (
     <Question
       label="Deploy questions"
+      stepByStep
       questions={questions}
       submitted={submitted()}
       onSubmit={(answers) => setSubmitted(answers)}

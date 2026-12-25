@@ -2,7 +2,7 @@ import type { StepStatus, ToolCall } from "@kind-ui/agent-ui";
 import type { SubagentOptions } from "@kind-ui/agent-ui/core";
 import { createSignal, For, onSettled } from "solid-js";
 import { StepList, StepListItem } from "../../../../src/solid/step.js";
-import { Subagent } from "../../../../src/solid/subagent.js";
+import { Subagent, SubagentPanel } from "../../../../src/solid/subagent.js";
 import {
   Tool,
   ToolContent,
@@ -12,6 +12,7 @@ import {
   ToolTrigger,
 } from "../../../../src/solid/tool.js";
 import { expose } from "../../shared/expose.js";
+import { panelItems } from "../../shared/subagent-panel.js";
 
 const call = (name: string): ToolCall => ({
   toolCallId: name,
@@ -94,6 +95,7 @@ function Subagents(props: { motion?: SubagentOptions["motion"] }) {
 }
 
 export const cases = {
+  panel: () => <SubagentPanel items={panelItems} />,
   all: () => <Subagents />,
   reduced: () => <Subagents motion="reduced" />,
 };

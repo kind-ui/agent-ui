@@ -19,6 +19,7 @@ import { KindTextarea } from "./internal/textarea.js";
 const parts = createParts(questionPrimitive, {
   root: "form",
   description: "p",
+  progress: "p",
   item: "fieldset",
   prompt: "legend",
   "item-description": "p",
@@ -27,6 +28,7 @@ const parts = createParts(questionPrimitive, {
   field: "div",
   "item-error": "p",
   actions: "div",
+  back: "button",
   submit: "button",
   skip: "button",
   status: "span",
@@ -53,10 +55,12 @@ export function Question(props: QuestionProps) {
         ((state: { questions: { id: string }[] }) => (
           <>
             <QuestionDescription />
+            <QuestionProgress />
             <For each={state.questions} keyed={(question) => question.id}>
               {(question) => <QuestionItem value={question().id} />}
             </For>
             <QuestionActions>
+              <QuestionBack>Back</QuestionBack>
               <QuestionSubmit />
               <QuestionSkip />
               <QuestionStatus />
@@ -70,8 +74,13 @@ export function Question(props: QuestionProps) {
 }
 
 export const QuestionActions = parts.Actions;
+export const QuestionBack = parts.Back;
 export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
+
+export function QuestionProgress(props: ComponentProps<typeof parts.Progress>) {
+  return <parts.Progress {...omit(props, "children")}>{props.children ?? textLabel}</parts.Progress>;
+}
 
 export type QuestionDescriptionProps = ComponentProps<typeof parts.Description>;
 
@@ -149,7 +158,7 @@ export function QuestionChoices(props: QuestionChoicesProps) {
         ((state: Partial<QuestionChoicesState>) => {
           const options = () => (
             <For each={state.options} keyed={(option) => option.value}>
-              {(option) => (
+              {(option, index) => (
                 // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
                 <label data-question-option="">
                   <Show
@@ -172,6 +181,11 @@ export function QuestionChoices(props: QuestionChoicesProps) {
                       <span data-question-option-description="">{option().description}</span>
                     </Show>
                   </span>
+                  <Show when={index() < 9}>
+                    <span aria-hidden="true" data-question-digit="">
+                      {index() + 1}
+                    </span>
+                  </Show>
                 </label>
               )}
             </For>

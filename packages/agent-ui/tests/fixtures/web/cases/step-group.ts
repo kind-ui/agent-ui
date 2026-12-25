@@ -8,9 +8,12 @@ import {
   frames,
   kinds,
   live,
+  longCommand,
   type StepGroupHandle,
   type StepGroupRow,
   titled,
+  virtualWork,
+  virtualWorkLabels,
 } from "../../shared/step-group.js";
 
 const define = () => {
@@ -61,6 +64,51 @@ const page = (root: HTMLElement, className: string) => {
 };
 
 export const cases = {
+  large: (root: HTMLElement) => {
+    define();
+    const el = document.createElement("kind-step-group");
+    el.id = "large";
+    el.virtualize = true;
+    el.defaultOpen = true;
+    el.label = "Large run";
+    el.items = virtualWork;
+    el.innerHTML =
+      "<kind-step-group-content><kind-step-group-children><kind-step-group-viewport><kind-step-group-rows></kind-step-group-rows></kind-step-group-viewport></kind-step-group-children></kind-step-group-content>";
+    const list = el.querySelector("kind-step-group-rows");
+    if (!list) return;
+    const drawn = new Map<string, HTMLElement>();
+    const draw = (rows: ReturnType<typeof el.api.getRows>) => {
+      const keys = new Set(rows.map(({ key }) => key));
+      for (const [key, old] of drawn) {
+        if (keys.has(key)) continue;
+        old.remove();
+        drawn.delete(key);
+      }
+      rows.forEach(({ key }, position) => {
+        if (drawn.has(key)) return;
+        const part = document.createElement("kind-step-group-row");
+        part.setAttribute("value", key);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = virtualWorkLabels.get(key) ?? "";
+        part.append(button);
+        drawn.set(key, part);
+        list.insertBefore(part, list.children[position] ?? null);
+      });
+    };
+    el.addEventListener("rowschange", ({ detail }) => queueMicrotask(() => draw(detail.value)));
+    root.append(el);
+    draw(el.api.getRows());
+  },
+  command: (root: HTMLElement) => {
+    define();
+    const el = document.createElement("kind-tool");
+    el.id = "command";
+    el.call = titled.bare;
+    el.command = longCommand;
+    el.defaultOpen = true;
+    root.append(el);
+  },
   all: (root: HTMLElement) => {
     define();
     page(root, "flex w-[36rem] max-w-full flex-col gap-6 p-6").append(

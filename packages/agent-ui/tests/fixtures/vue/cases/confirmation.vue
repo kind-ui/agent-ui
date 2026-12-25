@@ -4,7 +4,7 @@ import { confirmationHost, moreConfirmations } from "../../shared/confirmation.j
 
 export const variants = ["all", "reduced"] as const;
 
-const { host, approve, deny, always } = confirmationHost();
+const { host, approve, deny, always, decide } = confirmationHost();
 const more = moreConfirmations();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
@@ -66,6 +66,7 @@ onMounted(() =>
       :on-approve="approve"
       :on-deny="deny"
       :on-always-allow="options.alwaysTarget ? always : undefined"
+      :on-decision="options.decisionOptions ? decide : undefined"
       :motion="motion"
     />
   </div>

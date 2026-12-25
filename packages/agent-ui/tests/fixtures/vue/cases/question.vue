@@ -2,7 +2,7 @@
 import type { AgentAction } from "@ui-sdk/vue/agent";
 import { questionHost } from "../../shared/question.js";
 
-export const variants = ["all", "reduced", "refused", "typed"] as const;
+export const variants = ["all", "steps", "reduced", "refused", "typed"] as const;
 
 const { host, submit, skip, cancel } = questionHost();
 
@@ -14,7 +14,7 @@ import type { Answers } from "@kind-ui/agent-ui";
 import { onMounted, shallowRef } from "vue";
 import { Question } from "../../../../src/vue/question.js";
 import { expose } from "../../shared/expose.js";
-import { deployQuestions, typedQuestions } from "../../shared/question.js";
+import { deployQuestions, steppedQuestions, typedQuestions } from "../../shared/question.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
@@ -72,12 +72,13 @@ onMounted(() =>
       skip-label="Decline"
     />
   </div>
-  <div v-else class="flex w-[28rem] flex-col gap-4 p-6">
+  <div v-else class="flex w-[28rem] max-w-full flex-col gap-4 p-6">
     <p id="above">Above</p>
     <Question
       id="deploy"
       label="Deploy questions"
-      :questions="deployQuestions"
+      :questions="variant === 'steps' ? steppedQuestions : deployQuestions"
+      :step-by-step="variant === 'steps'"
       :submitted="submitted"
       :on-submit="submit"
       :on-skip="skip"

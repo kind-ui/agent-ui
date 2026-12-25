@@ -3,24 +3,25 @@ import type { QuestionOptions } from "@kind-ui/agent-ui/core";
 import type { AgentAction } from "@ui-sdk/react/agent";
 import { useEffect, useState } from "react";
 import { Question } from "../../../../src/react/question.js";
-import { deployQuestions, questionHost, typedQuestions } from "../../shared/question.js";
+import { deployQuestions, questionHost, steppedQuestions, typedQuestions } from "../../shared/question.js";
 
 const { host, submit, skip, cancel } = questionHost();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
-function Questions({ motion }: { motion?: QuestionOptions["motion"] }) {
+function Questions({ motion, stepByStep }: Pick<QuestionOptions, "motion" | "stepByStep">) {
   const [submitted, setSubmitted] = useState<Answers>();
   useEffect(() => {
     Object.assign(window, { kindHost: host, kindQuestion: { record: setSubmitted } });
   }, []);
   return (
-    <div className="flex w-[28rem] flex-col gap-4 p-6">
+    <div className="flex w-[28rem] max-w-full flex-col gap-4 p-6">
       <p id="above">Above</p>
       <Question
         id="deploy"
         label="Deploy questions"
-        questions={deployQuestions}
+        questions={stepByStep ? steppedQuestions : deployQuestions}
+        stepByStep={stepByStep}
         submitted={submitted}
         onSubmit={submit}
         onSkip={skip}
@@ -77,6 +78,7 @@ function Typed() {
 
 export const cases = {
   all: () => <Questions />,
+  steps: () => <Questions stepByStep />,
   reduced: () => <Questions motion="reduced" />,
   refused: () => <Controlled />,
   typed: () => <Typed />,

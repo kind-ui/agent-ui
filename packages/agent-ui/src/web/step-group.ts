@@ -1,6 +1,7 @@
 import {
   codeSpans,
   type StepApi,
+  type StepGroupApi,
   type StepGroupOptions,
   type StepGroupState,
   type StepOpenChangeReason,
@@ -48,7 +49,7 @@ export function defineStepGroup(): void {
           set: (api, open) => api.setOpen(!!open),
         },
       },
-      api: ["isOpen", "setOpen", "expand", "collapse", "toggle"],
+      api: ["isOpen", "setOpen", "expand", "collapse", "toggle", "getRows"],
       render: (el, instance) => {
         // Lookups stay out of nested groups.
         const own = (tag: string) =>
@@ -75,10 +76,16 @@ export function defineStepGroup(): void {
     meta: "kind-step-group-meta",
     content: "kind-step-group-content",
     children: "kind-step-group-children",
+    viewport: "kind-step-group-viewport",
+    rows: "kind-step-group-rows",
+    row: "kind-step-group-row",
   });
 }
 
-export type KindStepGroupEvents = { openchange: UiChangeEvent<boolean, StepOpenChangeReason> };
+export type KindStepGroupEvents = {
+  openchange: UiChangeEvent<boolean, StepOpenChangeReason>;
+  rowschange: CustomEvent<{ value: ReturnType<StepGroupApi["getRows"]> }>;
+};
 
 export interface KindStepGroupElement
   extends UiElement<KindStepGroupEvents>,
@@ -86,7 +93,7 @@ export interface KindStepGroupElement
   open: boolean;
   items?: StepGroupOptions["items"];
   kinds?: StepGroupOptions["kinds"];
-  api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
+  api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle"> & Pick<StepGroupApi, "getRows">;
 }
 
 declare global {
@@ -98,5 +105,8 @@ declare global {
     "kind-step-group-meta": HTMLElement;
     "kind-step-group-content": HTMLElement;
     "kind-step-group-children": HTMLElement;
+    "kind-step-group-viewport": HTMLElement;
+    "kind-step-group-rows": HTMLElement;
+    "kind-step-group-row": HTMLElement;
   }
 }

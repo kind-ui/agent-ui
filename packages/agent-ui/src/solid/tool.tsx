@@ -14,6 +14,8 @@ const parts = createParts(toolPrimitive, {
   meta: "span",
   approval: "span",
   content: "div",
+  command: "pre",
+  "command-toggle": "button",
   input: "div",
   "input-copy": "button",
   output: "div",
@@ -37,6 +39,20 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+
+export function ToolCommand(props: ComponentProps<typeof parts.Command>) {
+  return (
+    <parts.Command {...omit(props, "children")}>{props.children ?? ((state) => state.command)}</parts.Command>
+  );
+}
+
+export function ToolCommandToggle(props: ComponentProps<typeof parts.CommandToggle>) {
+  return (
+    <parts.CommandToggle {...omit(props, "children")}>
+      {props.children ?? ((state) => state.label)}
+    </parts.CommandToggle>
+  );
+}
 
 // Text with its backticks as `code`.
 function Code(props: { text: string }) {
@@ -110,6 +126,10 @@ export function ToolInput(props: ToolInputProps) {
               </span>
               <ToolInputCopy />
             </div>
+            <Show when={state.hasCommand}>
+              <ToolCommand />
+              <ToolCommandToggle />
+            </Show>
             <CodeBlock
               aria-label={state.label}
               header={false}

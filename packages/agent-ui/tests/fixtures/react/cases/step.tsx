@@ -88,4 +88,18 @@ export const cases = {
   list: () => <Steps />,
   reduced: () => <Single motion="reduced" title="Reduced" />,
   none: () => <Single motion="none" title="Instant" />,
+  elapsed: () => (
+    <Step
+      className="w-96 max-w-full"
+      status="running"
+      startedAt={new Date(Date.now() - 58_000).toISOString()}
+    >
+      <StepTrigger>
+        <StepIcon />
+        <StepTitle>Read the logs</StepTitle>
+        <StepMeta />
+      </StepTrigger>
+      <StepContent>Checking the last deploy for errors.</StepContent>
+    </Step>
+  ),
 };

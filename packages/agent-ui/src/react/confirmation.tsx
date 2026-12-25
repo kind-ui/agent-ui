@@ -13,6 +13,7 @@ const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  option: "button",
   approve: "button",
   always: "button",
   deny: "button",
@@ -99,6 +100,12 @@ export function ConfirmationReason({
 
 export type ConfirmationApproveProps = ComponentProps<typeof parts.Approve>;
 
+export type ConfirmationOptionProps = ComponentProps<typeof parts.Option>;
+
+export function ConfirmationOption({ children = withPendingMark, ...props }: ConfirmationOptionProps) {
+  return <parts.Option {...props}>{children}</parts.Option>;
+}
+
 /** Calls `onApprove`. Reads the `approveLabel` unless you pass children. Rendered only while `onApprove` is set. */
 export function ConfirmationApprove({ children = withPendingMark, ...props }: ConfirmationApproveProps) {
   return <parts.Approve {...props}>{children}</parts.Approve>;
@@ -180,11 +187,18 @@ const DEFAULT_PARTS = (
     <ConfirmationRisk />
     <ConfirmationReason />
     <ConfirmationChoices>
-      <ConfirmationCancel />
-      <ConfirmationDeny />
-      <ConfirmationAlways />
-      <ConfirmationApprove />
-      <ConfirmationError />
+      {({ decisionOptions }) => (
+        <>
+          <ConfirmationCancel />
+          <ConfirmationDeny />
+          <ConfirmationAlways />
+          <ConfirmationApprove />
+          {decisionOptions.map(({ id }) => (
+            <ConfirmationOption key={id} value={id} />
+          ))}
+          <ConfirmationError />
+        </>
+      )}
     </ConfirmationChoices>
     <ConfirmationDetail />
     <ConfirmationOutcome />
