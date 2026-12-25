@@ -81,6 +81,20 @@ test("an expand from outside moves focus in, uses the Fullscreen API, and gives 
   frame.destroy();
 });
 
+test("a press that left focus on the body, as Safari's does, gives focus to the toggle on leaving", async () => {
+  const frame = previewFramePrimitive({ src: "https://example.com" });
+  const { doc, el, focused, leaveFullScreen } = bound(frame);
+  doc.activeElement = doc.body;
+  frame.api.expand();
+  await Promise.resolve();
+  const inFrame = { tag: "iframe" };
+  el.contains = (node) => node === inFrame || node === el;
+  doc.activeElement = inFrame;
+  leaveFullScreen();
+  assert.deepEqual(focused, ["toggle", "toggle"]);
+  frame.destroy();
+});
+
 test("full screen offers zoom only while it's over the window, steps through its levels and stops at their ends", () => {
   const frame = previewFramePrimitive({ src: "https://example.com" });
   const { api } = frame;

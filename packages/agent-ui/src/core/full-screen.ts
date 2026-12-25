@@ -169,10 +169,11 @@ export function createFullScreen<State extends FullScreenState>(
         shown = undefined;
         // bindLayer leaves `popover`, whose closed state is `display: none`, and the surface stays in the page.
         el.removeAttribute("popover");
-        const active = doc.activeElement;
-        if (returnTo?.isConnected && (!active || active === doc.body || el.contains(active)))
-          (returnTo as HTMLElement).focus?.({ preventScroll: true });
+        const target = returnTo as HTMLElement | null;
         returnTo = null;
+        const active = doc.activeElement;
+        if (target?.isConnected && (!active || active === doc.body || el.contains(active)))
+          target.focus?.({ preventScroll: true });
       };
       // Escape, or the browser's own controls, leave the Fullscreen API's full screen without us.
       const change = () => {
@@ -188,15 +189,14 @@ export function createFullScreen<State extends FullScreenState>(
         // Set first, since writing `held` runs this again.
         shown = native ? "fullscreen" : "popover";
         // An expand that didn't start from inside, like an agent's or a view's, brings focus in and gives it back.
+        // Safari doesn't focus a pressed button, so a press on the toggle leaves focus on the body: give it to the toggle.
         const active = doc.activeElement;
-        returnTo = active;
+        const toggle = el.querySelector<HTMLElement>('[data-kind-full-screen="full-screen"]');
+        returnTo = active && active !== doc.body ? active : toggle;
         // The surface is `display: contents` in the page, so its root has its size: read before it leaves the page,
         // and the root keeps this height meanwhile.
         store.set({ held: (el.parentElement ?? el).getBoundingClientRect().height } as Partial<State>);
-        if (!active || !el.contains(active)) {
-          const toggle = el.querySelector<HTMLElement>('[data-kind-full-screen="full-screen"]');
-          (toggle ?? el).focus({ preventScroll: true });
-        }
+        if (!active || !el.contains(active)) (toggle ?? el).focus({ preventScroll: true });
         if (!native) return popover();
         el.requestFullscreen({ navigationUI: "hide" }).then(
           // Collapsed while the browser was still entering it.
