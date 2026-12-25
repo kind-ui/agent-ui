@@ -1,5 +1,6 @@
 import {
   codeSpans,
+  type DiffColumn as DiffColumnView,
   type DiffLineView,
   type DiffPiece,
   type DiffTableRow,
@@ -23,6 +24,10 @@ const parts = createParts(diffPrimitive, {
   "undo-all-cancel": "button",
   "undo-all-confirm": "button",
   "summary-error": "div",
+  tools: "div",
+  "split-toggle": "button",
+  "wrap-toggle": "button",
+  "whitespace-toggle": "button",
   list: "div",
   file: "div",
   "file-trigger": "button",
@@ -48,6 +53,7 @@ const parts = createParts(diffPrimitive, {
   "change-keep": "button",
   "change-outcome": "span",
   "change-error": "span",
+  pair: "div",
   line: "div",
   "old-number": "span",
   "new-number": "span",
@@ -55,7 +61,6 @@ const parts = createParts(diffPrimitive, {
   code: "span",
   collapsed: "button",
   "collapsed-text": "span",
-  "show-all": "button",
 });
 
 // `$stable` tells Vue these slots never change, so a part that renders again doesn't render the parts inside it.
@@ -113,6 +118,12 @@ export const DiffSummaryActions = parts.SummaryActions;
 export const DiffFileActions = parts.FileActions;
 /** The running mark in place of a file's counts while its patch streams. */
 export const DiffFileMark = parts.FileMark;
+/** Shows the old file beside the new one. Absent where there's no room for both. */
+export const DiffSplitToggle = parts.SplitToggle;
+/** Wraps long lines. Absent in the split layout, which always wraps. */
+export const DiffWrapToggle = parts.WrapToggle;
+/** Shows lines that changed only in spacing as unchanged. */
+export const DiffWhitespaceToggle = parts.WhitespaceToggle;
 /** A file's lines, opened by its row. */
 export const DiffFileContent = parts.FileContent;
 /** Scrolls a file's lines. Holds a `DiffTable`. */
@@ -266,32 +277,41 @@ export const DiffCode = withDefault(parts.Code, "DiffCode", (state: { line: Diff
 );
 
 /** A line: its numbers, its sign and its code, unless you fill the default slot. Renders again only when its props change. */
-export const DiffLine = withDefault(parts.Line, "DiffLine", () => [
-  h(DiffOldNumber),
-  h(DiffNewNumber),
-  h(DiffSign),
-  h(DiffCode),
+export const DiffLine = withDefault(parts.Line, "DiffLine", (state: { side: DiffLineView["side"] }) => {
+  // A side of a pair shows its own number, and draws its sign in its code.
+  if (state.side) return [h(state.side === "old" ? DiffOldNumber : DiffNewNumber), h(DiffCode)];
+  return [h(DiffOldNumber), h(DiffNewNumber), h(DiffSign), h(DiffCode)];
+});
+
+/** In the split layout, an old line beside the new one, unless you fill the default slot. */
+export const DiffPair = withDefault(parts.Pair, "DiffPair", (state: { old: string; new: string }) => [
+  h(DiffLine, { key: "old", value: state.old }),
+  h(DiffLine, { key: "new", value: state.new }),
 ]);
 
-/** The column headers, then a `DiffChange` or `DiffLine` for each row, unless you fill the default slot. */
+const ROWS = { line: DiffLine, change: DiffChange, pair: DiffPair };
+
+/**
+ * The column headers, then a `DiffChange`, `DiffLine` or `DiffPair` for each row, unless you fill the default slot.
+ */
 export const DiffTable = withDefault(
   parts.Table,
   "DiffTable",
-  (state: { rows: readonly DiffTableRow[]; columns: readonly string[] }) => {
+  (state: { rows: readonly DiffTableRow[]; columns: readonly DiffColumnView[] }) => {
     const { columns } = state;
     return [
-      h(DiffHead, null, () => columns.map((column) => h(DiffColumn, { key: column, value: column }))),
-      ...state.rows.map((row) =>
-        h(row.change ? DiffChange : DiffLine, { key: row.key, value: row.key } as never),
-      ),
+      h(DiffHead, null, () => columns.map(({ key }) => h(DiffColumn, { key, value: key }))),
+      ...state.rows.map(({ kind, key }) => h(ROWS[kind], { key, value: key } as never)),
     ];
   },
 );
 
-/** "Show full diff (6,400 lines)" for a file cut off at 2,000 rows, unless you fill the default slot. */
-export const DiffShowAll = withDefault(parts.ShowAll, "DiffShowAll", text);
+const toolParts = () => [h(DiffSplitToggle), h(DiffWrapToggle), h(DiffWhitespaceToggle)];
 
-const fileParts = () => [
+/** How the lines show: split or unified, wrapped, whitespace ignored. */
+export const DiffTools = withDefault(parts.Tools, "DiffTools", toolParts);
+
+const fileParts = (state: { single: boolean }) => [
   h(
     DiffFileTrigger,
     null,
@@ -302,6 +322,8 @@ const fileParts = () => [
       h(DiffFileMark),
     ]),
   ),
+  // A single file has no summary above it to hold the tools.
+  state.single ? h(DiffTools) : null,
   h(
     DiffFileActions,
     null,
@@ -315,7 +337,7 @@ const fileParts = () => [
       h(
         DiffViewport,
         null,
-        stable(() => [h(DiffTable), h(DiffShowAll)]),
+        stable(() => h(DiffTable)),
       ),
     ]),
   ),
@@ -340,6 +362,7 @@ const summaryParts = () => [
     h(DiffSummaryOutcome),
   ]),
   h(DiffSummaryMark),
+  h(DiffTools),
   h(
     DiffSummaryActions,
     null,

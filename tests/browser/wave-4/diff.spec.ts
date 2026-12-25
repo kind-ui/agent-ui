@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { layerOf } from "../layer.js";
 
 // Wave 7 spec §4: one component for one file or a run's changes. Keep and Undo judge edits already applied.
 
@@ -269,4 +270,222 @@ test("at 390 px Keep and Undo are icon buttons named by the path, and paths lose
   const path = page.locator('[data-slot="kind-diff-file-path"]').nth(2);
   expect(await path.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await path.evaluate((el) => getComputedStyle(el).direction)).toBe("rtl");
+});
+
+// The view and long files. `?case=view` shows a file of `?lines=`, 5,000 unless it says.
+
+const viewport = (page: Page) => page.locator('#view [data-slot="kind-diff-viewport"]').first();
+const rows = (page: Page) => page.locator('#view [data-slot="kind-diff-table"] > [role="row"]');
+const requests = (page: Page) =>
+  page.evaluate(() => (window as unknown as { kindDiffView: { requests: number[] } }).kindDiffView.requests);
+/** The text of the row at the top of the viewport. */
+const topRow = (page: Page) =>
+  viewport(page).evaluate((el) => {
+    const { top } = el.getBoundingClientRect();
+    const row = [...el.querySelectorAll('[data-slot="kind-diff-table"] > [role="row"]')]
+      .filter((each) => each.getBoundingClientRect().bottom > top + 1)
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .find((each) => !each.matches('[data-slot="kind-diff-head"]'));
+    return row?.querySelector('[data-slot="kind-diff-code"]')?.textContent ?? row?.textContent;
+  });
+
+test("a file of 50,000 lines draws and highlights only the lines in view, and says where they are", async ({
+  page,
+}) => {
+  await page.goto("/?c=diff&case=view&file=long&lines=50000");
+  const table = page.getByRole("table", { name: "src/generated.ts" });
+  await expect(table).toHaveAttribute("aria-rowcount", "50001");
+  await expect(rows(page).nth(1)).toHaveAttribute("aria-rowindex", "2");
+  await expect(rows(page).nth(1).locator("[style*=color]").first()).toHaveText("const");
+  await viewport(page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const last = page.getByRole("row", { name: "50000 Added: const row50000 = 50000;" });
+  await expect(last).toBeInViewport();
+  await expect(last.locator("[style*=color]")).toHaveText("const");
+  expect(await rows(page).count()).toBeLessThan(80);
+  expect(Math.max(...(await requests(page)))).toBeLessThanOrEqual(600);
+  expect((await requests(page)).length).toBeLessThan(10);
+});
+
+test("a focused control stays in the page while its row scrolls away", async ({ page }) => {
+  await page.goto("/?c=diff&case=view&review");
+  const show = page.getByRole("button", { name: "Show 46 lines, unchanged lines before change 1" });
+  await show.focus();
+  await viewport(page).evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
+  await expect(page.getByRole("row", { name: /Change 50 of 100/ })).toBeAttached();
+  await expect(show).toBeFocused();
+  await viewport(page).evaluate((el) => el.scrollTo(0, 0));
+  await show.press("Enter");
+  // Its button leaves with the run, so focus moves to the lines.
+  await expect(page.getByRole("row", { name: /value1 = / })).toBeVisible();
+  await expect(viewport(page)).toBeFocused();
+});
+
+test("find in page reaches a line that isn't drawn", async ({ page }) => {
+  await page.goto("/?c=diff&case=view&file=long&lines=1000");
+  await expect(rows(page).nth(1)).toBeVisible();
+  const text = viewport(page).getByText("const row900 = 900;", { exact: true });
+  await expect(text).toHaveAttribute("hidden", "until-found");
+  // What the browser does with a match: it fires `beforematch` on the element, then shows it.
+  await text.evaluate((el) => el.dispatchEvent(new Event("beforematch", { bubbles: true })));
+  const row = page.getByRole("row", { name: "900 Added: const row900 = 900;" });
+  await expect(row).toBeInViewport();
+  await expect(row).toHaveAttribute("data-found", "");
+});
+
+test("find in page opens a folded run that isn't drawn", async ({ page }) => {
+  await page.goto("/?c=diff&case=view");
+  await expect(rows(page).nth(1)).toBeVisible();
+  const text = viewport(page).locator('[hidden="until-found"]').filter({ hasText: "value3525 =" }).last();
+  await text.evaluate((el) => el.dispatchEvent(new Event("beforematch", { bubbles: true })));
+  await expect(page.getByRole("row", { name: /value3504 = / })).toBeInViewport();
+});
+
+test("the toggles in a single file's row change the view, clear of its Keep and Undo", async ({ page }) => {
+  await page.goto("/?c=diff&case=single");
+  const tools = page.getByRole("group", { name: "View" });
+  for (const name of ["Ignore whitespace", "Wrap lines", "Split view"]) {
+    await tools.getByRole("button", { name }).click();
+    await expect(tools.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+  }
+  expect(await host(page, (handle) => handle.calls.length)).toBe(0);
+});
+
+test("changing the view of a long file overlaps no rows and keeps the reader's line, wherever it is", async ({
+  page,
+}) => {
+  await page.goto("/?c=diff&case=view&layout=split");
+  const toggle = (name: string) => page.getByRole("button", { name }).click();
+  const overlap = () =>
+    viewport(page).evaluate((el) => {
+      const boxes = [...el.querySelectorAll('[data-slot="kind-diff-table"] > [aria-rowindex]')]
+        .map((row) => row.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top);
+      return boxes.some((box, i) => box.bottom > (boxes[i + 1]?.top ?? Number.POSITIVE_INFINITY) + 1);
+    });
+  await expect(page.locator('[data-slot="kind-diff-pair"]').first()).toBeVisible();
+  await toggle("Ignore whitespace");
+  await expect.poll(overlap).toBe(false);
+  // At the end, where the other layout is taller overall and its rows shorter, so the line stays in view but not on
+  // top. Wrapped rows grow as they're measured, which moves the end.
+  await expect
+    .poll(() =>
+      viewport(page).evaluate((el) => {
+        const left = el.scrollHeight - el.clientHeight - el.scrollTop;
+        el.scrollTo(0, el.scrollHeight);
+        return left < 2;
+      }),
+    )
+    .toBe(true);
+  await expect(page.getByRole("row", { name: /value4947 / })).toBeInViewport();
+  await toggle("Split view");
+  await expect(page.locator('[data-slot="kind-diff-pair"]')).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /value4947 / })).toBeInViewport();
+  // An added line, which the split layout draws beside the removed one.
+  await viewport(page).evaluate((el) => el.scrollTo(0, 20000));
+  const added = page.getByRole("row", { name: /Added: export const value4100 / });
+  await added.evaluate((row) => {
+    const scroller = row.closest('[data-slot="kind-diff-viewport"]') as HTMLElement;
+    scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  });
+  await expect.poll(() => topRow(page)).toContain("value4100");
+  await toggle("Split view");
+  await expect.poll(() => topRow(page)).toContain("value4100");
+});
+
+test("the split layout pairs lines, keeps the reader's place, and always wraps", async ({ page }) => {
+  await page.goto("/?c=diff&case=view");
+  await viewport(page).evaluate((el) => el.scrollTo(0, 20000));
+  await expect(page.getByRole("row", { name: /Change 82 of 100/ })).toBeAttached();
+  const top = await topRow(page);
+  const tools = page.getByRole("group", { name: "View" });
+  const split = tools.getByRole("button", { name: "Split view" });
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await split.click();
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await expect(split).toBeFocused();
+  await expect(tools.getByRole("button", { name: "Wrap lines" })).toBeHidden();
+  await expect.poll(() => topRow(page)).toBe(top);
+  await expect(page.locator("#view").getByRole("columnheader")).toHaveText([
+    "Old line",
+    "Old code",
+    "New line",
+    "New code",
+  ]);
+  const edited = page.getByRole("row", { name: /Removed: export const value4100 .*Added: / });
+  await edited.scrollIntoViewIfNeeded();
+  const sides = edited.locator('[data-slot="kind-diff-line"]');
+  const [old, added] = [await sides.nth(0).boundingBox(), await sides.nth(1).boundingBox()];
+  expect(old?.y).toBe(added?.y);
+  expect(added?.x).toBeGreaterThan(old?.x ?? 0);
+  expect(await viewport(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await split.click();
+  await expect(edited).toBeHidden();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { kindDiffView: { views: unknown[] } }).kindDiffView.views,
+    ),
+  ).toEqual([
+    { layout: "split", wrap: false, ignoreWhitespace: false },
+    { layout: "unified", wrap: false, ignoreWhitespace: false },
+  ]);
+});
+
+test("a Diff without room for two sides stays unified, and splits once it has it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?c=diff&case=view&file=spacing&layout=split");
+  await expect(page.locator('[data-slot="kind-diff-pair"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Split view" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Wrap lines" })).toBeVisible();
+  await page.setViewportSize({ width: 1000, height: 844 });
+  await expect(page.locator('[data-slot="kind-diff-pair"]').first()).toBeVisible();
+});
+
+test("wrapped, a long line takes the lines it needs and nothing scrolls sideways", async ({ page }) => {
+  await page.goto("/?c=diff&case=view&file=long&lines=1000");
+  const long = page.getByRole("row", { name: /const row3 = / });
+  const height = () => long.evaluate((el) => el.getBoundingClientRect().height);
+  const sideways = () => viewport(page).evaluate((el) => el.scrollWidth > el.clientWidth);
+  await expect(long).toBeVisible();
+  const line = await height();
+  expect(await sideways()).toBe(true);
+  await page.getByRole("button", { name: "Wrap lines" }).click();
+  await expect.poll(height).toBeGreaterThan(line * 2);
+  expect(await sideways()).toBe(false);
+  // The rows after it start where it ends.
+  const next = page.getByRole("row", { name: "4 Added: const row4 = 4;" });
+  await expect
+    .poll(async () => {
+      const [a, b] = [await long.boundingBox(), await next.boundingBox()];
+      return Math.round((b?.y ?? 0) - (a?.y ?? 0) - (a?.height ?? 0));
+    })
+    .toBe(0);
+});
+
+test("with whitespace ignored, moved lines read as unchanged and the counts stay the change's", async ({
+  page,
+}) => {
+  await page.goto("/?c=diff&case=view&file=spacing&review");
+  const view = page.locator("#view");
+  await expect(view.locator("del")).toHaveCount(4);
+  await page.getByRole("button", { name: "Ignore whitespace" }).click();
+  await expect(view.locator("del")).toHaveCount(1);
+  await expect(view.locator("ins")).toHaveCount(3);
+  await expect(view.getByRole("row", { name: /Change 2 of 2 · line 16 · only spacing/ })).toBeVisible();
+  await expect(view.locator('[data-slot="kind-diff-file-counts"]')).toContainText("6 additions, 4 deletions");
+});
+
+test("on Web Components, a Diff put back in the page later keeps the view a person picked", async ({
+  page,
+}, testInfo) => {
+  test.skip(layerOf(testInfo) !== "web", "other layers unmount");
+  await page.goto("/?c=diff&case=view&file=spacing");
+  const split = page.getByRole("button", { name: "Split view" });
+  await split.click();
+  await page.locator("#view").evaluate(async (el) => {
+    const parent = el.parentElement as HTMLElement;
+    el.remove();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    parent.append(el);
+  });
+  await expect(split).toHaveAttribute("aria-pressed", "true");
 });

@@ -132,6 +132,7 @@ const cases = {
     keys: {
       file: ["a.ts", "b.ts"],
       line: ["a.ts#0.0", "a.ts#0.1", "a.ts#0.2", "a.ts#1.0"],
+      pair: ["a.ts#0.0"],
       change: ["a.ts#h0", "a.ts#h1"],
       column: ["old", "new", "sign", "code"],
     },

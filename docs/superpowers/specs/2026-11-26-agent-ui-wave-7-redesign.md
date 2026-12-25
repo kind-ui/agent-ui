@@ -214,7 +214,7 @@ interface UsageLimit {
 | Undo all asked | the actions line becomes "Undo all 4 files? This can't be undone." **Cancel** · **Undo all** (danger), in place | — | — |
 | Failed to apply | "Couldn't undo `auth.ts`" beside the row's buttons, which stay | — | — |
 | Binary or no text | "Binary file, not shown" / "Renamed, no changes" in the body | counts hidden | — |
-| Too large | after 2,000 lines: "Show full diff (6,400 lines)" | — | — |
+| Too large | past 400 rows, only the rows in view are drawn (Wave 13; was "Show full diff" after 2,000) | — | — |
 
 ### After an action
 
