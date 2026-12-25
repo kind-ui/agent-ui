@@ -4,6 +4,8 @@ import {
   cellsToText,
   createChange,
   css,
+  direct,
+  keepFocus,
   pageLocale,
   type SlotDefinition,
   selects,
@@ -15,6 +17,7 @@ import { definePrimitive } from "../../../define-primitive.js";
 import { createListFocus, type ListFocus } from "../../../list-focus.js";
 import { localTimeZone } from "../../../reset.js";
 import { dateLabel, timestamp } from "../../../time.js";
+import type { bindTableWindow, TableWindow } from "./window.js";
 
 /** How a column's values read and sort. */
 export type DataTableColumnType = "text" | "number" | "date" | "link";
@@ -133,6 +136,8 @@ export type DataTableState = {
   columnsByKey: Record<string, DataTableColumnView>;
   /** The rows in the order they show. */
   rows: readonly DataTableRowView[];
+  window: TableWindow | null;
+  rowCount: number | null;
   /** Builds the rows' cells, keeping those of rows that didn't change. */
   views: RowViews;
   /** The sort, `null` while the rows keep their own order. */
@@ -164,7 +169,25 @@ export type DataTableApi = ListFocus<DataTableState, ColumnProps> & {
   toggleSort: (key: string, event?: Event) => boolean;
   /** Copies the table as it shows, headings first, as tab-separated text. Resolves with whether the write went through. */
   copy: () => Promise<boolean>;
+  bindBody: (el: HTMLElement) => () => void;
 };
+
+export type DataTableBodyState = { rows: readonly DataTableRowView[]; start: number | null };
+
+export const dataTableBody = ({ rows, window }: DataTableState): DataTableBodyState =>
+  window ? { rows: rows.slice(window.start, window.end), start: window.start } : { rows, start: null };
+
+const rowHeight = 36;
+// Keep every native Tab stop in the page when a table contains links.
+const windowed = ({ rows, columns }: Pick<DataTableState, "rows" | "columns">) =>
+  rows.length >= 100 && !columns.some((column) => column.type === "link");
+
+const initialWindow = (count: number): TableWindow => ({
+  start: 0,
+  end: 16,
+  before: 0,
+  after: (count - 16) * rowHeight,
+});
 
 type Slot<
   Props extends object = BaseSlotProps,
@@ -179,7 +202,7 @@ type DataTableSlots = {
   table: Slot<BaseSlotProps, { columns: readonly DataTableColumnView[] }>;
   column: Slot<ColumnProps & BaseSlotProps>;
   sort: Slot<ColumnProps & BaseSlotProps, { label: string }>;
-  body: Slot<BaseSlotProps, { rows: readonly DataTableRowView[] }>;
+  body: Slot<BaseSlotProps, DataTableBodyState>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -391,6 +414,8 @@ const show = (
 /** The parts around the rows read neither the rows nor the headers' sort and Tab stop. */
 const outsideRows = selects<DataTableState, DataTableApi, BaseSlotProps>({
   rows: [],
+  window: [],
+  rowCount: [],
   sort: [],
   sortedBy: [],
   focused: [],
@@ -403,6 +428,8 @@ const ownColumn = selects<DataTableState, DataTableApi, ColumnProps>({
   focused: ({ key }) => [key, null],
   columns: [],
   rows: [],
+  window: [],
+  rowCount: [],
   sort: [],
   caption: [],
   copied: [],
@@ -435,9 +462,13 @@ export const dataTablePrimitive: DataTablePrimitive = definePrimitive<
       pageLocale: null,
       pageTimeZone: null,
     };
+    const shown = show(options, base);
+    const window = windowed(shown) ? initialWindow(shown.rows.length) : null;
     return {
       ...base,
-      ...show(options, base),
+      ...shown,
+      window,
+      rowCount: window ? shown.rows.length + 1 : null,
       caption: options.caption ?? "",
       focused: null,
       copied: false,
@@ -451,15 +482,64 @@ export const dataTablePrimitive: DataTablePrimitive = definePrimitive<
     const { store } = context;
     const change = createChange(context);
     const copy = createCopy(context);
+    let body: HTMLElement | undefined;
+    let viewport: HTMLElement | null | undefined;
+    let windowing: ReturnType<typeof bindTableWindow> | undefined;
+    let loading = false;
+    let loadFailed = false;
+    const publish = (next: TableWindow) => {
+      const current = store.get().window;
+      if (
+        !current ||
+        current.start !== next.start ||
+        current.end !== next.end ||
+        current.before !== next.before ||
+        current.after !== next.after
+      )
+        store.set({ window: next });
+    };
+    const connect = () => {
+      if (!store.get().window) {
+        windowing?.destroy();
+        windowing = undefined;
+      } else if (body && viewport && !windowing && !loading) {
+        loading = true;
+        void import("./window.js").then(
+          ({ bindTableWindow }) => {
+            loading = false;
+            if (body && viewport && store.get().window)
+              windowing = bindTableWindow(body, viewport, rowHeight, () => store.get().rows, publish);
+          },
+          (error) => {
+            loading = false;
+            loadFailed = true;
+            console.error("Data Table could not load row windowing", error);
+            store.set({ window: null, rowCount: null });
+          },
+        );
+      }
+    };
 
     const refresh = (options: DataTableOptions, sort = store.get().sort) => {
       const state = store.get();
       const next = show(options, { ...state, sort });
+      if (next.sortedBy !== state.sortedBy && body) {
+        const root = body.getRootNode();
+        const active = root instanceof ShadowRoot ? root.activeElement : body.ownerDocument.activeElement;
+        if (active instanceof HTMLElement && body.contains(active))
+          keepFocus(() => (active.isConnected ? active : undefined));
+      }
+      const window = !loadFailed && windowed(next) ? (state.window ?? initialWindow(next.rows.length)) : null;
       store.set({
         ...(next.columns === state.columns ? {} : { columns: next.columns, columnsByKey: next.columnsByKey }),
         ...(next.rows === state.rows ? {} : { rows: next.rows }),
+        ...(window === state.window ? {} : { window }),
+        rowCount: window ? next.rows.length + 1 : null,
         ...(next.sortedBy === state.sortedBy ? {} : { sortedBy: next.sortedBy }),
       });
+      if (window !== state.window) connect();
+      if (next.rows !== state.rows)
+        windowing?.update(next.rows.length === state.rows.length || next.sortedBy !== state.sortedBy);
     };
     context.onOptions((options) => {
       const { sort: current } = store.get();
@@ -491,6 +571,15 @@ export const dataTablePrimitive: DataTablePrimitive = definePrimitive<
         orientation: () => "horizontal",
       }),
       getColumns: () => store.get().columns,
+      bindBody(el) {
+        body = el;
+        viewport = el.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
+        connect();
+        return () => {
+          windowing?.destroy();
+          windowing = body = viewport = undefined;
+        };
+      },
       getSort: () => store.get().sort,
       sortBy: (key, direction = "ascending") =>
         (direction === "ascending" || direction === "descending") &&
@@ -548,10 +637,18 @@ export const dataTablePrimitive: DataTablePrimitive = definePrimitive<
       }),
     }),
     table: slot<BaseSlotProps, { columns: readonly DataTableColumnView[] }>({
-      selects: outsideRows,
+      selects: selects<DataTableState, DataTableApi, BaseSlotProps>({
+        rows: [],
+        window: [],
+        sort: [],
+        sortedBy: [],
+        focused: [],
+      }),
+      direct: direct(["aria-rowcount"]),
       state: ({ columns }) => ({ columns }),
       attrs: (state, part) => ({
         "aria-labelledby": state.caption ? `${part.id}-caption` : undefined,
+        "aria-rowcount": state.rowCount?.toString(),
         style: css({ "--kind-markdown-table-columns": String(state.columns.length) }),
       }),
     }),
@@ -594,14 +691,26 @@ export const dataTablePrimitive: DataTablePrimitive = definePrimitive<
         };
       },
     }),
-    body: slot<BaseSlotProps, { rows: readonly DataTableRowView[] }>({
+    body: slot<BaseSlotProps, DataTableBodyState>({
       selects: selects<DataTableState, DataTableApi, BaseSlotProps>({
+        rowCount: [],
         sort: [],
         sortedBy: [],
         focused: [],
         copied: [],
       }),
-      state: ({ rows }) => ({ rows }),
+      state: dataTableBody,
+      attrs: ({ window }) =>
+        window
+          ? {
+              "data-windowed": "",
+              style: css({
+                "--kind-table-before": `${window.before}px`,
+                "--kind-table-after": `${window.after}px`,
+              }),
+            }
+          : {},
+      bind: (el, { api }) => api.bindBody(el),
     }),
   }),
   agent: {

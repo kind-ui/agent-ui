@@ -2,7 +2,6 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { allowClipboard, readClipboard } from "../clipboard.js";
-import { layerOf } from "../layer.js";
 import { addTestingKit } from "../ui-sdk-testing.js";
 
 type Fixture = {
@@ -150,11 +149,7 @@ test("an owner that controls the sort keeps it until it sets another", async ({ 
   expect(await services(page)).toEqual(["api", "billing", "web", "worker"]);
 });
 
-test("re-sorting moves the rows and keeps focus on a link among them", async ({ page }, testInfo) => {
-  test.skip(
-    ["vue", "svelte"].includes(layerOf(testInfo)),
-    "Vue and Svelte move this row with `insertBefore`, which blurs the link (decisions.md)",
-  );
+test("re-sorting moves the rows and keeps focus on a link among them", async ({ page }) => {
   await load(page, "owned");
   const link = table(page).getByRole("link", { name: "web logs" });
   await link.focus();
@@ -164,6 +159,39 @@ test("re-sorting moves the rows and keeps focus on a link among them", async ({ 
   await expect(heading(page, "Service")).toHaveAttribute("aria-sort", "descending");
   expect(await services(page)).toEqual(["worker", "web", "billing", "api"]);
   await expect(link).toBeFocused();
+});
+
+test("a large table windows rows without limiting the accessible count, sort or copy", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await allowClipboard(context, browserName);
+  await load(page, "stream-1000", "stream");
+  const stream = table(page, "stream");
+  const accessibleTable = stream.getByRole("table");
+  await expect(accessibleTable).toHaveAttribute("aria-rowcount", "1001");
+  await expect(stream.getByRole("row", { name: /run-1 unit/ })).toHaveAttribute("aria-rowindex", "2");
+  expect(await stream.locator("tbody tr").count()).toBeLessThan(100);
+  await expect(stream.getByRole("rowheader", { name: "run-1000", exact: true })).toHaveCount(0);
+  const viewport = stream.locator('[data-slot="scroll-area-viewport"]');
+  await sort(page, "Run", "stream").focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await viewport.evaluate((viewport) => {
+    viewport.scrollTop = viewport.scrollHeight;
+  });
+  await expect(stream.getByRole("row", { name: /run-1000 / })).toHaveAttribute("aria-rowindex", "1001");
+  expect(await stream.locator("tbody tr").count()).toBeLessThan(100);
+  await sort(page, "Run", "stream").click();
+  await sort(page, "Run", "stream").click();
+  await stream.getByRole("button", { name: "Copy table" }).click();
+  await expect
+    .poll(async () => {
+      const lines = (await readClipboard(page, browserName))?.split("\n");
+      return lines && [lines.length, lines[1]?.split("\t")[0], lines.at(-1)?.split("\t")[0]];
+    })
+    .toEqual([1001, "run-1000", "run-1"]);
 });
 
 test("a row whose value changes keeps focus on its link", async ({ page }) => {
@@ -227,7 +255,7 @@ test("1,000 rows stream in, and the headings stay where they were", async ({ pag
     const { kindTable } = window as unknown as { kindTable: { append(id: string): void } };
     for (let i = 0; i < 990; i++) kindTable.append("stream");
   });
-  await expect(stream.locator("tbody tr")).toHaveCount(1000);
+  await expect(stream.getByRole("table")).toHaveAttribute("aria-rowcount", "1001");
   const after = await stream
     .getByRole("columnheader")
     .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));

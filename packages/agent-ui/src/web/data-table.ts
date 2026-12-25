@@ -8,6 +8,7 @@ import {
   type DataTableSort,
   type DataTableSortChangeReason,
   type DataTableState,
+  dataTableBody,
   dataTablePrimitive,
 } from "@kind-ui/agent-ui/experimental/genui/data-table";
 import { createParts, wrappedButton, wrappedChild } from "@ui-sdk/web";
@@ -113,7 +114,7 @@ const drawCell = (document: Document, cell: DataTableCell, first: boolean) => {
 const bodies = new WeakMap<Element, Map<string, Element>>();
 const drawn = new WeakMap<Element, DataTableRowView>();
 
-const drawRows = (body: Element, rows: readonly DataTableRowView[]) => {
+const drawRows = (body: Element, rows: readonly DataTableRowView[], start: number | null) => {
   let existing = bodies.get(body);
   if (!existing) body.replaceChildren();
   existing ??= new Map<string, Element>();
@@ -124,12 +125,14 @@ const drawRows = (body: Element, rows: readonly DataTableRowView[]) => {
     element.remove();
     existing.delete(key);
   }
-  const elements = rows.map((row) => {
+  const elements = rows.map((row, index) => {
     let element = existing.get(row.key);
     if (!element) {
       element = body.ownerDocument.createElement("tr");
       existing.set(row.key, element);
     }
+    const position = start === null ? null : String(start + index + 2);
+    if (element.ariaRowIndex !== position) element.ariaRowIndex = position;
     const last = drawn.get(element);
     if (last !== row) {
       drawn.set(element, row);
@@ -197,7 +200,8 @@ export function defineDataTable(): void {
             body = part.appendChild(el.ownerDocument.createElement("tbody"));
             table.append(part);
           }
-          drawRows(body, state.rows);
+          const { rows, start } = dataTableBody(state);
+          drawRows(body, rows, start);
         };
         draw();
         return instance.subscribe(draw);
