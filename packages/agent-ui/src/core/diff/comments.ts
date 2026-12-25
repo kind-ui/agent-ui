@@ -104,10 +104,11 @@ export interface CommentsHost {
 export function* entryAnchors(entry: TableEntry): Generator<DiffAnchor> {
   const old = entry.kind === "pair" ? entry.old : entry.row;
   const next = entry.kind === "pair" ? entry.new : entry.row;
-  if (old?.oldLine !== undefined && old.kind !== "add" && !old.lines)
-    yield { side: "old", line: old.oldLine };
+  // New first, the side an unchanged line's comment button counts in.
   if (next?.newLine !== undefined && next.kind !== "remove" && !next.lines)
     yield { side: "new", line: next.newLine };
+  if (old?.oldLine !== undefined && old.kind !== "add" && !old.lines)
+    yield { side: "old", line: old.oldLine };
 }
 
 type Target = { path: string; thread?: string };
@@ -143,6 +144,22 @@ const findLine = (entries: readonly TableEntry[], side: string, line: number) =>
 /** Everything about comments, loaded once a Diff takes `threads` or `onComment`. */
 export function createComments(host: CommentsHost) {
   const controller = host.createInputController();
+  let composerElement: HTMLElement | undefined;
+  let focusFrame = 0;
+  /** The Textarea may load after its row, so this waits for it. */
+  const focusComposer = (el: HTMLElement) => {
+    let frames = 0;
+    const focus = () => {
+      if (!el.isConnected) return;
+      // The Textarea gets its data-slot as it attaches the controller; on web its element is in the page before.
+      if (el.querySelector(`[data-slot="textarea"]`)) controller.focus();
+      if (!el.contains(el.ownerDocument.activeElement) && ++frames < 30)
+        focusFrame = requestAnimationFrame(focus);
+    };
+    cancelAnimationFrame(focusFrame);
+    // A frame on, after Vue and Svelte have moved the row: moving a focused node drops its focus.
+    focusFrame = requestAnimationFrame(focus);
+  };
   let text = "";
   // Drafts closed unsent, by what they're on, so the composer opening there again brings them back.
   const drafts = new Map<string, string>();
@@ -201,7 +218,11 @@ export function createComments(host: CommentsHost) {
     target = next;
     text = drafts.get(draftId() ?? "") ?? "";
     // A composer that stays in the page holds its own text; one that's new starts from `defaultValue`.
-    if (before === composerKey()) controller.setValue(text);
+    if (before === composerKey()) {
+      controller.setValue(text);
+      // It moved to other lines without a new row, so binding it won't focus it.
+      if (composerElement) focusComposer(composerElement);
+    }
     returnTo = from;
     working = false;
     error = "";
@@ -350,17 +371,14 @@ export function createComments(host: CommentsHost) {
     threadRecovery: host.createFocusRecovery<{ value?: string }>({
       fallback: ({ key }) => context.element("thread-toggle", key),
     }),
-    /** Moves focus into the composer as it opens. The Textarea may load after its row, so it waits for it. */
+    /** Moves focus into the composer as it opens. */
     bindComposer: (el: HTMLElement) => {
-      let frames = 0;
-      let frame = 0;
-      const focus = () => {
-        controller.focus();
-        if (!el.contains(el.ownerDocument.activeElement) && ++frames < 30)
-          frame = requestAnimationFrame(focus);
+      composerElement = el;
+      focusComposer(el);
+      return () => {
+        cancelAnimationFrame(focusFrame);
+        if (composerElement === el) composerElement = undefined;
       };
-      queueMicrotask(focus);
-      return () => cancelAnimationFrame(frame);
     },
     /** The Textarea's props. */
     input: (): DiffComposerInputState => {

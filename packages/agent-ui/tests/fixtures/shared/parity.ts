@@ -1,4 +1,6 @@
-export type ParityStep = { press: string } | { key: string; focus?: string } | { hover: string };
+// `until` selects what a press loads late, which has to be there before the tree is read.
+export type ParityStep =
+  { press: string; until?: string } | { key: string; focus?: string } | { hover: string };
 
 /**
  * Attributes one layer lacks at rest on the elements `selector` matches, through a gap in that layer's UI SDK
@@ -346,7 +348,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     {
       c: "diff",
       case: "comments",
-      interaction: press('[data-slot="kind-diff-line-comment"]'),
+      interaction: [{ press: '[data-slot="kind-diff-line-comment"]', until: '[data-slot="textarea"]' }],
       // The comment parts load a moment after the threads arrive.
       ready: '[data-slot="kind-diff-thread"]',
     },
