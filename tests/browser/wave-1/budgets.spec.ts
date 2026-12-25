@@ -701,8 +701,6 @@ for (const rows of [10, 1000]) {
     await page.goto(`/?c=data-table&case=stream-${rows}`);
     if (rows === 1000) await expect(page.locator("#stream table")).toHaveAttribute("aria-rowcount", "1001");
     else await expect(page.locator("#stream tbody tr")).toHaveCount(rows);
-    // Exclude the Scroll Area's initial measurement from the first append.
-    await page.evaluate(frames);
     const counts = await most(page, 20, 'kindTable.append("stream")');
     const detail = JSON.stringify(counts);
     // Windowed appends update the accessible count and the bottom spacer, not the row nodes.
