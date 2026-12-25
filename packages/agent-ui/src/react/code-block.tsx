@@ -13,6 +13,7 @@ import {
 
 const parts = createParts(codeBlockPrimitive, {
   root: "div",
+  surface: "div",
   header: "div",
   language: "span",
   view: "button",
@@ -20,6 +21,11 @@ const parts = createParts(codeBlockPrimitive, {
   copy: "button",
   code: "pre",
   diagram: "div",
+  retry: "button",
+  "full-screen": "button",
+  "zoom-out": "button",
+  "zoom-reset": "button",
+  "zoom-in": "button",
 });
 
 const tokenStyle = (token: Token) =>
@@ -33,20 +39,30 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
   header?: boolean;
 };
 
-/** A code block with its language, a wrap toggle and a copy button, or a `diagram` of it. Name it with `aria-label`. */
+/**
+ * A code block with its language, a wrap toggle and a copy button, or a `diagram` of it, which shows full screen with
+ * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
+ */
 export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
   return (
     <parts.Root {...props}>
-      {header && (
-        <parts.Header>
-          <parts.Language>{({ language }) => language}</parts.Language>
-          <parts.View />
-          <parts.Wrap />
-          <parts.Copy />
-        </parts.Header>
-      )}
-      <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
-      <parts.Diagram />
+      <parts.Surface>
+        {header && (
+          <parts.Header>
+            <parts.Language>{({ language }) => language}</parts.Language>
+            <parts.Retry>Retry</parts.Retry>
+            <parts.ZoomOut />
+            <parts.ZoomReset />
+            <parts.ZoomIn />
+            <parts.View />
+            <parts.Wrap />
+            <parts.Copy />
+            <parts.FullScreen />
+          </parts.Header>
+        )}
+        <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
+        <parts.Diagram />
+      </parts.Surface>
     </parts.Root>
   );
 }

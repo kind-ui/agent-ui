@@ -124,7 +124,7 @@ import { ConversationSearch } from "./conversation-search.js";
 import { Diff } from "./diff.js";
 import { Feedback } from "./feedback.js";
 import { KindToolbar, KindToolbarButton } from "./internal/toolbar.js";
-import { Markdown } from "./markdown.js";
+import { Markdown, type MarkdownComponents } from "./markdown.js";
 import {
   Message,
   MessageBranch,
@@ -220,6 +220,7 @@ export const defineToolRenderers = <UI extends UIMessage>() => defineRenderers<U
 
 type Renderers = {
   extensions?: MarkdownExtension[] | undefined;
+  markdownComponents?: MarkdownComponents | undefined;
   tools?: ToolRenderers<UIMessage, ReactNode> | undefined;
   dynamic?: DynamicToolRenderers<ReactNode> | undefined;
   data?: DataRenderers<UIMessage, ReactNode> | undefined;
@@ -372,6 +373,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * the search reads the messages with them too. Read when each message mounts.
    */
   extensions?: MarkdownExtension[];
+  /**
+   * What renders links, images, inline code and code blocks in the messages' text, as Markdown's `components`. Keep
+   * one object, made outside the component that passes it, so a new message renders no earlier one again.
+   */
+  markdownComponents?: MarkdownComponents;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode>;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`: `harnessTools()` sets them. */
@@ -469,6 +475,7 @@ const positions = new Map<string, ConversationPosition>();
 export function ChatConversation<UI extends UIMessage>({
   chat,
   extensions,
+  markdownComponents,
   tools,
   dynamic,
   data,
@@ -573,6 +580,7 @@ export function ChatConversation<UI extends UIMessage>({
       followUps={message === last && offered?.length ? offered : undefined}
       actions={actions}
       extensions={extensions}
+      markdownComponents={markdownComponents}
       tools={tools as Renderers["tools"]}
       dynamic={dynamic}
       data={data as Renderers["data"]}
@@ -710,6 +718,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   followUps,
   actions,
   extensions,
+  markdownComponents,
   tools,
   dynamic,
   data,
@@ -769,7 +778,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
           <ChatParts
             parts={message.parts as ChatViewPart[]}
             actions={actions}
-            renderers={{ extensions, tools, dynamic, data }}
+            renderers={{ extensions, markdownComponents, tools, dynamic, data }}
             summary={group === false ? undefined : message.summary}
             group={group}
             live={streams(message)}
@@ -894,6 +903,8 @@ export interface ChatMessagePartsProps<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
   /** Markdown syntax beyond GitHub's for the text, like `math()` from `@kind-ui/agent-ui/markdown/math`. */
   extensions?: MarkdownExtension[] | undefined;
+  /** What renders links, images, inline code and code blocks in the text, as Markdown's `components`. */
+  markdownComponents?: MarkdownComponents | undefined;
   /** How each tool shows, by name, from `defineToolRenderers`. A tool without a renderer is a Tool. */
   tools?: ToolRenderers<UI, ReactNode> | undefined;
   /** How each dynamic tool shows, by name, like a coding agent's `fileChange`. */
@@ -912,12 +923,13 @@ export function ChatMessageParts<UI extends UIMessage>({
   message,
   actions,
   extensions,
+  markdownComponents,
   tools,
   dynamic,
   data,
   group,
 }: ChatMessagePartsProps<UI>) {
-  const renderers = { extensions, tools, dynamic, data } as Renderers;
+  const renderers = { extensions, markdownComponents, tools, dynamic, data } as Renderers;
   return (
     <ChatParts
       parts={message.parts as ChatViewPart[]}
@@ -998,7 +1010,13 @@ function ChatPart({
 }) {
   if (part.type === "text")
     return (
-      <Markdown source={part.text} streaming={part.state === "streaming"} extensions={renderers.extensions} />
+      <Markdown
+        data-message-text=""
+        source={part.text}
+        streaming={part.state === "streaming"}
+        extensions={renderers.extensions}
+        components={renderers.markdownComponents}
+      />
     );
   if (part.type === "reasoning") {
     return (
@@ -1006,6 +1024,7 @@ function ChatPart({
         status={part.state === "streaming" ? "running" : "complete"}
         text={part.text}
         extensions={renderers.extensions}
+        components={renderers.markdownComponents}
       />
     );
   }
@@ -1075,7 +1094,11 @@ function ChatTool({
           </ToolTrigger>
           {shown.detail ? (
             <ToolContent>
-              <Markdown source={shown.detail} extensions={renderers.extensions} />
+              <Markdown
+                source={shown.detail}
+                extensions={renderers.extensions}
+                components={renderers.markdownComponents}
+              />
             </ToolContent>
           ) : null}
         </Tool>

@@ -84,7 +84,7 @@ export function seed(variant: string): FixtureMessage[] {
   if (variant.endsWith("-flat")) return seed(variant.slice(0, -"-flat".length));
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   if (variant === "visited") return history(10);
-  // Math in an answer's reasoning and its text, for `extensions`.
+  // Math in an answer's reasoning and its text, for `extensions`, and code, for `markdownComponents`.
   if (variant === "math")
     return [
       text("q", "user", "What is the area under x squared from 0 to 1?"),
@@ -92,8 +92,22 @@ export function seed(variant: string): FixtureMessage[] {
         id: "a",
         role: "assistant",
         parts: [
-          { type: "reasoning", text: "Integrate: $\\int_0^1 x^2\\,dx$.", state: "done" },
-          { type: "text", text: "It's $\\frac{1}{3}$.", state: "done" },
+          { type: "reasoning", text: "Integrate: $\\int_0^1 x^2\\,dx$, or `integrate(x^2)`.", state: "done" },
+          { type: "text", text: "It's $\\frac{1}{3}$, from `integrate(x^2)`.", state: "done" },
+        ],
+      },
+    ];
+  // Text in two parts, after reasoning that says the same words, for search.
+  if (variant === "search-parts")
+    return [
+      text("q", "user", "How far is the rollout?"),
+      {
+        id: "a",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "Check the rollout.\n\nThe rollout is at 40%.", state: "done" },
+          { type: "text", text: "First rollout.\n\nMiddle.", state: "done" },
+          { type: "text", text: "Second rollout.\n\n- Last rollout.", state: "done" },
         ],
       },
     ];
@@ -578,6 +592,7 @@ export const AI_CHAT_VARIANTS = [
   "composer",
   "usage",
   "math",
+  "search-parts",
   "defaults",
   "starters",
   "file",

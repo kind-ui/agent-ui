@@ -139,6 +139,8 @@
 
 - `packages/agent-ui/src/styles/preview-frame.css` (Preview Frame's toolbar): `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link`, unchanged; `monitor`, `tablet`, `smartphone`, `refresh-cw` and `external-link` derive from Feather.
 
+- `packages/agent-ui/src/styles/full-screen.css` (Full screen and zoom in Preview Frame, Tool Frame and Code Block): `maximize-2`, `minimize-2`, `zoom-in` and `zoom-out`, unchanged; `minimize-2`, `zoom-in` and `zoom-out` derive from Feather.
+
 - `packages/agent-ui/src/styles/model-selector.css` (Model Selector's pins and provider rail): `star` (outline and filled) and `layout-grid`, unchanged but for the fill.
 
 - `packages/agent-ui/src/styles/read-aloud.css` (Read Aloud's button): `volume-2` and `square`, unchanged; `volume-2` and `square` derive from Feather.

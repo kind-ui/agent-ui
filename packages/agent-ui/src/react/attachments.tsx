@@ -21,13 +21,30 @@ export function Attachments({ children = ROWS, ...props }: AttachmentsProps) {
 const ROWS = ({ rows }: AttachmentsRootState) =>
   rows.map((row) => <Attachment key={row.item.id} value={row.item.id} />);
 
-/** One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. */
+/**
+ * One chip: an image's preview, a video's first frame or a file icon, the name, the size, progress or error, Retry and
+ * a remove button.
+ */
 export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "children">) {
   return (
     <parts.Item {...props}>
-      {({ item, preview, detail }) => (
+      {({ item, preview, video, detail }) => (
         <>
-          {preview ? <img data-preview="" src={preview} alt="" /> : <span data-icon="" />}
+          {video ? (
+            // biome-ignore lint/a11y/noAriaHiddenOnFocusable: without `controls` the video takes no focus; the chip names the file.
+            <video
+              data-preview=""
+              src={`${video}#t=0.1`}
+              muted
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+            />
+          ) : preview ? (
+            <img data-preview="" src={preview} alt="" />
+          ) : (
+            <span data-icon="" />
+          )}
           <span data-name="">{item?.name}</span>
           <span data-detail="">{detail}</span>
           <parts.Retry value={props.value} />

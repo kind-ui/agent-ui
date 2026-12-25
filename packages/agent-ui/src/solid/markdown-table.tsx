@@ -1,7 +1,16 @@
-import { markdownTablePrimitive } from "@kind-ui/agent-ui/core";
+import { MARKDOWN_TABLE_FORMATS, markdownTablePrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
+import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { omit } from "solid-js";
+import { For, omit } from "solid-js";
+import {
+  KindMenu,
+  KindMenuContent,
+  KindMenuItem,
+  KindMenuItemContent,
+  menuProps,
+  menuTriggerProps,
+} from "./internal/menu.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -14,6 +23,9 @@ const parts = createParts(markdownTablePrimitive, {
   root: "div",
   header: "div",
   copy: "button",
+  formats: "span",
+  "formats-trigger": "span",
+  "formats-content": "span",
   table: "table",
 });
 
@@ -22,15 +34,46 @@ export type MarkdownTableProps = Omit<ComponentProps<typeof parts.Root>, "childr
   children?: JSX.Element;
 };
 
+// Hidden from agents, which use the table's own `copy`.
+function Formats() {
+  return (
+    <parts.Formats>
+      {(menu) => (
+        <KindMenu {...menuProps(menu)}>
+          <parts.FormatsTrigger>
+            {(trigger) => (
+              <MenuTrigger {...menuTriggerProps(trigger)} data-kind-size="sm" data-agent-hidden="">
+                <span data-menu-trigger-icon="" aria-hidden="true" />
+              </MenuTrigger>
+            )}
+          </parts.FormatsTrigger>
+          <parts.FormatsContent>
+            <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
+              <For each={MARKDOWN_TABLE_FORMATS}>
+                {({ value, label }) => (
+                  <KindMenuItem value={value} label={label}>
+                    <KindMenuItemContent label={label} />
+                  </KindMenuItem>
+                )}
+              </For>
+            </KindMenuContent>
+          </parts.FormatsContent>
+        </KindMenu>
+      )}
+    </parts.Formats>
+  );
+}
+
 /**
- * A table with a copy button. Name it with `aria-label`. Set `--kind-markdown-table-columns` to the column count
- * so it scrolls sideways rather than squeezing its columns.
+ * A table with a copy button, and a menu that copies it as Markdown, CSV or HTML. Name it with `aria-label`. Set
+ * `--kind-markdown-table-columns` to the column count so it scrolls sideways rather than squeezing its columns.
  */
 export function MarkdownTable(props: MarkdownTableProps) {
   return (
     <parts.Root {...omit(props, "children")}>
       <parts.Header>
         <parts.Copy />
+        <Formats />
       </parts.Header>
       <KindScrollArea>
         <KindScrollAreaViewport>

@@ -1,8 +1,12 @@
-import { type MarkdownExtension, reasoningPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type MarkdownComponentMap,
+  type MarkdownExtension,
+  reasoningPrimitive,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit } from "solid-js";
-import { Markdown } from "./markdown.js";
+import { Markdown, type MarkdownComponents } from "./markdown.js";
 
 const parts = createParts(reasoningPrimitive, {
   root: "div",
@@ -12,7 +16,9 @@ const parts = createParts(reasoningPrimitive, {
   content: "div",
 });
 
-export type ReasoningProps = ComponentProps<typeof parts.Root>;
+export type ReasoningProps = Omit<ComponentProps<typeof parts.Root>, "components"> & {
+  components?: MarkdownComponents | undefined;
+};
 
 /**
  * The model's thinking as a step: "Thinking" while it runs, "Thought for N s" once done, and its `text` as streamed
@@ -43,8 +49,18 @@ export function ReasoningContent(props: ReasoningContentProps) {
   return (
     <parts.Content {...omit(props, "children")}>
       {props.children ??
-        ((state: { text: string; streaming: boolean; extensions: MarkdownExtension[] | undefined }) => (
-          <Markdown source={state.text} streaming={state.streaming} extensions={state.extensions} />
+        ((state: {
+          text: string;
+          streaming: boolean;
+          extensions: MarkdownExtension[] | undefined;
+          components: MarkdownComponentMap | undefined;
+        }) => (
+          <Markdown
+            source={state.text}
+            streaming={state.streaming}
+            extensions={state.extensions}
+            components={state.components as MarkdownComponents}
+          />
         ))}
     </parts.Content>
   );

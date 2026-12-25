@@ -17,6 +17,7 @@
     parts,
     actions,
     extensions,
+    markdownComponents,
     tools,
     dynamic,
     data,
@@ -34,7 +35,7 @@
     artifacts?: boolean;
   } & Pick<
     ChatMessagePartsProps,
-    "extensions" | "tools" | "dynamic" | "data" | "group"
+    "extensions" | "markdownComponents" | "tools" | "dynamic" | "data" | "group"
   > = $props();
 
   const files = $derived(withFiles ? fileItems(parts) : []);
@@ -50,11 +51,12 @@
     kinds={summary.kinds}
     durationSeconds={summary.durationSeconds}
     {...groupProps}
-    >{#each split.work as part (part.id)}<ChatPart {part} {actions} {extensions} {tools} {dynamic} {data} />{/each}</StepGroup
+    >{#each split.work as part (part.id)}<ChatPart {part} {actions} {extensions} {markdownComponents} {tools} {dynamic} {data} />{/each}</StepGroup
   >{/if}{#each split.after as part (part.id)}<ChatPart
     {part}
     {actions}
     {extensions}
+    {markdownComponents}
     {tools}
     {dynamic}
     {data}

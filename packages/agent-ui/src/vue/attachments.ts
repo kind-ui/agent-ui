@@ -19,7 +19,7 @@ const primitive = Object.defineProperty(
 
 const parts = createParts(primitive, { root: "ul", item: "li", remove: "span", retry: "span" });
 
-/** One chip: an image's preview or a file icon, the name, the size, progress or error, Retry and a remove button. */
+/** One chip: an image's preview, a video's first frame or a file icon, the name, the size, progress or error, Retry and a remove button. */
 export const Attachment = defineComponent({
   name: "Attachment",
   inheritAttrs: false,
@@ -32,9 +32,18 @@ export const Attachment = defineComponent({
         {
           ...slots,
           default: ({ state }: { state: AttachmentState }) => [
-            state.preview
-              ? h("img", { "data-preview": "", src: state.preview, alt: "" })
-              : h("span", { "data-icon": "" }),
+            state.video
+              ? h("video", {
+                  "data-preview": "",
+                  src: `${state.video}#t=0.1`,
+                  muted: true,
+                  playsinline: true,
+                  preload: "metadata",
+                  "aria-hidden": "true",
+                })
+              : state.preview
+                ? h("img", { "data-preview": "", src: state.preview, alt: "" })
+                : h("span", { "data-icon": "" }),
             h("span", { "data-name": "" }, state.item?.name),
             h("span", { "data-detail": "" }, state.detail),
             h(parts.Retry, { value: props.value }),

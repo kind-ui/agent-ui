@@ -2,25 +2,54 @@ import {
   type Diagram,
   type Highlight,
   type MarkdownBlock,
+  type MarkdownCode,
+  type MarkdownImage,
+  type MarkdownInlineCode,
+  type MarkdownLink,
   type MdNode,
+  markdownCode,
+  markdownDetailsPrimitive,
+  markdownImage,
+  markdownInlineCode,
+  markdownLink,
   markdownMathPrimitive,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
 import { type ComponentProps, Dynamic, type JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { createMemo, For, untrack } from "solid-js";
+import { type Component, createMemo, For, merge, untrack } from "solid-js";
 import { CodeBlock } from "./code-block.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
 const math = createParts(markdownMathPrimitive, { root: "span" });
+const details = createParts(markdownDetailsPrimitive, {
+  root: "div",
+  trigger: "button",
+  summary: "span",
+  content: "div",
+});
+
+export type MarkdownLinkProps = MarkdownLink & { children: JSX.Element };
+export type MarkdownImageProps = MarkdownImage;
+export type MarkdownInlineCodeProps = MarkdownInlineCode;
+export type MarkdownCodeProps = MarkdownCode;
+
+/** What renders each kind of node instead of the default. */
+export type MarkdownComponents = {
+  link?: Component<MarkdownLinkProps>;
+  image?: Component<MarkdownImageProps>;
+  inlineCode?: Component<MarkdownInlineCodeProps>;
+  code?: Component<MarkdownCodeProps>;
+};
 
 type Context = {
   readonly highlight: Highlight | undefined;
   readonly streaming: boolean;
   readonly typeset: Typeset | undefined;
   readonly diagrams: Record<string, Diagram>;
+  readonly components: MarkdownComponents;
 };
 type Parent = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -67,13 +96,43 @@ function kindOf(node: MdNode): string {
 }
 
 function Node(props: { node: MdNode; context: Context }) {
-  const kind = createMemo(() => kindOf(props.node));
-  // Tracks the kind alone: a node that changes kind is built again, one that keeps it updates in place.
+  const custom = createMemo(
+    () =>
+      props.context.components[props.node.type as keyof MarkdownComponents] as CustomComponent | undefined,
+  );
+  const kind = createMemo(() => (custom() ? props.node.type : kindOf(props.node)));
+  // Tracks the kind and its component alone: a node that changes either is built again, else it updates in place.
   const element = createMemo(() => {
     const current = kind();
-    return untrack(() => view(current, props));
+    const component = custom();
+    return untrack(() => (component ? customView(component, props) : view(current, props)));
   });
   return <>{element()}</>;
+}
+
+type CustomComponent = Component<{ children?: JSX.Element }>;
+
+function customView(component: CustomComponent, props: { node: MdNode; context: Context }): JSX.Element {
+  const data = createMemo((): object => {
+    const { node, context } = props;
+    switch (node.type) {
+      case "link":
+        return markdownLink(node);
+      case "image":
+        return markdownImage(node);
+      case "code":
+        return markdownCode(node, context);
+      default:
+        return markdownInlineCode(node as Of<"inlineCode">);
+    }
+  });
+  return props.node.type === "link" ? (
+    <Dynamic component={component} {...data()}>
+      <Children node={props.node as Parent} context={props.context} />
+    </Dynamic>
+  ) : (
+    <Dynamic component={component} {...data()} />
+  );
 }
 
 function view(kind: string, props: { node: MdNode; context: Context }): JSX.Element {
@@ -96,21 +155,19 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
       return <blockquote>{children()}</blockquote>;
     case "inlineCode":
       return <code>{node<"inlineCode">().value}</code>;
-    case "code":
+    case "code": {
+      const code = createMemo(() => markdownCode(node<"code">(), props.context));
       return (
         <CodeBlock
           aria-label="Code"
-          code={node<"code">().value}
-          language={node<"code">().lang}
-          highlight={props.context.highlight}
-          streaming={props.context.streaming}
-          diagram={
-            node<"code">().open || !node<"code">().lang
-              ? undefined
-              : props.context.diagrams[node<"code">().lang as string]
-          }
+          code={code().code}
+          language={code().language}
+          highlight={code().highlight}
+          streaming={code().streaming}
+          diagram={code().diagram}
         />
       );
+    }
     case "math":
       return (
         <math.Root
@@ -127,6 +184,21 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
       return <span>{node<"image">().alt}</span>;
     case "image:false":
       return <img src={node<"image">().url ?? undefined} alt={node<"image">().alt} />;
+    case "details":
+      return (
+        <details.Root defaultOpen={node<"details">().open}>
+          <details.Trigger>
+            <details.Summary>
+              <Children node={{ children: node<"details">().summary }} context={props.context} />
+            </details.Summary>
+          </details.Trigger>
+          <details.Content>
+            <div>
+              <Blocks blocks={node<"details">().blocks} context={props.context} />
+            </div>
+          </details.Content>
+        </details.Root>
+      );
     case "list:true":
       return <ol start={node<"list">().start}>{children()}</ol>;
     case "list:false":
@@ -144,6 +216,7 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
       return (
         <MarkdownTable
           aria-label="Table"
+          markdown={node<"table">().markdown}
           style={{ "--kind-markdown-table-columns": node<"table">().align.length }}
         >
           <thead>
@@ -187,35 +260,56 @@ function Block(props: { block: MarkdownBlock; context: Context }) {
   );
 }
 
-export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children">;
+// Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
+function Blocks(props: { blocks: MarkdownBlock[]; context: Context }) {
+  return (
+    <For each={props.blocks} keyed={false}>
+      {(block) => (
+        <Block
+          block={block()}
+          context={merge(props.context, {
+            get streaming() {
+              return props.context.streaming && !block().final;
+            },
+          })}
+        />
+      )}
+    </For>
+  );
+}
 
-/** Renders `source` as it streams in, with code blocks and tables, and math and diagrams through `extensions`. */
+export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" | "components"> & {
+  components?: MarkdownComponents;
+};
+
+/**
+ * Renders `source` as it streams in, with code blocks, tables and details, math and diagrams through `extensions`,
+ * and your own links, images and code through `components`.
+ */
 export function Markdown(props: MarkdownProps) {
   return (
     <parts.Root {...props}>
       {(state) => (
-        // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
-        <For each={state.blocks} keyed={false}>
-          {(block) => (
-            <Block
-              block={block()}
-              context={{
-                get highlight() {
-                  return state.highlight;
-                },
-                get streaming() {
-                  return state.streaming && !block().final;
-                },
-                get typeset() {
-                  return state.typeset;
-                },
-                get diagrams() {
-                  return state.diagrams;
-                },
-              }}
-            />
-          )}
-        </For>
+        <Blocks
+          blocks={state.blocks}
+          context={{
+            get highlight() {
+              return state.highlight;
+            },
+            get streaming() {
+              return state.streaming;
+            },
+            get typeset() {
+              return state.typeset;
+            },
+            get diagrams() {
+              return state.diagrams;
+            },
+            get components() {
+              return state.components as MarkdownComponents;
+            },
+          }}
+        />
       )}
     </parts.Root>
   );

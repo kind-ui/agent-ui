@@ -3,6 +3,7 @@ import { createParts } from "@ui-sdk/svelte/primitive";
 
 export const parts = createParts(codeBlockPrimitive, {
   root: "div",
+  surface: "div",
   header: "div",
   language: "span",
   view: "button",
@@ -10,4 +11,9 @@ export const parts = createParts(codeBlockPrimitive, {
   copy: "button",
   code: "pre",
   diagram: "div",
+  retry: "button",
+  "full-screen": "button",
+  "zoom-out": "button",
+  "zoom-reset": "button",
+  "zoom-in": "button",
 });

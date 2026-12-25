@@ -3,6 +3,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepStatus } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import type { MarkdownExtension } from "../markdown/index.js";
+import type { MarkdownComponentMap } from "../markdown-view/index.js";
 import { type StepApi, type StepOptions, type StepState, stepBase } from "../step/base.js";
 
 export type ReasoningOptions = Omit<StepOptions, "label" | "durationSeconds"> & {
@@ -10,6 +11,8 @@ export type ReasoningOptions = Omit<StepOptions, "label" | "durationSeconds"> & 
   text?: string;
   /** Syntax beyond GitHub Flavored Markdown for the thoughts, as Markdown's `extensions`: read when the content mounts. */
   extensions?: MarkdownExtension[];
+  /** What renders links, images, inline code and code blocks in the thoughts, as Markdown's `components`. */
+  components?: MarkdownComponentMap;
   /**
    * Replaces the title, "Thinking", "Thought for N s", "Thinking failed" or "Thinking stopped", and is announced on
    * completion, so name the outcome in it. A failure or a stop still announces "Thinking failed" or "Thinking
@@ -30,6 +33,8 @@ export type ReasoningState = StepState & {
   text: string;
   /** The `extensions` option. */
   extensions: MarkdownExtension[] | undefined;
+  /** The `components` option. */
+  components: MarkdownComponentMap | undefined;
 };
 
 type ReasoningSlot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -39,11 +44,12 @@ type ReasoningSlot<Public extends object = Record<never, never>> = SlotDefinitio
   Public
 >;
 
-/** What the content part hands its children: the thoughts, whether they stream, and the Markdown extensions. */
+/** What the content part hands its children: the thoughts, whether they stream, and Markdown's options. */
 type ReasoningContentState = {
   text: string;
   streaming: boolean;
   extensions: MarkdownExtension[] | undefined;
+  components: MarkdownComponentMap | undefined;
 };
 
 type ReasoningSlots = {
@@ -88,6 +94,7 @@ const presentation = (options: ReasoningOptions) => ({
   title: options.label ?? reasoningTitle(options.status ?? "pending", options.durationSeconds),
   text: options.text ?? "",
   extensions: options.extensions,
+  components: options.components,
 });
 
 export const reasoningPrimitive: ReasoningPrimitive = definePrimitive<
@@ -98,7 +105,7 @@ export const reasoningPrimitive: ReasoningPrimitive = definePrimitive<
 >({
   name: "kind-reasoning",
   ...base,
-  options: { ...base.options, text: "string", extensions: "value" },
+  options: { ...base.options, text: "string", extensions: "value", components: "value" },
   state: (options) => ({ ...base.state(options), ...presentation(options) }),
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
   slots: (slot) => {
@@ -114,6 +121,7 @@ export const reasoningPrimitive: ReasoningPrimitive = definePrimitive<
           text: state.text,
           streaming: state.status === "running",
           extensions: state.extensions,
+          components: state.components,
         }),
       }),
     };
