@@ -47,6 +47,7 @@
     followUps,
     actions,
     extensions,
+    markdownComponents,
     tools,
     dynamic,
     data,
@@ -79,7 +80,7 @@
     /** Whether the message is the first new since the reader's last visit. */
     since: boolean;
     usage: boolean;
-  } & Pick<ChatMessagePartsProps, "extensions" | "tools" | "dynamic" | "data" | "group"> = $props();
+  } & Pick<ChatMessagePartsProps, "extensions" | "markdownComponents" | "tools" | "dynamic" | "data" | "group"> = $props();
 
   const retry = () => actions.retry(message.id);
   const resend = () => actions.resend(message.id);
@@ -128,6 +129,7 @@
         parts={message.parts as ChatViewPart[]}
         {actions}
         {extensions}
+        {markdownComponents}
         {tools}
         {dynamic}
         {data}

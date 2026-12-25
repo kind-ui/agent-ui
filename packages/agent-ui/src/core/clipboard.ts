@@ -8,18 +8,25 @@ type CopyContext<Key extends string> = Pick<PrimitiveContext<unknown, object, st
 
 /**
  * Writes text to the clipboard (spec §2 exception: UI SDK has no clipboard utility), sets `key` in state for
- * `COPIED_MS` and announces the outcome. Resolves with whether the write went through.
+ * `COPIED_MS` and announces the outcome. With `html`, apps that paste rich text get that instead. Resolves with
+ * whether the write went through.
  */
 export function createCopy<Key extends string = "copied">(
   context: CopyContext<Key>,
   key = "copied" as Key,
-): (text: string) => Promise<boolean> {
+): (text: string, html?: string) => Promise<boolean> {
   const setCopied = (copied: boolean) => context.store.set({ [key]: copied } as Record<Key, boolean>);
   let timer: ReturnType<typeof setTimeout> | undefined;
   context.onDestroy(() => clearTimeout(timer));
-  return async (text) => {
+  return async (text, html) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (html === undefined) await navigator.clipboard.writeText(text);
+      else {
+        const flavor = (type: string, value: string) => ({ [type]: new Blob([value], { type }) });
+        await navigator.clipboard.write([
+          new ClipboardItem({ ...flavor("text/plain", text), ...flavor("text/html", html) }),
+        ]);
+      }
     } catch {
       clearTimeout(timer);
       setCopied(false);

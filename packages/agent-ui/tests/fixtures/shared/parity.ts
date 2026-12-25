@@ -212,8 +212,16 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "markdown", case: "answer" },
     { c: "markdown", case: "unsafe" },
     { c: "markdown", case: "stream" },
+    { c: "markdown", case: "details", interaction: press('[data-slot="kind-markdown-details-trigger"]') },
+    { c: "markdown", case: "components" },
   ],
-  "markdown-table": [{ c: "markdown", case: "table" }],
+  "markdown-table": [
+    {
+      c: "markdown",
+      case: "table",
+      interaction: press('[data-slot="kind-markdown-table-formats-trigger"] [aria-haspopup="menu"]'),
+    },
+  ],
   message: [
     { c: "message", case: "all", interaction: press('[data-slot="kind-message-branch-next"]') },
     { c: "message", case: "no-callbacks" },

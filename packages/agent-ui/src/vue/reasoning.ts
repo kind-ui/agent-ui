@@ -1,7 +1,11 @@
-import { type MarkdownExtension, reasoningPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type MarkdownComponentMap,
+  type MarkdownExtension,
+  reasoningPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
-import { Markdown } from "./markdown.js";
+import { Markdown, type MarkdownComponents } from "./markdown.js";
 
 const parts = createParts(reasoningPrimitive, {
   root: "div",
@@ -40,8 +44,14 @@ export const ReasoningContent = withDefault<{
   text: string;
   streaming: boolean;
   extensions: MarkdownExtension[] | undefined;
+  components: MarkdownComponents | undefined;
 }>(parts.Content, "ReasoningContent", ({ state }) =>
-  h(Markdown, { source: state.text, streaming: state.streaming, extensions: state.extensions }),
+  h(Markdown, {
+    source: state.text,
+    streaming: state.streaming,
+    extensions: state.extensions,
+    components: state.components,
+  }),
 );
 
 const defaultParts = () => [

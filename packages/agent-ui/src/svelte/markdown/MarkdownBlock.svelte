@@ -3,10 +3,22 @@
   same object on every append, so Svelte never draws it again.
 -->
 <script lang="ts">
-  import type { Diagram, Highlight, MarkdownBlock, MdNode, Typeset } from "@kind-ui/agent-ui/core";
+  import {
+    type MarkdownBlock as Block,
+    type Diagram,
+    type Highlight,
+    type MdNode,
+    markdownCode,
+    markdownImage,
+    markdownInlineCode,
+    markdownLink,
+    type Typeset,
+  } from "@kind-ui/agent-ui/core";
   import { CodeBlock } from "../code-block/index.js";
   import { MarkdownTable } from "../markdown-table/index.js";
-  import { math } from "./parts.js";
+  import type { MarkdownComponents } from "./index.js";
+  import MarkdownBlock from "./MarkdownBlock.svelte";
+  import { details, math } from "./parts.js";
 
   type Row = { children: MdNode[] };
   type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -17,12 +29,14 @@
     streaming,
     typeset,
     diagrams,
+    components,
   }: {
-    block: MarkdownBlock;
+    block: Block;
     highlight: Highlight | undefined;
     streaming: boolean;
     typeset: Typeset | undefined;
     diagrams: Record<string, Diagram>;
+    components: MarkdownComponents;
   } = $props();
 
   const rows = (node: { children: MdNode[] }) => node.children as Row[];
@@ -52,24 +66,45 @@
     >{:else if node.type === "delete"}<del>{@render nodes(node.children, highlight, streaming)}</del
     >{:else if node.type === "blockquote"}<blockquote
       >{@render nodes(node.children, highlight, streaming)}</blockquote
-    >{:else if node.type === "inlineCode"}<code>{node.value}</code>{:else if node.type === "code"}<CodeBlock
-      aria-label="Code"
-      code={node.value}
-      language={node.lang}
-      {highlight}
-      {streaming}
-      diagram={node.open || !node.lang ? undefined : diagrams[node.lang]}
-    />{:else if node.type === "math"}<math.Root
+    >{:else if node.type === "inlineCode"}{#if components.inlineCode}<components.inlineCode
+        {...markdownInlineCode(node)}
+      />{:else}<code>{node.value}</code>{/if}{:else if node.type === "code"}{@const { meta, ...code } = markdownCode(
+      node,
+      { highlight, streaming, diagrams },
+    )}{#if components.code}<components.code {...code} {meta} />{:else}<CodeBlock
+        aria-label="Code"
+        {...code}
+      />{/if}{:else if node.type === "math"}<math.Root
       tex={node.value}
       display={node.display}
       {typeset}
-    />{:else if node.type === "link"}{#if node.url === null}<span
+    />{:else if node.type === "link"}{#if components.link}<components.link
+        {...markdownLink(node)}
+        >{@render nodes(node.children, highlight, streaming)}</components.link
+      >{:else if node.url === null}<span
         >{@render nodes(node.children, highlight, streaming)}</span
       >{:else}<a href={node.url}>{@render nodes(node.children, highlight, streaming)}</a
-      >{/if}{:else if node.type === "image"}{#if node.url === null}<span>{node.alt}</span>{:else}<img
+      >{/if}{:else if node.type === "image"}{#if components.image}<components.image
+        {...markdownImage(node)}
+      />{:else if node.url === null}<span>{node.alt}</span>{:else}<img
         src={node.url}
         alt={node.alt}
-      />{/if}{:else if node.type === "list"}{#if node.ordered}<ol start={node.start}
+      />{/if}{:else if node.type === "details"}<details.Root
+      defaultOpen={node.open}
+      ><details.Trigger
+        ><details.Summary>{@render nodes(node.summary, highlight, streaming)}</details.Summary></details.Trigger
+      ><details.Content><div
+          >{#each node.blocks as inner}<MarkdownBlock
+              block={inner}
+              {highlight}
+              streaming={streaming && !inner.final}
+              {typeset}
+              {diagrams}
+              {components}
+            />{/each}</div
+        ></details.Content
+      ></details.Root
+    >{:else if node.type === "list"}{#if node.ordered}<ol start={node.start}
         >{@render nodes(node.children, highlight, streaming)}</ol
       >{:else}<ul>{@render nodes(node.children, highlight, streaming)}</ul>{/if}{:else if node.type === "listItem"}<li
       data-task={node.checked === undefined ? undefined : ""}
@@ -81,6 +116,7 @@
         />{/if}{@render nodes(node.children, highlight, streaming)}</li
     >{:else if node.type === "table"}{@const [head, ...body] = rows(node)}<MarkdownTable
       aria-label="Table"
+      markdown={node.markdown}
       style="--kind-markdown-table-columns: {node.align.length}"
       ><thead>{#if head}{@render row(head.children, node.align, true)}{/if}</thead><tbody
         >{#each body as bodyRow}{@render row(bodyRow.children, node.align, false)}{/each}</tbody

@@ -7,7 +7,8 @@ export const variants = AI_CHAT_VARIANTS;
 <script setup lang="ts">
 import { useChat } from "@ai-sdk/vue";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { h, type VNodeChild } from "vue";
+import { type FunctionalComponent, h, type VNodeChild } from "vue";
+import type { MarkdownInlineCodeProps } from "../../../../src/vue/markdown.js";
 import {
   ChatComposer,
   ChatConversation,
@@ -27,6 +28,9 @@ const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
 const { handle: _, view, send, controls, harness: coding, ...init } = fixtureChat(props.variant);
 const harness = harnessTools();
+const HostKeys: FunctionalComponent<MarkdownInlineCodeProps> = ({ code }) => h("kbd", code);
+HostKeys.props = ["code", "linked"];
+const hostComponents = { inlineCode: HostKeys };
 const shared = fixtureTools<VNodeChild>();
 const tools = defineToolRenderers<FixtureMessage>()({
   ...shared,
@@ -97,6 +101,7 @@ const chat = useChat<FixtureMessage>({
       :search="view.search"
       :usage="coding ? harness.usage : view.usage"
       :extensions="view.extensions"
+      :markdown-components="view.extensions && hostComponents"
       :connection="view.connection"
       :last-seen-id="view.lastSeenId"
       :on-load-earlier="view.beginning ? () => {} : undefined"
