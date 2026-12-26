@@ -1,5 +1,43 @@
 # @kind-ui/agent-ui
 
+## 0.12.0
+
+### Breaking changes and migration
+
+- **Diff and Change Review (#296):** The 2,000-row cap is gone. Long diffs render a window of rows automatically. Remove `DiffShowAll`, `<kind-diff-show-all>`, `api.showAll()` and reads of `DiffFileView.hidden`; there is no replacement to call. Custom table renderers should switch on `DiffTableRow.kind` (`change`, `line` or `pair`), read columns as `{ key, name }`, and use `DiffLineView.pieces` for word marks instead of `DiffRow.words`. Custom highlighters still return a flat token array, but receive batches of visible lines (up to 600) instead of the whole file.
+- **Generative UI imports (#295):** Replace the old subpaths below. There are no aliases. All paths are relative to `@kind-ui/agent-ui`. Generative UI is experimental and outside semver; these entries may change or be removed in a minor release.
+
+  | Old | New |
+  | --- | --- |
+  | `/genui` | `/experimental/genui` |
+  | `/genui/surface` | `/experimental/genui/surface` |
+  | `/genui/kind` | `/experimental/genui/kind` |
+  | `/genui/data-table` | `/experimental/genui/data-table` |
+  | `/genui/facts` | `/experimental/genui/facts` |
+  | `/adapters/ai-sdk/genui/server` | `/adapters/ai-sdk/experimental/genui/server` |
+  | `surfaceAction`, `surfaceState` and `data-a2ui` types from `/adapters/ai-sdk` | `/adapters/ai-sdk/experimental/genui` |
+
+### Minor Changes
+
+- **Diff and Change Review (#296):** Add split view, line wrapping and whitespace controls (`view`, `defaultView`, `onViewChange`, `DiffPair` and `DiffTools`). Large `before`/`after` comparisons stay responsive; approximate diffs offer Keep and Undo at file level only.
+- **Agent work (#301):** Running Step, Tool and Subagent rows show elapsed time. Tool keeps long commands compact and shows structured file matches. Step Group can virtualize its rows; Terminal can resize and restore its output height. Confirmation supports custom choices, and Question can show one question at a time with numbered choices and progress. Subagent Panel shows child status and previews; `childApprovals` lets a parent chat show and answer requests in the owning child chat.
+- **Conversation (#302):** Selected text stays mounted during streaming and pauses automatic following. `turnMarks` adds a keyboard-accessible turn rail. `announceActivity` announces responses without repeating send, stop or failure feedback. Notices can copy explicitly shareable error details. Markdown detects text direction per block; code stays left to right.
+- **Composer and Queue (#300):** Limit visible prompt characters without losing edits, preview suggestions that Tab inserts without sending, and opt in to replacing supported pasted credentials with redaction chips. A docked Queue shows the take-back shortcut on the last item's Edit button.
+- **Markdown (#294, #298):** Customize links, images, inline code and code blocks through `components` or `ChatConversation`'s `markdownComponents`. Search can reveal matches inside collapsible `<details>`; other raw HTML stays text. Markdown Table copies Markdown, CSV or HTML. The optional `highlight/shiki` entry loads the highlighter and grammars on demand, reuses highlighting for completed lines, and follows the theme.
+- **Media (#303):** Preview Frame, Tool Frame and Code Block diagrams support full screen and zoom. Custom frame layouts wrap their parts in the `Surface` part. Tool Frame asks before granting an app's full-screen request. Failed diagrams offer Retry; attachments show a video thumbnail and suppress repeated Retry requests until the item changes.
+- **Thread List and Toast (#299):** Add `Toaster` in all five layers with `toast` and `createToaster`. Thread List can undo archives, reorder pinned chats, preview threads on hover and notify readers about approvals, questions, finishes and failures in background chats.
+- **Model Selector (#293):** Add favorites, recents, optional storage and a provider filter. Flat lists above 100 models virtualize their rows.
+- **Shortcuts and speech (#304):** Add Kbd, Shortcuts Sheet and Read Aloud in all five layers. The sheet lists active registered shortcuts and custom items. Read Aloud supports browser and server audio, with pause and speed controls where supported; Message and Read Aloud share one playback at a time.
+
+### Experimental
+
+- **A2UI v1.0 (#287–#291, #297):** Render streamed surfaces with the basic blocks in React and Web Components. The processor supports data bindings, actions, checks and a URL policy. Surfaces adapt to narrow layouts and can make past turns read-only. The Kind catalog adds sortable Data Table and Facts blocks, also available standalone in all five layers.
+- **AI SDK integration (#291):** `genui()` provides the prompt, validates streamed blocks into `data-a2ui` parts, and converts surfaces and actions back into model history. The client helpers connect actions and read-only state to the chat. The package includes the Kind catalog authoring skill. Install the optional peer `@a2ui/web_core@0.18.0` for the runtime and `@a2ui/agent@0.4.0` as well for the Node server entry.
+
+### Documentation
+
+- The component sidebar groups related pages, with generative UI under Experimental (#295, #306).
+
 ## 0.11.0
 
 ### Upgrade notes
