@@ -16,10 +16,18 @@
     "slider",
     "switch",
     "menu-data",
+    "tabs",
+    "select",
+    "dialog",
+    "time-input",
   ];
 </script>
 
 <script lang="ts">
+  import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@ui-sdk/svelte/dialog";
+  import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+  import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
+  import { TimeInput } from "@ui-sdk/svelte/time-input";
   import { KindAvatar, KindAvatarFallback, KindAvatarImage } from "../../../../src/svelte/internal/avatar/index.js";
   import { KindButton } from "../../../../src/svelte/internal/button/index.js";
   import {
@@ -302,4 +310,33 @@
       ><KindMenuItem value="delete" destructive>Delete</KindMenuItem>
     </KindMenuContent>
   </KindMenu>
+{:else if variant === "tabs"}
+  <Tabs defaultValue="preview">
+    <TabsList aria-label="View">
+      <TabsTab value="preview">Preview</TabsTab>
+      <TabsTab value="source">Source</TabsTab>
+    </TabsList>
+    <TabsPanel value="preview">The rendered page.</TabsPanel>
+    <TabsPanel value="source">The markup behind it.</TabsPanel>
+  </Tabs>
+{:else if variant === "select"}
+  <Select placeholder="Choose a role">
+    <SelectLabel>Role</SelectLabel>
+    <SelectTrigger><SelectValue /></SelectTrigger>
+    <SelectContent>
+      <SelectItem value="viewer">Viewer</SelectItem>
+      <SelectItem value="editor">Editor</SelectItem>
+    </SelectContent>
+  </Select>
+{:else if variant === "dialog"}
+  <Dialog>
+    <DialogTrigger>Rename chat</DialogTrigger>
+    <DialogContent>
+      <DialogTitle>Rename chat</DialogTitle>
+      <DialogDescription>The new name shows in the sidebar.</DialogDescription>
+      <DialogClose>Done</DialogClose>
+    </DialogContent>
+  </Dialog>
+{:else if variant === "time-input"}
+  <TimeInput aria-label="Meeting time" hourCycle={24} locale="en-US" />
 {/if}
