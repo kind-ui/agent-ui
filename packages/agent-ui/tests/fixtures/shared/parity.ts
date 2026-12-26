@@ -349,7 +349,10 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "step-group", case: "live" },
     { c: "step-group", case: "titles" },
   ],
-  subagent: [{ c: "subagent", case: "all", interaction: press('[data-slot="kind-subagent-trigger"]') }],
+  subagent: [
+    { c: "subagent", case: "all", interaction: press('[data-slot="kind-subagent-trigger"]') },
+    { c: "subagent", case: "panel", interaction: press('[data-slot="kind-subagent-preview-trigger"]') },
+  ],
   suggestion: [
     suggestion,
     { c: "suggestion", case: "custom" },
