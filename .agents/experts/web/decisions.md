@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: b077e9af
+Last reviewed: 9beb152a
 
 ## Settled
 
@@ -31,6 +31,10 @@ Last reviewed: b077e9af
 
 ## Known and open (don't report again, check whether fixed)
 
+- A Diff removed and put back after a task loses an open composer and its text, as its `open` resets (Wave 15). Needs the composer kept as root state.
+- The web Diff `comments` fixture has no moved, shadow-root or written-parts case; those were checked by hand in the Wave 15 review.
+- If the Diff composer's Textarea chunk fails to load, every composer on the page stays a plain `textarea` without the input controller until reload (Wave 15 review, not checked in a browser).
+- `HTMLElementTagNameMap` lists only Diff's comment tags, not its other 50 part tags (Wave 15 review; predates comments).
 - A Diff past 400 rows moved to another parent in one task (`otherDiv.append(diff)`) draws no row in view until it scrolls: the browser resets the scroller and UI SDK's virtualizer rereads it only on scroll or resize. Report upstream. Diff's `open` resets when the element is put back after a task; its `view` doesn't (Wave 13).
 - `kind-surface` (GenUI G2): taken out of the page and put back after a task, it gets a new instance, so typed input resets and the first messages' errors fire `surfaceerror` again. Same `createParts` carry-over cause as Step and Plan; a move within the task or `moveBefore` keeps it.
 - `bindThreads` draws every thread into one `kind-conversation`, so a thread switched back to starts at its end rather than where it was read, and focus inside the conversation drops as the rows are drawn again (AI SDK native Task 5).

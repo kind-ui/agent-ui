@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: b077e9af
+Last reviewed: 188b2fe8
 
 ## Settled
 
+- Diff server markup holds no threads: comments load in their own chunk in the browser (Wave 15). See core's entry.
 - The internal Tabs, Select, Dialog and Time Input wrappers (GenUI G2) wrap every UI SDK part, used or not, so a registry install matches the component's docs.
 - `useChatThreads` reads its options once, on the first render, and says so: the threads and their chats outlive a store or factory made later (AI SDK native Task 5).
 - `ai-sdk-chat` rows take `tools` and `data` as props, so `memo` sees a new renderer: hosts define them outside the component or in `useMemo` (the guide says so), rather than rows reading a ref during render (Task 4).
@@ -23,6 +24,7 @@ Last reviewed: b077e9af
 
 ## Known and open (don't report again, check whether fixed)
 
+- `DiffComposer` isn't `memo`, so an open composer may render again with each streamed line (Wave 15 review, not measured).
 - `Surface` (GenUI G2): Tabs, Modal, Slider, Date Time Input and a Select render nothing in `renderToString` markup, since they're `lazy`, so content below moves once they load after hydration; streaming server rendering waits for them.
 - `ChatTool` (AI SDK native Task 3): a preset whose fallback flips once the input is whole (Terminal while streaming, a plain Tool after) remounts the call; harmless while those parts keep no state.
 - No browser spec reaches a "Not sent" steer and its Retry (`onResend`): the mock agent always reads a pending steer before its turn ends. `ai-sdk-queue.test.mjs` covers it in the view (AI SDK native Task 2).

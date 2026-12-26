@@ -1,4 +1,4 @@
-import { type ChangeDetails, createChange, css, type SlotDefinition } from "@ui-sdk/core";
+import { announce, type ChangeDetails, createChange, css, type SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createCopy } from "../clipboard.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -262,13 +262,17 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     const bindDiagram = (el: HTMLElement) => {
       let drawn: { code: string; diagram: Diagram | undefined; text: string } | undefined;
       const draw = () => {
-        const { code } = store.get();
-        const { diagram } = context.options();
-        const style = getComputedStyle(el);
-        if (!diagram || (drawn?.code === code && drawn.diagram === diagram && drawn.text === style.color))
+        const { code = "", diagram } = context.options();
+        if (!diagram) {
+          drawn = undefined;
           return;
+        }
+        const style = getComputedStyle(el);
+        if (drawn?.code === code && drawn.diagram === diagram && drawn.text === style.color) return;
+        const changed = drawn?.code !== code || drawn.diagram !== diagram;
         const current = { code, diagram, text: style.color };
         drawn = current;
+        if (changed) store.set({ diagram: "drawing" });
         const theme: DiagramTheme = {
           text: style.color,
           muted: style.textDecorationColor,
@@ -277,16 +281,20 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
           accent: style.outlineColor,
           font: style.fontFamily,
         };
-        diagram(code, theme).then(
-          (svg) => {
-            if (drawn !== current) return;
-            el.innerHTML = svg;
-            store.set({ diagram: "drawn" });
-          },
-          () => {
-            if (drawn === current) store.set({ diagram: "failed" });
-          },
-        );
+        Promise.resolve()
+          .then(() => diagram(code, theme))
+          .then(
+            (svg) => {
+              if (drawn !== current) return;
+              el.innerHTML = svg;
+              store.set({ diagram: "drawn" });
+            },
+            () => {
+              if (drawn !== current) return;
+              store.set({ diagram: "failed" });
+              announce("Diagram couldn't render. Showing source code.", { doc: el.ownerDocument });
+            },
+          );
       };
       draw();
       redrawDiagram = draw;

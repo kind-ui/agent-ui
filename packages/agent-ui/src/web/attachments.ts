@@ -5,7 +5,7 @@ import {
   attachmentDetail,
   attachmentsPrimitive,
 } from "@kind-ui/agent-ui/core";
-import { createParts } from "@ui-sdk/web";
+import { createParts, wrappedChild } from "@ui-sdk/web";
 import type {
   AttributeProperties,
   UiDetailedChangeEvent,
@@ -29,27 +29,26 @@ function fill(
   preview: string | undefined,
   video: string | undefined,
 ): void {
-  const kept = el.querySelector(":scope > [data-preview]");
   const src = video === undefined ? preview : `${video}#t=0.1`;
   const tag = video === undefined ? "img" : "video";
-  let visual: Element;
-  if (src === undefined) visual = text("data-icon", "");
-  else if (kept?.localName === tag && kept.getAttribute("src") === src) visual = kept;
-  else {
-    visual = document.createElement(tag);
-    visual.setAttribute("data-preview", "");
+  const wrapper = video === undefined ? "kind-attachments-image" : "kind-attachments-video";
+  let thumbnail = src === undefined ? undefined : (el.querySelector(`:scope > ${wrapper}`) ?? undefined);
+  if (src !== undefined && thumbnail?.firstElementChild?.getAttribute("src") !== src) {
+    thumbnail = document.createElement(wrapper);
+    const visual = document.createElement(tag);
     if (visual instanceof HTMLVideoElement) {
       visual.muted = true;
       visual.playsInline = true;
       visual.preload = "metadata";
-      visual.ariaHidden = "true";
-    } else (visual as HTMLImageElement).alt = "";
+    }
     visual.setAttribute("src", src);
+    thumbnail.append(visual);
   }
   const part = (tag: "kind-attachments-remove" | "kind-attachments-retry") =>
     el.querySelector(`:scope > ${tag}`) ?? document.createElement(tag);
   el.replaceChildren(
-    visual,
+    text("data-icon", ""),
+    ...(thumbnail ? [thumbnail] : []),
     text("data-name", item.name),
     text("data-detail", attachmentDetail(item)),
     part("kind-attachments-retry"),
@@ -112,6 +111,8 @@ export function defineAttachments(): void {
       },
     },
     item: "kind-attachments-item",
+    image: { tag: "kind-attachments-image", target: wrappedChild("img"), display: "contents" },
+    video: { tag: "kind-attachments-video", target: wrappedChild("video"), display: "contents" },
     remove: "kind-attachments-remove",
     retry: "kind-attachments-retry",
   });

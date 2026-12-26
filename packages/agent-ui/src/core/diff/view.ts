@@ -1,4 +1,4 @@
-import type { DiffDecision, DiffFile } from "../../types/index.js";
+import type { DiffDecision, DiffFile, DiffThread } from "../../types/index.js";
 import { WORDS } from "../words.js";
 import { type DiffRows, rowsIgnoringSpace } from "./rows.js";
 import { isSpacingOnly } from "./table.js";
@@ -38,6 +38,8 @@ export interface DiffFileView {
   lineNumbers: boolean;
   /** The widest line number's digits, so the number columns don't move as lines stream. */
   digits: number;
+  /** "2 comments" in its threads; empty without any. */
+  comments: string;
 }
 
 /**
@@ -80,6 +82,7 @@ export interface DiffContentsInput {
   perChange: boolean;
   canKeep: boolean;
   canUndo: boolean;
+  threads: readonly DiffThread[];
 }
 
 /** Everything the parts show but the lines. */
@@ -226,6 +229,10 @@ export function diffContents(input: DiffContentsInput): DiffContents {
   let reviewed = 0;
   let kept = 0;
   let undone = 0;
+  const commentCounts = new Map<string, number>();
+  for (const thread of input.threads) {
+    commentCounts.set(thread.path, (commentCounts.get(thread.path) ?? 0) + thread.comments.length);
+  }
 
   for (const file of list) {
     const path = file.path;
@@ -297,6 +304,7 @@ export function diffContents(input: DiffContentsInput): DiffContents {
       actionable: canDecide && !decision && !fileWorking,
       lineNumbers: numbers,
       digits: rows ? digitsOf(rows) : 1,
+      comments: commentCounts.has(path) ? plural(commentCounts.get(path) as number, "comment") : "",
     };
   }
 

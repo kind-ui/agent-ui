@@ -11,6 +11,30 @@ const text = (lines) => lines.map((line) => line.map((token) => token.content).j
 const colors = (lines) => lines.flat().map((token) => token.color ?? "-");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+test("new diagram source falls back to code until its own diagram is ready", async (t) => {
+  globalThis.getComputedStyle = () => ({ color: "black", backgroundColor: "transparent" });
+  t.after(() => delete globalThis.getComputedStyle);
+  const { highlight: diagram, requests } = deferred();
+  const block = codeBlockPrimitive({ code: "first", diagram });
+  const diagramElement = { parentElement: null };
+  const unbind = block.api.bindDiagram(diagramElement);
+  try {
+    await Promise.resolve();
+    requests[0].resolve("<svg></svg>");
+    await settle();
+    assert.equal(block.get().diagram, "drawn");
+    block.setOptions({ code: "second", diagram });
+    assert.equal(block.get().diagram, "drawing");
+    await Promise.resolve();
+    requests[1].resolve("<svg></svg>");
+    await settle();
+    assert.equal(block.get().diagram, "drawn");
+  } finally {
+    unbind();
+    block.destroy();
+  }
+});
+
 test("shows a result for code that has since grown, with the new text plain, then asks again", async () => {
   const { highlight, requests } = deferred();
   const block = codeBlockPrimitive({ code: "let a", highlight });
