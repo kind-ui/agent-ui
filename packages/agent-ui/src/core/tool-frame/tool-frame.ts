@@ -91,8 +91,9 @@ export type ToolFrameState = FullScreenState & {
   label: string;
   /** What the frame loads, `undefined` while there's no valid resource. */
   source: FrameSource | undefined;
+  missingStatus: string;
   /** Whether the view is loading, running, failed to start or refused. */
-  phase: FramePhase;
+  phase: Exclude<FramePhase, "empty" | "unconfirmed">;
   /** What the status part says while the view isn't running. */
   status: string;
   /** The height the view asked for, in pixels. */
@@ -157,6 +158,7 @@ const STATUS = {
   loading: "Loading app",
   ready: "",
   error: "The app didn't start",
+  missing: "No app to show",
   resource: "This isn't an MCP Apps view",
   proxy: "The sandbox proxy must be on another origin",
   navigated: "The app left its view",
@@ -200,6 +202,7 @@ const sourceOf = (options: ToolFrameOptions): FrameSource | undefined => {
 const presentation = (options: ToolFrameOptions) => ({
   label: options.label || options.call?.name || "App",
   source: sourceOf(options),
+  missingStatus: options.resource ? STATUS.resource : STATUS.missing,
   border: options.resource?._meta?.ui?.prefersBorder,
 });
 
@@ -259,17 +262,20 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
     onToolCall: "action",
     onMessage: "action",
   },
-  state: (options) => ({
-    ...presentation(options),
-    phase: "loading",
-    status: STATUS.loading,
-    height: undefined,
-    approval: undefined,
-    question: "",
-    approveLabel: "",
-    loads: 0,
-    ...fullScreenState(),
-  }),
+  state: (options) => {
+    const app = presentation(options);
+    return {
+      ...app,
+      phase: app.source ? "loading" : "blocked",
+      status: app.source ? STATUS.loading : app.missingStatus,
+      height: undefined,
+      approval: undefined,
+      question: "",
+      approveLabel: "",
+      loads: 0,
+      ...fullScreenState(),
+    };
+  },
   sync: presentation,
   controlled: ["phase"],
   api: (context) => {
@@ -456,7 +462,10 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
           host?.teardown(reason === "unmounted" ? "The view was closed" : "The view navigated away");
           host = undefined;
           dropRequests();
-          if (reason === "navigated") store.set({ phase: "blocked", status: STATUS.navigated });
+          if (reason === "navigated") {
+            store.set({ phase: "blocked", status: STATUS.navigated });
+            announce(STATUS.navigated, { priority: "polite" });
+          }
         },
       },
       fullScreen,
@@ -508,17 +517,25 @@ export const toolFramePrimitive: ToolFramePrimitive = definePrimitive<
         };
 
         const load = () => {
-          const { source, loads, label } = store.get();
+          const { source, loads, label, missingStatus, status } = store.get();
           if (mounted && mounted.frame.title !== label) mounted.frame.title = label;
-          if (shown && sameSource(shown.source, source) && shown.loads === loads) return;
+          if (
+            shown &&
+            sameSource(shown.source, source) &&
+            shown.loads === loads &&
+            (source || status === missingStatus)
+          )
+            return;
           shown = { source, loads };
           unmount("unmounted");
           if (!source) {
-            store.set({ phase: "blocked", status: STATUS.resource });
+            store.set({ phase: "blocked", status: missingStatus });
+            if (status !== missingStatus) announce(missingStatus, { priority: "polite" });
             return;
           }
           if (source.kind === "proxy" && frameBlock(source.proxy, pageOrigin)) {
             store.set({ phase: "blocked", status: STATUS.proxy });
+            announce(STATUS.proxy, { priority: "polite" });
             return;
           }
           store.set({ phase: "loading", status: STATUS.loading, height: undefined });
