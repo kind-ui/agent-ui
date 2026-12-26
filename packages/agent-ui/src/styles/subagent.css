@@ -79,12 +79,24 @@
     display: none;
   }
 
+  /* One line: the title, then status, model and workspace, muted and smaller; each ends in an ellipsis rather
+     than wrapping. The summary, when there is one, sits under them. */
   [data-slot="kind-subagent-preview-content"] {
     inline-size: min(18rem, calc(100vi - 16px));
-    overflow-wrap: anywhere;
+    grid-template-columns: fit-content(60%) minmax(0, 1fr);
+    align-items: baseline;
+
+    &:not([hidden]) {
+      display: grid;
+    }
+
+    & > :is(strong, [data-subagent-preview-meta]) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     & > strong {
-      display: block;
       font-size: var(--kind-text-md);
       line-height: var(--kind-text-md-leading);
       letter-spacing: var(--kind-text-md-tracking);
@@ -92,15 +104,21 @@
     }
 
     & > :where([data-subagent-preview-meta]) {
-      margin-block: 2px 0;
+      margin: 0;
       color: var(--kind-color-muted);
       font-size: var(--kind-text-xs);
       line-height: var(--kind-text-xs-leading);
       letter-spacing: var(--kind-text-xs-tracking);
+
+      &::before {
+        content: "\00a0\00b7\00a0" / "";
+      }
     }
 
     & > :where([data-subagent-preview]:not(:empty)) {
       display: -webkit-box;
+      grid-column: 1 / -1;
+      overflow-wrap: anywhere;
       margin-block: 4px 0;
       overflow: hidden;
       font-size: var(--kind-text-sm);
