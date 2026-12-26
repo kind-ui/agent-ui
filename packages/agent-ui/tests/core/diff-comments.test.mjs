@@ -251,3 +251,75 @@ test("a selection whose first line folds away starts at its last line, not the f
   );
   instance.destroy();
 });
+
+test("an agent's resolve is pending from the call", async () => {
+  const instance = await mount({ threads: [thread("t1", "new", 9)], onResolve: () => new Promise(() => {}) });
+  instance.api.resolve("t1");
+  assert.equal(instance.get().pending, true);
+  instance.destroy();
+});
+
+test("a comment still sending can't be sent again from a reopened composer", async () => {
+  let resolve;
+  const calls = [];
+  const instance = await mount({
+    onComment: (comment) => {
+      calls.push(comment.body);
+      return new Promise((done) => (resolve = done));
+    },
+  });
+  const key = keyOf(instance, "line 9");
+  instance.api.comments.pressLine(key);
+  instance.api.comments.writeComment("Why?");
+  instance.api.comments.submitComment();
+  instance.api.comments.closeComposer();
+  instance.api.comments.pressLine(key);
+  assert.equal(instance.get().composer.working, true);
+  instance.api.comments.submitComment();
+  assert.deepEqual(calls, ["Why?"]);
+  resolve();
+  await loaded();
+  assert.equal(instance.get().composer, null);
+  instance.destroy();
+});
+
+test("a comment sent after onComment is gone fails rather than reading as added", async () => {
+  const instance = await mount({ onComment() {} });
+  instance.api.comments.pressLine(keyOf(instance, "line 9"));
+  instance.api.comments.writeComment("Why?");
+  instance.setOptions({ files: [file] });
+  instance.api.comments.submitComment();
+  await loaded();
+  assert.equal(instance.get().composer.error, "Couldn't add comment");
+  instance.destroy();
+});
+
+test("the composer stops waiting for its Textarea after a while", async () => {
+  const frames = [];
+  const raf = globalThis.requestAnimationFrame;
+  const caf = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (run) => frames.push(run);
+  globalThis.cancelAnimationFrame = () => {};
+  const instance = await mount({ onComment() {} });
+  const element = {
+    isConnected: true,
+    contains: () => false,
+    querySelector: () => null,
+    getRootNode: () => ({ activeElement: null }),
+    ownerDocument: { body: {} },
+  };
+  try {
+    instance.api.comments.pressLine(keyOf(instance, "line 9"));
+    instance.api.comments.bindComposer(element);
+    let ran = 0;
+    while (frames.length > 0 && ran < 2000) {
+      frames.shift()();
+      ran++;
+    }
+    assert.ok(ran < 2000, `still waiting after ${ran} frames`);
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+    globalThis.cancelAnimationFrame = caf;
+    instance.destroy();
+  }
+});

@@ -154,18 +154,18 @@ export function createComments(host: CommentsHost) {
   const focusComposer = (el: HTMLElement) => {
     const root = el.getRootNode() as Document | ShadowRoot;
     const from = root.activeElement;
-    let tries = 0;
+    let frames = 0;
     const focus = () => {
       const now = root.activeElement;
       if (!el.isConnected || el.contains(now) || (now && now !== from && now !== el.ownerDocument.body))
         return;
       // The Textarea gets its data-slot as it attaches the controller; on web its element is in the page before.
       if (el.querySelector(`[data-slot="textarea"]`)) {
-        if (++tries > 30) return;
         controller.focus();
         if (el.contains(root.activeElement)) return;
       }
-      focusFrame = requestAnimationFrame(focus);
+      // About five seconds, for a Textarea that loads slowly or never.
+      if (++frames < 300) focusFrame = requestAnimationFrame(focus);
     };
     cancelAnimationFrame(focusFrame);
     // A frame on, after Vue and Svelte have moved the row: moving a focused node drops its focus.
@@ -186,6 +186,8 @@ export function createComments(host: CommentsHost) {
   // The line a range started from, which Shift extends from.
   let origin: number | undefined;
   let working = false;
+  // Drafts whose comment the host hasn't settled, so a composer reopened on them can't send them again.
+  const sendingDrafts = new Set<string>();
   // Comments, resolves and reopens the host hasn't settled.
   let sending = 0;
   let error = "";
@@ -242,7 +244,7 @@ export function createComments(host: CommentsHost) {
       if (composerElement) focusComposer(composerElement);
     }
     returnTo = from;
-    working = false;
+    working = sendingDrafts.has(draftId() ?? "");
     error = "";
     changed();
   };
@@ -264,7 +266,7 @@ export function createComments(host: CommentsHost) {
   /** Calls `onComment`, pending until what it returns settles. */
   const send = (draft: DiffCommentDraft, details: DiffCommentDetails): Promise<void> => {
     const handler = host.context.options().onComment;
-    if (!handler) return Promise.resolve();
+    if (!handler) return Promise.reject(new Error("No onComment"));
     if (!host.context.store.get().paths.includes(draft.path)) {
       return Promise.reject(new Error(`No file ${draft.path} in the diff`));
     }
@@ -295,8 +297,8 @@ export function createComments(host: CommentsHost) {
     locks.set(key, resolved);
     errors.delete(key);
     const details = detailsOf(event ? "resolve-press" : "imperative", event);
-    host.show();
     sending++;
+    host.show();
     const sent = new Promise<void>((resolve) =>
       resolve(handler({ threadId: thread.id, resolved }, details) as void),
     );
@@ -617,13 +619,15 @@ export function createComments(host: CommentsHost) {
       const id = draftId();
       working = true;
       error = "";
+      if (id) sendingDrafts.add(id);
       host.show();
       const reason = shortcut ? "shortcut" : event ? "comment-press" : "imperative";
       send(draftOf(lines, sent.path, text, thread?.id), detailsOf(reason, event)).then(
         () => {
+          if (id) sendingDrafts.delete(id);
           if (host.destroyed()) return;
           if (id) drafts.delete(id);
-          if (target !== sent) return;
+          if (target !== sent && draftId() !== id) return;
           if (!thread) selection = null;
           target = null;
           working = false;
@@ -632,7 +636,8 @@ export function createComments(host: CommentsHost) {
           host.announce(thread ? "Reply added" : "Comment added", { priority: "polite" });
         },
         () => {
-          if (host.destroyed() || target !== sent) return;
+          if (id) sendingDrafts.delete(id);
+          if (host.destroyed() || (target !== sent && draftId() !== id)) return;
           working = false;
           error = "Couldn't add comment";
           host.show();
