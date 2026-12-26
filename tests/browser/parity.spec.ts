@@ -15,8 +15,10 @@ const pageUrl = ({ c, case: variant }: ParityPage) => `/?c=${c}&case=${variant}`
 
 async function run(page: Page, steps: readonly ParityStep[]) {
   for (const step of steps) {
-    if ("press" in step) await page.locator(step.press).first().click();
-    else if ("hover" in step) await page.locator(step.hover).first().hover();
+    if ("press" in step) {
+      await page.locator(step.press).first().click();
+      if (step.until) await page.locator(step.until).first().waitFor();
+    } else if ("hover" in step) await page.locator(step.hover).first().hover();
     else {
       if (step.focus) await page.locator(step.focus).first().focus();
       await page.keyboard.press(step.key);

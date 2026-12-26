@@ -2,9 +2,12 @@ import {
   codeSpans,
   type DiffActionDetails,
   type DiffApi,
+  type DiffCommentDetails,
+  type DiffCommentDraft,
   type DiffLineView,
   type DiffOpenReason,
   type DiffOptions,
+  type DiffResolveTarget,
   type DiffState,
   type DiffTableRow,
   type DiffTarget,
@@ -32,6 +35,10 @@ const PAIR_LINES = ["old", "new"].map(
 );
 
 const TOOLS = `<kind-diff-split-toggle><button></button></kind-diff-split-toggle><kind-diff-wrap-toggle><button></button></kind-diff-wrap-toggle><kind-diff-whitespace-toggle><button></button></kind-diff-whitespace-toggle>`;
+
+const THREAD_PARTS = `<kind-diff-thread-cell><kind-diff-thread-toggle><button></button></kind-diff-thread-toggle><kind-diff-thread-comments></kind-diff-thread-comments><span data-diff-thread-actions><kind-diff-thread-reply><button></button></kind-diff-thread-reply><kind-diff-thread-resolve><button></button></kind-diff-thread-resolve></span></kind-diff-thread-cell>`;
+
+const COMPOSER_PARTS = `<kind-diff-composer-cell><kind-internal-textarea><ui-textarea><textarea placeholder="Leave a comment" rows="3"></textarea></ui-textarea></kind-internal-textarea><span data-diff-composer-actions><kind-diff-composer-cancel><button></button></kind-diff-composer-cancel><kind-diff-composer-submit><button></button></kind-diff-composer-submit></span></kind-diff-composer-cell>`;
 
 const CHANGE_PARTS = `<kind-diff-change-title><span data-diff-change-text></span><kind-diff-change-error></kind-diff-change-error><kind-diff-change-undo><button></button></kind-diff-change-undo><kind-diff-change-keep><button></button></kind-diff-change-keep><kind-diff-change-outcome></kind-diff-change-outcome></kind-diff-change-title>`;
 
@@ -120,10 +127,23 @@ const code = (part: Element, line: DiffLineView) => {
   const wrap = line.kind === "add" ? "ins" : line.kind === "remove" ? "del" : undefined;
   const body = wrap ? element(part, wrap) : undefined;
   body?.append(...pieces);
-  part.replaceChildren(
+  const rest = [
     ...(line.prefix ? [element(part, "span", { "data-diff-hidden": "" }, `${line.prefix} `)] : []),
     ...(body ? [body] : pieces),
-  );
+  ];
+  if (!line.comment) {
+    part.replaceChildren(...rest);
+    return;
+  }
+  // The comment button stays where it is, so a redraw never takes focus from it.
+  let comment = part.firstElementChild;
+  if (comment?.localName !== "kind-diff-line-comment") {
+    comment = element(part, "kind-diff-line-comment");
+    comment.append(element(part, "button"));
+    part.replaceChildren(comment);
+  }
+  while (comment.nextSibling) comment.nextSibling.remove();
+  comment.after(...rest);
 };
 
 // Children this element added to a list or table, by key, so it moves and removes only its own.
@@ -157,11 +177,90 @@ const place = (
 };
 
 const drawLine = (row: Element | undefined, line: DiffLineView | undefined) => {
-  if (!line) return;
-  draw(row?.querySelector(":scope > kind-diff-code"), line, code);
+  if (line) draw(row?.querySelector(":scope > kind-diff-code"), line, code);
 };
 
-const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi) => {
+const drawThread = (row: Element, key: string, state: DiffState) => {
+  const thread = state.threads[key];
+  if (!thread) return;
+  draw(row.querySelector("kind-diff-thread-toggle"), thread, (part, { title, status, count }) =>
+    part
+      .querySelector("button")
+      ?.replaceChildren(
+        element(part, "span", { "data-diff-thread-title": "" }, title),
+        ...(status ? [element(part, "span", { "data-diff-thread-status": "" }, status)] : []),
+        element(part, "span", { "data-diff-thread-count": "" }, count),
+      ),
+  );
+  const list = row.querySelector("kind-diff-thread-comments");
+  if (list && ownable(list)) {
+    owned.add(list);
+    place(list, thread.comments, (comment) => element(list, "kind-diff-comment", { value: comment }));
+    for (const comment of thread.comments) {
+      draw(rowsOf.get(list)?.get(comment), state.comments[comment], (part, view) =>
+        part.replaceChildren(
+          ...(view?.author ? [element(part, "span", { "data-diff-comment-author": "" }, view.author)] : []),
+          element(part, "span", { "data-diff-comment-body": "" }, view?.body ?? ""),
+        ),
+      );
+    }
+  }
+  placeError(row.querySelector("kind-diff-thread-cell"), "[data-diff-thread-actions]", thread.error);
+  draw(row.querySelector("kind-diff-thread-reply"), "Reply", label);
+  draw(row.querySelector("kind-diff-thread-resolve"), thread.resolved ? "Reopen" : "Resolve", label);
+};
+
+// The error before a row's buttons, present only while there is one.
+const placeError = (cell: Element | null, before: string, error: string) => {
+  if (!cell || !owned.has(cell)) return;
+  const shown = cell.querySelector(":scope > [data-diff-error]");
+  if (!error) return shown?.remove();
+  const next = shown ?? element(cell, "span", { "data-diff-error": "" });
+  next.textContent = error;
+  if (!shown) cell.insertBefore(next, cell.querySelector(`:scope > ${before}`));
+};
+
+// Whether the Textarea loaded.
+let textarea: Promise<boolean> | undefined;
+
+const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () => void) => {
+  const { composer } = state;
+  const input = api.comments?.input();
+  if (!composer || !input) return;
+  // Loaded with the first composer, so a Diff without comments carries none of it.
+  textarea ??= import("./internal/textarea.js").then(
+    ({ defineInternalTextarea }) => {
+      defineInternalTextarea();
+      return true;
+    },
+    () => false,
+  );
+  const field = row.querySelector<Element & { controller?: unknown }>("ui-textarea");
+  const box = row.querySelector("textarea");
+  if (box) {
+    write(box, "ariaLabel", input.label);
+    write(box, "readOnly", input.readOnly);
+  }
+  if (field && customElements.get("ui-textarea")) write(field, "controller", input.controller);
+  else if (field) void textarea.then((loaded) => loaded && repaint());
+  placeError(row.querySelector("kind-diff-composer-cell"), "[data-diff-composer-actions]", composer.error);
+  draw(row.querySelector("kind-diff-composer-cancel"), "Cancel", label);
+  draw(
+    row.querySelector("kind-diff-composer-submit"),
+    composer.working ? "Sending…" : composer.thread ? "Reply" : "Comment",
+    label,
+  );
+};
+
+const write = <Target extends object, Key extends keyof Target>(
+  target: Target | null,
+  key: Key,
+  value: Target[Key],
+) => {
+  if (target && target[key] !== value) target[key] = value;
+};
+
+const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi, repaint: () => void) => {
   const view = state.files[path];
   if (!view) return;
   const own = (tag: string) => file.querySelector(tag);
@@ -212,7 +311,11 @@ const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi) =
         return side;
       });
       row.append(...sides);
-    } else fillWith(row, kind === "change" ? CHANGE_PARTS : LINE_CELLS);
+    } else if (kind === "composer") {
+      fillWith(row, COMPOSER_PARTS);
+      const input = api.comments?.input();
+      if (input) row.querySelector("ui-textarea")?.setAttribute("default-value", input.defaultValue);
+    } else fillWith(row, kind === "change" ? CHANGE_PARTS : kind === "thread" ? THREAD_PARTS : LINE_CELLS);
     return row;
   });
   for (const [id, row] of rows) {
@@ -223,6 +326,8 @@ const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi) =
       drawLine(el.children[0], state.lines[`${row.key}|old`]);
       drawLine(el.children[1], state.lines[`${row.key}|new`]);
     }
+    if (row.kind === "thread") drawThread(el, row.key, state);
+    if (row.kind === "composer") drawComposer(el, state, api, repaint);
     if (row.kind !== "change") continue;
     const change = state.changes[row.key];
     if (!change) continue;
@@ -265,26 +370,36 @@ const placeTools = (el: Element, single: boolean) => {
 
 /**
  * `<kind-diff>` fills in its parts when it has no children: the summary, then a `kind-diff-file` for each file with
- * its lines. `files` is a property. The `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep`
- * and `undo` with the target as `detail.value`; listeners call `event.detail.waitUntil(promise)` to show "Keeping…"
- * until it settles.
+ * its lines. `files` and `threads` are properties. The `can-keep` and `can-undo` attributes offer Keep and Undo, which
+ * fire `keep` and `undo` with the target as `detail.value`; listeners call `event.detail.waitUntil(promise)` to show
+ * "Keeping…" until it settles. `can-comment` and `can-resolve` offer comments, as `comment` and `resolve` events.
  */
 export function defineDiff(): void {
   if (customElements.get("kind-diff")) return;
   createParts(diffPrimitive, {
     root: {
       tag: "kind-diff",
-      kinds: { canKeep: "boolean", canUndo: "boolean" },
+      kinds: { canKeep: "boolean", canUndo: "boolean", canComment: "boolean", canResolve: "boolean" },
       defaults: { perChange: true, agentConfirm: true },
       // Without an attribute its callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       // The handlers of a Change Review, which offer Keep and Undo without the attributes.
       properties: ["keepHandler", "undoHandler", "openHandler", "viewHandler"],
       options: (el) => {
-        const { canKeep, canUndo, keepHandler, undoHandler, openHandler, viewHandler } =
-          el as KindDiffElement;
+        const {
+          canKeep,
+          canUndo,
+          canComment,
+          canResolve,
+          keepHandler,
+          undoHandler,
+          openHandler,
+          viewHandler,
+        } = el as KindDiffElement;
         return {
           ...(canKeep ? {} : { onKeep: undefined }),
           ...(canUndo ? {} : { onUndo: undefined }),
+          ...(canComment ? {} : { onComment: undefined }),
+          ...(canResolve ? {} : { onResolve: undefined }),
           ...(keepHandler && { onKeep: keepHandler }),
           ...(undoHandler && { onUndo: undoHandler }),
           ...(openHandler && { onOpenChange: openHandler }),
@@ -336,7 +451,7 @@ export function defineDiff(): void {
             if (!file.firstChild) fillWith(file, FILE_PARTS);
             const path = file.getAttribute("value");
             if (path !== null && file.closest("kind-diff") === el)
-              drawFile(file, path, state, instance.api as DiffApi);
+              drawFile(file, path, state, instance.api as DiffApi, paint);
           }
           placeTools(el, state.single);
         };
@@ -410,6 +525,18 @@ export function defineDiff(): void {
     code: "kind-diff-code",
     collapsed: { tag: "kind-diff-collapsed", target: wrappedButton, display: "contents" },
     "collapsed-text": "kind-diff-collapsed-text",
+    "line-comment": { tag: "kind-diff-line-comment", target: wrappedButton, display: "contents" },
+    thread: "kind-diff-thread",
+    "thread-cell": "kind-diff-thread-cell",
+    "thread-toggle": { tag: "kind-diff-thread-toggle", target: wrappedButton, display: "contents" },
+    "thread-comments": "kind-diff-thread-comments",
+    comment: "kind-diff-comment",
+    "thread-reply": { tag: "kind-diff-thread-reply", target: wrappedButton, display: "contents" },
+    "thread-resolve": { tag: "kind-diff-thread-resolve", target: wrappedButton, display: "contents" },
+    composer: "kind-diff-composer",
+    "composer-cell": "kind-diff-composer-cell",
+    "composer-cancel": { tag: "kind-diff-composer-cancel", target: wrappedButton, display: "contents" },
+    "composer-submit": { tag: "kind-diff-composer-submit", target: wrappedButton, display: "contents" },
   });
 }
 
@@ -418,6 +545,8 @@ export type KindDiffEvents = {
   undo: CustomEvent<{ value: DiffTarget } & DiffActionDetails & Pick<UiActionDetail, "waitUntil">>;
   openchange: UiChangeEvent<string[], DiffOpenReason>;
   viewchange: UiChangeEvent<Required<DiffView>, DiffViewReason>;
+  comment: CustomEvent<{ value: DiffCommentDraft } & DiffCommentDetails & Pick<UiActionDetail, "waitUntil">>;
+  resolve: CustomEvent<{ value: DiffResolveTarget } & DiffCommentDetails & Pick<UiActionDetail, "waitUntil">>;
 };
 
 export interface KindDiffElement
@@ -425,6 +554,11 @@ export interface KindDiffElement
     AttributeProperties<typeof diffPrimitive, "api"> {
   canKeep: boolean;
   canUndo: boolean;
+  /** Offers comments, which fire `comment`; listeners call `event.detail.waitUntil(promise)`. */
+  canComment: boolean;
+  /** Offers Resolve and Reopen, which fire `resolve`. */
+  canResolve: boolean;
+  threads?: DiffOptions["threads"];
   /** Offers Keep without `can-keep`, called in place of the `keep` event, by a component the Diff sits in. */
   keepHandler?: DiffOptions["onKeep"];
   /** Offers Undo without `can-undo`, as `keepHandler` offers Keep. */
@@ -442,5 +576,17 @@ export interface KindDiffElement
 declare global {
   interface HTMLElementTagNameMap {
     "kind-diff": KindDiffElement;
+    "kind-diff-line-comment": HTMLElement;
+    "kind-diff-thread": HTMLElement;
+    "kind-diff-thread-cell": HTMLElement;
+    "kind-diff-thread-toggle": HTMLElement;
+    "kind-diff-thread-comments": HTMLElement;
+    "kind-diff-comment": HTMLElement;
+    "kind-diff-thread-reply": HTMLElement;
+    "kind-diff-thread-resolve": HTMLElement;
+    "kind-diff-composer": HTMLElement;
+    "kind-diff-composer-cell": HTMLElement;
+    "kind-diff-composer-cancel": HTMLElement;
+    "kind-diff-composer-submit": HTMLElement;
   }
 }

@@ -63,7 +63,7 @@ All 69 components, grouped by the job they do. The item is the React name: add `
 | `generated-image` | Generated Image | The agent makes an image, from progress to a full-size view. |
 | `preview-frame` | Preview Frame | The agent builds a page or writes HTML and a person sees it running, at a phone's or a tablet's width too. |
 | `tool-frame` | Tool Frame | An MCP server ships an MCP Apps view (`ui://`) for a tool, and a person approves what the view asks for. |
-| `diff` | Diff | A person reviews what an agent changed and keeps or undoes it, by file or by change. |
+| `diff` | Diff | A person reviews what an agent changed and keeps or undoes it, by file or by change, or comments on its lines. |
 | `change-review` | Change Review | A person reviews a run's changed files one by one: a file list beside the selected file's Diff. |
 | `file-tree` | File Tree | You show the files a change touched, with lines added and removed. |
 | `terminal` | Terminal | You show a command's output in ANSI colors as it streams, with its exit code, or ask to run it first. |

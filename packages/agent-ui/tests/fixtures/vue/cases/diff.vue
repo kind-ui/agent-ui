@@ -9,20 +9,25 @@ export const variants = [
   "view",
   "split",
   "long",
+  "comments",
+  "large",
 ] as const;
 </script>
 
 <script setup lang="ts">
-import type { DiffFile } from "@kind-ui/agent-ui";
+import type { DiffFile, DiffThread } from "@kind-ui/agent-ui";
 import type { DiffView } from "@kind-ui/agent-ui/core";
 import { computed, onMounted, shallowRef } from "vue";
 import { Diff } from "../../../../src/vue/diff.js";
 import {
   bigPatch,
+  commentThreads,
+  createCommentHost,
   createDiffHost,
   createHighlighter,
   files,
   frames,
+  largeFile,
   run,
   streamedSession,
   viewCases,
@@ -51,6 +56,15 @@ const host = createDiffHost(
   },
 );
 
+const threads = shallowRef<DiffThread[]>(commentThreads);
+const comments = createCommentHost(
+  () => threads.value,
+  (next) => {
+    threads.value = next;
+  },
+);
+const large = props.variant === "large" ? largeFile(Number(props.params.get("lines") ?? 5000)) : undefined;
+
 const count = Number(props.params.get("lines") ?? 10);
 const extra = shallowRef(0);
 const big = computed(() => bigPatch(count, extra.value));
@@ -63,6 +77,7 @@ const views: DiffView[] = [];
 onMounted(() => {
   if (viewed) expose({ kindDiffView: { requests, views } });
   if (setup) expose({ kindDiff: host.handle });
+  if (props.variant === "comments") expose({ kindDiffComments: comments.handle });
   if (props.variant === "budget")
     expose({
       kindDiffStream: () => {
@@ -108,6 +123,23 @@ onMounted(() => {
       :on-keep="viewParams?.has('review') ? noop : undefined"
       :highlight="highlight"
       @view-change="(view) => views.push(view)"
+    />
+  </div>
+  <div v-else-if="props.variant === 'comments'" class="flex w-[48rem] max-w-full flex-col gap-4 p-6">
+    <Diff
+      id="comments"
+      :files="[files.signIn]"
+      :threads="threads"
+      :on-comment="comments.onComment"
+      :on-resolve="comments.onResolve"
+    />
+  </div>
+  <div v-else-if="large" class="w-[48rem] p-6">
+    <Diff
+      id="large"
+      :files="[large]"
+      :default-open="[large.path]"
+      :on-comment="props.params.has('comment') ? noop : undefined"
     />
   </div>
   <p v-else data-no-case>No case</p>

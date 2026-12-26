@@ -14,9 +14,10 @@ import {
   type VirtualItem,
   type Virtualizer,
 } from "@ui-sdk/core";
+import { createInputController } from "@ui-sdk/core/input";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createTwoFilesPatch } from "diff";
-import type { DiffFile } from "../../types/index.js";
+import type { DiffFile, DiffThread } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { createCopy } from "../clipboard.js";
 import type { Highlight, Token } from "../code-block/code-block.js";
@@ -25,6 +26,16 @@ import { createListFocus, type ListFocus } from "../list-focus.js";
 import type { MotionMode } from "../motion/index.js";
 import { bindStepPanel } from "../step/base.js";
 import { plainText, WORDS } from "../words.js";
+import type {
+  Comments,
+  DiffCommentDetails,
+  DiffCommentDraft,
+  DiffCommentView,
+  DiffComposerInputState,
+  DiffComposerView,
+  DiffResolveTarget,
+  DiffThreadView,
+} from "./comments.js";
 import { type DiffRow, type DiffRows, fileRows, LONG_LINE, tokenLines, unfolded } from "./rows.js";
 import {
   type DiffLineView,
@@ -118,6 +129,18 @@ export type DiffOptions = {
    * @default "auto"
    */
   motion?: MotionMode;
+  /**
+   * Review comments, each under the line it's on. A thread whose line isn't in the diff shows first in its file, as
+   * outdated, and one on a folded line shows the lines around it. Needs line numbers. Defaults to none.
+   */
+  threads?: DiffThread[];
+  /**
+   * Offers a comment button on each line, and Reply on each thread. Return a promise to show "Sending…" until it
+   * settles: the composer closes once it resolves, and keeps its text when it rejects. Add the comment to `threads`.
+   */
+  onComment?: (comment: DiffCommentDraft, details: DiffCommentDetails) => unknown;
+  /** Offers Resolve and Reopen on each thread. It stays locked until you change the thread's `resolved`. */
+  onResolve?: (target: DiffResolveTarget, details: DiffCommentDetails) => unknown;
 };
 
 export type DiffState = {
@@ -164,6 +187,18 @@ export type DiffState = {
   motion: MotionMode;
   /** True for 2 s after a file's patch is copied. */
   copied: boolean;
+  /** Whether the comment buttons and Reply show: `onComment` is set and comments have loaded. */
+  canComment: boolean;
+  /** Whether Resolve and Reopen show: `onResolve` is set and comments have loaded. */
+  canResolve: boolean;
+  /** The threads, by key. Empty until comments load, a moment after `threads` or `onComment` is first set. */
+  threads: Readonly<Record<string, DiffThreadView>>;
+  /** Their comments, by key. */
+  comments: Readonly<Record<string, DiffCommentView>>;
+  /** The open composer: one at a time. */
+  composer: DiffComposerView | null;
+  /** The line whose comment button has the Tab stop. */
+  focusedLine: string | null;
 };
 
 /** A long file's rows together. */
@@ -227,6 +262,21 @@ export type DiffApi = {
   inContent: (path: string, node: Node) => boolean;
   /** K keeps and U undoes the file or change a focused row holds. */
   shortcut: (event: KeyboardEvent, path: string, change?: number) => void;
+  /**
+   * Comments on lines of a file, settling as `onComment`'s promise does; a file not in the diff rejects. Offered
+   * while `onComment` is set.
+   */
+  readonly comment:
+    | ((path: string, side: "old" | "new", line: number, body: string, startLine?: number) => Promise<void>)
+    | undefined;
+  /** Replies in a thread, by its id, settling as `onComment`'s promise does. Offered while `onComment` is set and there's a thread. */
+  readonly reply: ((threadId: string, body: string) => Promise<void>) | undefined;
+  /** Resolves a thread, by its id. Offered while `onResolve` is set and a thread isn't resolved. */
+  readonly resolve: ((threadId: string) => Promise<void> | undefined) | undefined;
+  /** Reopens a resolved thread, by its id. Offered while `onResolve` is set and a thread is resolved. */
+  readonly reopen: ((threadId: string) => Promise<void> | undefined) | undefined;
+  /** What the comment parts call, once comments load. */
+  readonly comments: Comments | undefined;
 };
 
 type FileProps = { value?: string };
@@ -293,6 +343,21 @@ type DiffSlots = {
   code: DiffSlot<FromLine, { line: DiffLineView | undefined }>;
   collapsed: DiffSlot<FromLine, Text>;
   "collapsed-text": DiffSlot<FromLine, Text>;
+  "line-comment": DiffSlot<FromLine>;
+  thread: DiffSlot<FromLine>;
+  "thread-cell": DiffSlot<FromLine, { thread: DiffThreadView | undefined }>;
+  "thread-toggle": DiffSlot<FromLine, { title: string; status: string; count: string }>;
+  "thread-comments": DiffSlot<FromLine, { comments: readonly string[] }>;
+  comment: DiffSlot<FromLine, DiffCommentView>;
+  "thread-reply": DiffSlot<FromLine, Text>;
+  "thread-resolve": DiffSlot<FromLine, Text>;
+  composer: DiffSlot<FromLine>;
+  "composer-cell": DiffSlot<
+    FromLine,
+    { composer: DiffComposerView | null; input: DiffComposerInputState | undefined }
+  >;
+  "composer-cancel": DiffSlot<FromLine, Text>;
+  "composer-submit": DiffSlot<FromLine, Text>;
 };
 
 type FromLine = { value?: string } & BaseSlotProps;
@@ -336,7 +401,8 @@ const LEAD = 100;
 const layoutOf = (state: DiffState) => (state.wide ? state.view.layout : "unified");
 
 const heightOf = (entry: TableEntry | undefined) =>
-  entry?.kind === "change" ? ROW_HEIGHTS.change : entry?.row?.lines ? ROW_HEIGHTS.run : ROW_HEIGHTS.line;
+  entry?.size ??
+  (entry?.kind === "change" ? ROW_HEIGHTS.change : entry?.row?.lines ? ROW_HEIGHTS.run : ROW_HEIGHTS.line);
 
 const firstItems = (entries: readonly TableEntry[]): VirtualItem[] => {
   let start = 0;
@@ -376,9 +442,13 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 const fromFile = { value: { kind: "string", from: "file" } } as const;
 const fromLine = { value: { kind: "string", from: "line" } } as const;
 const fromChange = { value: { kind: "string", from: "change" } } as const;
+const fromThread = { value: { kind: "string", from: "thread" } } as const;
+const fromComposer = { value: { kind: "string", from: "composer" } } as const;
 
 // Each part hears only its own entry: a streamed line reaches the rows it changed and its file's table.
-const own = <Props extends { value?: string }>(record: "files" | "lines" | "changes" | "tables" | "places") =>
+const own = <Props extends { value?: string }>(
+  record: "files" | "lines" | "changes" | "tables" | "places" | "threads" | "comments" | "composer",
+) =>
   selects<DiffState, DiffApi, Props>({
     paths: [],
     files: record === "files" ? ({ key }) => [key] : [],
@@ -386,15 +456,25 @@ const own = <Props extends { value?: string }>(record: "files" | "lines" | "chan
     changes: record === "changes" ? ({ key }) => [key] : [],
     tables: record === "tables" ? ({ key }) => [key] : [],
     windows: record === "tables" ? ({ key }) => [key] : [],
-    places: record === "places" || record === "lines" || record === "changes" ? ({ key }) => [key] : [],
+    places:
+      record === "places" || record === "lines" || record === "changes" || record === "composer"
+        ? ({ key }) => [key]
+        : [],
     summary: [],
     open: record === "files" ? ({ key }) => [key] : [],
     closing: record === "files" ? ({ key }) => [key] : [],
+    threads: record === "threads" ? ({ key }) => [key] : [],
+    comments: record === "comments" ? ({ key }) => [key] : [],
+    // A thread's Reply leaves while the composer replies in it, and the composer's parts read only it.
+    ...(record !== "threads" && record !== "composer" && { composer: [] }),
+    focusedLine: record === "lines" ? ({ key }) => [key, null] : [],
   });
 
 const ownFile = own<FromFile>("files");
 const ownLine = own<FromLine>("lines");
 const ownChange = own<FromLine>("changes");
+const ownThread = own<FromLine>("threads");
+const ofComposer = own<FromLine>("composer");
 
 // The summary reads no file, line or change.
 const unread = {
@@ -406,6 +486,10 @@ const unread = {
   open: [],
   closing: [],
   focused: [],
+  threads: [],
+  comments: [],
+  composer: [],
+  focusedLine: [],
 } as const;
 const outside = selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, files: [] });
 // The view's toggles don't read the summary either.
@@ -413,6 +497,7 @@ const unreadSummary = { summary: [], confirming: [], allWorking: [], allError: [
 const ofView = selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, ...unreadSummary, files: [] });
 
 const lineKey = (key: string) => key.slice(0, key.lastIndexOf("#"));
+const NO_RUNS: ReadonlySet<string> = new Set();
 
 const buttonAttrs = (variant: string, disabled = false) => ({
   type: "button",
@@ -460,6 +545,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     undoLabel: "string",
     agentConfirm: "boolean",
     motion: "string",
+    threads: "value",
+    onComment: "action",
+    onResolve: "action",
   },
   state: (options) => {
     const files = options.files ?? [];
@@ -475,6 +563,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       perChange: options.perChange ?? true,
       canKeep: options.onKeep !== undefined,
       canUndo: options.onUndo !== undefined,
+      threads: options.threads ?? [],
     });
     return {
       ...flags(options),
@@ -495,6 +584,12 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       pending: false,
       focused: null,
       copied: false,
+      threads: {},
+      comments: {},
+      composer: null,
+      focusedLine: null,
+      canComment: false,
+      canResolve: false,
     };
   },
   // The files reach state in `api`, which keeps the rows it parsed before.
@@ -517,7 +612,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     let destroyed = false;
     // Each locked target, with the file it was locked for and the call that locked it.
     const locks = new Map<string, { action: DiffAction; file: DiffFile; call: number; all: boolean }>();
+    const isPending = () => [...locks.values()].some((lock) => lock.call > 0) || comments?.pending() === true;
     let calls = 0;
+    let comments: Comments | undefined;
+    let loadingComments = false;
 
     const fileOf = (path: string) => (context.options().files ?? []).find((file) => file.path === path);
 
@@ -534,6 +632,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         perChange: options.perChange ?? true,
         canKeep: options.onKeep !== undefined,
         canUndo: options.onUndo !== undefined,
+        threads: options.threads ?? [],
       });
       const paths = sameList(state.paths, next.paths) ? state.paths : next.paths;
       return {
@@ -544,7 +643,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         streaming: next.streaming,
         label: labelOf(options, paths),
         single: paths.length === 1,
-        pending: locks.size > 0 && [...locks.values()].some((lock) => lock.call > 0),
+        pending: isPending(),
+        // Only once comments load, so no comment part shows before its code is in.
+        canComment: comments !== undefined && options.onComment !== undefined,
+        canResolve: comments !== undefined && options.onResolve !== undefined,
       };
     };
 
@@ -557,24 +659,31 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       const needsHeaders = perChange && (state.canKeep || state.canUndo);
       const layout = layoutOf(state);
       const { ignoreWhitespace } = state.view;
-      const id = [layout, ignoreWhitespace, needsHeaders, expansions].join(" ");
+      // Runs that hold a thread's line show it.
+      const runs = comments?.runs(path, source) ?? NO_RUNS;
+      const id = [layout, ignoreWhitespace, needsHeaders, expansions, ...runs].join(" ");
       const known = tables.get(path);
       if (known?.source === source && known.id === id) return known.table;
       const table = fileTable(path, source, {
         layout,
         ignoreWhitespace,
-        isExpanded: (row) => expanded.has(`${path}#${row}`),
+        isExpanded: (row) => expanded.has(`${path}#${row}`) || runs.has(row),
         perChange: needsHeaders,
       });
       tables.set(path, { source, id, table });
       return table;
     };
+    /** A file's rows, with its threads and the composer among them once comments load. */
+    const entriesOf = (path: string): readonly TableEntry[] => {
+      const { entries } = tableOf(path);
+      return comments ? comments.place(path, entries, fileOf(path)?.lineNumbers !== false) : entries;
+    };
 
     const virtuals = new Map<string, Virtualizer>();
     // The entries in the page, by path.
     const drawn = new Map<string, readonly TableEntry[]>();
-    // The table each virtualizer last laid out.
-    const laidOut = new Map<string, FileTable>();
+    // The rows each virtualizer last laid out.
+    const laidOut = new Map<string, readonly TableEntry[]>();
     let held: string | undefined;
 
     type Row = { el: HTMLElement; index?: number; virtual?: Virtualizer; unmeasure?: () => void };
@@ -593,6 +702,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     /** Puts the rows in view, and their lines, in state, with `more` in the same write. */
     const show = (more: Partial<DiffState> = {}) => {
       const state = store.get();
+      const canComment = more.canComment ?? state.canComment;
       const files = context.options().files ?? [];
       const lines: Record<string, DiffLineView> = {};
       const rows: Record<string, readonly DiffTableRow[]> = {};
@@ -601,22 +711,22 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       drawn.clear();
       let total = 0;
       for (const [path, source] of parsed) {
-        total += tables.has(path) ? tableOf(path).entries.length : rowCount(source);
+        total += tables.has(path) ? entriesOf(path).length : rowCount(source);
       }
       const limit = total > TOTAL_LIMIT ? SHARED_LIMIT : WINDOW_LIMIT;
       for (const file of files) {
         const { path } = file;
         const shown = state.open.includes(path) || state.closing.includes(path);
         if (Object.hasOwn(rows, path) || (total > TOTAL_LIMIT && !shown)) continue;
-        const table = tableOf(path);
-        const { entries, columns } = table;
+        const { columns } = tableOf(path);
+        const entries = entriesOf(path);
         let inView = entries;
         if (entries.length > limit) {
           const virtual = virtuals.get(path);
           const before = laidOut.get(path);
-          laidOut.set(path, table);
+          laidOut.set(path, entries);
           // It lays out again by itself only when the count changes.
-          if (before && before !== table && before.entries.length === entries.length) virtual?.refresh();
+          if (before && before !== entries && before.length === entries.length) virtual?.refresh();
           const items = virtual?.items().length ? virtual.items() : firstItems(entries);
           inView = items.flatMap(({ index, start, found }) => {
             const entry = entries[index];
@@ -631,6 +741,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         }
         drawn.set(path, inView);
         rows[path] = inView.map(({ key, kind }) => ({ key, kind }));
+        const range = comments?.selected(path, entries);
+        const selected = new Set(range && entries.slice(range.start, range.end + 1).map(({ key }) => key));
         for (const entry of inView) {
           for (const [key, view] of entryLines(entry, {
             numbers: file.lineNumbers !== false,
@@ -638,12 +750,22 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
             isUndone: (index) => changeDecision(file, parsed.get(path), index) === "undone",
             tokens: (row) => tokensOf(path, row),
           })) {
-            lines[key] = view;
+            const isSelected =
+              selected.has(entry.key) && (view.side === undefined || view.side === range?.side);
+            const comment = canComment && view.anchor !== undefined;
+            lines[key] = isSelected || comment ? { ...view, selected: isSelected, comment } : view;
           }
         }
       }
+      const views = comments?.views();
       store.set({
         ...more,
+        pending: isPending(),
+        ...(views && {
+          threads: keepSame(state.threads, views.threads),
+          comments: keepSame(state.comments, views.comments),
+          composer: keepSame({ c: state.composer }, { c: views.composer }).c as DiffComposerView | null,
+        }),
         lines: keepSame(state.lines, lines),
         tables: keepSame(state.tables, rows),
         windows: keepSame(state.windows, windows),
@@ -662,7 +784,35 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         else if (!continues(rows, parsed.get(path) as DiffRows)) outdate(path);
       }
       releaseSettled();
+      comments?.update();
+      if (!comments && !loadingComments) {
+        const { threads, onComment } = context.options();
+        if (threads?.length || onComment) loadComments();
+      }
       show(contents());
+    };
+
+    // Loaded on first use, so a Diff without comments carries none of their code.
+    const loadComments = () => {
+      loadingComments = true;
+      void import("./comments.js").then(({ createComments }) => {
+        if (destroyed) return;
+        comments = createComments({
+          entries: entriesOf,
+          show: () => show(),
+          reveal: (path, index) => virtuals.get(path)?.scrollToIndex(index),
+          destroyed: () => destroyed,
+          announce,
+          actionSource,
+          plainText,
+          createInputController,
+          context,
+          createListFocus,
+          createFocusRecovery,
+        });
+        comments.update();
+        show(contents());
+      });
     };
 
     /** Lays the rows out again, keeping each long file's top row where it is. */
@@ -678,7 +828,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       // The virtualizer forgets their sizes, and rows that keep theirs don't report it again.
       for (const row of rowElements.values()) delete row.index;
       for (const { path, virtual, top } of tops) {
-        const { entries } = tableOf(path);
+        const entries = entriesOf(path);
         virtual.reset();
         if (!top) continue;
         const key = (top.row ?? top.new ?? top.old)?.key;
@@ -1063,15 +1213,14 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         // Follows the end only while the file streams, so opening a run near the end doesn't jump to it.
         const stick = createStickToBottom();
         const isWindow = () => ownValue(store.get().windows, path) !== undefined;
-        const entryAt = (index: number) => tableOf(path).entries[index];
+        const entryAt = (index: number) => entriesOf(path)[index];
         const virtual = createVirtualizer({
-          count: () => (isWindow() ? tableOf(path).entries.length : 0),
+          count: () => (isWindow() ? entriesOf(path).length : 0),
           estimate: (index) => heightOf(entryAt(index)),
           key: (index) => entryAt(index)?.key ?? String(index),
           overscan: OVERSCAN,
           keep: () => {
-            const index =
-              held === undefined ? -1 : tableOf(path).entries.findIndex(({ key }) => key === held);
+            const index = held === undefined ? -1 : entriesOf(path).findIndex(({ key }) => key === held);
             return index > -1 ? [index] : [];
           },
           findable: (index) => {
@@ -1147,6 +1296,21 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         if (!(action === "keep" ? options.onKeep : options.onUndo)) return;
         event.preventDefault();
         run(action, { path, ...(index !== undefined && { change: index }) }, event, true);
+      },
+      get comment() {
+        return store.get().canComment ? comments?.comment : undefined;
+      },
+      get reply() {
+        return store.get().canComment && comments?.hasThreads() ? comments.reply : undefined;
+      },
+      get resolve() {
+        return store.get().canResolve && comments?.hasThreads(false) ? comments.resolve : undefined;
+      },
+      get reopen() {
+        return store.get().canResolve && comments?.hasThreads(true) ? comments.reopen : undefined;
+      },
+      get comments() {
+        return comments;
       },
     };
   },
@@ -1666,6 +1830,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           "data-kind": line?.kind,
           "data-side": line?.side,
           "data-undone": line?.undone ? "" : undefined,
+          "data-selected": line?.selected ? "" : undefined,
           "data-motion": state.motion,
           ...placeAttrs(state, key),
         };
@@ -1740,10 +1905,202 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       bind: (el, { api, key }) =>
         bindFindable(el, { shown: () => false, findable: () => true, reveal: () => api.expand(key) }),
     }),
+
+    // A line's comment button: one Tab stop for every line, arrows between them, Shift to select a range.
+    "line-comment": slot<FromLine>({
+      props: fromLine,
+      selects: ownLine,
+      role: "button",
+      focus: "roving",
+      present: (state, { key }) => state.canComment && state.lines[key]?.anchor !== undefined,
+      press: ({ api, key }, event) => api.comments?.pressLine(key, event as MouseEvent),
+      attrs: (state, part) => {
+        const line = state.lines[part.key];
+        const anchor = line?.anchor;
+        return {
+          type: "button",
+          "aria-label": anchor && `Comment on ${anchor.side === "old" ? "old line" : "line"} ${anchor.line}`,
+          "aria-pressed": line?.selected ? "true" : "false",
+          tabindex: part.api.comments?.lineFocus.roving.tabIndex(state, part),
+        };
+      },
+      on: {
+        keydown: (event, { el, api }) => {
+          const key = event as KeyboardEvent;
+          if (key.key === "Escape") {
+            if (api.comments?.clearSelection()) key.preventDefault();
+            return;
+          }
+          if (el) api.comments?.lineFocus.roving.keydown(key, el);
+        },
+      },
+      bind: (el, part) => {
+        const focus = part.api.comments?.lineFocus;
+        if (!focus) return;
+        const unbindFocus = focus.roving.bind(el, part);
+        const unbindRecovery = focus.recovery.bind(el, part);
+        return () => {
+          unbindFocus();
+          unbindRecovery();
+        };
+      },
+    }),
+    thread: slot<FromLine>({
+      props: { value: "string" },
+      selects: ownThread,
+      role: "row",
+      attrs: (state, { key }) => {
+        const thread = state.threads[key];
+        return {
+          "data-resolved": thread?.resolved ? "" : undefined,
+          "data-outdated": thread?.outdated ? "" : undefined,
+          "data-collapsed": thread?.collapsed ? "" : undefined,
+          ...placeAttrs(state, key),
+        };
+      },
+      on: {
+        focusin: (_, { api, key }) => api.holdRow(key),
+        focusout: (_, { api }) => api.holdRow(undefined),
+      },
+      bind: (el, { api, key }) => api.bindRow(el, key),
+    }),
+    "thread-cell": slot<FromLine, { thread: DiffThreadView | undefined }>({
+      props: fromThread,
+      selects: ownThread,
+      role: "cell",
+      state: (state, { key }) => ({ thread: state.threads[key] }),
+      attrs: () => ({ "aria-colspan": "4" }),
+    }),
+    // The thread's title, its status and how many comments, which opens and folds it.
+    "thread-toggle": slot<FromLine, { title: string; status: string; count: string }>({
+      props: fromThread,
+      selects: ownThread,
+      role: "button",
+      focus: "native",
+      press: ({ api, key }) => api.comments?.toggleThread(key),
+      state: (state, { key }) => {
+        const thread = state.threads[key];
+        return { title: thread?.title ?? "", status: thread?.status ?? "", count: thread?.count ?? "" };
+      },
+      attrs: (state, { key }) => ({
+        type: "button",
+        "aria-expanded": state.threads[key]?.collapsed ? "false" : "true",
+      }),
+    }),
+    "thread-comments": slot<FromLine, { comments: readonly string[] }>({
+      props: fromThread,
+      selects: ownThread,
+      role: "list",
+      present: (state, { key }) => state.threads[key]?.collapsed === false,
+      state: (state, { key }) => ({ comments: state.threads[key]?.comments ?? [] }),
+    }),
+    comment: slot<FromLine, DiffCommentView>({
+      props: { value: "string" },
+      selects: own<FromLine>("comments"),
+      role: "listitem",
+      state: (state, { key }) => state.comments[key] ?? { author: "", body: "" },
+    }),
+    "thread-reply": slot<FromLine, Text>({
+      props: fromThread,
+      selects: ownThread,
+      role: "button",
+      focus: "native",
+      present: (state, { key }) =>
+        state.canComment && state.threads[key]?.collapsed === false && state.composer?.thread !== key,
+      press: ({ api, key }) => api.comments?.openReply(key),
+      state: () => ({ text: "Reply" }),
+      attrs: () => buttonAttrs("ghost"),
+    }),
+    "thread-resolve": slot<FromLine, Text>({
+      props: fromThread,
+      selects: ownThread,
+      role: "button",
+      focus: "native",
+      present: (state, { key }) => state.canResolve && state.threads[key]?.collapsed === false,
+      press: ({ api, key }, event) => api.comments?.resolveThread(key, event),
+      state: (state, { key }) => ({ text: state.threads[key]?.resolved ? "Reopen" : "Resolve" }),
+      attrs: (state, { key }) => buttonAttrs("ghost", state.threads[key]?.working === true),
+      bind: (el, part) => part.api.comments?.threadRecovery.bind(el, part),
+    }),
+    composer: slot<FromLine>({
+      props: { value: "string" },
+      selects: ofComposer,
+      role: "row",
+      present: (state, { key }) => state.composer?.key === key,
+      attrs: (state, { key }) => ({
+        "data-working": state.composer?.working ? "" : undefined,
+        ...placeAttrs(state, key),
+      }),
+      on: {
+        focusin: (_, { api, key }) => api.holdRow(key),
+        focusout: (_, { api }) => api.holdRow(undefined),
+      },
+      bind: (el, { api, key }) => api.bindRow(el, key),
+    }),
+    // Holds the Textarea, which the render layers load with the comments, and its buttons.
+    "composer-cell": slot<
+      FromLine,
+      { composer: DiffComposerView | null; input: DiffComposerInputState | undefined }
+    >({
+      props: fromComposer,
+      selects: ofComposer,
+      role: "cell",
+      state: (state, { api }) => ({ composer: state.composer, input: api.comments?.input() }),
+      attrs: () => ({ "aria-colspan": "4" }),
+      on: {
+        input: (event, { api }) => api.comments?.writeComment((event.target as HTMLTextAreaElement).value),
+        keydown: (event, { api }) => {
+          const key = event as KeyboardEvent;
+          if (key.key === "Enter" && (key.metaKey || key.ctrlKey)) {
+            key.preventDefault();
+            api.comments?.submitComment(key, true);
+          } else if (key.key === "Escape") {
+            key.preventDefault();
+            api.comments?.closeComposer();
+          }
+        },
+      },
+      bind: (el, part) => {
+        const { comments } = part.api;
+        if (!comments) return;
+        const unbindFocus = comments.bindComposer(el);
+        const unbindRecovery = comments.composerRecovery.bind(el, part);
+        return () => {
+          unbindFocus();
+          unbindRecovery();
+        };
+      },
+    }),
+    "composer-cancel": slot<FromLine, Text>({
+      props: fromComposer,
+      selects: ofComposer,
+      role: "button",
+      focus: "native",
+      press: ({ api }) => api.comments?.cancelComment(),
+      state: () => ({ text: "Cancel" }),
+      attrs: () => buttonAttrs("ghost"),
+    }),
+    "composer-submit": slot<FromLine, Text>({
+      props: fromComposer,
+      selects: ofComposer,
+      role: "button",
+      focus: "native",
+      press: ({ api }, event) => api.comments?.submitComment(event),
+      state: (state) => ({
+        text: state.composer?.working ? "Sending…" : state.composer?.thread ? "Reply" : "Comment",
+      }),
+      attrs: (state) => ({
+        ...buttonAttrs("primary", !state.composer || state.composer.empty || state.composer.working),
+        "aria-keyshortcuts": "Control+Enter Meta+Enter",
+      }),
+    }),
   }),
   agent: {
-    actions: ["keep", "undo", "open", "expandAll", "copy"],
-    items: (api: DiffApi) => api.getPaths().map((path) => ({ value: path, label: path })),
+    actions: ["keep", "undo", "open", "expandAll", "copy", "comment", "reply", "resolve", "reopen"],
+    items: (api: DiffApi) => [
+      ...api.getPaths().map((path) => ({ value: path, label: path })),
+      ...(api.comments?.items() ?? []),
+    ],
     closed: true,
   },
 });

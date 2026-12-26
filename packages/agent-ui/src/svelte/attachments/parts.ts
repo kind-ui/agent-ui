@@ -4,6 +4,8 @@ import { createParts } from "@ui-sdk/svelte/primitive";
 export const parts = createParts(attachmentsPrimitive, {
   root: "ul",
   item: "li",
+  image: "img",
+  video: "video",
   remove: "span",
   retry: "span",
 });

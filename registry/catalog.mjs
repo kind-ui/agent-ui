@@ -208,11 +208,11 @@ export const components = {
   },
   diff: {
     group: "output",
-    when: "a person reviews what an agent changed and keeps or undoes it, by file or by change.",
+    when: "a person reviews what an agent changed and keeps or undoes it, by file or by change, or comments on its lines.",
     title: "Diff",
     description:
-      "One file's changes or a run's, with Keep and Undo for each file and change, and Keep all and Undo all.",
-    uses: [],
+      "One file's changes or a run's, with Keep and Undo for each file and change, Keep all and Undo all, and comment threads on lines.",
+    uses: ["internal-textarea"],
   },
   "change-review": {
     group: "output",
@@ -455,7 +455,7 @@ export const components = {
     title: "Sidebar",
     description:
       "A panel beside the page that a person resizes and collapses, turning into a drawer on a narrow screen.",
-    uses: ["internal-resizable", "internal-drawer"],
+    uses: ["internal-resizable"],
   },
 
   // wave-6-task-5: Launcher, dropped by the user

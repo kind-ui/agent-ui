@@ -518,3 +518,151 @@ test("on Web Components, a Diff put back in the page later keeps the view a pers
   });
   await expect(split).toHaveAttribute("aria-pressed", "true");
 });
+
+type CommentHandle = {
+  calls: {
+    path: string;
+    side: string;
+    line: number;
+    startLine?: number;
+    threadId?: string;
+    body: string;
+    reason: string;
+  }[];
+  resolves: { threadId: string; resolved: boolean; reason: string }[];
+  resolve(): void;
+  reject(): void;
+};
+const comments = <T>(page: Page, run: (handle: CommentHandle) => T) =>
+  page.evaluate(
+    (source) =>
+      new Function("handle", `return (${source})(handle)`)(
+        (window as unknown as { kindDiffComments: CommentHandle }).kindDiffComments,
+      ) as T,
+    run.toString(),
+  );
+
+test.describe("inline comments", () => {
+  test.beforeEach(async ({ page }) => {
+    await recordAnnouncements(page);
+    await page.goto("/?c=diff&case=comments");
+    await expect(page.locator('[data-slot="kind-diff-thread"]').first()).toBeVisible();
+  });
+
+  test("threads sit under their lines, a resolved one folds, and one whose line left shows first", async ({
+    page,
+  }) => {
+    const toggles = page.locator('[data-slot="kind-diff-thread-toggle"]');
+    await expect(toggles).toHaveCount(3);
+    await expect(toggles.nth(0)).toContainText("Line 400");
+    await expect(toggles.nth(0)).toContainText("Outdated");
+    const open = page.getByRole("button", { name: /^Line 21\b/ });
+    await expect(open).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      page.locator(`[data-slot="kind-diff-comment"]`).filter({ hasText: "the form shows a sign-up link" }),
+    ).toBeVisible();
+    const resolved = page.getByRole("button", { name: /^Old line 22\b.*Resolved/ });
+    await expect(resolved).toHaveAttribute("aria-expanded", "false");
+    await resolved.click();
+    await expect(resolved).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("wasn't constant time")).toBeVisible();
+  });
+
+  test("a line's comment button opens the composer, and the comment waits for the host", async ({ page }) => {
+    await page.getByRole("button", { name: "Comment on line 22" }).click();
+    const box = page.getByRole("textbox", { name: "Comment on line 22" });
+    await expect(box).toBeFocused();
+    await box.fill("Check the hash `algorithm` too.");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(page.getByRole("button", { name: "Sending…" })).toBeVisible();
+    expect(await comments(page, (handle) => handle.calls)).toEqual([
+      expect.objectContaining({
+        path: SIGN_IN,
+        side: "new",
+        line: 22,
+        body: "Check the hash `algorithm` too.",
+        reason: "shortcut",
+      }),
+    ]);
+    await comments(page, (handle) => handle.resolve());
+    await expect(box).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Line 22\b/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Comment on line 22" })).toBeFocused();
+    await expect.poll(() => announced(page)).toContain("Comment added");
+  });
+
+  test("Shift+Enter on a line takes the lines from the one before, from the keyboard", async ({ page }) => {
+    await page.getByRole("button", { name: "Comment on line 18" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Comment on line 18" })).toBeFocused();
+    // Back to the lines with the composer still open, which keeps line 18 picked.
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Comment on line 18" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("button", { name: "Comment on line 20" })).toBeFocused();
+    await page.keyboard.press("Shift+Enter");
+    const box = page.getByRole("textbox", { name: "Comment on lines 18 to 20" });
+    await expect(box).toBeFocused();
+    await box.fill("These three.");
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    expect(await comments(page, (handle) => handle.calls)).toEqual([
+      expect.objectContaining({ side: "new", startLine: 18, line: 20, reason: "comment-press" }),
+    ]);
+  });
+
+  test("Shift+ArrowDown picks the lines it moves over, and Enter comments on them", async ({ page }) => {
+    await page.getByRole("button", { name: "Comment on line 18" }).focus();
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(page.getByRole("button", { name: "Comment on line 20" })).toBeFocused();
+    await expect(page.locator('[data-slot="kind-diff-line-comment"][aria-pressed="true"]')).toHaveCount(3);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Comment on lines 18 to 20" })).toBeFocused();
+  });
+
+  test("a reply that fails keeps its text, and Resolve folds the thread onto its title", async ({ page }) => {
+    const thread = page.locator('[data-slot="kind-diff-thread"]').filter({ hasText: "Line 21" });
+    await thread.getByRole("button", { name: "Reply" }).click();
+    const box = page.getByRole("textbox", { name: "Reply on line 21" });
+    await box.fill("Agreed.");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    expect(await comments(page, (handle) => handle.calls[0]?.threadId)).toBe("unknown-user");
+    await comments(page, (handle) => handle.reject());
+    await expect(page.getByText("Couldn't add comment")).toBeVisible();
+    await expect(box).toHaveValue("Agreed.");
+    await page.keyboard.press("Escape");
+    await thread.getByRole("button", { name: "Resolve" }).click();
+    expect(await comments(page, (handle) => handle.resolves)).toEqual([
+      { threadId: "unknown-user", resolved: true, reason: "resolve-press" },
+    ]);
+    const toggle = page.getByRole("button", { name: /^Line 21\b/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toBeFocused();
+  });
+});
+
+test("a 5,000-line file with comments draws a comment button only on the lines in view", async ({ page }) => {
+  const measure = async (comment: boolean) => {
+    const start = Date.now();
+    await page.goto(`/?c=diff&case=large&lines=5000${comment ? "&comment" : ""}`);
+    await expect(page.locator('[data-slot="kind-diff-line"]').first()).toBeVisible();
+    if (comment) await expect(page.locator('[data-slot="kind-diff-line-comment"]').first()).toBeAttached();
+    return {
+      ms: Date.now() - start,
+      nodes: await page.evaluate(() => document.querySelectorAll("#large *").length),
+      buttons: await page.locator('[data-slot="kind-diff-line-comment"]').count(),
+      lines: await page.locator('[data-slot="kind-diff-line"]').count(),
+    };
+  };
+  const without = await measure(false);
+  const withComments = await measure(true);
+  test
+    .info()
+    .annotations.push({ type: "5,000 lines", description: JSON.stringify({ without, withComments }) });
+  expect(without.buttons).toBe(0);
+  expect(withComments.buttons).toBeGreaterThan(0);
+  expect(withComments.buttons).toBeLessThanOrEqual(withComments.lines);
+  expect(withComments.lines).toBeLessThan(200);
+  expect(withComments.nodes - without.nodes).toBeLessThanOrEqual(withComments.lines * 2);
+});

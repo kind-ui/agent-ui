@@ -114,6 +114,9 @@
     &[hidden] {
       display: none;
     }
+    &[aria-busy="true"] {
+      visibility: hidden;
+    }
     & > iframe {
       display: block;
       width: 100%;
@@ -145,8 +148,13 @@
     letter-spacing: var(--kind-text-sm-tracking);
     text-align: center;
 
-    &:where([data-state="error"], [data-state="blocked"]) {
+    &:where([data-state="blocked"]) {
       color: var(--kind-color-fg);
+    }
+    &:where([data-state="unconfirmed"]) {
+      inset-block-start: auto;
+      padding: 0.5rem;
+      pointer-events: none;
     }
     &[hidden] {
       display: none;

@@ -10,6 +10,11 @@ import DiffCode from "./DiffCode.svelte";
 import DiffCollapsed from "./DiffCollapsed.svelte";
 import DiffCollapsedText from "./DiffCollapsedText.svelte";
 import DiffColumn from "./DiffColumn.svelte";
+import DiffComment from "./DiffComment.svelte";
+import DiffComposer from "./DiffComposer.svelte";
+import DiffComposerCancel from "./DiffComposerCancel.svelte";
+import DiffComposerCell from "./DiffComposerCell.svelte";
+import DiffComposerSubmit from "./DiffComposerSubmit.svelte";
 import DiffFile from "./DiffFile.svelte";
 import DiffFileCounts from "./DiffFileCounts.svelte";
 import DiffFileError from "./DiffFileError.svelte";
@@ -31,6 +36,12 @@ import DiffSummaryOutcome from "./DiffSummaryOutcome.svelte";
 import DiffSummaryProgress from "./DiffSummaryProgress.svelte";
 import DiffSummaryTitle from "./DiffSummaryTitle.svelte";
 import DiffTable from "./DiffTable.svelte";
+import DiffThread from "./DiffThread.svelte";
+import DiffThreadCell from "./DiffThreadCell.svelte";
+import DiffThreadComments from "./DiffThreadComments.svelte";
+import DiffThreadReply from "./DiffThreadReply.svelte";
+import DiffThreadResolve from "./DiffThreadResolve.svelte";
+import DiffThreadToggle from "./DiffThreadToggle.svelte";
 import DiffTools from "./DiffTools.svelte";
 import DiffUndoAll from "./DiffUndoAll.svelte";
 import DiffUndoAllCancel from "./DiffUndoAllCancel.svelte";
@@ -66,6 +77,8 @@ export const DiffOldNumber = parts.OldNumber;
 export const DiffNewNumber = parts.NewNumber;
 /** `+` or `−`, drawn from `data-sign`. */
 export const DiffSign = parts.Sign;
+/** Opens the composer on its line, or with Shift on the lines from the one before. Present while `onComment` is set. */
+export const DiffLineComment = parts.LineComment;
 
 export {
   Diff,
@@ -79,6 +92,11 @@ export {
   DiffCollapsed,
   DiffCollapsedText,
   DiffColumn,
+  DiffComment,
+  DiffComposer,
+  DiffComposerCancel,
+  DiffComposerCell,
+  DiffComposerSubmit,
   DiffFile,
   DiffFileCounts,
   DiffFileError,
@@ -100,6 +118,12 @@ export {
   DiffSummaryProgress,
   DiffSummaryTitle,
   DiffTable,
+  DiffThread,
+  DiffThreadCell,
+  DiffThreadComments,
+  DiffThreadReply,
+  DiffThreadResolve,
+  DiffThreadToggle,
   DiffTools,
   DiffUndoAll,
   DiffUndoAllCancel,
@@ -144,3 +168,14 @@ export type DiffCollapsedProps = ComponentProps<typeof DiffCollapsed>;
 export type DiffCollapsedTextProps = ComponentProps<typeof DiffCollapsedText>;
 export type DiffPairProps = ComponentProps<typeof DiffPair>;
 export type DiffToolsProps = ComponentProps<typeof DiffTools>;
+export type DiffCommentProps = ComponentProps<typeof DiffComment>;
+export type DiffComposerProps = ComponentProps<typeof DiffComposer>;
+export type DiffComposerCancelProps = ComponentProps<typeof DiffComposerCancel>;
+export type DiffComposerCellProps = ComponentProps<typeof DiffComposerCell>;
+export type DiffComposerSubmitProps = ComponentProps<typeof DiffComposerSubmit>;
+export type DiffThreadProps = ComponentProps<typeof DiffThread>;
+export type DiffThreadCellProps = ComponentProps<typeof DiffThreadCell>;
+export type DiffThreadCommentsProps = ComponentProps<typeof DiffThreadComments>;
+export type DiffThreadReplyProps = ComponentProps<typeof DiffThreadReply>;
+export type DiffThreadResolveProps = ComponentProps<typeof DiffThreadResolve>;
+export type DiffThreadToggleProps = ComponentProps<typeof DiffThreadToggle>;

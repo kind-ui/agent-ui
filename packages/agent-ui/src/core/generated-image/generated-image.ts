@@ -178,7 +178,7 @@ const dimension = (value: number | undefined) =>
 
 const presentation = (options: GeneratedImageOptions) => ({
   alt: options.alt ?? "",
-  src: options.src || undefined,
+  src: options.src?.trim() || undefined,
   status: options.status && STATUSES.includes(options.status) ? options.status : "ready",
   progress:
     options.progress !== undefined && Number.isFinite(options.progress)
@@ -199,8 +199,8 @@ const phaseOf = ({
   failedSrc,
 }: Pick<GeneratedImageState, "status" | "src" | "loadedSrc" | "failedSrc">): GeneratedImagePhase => {
   if (status !== "ready") return status;
-  if (src !== undefined && src === failedSrc) return "error";
-  return src !== undefined && src === loadedSrc ? "loaded" : "loading";
+  if (!src || src === failedSrc) return "error";
+  return src === loadedSrc ? "loaded" : "loading";
 };
 
 type ImageStore = { set(state: Partial<GeneratedImageState>): void };
@@ -305,7 +305,11 @@ export const generatedImagePrimitive: GeneratedImagePrimitive = definePrimitive<
           : { value: null, label: "Loading image" },
       errorMessage: (state) =>
         state.error ??
-        (state.status === "error" ? "The image couldn't be generated." : "The image couldn't be loaded."),
+        (state.status === "error"
+          ? "The image couldn't be generated."
+          : state.src
+            ? "The image couldn't be loaded."
+            : "No image to show."),
     };
   },
   slots: (slot) => {
