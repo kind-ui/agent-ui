@@ -7,15 +7,14 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
-import { defineInternalDrawer } from "./internal/drawer.js";
 import { defineInternalResizable } from "./internal/resizable.js";
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 type Writable = Element & Record<string, unknown>;
 
-// The Resizable or the Drawer each sidebar made, kept across instances, because UI SDK rebuilds one when the
+// The Resizable each sidebar made, kept across instances, because UI SDK rebuilds one when the
 // element returns to the page.
-const frames = new WeakMap<Element, { resizable?: Element; drawer?: Element; handle?: Element }>();
+const frames = new WeakMap<Element, { resizable?: Element; handle?: Element }>();
 
 // `moveBefore` keeps the panel's focus and state where the browser has it; `insertBefore` reconnects it.
 const place = (parent: Movable, child: Element, before: Element | null = null) => {
@@ -46,8 +45,8 @@ const owned = (el: Element, tag: string) =>
 const own = (el: Element, tag: string) => owned(el, tag)[0] ?? null;
 
 /**
- * Puts the host's panel and inset inside a Resizable while the panel is beside the page, and the panel inside a
- * Drawer while it's under `overlayBelow`, moving the same elements between the two.
+ * Puts the host's panel and inset inside a Resizable, which they stay in under `overlayBelow`: there the panel is a
+ * modal drawer where it stands, so nothing in it reconnects.
  */
 const draw = (el: HTMLElement, api: SidebarApi, state: SidebarState) => {
   const panel = own(el, "kind-sidebar-panel");
@@ -57,24 +56,6 @@ const draw = (el: HTMLElement, api: SidebarApi, state: SidebarState) => {
   const made = frames.get(el) ?? {};
   frames.set(el, made);
   const panelState = api.panelState(state);
-
-  if (state.overlay) {
-    made.drawer ??= make(
-      doc,
-      `<kind-internal-drawer><ui-drawer><ui-drawer-backdrop hidden data-agent-hidden></ui-drawer-backdrop><ui-drawer-content hidden keep-mounted></ui-drawer-content></ui-drawer></kind-internal-drawer>`,
-    );
-    const drawer = made.drawer.querySelector("ui-drawer") as Element;
-    const content = made.drawer.querySelector("ui-drawer-content") as Element;
-    setAttr(drawer, "side", panelState.drawer.side);
-    setAttr(content, "aria-label", panelState.drawerContent["aria-label"]);
-    place(el, made.drawer, el.firstElementChild);
-    place(content, panel);
-    place(el, inset, made.drawer.nextElementSibling);
-    made.resizable?.remove();
-    made.handle?.remove();
-    write(drawer, "open", panelState.drawer.open);
-    return;
-  }
 
   const { resizable: props } = api.rootState(state);
   made.resizable ??= make(
@@ -113,18 +94,16 @@ const draw = (el: HTMLElement, api: SidebarApi, state: SidebarState) => {
   place(panelFrame, panel);
   place(insetFrame, inset);
   place(el, made.resizable, el.firstElementChild);
-  made.drawer?.remove();
 };
 
 /**
  * `<kind-sidebar label="Chats">` holds a `kind-sidebar-panel` and a `kind-sidebar-inset`, with a
  * `kind-sidebar-trigger` around a `button` anywhere inside. It puts them in a Resizable, with its resize handle, or
- * the panel in a Drawer under `overlay-below`. Opening and closing fires `openchange`.
+ * turns the panel into a modal drawer where it stands under `overlay-below`. Opening and closing fires `openchange`.
  */
 export function defineSidebar(): void {
   if (customElements.get("kind-sidebar")) return;
   defineInternalResizable();
-  defineInternalDrawer();
   createParts(sidebarPrimitive, {
     root: {
       tag: "kind-sidebar",

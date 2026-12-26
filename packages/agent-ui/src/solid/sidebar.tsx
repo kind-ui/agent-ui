@@ -1,13 +1,12 @@
 import { type SidebarHandleState, sidebarPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { omit, Show } from "solid-js";
-import { KindDrawer, KindDrawerBackdrop, KindDrawerContent } from "./internal/drawer.js";
+import { omit } from "solid-js";
 import { KindResizable, KindResizableHandle, KindResizablePanel } from "./internal/resizable.js";
 
 const parts = createParts(sidebarPrimitive, {
   root: "div",
-  heading: "aside",
+  heading: "section",
   handle: "div",
   inset: "div",
   trigger: "button",
@@ -27,8 +26,8 @@ type Render = (props: Record<string, unknown>, state: unknown) => JSX.Element;
 /**
  * A panel beside the page that a person resizes and collapses, and that turns into a modal drawer on a narrow
  * screen. Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` inside it in reading order, and a
- * `SidebarTrigger` anywhere inside. The Resizable stays mounted on a narrow screen, so the page in the inset never
- * mounts again; only the panel's content moves into the drawer.
+ * `SidebarTrigger` anywhere inside. Nothing mounts again across the breakpoint: the panel becomes the drawer where it
+ * stands.
  */
 export function Sidebar(props: SidebarProps) {
   return (
@@ -38,24 +37,16 @@ export function Sidebar(props: SidebarProps) {
   );
 }
 
-/** The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a drawer. */
+/** The panel, a `section` named by the sidebar's `label`, a `complementary` landmark: a Resizable panel beside the page, else a modal drawer. */
 export function SidebarPanel(props: SidebarPanelProps) {
   const render = (
     panel: Record<string, unknown>,
     state: Parameters<NonNullable<SidebarPanelProps["render"]>>[1],
   ) => {
-    const element = () => {
-      const own = props.render as Render | undefined;
-      return own ? own(panel, state) : <aside {...panel} />;
-    };
+    const own = props.render as Render | undefined;
     return (
       <KindResizablePanel {...state.resizablePanel}>
-        <Show when={state.overlay} fallback={element()}>
-          <KindDrawer {...state.drawer}>
-            <KindDrawerBackdrop data-agent-hidden="" />
-            <KindDrawerContent {...state.drawerContent}>{element()}</KindDrawerContent>
-          </KindDrawer>
-        </Show>
+        {own ? own(panel, state) : <section {...panel} />}
       </KindResizablePanel>
     );
   };

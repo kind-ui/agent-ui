@@ -29,7 +29,7 @@ const page = (name) => readFileSync(new URL(`${pagePath(name)}.mdx`, content), "
 for (const name of components) {
   test(`${name} has a component page with every section`, () => {
     const source = page(name);
-    assert.match(source, /^---\ntitle: .+\ndescription: .+\n---\n/);
+    assert.match(source, /^---\ntitle: .+\ndescription: .+\n(?:added: \d+\.\d+\.\d+\n)?---\n/);
     assert.match(source, /<Example caption=".+">/);
     assert.ok(source.includes(`<ExampleCode example="${name}/basic" />`));
     assert.ok(source.includes(`\n## Installation\n\n<Install name="${name}" />\n`));
@@ -155,7 +155,7 @@ test("the sidebar has a Showcase section with one live example per page", () => 
   assert.deepEqual(meta.pages, Object.keys(showcases));
   for (const [name, component] of Object.entries(showcases)) {
     const source = readFileSync(new URL(`showcase/${name}.mdx`, content), "utf8");
-    assert.match(source, /^---\ntitle: .+\ndescription: .+\n---\n/, name);
+    assert.match(source, /^---\ntitle: .+\ndescription: .+\n(?:added: \d+\.\d+\.\d+\n)?---\n/, name);
     assert.ok(source.includes(`import ${component} from "../../../examples/showcase/${name}";`), name);
     assert.equal(source.match(/<Example /g)?.length, 1, name);
     assert.match(

@@ -1,8 +1,8 @@
 <!--
   A panel beside the page that a person resizes and collapses, and that turns into a modal drawer on a narrow
   screen. Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` inside it in reading order, and a
-  `SidebarTrigger` anywhere inside. The Resizable stays mounted on a narrow screen, so the page in the inset never
-  mounts again; only the panel's content moves into the drawer.
+  `SidebarTrigger` anywhere inside. Nothing mounts again across the breakpoint: the panel becomes the drawer where it
+  stands.
 -->
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";

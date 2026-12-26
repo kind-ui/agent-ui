@@ -37,9 +37,7 @@ function PanelRow(props: { item: SubagentPanelItem }) {
         </preview.Trigger>
         <preview.Content>
           <strong>{props.item.title}</strong>
-          <p>{details().status}</p>
-          <Show when={details().model}>{(text) => <p>{text()}</p>}</Show>
-          <Show when={details().workspace}>{(text) => <p>{text()}</p>}</Show>
+          <p data-subagent-preview-meta="">{details().metadata}</p>
           <Show when={details().summary}>{(text) => <p data-subagent-preview="">{text()}</p>}</Show>
         </preview.Content>
       </preview.Root>

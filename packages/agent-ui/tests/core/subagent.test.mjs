@@ -64,12 +64,22 @@ test("the detail card uses the result when available and otherwise shows the lat
     status: "Working",
     model: "GPT-5 · High",
     workspace: "review/retry",
+    metadata: "Working · GPT-5 · High · review/retry",
     summary: "Checking cancellation",
   });
 
   assert.equal(
     subagentPanelDetails({ ...item, status: "complete", result: "No issues found" }).summary,
     "No issues found",
+  );
+});
+
+test("preview metadata omits separators for missing fields", () => {
+  const item = { id: "review", title: "Review retry logic", status: "complete", durationSeconds: 42 };
+  assert.equal(subagentPanelDetails(item).metadata, "Done in 42 s");
+  assert.equal(
+    subagentPanelDetails({ ...item, workspace: "total.test.ts" }).metadata,
+    "Done in 42 s · total.test.ts",
   );
 });
 
