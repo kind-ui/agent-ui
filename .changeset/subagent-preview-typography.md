@@ -2,4 +2,4 @@
 "@kind-ui/agent-ui": patch
 ---
 
-Make Subagent preview cards easier to scan with a medium-weight title, smaller metadata grouped on one line, and a separate clamped summary.
+Make Subagent preview cards easier to scan: the medium-weight title and the muted status · model · workspace now share one line, with the summary clamped below.
