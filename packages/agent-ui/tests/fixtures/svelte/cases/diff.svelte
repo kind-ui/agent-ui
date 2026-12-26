@@ -1,17 +1,20 @@
 <script module lang="ts">
-  export const variants = ["all", "live", "single", "no-line-numbers", "stream", "budget", "view", "split", "long"];
+  export const variants = ["all", "live", "single", "no-line-numbers", "stream", "budget", "view", "split", "long", "comments", "large"];
 </script>
 
 <script lang="ts">
-  import type { DiffFile } from "@kind-ui/agent-ui";
+  import type { DiffFile, DiffThread } from "@kind-ui/agent-ui";
   import type { DiffView } from "@kind-ui/agent-ui/core";
   import { Diff } from "../../../../src/svelte/diff/index.js";
   import {
     bigPatch,
+    commentThreads,
+    createCommentHost,
     createDiffHost,
     createHighlighter,
     files,
     frames,
+    largeFile,
     run,
     streamedSession,
     viewCases,
@@ -38,6 +41,13 @@
     (next) => (list = next),
   );
 
+  let threads: DiffThread[] = $state.raw(commentThreads);
+  const comments = createCommentHost(
+    () => threads,
+    (next) => (threads = next),
+  );
+  const large = $derived(variant === "large" ? largeFile(Number(params.get("lines") ?? 5000)) : undefined);
+
   const count = $derived(Number(params.get("lines") ?? 10));
   let extra = $state(0);
   const big = $derived([bigPatch(count, extra)]);
@@ -49,7 +59,7 @@
   const isView = $derived(variant === "view" || variant in viewCases);
 
   const handles = () =>
-    isView ? { kindDiffView: { requests, views } } : variant === "budget" ? { kindDiffStream: () => extra++ } : variant === "all" ? {} : { kindDiff: host.handle };
+    isView ? { kindDiffView: { requests, views } } : variant === "budget" ? { kindDiffStream: () => extra++ } : variant === "comments" ? { kindDiffComments: comments.handle } : variant === "all" || variant === "large" ? {} : { kindDiff: host.handle };
   expose(handles());
 </script>
 
@@ -61,6 +71,20 @@
   </div>
 {:else if variant === "budget"}
   <div class="w-[48rem] p-6"><Diff id="budget" files={big} /></div>
+{:else if variant === "comments"}
+  <div class="flex w-[48rem] max-w-full flex-col gap-4 p-6">
+    <Diff
+      id="comments"
+      files={[files.signIn]}
+      {threads}
+      onComment={comments.onComment}
+      onResolve={comments.onResolve}
+    />
+  </div>
+{:else if large}
+  <div class="w-[48rem] p-6">
+    <Diff id="large" files={[large]} defaultOpen={[large.path]} onComment={params.has("comment") ? noop : undefined} />
+  </div>
 {:else if isView}
   <div class="w-[56rem] max-w-full p-6">
     <Diff

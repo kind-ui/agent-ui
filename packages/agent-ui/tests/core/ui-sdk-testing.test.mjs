@@ -141,6 +141,10 @@ const cases = {
       pair: ["a.ts#0.0"],
       change: ["a.ts#h0", "a.ts#h1"],
       column: ["old", "new", "sign", "code"],
+      // Comments load after the first render, so the server markup has none of these.
+      thread: ["a.ts#t:t1"],
+      comment: ["a.ts#t:t1/c1"],
+      composer: ["a.ts#composer"],
     },
     // jsdiff reads `Date.now` for its optional timeout, which Diff never sets, so its output doesn't depend on it.
     known: ["creating it reads the clock or randomness (`Date.now`)"],

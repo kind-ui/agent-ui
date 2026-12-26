@@ -330,3 +330,13 @@ test("counts leave out the zero side and use a real minus sign", () => {
   assert.equal(diffCounts(38, 0), "+38");
   assert.equal(diffCountsName(1, 3), "1 addition, 3 deletions");
 });
+
+test("a line that didn't change keeps its object when another file changes", () => {
+  const a = { path: "a.ts", before: "one\n", after: "two\n" };
+  const instance = diffPrimitive({ files: [a, { path: "b.ts", before: "", after: "x\n" }] });
+  const line = () => instance.get().lines["a.ts#0.1"];
+  const before = line();
+  instance.setOptions({ files: [a, { path: "b.ts", before: "", after: "y\n" }] });
+  assert.equal(line(), before);
+  instance.destroy();
+});

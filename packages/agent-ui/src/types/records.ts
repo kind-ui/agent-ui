@@ -70,6 +70,28 @@ export interface DiffFile {
   changes?: ({ decision?: DiffDecision } | undefined)[];
 }
 
+/** A review comment in a `DiffThread`. */
+export interface DiffComment {
+  id: string;
+  /** Plain text. Text in backticks shows as code. */
+  body: string;
+  author?: MessageAuthor;
+}
+
+/** Review comments on a line or a range of lines of a Diff's file. */
+export interface DiffThread {
+  id: string;
+  path: string;
+  /** Which file the line numbers count in: `"old"` for removed lines, `"new"` for added and unchanged ones. */
+  side: "old" | "new";
+  /** The line it's on, or the last line of its range. */
+  line: number;
+  /** The range's first line, on the same side. */
+  startLine?: number;
+  comments: DiffComment[];
+  resolved?: boolean;
+}
+
 /** A conversation in a list of them. */
 export interface Thread {
   id: string;

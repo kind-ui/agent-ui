@@ -1,12 +1,12 @@
 {
   "notes": {
-    "./core": "Raised 347,550 to 348,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front.",
-    "total ./core": "Raised 370,550 to 373,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise.",
+    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front.",
+    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise.",
     "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta.",
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 348050,
+  "./core": 350050,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,
@@ -46,10 +46,13 @@
     "./experimental/genui/surface regex": 4074,
     "./experimental/genui/surface icons": 2870,
     "./experimental/genui/data-table window": 3200,
-    "./experimental/genui/data-table findable-rows": 2400
+    "./experimental/genui/data-table findable-rows": 2400,
+    "./core comments": 4200,
+    "./core diffPrimitive findable-rows": 2400,
+    "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 373200
+    "./core": 379200
   },
   "imports": {
     "stepBase": 8400,
