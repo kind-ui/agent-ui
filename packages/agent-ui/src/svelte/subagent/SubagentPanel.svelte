@@ -23,7 +23,7 @@
                 /><span data-subagent-title="">{item.title}</span><span data-subagent-status="">{details.status}</span>
               </preview.Trigger>
               <preview.Content>
-                <strong>{item.title}</strong><p>{details.status}</p>{#if details.model}<p>{details.model}</p>{/if}{#if details.workspace}<p>{details.workspace}</p>{/if}{#if details.summary}<p data-subagent-preview="">{details.summary}</p>{/if}
+                <strong>{item.title}</strong><p data-subagent-preview-meta="">{details.metadata}</p>{#if details.summary}<p data-subagent-preview="">{details.summary}</p>{/if}
               </preview.Content>
             </preview.Root>
           </panel.Row>
