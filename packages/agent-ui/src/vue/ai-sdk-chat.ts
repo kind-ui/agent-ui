@@ -301,11 +301,13 @@ function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI
     regenerate: (options) => current().regenerate(options),
     stop: () => current().stop(),
     resumeStream: () => current().resumeStream?.() ?? Promise.resolve(),
-    // `useChat()`'s `messages` is a ref; the deprecated `Chat`'s a property. A getter or a read-only ref can't be
-    // written, so switching is refused.
+    // A chat with its own `setMessages` (an ACP chat) switches itself. `useChat()`'s `messages` is a ref; the
+    // deprecated `Chat`'s a property. A getter or a read-only ref can't be written, so switching is refused.
     setMessages: (messages) => {
       const chat = current();
-      if (isRef(chat.messages) && !isReadonly(chat.messages))
+      const own = (chat as Partial<Pick<ChatLike<UI>, "setMessages">>).setMessages;
+      if (typeof own === "function") own.call(chat, messages);
+      else if (isRef(chat.messages) && !isReadonly(chat.messages))
         (chat.messages as { value: readonly UI[] }).value = messages;
       else if (Array.isArray(chat.messages)) (chat as { messages: readonly UI[] }).messages = messages;
       else throw new Error("The chat's messages can't be written");
