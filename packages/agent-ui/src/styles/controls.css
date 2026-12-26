@@ -104,6 +104,16 @@
         scale: none;
       }
     }
+
+    &:where([data-slot="kind-composer-stash"], [data-slot="kind-composer-restore-stash"]) {
+      &:where([data-motion="reduced"], [data-motion="none"]):active {
+        scale: none;
+      }
+
+      &:where([data-motion="none"]) {
+        transition: none;
+      }
+    }
   }
 
   :where([data-kind-size="sm"]) {

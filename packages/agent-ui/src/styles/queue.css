@@ -237,7 +237,7 @@
     :is(
       [data-slot="kind-queue-section"][data-section="complete"],
       [data-slot="kind-queue-item-icon"],
-      [data-slot="kind-queue-item-description"]
+      [data-slot="kind-queue-item-description"]:not([data-held])
     ) {
     display: none;
   }

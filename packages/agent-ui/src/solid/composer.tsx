@@ -58,6 +58,8 @@ const parts = createParts(composerPrimitive, {
   stop: "button",
   restored: "div",
   discard: "button",
+  stash: "button",
+  "restore-stash": "button",
 });
 
 export type ComposerProps = Omit<ComponentProps<typeof parts.Root>, "children"> & { children?: JSX.Element };
@@ -205,6 +207,8 @@ export function ComposerAttach(props: ComponentProps<typeof FileInputTrigger>) {
 
 /** Empties a restored draft and removes it from `draftStorage`. */
 export const ComposerDiscard = parts.Discard;
+export const ComposerStash = parts.Stash;
+export const ComposerRestoreStash = parts.RestoreStash;
 
 /** "Draft restored" with Discard, shown while a draft restored from `draftStorage` is still unedited. */
 export function ComposerRestored(props: ComponentProps<typeof parts.Restored>) {

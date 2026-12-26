@@ -1,6 +1,7 @@
 import type { AttachmentItem } from "@kind-ui/agent-ui/core";
 import { defineAttachments, type KindAttachmentsElement } from "../../../../src/web/attachments.js";
 import { defineComposer, type KindComposerElement } from "../../../../src/web/composer.js";
+import { defineQueue } from "../../../../src/web/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
@@ -14,12 +15,13 @@ import {
 
 const unsettled = new Promise<void>(() => {});
 
-const markup = (attributes: string) => `
+const markup = (attributes: string, engine = false) => `
   <div class="mx-auto max-w-xl p-6">
     <kind-composer ${attributes}>
       <form aria-label="Message">
         <ui-file-input>
           <ui-file-input-dropzone>
+            ${engine ? "<kind-queue></kind-queue>" : ""}
             <kind-composer-attachments><kind-attachments aria-label="Attachments"></kind-attachments></kind-composer-attachments>
             <kind-composer-input>
               <ui-token-input>
@@ -40,17 +42,36 @@ const markup = (attributes: string) => `
             <kind-composer-restored></kind-composer-restored>
             <kind-composer-submit><button></button></kind-composer-submit>
             <kind-composer-stop><button></button></kind-composer-stop>
+            ${
+              engine
+                ? `<div style="grid-area: restored">
+                     <kind-composer-stash><button>Stash draft</button></kind-composer-stash>
+                     <kind-composer-restore-stash><button>Restore stashed draft</button></kind-composer-restore-stash>
+                   </div>
+                   <kind-composer-send-menu></kind-composer-send-menu>`
+                : ""
+            }
           </ui-file-input-dropzone>
         </ui-file-input>
       </form>
     </kind-composer>
-  </div>`;
+  </div>
+  ${engine ? '<button type="button" data-finish>Finish turn</button>' : ""}`;
 
 function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "mod-enter") {
   defineComposer();
   const focus = params.has("focus") ? " focus-on-paste focus-on-open" : "";
-  root.innerHTML = markup(`accept="image/*,.txt,.md" max-size="3072" submit-on="${submitOn}"${focus}`);
+  const engine = params.has("engine");
+  if (engine) defineQueue();
+  const options = engine ? " running hold-send draft-stash" : "";
+  root.innerHTML = markup(
+    `accept="image/*,.txt,.md" max-size="3072" submit-on="${submitOn}"${focus}${options}`,
+    engine,
+  );
   const composer = root.querySelector("kind-composer") as KindComposerElement;
+  root.querySelector("[data-finish]")?.addEventListener("click", () => {
+    composer.running = false;
+  });
   const { onSubmit, onStop } = recorder();
   Object.assign(composer, {
     mentions,
@@ -60,7 +81,11 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     ...draftOptions(params),
     ...uploadOptions(params),
   });
-  if (params.has("motion")) composer.setAttribute("motion", params.get("motion") as string);
+  const motion = params.get("motion");
+  if (motion !== null) {
+    composer.setAttribute("motion", motion);
+    root.querySelector("kind-queue")?.setAttribute("motion", motion);
+  }
   if (focus) composer.parentElement?.insertAdjacentHTML("beforeend", '<input aria-label="Elsewhere">');
   composer.addEventListener("stop", onStop);
   composer.addEventListener("composersubmit", ({ detail }) => detail.waitUntil(onSubmit(detail.value)));

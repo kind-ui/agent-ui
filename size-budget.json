@@ -1,12 +1,12 @@
 {
   "notes": {
-    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front.",
-    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise.",
+    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash.",
+    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash.",
     "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta.",
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 350050,
+  "./core": 352100,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -54,12 +54,12 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 379200
+    "./core": 381250
   },
   "imports": {
     "stepBase": 8400,
     "statusPrimitive": 7200,
-    "composerPrimitive": 55400,
+    "composerPrimitive": 56700,
     "contextMeterPrimitive": 58450,
     "sourcesPrimitive": 43950,
     "inlineCitationPrimitive": 55800,

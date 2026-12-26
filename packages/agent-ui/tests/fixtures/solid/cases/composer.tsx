@@ -7,10 +7,15 @@ import {
   ComposerAttachments,
   ComposerInput,
   ComposerRestored,
+  ComposerRestoreStash,
+  ComposerSendMenu,
+  ComposerStash,
+  ComposerSteer,
   ComposerStop,
   ComposerSubmit,
   ComposerTriggerMenu,
 } from "../../../../src/solid/composer.js";
+import { Queue } from "../../../../src/solid/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
@@ -32,6 +37,7 @@ type FullProps = {
 
 function Full(props: FullProps) {
   const [mounted, setMounted] = createSignal(true);
+  const [running, setRunning] = createSignal(() => props.params.has("engine"));
   const [draft, setDraft] = createSignal<ComposerDraft>({ text: "", tokens: [], attachments: [] });
   const [draftKey, setDraftKey] = createSignal(() => props.params.get("draftKey") ?? "chat-1");
   const { upload } = uploadOptions(props.params);
@@ -69,6 +75,9 @@ function Full(props: FullProps) {
           maxSize={3072}
           submitOn={props.submitOn ?? "enter"}
           onSubmit={props.onSubmit}
+          holdSend={props.params.has("engine")}
+          draftStash={props.params.has("engine")}
+          running={running()}
           draftStorage={props.drafts.draftStorage}
           upload={upload}
           focusOnPaste={props.params.has("focus")}
@@ -88,6 +97,9 @@ function Full(props: FullProps) {
           onStop={props.params.has("stop") ? props.onStop : undefined}
           motion={props.params.has("motion") ? (props.params.get("motion") as MotionMode) : undefined}
         >
+          <Show when={props.params.has("engine")}>
+            <Queue motion={(props.params.get("motion") as MotionMode | null) ?? undefined} />
+          </Show>
           <ComposerAttachments />
           <ComposerInput aria-label="Prompt" placeholder="Ask anything. Type @ to mention, / for commands">
             <ComposerTriggerMenu />
@@ -96,7 +108,21 @@ function Full(props: FullProps) {
           <ComposerRestored />
           <ComposerSubmit />
           <ComposerStop />
+          <Show when={props.params.has("engine")}>
+            <div style={{ "grid-area": "restored" }}>
+              <ComposerStash>Stash draft</ComposerStash>
+              <ComposerRestoreStash>Restore stashed draft</ComposerRestoreStash>
+            </div>
+            <ComposerSendMenu>
+              <ComposerSteer />
+            </ComposerSendMenu>
+          </Show>
         </Composer>
+        <Show when={props.params.has("engine")}>
+          <button type="button" onClick={() => setRunning(false)}>
+            Finish turn
+          </button>
+        </Show>
         <Show when={props.params.has("focus")}>
           <input aria-label="Elsewhere" />
         </Show>

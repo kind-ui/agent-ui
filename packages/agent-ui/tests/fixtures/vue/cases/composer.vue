@@ -11,11 +11,16 @@ import {
   ComposerAttach,
   ComposerAttachments,
   ComposerInput,
+  ComposerRestoreStash,
   ComposerRestored,
+  ComposerSendMenu,
+  ComposerStash,
+  ComposerSteer,
   ComposerStop,
   ComposerSubmit,
   ComposerTriggerMenu,
 } from "../../../../src/vue/composer.js";
+import { Queue } from "../../../../src/vue/queue.js";
 import { expose } from "../../shared/expose.js";
 import {
   attachmentItems,
@@ -36,6 +41,8 @@ const { onSubmit, onStop } = full ? recorder() : { onSubmit: undefined, onStop: 
 const drafts = full ? { ...draftOptions(props.params), ...uploadOptions(props.params) } : {};
 
 const mounted = shallowRef(true);
+const engine = computed(() => props.params.has("engine"));
+const running = shallowRef(engine.value);
 const draft = shallowRef<ComposerDraft>({ text: "", tokens: [], attachments: [] });
 const draftKey = shallowRef(props.params.get("draftKey") ?? "chat-1");
 const items = shallowRef<AttachmentItem[]>(attachmentItems());
@@ -102,9 +109,13 @@ onMounted(() => {
         :max-size="3072"
         :submit-on="variant === 'mod-enter' ? 'mod-enter' : 'enter'"
         :onSubmit="onSubmit"
+        :hold-send="engine"
+        :draft-stash="engine"
+        :running="running"
         v-bind="options"
         @value-change="onValueChange"
       >
+        <Queue v-if="engine" :motion="motion" />
         <ComposerAttachments />
         <ComposerInput
           aria-label="Prompt"
@@ -117,7 +128,15 @@ onMounted(() => {
         <ComposerRestored />
         <ComposerSubmit />
         <ComposerStop />
+        <template v-if="engine">
+          <div style="grid-area: restored">
+            <ComposerStash>Stash draft</ComposerStash>
+            <ComposerRestoreStash>Restore stashed draft</ComposerRestoreStash>
+          </div>
+          <ComposerSendMenu><ComposerSteer /></ComposerSendMenu>
+        </template>
       </Composer>
+      <button v-if="engine" type="button" @click="running = false">Finish turn</button>
       <input v-if="params.has('focus')" aria-label="Elsewhere" />
     </div>
   </template>

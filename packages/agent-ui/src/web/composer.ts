@@ -322,6 +322,8 @@ export function defineComposer(): void {
     stop: { tag: "kind-composer-stop", target: wrappedButton, display: "contents" },
     restored: "kind-composer-restored",
     discard: { tag: "kind-composer-discard", target: wrappedButton, display: "contents" },
+    stash: { tag: "kind-composer-stash", target: wrappedButton, display: "contents" },
+    "restore-stash": { tag: "kind-composer-restore-stash", target: wrappedButton, display: "contents" },
   });
 }
 
@@ -366,6 +368,8 @@ declare global {
     "kind-composer-trigger-back": HTMLElement;
     "kind-composer-attachments": HTMLElement;
     "kind-composer-submit": HTMLElement;
+    "kind-composer-stash": HTMLElement;
+    "kind-composer-restore-stash": HTMLElement;
     "kind-composer-steer": HTMLElement;
     "kind-composer-send-menu": HTMLElement;
     "kind-composer-send-menu-trigger": HTMLElement;

@@ -230,6 +230,50 @@ test("/ lists commands by group; a command asks for its arguments, and one with 
   await expect.poll(() => drafts(page)).toEqual(["[@status](command:status) "]);
 });
 
+test("a held follow-up can be edited and sends when the turn ends", async ({ page }) => {
+  const editor = await open(page, "case=full&engine&motion=none");
+  await editor.pressSequentially("First draft");
+  await editor.press("Enter");
+  const queued = page.getByRole("listitem").filter({ has: page.getByText("First draft", { exact: true }) });
+  await expect(queued).toBeVisible();
+  await expect(editor).toHaveText("");
+  expect(await drafts(page)).toEqual([]);
+  await queued.focus();
+  await queued.getByRole("button", { name: "Edit" }).click();
+  await expect(editor).toHaveText("First draft");
+  await expect(editor).toBeFocused();
+  await editor.pressSequentially(" edited");
+  await page.getByRole("button", { name: "Queue", exact: true }).click();
+  const requeued = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("First draft edited", { exact: true }) });
+  await expect(requeued).toBeVisible();
+  await editor.pressSequentially("Next draft");
+  await page.getByRole("button", { name: "Finish turn" }).click();
+  await expect.poll(() => drafts(page)).toEqual(["First draft edited"]);
+  await expect(requeued).toContainText("Sending");
+  await settle(page, "resolve");
+  await expect(requeued).toHaveCount(0);
+  await expect(editor).toHaveText("Next draft");
+});
+
+test("a stashed draft returns only to an empty editor", async ({ page }) => {
+  const editor = await open(page, "case=full&engine&motion=none");
+  await editor.pressSequentially("Park this");
+  await page.getByRole("button", { name: "Stash draft", exact: true }).click();
+  await expect(editor).toHaveText("");
+  await expect(editor).toBeFocused();
+  await editor.pressSequentially("New draft");
+  const restore = page.getByRole("button", { name: "Restore stashed draft" });
+  await expect(restore).toBeDisabled();
+  await editor.press("ControlOrMeta+a");
+  await editor.press("Backspace");
+  await restore.click();
+  await expect(editor).toHaveText("Park this");
+  await expect(editor).toBeFocused();
+  expect(await drafts(page)).toEqual([]);
+});
+
 // A Trigger Menu that connects before its editor attaches writes these only once the editor changes, so every layer
 // checks them after the first keystroke.
 test("the first keystroke gives the editor its Trigger Menu attributes", async ({ page }) => {

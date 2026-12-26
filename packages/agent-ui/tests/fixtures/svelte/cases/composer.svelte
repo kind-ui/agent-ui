@@ -10,11 +10,16 @@
     ComposerAttach,
     ComposerAttachments,
     ComposerInput,
+    ComposerRestoreStash,
     ComposerRestored,
+    ComposerSendMenu,
+    ComposerStash,
+    ComposerSteer,
     ComposerStop,
     ComposerSubmit,
     ComposerTriggerMenu,
   } from "../../../../src/svelte/composer/index.js";
+  import { Queue } from "../../../../src/svelte/queue/index.js";
   import {
     attachmentItems,
     attachmentsHost,
@@ -33,6 +38,8 @@
   const isFull = $derived(variant === "full" || variant === "mod-enter");
   const motion = $derived(params.has("motion") ? (params.get("motion") as MotionMode) : undefined);
   let mounted = $state(true);
+  const engine = $derived(params.has("engine"));
+  let finished = $state(false);
   let draft: ComposerDraft = $state.raw({ text: "", tokens: [], attachments: [] });
   let draftKey = $derived(params.get("draftKey") ?? "chat-1");
   const { onSubmit, onStop } = $derived(isFull ? recorder() : { onSubmit: undefined, onStop: undefined });
@@ -51,6 +58,7 @@
     else draft = value;
   };
   let items: AttachmentItem[] = $state.raw(attachmentItems());
+  const isRunning = $derived(engine && !finished);
 
   expose({
     unmountComposer: () => (mounted = false),
@@ -80,10 +88,13 @@
       maxSize={3072}
       submitOn={variant === "mod-enter" ? "mod-enter" : "enter"}
       {onSubmit}
+      holdSend={engine}
+      draftStash={engine}
+      running={isRunning}
       {...options}
       {onValueChange}
     >
-      <ComposerAttachments
+      {#if engine}<Queue {motion} />{/if}<ComposerAttachments
       /><ComposerInput
         aria-label="Prompt"
         placeholder="Ask anything. Type @ to mention, / for commands"
@@ -97,7 +108,15 @@
       /><ComposerRestored
       /><ComposerSubmit
       /><ComposerStop />
+      {#if engine}
+        <div style="grid-area: restored">
+          <ComposerStash>Stash draft</ComposerStash>
+          <ComposerRestoreStash>Restore stashed draft</ComposerRestoreStash>
+        </div>
+        <ComposerSendMenu><ComposerSteer /></ComposerSendMenu>
+      {/if}
     </Composer>
+    {#if engine}<button type="button" onclick={() => (finished = true)}>Finish turn</button>{/if}
     {#if params.has("focus")}<input aria-label="Elsewhere" />{/if}
   </div>
 {:else if variant === "attachments"}

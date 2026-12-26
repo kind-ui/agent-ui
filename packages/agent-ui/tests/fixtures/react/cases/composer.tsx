@@ -7,6 +7,10 @@ import {
   ComposerAttachments,
   ComposerInput,
   ComposerRestored,
+  ComposerRestoreStash,
+  ComposerSendMenu,
+  ComposerStash,
+  ComposerSteer,
   ComposerStop,
   ComposerSubmit,
   ComposerTriggerMenu,
@@ -32,6 +36,8 @@ type FullProps = {
 
 function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
   const [mounted, setMounted] = useState(true);
+  const engine = params.has("engine");
+  const [running, setRunning] = useState(engine);
   const [draft, setDraft] = useState<ComposerDraft>({ text: "", tokens: [], attachments: [] });
   const [draftKey, setDraftKey] = useState(params.get("draftKey") ?? "chat-1");
   const [uploads] = useState(() => uploadOptions(params));
@@ -54,6 +60,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         maxSize={3072}
         submitOn={submitOn ?? "enter"}
         onSubmit={onSubmit}
+        {...(engine ? { holdSend: true, draftStash: true, running } : {})}
         {...drafts}
         {...uploads}
         {...(params.has("focus") ? { focusOnPaste: true, focusOnOpen: true } : {})}
@@ -66,6 +73,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         {...(params.has("stop") ? { onStop } : {})}
         {...(params.has("motion") ? { motion: params.get("motion") as MotionMode } : {})}
       >
+        {engine ? <Queue motion={(params.get("motion") as MotionMode | null) ?? undefined} /> : null}
         <ComposerAttachments />
         <ComposerInput
           aria-label="Prompt"
@@ -81,7 +89,23 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         <ComposerRestored />
         <ComposerSubmit />
         <ComposerStop />
+        {engine ? (
+          <>
+            <div style={{ gridArea: "restored" }}>
+              <ComposerStash>Stash draft</ComposerStash>
+              <ComposerRestoreStash>Restore stashed draft</ComposerRestoreStash>
+            </div>
+            <ComposerSendMenu>
+              <ComposerSteer />
+            </ComposerSendMenu>
+          </>
+        ) : null}
       </Composer>
+      {engine ? (
+        <button type="button" onClick={() => setRunning(false)}>
+          Finish turn
+        </button>
+      ) : null}
       {params.has("focus") ? <input aria-label="Elsewhere" /> : null}
     </div>
   );

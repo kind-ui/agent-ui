@@ -48,7 +48,14 @@ import { memo } from "../memo.js";
 import { cancel, enter, exit, type MotionMode, resize } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { noteSending } from "../sending.js";
-import { bindTextTarget, TAKE_BACK_SHORTCUT, type TextInsertReason, takeBackText } from "../text-target.js";
+import {
+  type BindHeldQueue,
+  bindTextTarget,
+  type HeldMessage,
+  TAKE_BACK_SHORTCUT,
+  type TextInsertReason,
+  takeBackText,
+} from "../text-target.js";
 import { WORDS } from "../words.js";
 import {
   type ComposerAttachment,
@@ -86,6 +93,9 @@ export type ComposerValueChangeReason =
   | "suggestion"
   | FileInputValueChangeReason
   | "submit"
+  | "hold"
+  | "stash"
+  | "unstash"
   | "restore"
   | "discard-press"
   | TextInsertReason;
@@ -116,6 +126,10 @@ export type ComposerOptions = {
    * draft unless it changed meanwhile, and rejecting keeps it. Otherwise the draft clears right away.
    */
   onSubmit?: (draft: ComposerDraft) => unknown;
+  /** Holds one follow-up during a run in a docked, hostless Queue. Does not replace `onSteer`. */
+  holdSend?: boolean;
+  /** Lets the writer park one uncontrolled draft per conversation for the life of this Composer. */
+  draftStash?: boolean;
   /**
    * Called when Stop is pressed. While it's set, Stop takes Send's place during a pending submission and while
    * `running`.
@@ -219,6 +233,11 @@ export type ComposerOptions = {
 };
 
 export type ComposerState = {
+  holdReady: boolean;
+  holdSend: boolean;
+  held: boolean;
+  stashed: boolean;
+  canStash: boolean;
   maxLength: number | undefined;
   suggestion: string | undefined;
   redactSecrets: boolean;
@@ -317,6 +336,13 @@ export type ComposerApi = {
   sendMenuEvents: Record<string, ComposedHandler>;
   /** Empties a restored draft and removes it from `draftStorage`. Offered only while "Draft restored" shows. */
   readonly discardDraft: ((event?: Event) => void) | undefined;
+  /** Parks the draft until `restoreStash` returns it. */
+  readonly stashDraft: ((event?: Event) => boolean) | undefined;
+  /** Restores the parked draft without replacing an active draft. */
+  readonly restoreStash: ((event?: Event) => boolean) | undefined;
+  /** @internal */
+  bindHeldQueue: BindHeldQueue;
+  ownsDraft: () => boolean;
   /**
    * Takes the page's pastes with `focusOnPaste`, and focuses the prompt with `focusOnOpen`, while the root is in the
    * page. Returns a cleanup.
@@ -462,6 +488,8 @@ export type ComposerPrimitive = ReturnType<
       stop: ComposerSlot;
       restored: ComposerSlot;
       discard: ComposerSlot;
+      stash: ComposerSlot;
+      "restore-stash": ComposerSlot;
     }
   >
 >;
@@ -497,6 +525,8 @@ const presentation = (options: ComposerOptions) => {
     canStop: options.onStop !== undefined,
     running,
     canSteer: running && options.onSteer !== undefined,
+    holdSend: !!options.holdSend && !!options.onSubmit && !options.onSteer && options.value === undefined,
+    canStash: !!options.draftStash && options.value === undefined,
     steerMode: steerModes.includes(wanted) ? wanted : (steerModes[0] as "steer" | "queue"),
     steerModes,
     stopAndSend:
@@ -587,8 +617,16 @@ const redactingCodec = { ...defaultCodec, parse: (text: string) => scanPaste(tex
 const sendable = (state: ComposerState) =>
   !exceedsLength(state) && isSubmittable(state.value) && Object.keys(state.uploads).length === 0;
 
-/** Whether Send shows beside Stop: a turn runs, `onSteer` is set and there's something to send. */
-const showsSend = (state: ComposerState) => state.canSteer && isSubmittable(state.value);
+const canHold = (state: ComposerState) => state.holdSend && state.holdReady;
+const showsSend = (state: ComposerState) =>
+  (state.canSteer || (state.running && canHold(state))) && isSubmittable(state.value);
+const draftEmpty = (draft: ComposerDraft) => draft.text === "" && draft.attachments.length === 0;
+const canStashDraft = (state: ComposerState) =>
+  state.canStash &&
+  !state.disabled &&
+  !state.pending &&
+  !state.steerPending &&
+  !Object.keys(state.uploads).length;
 
 export const composerPrimitive: ComposerPrimitive = definePrimitive({
   name: "kind-composer",
@@ -597,6 +635,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     defaultValue: "value",
     onValueChange: "callback",
     onSubmit: "action",
+    holdSend: "boolean",
+    draftStash: "boolean",
     onStop: "callback",
     running: "boolean",
     onSteer: "action",
@@ -629,6 +669,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       ...presentation(options),
       value: options.value ?? options.defaultValue ?? emptyDraft(),
       pending: false,
+      holdReady: false,
+      held: false,
+      stashed: false,
       attachmentsClosing: false,
       restored: false,
       uploading: false,
@@ -783,11 +826,19 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       ...(error ? { error } : {}),
     });
 
-    const settle = (submitted: ComposerDraft, outcome: "resolved" | "rejected") => {
-      if (destroyed) return;
+    const beginSend = (draft: ComposerDraft) => {
+      noteSending(context, true);
+      store.set({ pending: true, uploading: draft.attachments.length > 0 });
+      announce("Sending", { priority: "polite" });
+    };
+    const endSend = () => {
       noteSending(context, false);
       returningFromStop = store.get().canStop;
       store.set({ pending: false, uploading: false });
+    };
+    const settle = (submitted: ComposerDraft, outcome: "resolved" | "rejected") => {
+      if (destroyed) return;
+      endSend();
       if (outcome === "rejected") announce("Message not sent", { priority: "polite" });
       const current = store.get().value;
       const next = draftAfterSettle(current, submitted, outcome);
@@ -1014,12 +1065,12 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       const { draftStorage, value } = context.options();
       return value === undefined ? draftStorage : undefined;
     };
-    const isEmpty = (draft: ComposerDraft) => draft.text === "" && draft.attachments.length === 0;
     const restore = () => {
       const { draftKey } = context.options();
-      const storage = storageOf();
-      if (draftKey === undefined || !storage || !isEmpty(store.get().value)) return;
+      if (!draftEmpty(store.get().value)) return;
       owner = draftKey;
+      const storage = storageOf();
+      if (draftKey === undefined || !storage) return;
       const text = readSavedDraft(storage, draftKey);
       if (text === undefined) return;
       // Tokens are part of the codec text, so they come back from it.
@@ -1094,7 +1145,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         const storage = storageOf();
         if (storage && owner !== undefined) saveDraft(storage, owner, value);
         // Once the old conversation's text is sent or cleared, the current key's draft comes back.
-        if (isEmpty(value) && owner !== context.options().draftKey) restore();
+        if (draftEmpty(value) && owner !== context.options().draftKey) restore();
       });
       return () => {
         bound = false;
@@ -1103,17 +1154,208 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     const discardRecovery = createFocusRecovery({ fallback: focusEditor });
 
+    const stashes = new Map<string | undefined, ComposerDraft>();
+    type HeldDraft = { draft: ComposerDraft; item: HeldMessage["item"]; armed: boolean; sending: boolean };
+    const holds = new Map<string | undefined, HeldDraft>();
+    const draftKey = () => context.options().draftKey;
+    const ownsDraft = () => !bound || owner === draftKey();
+    const parkChange = createChange({
+      ...context,
+      options: () => {
+        const options = context.options();
+        const key = options.draftKey;
+        return Object.create(options, {
+          onValueChange: {
+            value: (value: ComposerDraft, details: ChangeDetails<ComposerValueChangeReason>) => {
+              options.onValueChange?.(value, details);
+              if (draftKey() !== key || context.options().value !== undefined) details.cancel();
+            },
+          },
+        });
+      },
+    });
+    const stash = (restore: boolean, event?: Event) => {
+      const state = store.get();
+      const key = draftKey();
+      if (!canStashDraft(state) || !ownsDraft()) return false;
+      const parked = stashes.get(key);
+      if (restore ? !parked || !draftEmpty(state.value) : !!parked || draftEmpty(state.value)) return false;
+      const next = restore && parked ? parked : emptyDraft();
+      if (
+        !parkChange("value", next, { reason: restore ? "unstash" : "stash", ...(event && { event }) }) ||
+        store.get().value !== next
+      )
+        return false;
+      if (restore) stashes.delete(key);
+      else stashes.set(key, state.value);
+      store.set({ stashed: !restore });
+      controller.focus({ at: "end" });
+      announce(restore ? "Stashed draft restored" : "Draft stashed", { priority: "polite" });
+      return true;
+    };
+
+    let showHeld: Parameters<BindHeldQueue>[0] | undefined;
+    let view: HeldMessage | undefined;
+    let nextHeldId = 0;
+    const removeHeld = (record: HeldDraft) => {
+      if (holds.get(draftKey()) !== record || record.sending || store.get().disabled) return false;
+      holds.delete(draftKey());
+      updateHeld();
+      return true;
+    };
+    const editHeld = (record: HeldDraft, source: ChangeSource) => {
+      const state = store.get();
+      if (
+        holds.get(draftKey()) !== record ||
+        record.sending ||
+        !canHold(state) ||
+        state.disabled ||
+        !ownsDraft() ||
+        !draftEmpty(state.value)
+      )
+        return false;
+      if (
+        !parkChange("value", record.draft, { reason: "queue-edit", source }) ||
+        store.get().value !== record.draft
+      )
+        return false;
+      removeHeld(record);
+      controller.focus({ at: "end" });
+      return true;
+    };
+    const sendHeld = (record: HeldDraft) => {
+      const { onSubmit } = context.options();
+      const state = store.get();
+      const { running, pending, steerPending, disabled } = state;
+      const key = draftKey();
+      if (
+        holds.get(key) !== record ||
+        record.sending ||
+        running ||
+        pending ||
+        steerPending ||
+        disabled ||
+        !canHold(state) ||
+        !onSubmit
+      )
+        return false;
+      record.armed = false;
+      record.sending = true;
+      updateHeld();
+      const settleHeld = (sent: boolean) => {
+        if (destroyed) return;
+        if (sent) holds.delete(key);
+        else record.sending = false;
+        endSend();
+        updateHeld();
+        if (key === draftKey())
+          announce(sent ? "Queued message sent" : "Queued message not sent", { priority: "polite" });
+      };
+      try {
+        const submission = onSubmit(record.draft);
+        if (isThenable(submission)) {
+          beginSend(record.draft);
+          submission.then(
+            () => settleHeld(true),
+            () => settleHeld(false),
+          );
+        } else settleHeld(true);
+      } catch {
+        settleHeld(false);
+      }
+      return true;
+    };
+    const heldItem = memo((item: HeldDraft["item"], description: string) => ({ ...item, description }));
+    const heldView = memo(
+      (
+        record: HeldDraft,
+        item: HeldDraft["item"],
+        canSend: boolean,
+        canEdit: boolean,
+        canRemove: boolean,
+      ): HeldMessage => ({
+        item,
+        ...(canRemove && { remove: () => removeHeld(record) }),
+        ...(canEdit && { edit: (source: ChangeSource) => editHeld(record, source) }),
+        ...(canSend && { send: () => sendHeld(record) }),
+      }),
+    );
+    const updateHeld = () => {
+      const state = store.get();
+      const record = holds.get(draftKey());
+      const canSend =
+        !!record &&
+        !record.sending &&
+        canHold(state) &&
+        !state.running &&
+        !state.pending &&
+        !state.steerPending &&
+        !state.disabled;
+      const next =
+        record &&
+        heldView(
+          record,
+          heldItem(
+            record.item,
+            record.sending ? "Sending" : record.armed ? "After this turn" : "Send when ready",
+          ),
+          canSend,
+          canHold(state) && !record.sending && !state.disabled && ownsDraft() && draftEmpty(state.value),
+          !record.sending && !state.disabled,
+        );
+      if (next !== view) {
+        view = next;
+        showHeld?.(next);
+      }
+      if (state.held !== !!record) store.set({ held: !!record });
+      if (canSend && record.armed)
+        queueMicrotask(() => {
+          if (!destroyed && record.armed && showHeld) sendHeld(record);
+        });
+    };
+    context.onDestroy(store.subscribe(updateHeld));
+    let parkingKey = draftKey();
+    context.onOptions(() => {
+      const key = draftKey();
+      if (parkingKey !== key) {
+        const record = holds.get(parkingKey);
+        if (record) record.armed = false;
+        parkingKey = key;
+      }
+      store.set({ stashed: stashes.has(key) });
+      updateHeld();
+    });
+
     const submit = () => {
       const { onSubmit } = context.options();
-      const { value, pending, steerPending, running, disabled } = store.get();
-      // Enter never starts a new turn while one runs, one lock covers every way to send, and files upload first.
-      if (disabled || pending || steerPending || running || !onSubmit || !sendable(store.get())) return;
+      const state = store.get();
+      const { value, pending, steerPending, running, disabled } = state;
+      if (disabled || pending || steerPending || !onSubmit || !sendable(state)) return;
+      if (running) {
+        if (!canHold(state) || state.held || !ownsDraft()) return;
+        const key = draftKey();
+        const title = fromText(value.text)
+          .map((part) => (typeof part === "string" ? part : part.label))
+          .join("")
+          .trim();
+        const cleared = emptyDraft();
+        if (!parkChange("value", cleared, { reason: "hold" }) || store.get().value !== cleared) return;
+        holds.set(key, {
+          draft: value,
+          item: { id: `held-${++nextHeldId}`, title: title || "Attachments", status: "pending" },
+          armed: true,
+          sending: false,
+        });
+        history.reset();
+        updateHeld();
+        announce(WORDS.queued, { priority: "polite" });
+        return;
+      }
+      if (canHold(state) && state.held) return;
       history.reset();
       const submission = onSubmit(value);
       if (!isThenable(submission)) return settle(value, "resolved");
-      store.set({ pending: true, uploading: value.attachments.length > 0 });
-      announce("Sending", { priority: "polite" });
-      noteSending(context, true);
+      beginSend(value);
       submission.then(
         () => settle(value, "resolved"),
         () => settle(value, "rejected"),
@@ -1238,8 +1480,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (wasRunning && !running && canStop) returningFromStop = true;
       wasRunning = running;
       // From the options: React's store takes them only after this runs, so a mode that just changed would be stale.
-      const { submitOn, steerMode } = presentation(options);
-      if (keys) store.set({ keys: keysOf(submitOn, steerMode) });
+      const { submitOn, steerMode, holdSend } = presentation(options);
+      if (keys) store.set({ keys: keysOf(submitOn, holdSend ? "queue" : steerMode) });
     });
     context.onDestroy(
       store.subscribe(() => {
@@ -1310,6 +1552,29 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       sendKeydown,
       sendMenu,
       sendMenuEvents,
+      ownsDraft,
+      bindHeldQueue: (show) => {
+        showHeld = show;
+        store.set({ holdReady: true });
+        show(view);
+        return () => {
+          if (showHeld !== show) return;
+          showHeld = undefined;
+          store.set({ holdReady: false });
+        };
+      },
+      get stashDraft() {
+        const state = store.get();
+        return canStashDraft(state) && !state.stashed && !draftEmpty(state.value) && ownsDraft()
+          ? (event?: Event) => stash(false, event)
+          : undefined;
+      },
+      get restoreStash() {
+        const state = store.get();
+        return canStashDraft(state) && state.stashed && draftEmpty(state.value) && ownsDraft()
+          ? (event?: Event) => stash(true, event)
+          : undefined;
+      },
       get discardDraft() {
         const { restored, disabled } = store.get();
         if (!restored || disabled) return undefined;
@@ -1458,7 +1723,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
         attachments: (state) =>
           attachments(state.value.attachments, state.uploads, state.motion, state.disabled, state.canUpload),
-        steer: (state) => steerState(state.steerMode),
+        steer: (state) => steerState(state.canSteer ? state.steerMode : "queue"),
         sendMenu: (state) =>
           sendMenuState(state.steerMode, state.steerModes, state.stopAndSend, state.keys, state.sendMenuOpen),
         sendMenuTrigger: (state) =>
@@ -1495,16 +1760,18 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           () => store.get().running,
           () => !store.get().disabled,
           canTakeBack,
+          api.bindHeldQueue,
         );
         // Key labels depend on the platform, so they're written once the page has hydrated.
-        const { submitOn, steerMode } = store.get();
-        store.set({ keys: keysOf(submitOn, steerMode) });
-        let { running } = store.get();
+        const { submitOn, steerMode, holdSend } = store.get();
+        store.set({ keys: keysOf(submitOn, holdSend ? "queue" : steerMode) });
+        let { running, held } = store.get();
         let takeBack = canTakeBack();
         const unsubscribe = store.subscribe(() => {
           const nextTakeBack = canTakeBack();
-          if (store.get().running === running && takeBack === nextTakeBack) return;
-          running = store.get().running;
+          const current = store.get();
+          if (current.running === running && current.held === held && takeBack === nextTakeBack) return;
+          ({ running, held } = current);
           takeBack = nextTakeBack;
           text.update();
         });
@@ -1606,7 +1873,13 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         type: "button",
         "aria-label": "Send",
         "aria-disabled":
-          state.pending || state.steerPending || state.disabled || !sendable(state) ? "true" : undefined,
+          state.pending ||
+          state.steerPending ||
+          (canHold(state) && state.held) ||
+          state.disabled ||
+          !sendable(state)
+            ? "true"
+            : undefined,
         "data-pending": state.pending ? "" : undefined,
         "data-motion": state.motion,
       }),
@@ -1623,18 +1896,25 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       present: showsSend,
       press: ({ api }, event) => api.sendDraft(event),
       state: (state, { api }) => api.partState.steer(state),
-      attrs: (state) => {
-        const keys = state.keys?.[state.steerMode];
-        const hint = state.steerMode === "steer" ? WORDS.steerTooltip : WORDS.queueHint;
+      attrs: (state, { api }) => {
+        const mode = state.canSteer ? state.steerMode : "queue";
+        const keys = state.keys?.[mode];
+        const hint = mode === "steer" ? WORDS.steerTooltip : WORDS.queueHint;
         return {
           type: "button",
           title: keys ? `${hint} · ${keys.label}` : hint,
           "aria-keyshortcuts": keys?.aria,
           "aria-disabled":
-            state.pending || state.steerPending || state.disabled || !sendable(state) ? "true" : undefined,
+            state.pending ||
+            (!state.canSteer && (state.held || !api.ownsDraft())) ||
+            state.steerPending ||
+            state.disabled ||
+            !sendable(state)
+              ? "true"
+              : undefined,
           "aria-busy": state.steerPending ? "true" : undefined,
           "data-pending": state.steerPending ? "" : undefined,
-          "data-steer-mode": state.steerMode,
+          "data-steer-mode": mode,
           "data-motion": state.motion,
         };
       },
@@ -1651,7 +1931,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     }),
     // Wraps UI SDK's `MenuTrigger`, which agents don't see: `steer`, `queue` and `stopAndSend` are its actions.
     "send-menu-trigger": slot<BaseSlotProps, ComposerSendMenuTriggerState>({
-      present: (state) => showsSend(state) && state.steerModes.length + (state.stopAndSend ? 1 : 0) > 1,
+      present: (state) =>
+        state.canSteer && showsSend(state) && state.steerModes.length + (state.stopAndSend ? 1 : 0) > 1,
       state: (state, { api }) => api.partState.sendMenuTrigger(state),
     }),
     stop: slot({
@@ -1687,6 +1968,32 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       }),
       bind: (el, part) => part.api.discardRecovery.bind(el, part),
     }),
+    stash: slot({
+      role: "button",
+      focus: "native",
+      present: (state) => state.canStash && !state.stashed,
+      press: ({ api }, event) => api.stashDraft?.(event),
+      attrs: (state, { api }) => ({
+        type: "button",
+        "aria-label": "Stash draft",
+        "aria-disabled": api.stashDraft ? undefined : "true",
+        "data-kind-button": "",
+        "data-motion": state.motion,
+      }),
+    }),
+    "restore-stash": slot({
+      role: "button",
+      focus: "native",
+      present: (state) => state.canStash && state.stashed,
+      press: ({ api }, event) => api.restoreStash?.(event),
+      attrs: (state, { api }) => ({
+        type: "button",
+        "aria-label": "Restore stashed draft",
+        "aria-disabled": api.restoreStash ? undefined : "true",
+        "data-kind-button": "",
+        "data-motion": state.motion,
+      }),
+    }),
   }),
   agent: {
     actions: [
@@ -1699,6 +2006,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       "stopAndSend",
       "stop",
       "discardDraft",
+      "stashDraft",
+      "restoreStash",
     ],
   },
 });

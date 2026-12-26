@@ -21,7 +21,14 @@ import { memo } from "../memo.js";
 import { cancel, enter, exit, layout, type MotionMode, resolvedMotion } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { bindStepPanel } from "../step/base.js";
-import { bindTextSource, canInsertText, insertText, TAKE_BACK_SHORTCUT } from "../text-target.js";
+import {
+  type BindHeldQueue,
+  bindTextSource,
+  canInsertText,
+  type HeldMessage,
+  insertText,
+  TAKE_BACK_SHORTCUT,
+} from "../text-target.js";
 import { WORDS } from "../words.js";
 
 /** The section an item shows in: Queued while `pending`, Completed once `complete`. */
@@ -134,6 +141,7 @@ type InnerProps = { value?: string };
 export type QueueSectionState = { title: string; count: number; open: boolean };
 
 export type QueueApi = ListFocus<QueueState, ItemProps> & {
+  isHeld: (item: QueueItem) => boolean;
   /**
    * Moves a pending item among the pending ones, so that as many pending items come before it as come before
    * `index` in `items`, through `onReorder`, whose `details.index` is where that puts it in `items`. Returns whether
@@ -221,16 +229,16 @@ const pendingIds = memo((items: readonly QueueItem[]) =>
   items.filter((item) => item.status === "pending").map((item) => item.id),
 );
 
-const presentation = (options: QueueOptions) => {
-  const items = options.items ?? NO_ITEMS;
+const presentation = (options: QueueOptions, held?: HeldMessage, heldItems = NO_ITEMS) => {
+  const items = options.items ?? (held ? heldItems : NO_ITEMS);
   return {
     label: options.label ?? "Queue",
     items,
     order: pendingIds(items),
     canReorder: options.onReorder !== undefined,
-    canRemove: options.onRemove !== undefined,
-    canSend: options.onSend !== undefined,
-    canEdit: options.onEdit !== undefined,
+    canRemove: held ? !!held.remove : options.onRemove !== undefined,
+    canSend: held ? !!held.send : options.onSend !== undefined,
+    canEdit: held ? !!held.edit : options.onEdit !== undefined,
     sendDisabledReason: options.sendDisabledReason || undefined,
     motion: options.motion ?? "auto",
   };
@@ -329,7 +337,6 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       closing: false,
     };
   },
-  sync: presentation,
   controlled: ["items"],
   api: (context): QueueApi => {
     const { store } = context;
@@ -363,10 +370,10 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
     // An id is forgotten once its row is dropped, so an item added again enters again.
     let mounting = true;
     const known = new Set(store.get().items.map((item) => item.id));
-    const setRows = (rows: LeavingRow<QueueItem>[]) => {
+    const setRows = (rows: LeavingRow<QueueItem>[], update?: Partial<QueueState>) => {
       const ids = new Set(rows.map((row) => row.item.id));
       for (const id of known) if (!ids.has(id)) known.delete(id);
-      store.set({ rows, rowsById: byId(rows) });
+      store.set({ ...update, rows, rowsById: byId(rows) });
     };
 
     // Each item asked to be removed, as it was then: asked again only once the host passes it changed.
@@ -375,19 +382,32 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
     let sent: QueueItem | undefined;
     const sendLock = createPendingAction(context, { state: "sendPending" });
     const editing = new Set<string>();
-    let lastItems = store.get().items;
-    context.onOptions((options) => {
-      const items = options.items ?? NO_ITEMS;
-      if (items === lastItems) return;
-      lastItems = items;
+    let held: HeldMessage | undefined;
+    const heldRows = new WeakSet<QueueItem>();
+    let updateDock: (() => void) | undefined;
+    let options = context.options();
+    const heldItems = memo((item: QueueItem): readonly QueueItem[] => [item]);
+    const refresh = (options: QueueOptions) => {
+      const active = options.items === undefined ? held : undefined;
+      const next = presentation(options, active, active ? heldItems(active.item) : NO_ITEMS);
+      const { items } = next;
+      const previous = store.get();
+      if (items === previous.items) return store.set(next);
       const current = new Map(items.map((item) => [item.id, item]));
       for (const [id, item] of removing) if (current.get(id) !== item) removing.delete(id);
       if (sent && current.get(sent.id) !== sent) {
         sent = undefined;
         sendLock.release();
-        store.set({ sending: null });
+        setRows(leavingRows(previous.rows, items, options.motion), { ...next, sending: null });
+        return;
       }
-      setRows(leavingRows(store.get().rows, items, options.motion));
+      setRows(leavingRows(previous.rows, items, options.motion), next);
+    };
+    context.onOptions((next) => {
+      const eligibilityChanged = (options.items === undefined) !== (next.items === undefined);
+      options = next;
+      if (eligibilityChanged) updateDock?.();
+      refresh(next);
     });
 
     const rowElements = new Map<string, HTMLElement>();
@@ -413,6 +433,7 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       store.set({ openSections, exitingSections });
     };
     const remove = (id: string, event?: Event) => {
+      if (held?.item.id === id && context.options().items === undefined) return held.remove?.() ?? false;
       const item = store.get().items.find((each) => each.id === id);
       if (!item || removing.has(id)) return false;
       const asked = !dispatch(
@@ -437,6 +458,7 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       source: source ?? actionSource(event, reason),
     });
     const send = (id: string, event?: Event) => {
+      if (held?.item.id === id && context.options().items === undefined) return held.send?.() ?? false;
       const { onSend } = context.options();
       const item = queued(id);
       if (!onSend || !item || store.get().sending !== null || store.get().sendDisabledReason) return false;
@@ -454,6 +476,8 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       return true;
     };
     const edit = (id: string, event?: Event, source?: ChangeSource) => {
+      if (held?.item.id === id && context.options().items === undefined)
+        return held.edit?.(source ?? actionSource(event, event ? "edit-press" : "imperative")) ?? false;
       const { onEdit } = context.options();
       const item = queued(id);
       // The text has nowhere to go unless a composer around the Queue takes it, so the item stays.
@@ -477,6 +501,7 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
 
     return {
       ...listFocus,
+      isHeld: (item) => heldRows.has(item),
       get send() {
         const { canSend, sending, order, sendDisabledReason } = store.get();
         return canSend && sending === null && !sendDisabledReason && order.length > 0 ? send : undefined;
@@ -487,11 +512,27 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       },
       takeBack,
       bindDock: (el) => {
-        const unlink = bindTextSource(el, {
+        let boundHold: BindHeldQueue | undefined;
+        let unbindHold: (() => void) | undefined;
+        const link = bindTextSource(el, {
           takeBack,
-          dock: (running, takeBackEnabled) =>
-            store.set({ docked: running !== null, running: running ?? false, takeBackEnabled }),
+          acceptsHeld: () => options.items === undefined,
+          hasHeld: () => !!held && options.items === undefined,
+          dock: (running, takeBackEnabled, hold) => {
+            store.set({ docked: running !== null, running: running ?? false, takeBackEnabled });
+            if (boundHold === hold) return;
+            boundHold = hold;
+            unbindHold?.();
+            held = undefined;
+            unbindHold = hold?.((message) => {
+              held = message;
+              if (message) heldRows.add(message.item);
+              refresh(options);
+            });
+            if (!hold) refresh(options);
+          },
         });
+        updateDock = link.update;
         let filled = store.get().order.length > 0;
         const unsubscribe = store.subscribe(() => {
           const { docked, order, motion } = store.get();
@@ -511,7 +552,8 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
         });
         return () => {
           unsubscribe();
-          unlink();
+          updateDock = undefined;
+          link.cleanup();
           cancel(el);
         };
       },
@@ -775,6 +817,10 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
     "item-description": slot<InnerProps, { description: string }>({
       props: fromItem,
       state: (state, { key }) => ({ description: state.rowsById[key]?.item.description ?? "" }),
+      attrs: (state, { key, api }) => {
+        const row = state.rowsById[key];
+        return { "data-held": row && api.isHeld(row.item) ? "" : undefined };
+      },
     }),
     // A queued row's buttons: Tab reaches the focused row's, and they show on hover or focus, always on touch.
     "item-send": slot<InnerProps>({
