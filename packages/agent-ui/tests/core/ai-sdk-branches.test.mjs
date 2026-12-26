@@ -375,3 +375,49 @@ test("chat branches: a chat whose messages can't be written refuses the switch",
   assert.equal(chat.messages[1], shown);
   assert.deepEqual(at(now().messages[1]), branchOf(1, 2, false));
 });
+
+test("chat rewind: drops a person's message and what came after, giving its text back", async () => {
+  const { actions, now, chat } = setup();
+  await actions.submit({ text: "first" });
+  await actions.submit({ text: "second" });
+  const second = now().messages[2];
+  assert.equal(await actions.rewind(second.id), "second");
+  assert.deepEqual(texts(now()).slice(0, 1), ["first"]);
+  assert.equal(chat.messages.length, 2);
+
+  // The rewound turn stays a branch once the person sends again from there.
+  await actions.submit({ text: "third" });
+  assert.deepEqual(at(now().messages[2]), branchOf(1, 2, false));
+  assert.equal(actions.switchBranch(now().messages[2].id, 0), true);
+  assert.equal(texts(now())[2], "second");
+
+  await assert.rejects(actions.rewind(now().messages[1].id), /no user message/);
+  await assert.rejects(actions.rewind("missing"), /no user message/);
+});
+
+test("chat rewind: a second rewind whose message the first removed fails without touching the chat", async () => {
+  const { actions, chat } = setup();
+  await actions.submit({ text: "first" });
+  await actions.submit({ text: "second" });
+  await actions.submit({ text: "third" });
+  const [second, third] = [chat.messages[2].id, chat.messages[4].id];
+  const results = await Promise.allSettled([actions.rewind(second), actions.rewind(third)]);
+  assert.equal(results[0].value, "second");
+  assert.match(String(results[1].reason), /no user message/);
+  assert.deepEqual(
+    chat.messages.map((message) => message.role),
+    ["user", "assistant"],
+  );
+});
+
+test("chat rewind: a running turn stops first", async () => {
+  const { actions, now, chat } = setup();
+  await actions.submit({ text: "first" });
+  const running = actions.submit({ text: "endless" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(now().running, true);
+  assert.equal(await actions.rewind(chat.messages[2].id), "endless");
+  assert.equal(now().running, false);
+  assert.equal(chat.messages.length, 2);
+  await running;
+});

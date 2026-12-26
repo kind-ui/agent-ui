@@ -109,6 +109,8 @@
     markdownComponents={view.extensions && { inlineCode: HostKeys }}
     connection={view.connection}
     lastSeenId={view.lastSeenId}
+    minimap={view.minimap}
+    rewind={view.rewind}
     onLoadEarlier={view.beginning ? () => {} : undefined}
     hasEarlier={!view.beginning}
     changes={view.changes}

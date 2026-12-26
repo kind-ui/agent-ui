@@ -105,6 +105,8 @@ const chat = useChat<FixtureMessage>({
       :markdown-components="view.extensions && hostComponents"
       :connection="view.connection"
       :last-seen-id="view.lastSeenId"
+      :minimap="view.minimap"
+      :rewind="view.rewind"
       :on-load-earlier="view.beginning ? () => {} : undefined"
       :has-earlier="!view.beginning"
       :changes="view.changes"

@@ -91,13 +91,39 @@ export type StepGroupTitleInput = {
   kinds?: StepGroupKinds | undefined;
   maxClauses?: number | undefined;
   current?: string | undefined;
+  titleStyle?: StepGroupTitleStyle | undefined;
+  durationSeconds?: number | undefined;
 };
+
+/**
+ * How a finished group reads: `"work"` says what was done ("Read 3 files and ran `npm test`"), `"time"` how long it
+ * took ("Worked for 2 min", meta "14 steps"), for a turn's work folded under its answer.
+ */
+export type StepGroupTitleStyle = "work" | "time";
+
+const timed = (status: StepStatus, items: readonly StepGroupItem[], titleStyle?: StepGroupTitleStyle) =>
+  titleStyle === "time" &&
+  (status === "complete" || status === "error" || status === "cancelled") &&
+  !items.some((item) => item.status === "running");
 
 /**
  * The group's title (Wave 7 spec §5): the live step while any runs, the work so far while one waits, the work done
  * (complete and failed steps; stopped ones never did theirs) once finished, "N steps" before anything ran.
  */
-export function stepGroupTitle({ status, items, kinds, maxClauses, current }: StepGroupTitleInput): string {
+export function stepGroupTitle({
+  status,
+  items,
+  kinds,
+  maxClauses,
+  current,
+  titleStyle,
+  durationSeconds,
+}: StepGroupTitleInput): string {
+  if (timed(status, items, titleStyle)) {
+    const duration = durationLabel(durationSeconds);
+    if (status === "cancelled") return duration ? `${WORDS.stoppedAfter} ${duration}` : WORDS.stopped;
+    return duration ? `${WORDS.workedFor} ${duration}` : WORDS.worked;
+  }
   const done = items.filter((item) => item.status === "complete" || item.status === "error");
   const running = items.some((item) => item.status === "running") || status === "running";
   const live =
@@ -111,13 +137,20 @@ export type StepGroupMetaInput = {
   items: readonly StepGroupItem[];
   open: boolean;
   durationSeconds?: number | undefined;
+  titleStyle?: StepGroupTitleStyle | undefined;
 };
 
 /**
  * The group's meta: "3 of 5" while running, "1 waiting" open or "Waiting for approval" folded while a step waits,
  * "1 failed · 41 sec", "Failed after 12 sec", "Stopped after 41 sec", else the duration.
  */
-export function stepGroupMeta({ status, items, open, durationSeconds }: StepGroupMetaInput): string {
+export function stepGroupMeta({
+  status,
+  items,
+  open,
+  durationSeconds,
+  titleStyle,
+}: StepGroupMetaInput): string {
   const count = (test: (status: StepStatus) => boolean) => items.filter((item) => test(item.status)).length;
   const failed = count((each) => each === "error");
   const duration = durationLabel(durationSeconds);
@@ -130,6 +163,8 @@ export function stepGroupMeta({ status, items, open, durationSeconds }: StepGrou
   if (status === "running" || items.some((item) => item.status === "running")) {
     return join(failures, items.length ? `${count(isFinished)} of ${items.length}` : "");
   }
+  // The title says how long, so the meta counts the steps.
+  if (timed(status, items, titleStyle)) return join(failures, steps(items.length));
   if (status === "error")
     return failures ? join(failures, duration) : join(duration && `${WORDS.failedAfter} ${duration}`);
   if (status === "cancelled") return duration ? `${WORDS.stoppedAfter} ${duration}` : "";

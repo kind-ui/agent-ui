@@ -593,6 +593,7 @@ export const components = {
       "suggestion",
       "context-meter",
       "status",
+      "checkpoint",
 
       // genui-g5: Server and wiring
     ],

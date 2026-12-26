@@ -16,6 +16,7 @@ import { plainText } from "../words.js";
 import {
   isFinished,
   type StepGroupKinds,
+  type StepGroupTitleStyle,
   stepGroupFinished,
   stepGroupMeta,
   stepGroupTitle,
@@ -38,6 +39,13 @@ export type StepGroupOptions = StepOptions & {
   minItems?: number;
   /** The live step's words while steps run, like "Running `npm test`". Defaults to the running item's kind and target. */
   current?: string;
+  /**
+   * How the group reads once finished: `"work"` says what was done ("Read 3 files and ran `npm test`"), `"time"` how
+   * long it took, with the steps counted in the meta ("Worked for 2 min", "14 steps"), for a run of steps folded into
+   * one row. While steps run, either reads the live step.
+   * @default "work"
+   */
+  titleStyle?: StepGroupTitleStyle;
   /** Render only visible items with the viewport, rows and row parts. Read when the group mounts. @default false */
   virtualize?: boolean;
   /** Called when the virtual window changes. */
@@ -135,8 +143,16 @@ const words = (options: StepGroupOptions, status: StepStatus, open: boolean) => 
       kinds: options.kinds,
       maxClauses: options.maxClauses,
       current: options.current,
+      titleStyle: options.titleStyle,
+      durationSeconds: options.durationSeconds,
     });
-  const meta = stepGroupMeta({ status, items, open, durationSeconds: options.durationSeconds });
+  const meta = stepGroupMeta({
+    status,
+    items,
+    open,
+    durationSeconds: options.durationSeconds,
+    titleStyle: options.titleStyle,
+  });
   return {
     title,
     meta,
@@ -164,6 +180,7 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     maxClauses: "number",
     minItems: "number",
     current: "string",
+    titleStyle: "string",
     virtualize: "boolean",
     onRowsChange: "callback",
   },

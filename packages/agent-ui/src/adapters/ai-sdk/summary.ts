@@ -197,10 +197,14 @@ export function summarize(
   return summary;
 }
 
-/** Folds a turn's work into one Step Group: `true`, or Step Group's `minItems` and `maxClauses`. */
-export type ChatGroup = boolean | { minItems?: number; maxClauses?: number };
+/**
+ * Step Group's options for a turn's folded work. `titleStyle: "time"` reads a finished turn as how long it worked and
+ * how many steps ("Worked for 2 min", "14 steps") rather than what it did.
+ */
+type GroupOptions = { minItems?: number; maxClauses?: number; titleStyle?: "work" | "time" };
 
-type GroupOptions = { minItems?: number; maxClauses?: number };
+/** Folds a turn's work into one Step Group: `true`, or Step Group's `minItems`, `maxClauses` and `titleStyle`. */
+export type ChatGroup = boolean | GroupOptions;
 const GROUPED: GroupOptions = { maxClauses: 3 };
 const grouped = new WeakMap<GroupOptions, GroupOptions>();
 

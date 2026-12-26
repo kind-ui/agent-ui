@@ -64,6 +64,7 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  type CheckpointScope,
   type ConversationController,
   type ConversationPosition,
   createConversationController,
@@ -99,6 +100,7 @@ import {
 } from "vue";
 import { Attachments } from "./attachments.js";
 import { ChangeReview } from "./change-review.js";
+import { Checkpoint } from "./checkpoint.js";
 import {
   Composer,
   ComposerAttach,
@@ -433,6 +435,19 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   anchorTurns?: boolean;
   /**
+   * A minimap of the chat beside the scrollbar: a line per message, each turn marked, and the part in view. Pressing
+   * or dragging on it moves there.
+   * @default false
+   */
+  minimap?: boolean;
+  /**
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
+   * @default false
+   */
+  rewind?: boolean;
+  /**
    * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
    * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
    */
@@ -459,7 +474,8 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
    * and how long it took. It folds a second after the turn finishes; the answer after the work stays out, as does
-   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
+   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems`, `maxClauses`
+   * and `titleStyle` (`"time"` reads a finished turn as "Worked for 2 min", "14 steps").
    */
   group?: ChatGroup;
   /**
@@ -533,8 +549,11 @@ export type ChatSearch = {
 // Where each chat's reader was, by chat id, for the tab's life.
 const positions = new Map<string, ConversationPosition>();
 
+const REWIND_SCOPES: CheckpointScope[] = ["conversation"];
+
 // Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
 // theirs.
+
 const ChatRow = defineComponent({
   name: "ChatRow",
   props: {
@@ -554,6 +573,8 @@ const ChatRow = defineComponent({
     copy: { type: Boolean, required: true },
     /** Whether the message is the first new since the reader's last visit. */
     since: Boolean,
+    /** With `rewind`, how many messages came after this one, which restoring its checkpoint removes. */
+    later: { type: Number, default: undefined },
     actionsVisibility: { type: String as PropType<MessageActionsVisibility>, default: undefined },
     speech: { type: Object as PropType<SpeechOutput>, default: undefined },
     downloadChat: { type: Function as PropType<() => void>, required: true },
@@ -567,6 +588,7 @@ const ChatRow = defineComponent({
   },
   setup(props) {
     const retry = () => props.actions.retry(props.message.id);
+    const rewind = () => props.actions.rewind(props.message.id);
     const resend = () => props.actions.resend(props.message.id);
     const switchBranch = (index: number) => void props.actions.switchBranch(props.message.id, index);
     const edit = (text: string) => void props.actions.edit(props.message.id, text).catch(() => {});
@@ -631,6 +653,15 @@ const ChatRow = defineComponent({
         { value: props.message.branch?.key ?? props.message.id, index: props.index },
         stable(() => [
           props.since ? h(ConversationNewSince, { index: props.index }) : null,
+          props.later !== undefined
+            ? h(Checkpoint, {
+                "data-chat-checkpoint": "",
+                scopes: REWIND_SCOPES,
+                laterMessages: props.later,
+                restoreText: messageText(props.message),
+                onRestore: rewind,
+              })
+            : null,
           h(
             Message,
             {
@@ -890,6 +921,12 @@ export const ChatConversation = defineComponent(
     };
     const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
     const turnStart = (index: number) => messages.value[index]?.role === "user";
+    // Listed by name, so a bare `rewind` attribute is `""`.
+    const later = (message: ChatViewMessage, index: number) =>
+      props.rewind !== undefined && props.rewind !== false && message.role === "user" && message.revisable
+        ? Math.max(0, messages.value.length - 1 - index)
+        : undefined;
+    const minimap = () => props.minimap !== undefined && props.minimap !== false;
     const newSinceOf = createNewSince();
     const newSince = () => newSinceOf(messages.value, { id: props.lastSeenId, at: props.lastSeenAt });
     // Reads the newest messages when called, so the rows keep one function.
@@ -978,6 +1015,7 @@ export const ChatConversation = defineComponent(
             changes: changes(),
             copy: copy(),
             since: index === newSince(),
+            later: later(message as ChatViewMessage, index),
             actionsVisibility: props.actionsVisibility,
             speech: speech.value,
             downloadChat,
@@ -1007,7 +1045,7 @@ export const ChatConversation = defineComponent(
         default: () => h(ConversationContent, null, { $stable: noSlots(slots), default: content }),
       }),
       h(ConversationJump),
-      finder() || props.turnMarks?.length ? h(ConversationMarks) : null,
+      finder() || props.turnMarks?.length || minimap() ? h(ConversationMarks) : null,
       status(),
     ];
     return () =>
@@ -1023,6 +1061,7 @@ export const ChatConversation = defineComponent(
           // Listed by name, so a bare `anchor-turns` attribute is `""`.
           ...(props.anchorTurns !== false && { turnStart }),
           turnMarks: props.turnMarks,
+          minimap: minimap(),
           activity: props.announceActivity
             ? {
                 thread: toValue(props.chat.id),
@@ -1049,6 +1088,8 @@ export const ChatConversation = defineComponent(
       "search",
       "positionKey",
       "anchorTurns",
+      "minimap",
+      "rewind",
       "announceActivity",
       "turnMarks",
       "lastSeenAt",

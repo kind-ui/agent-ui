@@ -80,6 +80,7 @@
     search = true,
     positionKey,
     anchorTurns = true,
+    rewind = false,
     announceActivity = false,
     lastSeenAt,
     lastSeenId,
@@ -165,6 +166,9 @@
     speech={message.role === "user" ? undefined : speech}
     {downloadChat}
     since={index === newSince}
+    later={rewind && message.role === "user" && message.revisable
+      ? Math.max(0, view.messages.length - 1 - index)
+      : undefined}
     {onFeedback}
     messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
     messageFooter={messageFooter as Snippet<[ChatViewMessage]> | undefined}
@@ -218,7 +222,7 @@
       {/snippet}
     </ConversationContent>
   </ConversationViewport
-  ><ConversationJump />{#if finder || props.turnMarks?.length}<ConversationMarks />{/if}{#if view.connection}<ConnectionStatus
+  ><ConversationJump />{#if finder || props.turnMarks?.length || props.minimap}<ConversationMarks />{/if}{#if view.connection}<ConnectionStatus
       state={view.connection.state}
       resuming={view.connection.resuming}
       onRetry={retry}

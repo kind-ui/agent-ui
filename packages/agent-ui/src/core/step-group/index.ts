@@ -10,6 +10,7 @@ export {
   type StepGroupKinds,
   type StepGroupMetaInput,
   type StepGroupTitleInput,
+  type StepGroupTitleStyle,
   stepGroupFinished,
   stepGroupLive,
   stepGroupMeta,

@@ -119,6 +119,13 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    * @default true
    */
   anchorTurns?: boolean;
+  /**
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
+   * @default false
+   */
+  rewind?: boolean;
   /** Announces when the assistant starts, finishes, stops, or fails. */
   announceActivity?: boolean;
   /**
@@ -148,7 +155,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
    * and how long it took. It folds a second after the turn finishes; the answer after the work stays out, as does
-   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
+   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems`, `maxClauses`
+   * and `titleStyle` (`"time"` reads a finished turn as "Worked for 2 min", "14 steps").
    */
   group?: ChatGroup;
   /**

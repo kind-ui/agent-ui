@@ -21,6 +21,7 @@ const conversation = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   "turn-rail": "div",
+  minimap: "div",
   "turn-mark": "button",
   earlier: "div",
   "new-since": "div",
@@ -136,7 +137,8 @@ export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
 
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
- * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
+ * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`, and with `minimap`
+ * the whole conversation to scale, `ConversationMinimap`.
  */
 export function ConversationMarks(props: ConversationMarksProps) {
   return (
@@ -144,6 +146,7 @@ export function ConversationMarks(props: ConversationMarksProps) {
       {props.children ??
         ((state) => (
           <>
+            <conversation.Minimap />
             <For each={state.marks}>{(step) => <ConversationMark value={String(step)} />}</For>
             <Show when={state.turns.length > 0}>
               <conversation.TurnRail>
@@ -162,3 +165,6 @@ export function ConversationMarks(props: ConversationMarksProps) {
 
 /** One mark on the track, at `--kind-conversation-mark` (0 to 1) down it. `value` is its step. */
 export const ConversationMark = conversation.Mark;
+
+/** The minimap `ConversationMarks` draws with `minimap`: the whole conversation to scale and a window where the view is. */
+export const ConversationMinimap = conversation.Minimap;
