@@ -1,6 +1,25 @@
 /* Data Table, shared by every render layer. Its frame, header band, rows and Copy are Markdown Table's
    (`markdown-table.css`); this adds the caption, the sort buttons, row headers and the cells' kinds. */
 @layer components {
+  [data-slot="kind-data-table"] [data-slot="scroll-area-viewport"]:has([data-windowed]) {
+    max-height: 28rem;
+    overflow-anchor: none;
+  }
+
+  [data-slot="kind-data-table-body"][data-windowed]::before,
+  [data-slot="kind-data-table-body"][data-windowed]::after {
+    content: "";
+    display: table-row;
+  }
+
+  [data-slot="kind-data-table-body"][data-windowed]::before {
+    height: var(--kind-table-before);
+  }
+
+  [data-slot="kind-data-table-body"][data-windowed]::after {
+    height: var(--kind-table-after);
+  }
+
   [data-slot="kind-data-table"] {
     /* Lucide "arrow-up" and "chevrons-up-down", see THIRD_PARTY_NOTICES.md. */
     --kind-data-table-sorted-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7'/%3E%3Cpath d='M12 19V5'/%3E%3C/svg%3E");
