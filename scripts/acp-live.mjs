@@ -3,7 +3,7 @@
 // Usage: node scripts/acp-live.mjs <command> [arguments...], for example `npx -y opencode-ai acp`.
 // It runs the agent in a new temporary directory, which it leaves for you to inspect.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
@@ -16,6 +16,7 @@ const [command, ...args] = process.argv.slice(2);
 if (!command) throw new Error("Usage: node scripts/acp-live.mjs <ACP agent> [arguments...]");
 
 const cwd = mkdtempSync(join(tmpdir(), "acp-live-"));
+const written = (name) => existsSync(join(cwd, name)) && readFileSync(join(cwd, name), "utf8").trim();
 const agent = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "inherit"] });
 const chat = createAcpChat(ndJsonStream(Writable.toWeb(agent.stdin), Readable.toWeb(agent.stdout)), { cwd });
 const view = createChatView({ branches: createChatBranches() });
@@ -58,11 +59,11 @@ try {
   await run(
     chat.sendMessage({ text: "Create note.txt containing exactly the word hello. Use your file tools." }),
   );
-  check(readFileSync(join(cwd, "note.txt"), "utf8").trim() === "hello", "the agent wrote note.txt");
+  check(written("note.txt") === "hello", "the agent wrote note.txt");
   const original = chat.messages;
   view.read(chat);
   await run(actions.edit(original[0].id, "Create other.txt containing exactly the word world."));
-  check(readFileSync(join(cwd, "other.txt"), "utf8").trim() === "world", "the edited prompt wrote other.txt");
+  check(written("other.txt") === "world", "the edited prompt wrote other.txt");
   check(view.read(chat).messages[0].branch?.count === 2, "the edit is a second branch");
   check(actions.switchBranch(original[0].id, 0), "switched back to the first branch");
   await run(chat.sendMessage({ text: "What did you write to note.txt? Reply with the word only." }));
@@ -71,5 +72,5 @@ try {
   off();
   chat.close();
   agent.kill();
+  console.log(`workspace: ${cwd}`);
 }
-console.log(`workspace: ${cwd}`);

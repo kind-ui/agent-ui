@@ -52,6 +52,7 @@ flowchart TD
 | `types` | nothing | any runtime module |
 | `core` | `types`, `@ui-sdk/core`, `motion`, the markdown libraries (§6) | React, other UI frameworks, `ai`, Tailwind |
 | `genui` (core subpath: `src/core/genui/`) | `core`, and from `@a2ui/web_core` (exact, optional peer) only `DataModel` from `./state` and `ExpressionParser` from `./expressions`, which bring in neither zod nor Lit (`./state`'s surface models do) | `lit`, zod, `@a2ui/web_core`'s other entries, `@a2ui/agent`, React, other UI frameworks, `ai`, Tailwind |
+| `acp` (core files: `src/core/acp.ts`, `src/core/acp-chat.ts`) | `types`, and `@agentclientprotocol/sdk` (exact, optional peer), which brings its own zod | `core`'s other modules, React, other UI frameworks, `ai`, Tailwind |
 | `adapters/ai-sdk` | `types`, `ai` types | `core`, React, `@ui-sdk/*` |
 | `adapters/ai-sdk/experimental/genui/server` | `types`, `ai` and `@a2ui/agent` (both optional peers; Node only) | `core`, React, `@ui-sdk/*` |
 | `react` | `@kind-ui/agent-ui/core`, `@ui-sdk/react` | `ai`, `web` |
@@ -65,7 +66,7 @@ Rules:
 - Each AI component is one `definePrimitive` definition in `packages/agent-ui/src/core/<component>/`. It owns state, slots, ARIA attributes, keyboard handling, `agent` actions, and `controlled` snapshot keys.
 - Render layers are thin: a `createParts(primitive, tagMap)` call, Tailwind classes, and framework-specific children rendering. They contain no behavior logic. A behavior bug is fixed once, in `core`.
 - Render-layer files import `core` through the public specifier `@kind-ui/agent-ui/core`, never a relative path, so the registry can copy them byte-for-byte.
-- Generative UI stays opt-in. Only the `experimental/genui` subpaths imports `@a2ui/web_core`, and only its two leaves; only `adapters/ai-sdk/experimental/genui/server` imports `@a2ui/agent` or zod; nothing else imports either subpath's modules; and nothing imports `lit`. `scripts/check-ui-sdk-usage.mjs` fails otherwise, and `check:size` fails a client entry whose bundle holds zod or Lit.
+- Generative UI stays opt-in. Only the `experimental/genui` subpaths imports `@a2ui/web_core`, and only its two leaves; only `adapters/ai-sdk/experimental/genui/server` imports `@a2ui/agent`, and only it and the `experimental/acp` entries bundle zod; nothing else imports either subpath's modules; and nothing imports `lit`. `scripts/check-ui-sdk-usage.mjs` fails otherwise, and `check:size` fails a client entry whose bundle holds zod or Lit, or any entry but `experimental/acp`'s that bundles the ACP SDK.
 - Styling uses Tailwind v4 utilities keyed on UI SDK `data-*` state attributes (for example `data-[status=running]:`, `data-open:`). Data-dependent values (progress width, token ratios) use CSS variables set by the primitive. No runtime CSS-in-JS, apart from the search highlight rules (exception "Conversation search highlights").
 - Web Components render into light DOM so Tailwind utilities and consumer styles apply. Custom element tags use the `kind-` prefix (for example `<kind-composer>`).
 - Vue, Svelte and Solid layers (0.7) render the same primitives with the same part names, options, state, classes and default children as the React layer, in each framework's idiom: Vue `v-model:<key>`, scoped slots and a `#render` slot; Svelte `bind:<key>`, snippets and a `render` snippet; Solid props, function children and a `render` prop. File shapes: Vue `src/vue/<name>.ts` (render functions), Svelte `src/svelte/<name>/` (`index.ts` and `.svelte` parts, runes only), Solid `src/solid/<name>.tsx` (Solid 2). The floors are UI SDK's: Vue 3.5, Svelte 5.33, Solid 2.
@@ -232,6 +233,8 @@ Every new check script joins `npm run check`.
 | `@kind-ui/agent-ui/experimental/genui` | Generative UI: A2UI v1.0 surfaces rendered with Agent UI blocks | `@a2ui/web_core` (exact, optional peer: `./state` and `./expressions` only) |
 | `@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui` | Generative UI's data parts on an AI SDK chat, and `surfaceAction` and `surfaceState` for a surface's client wiring | none (`ai` types only) |
 | `@kind-ui/agent-ui/adapters/ai-sdk/experimental/genui/server` | Generative UI on an AI SDK route: the prompt, and the stream that checks the model's A2UI (Node only) | `@a2ui/agent` and `ai` (optional peers) |
+| `@kind-ui/agent-ui/experimental/acp` | The ACP backend over a connection to a coding agent's process, and `ndJsonStream` | `@agentclientprotocol/sdk` (exact, optional peer) |
+| `@kind-ui/agent-ui/experimental/acp/chat` | `createAcpChat`: an ACP agent as a chat for `ChatConversation` and `ChatComposer` in every layer | `@agentclientprotocol/sdk` (exact, optional peer) |
 | `@kind-ui/agent-ui/styles.css` | Tailwind v4 source registration and theme tokens | none |
 
 Every `experimental/` specifier is outside semver: it may change or be removed in a minor release. Generative UI ships only from them, and no other entry reaches its modules (`scripts/check-package.mjs`).
@@ -244,6 +247,7 @@ Dependency policy:
 - The markdown libraries are dependencies pinned exactly (reason: §6): `mdast-util-from-markdown`, `mdast-util-gfm`, `micromark-extension-gfm`, `mdast-util-definitions`, `mdast-util-to-string` (a link's plain text; already part of `mdast-util-from-markdown`), `micromark-util-sanitize-uri`, `marked` (block lexer only), and `remend`.
 - `ansi-sequence-parser` (Terminal's SGR styles, §7) and `stacktrace-parser` (Stack Trace's `stack` text, §7) are dependencies pinned exactly, each behind one core module (`core/ansi.ts`, `core/stack.ts`).
 - `@a2ui/web_core` and `@a2ui/agent` are optional peer dependencies pinned exactly, and move together, since the server validates with the `web_core` the client's `DataModel` and `ExpressionParser` come from (0.18.0 with 0.4.0; the next pair rejects A2UI's own basic examples). Only `./experimental/genui` imports `@a2ui/web_core`, through its two zod-free leaves; only `adapters/ai-sdk/experimental/genui/server` imports `@a2ui/agent`. A consumer installs them only to use those entries, and `.`, `./core` and the other entries import and type-check without them. Every bump of the pair must pass the server-validator test over A2UI's basic examples.
+- `@agentclientprotocol/sdk` is an optional peer dependency pinned exactly. Only the two `experimental/acp` entries import it; a consumer installs it only to use them.
 - `ai` is an optional peer dependency used only for adapter types. A consumer without `ai` must install, typecheck, and run every entry, including the adapter's other exports.
 - No React, Vue, Svelte or Solid peer dependency on the npm package.
 

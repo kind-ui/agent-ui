@@ -20,6 +20,8 @@ type SubagentData = {
   id: string;
   label?: string;
   description?: string;
+  /** What the session last asked the subagent, from their session messages. */
+  task?: string;
   result?: string;
   status: StepStatus;
 };
@@ -33,7 +35,8 @@ type TerminalData = {
 };
 /** Data renderer inputs for an ACP conversation. */
 export type AcpDataTypes = {
-  plan: { items: PlanItem[] };
+  /** A plan's entries, or its text when the agent writes the plan as Markdown. */
+  plan: { items: PlanItem[]; markdown?: string };
   terminal: TerminalData;
   subagent: SubagentData;
 };
@@ -68,7 +71,9 @@ export interface AcpChatOptions {
   cwd: string;
   /** ID the UI uses for the thread. Defaults to a randomly generated ID. */
   id?: string;
+  /** MCP servers each new session connects to. Defaults to none. */
   mcpServers?: Parameters<ReturnType<typeof createAcpBackend>["open"]>[0]["mcpServers"];
+  /** Host-owned terminal operations. Without them the agent is told the client can't run terminals. */
   terminal?: AcpBackendOptions["terminal"];
   /** Reads terminal output from the host that owns the terminal. */
   terminalOutput?(terminalId: string): { output: string; exitCode?: number };
@@ -81,8 +86,49 @@ const planStatus = {
 } as const;
 const toolKey = (sessionId: string, id: string) => JSON.stringify([sessionId, id]);
 
+/** An ACP agent as a chat for `ChatConversation` and `ChatComposer`, or `bindChat` on Web Components. */
+export interface AcpChat {
+  readonly id: string;
+  readonly messages: AcpChatMessage[];
+  readonly status: "ready" | "submitted" | "streaming" | "error";
+  readonly error: Error | undefined;
+  /** The agent refused a prompt until the person signs in. The prompt isn't sent again after signing in. */
+  readonly authRequired: boolean;
+  /** The sign-in methods the agent offers over ACP. */
+  readonly authMethods: readonly { id: string; name: string; description?: string }[];
+  /** Asks the agent to run a sign-in method from `authMethods`. Rejects when it fails. */
+  authenticate(methodId: string): Promise<void>;
+  /** Calls `listener` after every change to what the chat reads. Returns a function that stops it. */
+  subscribe(listener: () => void): () => void;
+  /**
+   * Sends a prompt, or with `messageId` edits that earlier prompt onto a new session: a new one for the first prompt,
+   * else a fork at the agent's cursor. Text only.
+   */
+  sendMessage(message?: {
+    text: string;
+    messageId?: string;
+    files?: FileList | readonly unknown[];
+  }): Promise<void>;
+  /** Asks again in a new session, as editing the prompt before the answer does. */
+  regenerate(options?: { messageId?: string }): Promise<void>;
+  /** Cancels the running turn and waits for it to finish. */
+  stop(): Promise<void>;
+  /** Switches to a branch whose last message is still the head of its session. */
+  setMessages(messages: AcpChatMessage[]): void;
+  clearError(): void;
+  /** Answers a permission request: Allow picks a one-time approval, Deny a rejection. */
+  addToolApprovalResponse(response: { id: string; approved: boolean }): void;
+  /**
+   * Reads a terminal's output again through `terminalOutput`. Call it when a terminal your `terminal` handlers own
+   * writes output or exits.
+   */
+  terminalChanged(terminalId: string): void;
+  /** Closes the connection. Pending requests reject. */
+  close(): void;
+}
+
 /** Adapts a connection to the chat contract shared by all five ChatConversation bindings. */
-export function createAcpChat(stream: Stream, options: AcpChatOptions) {
+export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat {
   const listeners = new Set<() => void>();
   const sessions = new Map<string, string>();
   const heads = new Map<string, string>();
@@ -96,6 +142,8 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions) {
   const tools = new Map<string, ToolCallUpdate>();
   const children = new Map<string, Map<string, SubagentData>>();
   const terminals = new Map<string, TerminalData>();
+  // Messages between the session and its subagents, by message id.
+  const notes = new Map<string, { sender?: string | null; recipient?: string | null; text: string }>();
   let messages: AcpChatMessage[] = [];
   let status: "ready" | "submitted" | "streaming" | "error" = "ready";
   let error: Error | undefined;
@@ -154,6 +202,8 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions) {
       });
     }
   };
+  const planKey = (sessionId: string, plan: string) =>
+    sessionId === active ? plan : JSON.stringify([sessionId, plan]);
   function onUpdate({ sessionId, update }: SessionNotification) {
     if (!turn || !active) return;
     const owned = children.get(active);
@@ -193,27 +243,25 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions) {
         break;
       }
       case "plan":
-      case "plan_update":
-      case "plan_removed": {
+      case "plan_update": {
+        const plan = update.sessionUpdate === "plan" ? undefined : update.plan;
         const entries =
-          update.sessionUpdate === "plan"
-            ? update.entries
-            : update.sessionUpdate === "plan_update" && update.plan.type === "items"
-              ? update.plan.entries
-              : [];
-        const items: PlanItem[] = entries.map((entry, index) => ({
-          id: String(index),
-          title: entry.content,
-          status: planStatus[entry.status],
-        }));
-        const plan =
-          update.sessionUpdate === "plan"
-            ? "plan"
-            : update.sessionUpdate === "plan_update"
-              ? `plan:${update.plan.planId}`
-              : `plan:${update.planId}`;
-        const id = sessionId === active ? plan : JSON.stringify([sessionId, plan]);
-        put({ type: "data-plan", id, data: { items } });
+          update.sessionUpdate === "plan" ? update.entries : plan?.type === "items" ? plan.entries : [];
+        const data: AcpDataTypes["plan"] = {
+          items: entries.map((entry, index) => ({
+            id: String(index),
+            title: entry.content,
+            status: planStatus[entry.status],
+          })),
+          ...(plan?.type === "markdown" && { markdown: plan.content }),
+        };
+        put({ type: "data-plan", id: planKey(sessionId, plan ? `plan:${plan.planId}` : "plan"), data });
+        break;
+      }
+      case "plan_removed": {
+        const id = planKey(sessionId, `plan:${update.planId}`);
+        const shown = (part: AcpPart) => part.type === "data-plan" && part.id === id;
+        if (messages.at(-1)?.parts.some(shown)) parts((previous) => previous.filter((part) => !shown(part)));
         break;
       }
       case "tool_call":
@@ -251,6 +299,28 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions) {
           });
           terminalChanged(content.terminalId);
         }
+        break;
+      }
+      case "session_message":
+      case "session_message_chunk": {
+        if (sessionId !== active) break;
+        const note = notes.get(update.messageId) ?? { text: "" };
+        const text = (content: { type: string; text?: string }) =>
+          content.type === "text" ? (content.text ?? "") : "";
+        if (update.sessionUpdate === "session_message_chunk") note.text += text(update.content);
+        else {
+          if (update.senderSessionId !== undefined) note.sender = update.senderSessionId;
+          if (update.recipientSessionId !== undefined) note.recipient = update.recipientSessionId;
+          if (update.content !== undefined) note.text = (update.content ?? []).map(text).join("");
+        }
+        notes.set(update.messageId, note);
+        const childId = owned?.has(note.recipient ?? "") ? note.recipient : note.sender;
+        const child = childId && owned?.get(childId);
+        if (!childId || !child) break;
+        const next = { ...child, [childId === note.recipient ? "task" : "result"]: note.text };
+        owned?.set(childId, next);
+        if (childId === note.sender) turn.childText.set(childId, note.text);
+        put({ type: "data-subagent", id: childId, data: next });
         break;
       }
       case "subagent_update": {
@@ -295,16 +365,21 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions) {
       permissions.has(id)
     )
       return;
-    const { promise, resolve } = Promise.withResolvers<string | undefined>();
     const { base } = toolPart({ ...tools.get(id), ...toolCall }, id);
+    const offered = (...kinds: string[]) =>
+      kinds.map((kind) => choices.find((option) => option.kind === kind)).find(Boolean)?.optionId;
+    const reject = offered("reject_once", "reject_always");
+    // Allow selects only a one-time approval, so a request without one is declined rather than shown.
+    if (!offered("allow_once")) {
+      put({ ...base, state: "output-error", errorText: "The agent offered no one-time approval" });
+      return reject;
+    }
+    const { promise, resolve } = Promise.withResolvers<string | undefined>();
     const abort = () => {
       if (permissions.delete(id)) put({ ...base, state: "output-error", errorText: "Permission cancelled" });
       resolve(undefined);
     };
     permissions.set(id, (approved) => {
-      const kind = approved ? "allow_once" : "reject_once";
-      const choice = choices.find((option) => option.kind === kind);
-      if (approved && !choice) throw new Error("The agent did not offer Allow once");
       permissions.delete(id);
       if (!approved) denied.add(id);
       put(
@@ -312,7 +387,7 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions) {
           ? { ...base, state: "approval-responded", approval: { id, approved } }
           : { ...base, state: "output-denied", approval: { id, approved } },
       );
-      resolve(choice?.optionId);
+      resolve(approved ? offered("allow_once") : reject);
     });
     signal.addEventListener("abort", abort, { once: true });
     put({ ...base, state: "approval-requested", approval: { id } });

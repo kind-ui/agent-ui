@@ -44,7 +44,7 @@ Pass the chat to `ChatConversation` and `ChatComposer`, or to `bindChat` on Web 
 ```tsx
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@ui-sdk/react/button";
-import type { AcpDataTypes, createAcpChat } from "@kind-ui/agent-ui/experimental/acp/chat";
+import type { AcpChat, AcpDataTypes } from "@kind-ui/agent-ui/experimental/acp/chat";
 import type { UIMessage } from "ai";
 import { ChatComposer, ChatConversation, diffTool } from "@/components/ui/ai-sdk-chat";
 import { ComposerInput, ComposerStop, ComposerSubmit } from "@/components/ui/composer";
@@ -52,8 +52,6 @@ import { Notice } from "@/components/ui/notice";
 import { Plan } from "@/components/ui/plan";
 import { Subagent } from "@/components/ui/subagent";
 import { Terminal } from "@/components/ui/terminal";
-
-type AcpChat = ReturnType<typeof createAcpChat>;
 
 export function CodingChat({ chat }: { chat: AcpChat }) {
   useSyncExternalStore(chat.subscribe, () => chat.messages, () => chat.messages);
@@ -133,9 +131,9 @@ export function CodingChat({ chat }: { chat: AcpChat }) {
 
 ## Show the Agent's Work
 
-Tool requests use the chat's existing approval controls. **Allow** selects an offered allow-once option; **Deny** selects reject-once or cancels the request. The adapter never selects an always-allow option.
+Tool requests use the chat's existing approval controls. **Allow** selects an offered allow-once option; **Deny** selects reject-once, else reject-always. The adapter never selects an always-allow option, so a request that offers no allow-once option is declined and shown as an error.
 
-Use the chat's `data` renderers for `plan`, `terminal` and `subagent`, as in [Show a Coding Agent's Plans, Usage and Subagents](./coding-agent-events.mdx). The terminal host can provide ACP `terminal` handlers and `terminalOutput`; call `chat.terminalChanged(terminalId)` when the output changes. No terminal execution is enabled by default. Give child session tools their own approval just as you would a tool on the main session.
+Use the chat's `data` renderers for `plan`, `terminal` and `subagent`, as in [Show a Coding Agent's Plans, Usage and Subagents](./coding-agent-events.mdx). A plan the agent writes as Markdown arrives as `markdown`, with no `items`, so render it with Markdown instead. A subagent's `task` is what the session last asked it. The terminal host can provide ACP `terminal` handlers and `terminalOutput`; call `chat.terminalChanged(terminalId)` when the output changes. No terminal execution is enabled by default. Give child session tools their own approval just as you would a tool on the main session.
 
 An ACP tool that returns file diffs exposes `{ files }` as both its render input and output under the dynamic name `acpDiff`. Use `diffTool` in `dynamic.acpDiff` to render those files inside the tool row.
 

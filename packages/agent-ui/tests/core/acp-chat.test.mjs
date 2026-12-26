@@ -371,3 +371,123 @@ test("ACP work and child permissions reach the shared chat view", async (t) => {
   await prompt;
   assert.ok(chat.messages.at(-1).parts.every((part) => part.state !== "approval-requested"));
 });
+
+function connect(t, prompt) {
+  const toClient = new TransformStream();
+  const toAgent = new TransformStream();
+  const remote = agent()
+    .onRequest("initialize", () => ({ protocolVersion: PROTOCOL_VERSION }))
+    .onRequest("session/new", () => ({ sessionId: "main" }))
+    .onRequest("session/prompt", async ({ client, params: { sessionId } }) => {
+      await prompt(
+        (update, session = sessionId) => client.notify("session/update", { sessionId: session, update }),
+        client,
+      );
+      return { stopReason: "end_turn" };
+    })
+    .connect({ readable: toAgent.readable, writable: toClient.writable });
+  const chat = createAcpChat(
+    { readable: toClient.readable, writable: toAgent.writable },
+    { cwd: "/workspace" },
+  );
+  t.after(() => {
+    chat.close();
+    remote.close();
+  });
+  return chat;
+}
+
+const dataParts = (chat) => chat.messages.at(-1).parts.filter((part) => part.type.startsWith("data-"));
+
+test("plans are removed by id, unknown removals are ignored and markdown plans keep their text", async (t) => {
+  const chat = connect(t, async (update) => {
+    await update({
+      sessionUpdate: "plan_update",
+      plan: {
+        type: "items",
+        planId: "a",
+        entries: [{ content: "Read", priority: "medium", status: "pending" }],
+      },
+    });
+    await update({
+      sessionUpdate: "plan_update",
+      plan: { type: "markdown", planId: "b", content: "1. Write" },
+    });
+    await update({ sessionUpdate: "plan_removed", planId: "unknown" });
+    await update({ sessionUpdate: "plan_removed", planId: "a" });
+  });
+  await chat.sendMessage({ text: "Plan" });
+  assert.deepEqual(dataParts(chat), [
+    { type: "data-plan", id: "plan:b", data: { items: [], markdown: "1. Write" } },
+  ]);
+});
+
+test("a permission without a one-time approval is never answered with a lasting one", async (t) => {
+  let outcome;
+  const chat = connect(t, async (update, client) => {
+    await update({ sessionUpdate: "tool_call", toolCallId: "run", title: "Run", status: "pending" });
+    ({ outcome } = await client.request("session/request_permission", {
+      sessionId: "main",
+      toolCall: { toolCallId: "run" },
+      options: [
+        { kind: "allow_always", optionId: "always", name: "Always allow" },
+        { kind: "reject_once", optionId: "no", name: "Deny" },
+      ],
+    }));
+  });
+  await chat.sendMessage({ text: "Run it" });
+  assert.deepEqual(outcome, { outcome: "selected", optionId: "no" });
+  const tool = chat.messages.at(-1).parts.find((part) => part.type === "dynamic-tool");
+  assert.equal(tool.state, "output-error");
+  assert.match(tool.errorText, /one-time/);
+});
+
+test("Deny falls back to reject always when the agent offers no reject once", async (t) => {
+  let outcome;
+  const chat = connect(t, async (update, client) => {
+    await update({ sessionUpdate: "tool_call", toolCallId: "run", title: "Run", status: "pending" });
+    ({ outcome } = await client.request("session/request_permission", {
+      sessionId: "main",
+      toolCall: { toolCallId: "run" },
+      options: [
+        { kind: "allow_once", optionId: "yes", name: "Allow" },
+        { kind: "reject_always", optionId: "never", name: "Never" },
+      ],
+    }));
+  });
+  const off = chat.subscribe(() => {
+    const tool = chat.messages.at(-1)?.parts.find((part) => part.type === "dynamic-tool");
+    if (tool?.state !== "approval-requested") return;
+    off();
+    chat.addToolApprovalResponse({ id: tool.approval.id, approved: false });
+  });
+  await chat.sendMessage({ text: "Run it" });
+  assert.deepEqual(outcome, { outcome: "selected", optionId: "never" });
+});
+
+test("messages between the session and a subagent show as its task and result", async (t) => {
+  const chat = connect(t, async (update) => {
+    await update({ sessionUpdate: "subagent_update", sessionId: "editor", title: "Editor" });
+    await update({ sessionUpdate: "session_message", messageId: "m1", recipientSessionId: "editor" });
+    await update({
+      sessionUpdate: "session_message_chunk",
+      messageId: "m1",
+      content: { type: "text", text: "Fix " },
+    });
+    await update({
+      sessionUpdate: "session_message_chunk",
+      messageId: "m1",
+      content: { type: "text", text: "it" },
+    });
+    await update({
+      sessionUpdate: "session_message",
+      messageId: "m2",
+      senderSessionId: "editor",
+      content: [{ type: "text", text: "Fixed" }],
+    });
+  });
+  await chat.sendMessage({ text: "Delegate" });
+  const [subagent] = dataParts(chat);
+  assert.equal(subagent.data.task, "Fix it");
+  assert.equal(subagent.data.result, "Fixed");
+});

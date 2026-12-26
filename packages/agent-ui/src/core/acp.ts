@@ -63,6 +63,10 @@ interface Session {
   turn?: AbortController;
 }
 
+/**
+ * Speaks ACP v1 to an agent over `stream` as a client: it negotiates once, keeps each session's fork points and settles
+ * permission requests through `onPermission`.
+ */
 export function createAcpBackend(stream: Stream, options: AcpBackendOptions = {}): AcpBackend {
   const sessions = new Map<string, Session>();
   const parents = new Map<string, string>();

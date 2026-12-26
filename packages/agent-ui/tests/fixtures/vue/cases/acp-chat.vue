@@ -45,7 +45,7 @@ const signIn = async (id: string) => {
           v-for="method in fixture.chat.authMethods"
           :key="method.id"
           type="button"
-          :disabled="fixture.chat.status === 'submitted'"
+          :disabled="(changes, fixture.chat.status === 'submitted')"
           @click="signIn(method.id)"
         >
           {{ method.name }}

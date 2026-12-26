@@ -18,9 +18,10 @@ const pkg = JSON.parse(readFileSync(join(root, "packages/agent-ui/package.json")
 // A module that exists only in the build, so the entry resolves the package as an app beside it would.
 const ENTRY = join(root, "size-entry.js");
 
-// The isolated ACP and generative UI protocol entries use schema validators from their optional SDKs.
+// Client entries never bundle these; only the generative UI server subpath may (spec §2).
 const SERVER_ONLY = /\/node_modules\/(zod|zod-to-json-schema|lit|lit-html|lit-element|@lit\/[^/]+)\//;
 const SERVER_ENTRIES = new Set(["./adapters/ai-sdk/experimental/genui/server"]);
+// The ACP entries may bundle zod, which their optional SDK validates messages with, but never Lit.
 const ACP_ENTRIES = new Set(["./experimental/acp", "./experimental/acp/chat"]);
 
 const gzipped = (chunks) =>
