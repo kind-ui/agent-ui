@@ -188,6 +188,7 @@ export default {
     "wave-6/shell-keys.spec.ts",
     "wave-6/conversation-search.spec.ts",
     "wave-6/change-review.spec.ts",
+    "wave-6/acp-chat.spec.ts",
     "wave-6/ai-sdk-chat.spec.ts",
     "wave-6/ai-sdk-chat-queue.spec.ts",
     "wave-6/ai-sdk-chat-harness.spec.ts",

@@ -9,15 +9,23 @@ import { chatViewFor, isRunning } from "@kind-ui/agent-ui/adapters/ai-sdk/intern
 import { createSubscriber } from "svelte/reactivity";
 import { chatActions, type UIMessage } from "./view.js";
 
-// One per view, so a component given another chat follows that chat's view.
-const subscribers = new WeakMap<ChatView<never>, () => void>();
-const changesOf = (view: ChatView<never>) => {
-  let changes = subscribers.get(view);
+type Changing = { subscribe(update: () => void): () => void };
+
+// One per view or chat, so a component given another chat follows that chat and its view.
+const subscribers = new WeakMap<Changing, () => void>();
+const changesOf = (source: Changing) => {
+  let changes = subscribers.get(source);
   if (!changes) {
-    changes = createSubscriber((update) => view.subscribe(update));
-    subscribers.set(view, changes);
+    changes = createSubscriber((update) => source.subscribe(update));
+    subscribers.set(source, changes);
   }
   return changes;
+};
+
+/** Reads a chat that isn't reactive but has `subscribe`, as an ACP chat, so it's followed; returns the chat. */
+export const followChat = <Chat extends object>(chat: Chat): Chat => {
+  if (typeof (chat as Partial<Changing>).subscribe === "function") changesOf(chat as unknown as Changing)();
+  return chat;
 };
 
 /** What `useChatView` returns: the chat as the components show it, read reactively, and its handlers. */
@@ -38,14 +46,14 @@ export function useChatView<UI extends UIMessage>(
   // Earlier messages keep their objects, so a streamed chunk changes only the last. The view changes without the
   // chat when a steer is sent.
   const read = $derived.by(() => {
-    const view = chatViewFor(chat(), settings());
+    const view = chatViewFor(followChat(chat()), settings());
     changesOf(view as ChatView<never>)();
     return view.read(chat());
   });
   const messages = $derived(read.messages);
-  const queued = $derived(chatViewFor(chat()).queued(chat()));
+  const queued = $derived(chatViewFor(chat()).queued(followChat(chat())));
   // Read from the chat itself, so reading them doesn't map the messages.
-  const status = $derived(chat().status);
+  const status = $derived(followChat(chat()).status);
   const running = $derived(isRunning(status));
   return {
     get messages() {

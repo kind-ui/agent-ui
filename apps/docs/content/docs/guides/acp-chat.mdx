@@ -1,0 +1,142 @@
+---
+title: Connect an ACP Coding Agent
+description: Connect a local Agent Client Protocol agent to your chat and handle its permission and sign-in requests.
+---
+
+To connect your chat directly to a local agent process, use the ACP backend instead of an AI SDK route. The agent owns its sessions and work. The backend maps its updates to the messages [Chat Conversation and Chat Composer](./ai-sdk-chat.mdx) already use.
+
+<Callout type="warn" title="Experimental">
+  The ACP entries are outside semver. Edit and Regenerate open a new session for the first prompt. For a later prompt, the agent must support session forks and advertise a forkable cursor for it.
+</Callout>
+
+## Connect the Process
+
+Install `@agentclientprotocol/sdk@2.16.1` with `@kind-ui/agent-ui`. On a trusted Node or desktop host, start the ACP executable and pass its stdin and stdout to `ndJsonStream`. Choose the workspace and command on the host. Don't take either from a prompt or an untrusted browser request.
+
+```ts
+import { spawn } from "node:child_process";
+import { Readable, Writable } from "node:stream";
+import { ndJsonStream } from "@kind-ui/agent-ui/experimental/acp";
+import { createAcpChat } from "@kind-ui/agent-ui/experimental/acp/chat";
+
+export function connectAgent(command: string, args: string[], cwd: string) {
+  const process = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "inherit"] });
+  const chat = createAcpChat(
+    ndJsonStream(Writable.toWeb(process.stdin), Readable.toWeb(process.stdout)),
+    { cwd },
+  );
+  const close = () => {
+    chat.close();
+    process.kill();
+  };
+  process.once("error", close);
+  process.once("exit", () => chat.close());
+  return { chat, close };
+}
+```
+
+In the repository, `node scripts/acp-live.mjs <agent-command> [arguments...]` runs an agent in a new temporary directory. It approves a file edit, edits the first prompt onto a branch, then switches back and continues the original session, for example with `npx -y opencode-ai acp`. For a browser app, keep the process on your authenticated host and provide a transport to it; the static docs site doesn't launch agents.
+
+## Render the Chat
+
+Pass the chat to `ChatConversation` and `ChatComposer`, or to `bindChat` on Web Components. Every layer follows the chat through its `subscribe`, so the conversation redraws as the agent writes. Your own reads of `authRequired` and `status`, such as the sign-in notice, need the same subscription: React's `useSyncExternalStore` below, a counter you bump in Vue or Svelte, or a signal in Solid.
+
+```tsx
+import { useState, useSyncExternalStore } from "react";
+import { Button } from "@ui-sdk/react/button";
+import type { AcpChat, AcpDataTypes } from "@kind-ui/agent-ui/experimental/acp/chat";
+import type { UIMessage } from "ai";
+import { ChatComposer, ChatConversation, diffTool } from "@/components/ui/ai-sdk-chat";
+import { ComposerInput, ComposerStop, ComposerSubmit } from "@/components/ui/composer";
+import { Notice } from "@/components/ui/notice";
+import { Plan } from "@/components/ui/plan";
+import { Subagent } from "@/components/ui/subagent";
+import { Terminal } from "@/components/ui/terminal";
+
+export function CodingChat({ chat }: { chat: AcpChat }) {
+  useSyncExternalStore(chat.subscribe, () => chat.messages, () => chat.messages);
+  const status = useSyncExternalStore(chat.subscribe, () => chat.status, () => chat.status);
+  const [signInError, setSignInError] = useState("");
+
+  return (
+    <>
+      {chat.authRequired && (
+        <Notice
+          variant="error"
+          label="Sign in to the agent"
+          actions={chat.authMethods.map((method) => (
+            <Button
+              key={method.id}
+              disabled={status === "submitted"}
+              onClick={async () => {
+                setSignInError("");
+                try {
+                  await chat.authenticate(method.id);
+                } catch (error) {
+                  setSignInError(error instanceof Error ? error.message : "Sign-in failed.");
+                }
+              }}
+            >
+              {method.name}
+            </Button>
+          ))}
+        >
+          {signInError || (chat.authMethods.length ? "Choose a sign-in method." : "Sign in from the agent's CLI.")}
+        </Notice>
+      )}
+      <ChatConversation<UIMessage<unknown, AcpDataTypes>>
+        chat={chat}
+        branches
+        data={{
+          plan: ({ data }) => <Plan items={data.items} />,
+          subagent: ({ data }) => (
+            <Subagent label={data.label} status={data.status} result={data.result} />
+          ),
+          terminal: ({ data }) => (
+            <Terminal label={data.title} status={data.status} output={data.output} exitCode={data.exitCode} />
+          ),
+        }}
+        dynamic={{
+          acpDiff: diffTool({
+            files: (input) => {
+              if (!input || typeof input !== "object" || !("files" in input) || !Array.isArray(input.files))
+                return undefined;
+              return input.files.filter(
+                (file) =>
+                  typeof file?.path === "string" &&
+                  typeof file.before === "string" &&
+                  typeof file.after === "string",
+              );
+            },
+          }),
+        }}
+      />
+      <ChatComposer
+        chat={chat}
+        disabled={chat.authRequired}
+        onValueChange={(draft, details) => {
+          if (draft.attachments.length) details.cancel();
+        }}
+      >
+        <ComposerInput aria-label="Prompt" />
+        <ComposerSubmit />
+        <ComposerStop />
+      </ChatComposer>
+    </>
+  );
+}
+```
+
+`authenticate` asks the agent to run the selected sign-in method. It doesn't collect credentials or send the rejected prompt again. Once sign-in completes, send the prompt explicitly. If the agent doesn't offer an in-protocol method, sign in with its CLI and reconnect.
+
+## Show the Agent's Work
+
+Tool requests use the chat's existing approval controls. **Allow** selects an offered allow-once option; **Deny** selects reject-once, else reject-always. The adapter never selects an always-allow option, so a request that offers no allow-once option is declined and shown as an error.
+
+Use the chat's `data` renderers for `plan`, `terminal` and `subagent`, as in [Show a Coding Agent's Plans, Usage and Subagents](./coding-agent-events.mdx). A plan the agent writes as Markdown arrives as `markdown`, with no `items`, so render it with Markdown instead. A subagent's `task` is what the session last asked it. The terminal host can provide ACP `terminal` handlers and `terminalOutput`; call `chat.terminalChanged(terminalId)` when the output changes. No terminal execution is enabled by default. Give child session tools their own approval just as you would a tool on the main session.
+
+An ACP tool that returns file diffs exposes `{ files }` as both its render input and output under the dynamic name `acpDiff`. Use `diffTool` in `dynamic.acpDiff` to render those files inside the tool row.
+
+Editing a prompt opens a separate agent session and sends only the edited prompt: a new session for the first prompt, or a fork at the agent's cursor for a later one. The branch switcher can return to a saved version if it is still at the head of its ACP session. Without an unambiguous cursor before the prompt or after the preceding answer, the edit fails instead of replaying past prompts. A branch changes conversation history, not the files already changed in the host workspace.
+
+The bridge sends text prompts only. Keep the chat and its connection alive while switching threads. It doesn't load persisted ACP sessions or restore branches after a reconnect.

@@ -1,4 +1,6 @@
 {
+  "src/core/acp.ts": "ACP request cancellation",
+  "src/core/acp-chat.ts": "ACP request cancellation",
   "src/core/composed-events.ts": "Composed UI SDK component events on Web Components",
   "src/core/composer/page-focus.ts": "Composer page paste",
   "src/core/conversation-search/highlights.ts": "Conversation search highlights",

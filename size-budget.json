@@ -7,6 +7,8 @@
   },
   ".": 245,
   "./core": 350050,
+  "./experimental/acp": 47000,
+  "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,

@@ -27,6 +27,7 @@
   import { Queue } from "../queue/index.js";
   import { Status } from "../status/index.js";
   import { type ChatComposerProps, chatActions, type UIMessage } from "./view.js";
+  import { followChat } from "./chat-view.svelte.js";
 
   let {
     chat,
@@ -49,13 +50,13 @@
     () => ({ queue, steer }),
   );
   // Read from the chat itself, so a streamed chunk doesn't map the messages or update the Composer.
-  const running = $derived(isRunning(chat.status));
+  const running = $derived(isRunning(followChat(chat).status));
   // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
-  const waiting = $derived(chatViewFor(chat).waiting(chat));
-  const queued = $derived(chatViewFor(chat).queued(chat));
+  const waiting = $derived(chatViewFor(chat).waiting(followChat(chat)));
+  const queued = $derived(chatViewFor(chat).queued(followChat(chat)));
   const sends = $derived(composerSends(actions, { queue, steer: steer !== undefined, waiting }));
-  const sent = $derived(history === false ? undefined : (history ?? chatViewFor(chat).history(chat)));
-  const usage = $derived(contextSize ? chatViewFor(chat).usage(chat) : undefined);
+  const sent = $derived(history === false ? undefined : (history ?? chatViewFor(chat).history(followChat(chat))));
+  const usage = $derived(contextSize ? chatViewFor(chat).usage(followChat(chat)) : undefined);
   // The settings aren't reactive: follow them while `pending` is read.
   const following = $derived(settings && createSubscriber((update) => settings.subscribe(update)));
   const pending = $derived.by(() => {

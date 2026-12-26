@@ -16,6 +16,7 @@ export default defineConfig({
   server: { hmr: false },
   resolve: {
     alias: {
+      "@kind-ui/agent-ui/experimental/acp/chat": here("../../../src/core/acp-chat.ts"),
       "@kind-ui/agent-ui/experimental/genui/data-table": here(
         "../../../src/core/genui/blocks/data-table/index.ts",
       ),
