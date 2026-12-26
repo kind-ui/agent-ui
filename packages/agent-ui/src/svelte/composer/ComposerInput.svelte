@@ -37,10 +37,10 @@
   {#snippet render(handed: Parameters<NonNullable<InputProps["render"]>>[0])}
     <div {...editorBound ? handed.props : unbound(handed.props)}>{@render handed.children?.(handed.state)}</div>
   {/snippet}
-  {#snippet children({ tokenInput })}
+  {#snippet children({ tokenInput, hasLengthLimit })}
     <TokenInput {...tokenInput} {token}>
       <TokenInputEditor {...props}
       />{@render content?.()}
-    </TokenInput><parts.LengthAlert /><ComposerEditorBound onbound={() => (editorBound = true)} onunbound={() => (editorBound = false)} />
+    </TokenInput>{#if hasLengthLimit}<parts.LengthAlert />{/if}<ComposerEditorBound onbound={() => (editorBound = true)} onunbound={() => (editorBound = false)} />
   {/snippet}
 </parts.Input>

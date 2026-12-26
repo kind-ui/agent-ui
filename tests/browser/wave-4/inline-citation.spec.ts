@@ -142,6 +142,26 @@ test("Next and Previous page through three sources, and the unsafe one is text",
   await expect(many.getByText("Exponential backoff and jitter")).toBeVisible();
 });
 
+test("a card reopens on the page it showed, and stays there once it settles", async ({ page }) => {
+  await open(page);
+  await marker(page, "many").click();
+  const many = card(page, "Sources: 3");
+  const index = many.locator('[data-slot="kind-inline-citation-index"]');
+  await many.getByRole("button", { name: "Next source" }).click();
+  await expect(index).toHaveText("2 of 3");
+  await marker(page, "many").focus();
+  await page.keyboard.press("Escape");
+  // Hiding the content resets a Carousel that stays in the page to its first page.
+  await expect(page.locator('#many [data-slot="kind-inline-citation-content"]')).toBeHidden();
+  await marker(page, "many").click();
+  await expect(many).toBeVisible();
+  await settled(page);
+  await expect(index).toHaveText("2 of 3");
+  await expect(
+    many.locator('[data-slot="carousel-item"][data-in-view]').filter({ hasText: "Exponential backoff" }),
+  ).toHaveCount(1);
+});
+
 test("an owner that keeps the card closed is told of each opening, and it stays closed", async ({
   page,
 }, testInfo) => {
