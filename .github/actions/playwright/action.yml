@@ -1,19 +1,34 @@
 name: Playwright
-description: Playwright's Chromium and its system dependencies, the browser cached by Playwright version.
+description: Playwright's Chromium and its system dependencies, the browser cached by Playwright version and the system packages by runner image.
 runs:
   using: composite
   steps:
     - id: version
       shell: bash
-      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.version }}-chromium
-    - if: steps.cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: npx playwright install --with-deps chromium
-    - if: steps.cache.outputs.cache-hit == 'true'
-      shell: bash
-      run: npx playwright install-deps chromium
+    # The system packages Chromium needs (mostly fonts) are downloaded once per runner image and Playwright version:
+    # an Ubuntu mirror once took 12 minutes to serve them, which ran a release shard out of time.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-apt
+        key: playwright-apt-${{ steps.version.outputs.image }}-${{ steps.version.outputs.version }}
+    - shell: bash
+      env:
+        INSTALL: ${{ steps.cache.outputs.cache-hit == 'true' && 'install-deps' || 'install --with-deps' }}
+      run: |
+        shopt -s nullglob
+        mkdir -p ~/.cache/playwright-apt
+        echo 'Binary::apt-get::APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-downloads > /dev/null
+        cached=(~/.cache/playwright-apt/*.deb)
+        if ((${#cached[@]})); then sudo cp "${cached[@]}" /var/cache/apt/archives/; fi
+        # shellcheck disable=SC2086
+        npx playwright $INSTALL chromium
+        downloaded=(/var/cache/apt/archives/*.deb)
+        if ((${#downloaded[@]})); then cp "${downloaded[@]}" ~/.cache/playwright-apt/; fi

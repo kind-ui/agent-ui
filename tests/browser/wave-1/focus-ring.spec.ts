@@ -8,7 +8,6 @@ import { layerHas, layerOf } from "../layer.js";
 // element by element, and the text fields once more under a host's global `:focus-visible` rule, which beats the
 // layered component styles unless controls.css answers it.
 // Each page is its own test, so CI's shards split the pages.
-test.describe.configure({ mode: "parallel" });
 
 const HOST_RULE = `:focus-visible:not(input, textarea), input:focus-visible, textarea:focus-visible
   { outline: 1px solid red; outline-offset: 3px; }`;
