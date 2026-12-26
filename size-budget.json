@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 347100,
+  "./core": 347550,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,
@@ -40,7 +40,7 @@
     "./experimental/genui/data-table findable-rows": 2400
   },
   "total": {
-    "./core": 370100
+    "./core": 370550
   },
   "imports": {
     "stepBase": 8400,
@@ -84,8 +84,8 @@
     "conversationPrimitive": 57500,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
-    "codeBlockPrimitive": 11750,
-    "previewFramePrimitive": 11450,
+    "codeBlockPrimitive": 11800,
+    "previewFramePrimitive": 11550,
     "toolFramePrimitive": 14000,
     "questionPrimitive": 51500,
     "connectorsPrimitive": 9300,

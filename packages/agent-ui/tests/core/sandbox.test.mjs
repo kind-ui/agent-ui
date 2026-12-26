@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { toolFramePrimitive } from "@kind-ui/agent-ui/core";
+import { previewFramePrimitive, toolFramePrimitive } from "@kind-ui/agent-ui/core";
 import {
   frameBlock,
   mountFrame,
@@ -16,6 +16,7 @@ const PAGE = "https://app.example.com";
 // A container whose iframe records the order its attributes were set and the page it joined.
 const fakeContainer = () => {
   const view = new EventTarget();
+  view.location = { origin: PAGE };
   const content = {
     posted: [],
     postMessage(message, origin) {
@@ -80,6 +81,47 @@ const recorder = () => {
   };
 };
 
+test("an empty preview reports no content before and after binding", () => {
+  const preview = previewFramePrimitive({ html: " \n" });
+  const { container } = fakeContainer();
+  const unbind = previewFramePrimitive.slots.view.bind(container, preview.part("view"));
+  try {
+    assert.equal(preview.get().phase, "empty");
+    assert.match(preview.get().status, /no preview/i);
+  } finally {
+    unbind();
+    preview.destroy();
+  }
+});
+
+test("a preview without a load event stays available and accepts a late load", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const preview = previewFramePrimitive({ html: "<h1>Preview</h1>" });
+  const { container, load } = fakeContainer();
+  const part = preview.part("view");
+  const unbind = previewFramePrimitive.slots.view.bind(container, part);
+  try {
+    mock.timers.tick(15_000);
+    assert.equal(preview.get().phase, "unconfirmed");
+    assert.equal(previewFramePrimitive.slots.view.attrs(preview.get(), part).hidden, undefined);
+    load();
+    assert.equal(preview.get().phase, "ready");
+    assert.equal(preview.get().status, "");
+  } finally {
+    unbind();
+    preview.destroy();
+  }
+});
+
+test("an unavailable tool resource is already blocked in the initial render", () => {
+  const tool = toolFramePrimitive({});
+  try {
+    assert.equal(tool.get().phase, "blocked");
+    assert.match(tool.get().status, /no app/i);
+  } finally {
+    tool.destroy();
+  }
+});
 test("frames refuse other schemes, credentials and the page's own origin", () => {
   assert.equal(frameBlock("https://preview.example.dev/app", PAGE), undefined);
   assert.equal(frameBlock("HTTPS://preview.example.dev", PAGE), undefined);

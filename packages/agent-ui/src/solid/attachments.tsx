@@ -3,7 +3,14 @@ import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
 
-const parts = createParts(attachmentsPrimitive, { root: "ul", item: "li", remove: "span", retry: "span" });
+const parts = createParts(attachmentsPrimitive, {
+  root: "ul",
+  item: "li",
+  image: "img",
+  video: "video",
+  remove: "span",
+  retry: "span",
+});
 
 export type AttachmentsProps = ComponentProps<typeof parts.Root>;
 
@@ -29,23 +36,17 @@ export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "child
     <parts.Item {...props}>
       {(state) => (
         <>
+          <span data-icon="" />
           <Show
+            keyed
             when={state.video}
             fallback={
-              <Show when={state.preview} fallback={<span data-icon="" />}>
-                <img data-preview="" src={state.preview} alt="" />
+              <Show keyed when={state.preview}>
+                {(preview) => <parts.Image src={preview} />}
               </Show>
             }
           >
-            {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: without `controls` the video takes no focus; the chip names the file. */}
-            <video
-              data-preview=""
-              src={`${state.video}#t=0.1`}
-              muted
-              playsinline
-              preload="metadata"
-              aria-hidden="true"
-            />
+            {(video) => <parts.Video src={`${video}#t=0.1`} muted playsinline preload="metadata" />}
           </Show>
           <span data-name="">{state.item?.name}</span>
           <span data-detail="">{state.detail}</span>

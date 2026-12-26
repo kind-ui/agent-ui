@@ -665,7 +665,23 @@ test("Attachments is a live UI SDK primitive with a remove action", async ({ pag
   const list = page.getByRole("list", { name: "Files" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.locator("img")).toHaveCount(1);
+  await expect(list.locator("img")).toBeVisible();
   await expectAgentActions(page, "Files", ["remove"]);
+});
+
+test("an attachment with an undecodable image keeps its file icon and doesn't report an upload error", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await attach(editor, [{ name: "broken.png", size: 10, type: "image/png" }], "paste");
+  const chip = page.getByRole("list", { name: "Attachments" }).getByRole("listitem");
+  const image = chip.locator("img");
+  await expect
+    .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth === 0))
+    .toBe(true);
+  await expect(image).toBeHidden();
+  await expect(chip.locator("[data-icon]")).toBeVisible();
+  await expect(chip).not.toHaveAttribute("data-error");
 });
 
 const chips = {

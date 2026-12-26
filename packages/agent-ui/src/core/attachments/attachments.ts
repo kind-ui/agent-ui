@@ -139,6 +139,8 @@ export type AttachmentsPrimitive = ReturnType<
     {
       root: AttachmentsSlot<BaseSlotProps, AttachmentsRootState>;
       item: AttachmentsSlot<ItemProps & BaseSlotProps, AttachmentState>;
+      image: AttachmentsSlot<BaseSlotProps>;
+      video: AttachmentsSlot<BaseSlotProps>;
       remove: AttachmentsSlot<ItemProps & BaseSlotProps>;
       retry: AttachmentsSlot<ItemProps & BaseSlotProps>;
     }
@@ -156,6 +158,19 @@ const presentation = (options: AttachmentsOptions) => ({
 
 const isImage = (item: AttachmentItem) => item.mediaType?.startsWith("image/") ?? false;
 const isVideo = (item: AttachmentItem) => item.mediaType?.startsWith("video/") ?? false;
+
+const hideThumbnail = ({ currentTarget }: Event) =>
+  (currentTarget as HTMLElement).removeAttribute("data-preview-ready");
+
+function showImage(el: HTMLElement) {
+  const image = el as HTMLImageElement;
+  image.toggleAttribute("data-preview-ready", image.complete && image.naturalWidth > 0);
+}
+
+function showVideo(el: HTMLElement) {
+  const video = el as HTMLVideoElement;
+  video.toggleAttribute("data-preview-ready", video.readyState >= 2 && video.videoWidth > 0);
+}
 
 const rowOf = (state: AttachmentsState, id: string) => state.rows.find((row) => row.item.id === id);
 
@@ -376,6 +391,20 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       bind: (el, part) => {
         part.api.bindPreview(part.props.value);
         return part.api.bindItem(el, part);
+      },
+    }),
+    image: slot({
+      attrs: () => ({ "data-preview": "", alt: "" }),
+      bind: showImage,
+      on: { load: (event) => showImage(event.currentTarget as HTMLElement), error: hideThumbnail },
+    }),
+    video: slot({
+      attrs: () => ({ "data-preview": "", "aria-hidden": "true" }),
+      bind: showVideo,
+      on: {
+        loadeddata: (event) => showVideo(event.currentTarget as HTMLElement),
+        emptied: hideThumbnail,
+        error: hideThumbnail,
       },
     }),
     // Pointer only, like Token Input's remove part: keyboard users press Delete on the item.

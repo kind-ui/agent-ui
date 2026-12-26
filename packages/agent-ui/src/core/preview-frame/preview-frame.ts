@@ -27,8 +27,8 @@ import {
 /** A width the preview shows its page at: the panel's own, a tablet's or a phone's. */
 export type PreviewViewport = "desktop" | "tablet" | "mobile";
 
-/** Where a frame stands: loading, shown, failed to load in time, or refused. */
-export type FramePhase = "loading" | "ready" | "error" | "blocked";
+/** Where a frame stands. A preview can't verify that a page loaded successfully. */
+export type FramePhase = "empty" | "loading" | "ready" | "unconfirmed" | "error" | "blocked";
 
 export type PreviewFrameOptions = {
   /**
@@ -62,9 +62,9 @@ export type PreviewFrameState = FullScreenState & {
   source: FrameSource | undefined;
   /** The `src` option, shown in the address and offered to open or copy unless it's refused. */
   url: string | undefined;
-  /** Whether the page is loading, shown, failed or refused. */
-  phase: FramePhase;
-  /** What the status part says while the page isn't shown. */
+  /** `unconfirmed` means the browser hasn't reported a load; the frame remains available. */
+  phase: Exclude<FramePhase, "error">;
+  /** Text shown before a load is reported or when there is no embeddable source. */
   status: string;
   /** The width the page shows at. */
   viewport: PreviewViewport;
@@ -121,11 +121,12 @@ export const PREVIEW_VIEWPORTS: readonly { value: PreviewViewport; label: string
 
 const LOAD_TIMEOUT_MS = 15_000;
 
-const STATUS: Record<Exclude<FramePhase, "blocked">, string> = {
+const STATUS = {
+  empty: "No preview to show",
   loading: "Loading preview",
   ready: "",
-  error: "The preview didn't load",
-};
+  unconfirmed: "Couldn't confirm that the preview loaded",
+} as const;
 
 const BLOCKS: Record<FrameBlock, string> = {
   scheme: "Only http and https pages can be shown here",
@@ -136,18 +137,18 @@ const isViewport = (value: unknown): value is PreviewViewport =>
   PREVIEW_VIEWPORTS.some((viewport) => viewport.value === value);
 
 const presentation = (options: PreviewFrameOptions) => {
-  const src = options.src || undefined;
+  const src = options.src?.trim() || undefined;
   // Read against a stand-in origin, so the server never links a `javascript:` URL before the frame refuses it.
   const url = src && webUrl(src, "https://page.invalid") ? src : undefined;
   const source: FrameSource | undefined = src
     ? { kind: "url", url: src }
-    : options.html === undefined
-      ? undefined
-      : { kind: "html", html: options.html, csp: options.csp };
+    : options.html?.trim()
+      ? { kind: "html", html: options.html, csp: options.csp }
+      : undefined;
   return { label: options.label || "Preview", source, url };
 };
 
-const phaseState = (phase: Exclude<FramePhase, "blocked">) => ({ phase, status: STATUS[phase] });
+const phaseState = (phase: keyof typeof STATUS) => ({ phase, status: STATUS[phase] });
 
 /**
  * A live page or generated HTML in a sandboxed frame, with a toolbar to reload it, open or copy its URL, show it
@@ -167,14 +168,17 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
     label: "string",
     defaultViewport: "string",
   },
-  state: (options) => ({
-    ...presentation(options),
-    ...phaseState("loading"),
-    viewport: isViewport(options.defaultViewport) ? options.defaultViewport : "desktop",
-    loads: 0,
-    copied: false,
-    ...fullScreenState(),
-  }),
+  state: (options) => {
+    const preview = presentation(options);
+    return {
+      ...preview,
+      ...phaseState(preview.source ? "loading" : "empty"),
+      viewport: isViewport(options.defaultViewport) ? options.defaultViewport : "desktop",
+      loads: 0,
+      copied: false,
+      ...fullScreenState(),
+    };
+  },
   sync: presentation,
   controlled: ["phase", "viewport"],
   api: (context) => {
@@ -284,7 +288,8 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
     view: slot({
       attrs: (state) => ({
         "data-preview-frame-part": "view",
-        hidden: state.phase === "blocked" ? "" : undefined,
+        "aria-busy": state.phase === "loading" ? "true" : undefined,
+        hidden: state.phase === "blocked" || state.phase === "empty" ? "" : undefined,
       }),
       // Adds the frame on the client, so server markup loads nothing.
       bind: (el, { store }) => {
@@ -302,14 +307,19 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
           mounted = undefined;
           clearTimeout(timer);
           const block = source?.kind === "url" ? frameBlock(source.url, pageOrigin) : undefined;
-          if (!source || block) {
-            store.set({ phase: "blocked", status: block ? BLOCKS[block] : "" });
+          if (!source) {
+            store.set(phaseState("empty"));
+            return;
+          }
+          if (block) {
+            store.set({ phase: "blocked", status: BLOCKS[block] });
+            announce(BLOCKS[block], { priority: "polite" });
             return;
           }
           store.set(phaseState("loading"));
           timer = setTimeout(() => {
-            store.set(phaseState("error"));
-            announce(STATUS.error, { priority: "polite" });
+            store.set(phaseState("unconfirmed"));
+            announce(STATUS.unconfirmed, { priority: "polite" });
           }, LOAD_TIMEOUT_MS);
           mounted = mountFrame(el, source, label, {
             onLoad: () => {
@@ -328,7 +338,7 @@ export const previewFramePrimitive: PreviewFramePrimitive = definePrimitive<
       },
     }),
     status: slot<BaseSlotProps, { text: string }>({
-      present: (state) => state.phase !== "ready" && state.source !== undefined,
+      present: (state) => state.phase !== "ready",
       state: (state) => ({ text: state.status }),
       attrs: (state) => ({ "data-preview-frame-part": "status", "data-state": state.phase }),
     }),
