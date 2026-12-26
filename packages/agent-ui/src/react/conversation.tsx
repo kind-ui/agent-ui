@@ -117,7 +117,7 @@ export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
 export function ConversationMarks({
   children = ({ marks, turns }) => (
     <>
-      <conversation.Minimap />
+      <ConversationMinimap />
       {marks.map((step) => (
         <ConversationMark key={step} value={String(step)} />
       ))}
@@ -141,8 +141,11 @@ export function ConversationMarks({
  */
 export const ConversationMark = memo(conversation.Mark);
 
-/** The minimap `ConversationMarks` draws with `minimap`: the whole conversation to scale and a window where the view is. */
-export const ConversationMinimap = conversation.Minimap;
+/**
+ * The minimap `ConversationMarks` draws with `minimap`: the whole conversation to scale and a window where the view is.
+ * Memoized, so marks moving on each search keystroke don't render it.
+ */
+export const ConversationMinimap = memo(conversation.Minimap);
 
 const SKELETON_ROWS = (
   <>

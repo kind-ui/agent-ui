@@ -62,7 +62,7 @@ test("a checkpoint takes the chat back to before a message, and gives its text b
   await expect(dialog).toContainText("1 later message");
   await dialog.getByRole("button", { name: "Restore", exact: true }).click();
 
-  await expect(page.getByText("Run the tests and fix sign in.")).toHaveCount(0);
+  await expect(page.getByRole("log").getByText("Run the tests and fix sign in.")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveText("Run the tests and fix sign in.");
   await expect(page.getByRole("textbox", { name: "Prompt" })).toBeFocused();
 });

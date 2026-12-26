@@ -121,13 +121,14 @@ export function defineConversation(): void {
             error = "",
             markSteps: steps,
             turnMarks: turns,
+            minimap,
           } = instance.get() as ConversationState;
           const earlier = el.querySelector("kind-conversation-earlier");
           const label = earlierLabel(instance.get() as ConversationState);
           if (owns(earlier) && earlier.textContent !== label) earlier.textContent = label;
           const track = el.querySelector("kind-conversation-marks");
           if (track && owns(track)) {
-            if (!track.querySelector(":scope > kind-conversation-minimap"))
+            if (minimap && !track.querySelector(":scope > kind-conversation-minimap"))
               track.prepend(document.createElement("kind-conversation-minimap"));
             if (force || steps !== markSteps) {
               markSteps = steps;
