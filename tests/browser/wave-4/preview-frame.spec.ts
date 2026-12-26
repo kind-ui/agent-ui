@@ -89,6 +89,35 @@ test("a page on this origin is refused, since its scripts could reach the page",
   await expect(button(page, "Copy URL")).toHaveCount(0);
 });
 
+test("a preview without a load event shows a nonblocking notice and can still finish", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/?c=preview-frame&case=scheme");
+  const src = `${crossOrigin(page)}/delayed-preview`;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(src, async (route) => {
+    await promise;
+    await route.fulfill({ contentType: "text/html", body: "<button>Test</button>" });
+  });
+  try {
+    await page.goto(`/?c=preview-frame&case=url&src=${encodeURIComponent(src)}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(root(page)).toHaveAttribute("data-state", "loading");
+    await page.clock.fastForward(15_000);
+    await expect(root(page)).toHaveAttribute("data-state", "unconfirmed");
+    const status = root(page).locator('[data-preview-frame-part="status"]');
+    await expect(status).toHaveText("Couldn't confirm that the preview loaded");
+    await expect(status).toHaveCSS("pointer-events", "none");
+    await expect(view(page)).toBeVisible();
+    resolve();
+    await expect(root(page)).toHaveAttribute("data-state", "ready");
+    await expect(status).toBeHidden();
+    await expect(page.frameLocator("#preview iframe").getByRole("button", { name: "Test" })).toBeVisible();
+  } finally {
+    resolve();
+  }
+});
+
 test("a URL that isn't http or https is refused", async ({ page }) => {
   await load(page, "scheme");
   await expect(root(page)).toHaveAttribute("data-state", "blocked");

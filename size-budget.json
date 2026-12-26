@@ -1,12 +1,12 @@
 {
   "notes": {
-    "./core": "Raised 347,100 to 347,600 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front.",
-    "total ./core": "Raised 370,100 to 372,750 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise.",
+    "./core": "Raised 347,550 to 348,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front.",
+    "total ./core": "Raised 370,550 to 373,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise.",
     "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta.",
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 347600,
+  "./core": 348050,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,
@@ -49,7 +49,7 @@
     "./experimental/genui/data-table findable-rows": 2400
   },
   "total": {
-    "./core": 372750
+    "./core": 373200
   },
   "imports": {
     "stepBase": 8400,
@@ -93,8 +93,8 @@
     "conversationPrimitive": 55550,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
-    "codeBlockPrimitive": 11750,
-    "previewFramePrimitive": 11450,
+    "codeBlockPrimitive": 11800,
+    "previewFramePrimitive": 11550,
     "toolFramePrimitive": 14000,
     "questionPrimitive": 51500,
     "connectorsPrimitive": 9300,

@@ -37,16 +37,26 @@
       outline-offset: var(--kind-focus-offset-inset);
     }
 
-    & > :is([data-preview], [data-icon]) {
+    & > [data-icon],
+    & [data-preview] {
       grid-area: 1 / 1 / span 2;
       width: 2.25rem;
       height: 2.25rem;
       border-radius: var(--kind-radius-md);
     }
 
-    & > [data-preview] {
+    & [data-preview] {
       object-fit: cover;
       background-color: var(--kind-color-hover);
+      visibility: hidden;
+    }
+
+    & [data-preview-ready] {
+      visibility: visible;
+    }
+
+    &:where(:has([data-preview-ready])) > [data-icon] {
+      visibility: hidden;
     }
 
     & > [data-icon] {
@@ -112,7 +122,8 @@
         background-position-x: 100%;
       }
 
-      & > :is([data-preview], [data-icon]) {
+      & > [data-icon],
+      & [data-preview] {
         opacity: 0.5;
       }
     }
