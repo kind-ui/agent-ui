@@ -2,6 +2,7 @@ import {
   announce,
   type ChangeDetails,
   createChange,
+  createStickToBottom,
   createVirtualizer,
   css,
   direct,
@@ -55,7 +56,8 @@ export type TranscriptOptions = {
   /** Called when the search changes, with why. */
   onQueryChange?: (query: string, details: ChangeDetails<TranscriptQueryChangeReason>) => void;
   /**
-   * Whether the segment playing scrolls into view as playback moves, while focus isn't inside the transcript.
+   * Whether the segment playing scrolls into view as playback moves, while focus isn't inside the transcript, and
+   * segments added at the end stay in view while the reader is there.
    * @default true
    */
   follow?: boolean;
@@ -151,7 +153,7 @@ export type TranscriptApi = ListFocus<TranscriptState, TranscriptItemPartProps> 
   wordValues: (state: TranscriptState, id: string) => readonly string[];
   /** Each piece of a segment's text, split into what the search matched. */
   highlights: (state: TranscriptState, id: string) => { speaker: MatchSegment[]; words: MatchSegment[][] };
-  /** Picks the segments in view and follows playback. Called by the viewport part. */
+  /** Picks the segments in view, follows playback and keeps to the end while the reader is there. Called by the viewport part. */
   bindViewport: (el: HTMLElement) => () => void;
   /** Measures a rendered segment, wherever the search puts it. Called by the segment part. */
   measureSegment: (el: HTMLElement, id: string) => () => void;
@@ -410,7 +412,29 @@ export const transcriptPrimitive: TranscriptPrimitive = definePrimitive<
         return index === undefined ? [] : [index];
       },
     });
-    virtual.subscribe(() => store.set({ rows: virtual.items(), size: virtual.size() }));
+    // A live transcript follows segments added at its end while the reader is there, and stops when they scroll up. A
+    // recording opens at its start, so following starts only once the reader reaches the end. The stick measures rows on
+    // every scroll, so it's connected only while the last segment is rendered, and playback elsewhere costs nothing.
+    const stick = createStickToBottom({
+      initial: false,
+      onChange: ({ following }) => {
+        if (following && !store.get().follow) stick.release();
+        stickNearEnd();
+      },
+    });
+    let unstick: (() => void) | undefined;
+    const stickNearEnd = () => {
+      const atEnd = virtual.items().at(-1)?.index === store.get().shown.length - 1;
+      if (atEnd && viewport && !unstick) unstick = stick.connect(viewport);
+      else if (!atEnd && unstick && !stick.get().following) {
+        unstick();
+        unstick = undefined;
+      }
+    };
+    virtual.subscribe(() => {
+      stickNearEnd();
+      store.set({ rows: virtual.items(), size: virtual.size() });
+    });
 
     const behavior = (): ScrollBehavior => {
       const reduced =
@@ -431,6 +455,7 @@ export const transcriptPrimitive: TranscriptPrimitive = definePrimitive<
     context.onOptions((options) => {
       const segments = options.segments ?? NO_SEGMENTS;
       const { currentTime } = options;
+      if (options.follow === false && stick.get().following) stick.release();
       if (segments !== segmentsRead) {
         const before = store.get().segmentsById;
         segmentsRead = segments;
@@ -439,6 +464,9 @@ export const transcriptPrimitive: TranscriptPrimitive = definePrimitive<
         const entering = mounting
           ? NO_IDS
           : segments.filter((segment) => !Object.hasOwn(before, segment.id)).map(({ id }) => id);
+        // A transcript too short to scroll never fires a scroll that starts following, so its view at the end does.
+        if (entering.length > 0 && store.get().follow && viewport && stick.get().atBottom)
+          stick.scrollToBottom();
         store.set({ segments, segmentsById, entering });
         if (entering.length > 0) {
           cancelAnimationFrame(clearEntering);
@@ -578,10 +606,13 @@ export const transcriptPrimitive: TranscriptPrimitive = definePrimitive<
       bindViewport: (el) => {
         viewport = el;
         const disconnect = virtual.connect(el);
+        stickNearEnd();
         store.set({ rows: virtual.items(), size: virtual.size(), measured: true });
         followPlayback();
         return () => {
           disconnect();
+          unstick?.();
+          unstick = undefined;
           viewport = undefined;
         };
       },

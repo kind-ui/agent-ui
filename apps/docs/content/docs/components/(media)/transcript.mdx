@@ -52,7 +52,7 @@ A segment added later fades in once; the ones already there stay where they are.
 
 ### Playback
 
-Pass `currentTime` as the recording plays. The segment at that time gets `aria-current` and its word `data-current`, and the words still to come in it are dimmed; in a gap between segments, nothing is marked. While focus is outside the transcript, a new segment scrolls to the middle of the view. Once someone focuses a time or types a search, the view stays where they put it. Pass `follow={false}` to never scroll.
+Pass `currentTime` as the recording plays. The segment at that time gets `aria-current` and its word `data-current`, and the words still to come in it are dimmed; in a gap between segments, nothing is marked. While focus is outside the transcript, a new segment scrolls to the middle of the view. Once someone focuses a time or types a search, the view stays where they put it. For a live transcript, segments you add at the end stay in view while the reader is at the end, and stop being followed once they scroll up. Pass `follow={false}` to never scroll.
 
 ### Seeking
 
