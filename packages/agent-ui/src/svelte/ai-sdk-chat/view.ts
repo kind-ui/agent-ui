@@ -120,9 +120,9 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = {
    */
   anchorTurns?: boolean;
   /**
-   * A checkpoint above each message the person sent, once the chat isn't running: Restore asks first, then takes the
-   * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
-   * send again. With `branches`, what was rewound stays a branch once they do.
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
    * @default false
    */
   rewind?: boolean;

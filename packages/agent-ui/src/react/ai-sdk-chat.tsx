@@ -80,8 +80,10 @@ import {
 import { createSessionStorage } from "@ui-sdk/core";
 import {
   type ComponentProps,
+  createContext,
   memo,
   type ReactNode,
+  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -401,9 +403,9 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   group?: ChatGroup;
   /**
-   * A checkpoint above each message the person sent, once the chat isn't running: Restore asks first, then takes the
-   * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
-   * send again. With `branches`, what was rewound stays a branch once they do.
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
    * @default false
    */
   rewind?: boolean;
@@ -604,11 +606,7 @@ export function ChatConversation<UI extends UIMessage>({
       group={group}
       extras={extras}
       since={index === newSince}
-      later={
-        rewind && !view.running && message.role === "user" && message.revisable
-          ? messages.length - 1 - index || undefined
-          : undefined
-      }
+      rewindable={rewind && message.role === "user" && message.revisable === true}
     />
   );
   // One element while its inputs stand, so the content rendering again, as a new turn's room below shrinks with
@@ -656,26 +654,28 @@ export function ChatConversation<UI extends UIMessage>({
       {header !== undefined ? <div data-chat-header="">{header}</div> : null}
       {searchBar}
       <ConversationViewport>
-        <ConversationContent>
-          {virtualize ? (
-            ({ rows }) => (
+        <RewindCount value={messages.length}>
+          <ConversationContent>
+            {virtualize ? (
+              ({ rows }) => (
+                <>
+                  {EARLIER}
+                  {rows.map(({ index }) => {
+                    const message = messages[index];
+                    return message ? row(message, index, index) : null;
+                  })}
+                  {rest}
+                </>
+              )
+            ) : (
               <>
                 {EARLIER}
-                {rows.map(({ index }) => {
-                  const message = messages[index];
-                  return message ? row(message, index, index) : null;
-                })}
+                {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
                 {rest}
               </>
-            )
-          ) : (
-            <>
-              {EARLIER}
-              {messages.map((message, index) => row(message, index, message.branch?.key ?? message.id))}
-              {rest}
-            </>
-          )}
-        </ConversationContent>
+            )}
+          </ConversationContent>
+        </RewindCount>
       </ConversationViewport>
       <ConversationJump />
       {searchBar || turnMarks?.length || props.minimap ? MARKS : null}
@@ -741,6 +741,32 @@ const ChatConnectionStatus = /* @__PURE__ */ memo(function ChatConnectionStatus(
   );
 });
 
+// The message count, read only by checkpoints, so a new message renders them and not every row.
+const RewindCount = createContext(0);
+
+const ChatRewind = /* @__PURE__ */ memo(function ChatRewind({
+  id,
+  index,
+  text,
+  actions,
+}: {
+  id: string;
+  index: number;
+  text: string | undefined;
+  actions: ChatActions;
+}) {
+  const count = use(RewindCount);
+  return (
+    <Checkpoint
+      data-chat-checkpoint=""
+      scopes={REWIND_SCOPES}
+      laterMessages={Math.max(0, count - 1 - index)}
+      restoreText={text}
+      onRestore={() => actions.rewind(id)}
+    />
+  );
+});
+
 // Earlier messages keep their objects, so a streamed chunk renders only the last row while `tools` and `data` keep
 // theirs: define them outside the component or in `useMemo`.
 const ChatRow = /* @__PURE__ */ memo(function ChatRow({
@@ -756,7 +782,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   group,
   extras,
   since,
-  later,
+  rewindable,
 }: {
   message: ChatViewMessage;
   index: number;
@@ -766,8 +792,8 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   extras: RowExtras;
   /** Whether the message is the first new since the reader's last visit. */
   since: boolean;
-  /** With `rewind`, how many messages came after this one, which restoring its checkpoint removes. */
-  later?: number | undefined;
+  /** With `rewind`, whether a checkpoint above the message takes the chat back to before it. */
+  rewindable: boolean;
 } & Renderers) {
   const user = message.role === "user";
   const files = user ? fileItems(message.parts as ChatViewPart[]) : [];
@@ -780,15 +806,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
       {since ? <ConversationNewSince index={index} /> : null}
-      {later ? (
-        <Checkpoint
-          data-chat-checkpoint=""
-          scopes={REWIND_SCOPES}
-          laterMessages={later}
-          restoreText={markdown}
-          onRestore={() => actions.rewind(message.id)}
-        />
-      ) : null}
+      {rewindable ? <ChatRewind id={message.id} index={index} text={markdown} actions={actions} /> : null}
       <Message
         aria-label={user ? "Your message" : "Assistant message"}
         messageRole={message.role}

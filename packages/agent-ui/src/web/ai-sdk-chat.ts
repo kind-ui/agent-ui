@@ -321,9 +321,9 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    */
   anchorTurns?: boolean;
   /**
-   * A `kind-checkpoint` above each message the person sent, once the chat isn't running: Restore asks first, then
-   * takes the chat back to before that message, through `actions.rewind`, and gives its text back to the composer to
-   * edit and send again. With `branches`, what was rewound stays a branch once they do.
+   * A `kind-checkpoint` above each message the person sent: Restore asks first, stops a running turn, then takes the
+   * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
+   * send again. With `branches`, what was rewound stays a branch once they do.
    * @default false
    */
   rewind?: boolean;
@@ -1135,9 +1135,9 @@ export function bindChat<UI extends UIMessage>(
     return suggestion;
   };
 
-  // With `rewind`, a person's message has a checkpoint above it while later messages would go.
+  // With `rewind`, a person's message has a checkpoint above it.
   const drawCheckpoint = (entry: Row, message: ChatViewMessage, later: number | undefined) => {
-    if (!later) {
+    if (later === undefined) {
       entry.checkpoint?.remove();
       return;
     }
@@ -1152,6 +1152,8 @@ export function bindChat<UI extends UIMessage>(
       entry.checkpoint = checkpoint;
     }
     if (!entry.checkpoint.isConnected) entry.row.insertBefore(entry.checkpoint, entry.message);
+    // A streamed chunk draws every row, so the checkpoint writes only once its count or message changed.
+    if (entry.checkpoint.laterMessages === later && entry.drawn === message) return;
     write(entry.checkpoint, { laterMessages: later, restoreText: messageText(message) });
   };
 
@@ -1316,9 +1318,7 @@ export function bindChat<UI extends UIMessage>(
         drawCheckpoint(
           entry,
           message,
-          !running && message.role === "user" && message.revisable
-            ? messages.length - 1 - index || undefined
-            : undefined,
+          message.role === "user" && message.revisable ? Math.max(0, messages.length - 1 - index) : undefined,
         );
       // Earlier messages keep their objects, so a streamed chunk draws only the last row.
       if (entry.drawn === message) continue;

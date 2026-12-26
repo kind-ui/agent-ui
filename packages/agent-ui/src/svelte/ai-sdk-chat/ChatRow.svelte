@@ -106,14 +106,13 @@
 </script>
 
 <ConversationRow value={message.branch?.key ?? message.id} {index}
-  >{#if since}<ConversationNewSince {index} />{/if}{#if later}<Checkpoint
+  >{#if since}<ConversationNewSince {index} />{/if}{#if later !== undefined}<Checkpoint
       data-chat-checkpoint=""
       scopes={REWIND_SCOPES}
       laterMessages={later}
       restoreText={markdown}
       onRestore={rewind}
-    />{/if}
-  <Message
+    />{/if}<Message
     aria-label={user ? "Your message" : "Assistant message"}
     messageRole={message.role}
     status={message.status}

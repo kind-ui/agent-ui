@@ -1295,7 +1295,8 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           if (chat.messages.find((each) => each.id === messageId)?.role !== "user")
             throw new Error(`The chat has no user message ${messageId}`);
           await settle();
-          const message = chat.messages.find((each) => each.id === messageId) as UIMessage;
+          const message = chat.messages.find((each) => each.id === messageId);
+          if (message?.role !== "user") throw new Error(`The chat has no user message ${messageId}`);
           const files = message.parts.filter((part) => part.type === "file") as FileUIPart[];
           return keepingQueue(() =>
             chat.sendMessage(files.length > 0 ? { text, files, messageId } : { text, messageId }),
@@ -1330,8 +1331,10 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           if (chat.messages.find((each) => each.id === messageId)?.role !== "user")
             throw new Error(`The chat has no user message ${id}`);
           await settle();
+          // Stopping, or a rewind that ran first, may have removed it meanwhile.
           const at = chat.messages.findIndex((each) => each.id === messageId);
-          const message = chat.messages[at] as UIMessage;
+          const message = chat.messages[at];
+          if (message?.role !== "user") throw new Error(`The chat has no user message ${id}`);
           const kept = chat.messages.slice(0, at);
           if (chat.setMessages) chat.setMessages(kept);
           else (chat as unknown as { messages: UI[] }).messages = kept;

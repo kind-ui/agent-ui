@@ -395,6 +395,21 @@ test("chat rewind: drops a person's message and what came after, giving its text
   await assert.rejects(actions.rewind("missing"), /no user message/);
 });
 
+test("chat rewind: a second rewind whose message the first removed fails without touching the chat", async () => {
+  const { actions, chat } = setup();
+  await actions.submit({ text: "first" });
+  await actions.submit({ text: "second" });
+  await actions.submit({ text: "third" });
+  const [second, third] = [chat.messages[2].id, chat.messages[4].id];
+  const results = await Promise.allSettled([actions.rewind(second), actions.rewind(third)]);
+  assert.equal(results[0].value, "second");
+  assert.match(String(results[1].reason), /no user message/);
+  assert.deepEqual(
+    chat.messages.map((message) => message.role),
+    ["user", "assistant"],
+  );
+});
+
 test("chat rewind: a running turn stops first", async () => {
   const { actions, now, chat } = setup();
   await actions.submit({ text: "first" });

@@ -11,8 +11,7 @@
 </script>
 
 {#snippet steps({ marks, turns }: { marks: readonly number[]; turns: readonly number[] })}
-  <parts.Minimap />{#each marks as step (step)}<parts.Mark value={String(step)} />{/each}
-  {#if turns.length > 0}<parts.TurnRail>{#each turns as index, i (index)}<parts.TurnMark value={String(index)} ordinal={i + 1} />{/each}</parts.TurnRail>{/if}
+  <parts.Minimap />{#each marks as step (step)}<parts.Mark value={String(step)} />{/each}{#if turns.length > 0}<parts.TurnRail>{#each turns as index, i (index)}<parts.TurnMark value={String(index)} ordinal={i + 1} />{/each}</parts.TurnRail>{/if}
 {/snippet}
 
 <parts.Marks {...props} children={children ?? steps} />

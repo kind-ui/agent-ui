@@ -430,9 +430,9 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    */
   minimap?: boolean;
   /**
-   * A checkpoint above each message the person sent, once the chat isn't running: Restore asks first, then takes the
-   * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
-   * send again. With `branches`, what was rewound stays a branch once they do.
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
    * @default false
    */
   rewind?: boolean;
@@ -538,9 +538,10 @@ export type ChatSearch = {
 // Where each chat's reader was, by chat id, for the tab's life.
 const positions = new Map<string, ConversationPosition>();
 
+const REWIND_SCOPES: CheckpointScope[] = ["conversation"];
+
 // Earlier messages keep their objects, so a streamed chunk updates only the last row while `tools` and `data` keep
 // theirs.
-const REWIND_SCOPES: CheckpointScope[] = ["conversation"];
 
 const ChatRow = defineComponent({
   name: "ChatRow",
@@ -641,7 +642,7 @@ const ChatRow = defineComponent({
         { value: props.message.branch?.key ?? props.message.id, index: props.index },
         stable(() => [
           props.since ? h(ConversationNewSince, { index: props.index }) : null,
-          props.later
+          props.later !== undefined
             ? h(Checkpoint, {
                 "data-chat-checkpoint": "",
                 scopes: REWIND_SCOPES,
@@ -911,12 +912,8 @@ export const ChatConversation = defineComponent(
     const turnStart = (index: number) => messages.value[index]?.role === "user";
     // Listed by name, so a bare `rewind` attribute is `""`.
     const later = (message: ChatViewMessage, index: number) =>
-      props.rewind !== undefined &&
-      props.rewind !== false &&
-      !running.value &&
-      message.role === "user" &&
-      message.revisable
-        ? messages.value.length - 1 - index || undefined
+      props.rewind !== undefined && props.rewind !== false && message.role === "user" && message.revisable
+        ? Math.max(0, messages.value.length - 1 - index)
         : undefined;
     const minimap = () => props.minimap !== undefined && props.minimap !== false;
     const newSinceOf = createNewSince();

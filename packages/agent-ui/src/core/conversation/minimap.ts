@@ -1,4 +1,4 @@
-import type { VirtualItem } from "@ui-sdk/core";
+import { bindDrag, type VirtualItem } from "@ui-sdk/core";
 import { scrollTopOf } from "./position.js";
 
 /** Turn marks closer than this, in pixels, merge into one, so a long thread's minimap stays a short gradient. */
@@ -116,8 +116,10 @@ export type Minimap = {
   lines: () => void;
   /** Moves the window in the next frame, as the view scrolls or the rows measure. */
   view: () => void;
-  /** Jumps to the message under a press or a drag on the minimap. */
+  /** Jumps to the message under a press, and follows the drag it starts. */
   press: (event: PointerEvent) => void;
+  /** Stops a drag in progress. */
+  destroy: () => void;
 };
 
 /**
@@ -130,6 +132,12 @@ export const createMinimap = (source: MinimapSource): Minimap => {
   let dirtyLines = false;
   let starts: Float64Array = new Float64Array(1);
   let drawnCount = -1;
+  let turns: number[] = [];
+  let turnsFor: [number, ((index: number) => boolean) | undefined] = [-1, undefined];
+  // Every row is measured again only when the count or the minimap's size changes, or the last row moved; otherwise
+  // only the last row, which is the one a streamed chunk grows.
+  let measureAll = true;
+  let stop: (() => void) | undefined;
 
   const measuredStarts = () => {
     const content = source.content();
@@ -137,25 +145,52 @@ export const createMinimap = (source: MinimapSource): Minimap => {
     const rows = source.rowElements();
     if (!content) return rowStarts(count, source.estimate);
     const top = content.getBoundingClientRect().top + source.padding();
+    if (!measureAll && starts.length === count + 1 && count > 0) {
+      const last = rows.get(count - 1)?.getBoundingClientRect();
+      if (last && Math.abs(last.top - top - (starts[count - 1] ?? 0)) < 0.5) {
+        starts[count] = last.bottom - top;
+        return starts;
+      }
+    }
     const next = new Float64Array(count + 1);
     for (let index = 0; index < count; index++) {
       const row = rows.get(index)?.getBoundingClientRect();
-      next[index] = row ? Math.max(row.top - top, next[index - 1] ?? 0) : (next[index - 1] ?? 0);
-      if (row) next[index + 1] = row.bottom - top;
+      // A row with no element takes no room, keeping the end the row before it recorded.
+      next[index] = row ? Math.max(row.top - top, next[index] ?? 0) : (next[index] ?? 0);
+      next[index + 1] = row ? row.bottom - top : Math.max(next[index + 1] ?? 0, next[index] ?? 0);
     }
-    next[count] = Math.max(next[count] ?? 0, next[count - 1] ?? 0);
+    measureAll = false;
     return next;
+  };
+
+  const turnsOf = (count: number) => {
+    const turnStart = source.turnStart();
+    if (turnsFor[0] === count && turnsFor[1] === turnStart) return turns;
+    turns = [];
+    if (turnStart) for (let index = 0; index < count; index++) if (turnStart(index)) turns.push(index);
+    turnsFor = [count, turnStart];
+    return turns;
   };
 
   const drawLines = () => {
     if (!el) return;
     const count = source.count();
+    if (count !== drawnCount) measureAll = true;
     starts = source.virtualize() ? rowStarts(count, source.estimate) : measuredStarts();
-    const turnStart = source.turnStart();
-    const turns: number[] = [];
-    if (turnStart) for (let index = 0; index < count; index++) if (turnStart(index)) turns.push(index);
     drawnCount = count;
-    el.style.setProperty("--kind-conversation-minimap-lines", minimapLines(starts, turns, el.clientHeight));
+    el.style.setProperty(
+      "--kind-conversation-minimap-lines",
+      minimapLines(starts, turnsOf(count), el.clientHeight),
+    );
+  };
+
+  const jumpAt = (y: number) => {
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    if (box.height <= 0) return;
+    const ratio = Math.min(Math.max((y - box.top) / box.height, 0), 1);
+    const index = rowAt(starts, ratio * (starts[starts.length - 1] ?? 0));
+    if (index >= 0) source.jump(index);
   };
 
   const drawView = () => {
@@ -189,7 +224,14 @@ export const createMinimap = (source: MinimapSource): Minimap => {
     bind: (next) => {
       el = next;
       dirtyLines = true;
-      const resize = typeof ResizeObserver === "function" ? new ResizeObserver(lines) : undefined;
+      measureAll = true;
+      const resize =
+        typeof ResizeObserver === "function"
+          ? new ResizeObserver((entries) => {
+              if (entries.some((entry) => entry.target === next)) measureAll = true;
+              lines();
+            })
+          : undefined;
       resize?.observe(next);
       // Unvirtualized, the lines are the rows' measured places, which move as the content grows.
       const content = source.content();
@@ -197,6 +239,8 @@ export const createMinimap = (source: MinimapSource): Minimap => {
       schedule();
       return () => {
         resize?.disconnect();
+        stop?.();
+        stop = undefined;
         cancelAnimationFrame(frame);
         frame = 0;
         if (el === next) el = undefined;
@@ -205,17 +249,21 @@ export const createMinimap = (source: MinimapSource): Minimap => {
     lines,
     view: schedule,
     press: (event) => {
-      if (!el || (event.type === "pointermove" && !el.hasPointerCapture(event.pointerId))) return;
-      if (event.type === "pointerdown") {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        el.setPointerCapture(event.pointerId);
-      }
-      const box = el.getBoundingClientRect();
-      if (box.height <= 0) return;
-      const ratio = Math.min(Math.max((event.clientY - box.top) / box.height, 0), 1);
-      const index = rowAt(starts, ratio * (starts[starts.length - 1] ?? 0));
-      if (index >= 0) source.jump(index);
+      if (!el || event.button !== 0) return;
+      event.preventDefault();
+      stop?.();
+      stop = bindDrag(el, event, {
+        cancelOnEscape: true,
+        onMove: ({ y }) => jumpAt(y),
+        onEnd: () => {
+          stop = undefined;
+        },
+      });
+      jumpAt(event.clientY);
+    },
+    destroy: () => {
+      stop?.();
+      stop = undefined;
     },
   };
 };

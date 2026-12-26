@@ -495,11 +495,15 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
           restoreText && details.scope !== "code" ? textTargetNearby(context.element("root")) : undefined;
         store.set({ failed: false });
         void pending
-          .run(() => onRestore(details))
+          .run(async () => {
+            const result = await onRestore(details);
+            // Inside the run, so a host that removes the checkpoint as it restores still gets the text back.
+            if (restoreText) insert?.(restoreText, details.source, "queue-edit");
+            return result;
+          })
           ?.then((outcome) => {
             if (outcome === "done") {
               controller.close({ reason: "action", returnValue: "confirm" });
-              if (restoreText) insert?.(restoreText, details.source, "queue-edit");
             } else if (outcome === "failed") {
               store.set({ failed: true });
               announce("Checkpoint not restored", { priority: "polite" });

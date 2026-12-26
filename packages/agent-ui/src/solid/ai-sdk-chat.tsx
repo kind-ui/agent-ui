@@ -421,9 +421,9 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   anchorTurns?: boolean;
   /**
-   * A checkpoint above each message the person sent, once the chat isn't running: Restore asks first, then takes the
-   * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
-   * send again. With `branches`, what was rewound stays a branch once they do.
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
    * @default false
    */
   rewind?: boolean;
@@ -598,8 +598,8 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       index={row.index}
       since={row.index === newSince()}
       later={
-        props.rewind && !view.running && row.message.role === "user" && row.message.revisable
-          ? view.messages.length - 1 - row.index || undefined
+        props.rewind && row.message.role === "user" && row.message.revisable
+          ? Math.max(0, view.messages.length - 1 - row.index)
           : undefined
       }
       editNote={
@@ -826,7 +826,7 @@ function ChatRow(
       <Show when={props.since}>
         <ConversationNewSince index={props.index} />
       </Show>
-      <Show when={props.later}>
+      <Show when={props.later !== undefined}>
         <Checkpoint
           data-chat-checkpoint=""
           scopes={REWIND_SCOPES}

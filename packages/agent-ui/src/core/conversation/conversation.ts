@@ -148,7 +148,8 @@ export type ConversationOptions = {
    * Draws `ConversationMinimap` beside the scrollbar: the whole conversation to scale, each turn (see `turnStart`) a
    * mark above its answer, and a window where the view is. Pressing or dragging on it jumps there. It's a pointer aid
    * beside the turn rail and search, which reach the same places from the keyboard, so it's hidden from assistive
-   * technology. With `virtualize`, messages not yet rendered sit at their estimated heights.
+   * technology. With `virtualize`, every message sits at its estimated height, so the lines don't move as rows
+   * measure.
    * @default false
    */
   minimap?: boolean;
@@ -584,6 +585,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         else rowElements.get(index)?.scrollIntoView({ block: "center", behavior: "instant" });
       },
     });
+    context.onDestroy(() => minimap.destroy());
     let drawn = { rows: store.get().rows, count: store.get().messageCount };
     store.subscribe(() => {
       const { rows, messageCount, minimap: shown } = store.get();
@@ -1417,7 +1419,6 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       attrs: () => ({ "aria-hidden": "true" }),
       on: {
         pointerdown: (event, { api }) => api.pressMinimap(event as PointerEvent),
-        pointermove: (event, { api }) => api.pressMinimap(event as PointerEvent),
       },
       bind: (el, { api }) => api.bindMinimap(el),
     }),

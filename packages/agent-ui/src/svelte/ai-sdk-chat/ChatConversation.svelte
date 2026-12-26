@@ -166,8 +166,8 @@
     speech={message.role === "user" ? undefined : speech}
     {downloadChat}
     since={index === newSince}
-    later={rewind && !view.running && message.role === "user" && message.revisable
-      ? view.messages.length - 1 - index || undefined
+    later={rewind && message.role === "user" && message.revisable
+      ? Math.max(0, view.messages.length - 1 - index)
       : undefined}
     {onFeedback}
     messageActions={messageActions as Snippet<[ChatViewMessage]> | undefined}
