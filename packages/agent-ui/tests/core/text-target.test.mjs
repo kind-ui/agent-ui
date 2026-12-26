@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { queuePrimitive } from "@kind-ui/agent-ui/core";
 import {
   bindTextSource,
   bindTextTarget,
@@ -41,7 +42,7 @@ test("a source docks in the target around it whichever binds first, follows runn
   const queue = node(composer);
   const docked = [];
   const taken = [];
-  const unlink = bindTextSource(queue, {
+  const source = bindTextSource(queue, {
     dock: (running) => docked.push(running),
     takeBack: (source) => taken.push(source) > 0,
   });
@@ -57,9 +58,95 @@ test("a source docks in the target around it whichever binds first, follows runn
   assert.equal(takeBackText(composer, "keyboard"), true);
   target.cleanup();
   assert.equal(takeBackText(composer, "keyboard"), false);
-  unlink();
+  source.cleanup();
   assert.deepEqual(docked, [true, false, null, null]);
   assert.deepEqual(taken, ["keyboard"]);
+});
+
+test("the held row docks only in the first eligible Queue and follows eligibility changes", () => {
+  const composer = node(null);
+  const hold = () => () => {};
+  const target = bindTextTarget(composer, () => true, undefined, undefined, undefined, hold);
+  let firstUsesHostItems = true;
+  const links = new Map();
+  const first = bindTextSource(node(composer), {
+    dock: (_, __, receiver) => links.set("first", receiver),
+    acceptsHeld: () => !firstUsesHostItems,
+    takeBack: () => false,
+  });
+  const second = bindTextSource(node(composer), {
+    dock: (_, __, receiver) => links.set("second", receiver),
+    acceptsHeld: () => true,
+    takeBack: () => false,
+  });
+  assert.equal(links.get("first"), undefined);
+  assert.equal(links.get("second"), hold);
+  firstUsesHostItems = false;
+  first.update();
+  assert.equal(links.get("first"), hold);
+  assert.equal(links.get("second"), undefined);
+  first.cleanup();
+  assert.equal(links.get("second"), hold);
+  second.cleanup();
+  target.cleanup();
+});
+
+test("a Queue mounted after its target can become eligible for held drafts", () => {
+  const composer = node(null);
+  const hostQueue = queuePrimitive({ items: [] });
+  let connected = 0;
+  const target = bindTextTarget(
+    composer,
+    () => true,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      connected++;
+      return () => connected--;
+    },
+  );
+  const unbind = hostQueue.api.bindDock({
+    ...node(composer),
+    querySelectorAll: () => [],
+    style: { removeProperty: () => {} },
+  });
+  assert.equal(connected, 0);
+  hostQueue.setOptions({});
+  assert.equal(connected, 1);
+  unbind();
+  assert.equal(connected, 0);
+  target.cleanup();
+});
+
+test("Alt+Up reaches the docked Queue actually holding a draft", () => {
+  const composer = node(null);
+  const target = bindTextTarget(
+    composer,
+    () => true,
+    undefined,
+    undefined,
+    () => true,
+    () => () => {},
+  );
+  const first = bindTextSource(node(composer), {
+    dock: () => {},
+    takeBack: () => false,
+  });
+  let hinted;
+  const second = bindTextSource(node(composer), {
+    acceptsHeld: () => true,
+    hasHeld: () => true,
+    dock: (_, takeBack) => {
+      hinted = takeBack;
+    },
+    takeBack: () => true,
+  });
+  assert.equal(hinted, true);
+  assert.equal(takeBackText(composer, "keyboard"), true);
+  second.cleanup();
+  first.cleanup();
+  target.cleanup();
 });
 
 test("insertTextNearby falls back to the first target inside the nearest ancestor that holds one", () => {

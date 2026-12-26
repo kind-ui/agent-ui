@@ -37,6 +37,7 @@ type Fixture = {
   kindContext: { add(): void };
   kindAiChat: { push(text: string): void };
   kindTable: { append(id: string): void };
+  kindQueueLayoutReads: number;
 };
 type Position = { key: string; offset: number; atEnd: boolean };
 type Restore = { kindRestore: { position(): Position | undefined; restore(at: Position): void } };
@@ -172,6 +173,36 @@ const openConversation = async (page: Page, name: string) => {
   await page.goto(`/?c=conversation&case=${name}`);
   await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
 };
+
+test("typing a new Composer draft does not remeasure a held Queue row", async ({ page }) => {
+  await page.goto("/?c=composer&case=full&engine&motion=full");
+  const editor = page.getByRole("textbox", { name: "Prompt" });
+  await editor.pressSequentially("Held");
+  await editor.press("Enter");
+  const row = page.locator('[data-slot="kind-queue-item"]');
+  await expect(row).toContainText("Held");
+  await expect(row.getByRole("button", { name: "Edit" })).toBeEnabled();
+  await expect(editor).toBeFocused();
+  await page.evaluate(frames);
+  await page
+    .locator('[data-slot="kind-queue-item"], [data-slot="kind-queue-section"]')
+    .evaluateAll((parts) => {
+      const fixture = window as unknown as Fixture;
+      fixture.kindQueueLayoutReads = 0;
+      for (const part of parts) {
+        const measure = part.getBoundingClientRect.bind(part);
+        part.getBoundingClientRect = () => {
+          fixture.kindQueueLayoutReads++;
+          return measure();
+        };
+      }
+    });
+  await page.keyboard.type("New draft");
+  await page.evaluate(frames);
+  expect(await page.evaluate(() => (window as unknown as Fixture).kindQueueLayoutReads)).toBe(0);
+  await expect(editor).toHaveText("New draft");
+  await expect(row.getByRole("button", { name: "Edit" })).toHaveCount(0);
+});
 
 for (const size of SIZES) {
   test(`a streamed token in a ${size}-row conversation`, async ({ page }) => {

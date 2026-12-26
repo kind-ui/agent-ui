@@ -13,6 +13,8 @@ import { parts } from "./parts.js";
 
 /** Empties a restored draft and removes it from `draftStorage`. */
 export const ComposerDiscard = parts.Discard;
+export const ComposerStash = parts.Stash;
+export const ComposerRestoreStash = parts.RestoreStash;
 /** Sends the draft. Hidden while a turn runs or Stop shows. */
 export const ComposerSubmit = parts.Submit;
 /**

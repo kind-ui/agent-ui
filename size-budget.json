@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 343050,
+  "./core": 345100,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,
@@ -37,12 +37,12 @@
     "./experimental/genui/data-table findable-rows": 2400
   },
   "total": {
-    "./core": 364800
+    "./core": 366850
   },
   "imports": {
     "stepBase": 8400,
     "statusPrimitive": 7200,
-    "composerPrimitive": 55400,
+    "composerPrimitive": 56700,
     "contextMeterPrimitive": 58450,
     "sourcesPrimitive": 43950,
     "inlineCitationPrimitive": 55800,

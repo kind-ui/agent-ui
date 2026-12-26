@@ -18,4 +18,6 @@ export const parts = createParts(composerPrimitive, {
   stop: "button",
   restored: "div",
   discard: "button",
+  stash: "button",
+  "restore-stash": "button",
 });

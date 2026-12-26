@@ -66,6 +66,8 @@ const parts = createParts(primitive, {
   stop: "button",
   restored: "div",
   discard: "button",
+  stash: "button",
+  "restore-stash": "button",
 });
 
 // A part's slot state answers reads but lists no keys, so its objects are read key by key, never spread.
@@ -221,6 +223,8 @@ export const ComposerAttach = defineComponent({
 
 /** Empties a restored draft and removes it from `draftStorage`. */
 export const ComposerDiscard = parts.Discard;
+export const ComposerStash = parts.Stash;
+export const ComposerRestoreStash = parts.RestoreStash;
 
 /** "Draft restored" with Discard, shown while a draft restored from `draftStorage` is still unedited. */
 export const ComposerRestored = defineComponent({
