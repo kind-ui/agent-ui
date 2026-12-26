@@ -311,7 +311,10 @@ export type ConversationPrimitive = ReturnType<
       retry: ConversationSlot<BaseSlotProps, { retrying: boolean }>;
       earlier: ConversationSlot<BaseSlotProps, { label: string }>;
       "new-since": ConversationSlot<{ index: number } & BaseSlotProps>;
-      marks: ConversationSlot<BaseSlotProps, { marks: readonly number[]; turns: readonly number[] }>;
+      marks: ConversationSlot<
+        BaseSlotProps,
+        { marks: readonly number[]; turns: readonly number[]; minimap: boolean }
+      >;
       mark: ConversationSlot<MarkProps & BaseSlotProps>;
       "turn-rail": ConversationSlot<BaseSlotProps>;
       minimap: ConversationSlot<BaseSlotProps>;
@@ -1362,9 +1365,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       selects: outsideMarks(),
       present: (state, { props }) => state.newSince === props.index && state.messageCount > props.index,
     }),
-    marks: slot<BaseSlotProps, { marks: readonly number[]; turns: readonly number[] }>({
+    marks: slot<BaseSlotProps, { marks: readonly number[]; turns: readonly number[]; minimap: boolean }>({
       selects: outsideRows(),
-      state: (state) => ({ marks: state.markSteps, turns: state.turnMarks }),
+      state: (state) => ({ marks: state.markSteps, turns: state.turnMarks, minimap: state.minimap }),
       bind: (el, { api }) => api.bindMarks(el),
     }),
     mark: slot<MarkProps>({

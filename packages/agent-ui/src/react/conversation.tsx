@@ -115,9 +115,9 @@ export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
  * the whole conversation to scale, `ConversationMinimap`.
  */
 export function ConversationMarks({
-  children = ({ marks, turns }) => (
+  children = ({ marks, turns, minimap }) => (
     <>
-      <ConversationMinimap />
+      {minimap ? <ConversationMinimap /> : null}
       {marks.map((step) => (
         <ConversationMark key={step} value={String(step)} />
       ))}
