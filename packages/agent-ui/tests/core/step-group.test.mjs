@@ -162,6 +162,30 @@ test("the meta says progress, failures and stops in words", () => {
   assert.equal(stepGroupMeta({ status: "complete", items: failed, open: false }), "");
 });
 
+test("with titleStyle time, finished work reads as how long it took and how many steps", () => {
+  const done = Array.from({ length: 14 }, (_, index) => item(String(index), "complete", "read", `f${index}`));
+  const time = { titleStyle: "time", kinds, durationSeconds: 125 };
+  assert.equal(stepGroupTitle({ status: "complete", items: done, ...time }), "Worked for 2 min 5 sec");
+  assert.equal(stepGroupMeta({ status: "complete", items: done, open: false, ...time }), "14 steps");
+  assert.equal(stepGroupTitle({ status: "complete", items: done, titleStyle: "time" }), "Worked");
+  const failed = [...done.slice(1), item("x", "error")];
+  assert.equal(stepGroupTitle({ status: "error", items: failed, ...time }), "Worked for 2 min 5 sec");
+  assert.equal(
+    stepGroupMeta({ status: "error", items: failed, open: false, ...time }),
+    "1 failed · 14 steps",
+  );
+  assert.equal(stepGroupTitle({ status: "cancelled", items: done, ...time }), "Stopped after 2 min 5 sec");
+  assert.equal(stepGroupMeta({ status: "cancelled", items: done, open: false, ...time }), "14 steps");
+  // Still running, it reads the live step, as without it.
+  const running = [item("a", "complete", "read", "a.ts"), item("b", "running", "run", "npm test")];
+  assert.equal(stepGroupTitle({ status: "running", items: running, ...time }), "Running `npm test`");
+  assert.equal(stepGroupMeta({ status: "running", items: running, open: false, ...time }), "1 of 2");
+
+  const instance = stepGroupPrimitive({ items: done, titleStyle: "time", durationSeconds: 125 });
+  assert.equal(instance.get().name, "Worked for 2 min 5 sec, 14 steps");
+  instance.destroy();
+});
+
 test("steps finishing together read as one sentence", () => {
   assert.equal(
     stepGroupFinished(

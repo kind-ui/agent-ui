@@ -121,12 +121,15 @@ export function defineConversation(): void {
             error = "",
             markSteps: steps,
             turnMarks: turns,
+            minimap,
           } = instance.get() as ConversationState;
           const earlier = el.querySelector("kind-conversation-earlier");
           const label = earlierLabel(instance.get() as ConversationState);
           if (owns(earlier) && earlier.textContent !== label) earlier.textContent = label;
           const track = el.querySelector("kind-conversation-marks");
           if (track && owns(track)) {
+            if (minimap && !track.querySelector(":scope > kind-conversation-minimap"))
+              track.prepend(document.createElement("kind-conversation-minimap"));
             if (force || steps !== markSteps) {
               markSteps = steps;
               drawMarks(track, steps);
@@ -181,6 +184,7 @@ export function defineConversation(): void {
     marks: "kind-conversation-marks",
     mark: "kind-conversation-mark",
     "turn-rail": "kind-conversation-turn-rail",
+    minimap: "kind-conversation-minimap",
     "turn-mark": { tag: "kind-conversation-turn-mark", target: wrappedButton, display: "contents" },
     earlier: "kind-conversation-earlier",
     "new-since": "kind-conversation-new-since",
@@ -256,6 +260,7 @@ declare global {
     "kind-conversation-marks": HTMLElement;
     "kind-conversation-mark": UiPartElement<typeof conversationPrimitive, "mark", "value">;
     "kind-conversation-turn-rail": HTMLElement;
+    "kind-conversation-minimap": HTMLElement;
     "kind-conversation-turn-mark": UiPartElement<
       typeof conversationPrimitive,
       "turn-mark",

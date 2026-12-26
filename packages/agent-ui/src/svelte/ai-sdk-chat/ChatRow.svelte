@@ -8,6 +8,7 @@
   } from "@kind-ui/agent-ui/adapters/ai-sdk";
   import { messageText, streams, usageText } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
   import {
+    type CheckpointScope,
     type FeedbackRating,
     type MessageActionsVisibility,
     type SpeechOutput,
@@ -15,6 +16,7 @@
   } from "@kind-ui/agent-ui/core";
   import type { Snippet } from "svelte";
   import { Attachments } from "../attachments/index.js";
+  import { Checkpoint } from "../checkpoint/index.js";
   import { ConversationNewSince, ConversationRow } from "../conversation/index.js";
   import { Feedback } from "../feedback/index.js";
   import { KindToolbar, KindToolbarButton } from "../internal/toolbar/index.js";
@@ -61,6 +63,7 @@
     messageActions,
     messageFooter,
     since,
+    later,
     usage,
   }: {
     message: ChatViewMessage;
@@ -79,15 +82,19 @@
     messageFooter: Snippet<[ChatViewMessage]> | undefined;
     /** Whether the message is the first new since the reader's last visit. */
     since: boolean;
+    /** With `rewind`, how many messages came after this one, which restoring its checkpoint removes. */
+    later: number | undefined;
     usage: boolean;
   } & Pick<ChatMessagePartsProps, "extensions" | "markdownComponents" | "tools" | "dynamic" | "data" | "group"> = $props();
 
   const retry = () => actions.retry(message.id);
+  const rewind = () => actions.rewind(message.id);
   const resend = () => actions.resend(message.id);
   const switchBranch = (at: number) => void actions.switchBranch(message.id, at);
   const edit = (text: string) => void actions.edit(message.id, text).catch(() => {});
   const regenerate = () => void actions.regenerate(message.id).catch(() => {});
   const rate = (rating: FeedbackRating) => onFeedback?.(message.id, rating);
+  const REWIND_SCOPES: CheckpointScope[] = ["conversation"];
   const user = $derived(message.role === "user");
   const files = $derived(user ? fileItems(message.parts as ChatViewPart[]) : []);
   const revisable = $derived(message.revisable === true);
@@ -99,8 +106,13 @@
 </script>
 
 <ConversationRow value={message.branch?.key ?? message.id} {index}
-  >{#if since}<ConversationNewSince {index} />{/if}
-  <Message
+  >{#if since}<ConversationNewSince {index} />{/if}{#if later !== undefined}<Checkpoint
+      data-chat-checkpoint=""
+      scopes={REWIND_SCOPES}
+      laterMessages={later}
+      restoreText={markdown}
+      onRestore={rewind}
+    />{/if}<Message
     aria-label={user ? "Your message" : "Assistant message"}
     messageRole={message.role}
     status={message.status}

@@ -87,6 +87,18 @@
     display: block;
   }
 
+  /* Rewind: a checkpoint above each message the person sent. It keeps its height, and shows on its row's hover and
+     focus, as a message's actions do; on the last row and on a touch screen it always shows. */
+  [data-chat-checkpoint] {
+    transition: opacity var(--kind-duration-fast) var(--kind-ease-in-out);
+  }
+  @media (hover: hover) {
+    :where([data-slot="kind-conversation-row"]:not([data-last], :hover, :focus-within))
+      [data-chat-checkpoint] {
+      opacity: 0;
+    }
+  }
+
   /* Under the answer, lined up with it rather than centered as starters are. */
   [data-chat-follow-ups] {
     justify-content: flex-start;

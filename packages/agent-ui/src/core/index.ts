@@ -1009,6 +1009,7 @@ export {
   type StepGroupPrimitive,
   type StepGroupState,
   type StepGroupTitleInput,
+  type StepGroupTitleStyle,
   stepGroupFinished,
   stepGroupLive,
   stepGroupMeta,

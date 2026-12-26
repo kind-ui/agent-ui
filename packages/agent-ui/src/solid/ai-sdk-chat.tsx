@@ -62,6 +62,7 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  type CheckpointScope,
   type ConversationPosition,
   createConversationController,
   createSpeechSynthesis,
@@ -96,6 +97,7 @@ import {
 } from "solid-js";
 import { Attachments } from "./attachments.js";
 import { ChangeReview } from "./change-review.js";
+import { Checkpoint } from "./checkpoint.js";
 import {
   Composer,
   ComposerAttach,
@@ -419,6 +421,13 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    */
   anchorTurns?: boolean;
   /**
+   * A checkpoint above each message the person sent: Restore asks first, stops a running turn, then takes the chat
+   * back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and send
+   * again. With `branches`, what was rewound stays a branch once they do.
+   * @default false
+   */
+  rewind?: boolean;
+  /**
    * When the reader last saw this chat, as a date or the id of the last message they saw: "New since your last visit"
    * shows before the first message after it, by `metadata.createdAt` for a date. `lastSeenId` wins.
    */
@@ -445,7 +454,8 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
    * and how long it took. It folds a second after the turn finishes; the answer after the work stays out, as does
-   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
+   * thinking while it streams. On unless `false`; an object sets Step Group's `minItems`, `maxClauses`
+   * and `titleStyle` (`"time"` reads a finished turn as "Worked for 2 min", "14 steps").
    */
   group?: ChatGroup;
   /**
@@ -587,6 +597,11 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
       message={row.message}
       index={row.index}
       since={row.index === newSince()}
+      later={
+        props.rewind && row.message.role === "user" && row.message.revisable
+          ? Math.max(0, view.messages.length - 1 - row.index)
+          : undefined
+      }
       editNote={
         row.message.role === "user" && row.message.revisable
           ? () => editNote(view.messages, row.message.id, branches() !== undefined)
@@ -640,6 +655,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         "positionKey",
         "announceActivity",
         "anchorTurns",
+        "rewind",
         "lastSeenAt",
         "lastSeenId",
         "controller",
@@ -727,7 +743,7 @@ export function ChatConversation<UI extends UIMessage>(props: ChatConversationPr
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
-      <Show when={finder() || props.turnMarks?.length}>
+      <Show when={finder() || props.turnMarks?.length || props.minimap}>
         <ConversationMarks />
       </Show>
       <Show when={view.connection}>
@@ -773,6 +789,8 @@ type RowExtras = {
   usage: boolean;
 };
 
+const REWIND_SCOPES: CheckpointScope[] = ["conversation"];
+
 function ChatRow(
   props: {
     message: ChatViewMessage;
@@ -784,6 +802,8 @@ function ChatRow(
     group?: ChatGroup | undefined;
     /** Whether the message is the first new since the reader's last visit. */
     since: boolean;
+    /** With `rewind`, how many messages came after this one, which restoring its checkpoint removes. */
+    later?: number | undefined;
   } & Renderers &
     RowExtras,
 ) {
@@ -805,6 +825,15 @@ function ChatRow(
     <ConversationRow value={props.message.branch?.key ?? props.message.id} index={props.index}>
       <Show when={props.since}>
         <ConversationNewSince index={props.index} />
+      </Show>
+      <Show when={props.later !== undefined}>
+        <Checkpoint
+          data-chat-checkpoint=""
+          scopes={REWIND_SCOPES}
+          laterMessages={props.later}
+          restoreText={markdown()}
+          onRestore={() => props.actions.rewind(props.message.id)}
+        />
       </Show>
       <Message
         aria-label={user() ? "Your message" : "Assistant message"}
@@ -1096,6 +1125,7 @@ function ChatParts(
             durationSeconds={summary().durationSeconds}
             minItems={options()?.minItems}
             maxClauses={options()?.maxClauses}
+            titleStyle={options()?.titleStyle}
           >
             {shown(() => split().work)}
           </StepGroup>

@@ -28,6 +28,9 @@ export const ConversationErrorIcon = parts.ErrorIcon;
 /** One mark on the track, at `--kind-conversation-mark` (0 to 1) down it. `value` is its step. */
 export const ConversationMark = parts.Mark;
 
+/** The minimap `ConversationMarks` draws with `minimap`: the whole conversation to scale and a window where the view is. */
+export const ConversationMinimap = parts.Minimap;
+
 export {
   ConversationEarlier,
   ConversationError,
