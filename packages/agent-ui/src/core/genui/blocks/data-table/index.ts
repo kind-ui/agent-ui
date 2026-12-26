@@ -1,6 +1,7 @@
 export {
   type DataTableAlign,
   type DataTableApi,
+  type DataTableBodyState,
   type DataTableCell,
   type DataTableColumn,
   type DataTableColumnType,
@@ -15,5 +16,6 @@ export {
   type DataTableSortDirection,
   type DataTableState,
   type DataTableValue,
+  dataTableBody,
   dataTablePrimitive,
 } from "./data-table.js";

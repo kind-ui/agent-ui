@@ -3,7 +3,7 @@
   dates read in the locale and links open in a new tab. Rows streamed in render only themselves.
 -->
 <script lang="ts">
-  import type { DataTableCell, DataTableColumnView, DataTableRowView } from "@kind-ui/agent-ui/experimental/genui/data-table";
+  import type { DataTableBodyState, DataTableCell, DataTableColumnView } from "@kind-ui/agent-ui/experimental/genui/data-table";
   import type { ComponentProps } from "svelte";
   import {
     KindScrollArea,
@@ -27,7 +27,7 @@
       rel="noreferrer">{cell.text}</a
     >{:else if cell.datetime}<time datetime={cell.datetime}>{cell.text}</time>{:else}{cell.text}{/if}{/snippet}
 
-{#snippet body({ rows }: { rows: readonly DataTableRowView[] })}{#each rows as row (row.key)}<tr
+{#snippet body({ rows, start }: DataTableBodyState)}{#each rows as row, offset (row.key)}<tr aria-rowindex={start === null ? undefined : start + offset + 2}
     >{#each row.cells as cell, index (cell.key)}{#if index === 0}<th
           scope="row"
           data-type={cell.type}

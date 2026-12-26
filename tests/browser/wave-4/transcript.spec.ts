@@ -189,6 +189,42 @@ test("playback brings its segment into view while focus is outside, and leaves t
   expect(await scrollTopAtRest(page)).toBe(top);
 });
 
+test("live transcript follows appended segments until the reader scrolls up", async ({ page }) => {
+  await open(page);
+  await transcript(page).evaluate((el) =>
+    (el as HTMLElement).style.setProperty("--kind-transcript-height", "8rem"),
+  );
+  const view = part(page, "viewport");
+  const distance = () => view.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const append = (id: string, start: number, text: string) =>
+    page.evaluate(
+      ([id, start, text]) =>
+        (window as unknown as Fixture).kindTranscript.append("standup", {
+          id,
+          start,
+          end: start + 4,
+          speaker: "Marco",
+          text,
+        }),
+      [id, start, text] as const,
+    );
+  await view.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect.poll(distance).toBeLessThanOrEqual(1);
+  // The scroll event that tells the view the reader is at the end comes in the next frame.
+  await view.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await append("s8", 66, "First live segment");
+  await expect(part(page, "segment").last()).toContainText("First live segment");
+  await expect.poll(distance).toBeLessThanOrEqual(1);
+
+  await view.hover();
+  await page.mouse.wheel(0, -100);
+  await expect.poll(distance).toBeGreaterThan(50);
+  const top = await scrollTopAtRest(page);
+  await append("s9", 71, "Second live segment");
+  await expect(part(page, "segment").first()).toHaveAttribute("aria-setsize", "9");
+  expect(await scrollTopAtRest(page)).toBe(top);
+});
+
 test("a segment that arrives later fades in once", async ({ page }) => {
   await open(page);
   const entered = await page.evaluate(async () => {

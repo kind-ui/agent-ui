@@ -151,12 +151,10 @@ const SubagentPanelRow = defineComponent({
                 preview.Content,
                 null,
                 stable(() => {
-                  const { status, model, workspace, summary } = details.value;
+                  const { metadata, summary } = details.value;
                   return [
                     h("strong", props.item.title),
-                    h("p", status),
-                    model && h("p", model),
-                    workspace && h("p", workspace),
+                    h("p", { "data-subagent-preview-meta": "" }, metadata),
                     summary && h("p", { "data-subagent-preview": "" }, summary),
                   ];
                 }),

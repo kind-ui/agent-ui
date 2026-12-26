@@ -54,7 +54,12 @@ export function DataTable(props: DataTableProps) {
                   <parts.Body>
                     {(body) => (
                       <For each={body.rows} keyed={(row) => row.key}>
-                        {(row) => <DataTableRow row={row()} />}
+                        {(row, index) => (
+                          <DataTableRow
+                            row={row()}
+                            position={body.start === null ? undefined : body.start + index() + 2}
+                          />
+                        )}
                       </For>
                     )}
                   </parts.Body>
@@ -71,9 +76,9 @@ export function DataTable(props: DataTableProps) {
   );
 }
 
-function DataTableRow(props: { row: DataTableRowView }) {
+function DataTableRow(props: { row: DataTableRowView; position?: number }) {
   return (
-    <tr>
+    <tr aria-rowindex={props.position}>
       <For each={props.row.cells} keyed={(cell) => cell.key}>
         {(cell, index) => (
           <Dynamic

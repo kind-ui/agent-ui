@@ -7,7 +7,7 @@ import SidebarAssistantExample from "../../../../examples/sidebar/assistant";
 import SidebarExample from "../../../../examples/sidebar/basic";
 import ChatShellExample from "../../../../examples/sidebar/shell";
 
-Use a sidebar for what sits beside the page, like a list of chats at the start or an assistant docked at the end. It's built on UI SDK Resizable beside the page and UI SDK Drawer on narrow screens.
+Use a sidebar for what sits beside the page, like a list of chats at the start or an assistant docked at the end. It's built on UI SDK Resizable beside the page, and on narrow screens the same panel shows as a UI SDK modal dialog.
 
 Here's a whole chat app in one sidebar: [Thread Search](./thread-search.mdx) and a [Thread List](./thread-list.mdx) in the panel, and in the page a [Conversation](../(chat)/conversation.mdx) of [Messages](../(chat)/message.mdx) between [Day Separators](../(chat)/day-separator.mdx), with [Conversation Search](../(chat)/conversation-search.mdx) over it, a [Connection Status](../(feedback-and-notices)/connection-status.mdx) that shows while the browser is offline, and the [Composer](../(composer)/composer.mdx#controls-and-narrow-screens) with every control.
 
@@ -37,7 +37,7 @@ Sidebar
 └── SidebarTrigger
 ```
 
-`SidebarPanel` is the panel, an `aside` named by the sidebar's `label`, like "Chats". `SidebarHandle` is the resize handle between the panel and the page, named "Resize Chats", and `SidebarInset` is the page. `SidebarTrigger` is a button that shows and hides the panel, named "Hide Chats" or "Show Chats", with a panel icon when you give it no children.
+`SidebarPanel` is the panel, a `section` named by the sidebar's `label`, a complementary landmark beside the page and a dialog on narrow screens, like "Chats". `SidebarHandle` is the resize handle between the panel and the page, named "Resize Chats", and `SidebarInset` is the page. `SidebarTrigger` is a button that shows and hides the panel, named "Hide Chats" or "Show Chats", with a panel icon when you give it no children.
 
 ## Usage
 
@@ -53,7 +53,7 @@ Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` in reading order. With 
 
 ### Opening and Closing
 
-The panel starts open. Pass `defaultOpen={false}` to start it closed, or `open` and `onOpenChange` to control it. The trigger toggles it, and so do Enter on the handle and a double-click on it. Dragging the handle past the panel's midpoint closes it too. `onOpenChange` gets why: `trigger-press`, `handle`, `drag`, `shortcut`, `outside-press` or `escape-key` from the drawer, `breakpoint` when the window crosses `overlayBelow`, or `imperative` from the api, like an agent's `expand`.
+The panel starts open. Pass `defaultOpen={false}` to start it closed, or `open` and `onOpenChange` to control it. The trigger toggles it, and so do Enter on the handle and a double-click on it. Dragging the handle past the panel's midpoint closes it too. `onOpenChange` gets why: `trigger-press`, `handle`, `drag` (the handle, or a swipe that shuts the drawer), `shortcut`, `outside-press` or `escape-key` from the drawer, `breakpoint` when the window crosses `overlayBelow`, or `imperative` from the api, like an agent's `expand`.
 
 ```tsx
 const [open, setOpen] = useState(true);
@@ -75,7 +75,7 @@ The panel starts at `defaultSize`, 280px, and resizes between `minSize`, 220px, 
 
 ### Narrow Screens
 
-Under `overlayBelow`, `"(max-width: 767px)"` by default, the panel is a modal drawer that slides in from its side over the page, and the handle is gone. The drawer always starts closed, the trigger opens it, and Escape, a press outside it or a swipe closes it. Crossing `overlayBelow` reports `breakpoint`: getting narrower closes the drawer, and getting wider gives the panel back whether it was open before. The panel's content mounts again as it moves between the page and the drawer, so keep state you need in the host. Pass an empty string to keep the panel beside the page at every width. The query is read in the browser, so server markup under the default query already hides the panel; with another `overlayBelow`, give `[data-sidebar-frame="panel"]` no width under it yourself until the root has `data-bound`.
+Under `overlayBelow`, `"(max-width: 767px)"` by default, the panel is a modal drawer that slides in from its side over the page, and the handle is gone. The drawer always starts closed, the trigger opens it, and Escape, a press outside it or a swipe toward its edge closes it. Crossing `overlayBelow` reports `breakpoint`: getting narrower closes the drawer, and getting wider gives the panel back whether it was open before. The panel turns into the drawer where it stands, so nothing in it mounts again: its scroll position, focus and anything typed in it stay as the window crosses the query. Pass an empty string to keep the panel beside the page at every width. The query is read in the browser, so server markup under the default query already hides the panel; with another `overlayBelow`, give `[data-sidebar-frame="panel"]` no width under it yourself until the root has `data-bound`.
 
 ### Saving the Layout
 

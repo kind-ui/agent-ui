@@ -108,7 +108,6 @@ export default {
 
     "tree",
 
-    "drawer",
     "resizable",
   ],
   // Spec files the layer's projects run, relative to `tests/browser/`.

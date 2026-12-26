@@ -18,10 +18,14 @@ import type { SubagentPanelItem } from "./panel.js";
 import { subagentStatus } from "./subagent.js";
 
 export function subagentPanelDetails(item: SubagentPanelItem) {
+  const status = subagentStatus(item.status, item.durationSeconds);
+  const model = [item.model, item.effort].filter(Boolean).join(" · ");
+  const workspace = item.workspace ?? "";
   return {
-    status: subagentStatus(item.status, item.durationSeconds),
-    model: [item.model, item.effort].filter(Boolean).join(" · "),
-    workspace: item.workspace ?? "",
+    status,
+    model,
+    workspace,
+    metadata: [status, model, workspace].filter(Boolean).join(" · "),
     summary: item.result?.trim() || item.progress?.trim() || "",
   };
 }

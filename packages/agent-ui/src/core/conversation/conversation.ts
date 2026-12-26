@@ -252,7 +252,7 @@ export type ConversationApi = ConversationController & {
   bindRow: (el: HTMLElement, index: number) => () => void;
   /** Notes the row holding focus, to keep it rendered with `virtualize`. Called by the content part. */
   noteFocus: (event: FocusEvent) => void;
-  /** Keeps the virtual rows covered by the browser's native text selection. */
+  /** Keeps the browser's text selection through redraws while it holds the view still, and its rows rendered with `virtualize`. */
   bindSelection: (el: HTMLElement) => () => void;
   /** Restores the saved position for `positionKey` as the viewport binds, and saves it as it unbinds. */
   bindPosition: () => () => void;
@@ -913,6 +913,59 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       scheduleSettle();
     };
 
+    // Rows added above with `controller.prepend()` can grow again after UI SDK's stick-to-bottom kept their first height,
+    // as Web Components rows do once their parts bind: its own correction's scroll event takes the rows' new places as
+    // where they were. So the row the reader was on is held where it was until the rows stop growing, the reader scrolls
+    // or half a second passes, so a reply streaming below doesn't keep it measuring.
+    let held:
+      | {
+          row: HTMLElement;
+          top: number;
+          observer: ResizeObserver;
+          frame: number;
+          cap: ReturnType<typeof setTimeout>;
+        }
+      | undefined;
+    const unhold = () => {
+      if (!held) return;
+      held.observer.disconnect();
+      cancelAnimationFrame(held.frame);
+      clearTimeout(held.cap);
+      held = undefined;
+    };
+    context.onDestroy(unhold);
+    const holdReader = () => {
+      unhold();
+      const viewport = context.element("viewport");
+      const content = context.element("content");
+      if (!viewport || !content) return;
+      const view = viewport.getBoundingClientRect().top;
+      const [, row] =
+        [...rowElements]
+          .sort(([a], [b]) => a - b)
+          .find(([, el]) => el.getBoundingClientRect().bottom > view) ?? [];
+      if (!row) return;
+      const keep = () => {
+        if (!held) return;
+        const moved = held.row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - held.top;
+        if (Math.abs(moved) >= 1) scrollViewTo(viewport, scrollTopOf(viewport) + moved);
+        // Held until two frames pass with nothing growing.
+        cancelAnimationFrame(held.frame);
+        held.frame = requestAnimationFrame(() => {
+          if (held) held.frame = requestAnimationFrame(unhold);
+        });
+      };
+      held = {
+        row,
+        top: row.getBoundingClientRect().top - view,
+        observer: new ResizeObserver(keep),
+        frame: 0,
+        cap: setTimeout(unhold, 500),
+      };
+      held.observer.observe(content);
+      keep();
+    };
+
     // Asks for older messages while the earlier part sits within a view's height above the view.
     let earlierNear = false;
     let earlier: { observer: IntersectionObserver; el: HTMLElement } | undefined;
@@ -959,7 +1012,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       },
       prepend: () => {
         prepending = true;
-        if (!store.get().virtualize) stick.prepend();
+        if (store.get().virtualize) return;
+        stick.prepend();
+        holdReader();
       },
       isFollowing: () => store.get().following,
       getRows: () => store.get().rows,
@@ -1000,7 +1055,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
               stick.scrollToBottom({ behavior: "instant" });
             resumeAfterSelection = false;
           }
-          virtual.refresh();
+          if (store.get().virtualize) virtual.refresh();
         }),
       bindPosition: () => {
         if (savedAway(context.options())) restore(saved(context.options()));
@@ -1019,6 +1074,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         if (pad === undefined) padding();
       },
       noteUserScroll: () => {
+        unhold();
         if (resumeAfterSelection) scrolledDuringSelection = true;
       },
       observe: (listener) => {
@@ -1148,11 +1204,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       bind: (el, { api, store }) => {
         const disconnectStick = api.stick.connect(el);
         const disconnectVirtual = store.get().virtualize ? api.virtual.connect(el) : undefined;
-        const unbindSelection = disconnectVirtual ? api.bindSelection(el) : undefined;
+        const unbindSelection = api.bindSelection(el);
         const unbindPosition = api.bindPosition();
         return () => {
           unbindPosition();
-          unbindSelection?.();
+          unbindSelection();
           disconnectVirtual?.();
           disconnectStick();
         };

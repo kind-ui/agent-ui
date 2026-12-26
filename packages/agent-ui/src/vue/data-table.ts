@@ -27,11 +27,12 @@ const parts = createParts(dataTablePrimitive, {
 // Updated only when its row changes, so a streamed row renders only itself.
 const DataTableRow = defineComponent({
   name: "DataTableRow",
-  props: { row: { type: Object as PropType<DataTableRowView>, required: true } },
+  props: { row: { type: Object as PropType<DataTableRowView>, required: true }, position: Number },
   setup(props) {
     return () =>
       h(
         "tr",
+        { "aria-rowindex": props.position },
         props.row.cells.map((cell, index) =>
           h(
             index === 0 ? "th" : "td",
@@ -58,7 +59,13 @@ const stable = (slot: Slot) => ({ default: slot, $stable: true });
 // Slot state is a proxy that answers reads, so each key is read by name.
 const label = stable(({ state }) => state.label);
 const rows = stable(({ state }) =>
-  (state.rows as readonly DataTableRowView[]).map((row) => h(DataTableRow, { key: row.key, row })),
+  (state.rows as readonly DataTableRowView[]).map((row, index) =>
+    h(DataTableRow, {
+      key: row.key,
+      row,
+      position: state.start === null ? undefined : state.start + index + 2,
+    }),
+  ),
 );
 const table = stable(({ state }) => [
   h(

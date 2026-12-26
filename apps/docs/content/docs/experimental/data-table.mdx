@@ -1,6 +1,7 @@
 ---
 title: Data Table
 description: Show rows an agent returned, or items it compared, under headings that sort, with numbers, dates and links that read as what they are.
+added: 0.12.0
 ---
 
 import DataTableExample from "../../../examples/data-table/basic";
@@ -49,7 +50,9 @@ The first column's cells head their rows. The `caption` names the table; without
 
 ### Streaming rows
 
-Pass the whole list on each update, as rows arrive. A row whose values didn't change keeps what it drew, even as a new object from JSON parsed again, so each new row draws only itself, and the columns keep their widths as rows fill in. A table wider than its container scrolls sideways.
+Pass the whole list on each update, as rows arrive. The columns keep their widths, and a table wider than its container scrolls sideways.
+
+At 100 rows, a table without link columns scrolls vertically and draws only the rows near the viewport. Browser text selection and find-in-page only reach rows currently in the page. Sorting and **Copy table** still use the full list. Tables with link columns keep every row in the page so you can Tab through every link.
 
 ### Sorting
 

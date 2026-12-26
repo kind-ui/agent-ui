@@ -148,7 +148,7 @@ export interface KindSubagentElement
   api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
 }
 
-const PREVIEW_PARTS = `<kind-subagent-preview><kind-subagent-preview-trigger><button><kind-subagent-preview-mark></kind-subagent-preview-mark><span data-subagent-title></span><span data-subagent-status></span></button></kind-subagent-preview-trigger><kind-subagent-preview-content hidden><strong></strong><p></p><p></p><p></p><p data-subagent-preview></p></kind-subagent-preview-content></kind-subagent-preview>`;
+const PREVIEW_PARTS = `<kind-subagent-preview><kind-subagent-preview-trigger><button><kind-subagent-preview-mark></kind-subagent-preview-mark><span data-subagent-title></span><span data-subagent-status></span></button></kind-subagent-preview-trigger><kind-subagent-preview-content hidden><strong></strong><p data-subagent-preview-meta></p><p data-subagent-preview></p></kind-subagent-preview-content></kind-subagent-preview>`;
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 
 type PanelDraw = {
@@ -185,7 +185,7 @@ function panelRow(doc: Document, id: string) {
       };
       write(title, item.title);
       write(status, detail.status);
-      const words = [item.title, detail.status, detail.model, detail.workspace, detail.summary];
+      const words = [item.title, detail.metadata, detail.summary];
       for (const [index, line] of lines.entries()) write(line, words[index] ?? "");
     },
   };
