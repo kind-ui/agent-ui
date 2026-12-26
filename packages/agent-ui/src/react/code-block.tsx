@@ -61,8 +61,16 @@ export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
           </parts.Header>
         )}
         <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
-        <parts.Diagram />
+        {props.diagram && <parts.Diagram />}
       </parts.Surface>
+    </parts.Root>
+  );
+}
+
+export function toolCodeBlock(props: Omit<CodeBlockProps, "header" | "diagram">) {
+  return (
+    <parts.Root {...props}>
+      <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
     </parts.Root>
   );
 }

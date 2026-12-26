@@ -124,4 +124,5 @@
     >{:else if node.type === "thematicBreak"}<hr />{:else if node.type === "break"}<br />{/if}
 {/snippet}
 
-<div data-block-key={block.key} dir="auto">{@render nodes((block.node as Row).children, highlight, streaming)}</div>
+<!-- Svelte emits DIR as dir without rewriting it when the block key changes. -->
+<div data-block-key={block.key} DIR="auto">{@render nodes((block.node as Row).children, highlight, streaming)}</div>
