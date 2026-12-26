@@ -15,6 +15,21 @@ const rows = [
 ];
 const names = (table) => table.get().rows.map((row) => row.cells[0].text);
 
+test("server rendering a large table only draws its first window, in sorted order", () => {
+  const table = dataTablePrimitive({
+    columns,
+    rows: Array.from({ length: 1000 }, (_, index) => ({ name: `Run ${index}`, tests: index })),
+    defaultSort: { key: "tests", direction: "descending" },
+  });
+  const { rows: rendered } = dataTablePrimitive.slots.body.state(table.get(), table.part("body"));
+  assert.ok(rendered.length < 100, `server rendered ${rendered.length} table rows`);
+  assert.equal(rendered[0].cells[0].text, "Run 999");
+  assert.equal(
+    dataTablePrimitive.slots.table.attrs(table.get(), table.part("table"))["aria-rowcount"],
+    "1001",
+  );
+});
+
 test("a press sorts ascending, then descending, then back; empty values sort last and ties keep their order", () => {
   const table = dataTablePrimitive({ columns, rows, locale: "en" });
   table.api.toggleSort("tests");

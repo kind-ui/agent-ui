@@ -36,6 +36,24 @@ const host = <T>(page: Page, run: (handle: Handle) => T) =>
 const SIGN_IN = "src/lib/auth/sign-in.ts";
 const SESSION = "src/lib/auth/session.ts";
 
+test("unified and split diffs draw the addition and removal signs", async ({ page }) => {
+  await page.goto("/?c=diff&case=view");
+  for (const layout of ["unified", "split"]) {
+    if (layout === "split") await page.getByRole("button", { name: "Split view" }).click();
+    for (const [kind, sign] of [
+      ["remove", "\u2212"],
+      ["add", "+"],
+    ]) {
+      const side = layout === "split" ? "[data-side]" : ":not([data-side])";
+      const slot = layout === "split" ? "code" : "sign";
+      const cell = page.locator(`${side}[data-kind="${kind}"] > [data-slot="kind-diff-${slot}"]`).first();
+      await expect
+        .poll(() => cell.evaluate((el) => getComputedStyle(el, "::before").content))
+        .toContain(JSON.stringify(sign));
+    }
+  }
+});
+
 test("changed rows expose Added and Removed in the accessibility tree", async ({ page }) => {
   await page.goto("/?c=diff&case=all");
   const rows = page.locator('#ready [data-slot="kind-diff-line"]');
