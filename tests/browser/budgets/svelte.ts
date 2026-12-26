@@ -63,6 +63,5 @@ export const budgets: Partial<Budgets> = {
   dataTableRow: { writes: 1, renders: 0, notified: 2, layoutReads: 11 },
   // Windowed (1,000 rows), a streamed row stays outside the window: it writes the table's `aria-rowcount`, the body's
   // spacer and the Scroll Area's overflow (3 writes).
-  // `@ui-sdk/svelte` writes the body's `style` a second time with the same value (its `styleFor` gap, AGENTS.md).
-  dataTableWindowedRow: { writes: 4, renders: 0, notified: 3, layoutReads: 11 },
+  dataTableWindowedRow: { writes: 3, renders: 0, notified: 3, layoutReads: 11 },
 };

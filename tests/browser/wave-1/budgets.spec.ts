@@ -694,6 +694,12 @@ test("mounting and unmounting a conversation leaves no nodes or listeners behind
   expect(after.jsEventListeners - before.jsEventListeners).toBeLessThanOrEqual(limit.listeners);
 });
 
+// UI SDK writes one value of a windowed append twice, unchanged: remove a layer once its gap is fixed.
+const WINDOWED_WRITE_GAP: Partial<Record<ReturnType<typeof layerOf>, string>> = {
+  svelte: "`@ui-sdk/svelte` writes the body's `style` again (its `styleFor` gap, AGENTS.md).",
+  solid: "`@ui-sdk/solid` writes the table's `aria-rowcount` again (its part `attrs` memo gap, AGENTS.md).",
+};
+
 // A streamed row renders only itself: unwindowed after 10 rows, windowed after 1,000, where the rows before it never
 // render and the window keeps its rows.
 for (const rows of [10, 1000]) {
@@ -709,7 +715,10 @@ for (const rows of [10, 1000]) {
     await page.evaluate(frames);
     const counts = await most(page, 20, 'kindTable.append("stream")');
     const detail = JSON.stringify(counts);
-    expect.soft(counts.writes, detail).toBeLessThanOrEqual(limit.writes);
+    const gap = rows === 1000 ? WINDOWED_WRITE_GAP[layerOf(test.info())] : undefined;
+    // Exactly one write over: more is a regression, and the limit alone once UI SDK fixes the gap.
+    if (gap) expect.soft(counts.writes, `${gap} ${detail}`).toBe(limit.writes + 1);
+    else expect.soft(counts.writes, detail).toBeLessThanOrEqual(limit.writes);
     expect.soft(counts.renders, detail).toBeLessThanOrEqual(limit.renders);
     expect.soft(counts.notified, detail).toBeLessThanOrEqual(limit.notified);
     expect(counts.layoutReads, detail).toBeLessThanOrEqual(limit.layoutReads);
