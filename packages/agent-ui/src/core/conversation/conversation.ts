@@ -568,7 +568,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     const rowElements = new Map<number, HTMLElement>();
     // The minimap loads with its first part, so a conversation without one doesn't bundle it.
     let minimap: Minimap | undefined;
-    let minimapLoad: Promise<Minimap> | undefined;
+    let minimapLoad: Promise<Minimap | undefined> | undefined;
     context.onDestroy(() => minimap?.destroy());
 
     // Room under the rows that puts the anchor at the top of the view while the view is at the end: the view's height
@@ -1134,20 +1134,29 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       bindMinimap: (el) => {
         let unbind: (() => void) | undefined;
         let bound = true;
-        minimapLoad ??= import("./minimap.js").then(({ createMinimap }) => {
-          minimap = createMinimap({
-            context,
-            estimate: estimateOf,
-            virtual,
-            stick,
-            padding,
-            scrollTopOf,
-            rowElements,
-          });
-          return minimap;
-        });
+        minimapLoad ??= import("./minimap.js").then(
+          ({ createMinimap }) => {
+            // Destroyed while it loaded: subscribing now would outlive the conversation.
+            if (destroyed) return undefined;
+            minimap = createMinimap({
+              context,
+              estimate: estimateOf,
+              virtual,
+              stick,
+              padding,
+              scrollTopOf,
+              rowElements,
+            });
+            return minimap;
+          },
+          // A chunk that failed to load is asked for again by the next bind.
+          () => {
+            minimapLoad = undefined;
+            return undefined;
+          },
+        );
         void minimapLoad.then((loaded) => {
-          if (bound) unbind = loaded.bind(el);
+          if (bound && loaded) unbind = loaded.bind(el);
         });
         return () => {
           bound = false;

@@ -494,8 +494,12 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
         const insert =
           restoreText && details.scope !== "code" ? textTargetNearby(context.element("root")) : undefined;
         store.set({ failed: false });
+        let restored = false;
         void pending
-          .run(() => onRestore(details))
+          .run(async () => {
+            await onRestore(details);
+            restored = true;
+          })
           ?.then((outcome) => {
             if (outcome === "failed") {
               store.set({ failed: true });
@@ -503,9 +507,10 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
               return;
             }
             // The dialog closes first: while it's open the page behind it is inert, so the composer couldn't take
-            // focus. A host that removed the checkpoint as it restored ("stale") still gets the text back.
+            // focus. A host that removed the checkpoint as it restored ("stale") still gets the text back, but only
+            // once the restore succeeded.
             if (outcome === "done") controller.close({ reason: "action", returnValue: "confirm" });
-            if (restoreText) insert?.(restoreText, details.source, "queue-edit");
+            if (restored && restoreText) insert?.(restoreText, details.source, "queue-edit");
           });
       },
       cancel: (event) => {
