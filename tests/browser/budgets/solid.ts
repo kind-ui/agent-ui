@@ -50,6 +50,11 @@ export const budgets: Partial<Budgets> = {
   changeReviewSelect: { writes: 14, renders: 0, notified: 0, layoutReads: 0 },
   changeReviewKeepAll: { writes: 10, renders: 0, notified: 0 },
 
-  // A streamed row adds its `tr` and renders only itself, at 10 rows as at 1,000.
+  // A streamed row adds its `tr` and renders only itself.
   dataTableRow: { writes: 1, renders: 0, notified: 1, layoutReads: 11 },
+  // Windowed (1,000 rows), a streamed row stays outside the window: it writes the table's `aria-rowcount`, the body's
+  // spacer and the Scroll Area's overflow (3 writes).
+  // `@ui-sdk/solid` writes the table's `aria-rowcount` a second time with the same value, though the component's
+  // store changes once per append.
+  dataTableWindowedRow: { writes: 4, renders: 0, notified: 1, layoutReads: 11 },
 };

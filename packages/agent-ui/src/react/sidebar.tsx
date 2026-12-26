@@ -3,12 +3,11 @@
 import { sidebarPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts, renderElement } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
-import { KindDrawer, KindDrawerBackdrop, KindDrawerContent } from "./internal/drawer.js";
 import { KindResizable, KindResizableHandle, KindResizablePanel } from "./internal/resizable.js";
 
 const parts = createParts(sidebarPrimitive, {
   root: "div",
-  heading: "aside",
+  heading: "section",
   handle: "div",
   inset: "div",
   trigger: "button",
@@ -26,8 +25,8 @@ export type SidebarTriggerProps = ComponentProps<typeof parts.Trigger>;
 /**
  * A panel beside the page that a person resizes and collapses, and that turns into a modal drawer on a narrow
  * screen. Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` inside it in reading order, and a
- * `SidebarTrigger` anywhere inside. The Resizable stays mounted on a narrow screen, so the page in the inset never
- * mounts again; only the panel's content moves into the drawer.
+ * `SidebarTrigger` anywhere inside. Nothing mounts again across the breakpoint: the panel becomes the drawer where it
+ * stands.
  */
 export function Sidebar({ children, ...props }: SidebarProps) {
   return (
@@ -37,25 +36,14 @@ export function Sidebar({ children, ...props }: SidebarProps) {
   );
 }
 
-/** The panel, an `aside` named by the sidebar's `label`: a Resizable panel beside the page, else a drawer. */
+/** The panel, a `section` named by the sidebar's `label`, a `complementary` landmark: a Resizable panel beside the page, else a modal drawer. */
 export function SidebarPanel({ render, ...props }: SidebarPanelProps) {
   return (
     <parts.Heading
       {...props}
       render={(panel, state) => {
-        const element = renderElement("aside", panel, render, state);
-        return (
-          <KindResizablePanel {...state.resizablePanel}>
-            {state.overlay ? (
-              <KindDrawer {...state.drawer}>
-                <KindDrawerBackdrop data-agent-hidden="" />
-                <KindDrawerContent {...state.drawerContent}>{element}</KindDrawerContent>
-              </KindDrawer>
-            ) : (
-              element
-            )}
-          </KindResizablePanel>
-        );
+        const element = renderElement("section", panel, render, state);
+        return <KindResizablePanel {...state.resizablePanel}>{element}</KindResizablePanel>;
       }}
     />
   );
