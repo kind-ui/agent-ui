@@ -150,6 +150,27 @@ test.beforeEach(({ page }, testInfo) => {
 
 const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+/** Waits until the page writes nothing for five frames in a row, so work an earlier step started isn't counted. */
+const quiet = () =>
+  new Promise<void>((resolve) => {
+    let changed = false;
+    const observer = new MutationObserver(() => {
+      changed = true;
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    let still = 0;
+    let frame = 0;
+    const tick = () => {
+      still = changed ? 0 : still + 1;
+      changed = false;
+      if (still >= 5 || ++frame >= 300) {
+        observer.disconnect();
+        resolve();
+      } else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
 /** The most of each count that `action` took in one of `times` runs, each settled for two frames. */
 async function most(page: Page, times: number, action: string): Promise<Counts> {
   const all: Counts[] = [];
@@ -420,8 +441,9 @@ for (const size of [1000, 5000]) {
     await page.keyboard.press("ControlOrMeta+f");
     const field = page.getByRole("search", { name: "Search in conversation" }).getByRole("searchbox");
     await expect(field).toBeFocused();
+    // "flak" jumps to the one message that says "flaky", 900 rows up, whose rows measure over the frames after.
     await field.pressSequentially("flak");
-    await page.evaluate(frames);
+    await page.evaluate(quiet);
     await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
     await field.press("y");
     await page.evaluate(frames);

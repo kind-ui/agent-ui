@@ -149,29 +149,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Shards hold equal numbers of tests (`fullyParallel`), but a test costs about 3 s in a wave project and under
+        # 1 s in a root one (parity and hydration), so each layer's root projects take a shard of their own.
         include:
-          - { layer: react, layers: react, project: wave-*-react, shard: 1, of: 2 }
-          - { layer: react, layers: react, project: wave-*-react, shard: 2, of: 2 }
-          - { layer: react-strict, layers: react, project: wave-*-react-strict, shard: 1, of: 2 }
-          - { layer: react-strict, layers: react, project: wave-*-react-strict, shard: 2, of: 2 }
-          - { layer: web, layers: web, project: "*", shard: 1, of: 2 }
-          - { layer: web, layers: web, project: "*", shard: 2, of: 2 }
-          - { layer: vue, layers: vue, project: "*", shard: 1, of: 4 }
-          - { layer: vue, layers: vue, project: "*", shard: 2, of: 4 }
-          - { layer: vue, layers: vue, project: "*", shard: 3, of: 4 }
-          - { layer: vue, layers: vue, project: "*", shard: 4, of: 4 }
-          - { layer: svelte, layers: svelte, project: "*", shard: 1, of: 6 }
-          - { layer: svelte, layers: svelte, project: "*", shard: 2, of: 6 }
-          - { layer: svelte, layers: svelte, project: "*", shard: 3, of: 6 }
-          - { layer: svelte, layers: svelte, project: "*", shard: 4, of: 6 }
-          - { layer: svelte, layers: svelte, project: "*", shard: 5, of: 6 }
-          - { layer: svelte, layers: svelte, project: "*", shard: 6, of: 6 }
-          - { layer: solid, layers: solid, project: "*", shard: 1, of: 6 }
-          - { layer: solid, layers: solid, project: "*", shard: 2, of: 6 }
-          - { layer: solid, layers: solid, project: "*", shard: 3, of: 6 }
-          - { layer: solid, layers: solid, project: "*", shard: 4, of: 6 }
-          - { layer: solid, layers: solid, project: "*", shard: 5, of: 6 }
-          - { layer: solid, layers: solid, project: "*", shard: 6, of: 6 }
+          - { layer: react, layers: react, project: "wave-*-react", shard: 1, of: 3 }
+          - { layer: react, layers: react, project: "wave-*-react", shard: 2, of: 3 }
+          - { layer: react, layers: react, project: "wave-*-react", shard: 3, of: 3 }
+          - { layer: react-strict, layers: react, project: "wave-*-react-strict", shard: 1, of: 3 }
+          - { layer: react-strict, layers: react, project: "wave-*-react-strict", shard: 2, of: 3 }
+          - { layer: react-strict, layers: react, project: "wave-*-react-strict", shard: 3, of: 3 }
+          - { layer: web, layers: web, project: "*", shard: 1, of: 3 }
+          - { layer: web, layers: web, project: "*", shard: 2, of: 3 }
+          - { layer: web, layers: web, project: "*", shard: 3, of: 3 }
+          - { layer: vue, layers: vue, project: "wave-*", shard: 1, of: 3 }
+          - { layer: vue, layers: vue, project: "wave-*", shard: 2, of: 3 }
+          - { layer: vue, layers: vue, project: "wave-*", shard: 3, of: 3 }
+          - { layer: vue-root, layers: vue, project: "root-*", shard: 1, of: 1 }
+          - { layer: svelte, layers: svelte, project: "wave-*", shard: 1, of: 3 }
+          - { layer: svelte, layers: svelte, project: "wave-*", shard: 2, of: 3 }
+          - { layer: svelte, layers: svelte, project: "wave-*", shard: 3, of: 3 }
+          - { layer: svelte-root, layers: svelte, project: "root-*", shard: 1, of: 1 }
+          - { layer: solid, layers: solid, project: "wave-*", shard: 1, of: 4 }
+          - { layer: solid, layers: solid, project: "wave-*", shard: 2, of: 4 }
+          - { layer: solid, layers: solid, project: "wave-*", shard: 3, of: 4 }
+          - { layer: solid, layers: solid, project: "wave-*", shard: 4, of: 4 }
+          - { layer: solid-root, layers: solid, project: "root-*", shard: 1, of: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
