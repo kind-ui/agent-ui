@@ -699,12 +699,15 @@ for (const rows of [10, 1000]) {
   test(`a streamed row after ${rows} data table rows`, async ({ page }) => {
     const limit = BUDGETS.dataTableRow;
     await page.goto(`/?c=data-table&case=stream-${rows}`);
-    await expect(page.locator("#stream tbody tr")).toHaveCount(rows);
+    if (rows === 1000) await expect(page.locator("#stream table")).toHaveAttribute("aria-rowcount", "1001");
+    else await expect(page.locator("#stream tbody tr")).toHaveCount(rows);
     const counts = await most(page, 20, 'kindTable.append("stream")');
-    expect(counts.writes).toBeLessThanOrEqual(limit.writes);
-    expect(counts.renders).toBeLessThanOrEqual(limit.renders);
-    expect(counts.notified).toBeLessThanOrEqual(limit.notified);
-    expect(counts.layoutReads).toBeLessThanOrEqual(limit.layoutReads);
+    const detail = JSON.stringify(counts);
+    // Windowed appends update the accessible count and the bottom spacer, not the row nodes.
+    expect.soft(counts.writes, detail).toBeLessThanOrEqual(rows === 1000 ? 3 : limit.writes);
+    expect.soft(counts.renders, detail).toBeLessThanOrEqual(limit.renders);
+    expect.soft(counts.notified, detail).toBeLessThanOrEqual(limit.notified);
+    expect(counts.layoutReads, detail).toBeLessThanOrEqual(limit.layoutReads);
   });
 }
 

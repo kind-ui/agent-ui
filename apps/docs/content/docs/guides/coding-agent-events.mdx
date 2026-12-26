@@ -1,0 +1,115 @@
+---
+title: Show a Coding Agent's Plans, Usage and Subagents
+description: Turn what a coding agent reports beside its tool calls, like its plan, its context window and its subagents, into data parts your chat renders with Plan, Context Meter and Subagent.
+---
+
+To show what a coding agent reports beside its text and tool calls, pass its turn through `agentUIStream`. An agent run through the AI SDK's `HarnessAgent` reports more than its tool calls: an ACP agent sends its plan and how full its context window is, Codex sends what its subagents do, and Claude Code sends its tasks' progress. The harness passes these on as `raw` parts, which the AI SDK's UI message stream leaves out. `agentUIStream` keeps the ones an extra knows as `data-*` parts, in the place they arrived, for [`data` renderers](./ai-sdk-chat.mdx) to show.
+
+<Callout type="warn" title="Experimental">
+  This adapter ships from `experimental` subpaths, which are outside semver: it may change or be removed in a minor release.
+</Callout>
+
+Everything the AI SDK already turns into UI parts (text, reasoning, tool calls, approvals and step usage) comes through as the SDK writes it. Render those as [Show a Coding Agent's Work](./coding-agents.mdx) shows.
+
+## Stream the Agent
+
+Pass `agentUIStream` the turn's `fullStream`, an extra for your harness, and the AI SDK's own `toUIMessageStream` as `convert`. Make the extra for each request, since it keeps the turn's state:
+
+```ts title="app/api/chat/route.ts"
+import { HarnessAgent } from "@ai-sdk/harness/agent";
+import { createCodex } from "@ai-sdk/harness-codex";
+import { agentUIStream } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/agent";
+import { codex } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/agent/codex";
+import { createUIMessageStreamResponse, toUIMessageStream, type UIMessage } from "ai";
+import { sessionFor } from "./sessions";
+
+const agent = new HarnessAgent({ harness: createCodex({ subAgents: true, forwardSubagentText: true }) });
+
+export async function POST(request: Request) {
+  const { id, messages }: { id: string; messages: UIMessage[] } = await request.json();
+  const session = await sessionFor(agent, id);
+  const prompt = messages.at(-1)?.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n") ?? "";
+  const result = await agent.stream({ session, prompt });
+  return createUIMessageStreamResponse({
+    stream: agentUIStream({
+      stream: result.fullStream,
+      extras: [codex()],
+      convert: (stream) => toUIMessageStream({ stream, originalMessages: messages }),
+    }),
+  });
+}
+```
+
+`sessionFor` keeps a harness session per chat, as the AI SDK's [harness UI guide](https://ai-sdk.dev/docs/ai-sdk-harnesses/ui) shows. Each data part has an `id`, so a later update replaces it in the message instead of adding another.
+
+## Render the Parts
+
+Type the chat's messages with `AgentDataTypes`, and each renderer gets its part's data typed:
+
+```tsx title="components/agent-chat.tsx"
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import type { AgentDataTypes } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/agent";
+import type { UIMessage } from "ai";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-sdk-chat";
+import { ContextMeter } from "@/components/ui/context-meter";
+import { Plan } from "@/components/ui/plan";
+import { Subagent } from "@/components/ui/subagent";
+
+type AgentMessage = UIMessage<unknown, AgentDataTypes>;
+
+export function AgentChat() {
+  const chat = useChat<AgentMessage>();
+  return (
+    <>
+      <ChatConversation
+        chat={chat}
+        data={{
+          plan: ({ data }) => <Plan items={data.items} />,
+          usage: ({ data }) =>
+            data.context ? (
+              <ContextMeter
+                used={data.context.used}
+                total={data.context.size}
+                cost={data.cost?.amount}
+                currency={data.cost?.currency}
+              />
+            ) : null,
+          subagent: ({ data }) => (
+            <Subagent
+              label={data.label}
+              agentName={data.agentName}
+              status={data.status ?? "running"}
+              result={data.error ?? data.result}
+            />
+          ),
+        }}
+      />
+      <ChatComposer chat={chat} />
+    </>
+  );
+}
+```
+
+A renderer you leave out leaves its part unshown. Vue, Svelte and Solid take the same `data` renderers on their `ChatConversation`, and Web Components on `bindChat`.
+
+A Claude Code task's `data-subagent` has no `status`, since the Agent tool call that started it says when it's done. Its `id` is that call's `toolCallId`, so render it beside the call, or leave `subagent` out for Claude Code: `harnessTools()` already shows the Agent tool as a Subagent.
+
+## What Each Harness Provides
+
+| Extra | Reads | Writes | Doesn't provide |
+| --- | --- | --- | --- |
+| `acp()`, for `@ai-sdk/harness-acp` | `plan`, `plan_update` and `plan_removed` | `data-plan`: the whole plan each time, in the agent's order, `in_progress` as `running` | Priorities, and plans written as a file or Markdown |
+| | `usage_update`, and the prompt's response as the turn ends | `data-usage`: `context` (`used` of `size`), `cost` and `tokens`, each the latest snapshot | Per-step token deltas, which reach the message's step usage instead |
+| | Tool calls with a terminal | `data-terminal`: its `terminalId`, its tool call's `title` and its status | The terminal's output and exit code: the agent's client holds them, and the harness doesn't send them |
+| `codex()`, for `@ai-sdk/harness-codex` with `subAgents` | Subagent notifications | `data-subagent` per subagent thread: its task as `label`, its name, its status and, with `forwardSubagentText`, its text as `result` | Subagents' token usage and tool calls |
+| `claudeCode()`, for `@ai-sdk/harness-claude-code` | `task_progress` | `data-subagent` with the task's description, agent type, time so far and summary, keyed by the Agent tool call that started it | Its status: the Agent tool call says when it's done |
+| | The permission mode as the query starts or changes | `data-mode` | |
+| | Background tasks killed as the query ends | `data-subagent` with `status: "cancelled"` | |
+
+`data-usage` values are snapshots, so show the latest and never add them up. ACP reports the session's tokens so far when a turn ends, so they're the session's, not the turn's.
+
+Every extra skips an event it doesn't know, so a newer agent's updates don't break the stream. Pass several extras when one route serves several harnesses: each reads only its own.
+
+<Caption>The adapter is framework-free: `agentUIStream` and the extras run in your route, and its data parts render in React, Vue, Svelte, Solid and Web Components.</Caption>

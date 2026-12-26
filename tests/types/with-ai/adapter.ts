@@ -9,6 +9,8 @@ import {
   fromUIMessages,
   toApprovalResponse,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
+import { type AgentDataTypes, agentUIStream } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/agent";
+import { acp } from "@kind-ui/agent-ui/adapters/ai-sdk/experimental/agent/acp";
 import {
   type SurfaceDataTypes,
   surfaceAction,
@@ -26,6 +28,7 @@ import type {
   InferUITools,
   streamText,
   Tool,
+  toUIMessageStream,
   UIDataTypes,
   UIMessage,
 } from "ai";
@@ -118,5 +121,14 @@ const sendMessage = genuiChat.sendMessage.bind(genuiChat);
 void sendMessage(
   surfaceAction({ name: "buy", surfaceId: "s", sourceComponentId: "b", timestamp: "", context: {} }, "m1"),
 );
+
+// A coding agent's route: its full stream through the AI SDK's own conversion, with the extras' data parts, is a
+// UI message stream, and the parts type a message's data.
+declare const toUI: typeof toUIMessageStream;
+void respond({
+  stream: agentUIStream({ stream: route.fullStream, extras: [acp()], convert: (stream) => toUI({ stream }) }),
+});
+declare const agentMessage: UIMessage<unknown, AgentDataTypes>;
+for (const each of agentMessage.parts) if (each.type === "data-plan") void each.data.items[0]?.status;
 
 export { mapped, messageStatus, neutral, part, plain, typedPart };

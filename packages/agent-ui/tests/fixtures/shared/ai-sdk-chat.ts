@@ -589,6 +589,7 @@ export const FIXTURE_STARTERS = [
 export const AI_CHAT_VARIANTS = [
   "activity",
   "chat",
+  "chat-flat",
   "genui",
   "composer",
   "usage",
