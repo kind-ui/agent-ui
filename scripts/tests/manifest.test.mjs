@@ -23,6 +23,8 @@ test("package manifest follows spec §3", () => {
     "./adapters/ai-sdk/threads",
     "./adapters/ai-sdk/usage",
     "./core",
+    "./experimental/acp",
+    "./experimental/acp/chat",
     "./experimental/genui",
     "./experimental/genui/data-table",
     "./experimental/genui/facts",

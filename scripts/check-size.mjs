@@ -18,9 +18,10 @@ const pkg = JSON.parse(readFileSync(join(root, "packages/agent-ui/package.json")
 // A module that exists only in the build, so the entry resolves the package as an app beside it would.
 const ENTRY = join(root, "size-entry.js");
 
-// Client entries never bundle these; only the generative UI server subpath may (spec §2).
+// The isolated ACP and generative UI protocol entries use schema validators from their optional SDKs.
 const SERVER_ONLY = /\/node_modules\/(zod|zod-to-json-schema|lit|lit-html|lit-element|@lit\/[^/]+)\//;
 const SERVER_ENTRIES = new Set(["./adapters/ai-sdk/experimental/genui/server"]);
+const ACP_ENTRIES = new Set(["./experimental/acp", "./experimental/acp/chat"]);
 
 const gzipped = (chunks) =>
   chunks.reduce((total, chunk) => total + gzipSync(chunk.code ?? chunk.source).length, 0);
@@ -117,10 +118,16 @@ async function main() {
     }
     const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
     if (!checkEntryBudget(entry, output, budget)) over = true;
-    const serverOnly = SERVER_ENTRIES.has(entry) ? [] : modules.filter((id) => SERVER_ONLY.test(id));
+    const serverOnly = SERVER_ENTRIES.has(entry)
+      ? []
+      : modules.filter((id) => SERVER_ONLY.test(id) && !(ACP_ENTRIES.has(entry) && id.includes("/zod/")));
     if (serverOnly.length) {
       over = true;
       console.log(`server-only: ${entry} bundles ${serverOnly[0]}`);
+    }
+    if (!ACP_ENTRIES.has(entry) && modules.some((id) => id.includes("/node_modules/@agentclientprotocol/"))) {
+      over = true;
+      console.log(`unexpected ACP SDK dependency: ${entry}`);
     }
   }
   for (const [name, limit] of Object.entries(budget.imports)) {

@@ -274,19 +274,27 @@ export interface ChatViewResult<UI extends UIMessage = UIMessage> {
   actions: ChatActions;
 }
 
-// The chat as the view reads it, its refs unwrapped as each field is read.
+// The chat as the view reads it, its refs unwrapped as each field is read. A chat that isn't reactive but has
+// `subscribe`, as an ACP chat, is followed through it.
 function liveChat<UI extends UIMessage>(current: () => VueChat<UI>): ChatLike<UI> {
+  const followed = viewChanges(() => {
+    const chat = current() as Partial<Changing>;
+    return typeof chat.subscribe === "function" ? (chat as Changing) : still;
+  });
   return {
     get id() {
       return toValue(current().id);
     },
     get messages() {
+      followed();
       return toValue(current().messages);
     },
     get status() {
+      followed();
       return toValue(current().status);
     },
     get error() {
+      followed();
       return toValue(current().error);
     },
     sendMessage: (message) => current().sendMessage(message),
@@ -329,6 +337,7 @@ function chatActions<UI extends UIMessage>(
 }
 
 type Changing = { subscribe(listener: () => void): () => void };
+const still: Changing = { subscribe: () => () => {} };
 
 // A count that changes when the view (or a connection) does without the chat, as when a steer is sent; read it to
 // update then.
@@ -368,7 +377,7 @@ export function useChatView<UI extends UIMessage>(
   const messages = computed(() => read.value.messages);
   const activityStatus = computed(() => read.value.activityStatus);
   // Read from the chat itself, so reading them doesn't map the messages.
-  const status = computed(() => toValue(current().status));
+  const status = computed(() => live.status);
   const queued = computed(() => chatViewFor(current()).queued(live));
   // Heard directly, so a host that reads only `connection` follows it too.
   const heard = viewChanges(() => toValue(options)?.connection ?? chatViewFor(current()));
@@ -1397,8 +1406,8 @@ export const ChatComposer = defineComponent(
     const queue = () => props.queue === true || (props.queue as unknown) === "";
     const actions = chatActions(current, () => ({ queue: queue(), steer: props.steer }));
     // Read from the chat itself, so a chunk doesn't map the messages for the composer.
-    const running = computed(() => isRunning(toValue(current().status)));
     const live = liveChat(current);
+    const running = computed(() => isRunning(live.status));
     // While the turn waits on the person, Send queues, or without a queue nothing sends until they answer.
     const waiting = computed(() => chatViewFor(current()).waiting(live));
     const queued = computed(() => chatViewFor(current()).queued(live));
