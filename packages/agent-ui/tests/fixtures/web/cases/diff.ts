@@ -1,12 +1,15 @@
 import type { DiffFile } from "@kind-ui/agent-ui";
-import type { DiffActionDetails, DiffView } from "@kind-ui/agent-ui/core";
+import type { DiffActionDetails, DiffCommentDetails, DiffView } from "@kind-ui/agent-ui/core";
 import { defineDiff } from "../../../../src/web/diff.js";
 import {
   bigPatch,
+  commentThreads,
+  createCommentHost,
   createDiffHost,
   createHighlighter,
   files,
   frames,
+  largeFile,
   run,
   streamedSession,
   viewCases,
@@ -74,6 +77,30 @@ const view = (root: HTMLElement, params: URLSearchParams) => {
   page(root, "w-[56rem] max-w-full p-6").append(el);
 };
 
+const comments = (root: HTMLElement) => {
+  defineDiff();
+  let current = commentThreads;
+  const el = diff("comments", [files.signIn]);
+  const host = createCommentHost(
+    () => current,
+    (next) => {
+      current = next;
+      el.threads = next;
+    },
+  );
+  Object.assign(el, { threads: current, canComment: true, canResolve: true });
+  el.addEventListener("comment", (event) => {
+    const { value, waitUntil, ...details } = event.detail;
+    waitUntil(host.onComment(value, details as DiffCommentDetails));
+  });
+  el.addEventListener("resolve", (event) => {
+    const { value, ...details } = event.detail;
+    host.onResolve(value, details as DiffCommentDetails);
+  });
+  page(root, "flex w-[48rem] max-w-full flex-col gap-4 p-6").append(el);
+  expose({ kindDiffComments: host.handle });
+};
+
 export const cases = {
   all: (root: HTMLElement) => {
     defineDiff();
@@ -106,6 +133,17 @@ export const cases = {
         el.files = [bigPatch(count, extra)];
       },
     });
+    page(root, "w-[48rem] p-6").append(el);
+  },
+  comments,
+  large: (root: HTMLElement, params: URLSearchParams) => {
+    defineDiff();
+    const file = largeFile(Number(params.get("lines") ?? 5000));
+    const el = diff("large", [file], [file.path]);
+    if (params.has("comment")) {
+      el.canComment = true;
+      el.addEventListener("comment", never);
+    }
     page(root, "w-[48rem] p-6").append(el);
   },
 };

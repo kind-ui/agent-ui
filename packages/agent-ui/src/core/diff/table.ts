@@ -44,10 +44,16 @@ export const diffView = ({
   return view;
 };
 
-/** A line, a change's header, or in the split layout a pair of lines side by side. */
+/** A line, a change's header, in the split layout a pair of lines side by side, a comment thread, or the composer. */
 export interface DiffTableRow {
   key: string;
-  kind: "line" | "change" | "pair";
+  kind: "line" | "change" | "pair" | "thread" | "composer";
+}
+
+/** A line a comment can sit on: its number in the old or the new file. */
+export interface DiffAnchor {
+  side: "old" | "new";
+  line: number;
 }
 
 /** A line as its parts show it. In the split layout each side of a pair is one. */
@@ -74,6 +80,12 @@ export interface DiffLineView {
   where: string;
   /** A collapsed run's lines, hidden until find in page matches one. */
   hiddenText: string;
+  /** Where a comment on the line sits: the new file's line, else the old file's. `undefined` without numbers. */
+  anchor: DiffAnchor | undefined;
+  /** Whether it's in the lines a comment is being written on. */
+  selected: boolean;
+  /** Whether it shows a comment button: comments are on and it has an anchor. */
+  comment: boolean;
 }
 
 /** A row of a file's table before it's drawn. */
@@ -88,6 +100,8 @@ export interface TableEntry extends DiffTableRow {
   /** Whether the two sides only share a position, so their words compare with each other rather than by the block. */
   byPosition?: boolean;
   where: string;
+  /** A thread's or the composer's estimated height, until it's measured. */
+  size?: number;
 }
 
 export interface FileTable {
@@ -240,6 +254,9 @@ const EMPTY: DiffLineView = {
   show: "",
   where: "",
   hiddenText: "",
+  anchor: undefined,
+  selected: false,
+  comment: false,
 };
 
 const textOf = (row: DiffRow): string => (row.lines ?? []).map((line) => line.text).join("\n");
@@ -278,26 +295,39 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
     if (ignoreWhitespace) {
       words = words?.map((word) => (word.text.trim() === "" ? { ...word, changed: false } : word));
     }
+    const oldLine = numbers && side !== "new" ? row.oldLine : undefined;
+    const newLine = numbers && side !== "old" ? row.newLine : undefined;
     return {
       ...EMPTY,
       kind,
       side,
       row: row.key,
-      oldLine: numbers && side !== "new" ? row.oldLine : undefined,
-      newLine: numbers && side !== "old" ? row.newLine : undefined,
+      oldLine,
+      newLine,
       text: row.text,
       pieces: diffPieces(row.text, row.text.length > LONG_LINE ? undefined : options.tokens(row), words),
       prefix: prefixOf({ ...row, kind }, undone),
       undone,
+      anchor:
+        newLine !== undefined && row.kind !== "remove"
+          ? anchorAt("new", newLine)
+          : oldLine !== undefined
+            ? anchorAt("old", oldLine)
+            : undefined,
     };
   };
-  if (entry.kind === "change") return [];
+  if (entry.kind !== "line" && entry.kind !== "pair") return [];
   if (entry.kind === "line") return [[entry.key, view(entry.row)]];
   return [
     [`${entry.key}|old`, view(entry.old, "old")],
     [`${entry.key}|new`, view(entry.new, "new")],
   ];
 }
+
+// One object per side and line, so a line view that didn't change stays equal to the one before it.
+const ANCHORS: Record<DiffAnchor["side"], DiffAnchor[]> = { old: [], new: [] };
+const anchorAt = (side: DiffAnchor["side"], line: number): DiffAnchor =>
+  (ANCHORS[side][line] ??= { side, line });
 
 /** What find in page searches in a row that isn't drawn. */
 export const entryText = (entry: TableEntry): string | readonly string[] => {

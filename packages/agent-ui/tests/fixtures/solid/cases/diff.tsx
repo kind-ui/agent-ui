@@ -1,13 +1,16 @@
-import type { DiffFile } from "@kind-ui/agent-ui";
+import type { DiffFile, DiffThread } from "@kind-ui/agent-ui";
 import type { DiffView } from "@kind-ui/agent-ui/core";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { Diff } from "../../../../src/solid/diff.js";
 import {
   bigPatch,
+  commentThreads,
+  createCommentHost,
   createDiffHost,
   createHighlighter,
   files,
   frames,
+  largeFile,
   run,
   streamedSession,
   viewCases,
@@ -90,6 +93,44 @@ function View(props: { params: URLSearchParams }) {
   );
 }
 
+function Comments() {
+  const [threads, setThreads] = createSignal<DiffThread[]>(commentThreads);
+  let current = commentThreads;
+  const host = createCommentHost(
+    () => current,
+    (next) => {
+      current = next;
+      setThreads(next);
+    },
+  );
+  onSettled(() => expose({ kindDiffComments: host.handle }));
+  return (
+    <div class="flex w-[48rem] max-w-full flex-col gap-4 p-6">
+      <Diff
+        id="comments"
+        files={[files.signIn]}
+        threads={threads()}
+        onComment={host.onComment}
+        onResolve={host.onResolve}
+      />
+    </div>
+  );
+}
+
+function Large(props: { params: URLSearchParams }) {
+  const file = largeFile(Number(props.params.get("lines") ?? 5000));
+  return (
+    <div class="w-[48rem] p-6">
+      <Diff
+        id="large"
+        files={[file]}
+        defaultOpen={[file.path]}
+        onComment={props.params.has("comment") ? noop : undefined}
+      />
+    </div>
+  );
+}
+
 export const cases = {
   view: (params: URLSearchParams) => <View params={params} />,
   split: () => <View params={viewCases.split as URLSearchParams} />,
@@ -100,4 +141,6 @@ export const cases = {
   "no-line-numbers": () => <Live initial={[files.edited]} />,
   stream: () => <Live initial={[files.signIn, streamedSession(4)]} open={[files.session.path]} />,
   budget: (params: URLSearchParams) => <Budget params={params} />,
+  comments: () => <Comments />,
+  large: (params: URLSearchParams) => <Large params={params} />,
 };

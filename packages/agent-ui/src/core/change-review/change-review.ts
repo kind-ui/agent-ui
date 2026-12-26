@@ -495,6 +495,9 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       keydown: (event) => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
         if ((event.key !== "]" && event.key !== "[") || !several()) return;
+        // A bracket typed in a comment stays text.
+        const target = event.target as HTMLElement;
+        if (target.isContentEditable || target.matches("textarea, input")) return;
         event.preventDefault();
         step(event.key === "]" ? 1 : -1, event);
       },

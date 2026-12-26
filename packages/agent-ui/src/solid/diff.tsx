@@ -1,7 +1,7 @@
 import { codeSpans, type DiffLineView, type DiffPiece, diffPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { For, Match, omit, Show, Switch } from "solid-js";
+import { For, Loading, lazy, Match, omit, Show, Switch } from "solid-js";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -55,7 +55,22 @@ const parts = createParts(diffPrimitive, {
   code: "span",
   collapsed: "button",
   "collapsed-text": "span",
+  "line-comment": "button",
+  thread: "div",
+  "thread-cell": "div",
+  "thread-toggle": "button",
+  "thread-comments": "ul",
+  comment: "li",
+  "thread-reply": "button",
+  "thread-resolve": "button",
+  composer: "div",
+  "composer-cell": "div",
+  "composer-cancel": "button",
+  "composer-submit": "button",
 });
+
+// Loaded with the first composer, so a Diff without comments carries none of it.
+const KindTextarea = lazy(() => import("./internal/textarea.js"), { export: "KindTextarea" });
 
 // Text with its backticks as `code`.
 const withCode = (text: string) =>
@@ -377,8 +392,8 @@ export function DiffColumn(props: DiffColumnProps) {
 export type DiffTableProps = ComponentProps<typeof parts.Table>;
 
 /**
- * The column headers, then a `DiffChange`, `DiffLine` or `DiffPair` for each row, keyed by its key, unless you pass
- * children.
+ * The column headers, then a `DiffChange`, `DiffLine`, `DiffPair`, `DiffThread` or `DiffComposer` for each row, keyed
+ * by its key, unless you pass children.
  */
 export function DiffTable(props: DiffTableProps) {
   return (
@@ -399,6 +414,12 @@ export function DiffTable(props: DiffTableProps) {
                   </Match>
                   <Match when={row().kind === "pair"}>
                     <DiffPair value={row().key} />
+                  </Match>
+                  <Match when={row().kind === "thread"}>
+                    <DiffThread value={row().key} />
+                  </Match>
+                  <Match when={row().kind === "composer"}>
+                    <DiffComposer value={row().key} />
                   </Match>
                 </Switch>
               )}
@@ -532,6 +553,9 @@ const Code = (props: { line: DiffLineView }) => (
       </>
     }
   >
+    <Show when={props.line.comment}>
+      <DiffLineComment />
+    </Show>
     <Show when={props.line.prefix}>
       <span data-diff-hidden="">{props.line.prefix} </span>
     </Show>
@@ -553,8 +577,8 @@ const Code = (props: { line: DiffLineView }) => (
 export type DiffCodeProps = ComponentProps<typeof parts.Code>;
 
 /**
- * The line's code, in `ins` or `del` with its changed words marked and hidden words for screen readers, or a
- * collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you pass children.
+ * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for screen
+ * readers, or a collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you pass children.
  */
 export function DiffCode(props: DiffCodeProps) {
   return (
@@ -583,6 +607,175 @@ export function DiffCollapsedText(props: DiffCollapsedTextProps) {
     <parts.CollapsedText {...omit(props, "children")}>
       {props.children ?? ((state) => state.text)}
     </parts.CollapsedText>
+  );
+}
+
+/** Opens the composer on its line, or with Shift on the lines from the one before. Present while `onComment` is set. */
+export const DiffLineComment = parts.LineComment;
+
+export type DiffThreadProps = ComponentProps<typeof parts.Thread>;
+
+/** A comment thread's row, under the line it's on, unless you pass children. */
+export function DiffThread(props: DiffThreadProps) {
+  return <parts.Thread {...omit(props, "children")}>{props.children ?? <DiffThreadCell />}</parts.Thread>;
+}
+
+export type DiffThreadCellProps = ComponentProps<typeof parts.ThreadCell>;
+
+/** The thread's title, comments, error, Reply and Resolve, unless you pass children. */
+export function DiffThreadCell(props: DiffThreadCellProps) {
+  return (
+    <parts.ThreadCell {...omit(props, "children")}>
+      {props.children ??
+        ((state) => (
+          <>
+            <DiffThreadToggle />
+            <DiffThreadComments />
+            <Show when={state.thread?.error}>{(error) => <span data-diff-error="">{error()}</span>}</Show>
+            <span data-diff-thread-actions="">
+              <DiffThreadReply />
+              <DiffThreadResolve />
+            </span>
+          </>
+        ))}
+    </parts.ThreadCell>
+  );
+}
+
+export type DiffThreadToggleProps = ComponentProps<typeof parts.ThreadToggle>;
+
+/** "Line 12", its status and "2 comments", which opens and folds the thread, unless you pass children. */
+export function DiffThreadToggle(props: DiffThreadToggleProps) {
+  return (
+    <parts.ThreadToggle {...omit(props, "children")}>
+      {props.children ??
+        ((state) => (
+          <>
+            <span data-diff-thread-title="">{state.title}</span>
+            <Show when={state.status}>
+              <span data-diff-thread-status="">{state.status}</span>
+            </Show>
+            <span data-diff-thread-count="">{state.count}</span>
+          </>
+        ))}
+    </parts.ThreadToggle>
+  );
+}
+
+export type DiffThreadCommentsProps = ComponentProps<typeof parts.ThreadComments>;
+
+/** A `DiffComment` for each comment, while the thread is open, unless you pass children. */
+export function DiffThreadComments(props: DiffThreadCommentsProps) {
+  return (
+    <parts.ThreadComments {...omit(props, "children")}>
+      {props.children ?? ((state) => <For each={state.comments}>{(key) => <DiffComment value={key} />}</For>)}
+    </parts.ThreadComments>
+  );
+}
+
+export type DiffCommentProps = ComponentProps<typeof parts.Comment>;
+
+/** Its author's name and its text, unless you pass children. */
+export function DiffComment(props: DiffCommentProps) {
+  return (
+    <parts.Comment {...omit(props, "children")}>
+      {props.children ??
+        ((state) => (
+          <>
+            <Show when={state.author}>
+              <span data-diff-comment-author="">{state.author}</span>
+            </Show>
+            <span data-diff-comment-body="">{state.body}</span>
+          </>
+        ))}
+    </parts.Comment>
+  );
+}
+
+export type DiffThreadReplyProps = ComponentProps<typeof parts.ThreadReply>;
+
+/** "Reply", unless you pass children. */
+export function DiffThreadReply(props: DiffThreadReplyProps) {
+  return (
+    <parts.ThreadReply {...omit(props, "children")}>
+      {props.children ?? ((state) => state.text)}
+    </parts.ThreadReply>
+  );
+}
+
+export type DiffThreadResolveProps = ComponentProps<typeof parts.ThreadResolve>;
+
+/** "Resolve" or "Reopen", unless you pass children. Present while `onResolve` is set. */
+export function DiffThreadResolve(props: DiffThreadResolveProps) {
+  return (
+    <parts.ThreadResolve {...omit(props, "children")}>
+      {props.children ?? ((state) => state.text)}
+    </parts.ThreadResolve>
+  );
+}
+
+export type DiffComposerProps = ComponentProps<typeof parts.Composer>;
+
+/** The row a comment or reply is written in, unless you pass children. */
+export function DiffComposer(props: DiffComposerProps) {
+  return (
+    <parts.Composer {...omit(props, "children")}>{props.children ?? <DiffComposerCell />}</parts.Composer>
+  );
+}
+
+export type DiffComposerCellProps = ComponentProps<typeof parts.ComposerCell>;
+
+/** The text box, its error, Cancel and Comment, unless you pass children. Mod+Enter sends, Escape closes. */
+export function DiffComposerCell(props: DiffComposerCellProps) {
+  return (
+    <parts.ComposerCell {...omit(props, "children")}>
+      {props.children ??
+        ((state) => (
+          <>
+            <Show when={state.input}>
+              {(input) => (
+                <Loading fallback={<span data-diff-composer-fallback="" />}>
+                  <KindTextarea
+                    controller={input().controller}
+                    defaultValue={input().defaultValue}
+                    readonly={input().readOnly}
+                    aria-label={input().label}
+                    placeholder="Leave a comment"
+                    rows={3}
+                  />
+                </Loading>
+              )}
+            </Show>
+            <Show when={state.composer?.error}>{(error) => <span data-diff-error="">{error()}</span>}</Show>
+            <span data-diff-composer-actions="">
+              <DiffComposerCancel />
+              <DiffComposerSubmit />
+            </span>
+          </>
+        ))}
+    </parts.ComposerCell>
+  );
+}
+
+export type DiffComposerCancelProps = ComponentProps<typeof parts.ComposerCancel>;
+
+/** "Cancel", which closes the composer and drops what's written, unless you pass children. */
+export function DiffComposerCancel(props: DiffComposerCancelProps) {
+  return (
+    <parts.ComposerCancel {...omit(props, "children")}>
+      {props.children ?? ((state) => state.text)}
+    </parts.ComposerCancel>
+  );
+}
+
+export type DiffComposerSubmitProps = ComponentProps<typeof parts.ComposerSubmit>;
+
+/** "Comment", "Reply" or "Sending…", unless you pass children. */
+export function DiffComposerSubmit(props: DiffComposerSubmitProps) {
+  return (
+    <parts.ComposerSubmit {...omit(props, "children")}>
+      {props.children ?? ((state) => state.text)}
+    </parts.ComposerSubmit>
   );
 }
 
