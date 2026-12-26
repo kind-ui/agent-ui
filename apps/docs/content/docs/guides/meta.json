@@ -1,4 +1,4 @@
 {
   "title": "Guides",
-  "pages": ["ai-sdk-chat", "coding-agents", "coding-agent-events"]
+  "pages": ["ai-sdk-chat", "coding-agents", "coding-agent-events", "acp-chat"]
 }

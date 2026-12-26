@@ -96,6 +96,8 @@ export default defineConfig({
   testDir: "tests/browser",
   outputDir: `artifacts/test-results/${process.env.KIND_TEST_RUN}`,
   forbidOnly: !!process.env.CI,
+  // `--shard` splits by test rather than by file, so one long spec file never fills a shard or leaves one empty.
+  fullyParallel: true,
   // A test that passes on retry is reported as flaky, not passed.
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",

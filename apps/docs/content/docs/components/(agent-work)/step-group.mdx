@@ -54,6 +54,8 @@ The group takes its most urgent step's status: waiting, then failed, then runnin
 | Stopped | "Stopped after 41 sec" |
 | Failed | "Failed after 12 sec" |
 
+Pass `titleStyle="time"` to title finished work by how long it took rather than what it did: "Worked for 2 min 5 sec", with "14 steps" as the meta, "1 failed · 14 steps" with a failure, and "Stopped after 2 min 5 sec" once stopped. While it runs, it reads the live step as before.
+
 ### Parallel Agents
 
 When several steps of one kind have no target, like agents, the group counts them: "Running 3 agents" with "1 of 3", then "Ran 3 agents". Agents that finish together are announced together, like "3 agents finished, 1 failed".

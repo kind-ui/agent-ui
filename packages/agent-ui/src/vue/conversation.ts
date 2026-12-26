@@ -20,6 +20,7 @@ const conversation = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   "turn-rail": "div",
+  minimap: "div",
   "turn-mark": "button",
   earlier: "div",
   "new-since": "div",
@@ -46,6 +47,9 @@ export const ConversationErrorIcon = conversation.ErrorIcon;
  * again only when its props change, so a host render that keeps the marks renders none of them.
  */
 export const ConversationMark = conversation.Mark;
+
+/** The minimap `ConversationMarks` draws with `minimap`: the whole conversation to scale and a window where the view is. */
+export const ConversationMinimap = conversation.Minimap;
 
 // A part with default children, unless the host passes its own default slot.
 const withDefault = <Part extends object>(
@@ -111,12 +115,14 @@ export const ConversationError = withDefault("ConversationError", conversation.E
 
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
- * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
+ * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`, and with `minimap`
+ * the whole conversation to scale, `ConversationMinimap`.
  */
 export const ConversationMarks = withDefault(
   "ConversationMarks",
   conversation.Marks,
   ({ state }: { state: { marks: readonly number[]; turns: readonly number[] } }) => [
+    h(conversation.Minimap),
     ...state.marks.map((step) => h(ConversationMark, { key: step, value: String(step) })),
     state.turns.length > 0
       ? h(conversation.TurnRail, null, () =>

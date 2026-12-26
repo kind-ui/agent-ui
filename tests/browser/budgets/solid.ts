@@ -54,7 +54,5 @@ export const budgets: Partial<Budgets> = {
   dataTableRow: { writes: 1, renders: 0, notified: 1, layoutReads: 11 },
   // Windowed (1,000 rows), a streamed row stays outside the window: it writes the table's `aria-rowcount`, the body's
   // spacer and the Scroll Area's overflow (3 writes).
-  // `@ui-sdk/solid` writes the table's `aria-rowcount` a second time with the same value, though the component's
-  // store changes once per append.
-  dataTableWindowedRow: { writes: 4, renders: 0, notified: 1, layoutReads: 11 },
+  dataTableWindowedRow: { writes: 3, renders: 0, notified: 1, layoutReads: 11 },
 };

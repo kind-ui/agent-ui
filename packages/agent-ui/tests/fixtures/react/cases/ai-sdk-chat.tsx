@@ -121,6 +121,8 @@ function Chat({ variant }: { variant: string }) {
           markdownComponents={view.extensions && hostComponents}
           connection={view.connection}
           lastSeenId={view.lastSeenId}
+          minimap={view.minimap}
+          rewind={view.rewind}
           {...(view.beginning && { onLoadEarlier: () => {}, hasEarlier: false })}
           changes={view.changes}
           actionsVisibility={view.actionsVisibility}

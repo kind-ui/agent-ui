@@ -5,6 +5,7 @@ import { stepDuration } from "../chain-of-thought/open-steps.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createPendingAction } from "../pending.js";
 import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";
+import { WORDS } from "../words.js";
 
 export { avatarInitials } from "../avatar.js";
 
@@ -83,7 +84,7 @@ const STATUS_LABELS: Record<StepStatus, string> = {
   "awaiting-input": "Needs input",
   complete: "Done",
   error: "Failed",
-  cancelled: "Stopped",
+  cancelled: WORDS.stopped,
 };
 
 /** The status in words, with the time it took once complete: "Working", "Done in 12 s". */

@@ -151,6 +151,39 @@ test.beforeEach(({ page }, testInfo) => {
 
 const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+/**
+ * Waits until every finite animation has ended and the page then writes nothing for five frames in a row, so
+ * work an earlier step started (an entrance that writes as it ends) isn't counted.
+ */
+const quiet = () =>
+  new Promise<void>((resolve) => {
+    let changed = false;
+    const observer = new MutationObserver(() => {
+      changed = true;
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    let still = 0;
+    let frame = 0;
+    const animating = () =>
+      document
+        .getAnimations()
+        .some(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.timeline instanceof DocumentTimeline &&
+            (animation.effect?.getComputedTiming().iterations ?? 1) === 1,
+        );
+    const tick = () => {
+      still = changed || animating() ? 0 : still + 1;
+      changed = false;
+      if (still >= 5 || ++frame >= 300) {
+        observer.disconnect();
+        resolve();
+      } else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
 /** The most of each count that `action` took in one of `times` runs, each settled for two frames. */
 async function most(page: Page, times: number, action: string): Promise<Counts> {
   const all: Counts[] = [];
@@ -451,8 +484,10 @@ for (const size of [1000, 5000]) {
     await page.keyboard.press("ControlOrMeta+f");
     const field = page.getByRole("search", { name: "Search in conversation" }).getByRole("searchbox");
     await expect(field).toBeFocused();
+    // "flak" jumps to the one message that says "flaky", 900 rows up, and Jump to latest enters: its transition
+    // ends about 20 frames later with writes of its own, which a slow machine counted against "y".
     await field.pressSequentially("flak");
-    await page.evaluate(frames);
+    await page.evaluate(quiet);
     await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
     await field.press("y");
     await page.evaluate(frames);
@@ -725,6 +760,12 @@ test("mounting and unmounting a conversation leaves no nodes or listeners behind
   expect(after.jsEventListeners - before.jsEventListeners).toBeLessThanOrEqual(limit.listeners);
 });
 
+// UI SDK writes one value of a windowed append twice, unchanged: remove a layer once its gap is fixed.
+const WINDOWED_WRITE_GAP: Partial<Record<ReturnType<typeof layerOf>, string>> = {
+  svelte: "`@ui-sdk/svelte` writes the body's `style` again (its `styleFor` gap, AGENTS.md).",
+  solid: "`@ui-sdk/solid` writes the table's `aria-rowcount` again (its part `attrs` memo gap, AGENTS.md).",
+};
+
 // A streamed row renders only itself: unwindowed after 10 rows, windowed after 1,000, where the rows before it never
 // render and the window keeps its rows.
 for (const rows of [10, 1000]) {
@@ -740,7 +781,10 @@ for (const rows of [10, 1000]) {
     await page.evaluate(frames);
     const counts = await most(page, 20, 'kindTable.append("stream")');
     const detail = JSON.stringify(counts);
-    expect.soft(counts.writes, detail).toBeLessThanOrEqual(limit.writes);
+    const gap = rows === 1000 ? WINDOWED_WRITE_GAP[layerOf(test.info())] : undefined;
+    // Exactly one write over: more is a regression, and the limit alone once UI SDK fixes the gap.
+    if (gap) expect.soft(counts.writes, `${gap} ${detail}`).toBe(limit.writes + 1);
+    else expect.soft(counts.writes, detail).toBeLessThanOrEqual(limit.writes);
     expect.soft(counts.renders, detail).toBeLessThanOrEqual(limit.renders);
     expect.soft(counts.notified, detail).toBeLessThanOrEqual(limit.notified);
     expect(counts.layoutReads, detail).toBeLessThanOrEqual(limit.layoutReads);

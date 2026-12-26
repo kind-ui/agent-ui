@@ -143,10 +143,26 @@ test("ci runs the full browser suite only on a release PR, in every layer, withi
   assert.match(report.if, /needs\.changes\.outputs\.release == 'true'/);
   assert.ok(full["timeout-minutes"] <= 20);
   const shards = full.strategy.matrix.include;
-  const layers = new Set(shards.map(({ layer }) => layer));
-  assert.deepEqual([...layers].sort(), ["react", "react-strict", "solid", "svelte", "vue", "web"]);
-  for (const layer of layers) {
-    const own = shards.filter((shard) => shard.layer === layer);
+  // Every layer's projects run once: React's and StrictMode's by name, Vue's, Svelte's and Solid's wave and root
+  // projects in groups of their own.
+  const groups = Map.groupBy(shards, ({ layer }) => layer);
+  const projects = [...groups.values()].map(([{ layers, project }]) => `${layers} ${project}`).sort();
+  assert.deepEqual(projects, [
+    "react wave-*-react",
+    "react wave-*-react-strict",
+    "solid root-*",
+    "solid wave-*",
+    "svelte root-*",
+    "svelte wave-*",
+    "vue root-*",
+    "vue wave-*",
+    "web *",
+  ]);
+  for (const [layer, own] of groups) {
+    assert.ok(
+      own.every(({ layers, project }) => layers === own[0].layers && project === own[0].project),
+      layer,
+    );
     assert.deepEqual(
       own.map(({ shard }) => shard),
       own.map((_, index) => index + 1),

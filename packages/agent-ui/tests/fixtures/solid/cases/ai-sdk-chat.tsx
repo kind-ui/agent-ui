@@ -94,6 +94,8 @@ export const cases: Record<string, (params: URLSearchParams) => JSX.Element> = O
             markdownComponents={view.extensions && hostComponents}
             connection={view.connection}
             lastSeenId={view.lastSeenId}
+            minimap={view.minimap}
+            rewind={view.rewind}
             onLoadEarlier={view.beginning ? () => {} : undefined}
             hasEarlier={!view.beginning}
             changes={view.changes}

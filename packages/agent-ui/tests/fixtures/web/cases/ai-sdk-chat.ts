@@ -119,7 +119,7 @@ function chat(root: HTMLElement, variant: string) {
   defineConversation();
   defineComposer();
   const {
-    view: { virtualize, ...view },
+    view: { virtualize, minimap, ...view },
     send,
     controls,
     harness: coding,
@@ -179,6 +179,7 @@ function chat(root: HTMLElement, variant: string) {
     root.querySelector("[data-chat-composer-controls]")?.append(control, mode);
   }
   const conversation = root.querySelector("kind-conversation") as KindConversationElement;
+  if (minimap) conversation.minimap = true;
   if (view.beginning) {
     conversation.canLoadEarlier = true;
     conversation.hasEarlier = false;

@@ -144,6 +144,16 @@ While a message is edited, its files stay above it and are sent again, and the e
 
 The versions live in the page's memory. To keep them across reloads, make them with `createChatBranches(saved)`, start the chat from `branches.get().messages`, and in `onFinish` call `branches.record(messages)` and save `branches.snapshot()` beside your messages. Pass the same `branches` to `ChatConversation`.
 
+## Find Your Way Through a Long Chat
+
+`minimap` draws the chat beside its scrollbar, each turn marked and the part in view shown, and a press or a drag on it moves there. `group={{ titleStyle: "time" }}` titles each turn's folded work by how long it took, like "Worked for 2 min · 14 steps", which opens to show every step.
+
+`rewind` puts a checkpoint above each message the person sent, quiet until it's hovered or focused, and always shown on a touch screen. Its **Restore** asks first, then calls `actions.rewind(messageId)`: the chat goes back to before that message, which goes back into the composer to edit and send again. With versions on, what was rewound stays a version once they send. It's offered while no turn runs.
+
+```tsx
+<ChatConversation chat={chat} minimap rewind group={{ titleStyle: "time" }} />
+```
+
 ## Ask Before a Tool Runs
 
 Mark the tools that ask with the AI SDK's `toolApproval`, wrapped in `toolApprovalWithRules` so a person's **Always allow** rules hold. The route reads `id` and `approvalRules` from the request body:

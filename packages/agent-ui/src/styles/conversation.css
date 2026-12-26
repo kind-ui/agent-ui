@@ -56,10 +56,28 @@
     outline-offset: var(--kind-focus-offset-inset);
   }
 
-  [data-slot="kind-conversation"]:has(
-    > [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-turn-rail"]:not([hidden])
+  [data-slot="kind-conversation"]:where(
+    :has(> [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-turn-rail"]:not([hidden]))
   ) {
     padding-inline-end: calc(var(--kind-conversation-turn-target, 24px) + 0.625rem);
+  }
+
+  [data-slot="kind-conversation"]:where(
+    :has(> [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-minimap"]:not([hidden]))
+  ) {
+    padding-inline-end: calc(var(--kind-conversation-minimap-width) + 0.625rem);
+  }
+
+  [data-slot="kind-conversation"]:where(
+    :has(> [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-minimap"]:not([hidden])):has(
+      > [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-turn-rail"]:not([hidden])
+    )
+  ) {
+    padding-inline-end: calc(
+      var(--kind-conversation-minimap-width) +
+      var(--kind-conversation-turn-target, 24px) +
+      0.625rem
+    );
   }
 
   @media (pointer: coarse) {
@@ -343,6 +361,37 @@
     background-color: color-mix(in oklab, var(--kind-color-warning) 75%, var(--kind-color-fg));
   }
 
+  /* The whole conversation to scale: one gradient of turn marks and answer blocks, which core writes once a frame, and
+     the view's window over it. A pointer aid: the turn rail and search reach the same places from the keyboard. */
+  [data-slot="kind-conversation"] {
+    --kind-conversation-minimap-width: 1rem;
+    --kind-conversation-minimap-fill: color-mix(in oklab, var(--kind-color-muted) 35%, transparent);
+    --kind-conversation-minimap-turn: var(--kind-color-muted);
+  }
+
+  [data-slot="kind-conversation-minimap"] {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    inline-size: var(--kind-conversation-minimap-width);
+    background: var(--kind-conversation-minimap-lines, none) center / 0.5rem 100% no-repeat;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      top: calc(var(--kind-conversation-window-top, 0) * 100%);
+      height: calc(var(--kind-conversation-window-size, 1) * 100%);
+      border-radius: var(--kind-radius-sm);
+      background: var(--kind-color-current);
+      box-shadow: inset 0 0 0 1px var(--kind-color-muted);
+    }
+  }
+
   [data-slot="kind-conversation-turn-rail"]:not([hidden]) {
     position: absolute;
     inset-block: 0;
@@ -354,6 +403,11 @@
     scrollbar-width: none;
     pointer-events: auto;
     padding: 2px;
+  }
+
+  :where([data-slot="kind-conversation-marks"]:has(> [data-slot="kind-conversation-minimap"]:not([hidden])))
+    > [data-slot="kind-conversation-turn-rail"]:not([hidden]) {
+    inset-inline-end: calc(100% + var(--kind-conversation-minimap-width));
   }
 
   [data-slot="kind-conversation-turn-mark"] {
@@ -393,6 +447,17 @@
     [data-slot="kind-conversation-mark"] {
       forced-color-adjust: none;
       background-color: Highlight;
+    }
+
+    [data-slot="kind-conversation-minimap"] {
+      forced-color-adjust: none;
+      --kind-conversation-minimap-fill: GrayText;
+      --kind-conversation-minimap-turn: CanvasText;
+
+      &::after {
+        background: none;
+        box-shadow: inset 0 0 0 1px Highlight;
+      }
     }
   }
 }

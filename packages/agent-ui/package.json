@@ -53,6 +53,14 @@
       "types": "./dist/core/index.d.ts",
       "default": "./dist/core/index.js"
     },
+    "./experimental/acp": {
+      "types": "./dist/core/acp.d.ts",
+      "default": "./dist/core/acp.js"
+    },
+    "./experimental/acp/chat": {
+      "types": "./dist/core/acp-chat.d.ts",
+      "default": "./dist/core/acp-chat.js"
+    },
     "./experimental/genui": {
       "types": "./dist/core/genui/index.d.ts",
       "default": "./dist/core/genui/index.js"
@@ -168,6 +176,7 @@
     "stacktrace-parser": "0.1.11"
   },
   "peerDependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@a2ui/agent": "0.4.0",
     "@a2ui/web_core": "0.18.0",
     "ai": ">=7.0.173 <8",
@@ -175,6 +184,9 @@
     "shiki": "^4.0.0"
   },
   "peerDependenciesMeta": {
+    "@agentclientprotocol/sdk": {
+      "optional": true
+    },
     "@a2ui/agent": {
       "optional": true
     },
@@ -192,6 +204,7 @@
     }
   },
   "devDependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@a2ui/agent": "0.4.0",
     "@a2ui/web_core": "0.18.0",
     "@ai-sdk/harness": "1.0.209",

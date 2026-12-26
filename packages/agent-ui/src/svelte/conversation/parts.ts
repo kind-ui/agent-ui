@@ -19,6 +19,7 @@ export const parts = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   "turn-rail": "div",
+  minimap: "div",
   "turn-mark": "button",
   earlier: "div",
   "new-since": "div",

@@ -27,6 +27,8 @@ const REQUIRED_FILES = ["dist/styles/agent-ui.css", "LICENSE", "THIRD_PARTY_NOTI
 // Entries that need optional peers, which a consumer installs only to use them. Every other entry is imported and
 // type-checked where none of them is installed.
 const PEER_ENTRIES = {
+  "./experimental/acp": ["@agentclientprotocol/sdk"],
+  "./experimental/acp/chat": ["@agentclientprotocol/sdk"],
   "./experimental/genui": ["@a2ui/web_core"],
   "./experimental/genui/surface": ["@a2ui/web_core"],
   "./adapters/ai-sdk/experimental/genui/server": ["@a2ui/agent", "@a2ui/web_core", "ai"],

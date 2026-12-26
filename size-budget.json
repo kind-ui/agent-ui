@@ -1,6 +1,14 @@
 {
+  "notes": {
+    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash.",
+    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash.",
+    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta.",
+    "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
+  },
   ".": 245,
-  "./core": 351600,
+  "./core": 352100,
+  "./experimental/acp": 47000,
+  "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,
@@ -12,7 +20,7 @@
   "./adapters/ai-sdk/harness": 3700,
   "./adapters/ai-sdk/threads": 5700,
   "./adapters/ai-sdk/usage": 955,
-  "./adapters/ai-sdk/internal": 11550,
+  "./adapters/ai-sdk/internal": 11600,
   "./adapters/ai-sdk/experimental/genui": 450,
   "./adapters/ai-sdk/experimental/genui/server": 231448,
   "./adapters/ai-sdk/experimental/agent": 450,
@@ -28,6 +36,9 @@
     "./core redact": 3500,
     "./core composerPrimitive redact": 4500,
     "./core overlay": 2100,
+    "./core minimap": 2200,
+    "./core conversationPrimitive findable-rows": 2400,
+    "./core conversationPrimitive minimap": 3250,
     "./core sidebarPrimitive overlay": 21700,
     "./core sidebarPrimitive sheet-presentation": 37000,
     "./highlight/shiki shiki-engine": 73500,
@@ -43,7 +54,7 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 378600
+    "./core": 381250
   },
   "imports": {
     "stepBase": 8400,
@@ -80,11 +91,11 @@
     "threadSearchPrimitive": 69950,
     "confirmationPrimitive": 46000,
     "toolPrimitive": 15900,
-    "stepGroupPrimitive": 20650,
+    "stepGroupPrimitive": 20800,
     "diffPrimitive": 42500,
     "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43600,
-    "conversationPrimitive": 57500,
+    "conversationPrimitive": 55550,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
     "codeBlockPrimitive": 11800,
