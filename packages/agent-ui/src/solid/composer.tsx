@@ -100,7 +100,9 @@ export function ComposerInput(props: ComposerInputProps) {
             <TokenInputEditor {...omit(props, "children")} />
             {props.children}
           </TokenInput>
-          <parts.LengthAlert />
+          <Show when={state.hasLengthLimit}>
+            <parts.LengthAlert />
+          </Show>
         </>
       )}
     </parts.Input>

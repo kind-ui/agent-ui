@@ -1,3 +1,21 @@
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@ui-sdk/solid/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/solid/select";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
+import { TimeInput } from "@ui-sdk/solid/time-input";
 import { createSignal, For } from "solid-js";
 import { KindAvatar, KindAvatarFallback, KindAvatarImage } from "../../../../src/solid/internal/avatar.js";
 import { KindButton } from "../../../../src/solid/internal/button.js";
@@ -298,4 +316,37 @@ export const cases = {
       </KindMenuContent>
     </KindMenu>
   ),
+  tabs: () => (
+    <Tabs defaultValue="preview">
+      <TabsList aria-label="View">
+        <TabsTab value="preview">Preview</TabsTab>
+        <TabsTab value="source">Source</TabsTab>
+      </TabsList>
+      <TabsPanel value="preview">The rendered page.</TabsPanel>
+      <TabsPanel value="source">The markup behind it.</TabsPanel>
+    </Tabs>
+  ),
+  select: () => (
+    <Select placeholder="Choose a role">
+      <SelectLabel>Role</SelectLabel>
+      <SelectTrigger>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="viewer">Viewer</SelectItem>
+        <SelectItem value="editor">Editor</SelectItem>
+      </SelectContent>
+    </Select>
+  ),
+  dialog: () => (
+    <Dialog>
+      <DialogTrigger>Rename chat</DialogTrigger>
+      <DialogContent>
+        <DialogTitle>Rename chat</DialogTitle>
+        <DialogDescription>The new name shows in the sidebar.</DialogDescription>
+        <DialogClose>Done</DialogClose>
+      </DialogContent>
+    </Dialog>
+  ),
+  "time-input": () => <TimeInput aria-label="Meeting time" hourCycle={24} locale="en-US" />,
 };

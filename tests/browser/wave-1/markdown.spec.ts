@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { allowClipboard, readClipboard } from "../clipboard.js";
-import { isWebElements } from "../layer.js";
+import { isWebElements, layerOf } from "../layer.js";
 
 type HighlightRequest = { code: string; resolve: (tokens: { content: string; color?: string }[]) => void };
 type Fixture = {
@@ -34,6 +34,17 @@ test("sets the direction of each prose block independently", async ({ page }) =>
   await expect(blocks.nth(0)).toHaveCSS("direction", "ltr");
   await expect(blocks.nth(1)).toHaveCSS("direction", "rtl");
   await expect(blocks.nth(2)).toHaveCSS("direction", "ltr");
+});
+
+test("updates a streamed prose block's direction when its first strong character arrives", async ({
+  page,
+}) => {
+  await open(page, "stream");
+  await page.evaluate(() => (window as unknown as Fixture).kindMarkdown.append("123"));
+  const block = page.locator("[data-block-key]");
+  await expect(block).toHaveCSS("direction", "ltr");
+  await page.evaluate(() => (window as unknown as Fixture).kindMarkdown.append(" שלום"));
+  await expect(block).toHaveCSS("direction", "rtl");
 });
 
 test("a code block reads left to right even when its code starts in a right-to-left script", async ({
@@ -206,6 +217,62 @@ test("streaming code follows its end", async ({ page }) => {
   expect(await viewport.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(page.locator("[data-line]")).toHaveCount(60);
   await expect(page.locator('[data-slot="kind-code-block-code"]')).toHaveAttribute("data-line-numbers", "");
+});
+
+test("toggling a Code Block header keeps the reader's viewport", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "React fixture");
+  await open(page, "toggle-code-header");
+  const viewport = page.locator('[data-slot="scroll-area-viewport"]');
+  await viewport.focus();
+  await viewport.evaluate((el) => {
+    el.scrollTop = 100;
+  });
+
+  await expect(viewport).toBeFocused();
+  expect(await viewport.evaluate((el) => el.scrollTop)).toBe(100);
+  const original = await viewport.elementHandle();
+  for (const header of [true, false]) {
+    await page.evaluate(() => (window as unknown as { toggleCodeHeader(): void }).toggleCodeHeader());
+    await expect(page.getByRole("button", { name: "Copy code" })).toHaveCount(Number(header));
+    expect(await original?.evaluate((el) => el.isConnected)).toBe(true);
+    await expect(viewport).toBeFocused();
+    expect(await viewport.evaluate((el) => el.scrollTop)).toBe(100);
+  }
+});
+
+for (const header of [true, false]) {
+  test(`toggling a Code Block diagram keeps the viewport with the header ${header ? "on" : "off"}`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(layerOf(testInfo) !== "react", "React fixture");
+    await open(page, header ? "toggle-code-diagram" : "toggle-headerless-code-diagram");
+    const viewport = page.locator('[data-slot="scroll-area-viewport"]');
+    await viewport.focus();
+    await viewport.evaluate((el) => {
+      el.scrollTop = 100;
+    });
+    expect(await viewport.evaluate((el) => el.scrollTop)).toBe(100);
+    const original = await viewport.elementHandle();
+    for (const hasDiagram of [true, false]) {
+      await page.evaluate(() => (window as unknown as { toggleCodeDiagram(): void }).toggleCodeDiagram());
+      await expect(page.locator('[data-slot="kind-code-block-diagram"]')).toHaveCount(Number(hasDiagram));
+      expect(await original?.evaluate((el) => el.isConnected)).toBe(true);
+      await expect(viewport).toBeFocused();
+      expect(await viewport.evaluate((el) => el.scrollTop)).toBe(100);
+    }
+  });
+}
+
+test("removing a full-screen diagram keeps the exit control", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "React fixture");
+  await open(page, "remove-fullscreen-diagram");
+  const fullscreen = page.getByRole("button", { name: "Full screen", exact: true });
+  await fullscreen.click();
+  await expect(fullscreen).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => (window as unknown as { toggleCodeDiagram(): void }).toggleCodeDiagram());
+  await expect(fullscreen).toHaveAttribute("aria-pressed", "true");
+  await fullscreen.click();
+  await expect(fullscreen).toHaveCount(0);
 });
 
 test("a wide table scrolls sideways inside its container and copies as TSV", async ({
