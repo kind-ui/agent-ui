@@ -137,7 +137,7 @@ const preview = createParts(subagentPreviewPrimitive, {
 });
 
 function PanelRow({ item }: { item: SubagentPanelItem }) {
-  const { status, model, workspace, summary } = subagentPanelDetails(item);
+  const { status, metadata, summary } = subagentPanelDetails(item);
   return (
     <panel.Row value={item.id}>
       <preview.Root item={item}>
@@ -148,9 +148,7 @@ function PanelRow({ item }: { item: SubagentPanelItem }) {
         </preview.Trigger>
         <preview.Content>
           <strong>{item.title}</strong>
-          <p>{status}</p>
-          {model && <p>{model}</p>}
-          {workspace && <p>{workspace}</p>}
+          <p data-subagent-preview-meta="">{metadata}</p>
           {summary && <p data-subagent-preview="">{summary}</p>}
         </preview.Content>
       </preview.Root>

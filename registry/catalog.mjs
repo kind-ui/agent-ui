@@ -455,7 +455,7 @@ export const components = {
     title: "Sidebar",
     description:
       "A panel beside the page that a person resizes and collapses, turning into a drawer on a narrow screen.",
-    uses: ["internal-resizable", "internal-drawer"],
+    uses: ["internal-resizable"],
   },
 
   // wave-6-task-5: Launcher, dropped by the user

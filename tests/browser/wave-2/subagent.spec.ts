@@ -67,8 +67,19 @@ test("the panel opens a hover card from the pointer or keyboard", async ({ page 
   });
   await first.hover();
   await expect(card).toBeVisible();
-  await expect(card).toContainText("GPT-5");
-  await expect(card).toContainText("review/retry");
+  await expect(card.locator("[data-subagent-preview-meta]")).toHaveText("Working · GPT-5 · review/retry");
+  await expect(card.locator("strong")).toHaveCSS("font-weight", "500");
+  await expect(card.locator("strong")).toHaveCSS("font-size", "14px");
+  await expect(card.locator("[data-subagent-preview]")).toHaveCSS("font-size", "13px");
+  await expect(card.locator("[data-subagent-preview-meta]")).toHaveCSS("font-size", "12px");
+  const [title, meta, summary] = await Promise.all(
+    ["strong", "[data-subagent-preview-meta]", "[data-subagent-preview]"].map((part) =>
+      card.locator(part).boundingBox(),
+    ),
+  );
+  expect(meta!.y).toBeLessThan(title!.y + title!.height);
+  expect(meta!.x).toBeGreaterThanOrEqual(title!.x + title!.width - 0.5);
+  expect(summary!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   await page.mouse.move(0, 400);

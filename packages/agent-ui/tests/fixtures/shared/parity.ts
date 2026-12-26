@@ -192,7 +192,6 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   "internal-checkbox": [on(question, "question")],
   "internal-collapsible": internal("collapsible", press("[aria-expanded]")),
   "internal-command": internal("command"),
-  "internal-drawer": [on(sidebar, "sidebar")],
   "internal-file-input": internal("file-input"),
   "internal-menu": [...internal("menu", openMenu), ...internal("menu-data", openMenu)],
   "internal-progress": internal("progress"),
@@ -358,7 +357,10 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
     { c: "step-group", case: "live" },
     { c: "step-group", case: "titles" },
   ],
-  subagent: [{ c: "subagent", case: "all", interaction: press('[data-slot="kind-subagent-trigger"]') }],
+  subagent: [
+    { c: "subagent", case: "all", interaction: press('[data-slot="kind-subagent-trigger"]') },
+    { c: "subagent", case: "panel", interaction: press('[data-slot="kind-subagent-preview-trigger"]') },
+  ],
   suggestion: [
     suggestion,
     { c: "suggestion", case: "custom" },

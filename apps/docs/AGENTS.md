@@ -13,6 +13,8 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 
 Stable component pages live in `content/docs/components/(<group>)/`. Add a page to its group's `meta.json`. Parentheses keep the group in the sidebar and out of page and Markdown URLs. Relative MDX links still follow file paths, including the group when it is not the current directory.
 
+When a page documents a component that hasn't shipped yet, set `added` in its frontmatter to the release it will ship in (`added: 0.13.0`). The sidebar shows "New" beside it while `packages/agent-ui`'s version has the same major and minor, so the badge leaves by itself at the next minor release; leave `added` in place. Don't set it on a page that only moved or was rewritten.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

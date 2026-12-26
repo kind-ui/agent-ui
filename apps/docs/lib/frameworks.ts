@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as core from "@kind-ui/agent-ui/core";
 import agentUi from "../../../packages/agent-ui/package.json";
 import { manifests } from "../../../registry/layers/index.mjs";
@@ -23,13 +24,13 @@ const files = [
   { layer: "web", extension: ".web.ts", lang: "ts" },
 ] as const;
 
-/**
- * Every framework file of `examples/<example>`, read at build time, in tab order. A site that mounts these docs builds
- * from its own root, so it passes this docs app's directory as `docsApp`.
- */
-export function exampleFiles(example: string, docsApp = process.cwd()) {
+/** This docs app's directory, from this module's own place, so a site that builds these docs from its root finds it too. */
+const docsAppDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Every framework file of `examples/<example>`, read at build time, in tab order. */
+export function exampleFiles(example: string) {
   const found = files.flatMap(({ layer, extension, lang }) => {
-    const path = join(docsApp, "examples", `${example}${extension}`);
+    const path = join(docsAppDir, "examples", `${example}${extension}`);
     return existsSync(path)
       ? [{ label: layerLabels[layer], lang, code: readFileSync(path, "utf8").trimEnd() }]
       : [];
