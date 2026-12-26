@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
-  import { CodeBlock } from "../code-block/index.js";
+  import ToolCodeBlock from "../code-block/ToolCodeBlock.svelte";
   import { parts } from "./parts.js";
   import ToolCommand from "./ToolCommand.svelte";
   import ToolCommandToggle from "./ToolCommandToggle.svelte";
@@ -16,9 +16,8 @@
   >{#snippet children(state)}{#if content}{@render content(state)}{:else}<div data-tool-heading=""
         >Input<span data-tool-badge="" data-kind-badge="">Partial</span><parts.InputCopy
       /></div
-      >{#if state.hasCommand}<ToolCommand /><ToolCommandToggle />{/if}<CodeBlock
+      >{#if state.hasCommand}<ToolCommand /><ToolCommandToggle />{/if}<ToolCodeBlock
         aria-label={state.label}
-        header={false}
         code={state.code}
         language="json"
         streaming={state.streaming}

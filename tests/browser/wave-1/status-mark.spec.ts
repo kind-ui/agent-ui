@@ -33,6 +33,7 @@ const consumers: Record<string, string> = {
   "test-results/test-results.ts": "kind-test-results-item-status",
   "dictation-button/dictation-button.ts": "kind-dictation-status-icon",
   "diff/diff.ts": "kind-diff-file-mark",
+  "subagent/preview.ts": "kind-subagent-preview-mark",
 
   // Wave 6 markers (AGENTS.md "Wave 6 shared-file markers"): each task adds its consumers right below its own line.
 
@@ -99,6 +100,11 @@ const pages: { url: string; slots: string[]; show?: (page: Page) => Promise<unkn
   { url: "/?c=stack-trace&case=all", slots: ["kind-stack-trace-icon"] },
   { url: "/?c=terminal&case=all", slots: ["kind-terminal-icon"] },
   { url: "/?c=diff&case=all", slots: ["kind-diff-summary-mark", "kind-diff-file-mark"] },
+  {
+    url: "/?c=subagent&case=panel",
+    slots: ["kind-subagent-preview-mark"],
+    show: (page) => page.getByRole("button", { name: /^Agent 1\b/ }).hover(),
+  },
   {
     url: "/?c=checkpoint&case=all",
     slots: ["kind-checkpoint-restored"],
