@@ -218,6 +218,7 @@ export function defineComposer(): void {
       api: ["getValue", "setValue", "appendText", "insertToken", "removeAttachment", "submit"],
       render: (el, instance) => {
         const api = instance.api as ComposerApi;
+        let lengthAlert: HTMLElement | undefined;
         const draw = () => {
           const sendMenu = el.querySelector("kind-composer-send-menu");
           if (sendMenu && !sendMenu.firstElementChild) sendMenu.innerHTML = SEND_MENU;
@@ -228,10 +229,14 @@ export function defineComposer(): void {
           }
           const state = instance.get() as ComposerState;
           const { fileInput } = api.partState.root(state);
-          const { tokenInput } = api.partState.input(state);
+          const { tokenInput, hasLengthLimit } = api.partState.input(state);
           const input = el.querySelector("kind-composer-input");
-          if (input && !input.querySelector(":scope > kind-composer-length-alert")) {
-            input.append(el.ownerDocument.createElement("kind-composer-length-alert"));
+          if (!hasLengthLimit) {
+            lengthAlert?.remove();
+            lengthAlert = undefined;
+          } else if (input && !input.querySelector(":scope > kind-composer-length-alert")) {
+            lengthAlert = el.ownerDocument.createElement("kind-composer-length-alert");
+            input.append(lengthAlert);
           }
           assign(el.querySelector("ui-file-input"), {
             multiple: fileInput.multiple,

@@ -1,4 +1,4 @@
-import type { Highlight, MarkdownExtension } from "@kind-ui/agent-ui/core";
+import type { CodeBlockOptions, Highlight, MarkdownExtension } from "@kind-ui/agent-ui/core";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { CodeBlock } from "../../../../src/react/code-block.js";
@@ -144,6 +144,10 @@ function Streaming({ highlight }: { highlight?: Highlight }) {
 }
 
 export const cases = {
+  "toggle-code-header": () => <ToggleCodeHeader />,
+  "toggle-code-diagram": () => <ToggleCodeDiagram header />,
+  "toggle-headerless-code-diagram": () => <ToggleCodeDiagram header={false} />,
+  "remove-fullscreen-diagram": () => <ToggleCodeDiagram header renderDiagram={drawDiagram} />,
   stream: () => <Stream />,
   extensions: () => <Stream text={mathAndDiagrams} added={extensions} />,
   answer: () => <Markdown className={frame} source={answer} />,
@@ -155,3 +159,38 @@ export const cases = {
   "code-stream": () => <Streaming />,
   shiki: () => <Streaming highlight={shikiHighlight} />,
 };
+
+function ToggleCodeHeader() {
+  const [header, setHeader] = useState(false);
+  useEffect(() => {
+    Object.assign(window, { toggleCodeHeader: () => flushSync(() => setHeader((value) => !value)) });
+  }, []);
+  return <CodeBlock header={header} code={"console.log('line');\n".repeat(60)} />;
+}
+
+const failedDiagram: CodeBlockOptions["diagram"] = async () => {
+  throw new Error("This source is not a diagram");
+};
+
+const drawDiagram: CodeBlockOptions["diagram"] = async () =>
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/></svg>';
+
+function ToggleCodeDiagram({
+  header,
+  renderDiagram,
+}: {
+  header: boolean;
+  renderDiagram?: CodeBlockOptions["diagram"];
+}) {
+  const [diagram, setDiagram] = useState(Boolean(renderDiagram));
+  useEffect(() => {
+    Object.assign(window, { toggleCodeDiagram: () => flushSync(() => setDiagram((value) => !value)) });
+  }, []);
+  return (
+    <CodeBlock
+      header={header}
+      diagram={diagram ? (renderDiagram ?? failedDiagram) : undefined}
+      code={"console.log('line');\n".repeat(60)}
+    />
+  );
+}

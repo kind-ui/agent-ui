@@ -126,7 +126,7 @@ export const ComposerInput = defineComponent({
             default: () => [h(TokenInputEditor, attrs), slots.default?.()],
             token,
           }),
-          h(parts.LengthAlert),
+          state.hasLengthLimit ? h(parts.LengthAlert) : null,
         ],
       });
   },

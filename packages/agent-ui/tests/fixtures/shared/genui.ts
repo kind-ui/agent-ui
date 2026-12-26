@@ -399,4 +399,24 @@ export const designs: Record<string, SurfaceData> = {
       ]),
     ],
   },
+  "aligned-buttons": {
+    messages: [
+      create("aligned_buttons", [
+        { id: "root", component: "Column", children: ["transport", "actions"] },
+        { id: "transport", component: "Row", children: ["prev", "play", "next"] },
+        ...[
+          ["prev", "skipPrevious"],
+          ["play", "play"],
+          ["next", "skipNext"],
+        ].flatMap(([id, name]) => [
+          { id, component: "Button", child: `${id}_icon` },
+          { id: `${id}_icon`, component: "Icon", name },
+        ]),
+        { id: "actions", component: "Row", children: ["save", "share", "close"], justify: "end" },
+        ...button("save", "Save"),
+        ...button("share", "Share"),
+        ...button("close", "Close"),
+      ]),
+    ],
+  },
 };

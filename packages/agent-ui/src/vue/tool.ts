@@ -1,7 +1,7 @@
 import { type Highlight, type ToolApprovalState, toolPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
-import { CodeBlock } from "./code-block.js";
+import { toolCodeBlock } from "./code-block.js";
 import { Confirmation, withCode } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
 
@@ -105,9 +105,8 @@ export const ToolInput = withDefault<{
 }>(parts.Input, "ToolInput", ({ state }) => [
   heading("Input", "Partial", ToolInputCopy),
   ...(state.hasCommand ? [h(ToolCommand), h(ToolCommandToggle)] : []),
-  h(CodeBlock, {
+  h(toolCodeBlock, {
     "aria-label": state.label,
-    header: false,
     code: state.code,
     language: "json",
     streaming: state.streaming,
@@ -129,9 +128,8 @@ export const ToolOutput = withDefault<{
   heading("Output", "Preliminary", ToolOutputCopy),
   state.kind === "markdown"
     ? h(Markdown, { source: state.text, streaming: state.preliminary, highlight: state.highlight })
-    : h(CodeBlock, {
+    : h(toolCodeBlock, {
         "aria-label": state.label,
-        header: false,
         code: state.text,
         language: "json",
         streaming: state.preliminary,
