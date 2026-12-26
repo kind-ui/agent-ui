@@ -1,6 +1,6 @@
 {
   ".": 245,
-  "./core": 348750,
+  "./core": 347600,
   "./experimental/genui": 20569,
   "./experimental/genui/data-table": 18000,
   "./experimental/genui/facts": 6110,
@@ -12,7 +12,7 @@
   "./adapters/ai-sdk/harness": 3700,
   "./adapters/ai-sdk/threads": 5700,
   "./adapters/ai-sdk/usage": 955,
-  "./adapters/ai-sdk/internal": 11650,
+  "./adapters/ai-sdk/internal": 11600,
   "./adapters/ai-sdk/experimental/genui": 450,
   "./adapters/ai-sdk/experimental/genui/server": 231448,
   "./adapters/ai-sdk/experimental/agent": 450,
@@ -28,6 +28,9 @@
     "./core redact": 3500,
     "./core composerPrimitive redact": 4500,
     "./core overlay": 2100,
+    "./core minimap": 2200,
+    "./core conversationPrimitive findable-rows": 2400,
+    "./core conversationPrimitive minimap": 3250,
     "./core sidebarPrimitive overlay": 21700,
     "./core sidebarPrimitive sheet-presentation": 37000,
     "./highlight/shiki shiki-engine": 73500,
@@ -40,7 +43,7 @@
     "./experimental/genui/data-table findable-rows": 2400
   },
   "total": {
-    "./core": 371750
+    "./core": 372750
   },
   "imports": {
     "stepBase": 8400,
@@ -77,11 +80,11 @@
     "threadSearchPrimitive": 69950,
     "confirmationPrimitive": 46000,
     "toolPrimitive": 15900,
-    "stepGroupPrimitive": 20850,
+    "stepGroupPrimitive": 20800,
     "diffPrimitive": 42500,
     "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43600,
-    "conversationPrimitive": 60100,
+    "conversationPrimitive": 55550,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
     "codeBlockPrimitive": 11750,

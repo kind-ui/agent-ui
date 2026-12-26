@@ -21,7 +21,7 @@ import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js"
 import { createPendingAction } from "../pending.js";
 import { isSending } from "../sending.js";
 import { nextFollowState } from "./follow.js";
-import { createMinimap } from "./minimap.js";
+import type { Minimap } from "./minimap.js";
 import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
 import { bindConversationSelection } from "./selection.js";
 
@@ -400,27 +400,22 @@ const markSteps = (positions: readonly number[], height: number) => {
 
 // The marks don't reach the rows, the viewport or the other parts, so a search renders only the marks; nor does the
 // reserve, which only the content reads, so a streamed answer renders no row for it.
-const outsideMarks = <Props extends object>() =>
-  selects<ConversationState, ConversationApi, Props>({
-    marks: [],
-    markSteps: [],
-    turnMarks: [],
-    turnFocused: [],
-    trackHeight: [],
-    reserve: [],
-  });
+const MARK_KEYS = { marks: [], markSteps: [], turnMarks: [], turnFocused: [], trackHeight: [], reserve: [] };
+const ROW_KEYS = {
+  marks: [],
+  rows: [],
+  size: [],
+  following: [],
+  newCount: [],
+  jumpExiting: [],
+  pending: [],
+  reserve: [],
+};
 
-const outsideRows = <Props extends object>() =>
-  selects<ConversationState, ConversationApi, Props>({
-    marks: [],
-    rows: [],
-    size: [],
-    following: [],
-    newCount: [],
-    jumpExiting: [],
-    pending: [],
-    reserve: [],
-  });
+const outsideMarks = <Props extends object>() =>
+  selects<ConversationState, ConversationApi, Props>(MARK_KEYS);
+
+const outsideRows = <Props extends object>() => selects<ConversationState, ConversationApi, Props>(ROW_KEYS);
 
 export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   name: "kind-conversation",
@@ -568,32 +563,10 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     context.onDestroy(() => turnRows?.disconnect());
 
     const rowElements = new Map<number, HTMLElement>();
-    const minimap = createMinimap({
-      viewport: () => context.element("viewport"),
-      content: () => context.element("content"),
-      virtualize: () => store.get().virtualize,
-      count: () => store.get().messageCount,
-      estimate: (index) => estimateOf(context.options())(index),
-      turnStart: () => context.options().turnStart,
-      rows: () => store.get().rows,
-      size: () => store.get().size,
-      padding: () => padding(),
-      rowElements: () => rowElements,
-      jump: (index) => {
-        stick.release();
-        if (store.get().virtualize) virtual.scrollToIndex(index, { align: "center", behavior: "instant" });
-        else rowElements.get(index)?.scrollIntoView({ block: "center", behavior: "instant" });
-      },
-    });
-    context.onDestroy(() => minimap.destroy());
-    let drawn = { rows: store.get().rows, count: store.get().messageCount };
-    store.subscribe(() => {
-      const { rows, messageCount, minimap: shown } = store.get();
-      if (!shown || (rows === drawn.rows && messageCount === drawn.count)) return;
-      if (messageCount !== drawn.count) minimap.lines();
-      else minimap.view();
-      drawn = { rows, count: messageCount };
-    });
+    // The minimap loads with its first part, so a conversation without one doesn't bundle it.
+    let minimap: Minimap | undefined;
+    let minimapLoad: Promise<Minimap> | undefined;
+    context.onDestroy(() => minimap?.destroy());
 
     // Room under the rows that puts the anchor at the top of the view while the view is at the end: the view's height
     // less what sits from the anchor's top to the last row's end, and the content's own padding. Rows share their
@@ -1068,7 +1041,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         // it scrolls; the minimap reads once a frame.
         const viewport = context.element("viewport");
         if (!viewport) return;
-        if (store.get().minimap) minimap.view();
+        minimap?.view();
         if (resumeAfterSelection && !scrolledDuringSelection && scrollTopOf(viewport) < selectionTop - 1)
           scrolledDuringSelection = true;
         if (positionKey === undefined) return;
@@ -1155,8 +1128,30 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           earlierNear = false;
         };
       },
-      bindMinimap: (el) => minimap.bind(el),
-      pressMinimap: (event) => minimap.press(event),
+      bindMinimap: (el) => {
+        let unbind: (() => void) | undefined;
+        let bound = true;
+        minimapLoad ??= import("./minimap.js").then(({ createMinimap }) => {
+          minimap = createMinimap({
+            context,
+            estimate: estimateOf,
+            virtual,
+            stick,
+            padding,
+            scrollTopOf,
+            rowElements,
+          });
+          return minimap;
+        });
+        void minimapLoad.then((loaded) => {
+          if (bound) unbind = loaded.bind(el);
+        });
+        return () => {
+          bound = false;
+          unbind?.();
+        };
+      },
+      pressMinimap: (event) => minimap?.press(event),
       bindMarks: (el) => {
         const measure = () => {
           store.set({ trackHeight: el.clientHeight });

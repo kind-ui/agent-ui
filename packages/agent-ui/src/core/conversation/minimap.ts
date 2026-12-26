@@ -1,5 +1,5 @@
 import { bindDrag, type VirtualItem } from "@ui-sdk/core";
-import { scrollTopOf } from "./position.js";
+import type { ConversationOptions, ConversationState } from "./conversation.js";
 
 /** Turn marks closer than this, in pixels, merge into one, so a long thread's minimap stays a short gradient. */
 const STEP = 3;
@@ -103,6 +103,8 @@ type MinimapSource = {
   size: () => number;
   /** The content's top padding, which sits above the first row. */
   padding: () => number;
+  /** How far the viewport has scrolled. */
+  scrollTopOf: (el: HTMLElement) => number;
   /** The rendered rows' elements by index. */
   rowElements: () => ReadonlyMap<number, HTMLElement>;
   /** Brings a row into the middle of the view at once. */
@@ -122,11 +124,72 @@ export type Minimap = {
   destroy: () => void;
 };
 
+/** What a conversation hands its minimap, which loads apart from it. */
+export type MinimapHost = {
+  context: {
+    element: (slot: "viewport" | "content") => HTMLElement | undefined;
+    options: () => ConversationOptions;
+    store: { get: () => ConversationState; subscribe: (listener: () => void) => () => void };
+  };
+  estimate: (options: ConversationOptions) => (index: number) => number;
+  virtual: { scrollToIndex: (index: number, options: { align: "center"; behavior: "instant" }) => void };
+  stick: { release: () => void };
+  padding: () => number;
+  // Handed over rather than imported, so the minimap's chunk shares no module with the conversation's.
+  scrollTopOf: (el: HTMLElement) => number;
+  rowElements: ReadonlyMap<number, HTMLElement>;
+};
+
+/** The minimap of a conversation, kept current as its messages and rows change. */
+export const createMinimap = ({
+  context: { element, options, store },
+  estimate,
+  virtual,
+  stick,
+  padding,
+  scrollTopOf,
+  rowElements,
+}: MinimapHost): Minimap => {
+  const minimap = drawMinimap({
+    viewport: () => element("viewport"),
+    content: () => element("content"),
+    virtualize: () => store.get().virtualize,
+    count: () => store.get().messageCount,
+    estimate: (index) => estimate(options())(index),
+    turnStart: () => options().turnStart,
+    rows: () => store.get().rows,
+    size: () => store.get().size,
+    padding,
+    scrollTopOf,
+    rowElements: () => rowElements,
+    jump: (index) => {
+      stick.release();
+      if (store.get().virtualize) virtual.scrollToIndex(index, { align: "center", behavior: "instant" });
+      else rowElements.get(index)?.scrollIntoView({ block: "center", behavior: "instant" });
+    },
+  });
+  let drawn = { rows: store.get().rows, count: store.get().messageCount };
+  const unsubscribe = store.subscribe(() => {
+    const { rows, messageCount, minimap: shown } = store.get();
+    if (!shown || (rows === drawn.rows && messageCount === drawn.count)) return;
+    if (messageCount !== drawn.count) minimap.lines();
+    else minimap.view();
+    drawn = { rows, count: messageCount };
+  });
+  return {
+    ...minimap,
+    destroy: () => {
+      unsubscribe();
+      minimap.destroy();
+    },
+  };
+};
+
 /**
  * A long conversation's minimap: a turn's mark and its answer's block, drawn to scale down a track as one gradient, and
  * the view's window over them. Both are inline custom properties written once a frame, so scrolling renders nothing.
  */
-export const createMinimap = (source: MinimapSource): Minimap => {
+const drawMinimap = (source: MinimapSource): Minimap => {
   let el: HTMLElement | undefined;
   let frame = 0;
   let dirtyLines = false;
@@ -197,7 +260,7 @@ export const createMinimap = (source: MinimapSource): Minimap => {
     const viewport = source.viewport();
     if (!el || !viewport?.isConnected) return;
     const { top, size } = minimapWindow(source.virtualize() ? source.rows() : [], starts, {
-      top: scrollTopOf(viewport) - source.padding(),
+      top: source.scrollTopOf(viewport) - source.padding(),
       height: viewport.clientHeight,
       total: source.virtualize() ? source.size() : (starts[starts.length - 1] ?? 0),
     });
