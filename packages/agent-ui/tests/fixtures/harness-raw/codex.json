@@ -1,0 +1,169 @@
+{
+  "adapter": {
+    "@ai-sdk/harness-codex": "2.0.14",
+    "@ai-sdk/harness": "2.0.14"
+  },
+  "stream": [
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/started",
+        "params": {
+          "threadId": "thr_main",
+          "turnId": "turn_1",
+          "item": {
+            "type": "collabAgentToolCall",
+            "id": "item_1",
+            "tool": "spawnAgent",
+            "senderThreadId": "thr_main",
+            "receiverThreadIds": ["thr_sub"],
+            "prompt": "Find the failing tests",
+            "status": "inProgress"
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/completed",
+        "params": {
+          "threadId": "thr_main",
+          "turnId": "turn_1",
+          "item": {
+            "type": "collabAgentToolCall",
+            "id": "item_1",
+            "tool": "spawnAgent",
+            "senderThreadId": "thr_main",
+            "receiverThreadIds": ["thr_sub"],
+            "prompt": "Find the failing tests",
+            "status": "completed"
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "thr_sub",
+          "turn": {
+            "id": "turn_s1",
+            "status": "inProgress",
+            "items": []
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/started",
+        "params": {
+          "threadId": "thr_main",
+          "turnId": "turn_1",
+          "item": {
+            "type": "subAgentActivity",
+            "id": "item_2",
+            "agentThreadId": "thr_sub",
+            "agentPath": "/root/explorer",
+            "kind": "started"
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "thr_sub",
+          "turnId": "turn_s1",
+          "itemId": "msg_1",
+          "delta": "Two tests fail "
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "thr_sub",
+          "turnId": "turn_s1",
+          "itemId": "msg_1",
+          "delta": "in auth.test.ts."
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "thr_sub",
+          "turn": {
+            "id": "turn_s1",
+            "status": "completed",
+            "items": [],
+            "error": null
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/completed",
+        "params": {
+          "threadId": "thr_main",
+          "turnId": "turn_1",
+          "item": {
+            "type": "subAgentActivity",
+            "id": "item_2",
+            "agentThreadId": "thr_sub",
+            "agentPath": "/root/explorer",
+            "kind": "completed"
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "item/started",
+        "params": {
+          "threadId": "thr_main",
+          "turnId": "turn_1",
+          "item": {
+            "type": "collabAgentToolCall",
+            "id": "item_3",
+            "tool": "spawnAgent",
+            "senderThreadId": "thr_main",
+            "receiverThreadIds": ["thr_sub2"],
+            "prompt": "Check the lint config",
+            "status": "inProgress"
+          }
+        }
+      }
+    },
+    {
+      "type": "raw",
+      "rawValue": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "thr_sub2",
+          "turn": {
+            "id": "turn_s2",
+            "status": "failed",
+            "items": [],
+            "error": {
+              "message": "Rate limited"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
