@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
-  import { CodeBlock } from "../code-block/index.js";
+  import ToolCodeBlock from "../code-block/ToolCodeBlock.svelte";
   import { Markdown } from "../markdown/index.js";
   import { parts } from "./parts.js";
 
@@ -16,9 +16,8 @@
         >Output<span data-tool-badge="" data-kind-badge="">Preliminary</span><parts.OutputCopy
       /></div
       >{#if state.kind === "markdown"}<Markdown source={state.text} streaming={state.preliminary} highlight={state.highlight}
-      />{:else}<CodeBlock
+      />{:else}<ToolCodeBlock
           aria-label={state.label}
-          header={false}
           code={state.text}
           language="json"
           streaming={state.preliminary}
