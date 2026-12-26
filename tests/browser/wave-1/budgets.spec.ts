@@ -694,17 +694,22 @@ test("mounting and unmounting a conversation leaves no nodes or listeners behind
   expect(after.jsEventListeners - before.jsEventListeners).toBeLessThanOrEqual(limit.listeners);
 });
 
-// A streamed row costs the same after 10 rows as after 1,000: the new row renders, not the rows before it.
+// A streamed row renders only itself: unwindowed after 10 rows, windowed after 1,000, where the rows before it never
+// render and the window keeps its rows.
 for (const rows of [10, 1000]) {
   test(`a streamed row after ${rows} data table rows`, async ({ page }) => {
-    const limit = BUDGETS.dataTableRow;
+    const limit = rows === 1000 ? BUDGETS.dataTableWindowedRow : BUDGETS.dataTableRow;
     await page.goto(`/?c=data-table&case=stream-${rows}`);
-    if (rows === 1000) await expect(page.locator("#stream table")).toHaveAttribute("aria-rowcount", "1001");
-    else await expect(page.locator("#stream tbody tr")).toHaveCount(rows);
+    if (rows === 1000) {
+      await expect(page.locator("#stream table")).toHaveAttribute("aria-rowcount", "1001");
+      // Row windowing loads lazily and replaces the first 16 rows with its own window.
+      await expect(page.locator("#stream tbody tr")).not.toHaveCount(16);
+    } else await expect(page.locator("#stream tbody tr")).toHaveCount(rows);
+    // The rows just mounted: the window measures them, and the Scroll Area updates, in the next frame.
+    await page.evaluate(frames);
     const counts = await most(page, 20, 'kindTable.append("stream")');
     const detail = JSON.stringify(counts);
-    // Windowed appends update the accessible count and the bottom spacer, not the row nodes.
-    expect.soft(counts.writes, detail).toBeLessThanOrEqual(rows === 1000 ? 3 : limit.writes);
+    expect.soft(counts.writes, detail).toBeLessThanOrEqual(limit.writes);
     expect.soft(counts.renders, detail).toBeLessThanOrEqual(limit.renders);
     expect.soft(counts.notified, detail).toBeLessThanOrEqual(limit.notified);
     expect(counts.layoutReads, detail).toBeLessThanOrEqual(limit.layoutReads);

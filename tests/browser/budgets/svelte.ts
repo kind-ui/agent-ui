@@ -59,6 +59,10 @@ export const budgets: Partial<Budgets> = {
   changeReviewSelect: { writes: 22, renders: 0, notified: 45, layoutReads: 0 },
   changeReviewKeepAll: { writes: 14, renders: 0, notified: 7 },
 
-  // A streamed row adds its `tr` and renders only itself, at 10 rows as at 1,000.
+  // A streamed row adds its `tr` and renders only itself.
   dataTableRow: { writes: 1, renders: 0, notified: 2, layoutReads: 11 },
+  // Windowed (1,000 rows), a streamed row stays outside the window: it writes the table's `aria-rowcount`, the body's
+  // spacer and the Scroll Area's overflow (3 writes).
+  // `@ui-sdk/svelte` writes the body's `style` a second time with the same value (its `styleFor` gap, AGENTS.md).
+  dataTableWindowedRow: { writes: 4, renders: 0, notified: 3, layoutReads: 11 },
 };
