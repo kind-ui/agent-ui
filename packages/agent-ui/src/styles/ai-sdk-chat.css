@@ -87,6 +87,22 @@
     display: block;
   }
 
+  /* Rewind: a checkpoint above each message the person sent. It keeps its height, and shows on hover and while it
+     holds focus, so the conversation stays quiet; on a touch screen it always shows. */
+  [data-chat-checkpoint] {
+    transition: opacity var(--kind-duration-fast) var(--kind-ease-out);
+  }
+  @media (hover: hover) {
+    [data-chat-checkpoint]:where(:not(:hover, :focus-within)) {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-chat-checkpoint] {
+      transition: none;
+    }
+  }
+
   /* Under the answer, lined up with it rather than centered as starters are. */
   [data-chat-follow-ups] {
     justify-content: flex-start;

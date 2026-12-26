@@ -22,6 +22,7 @@ const conversation = createParts(conversationPrimitive, {
   marks: "div",
   mark: "span",
   "turn-rail": "div",
+  minimap: "div",
   "turn-mark": "button",
   earlier: "div",
   "new-since": "div",
@@ -110,11 +111,13 @@ export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
 
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
- * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`.
+ * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`, and with `minimap`
+ * the whole conversation to scale, `ConversationMinimap`.
  */
 export function ConversationMarks({
   children = ({ marks, turns }) => (
     <>
+      <conversation.Minimap />
       {marks.map((step) => (
         <ConversationMark key={step} value={String(step)} />
       ))}
@@ -137,6 +140,9 @@ export function ConversationMarks({
  * render that keeps the marks renders none of them.
  */
 export const ConversationMark = memo(conversation.Mark);
+
+/** The minimap `ConversationMarks` draws with `minimap`: the whole conversation to scale and a window where the view is. */
+export const ConversationMinimap = conversation.Minimap;
 
 const SKELETON_ROWS = (
   <>

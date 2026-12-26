@@ -233,6 +233,13 @@ export interface ChatActions {
    * below it. Refused, returning `false`, while the chat runs, without `branches`, or for a version it doesn't have.
    */
   switchBranch(messageId: string, index: number): boolean;
+  /**
+   * Takes the chat back to before a person's message: it and every message after it leave, through the chat's
+   * `setMessages` (or `messages`), and the promise gives its text back for the composer. A running turn stops first.
+   * With `branches`, what was rewound stays a branch once the person sends again from there. Rejects for a message
+   * that isn't the person's, or a chat whose messages can't be written.
+   */
+  rewind(messageId: string): Promise<string>;
 }
 
 /** What `createChatView` returns. */
@@ -301,6 +308,7 @@ export function liveActions(run: () => ChatActions): ChatActions {
     edit: forward("edit"),
     regenerate: forward("regenerate"),
     switchBranch: forward("switchBranch"),
+    rewind: forward("rewind"),
   };
 }
 /** What a Composer takes to send while a turn runs: Composer's `onSteer` and `steerModes`. */
@@ -1316,6 +1324,19 @@ export function createChatView<UI extends UIMessage = UIMessage>(
           }
           chat.clearError?.();
           return true;
+        },
+        async rewind(id) {
+          const messageId = sources.get(id) ?? id;
+          if (chat.messages.find((each) => each.id === messageId)?.role !== "user")
+            throw new Error(`The chat has no user message ${id}`);
+          await settle();
+          const at = chat.messages.findIndex((each) => each.id === messageId);
+          const message = chat.messages[at] as UIMessage;
+          const kept = chat.messages.slice(0, at);
+          if (chat.setMessages) chat.setMessages(kept);
+          else (chat as unknown as { messages: UI[] }).messages = kept;
+          chat.clearError?.();
+          return message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
         },
       };
       // In place, so Stop and send, edit and regenerate stop through the connection too.

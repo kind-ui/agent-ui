@@ -54,6 +54,8 @@ Pass `onRestore` to show **Restore checkpoint**. Pressing it opens the dialog, w
 
 Only the dialog's **Restore** calls `onRestore`, with `details.source` saying how it was pressed. Return a promise to keep the dialog open until it settles: **Restore** shows a running mark beside its label and the dialog is marked busy, both answers are disabled meanwhile, a second press calls nothing, and Escape waits. When it resolves, the dialog closes and focus returns to **Restore checkpoint**. A rejection keeps the dialog open with "Couldn't restore. Try again." beside the answers, and screen readers hear "Checkpoint not restored".
 
+Pass `restoreText` to give the person's words back once a restore that brings back the conversation resolves, like the message the checkpoint sits above. It goes into the [Composer](../(composer)/composer.mdx) beside the checkpoint, or the first one in the conversation around it, at the end of any draft, with focus in the editor, ready to edit and send again.
+
 ### What to Restore
 
 Pass `scopes` to let the person choose: `"both"` reads **Code and conversation**, `"code"` **Code only** and `"conversation"` **Conversation only**, in the order you list them, starting on `defaultScope`. Pass `changes` and `laterMessages`, and the dialog's description says what the choice loses: "Undoes changes to 3 files (+12 −40) and removes 4 later messages." With `unrestorableMessages`, it adds "Code from 2 messages can't be restored." while the restore brings code back. `onRestore` gets the chosen scope as `details.scope`.

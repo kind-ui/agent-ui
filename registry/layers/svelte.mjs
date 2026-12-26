@@ -194,6 +194,7 @@ export default {
     "wave-6/ai-sdk-chat-harness.spec.ts",
     "wave-6/ai-sdk-chat-changes.spec.ts",
     "wave-6/ai-sdk-chat-summary.spec.ts",
+    "wave-6/ai-sdk-chat-timeline.spec.ts",
     "wave-6/ai-sdk-chat-threads.spec.ts",
     "wave-6/ai-sdk-chat-branches.spec.ts",
     "wave-6/ai-sdk-chat-long.spec.ts",

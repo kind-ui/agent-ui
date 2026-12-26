@@ -18,6 +18,7 @@ import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
+import { textTargetNearby } from "../text-target.js";
 import {
   type CheckpointChanges,
   type CheckpointScope,
@@ -65,6 +66,12 @@ export type CheckpointOptions = {
   laterMessages?: number;
   /** How many later messages changed code that can't be restored. The dialog says so while the restore brings code back. */
   unrestorableMessages?: number;
+  /**
+   * The text of the message the checkpoint sits before, given back to the nearest Composer (the one around the
+   * checkpoint, else beside it) once a restore that removes the conversation resolves, so the person can edit and send
+   * it again, as Message's Withdraw does.
+   */
+  restoreText?: string;
   /** Shows Compare in the dialog, which calls it, so the host can show what the restore would undo. */
   onCompare?: (details: ActionDetails) => unknown;
   /**
@@ -319,6 +326,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     defaultScope: "string",
     changes: "value",
     laterMessages: "number",
+    restoreText: "string",
     unrestorableMessages: "number",
     onCompare: "action",
     restored: "boolean",
@@ -481,12 +489,18 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
         const { onRestore } = context.options();
         if (!onRestore || !controller.isOpen()) return;
         const details = { source: actionSource(event, "confirm-press"), scope: store.get().scope };
+        // Read now, while the checkpoint is in the page: the host may remove it as the restore resolves.
+        const { restoreText } = context.options();
+        const insert =
+          restoreText && details.scope !== "code" ? textTargetNearby(context.element("root")) : undefined;
         store.set({ failed: false });
         void pending
           .run(() => onRestore(details))
           ?.then((outcome) => {
-            if (outcome === "done") controller.close({ reason: "action", returnValue: "confirm" });
-            else if (outcome === "failed") {
+            if (outcome === "done") {
+              controller.close({ reason: "action", returnValue: "confirm" });
+              if (restoreText) insert?.(restoreText, details.source, "queue-edit");
+            } else if (outcome === "failed") {
               store.set({ failed: true });
               announce("Checkpoint not restored", { priority: "polite" });
             }

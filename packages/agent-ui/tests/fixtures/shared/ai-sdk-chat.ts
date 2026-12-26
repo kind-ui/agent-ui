@@ -84,6 +84,8 @@ export function seed(variant: string): FixtureMessage[] {
   if (variant.endsWith("-flat")) return seed(variant.slice(0, -"-flat".length));
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   if (variant === "visited") return history(10);
+  // A long chat, then the folded run `grouped` seeds.
+  if (variant === "timeline") return [...history(40), ...seed("grouped")];
   // Math in an answer's reasoning and its text, for `extensions`, and code, for `markdownComponents`.
   if (variant === "math")
     return [
@@ -503,6 +505,13 @@ export function fixtureChat(variant: string) {
     ...(variant === "nosearch" && { search: false }),
     // `visited`: the reader last saw `h6`, and the chat's whole history is loaded.
     ...(variant === "visited" && { lastSeenId: "h6", beginning: true }),
+    // `timeline`: a minimap, a checkpoint above each of the person's messages, and folded work titled by its time.
+    ...(variant === "timeline" && {
+      minimap: true,
+      rewind: true,
+      branches: true,
+      group: { minItems: 1, titleStyle: "time" as const },
+    }),
     ...(variant.startsWith("branches") && { branches: true }),
     ...(variant === "harness-changes-off" && { changes: false as const }),
     ...(variant === "follow-ups" && { followUps: "follow-ups" }),
@@ -609,6 +618,7 @@ export const AI_CHAT_VARIANTS = [
   "history-5000",
   "nosearch",
   "visited",
+  "timeline",
   "actions-always",
   "actions-hover",
   "grouped",

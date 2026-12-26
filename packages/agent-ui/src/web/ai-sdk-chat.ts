@@ -73,6 +73,7 @@ import {
   type KindChangeReviewElement,
   type KindChangeReviewEvents,
 } from "./change-review.js";
+import { defineCheckpoint, type KindCheckpointElement } from "./checkpoint.js";
 import { defineComposer, type KindComposerElement } from "./composer.js";
 import { defineConnectionStatus, type KindConnectionStatusElement } from "./connection-status.js";
 import { defineContextMeter, type KindContextMeterElement } from "./context-meter.js";
@@ -285,7 +286,8 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
   /**
    * Folds each assistant turn's work, everything up to its last tool call, into one `kind-step-group` whose line
    * names it and how long it took. It folds a second after the turn finishes; the answer after the work stays out,
-   * as does thinking while it streams. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
+   * as does thinking while it streams. On unless `false`; an object sets Step Group's `minItems`, `maxClauses`
+   * and `titleStyle` (`"time"` reads a finished turn as "Worked for 2 min", "14 steps").
    */
   group?: ChatGroup;
   /**
@@ -318,6 +320,13 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * @default true
    */
   anchorTurns?: boolean;
+  /**
+   * A `kind-checkpoint` above each message the person sent, once the chat isn't running: Restore asks first, then
+   * takes the chat back to before that message, through `actions.rewind`, and gives its text back to the composer to
+   * edit and send again. With `branches`, what was rewound stays a branch once they do.
+   * @default false
+   */
+  rewind?: boolean;
   /**
    * When the reader last saw this chat, as a date or the id of the last message they saw: a
    * `kind-conversation-new-since` reading "New since your last visit" shows before the first message after it, by
@@ -451,6 +460,8 @@ type Row = Parts & {
   row: HTMLElementTagNameMap["kind-conversation-row"];
   /** The "New since your last visit" divider, with `lastSeenAt` or `lastSeenId`. */
   since?: Element;
+  /** With `rewind`, the checkpoint above a person's message that takes the chat back to before it. */
+  checkpoint?: KindCheckpointElement;
   message: HTMLElementTagNameMap["kind-message"];
   index?: number;
   drawn?: ChatViewMessage;
@@ -547,6 +558,7 @@ export function bindChat<UI extends UIMessage>(
     positionKey,
     announceActivity = false,
     anchorTurns = true,
+    rewind = false,
     lastSeenAt,
     lastSeenId,
     ...options
@@ -571,6 +583,7 @@ export function bindChat<UI extends UIMessage>(
   defineInternalToolbar();
   if (onFeedback) defineFeedback();
   if (changes_ !== false) defineChangeReview();
+  if (rewind) defineCheckpoint();
   const changes: ChatChanges | undefined =
     changes_ === false ? undefined : changes_ === true ? {} : (changes_ as ChatChanges);
   const versions = branchesOf(chat, branches ?? true);
@@ -1122,6 +1135,26 @@ export function bindChat<UI extends UIMessage>(
     return suggestion;
   };
 
+  // With `rewind`, a person's message has a checkpoint above it while later messages would go.
+  const drawCheckpoint = (entry: Row, message: ChatViewMessage, later: number | undefined) => {
+    if (!later) {
+      entry.checkpoint?.remove();
+      return;
+    }
+    if (!entry.checkpoint) {
+      const checkpoint = document.createElement("kind-checkpoint");
+      checkpoint.setAttribute("data-chat-checkpoint", "");
+      checkpoint.scopes = ["conversation"];
+      checkpoint.canRestore = true;
+      checkpoint.addEventListener("restore", (event) => event.detail.waitUntil(actions.rewind(entry.id)), {
+        signal: entry.listening.signal,
+      });
+      entry.checkpoint = checkpoint;
+    }
+    if (!entry.checkpoint.isConnected) entry.row.insertBefore(entry.checkpoint, entry.message);
+    write(entry.checkpoint, { laterMessages: later, restoreText: messageText(message) });
+  };
+
   const drawFollowUps = (entry: Row, offered: ChatStarters | undefined) => {
     if (!offered) {
       entry.followUps?.remove();
@@ -1279,6 +1312,14 @@ export function bindChat<UI extends UIMessage>(
       write(entry.message, {
         editNote: message.role === "user" && message.revisable ? entry.note : undefined,
       });
+      if (rewind)
+        drawCheckpoint(
+          entry,
+          message,
+          !running && message.role === "user" && message.revisable
+            ? messages.length - 1 - index || undefined
+            : undefined,
+        );
       // Earlier messages keep their objects, so a streamed chunk draws only the last row.
       if (entry.drawn === message) continue;
       entry.drawn = message;
@@ -1485,7 +1526,7 @@ export function bindChat<UI extends UIMessage>(
     added.push(bar);
   }
   if (
-    (bar || conversation.turnMarks?.length) &&
+    (bar || conversation.turnMarks?.length || conversation.minimap) &&
     !conversation.querySelector(":scope > kind-conversation-marks")
   ) {
     const marks = document.createElement("kind-conversation-marks");

@@ -65,6 +65,7 @@ import {
 } from "@kind-ui/agent-ui/adapters/ai-sdk/threads";
 import {
   type AttachmentItem,
+  type CheckpointScope,
   type ConversationPosition,
   createConversationController,
   createSpeechSynthesis,
@@ -92,6 +93,7 @@ import {
 } from "react";
 import { Attachments } from "./attachments.js";
 import { ChangeReview } from "./change-review.js";
+import { Checkpoint } from "./checkpoint.js";
 import {
   Composer,
   ComposerAttach,
@@ -307,6 +309,7 @@ export function useChatView<UI extends UIMessage>(
 }
 
 const MARKS = <ConversationMarks />;
+const REWIND_SCOPES: CheckpointScope[] = ["conversation"];
 
 // One element for every render, so a chunk renders none of them.
 const EARLIER = <ConversationEarlier />;
@@ -393,9 +396,17 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
    * Folds each assistant turn's work, everything up to its last tool call, into one Step Group whose line names it
    * ("Read `auth.ts`, edited 2 files and ran `npm test`") and how long it took. It folds a second after the turn
    * finishes; the answer after the work stays out, as does thinking while it streams. Tools word themselves through
-   * their `summary`. On unless `false`; an object sets Step Group's `minItems` and `maxClauses`.
+   * their `summary`. On unless `false`; an object sets Step Group's `minItems`, `maxClauses`
+   * and `titleStyle` (`"time"` reads a finished turn as "Worked for 2 min", "14 steps").
    */
   group?: ChatGroup;
+  /**
+   * A checkpoint above each message the person sent, once the chat isn't running: Restore asks first, then takes the
+   * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
+   * send again. With `branches`, what was rewound stays a branch once they do.
+   * @default false
+   */
+  rewind?: boolean;
   /**
    * Keeps every version edit and regenerate replace, with a "2 of 3" switcher, refused while the chat runs. On by
    * default; `harnessTools()` turns it off, since a coding agent keeps its own history, which switching can't rewind.
@@ -503,6 +514,7 @@ export function ChatConversation<UI extends UIMessage>({
   search = true,
   positionKey,
   anchorTurns = true,
+  rewind = false,
   announceActivity = false,
   turnMarks,
   lastSeenAt,
@@ -592,6 +604,11 @@ export function ChatConversation<UI extends UIMessage>({
       group={group}
       extras={extras}
       since={index === newSince}
+      later={
+        rewind && !view.running && message.role === "user" && message.revisable
+          ? messages.length - 1 - index || undefined
+          : undefined
+      }
     />
   );
   // One element while its inputs stand, so the content rendering again, as a new turn's room below shrinks with
@@ -661,7 +678,7 @@ export function ChatConversation<UI extends UIMessage>({
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
-      {searchBar || turnMarks?.length ? MARKS : null}
+      {searchBar || turnMarks?.length || props.minimap ? MARKS : null}
       {connection && view.connection ? (
         <ChatConnectionStatus {...view.connection} connection={connection} resume={chat.resumeStream} />
       ) : null}
@@ -739,6 +756,7 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   group,
   extras,
   since,
+  later,
 }: {
   message: ChatViewMessage;
   index: number;
@@ -748,6 +766,8 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   extras: RowExtras;
   /** Whether the message is the first new since the reader's last visit. */
   since: boolean;
+  /** With `rewind`, how many messages came after this one, which restoring its checkpoint removes. */
+  later?: number | undefined;
 } & Renderers) {
   const user = message.role === "user";
   const files = user ? fileItems(message.parts as ChatViewPart[]) : [];
@@ -760,6 +780,15 @@ const ChatRow = /* @__PURE__ */ memo(function ChatRow({
   return (
     <ConversationRow value={message.branch?.key ?? message.id} index={index}>
       {since ? <ConversationNewSince index={index} /> : null}
+      {later ? (
+        <Checkpoint
+          data-chat-checkpoint=""
+          scopes={REWIND_SCOPES}
+          laterMessages={later}
+          restoreText={markdown}
+          onRestore={() => actions.rewind(message.id)}
+        />
+      ) : null}
       <Message
         aria-label={user ? "Your message" : "Assistant message"}
         messageRole={message.role}
