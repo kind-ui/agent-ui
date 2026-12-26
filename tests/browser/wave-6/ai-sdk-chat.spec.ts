@@ -26,6 +26,37 @@ test("a sent prompt streams its answer as Markdown", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+for (const variant of ["chat", "chat-flat"]) {
+  test(`${variant}: a selection survives a streamed Markdown paragraph becoming a heading`, async ({
+    page,
+  }) => {
+    await open(page, variant);
+    await send(page, "endless");
+    await expect(assistant(page)).toContainText("Thinking about");
+    const chunk = (text: string) =>
+      page.evaluate((text) => (window as unknown as Fixture).kindAiChat.push(text), text);
+    await chunk("\n\nSelected words");
+    const paragraph = assistant(page).locator("p").filter({ hasText: "Selected words" });
+    await expect(paragraph).toHaveText("Selected words");
+    await paragraph.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    });
+    await expect.poll(() => page.evaluate(() => String(window.getSelection()))).toBe("Selected words");
+    if (variant === "chat") {
+      await expect(page.locator('[data-slot="kind-conversation-viewport"]')).not.toHaveAttribute(
+        "data-following",
+      );
+    }
+    await chunk("\n--------------\n\n");
+    await expect(assistant(page).getByRole("heading", { name: "Selected words" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => String(window.getSelection()))).toBe("Selected words");
+    await page.evaluate(() => (window as unknown as Fixture).kindAiChat.end());
+  });
+}
+
 test("activity narration speaks each response once, never over Composer or Message", async ({ page }) => {
   // Every text the announcer regions show, unfiltered, so one announcement replacing another shows as a gap.
   await page.addInitScript(() => {
