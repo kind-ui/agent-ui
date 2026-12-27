@@ -22,7 +22,7 @@ import { ariaKeyshortcuts, formatShortcut, shortcuts } from "@ui-sdk/core/shortc
 import { definePrimitive } from "../define-primitive.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
-import { bindShortcut, type ShortcutOption, shortcutKeys } from "../shortcut.js";
+import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } from "../shortcut.js";
 
 export type ShortcutsSheetPresentation = "auto" | "dialog" | "sheet";
 
@@ -209,7 +209,7 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
   name: "kind-shortcuts-sheet",
   options: {
     label: "string",
-    shortcut: "string",
+    shortcut: shortcutAttribute,
     items: "value",
     registered: "boolean",
     groupLabels: "value",

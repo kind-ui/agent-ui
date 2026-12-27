@@ -121,3 +121,46 @@ test("a Toaster shows an app's toasts while a region follows them, and closing o
   adapter.add({ id: "c", title: "Unfollowed" });
   assert.deepEqual(queue.toasts(), []);
 });
+
+test("a Toaster follows toasts an app edits in place or replaces, and an app's own close calls nothing back", async () => {
+  const listeners = new Set();
+  let items = [];
+  const dismissed = [];
+  const set = (next) => {
+    items = next;
+    for (const listener of listeners) listener();
+  };
+  const source = {
+    add: () => "",
+    update: () => true,
+    close: () => {},
+    toasts: () => items,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const queue = toastRegionQueue(source, createToaster);
+  const stop = queue.subscribe(() => {});
+  const toast = {
+    id: "a",
+    title: "Uploading",
+    description: "3 files",
+    action: { label: "Cancel", onAction: () => {} },
+    onDismiss: (details) => dismissed.push(details.reason),
+  };
+  set([toast]);
+  await Promise.resolve();
+  toast.title = "Still uploading";
+  set(items);
+  assert.equal(queue.toasts()[0].title, "Still uploading");
+  set([{ id: "a", title: "Uploaded", onDismiss: toast.onDismiss }]);
+  const [shown] = queue.toasts();
+  assert.equal(shown.title, "Uploaded");
+  assert.equal(shown.description, undefined);
+  assert.equal(shown.action, undefined);
+  set([]);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.deepEqual(dismissed, []);
+  stop();
+});

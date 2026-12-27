@@ -53,7 +53,8 @@ const waitFor = async <Value>(
 
 /**
  * Opens a composer's `@` or `/` menu with `query` after its trigger, as typing them does, and resolves once it's
- * open. The menus open only on a person's input, which end-to-end tests can't send.
+ * open. The menus open only on input the browser trusts, so a script's own events or a filled field don't open them;
+ * this needs no focus, caret or keys.
  */
 export async function openTrigger(
   target: TestTarget,
@@ -70,7 +71,7 @@ export async function openTrigger(
   );
 }
 
-/** The items of a composer's open `@` or `/` menu, by value and label. */
+/** The items of a composer's open `@` or `/` menu, by value and label, before the typed query narrows them. */
 export function triggerItems(target: TestTarget): { value: string; label: string }[] {
   return composerOf(target).items();
 }
@@ -93,7 +94,7 @@ export async function pickTriggerItem(
     },
     timeout,
     () =>
-      `No item "${item}" to pick. The menu lists: ${
+      `No item "${item}" to pick. The menu holds: ${
         driver
           .items()
           .map(({ label }) => label)

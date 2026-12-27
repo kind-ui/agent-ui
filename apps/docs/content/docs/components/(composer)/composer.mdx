@@ -121,7 +121,7 @@ const commands = [
 
 ### Testing Mentions and Commands
 
-The suggestions open only on a person's own typing, so an end-to-end test's keys and scripts can't open them. `@kind-ui/agent-ui/testing` can: `openTrigger(target, "@", query?)` opens a composer's menu, `pickTriggerItem(target, valueOrLabel)` chooses an item as Enter does, waiting for items that load, and `triggerItems(target)` lists what's shown. The target is the composer, an element inside it, or a selector for one. Choosing a category lists its items, which a second `pickTriggerItem` chooses from.
+The suggestions open only on input the browser trusts, so a test that fires its own events or fills the field can't open them, and one that types needs the caret in the right place first. `@kind-ui/agent-ui/testing` opens and picks from them with none of that: `openTrigger(target, "@", query?)` opens a composer's menu, `pickTriggerItem(target, valueOrLabel)` chooses an item as Enter does, waiting for items that load, and `triggerItems(target)` lists what the menu holds. The target is the composer, an element inside it, or a selector for one. Choosing a category lists its items, which a second `pickTriggerItem` chooses from.
 
 Load the helpers only in your test build, so they never reach your app's bundle. For a runner that drives the page from outside, like Playwright, `installTestHooks()` puts them on `window.kindTesting`:
 

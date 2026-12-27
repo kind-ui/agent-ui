@@ -77,6 +77,7 @@ export function defineShortcutsSheet(): void {
   createParts(shortcutsSheetPrimitive, {
     root: {
       tag: "kind-shortcuts-sheet",
+      defaults: { registered: true },
       state: {
         open: {
           get: (api) => api.isOpen(),

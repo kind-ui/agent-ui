@@ -21,7 +21,7 @@ import {
   type PickerValueChangeReason,
   pickerBase,
 } from "../picker/base.js";
-import { bindShortcut, type ShortcutOption, shortcutKeys } from "../shortcut.js";
+import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } from "../shortcut.js";
 import { threadGroups } from "../thread-groups.js";
 import { type ThreadMark, threadMark } from "../thread-mark.js";
 import { type DateGroupKey, dateGroup, dayKey, todayKey } from "../time.js";
@@ -314,7 +314,7 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
     onSelect: "callback",
     onNew: "callback",
     newLabel: "string",
-    shortcut: "string",
+    shortcut: shortcutAttribute,
     now: "string",
     locale: "string",
     timeZone: "string",

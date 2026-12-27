@@ -579,7 +579,13 @@ export function ChatConversation<UI extends UIMessage>({
   const controller = hostController ?? ownController;
   const [searchMessages] = useState(createSearchMessages);
   const [marks, setMarks] = useState<readonly number[]>([]);
-  const shortcut = typeof search === "object" ? (search.shortcut ?? "mod+f") : "mod+f";
+  const option = typeof search === "object" ? (search.shortcut ?? "mod+f") : "mod+f";
+  const binding = typeof option === "object" ? option : undefined;
+  // A binding written inline is a new object each render; keep it while what it holds stands.
+  const shortcut = useMemo<ShortcutOption>(
+    () => binding ?? option,
+    [binding ? "binding" : option, binding?.keys, binding?.register],
+  );
   const label = typeof search === "object" ? search.label : undefined;
   const found = search === false ? undefined : searchMessages(messages);
   // The same element while the search's messages stand, so a streamed chunk renders no part of it.

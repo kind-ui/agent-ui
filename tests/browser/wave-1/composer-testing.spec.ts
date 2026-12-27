@@ -66,5 +66,5 @@ test("a missing item fails with what the menu lists", async ({ page }) => {
       (reason: Error) => reason.message,
     );
   }, EDITOR);
-  expect(error).toMatch(/No item "nothing" to pick\. The menu lists: summarize, explain/);
+  expect(error).toMatch(/No item "nothing" to pick\. The menu holds: summarize, explain/);
 });

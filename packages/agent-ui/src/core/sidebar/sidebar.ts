@@ -21,7 +21,7 @@ import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
-import { bindShortcut, type ShortcutOption, shortcutKeys } from "../shortcut.js";
+import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } from "../shortcut.js";
 
 /**
  * Why the sidebar opened or closed. `"trigger-press"`: its trigger. `"handle"`: Enter, Home or End on the resize
@@ -338,7 +338,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     storageKey: "string",
     storage: "value",
     overlayBelow: "string",
-    shortcut: "string",
+    shortcut: shortcutAttribute,
     motion: "string",
   },
   state: (options) => ({

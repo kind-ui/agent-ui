@@ -30,6 +30,13 @@ export type ShortcutBinding = {
  */
 export type ShortcutOption = string | false | ShortcutBinding;
 
+/**
+ * The option schema's kind for a `shortcut`: an attribute holds keys, or `"false"` for none, and a binding set as a
+ * property stays an object (Web Components keep objects set on a parser's property; Vue checks no type).
+ */
+export const shortcutAttribute = (attribute: string | null): ShortcutOption | undefined =>
+  attribute === "false" ? false : (attribute ?? undefined);
+
 /** The keys a shortcut shows, or `undefined` without any. */
 export const shortcutKeys = (option: ShortcutOption | null | undefined): string | undefined =>
   (typeof option === "string" ? option : option ? option.keys : undefined) || undefined;

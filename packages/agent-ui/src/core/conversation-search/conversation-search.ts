@@ -16,7 +16,7 @@ import { definePrimitive } from "../define-primitive.js";
 import { createMarkdownEngine, type MarkdownEngine, type MarkdownExtension } from "../markdown/index.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
-import { bindShortcut, type ShortcutOption } from "../shortcut.js";
+import { bindShortcut, type ShortcutOption, shortcutAttribute } from "../shortcut.js";
 import { clearMatches, paintMatches, revealText } from "./highlights.js";
 import { type ConversationSearchMatch, rangesOf, searchBlocks } from "./text.js";
 
@@ -241,7 +241,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     defaultOpen: "boolean",
     onOpenChange: "callback",
     label: "string",
-    shortcut: "string",
+    shortcut: shortcutAttribute,
     onMarksChange: "callback",
     motion: "string",
     extensions: "value",

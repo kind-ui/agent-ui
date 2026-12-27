@@ -118,7 +118,7 @@ export type ToasterOptions = Pick<
 > & {
   /**
    * The toasts it shows: a queue from UI SDK's `createToaster()`, or your app's own toast manager as a `ToastSource`,
-   * whose toasts it renders and closes through it.
+   * whose toasts it renders and closes through it. Make either once: a new object is a new list.
    * @default the shared `toast`
    */
   toaster?: ToastRegionOptions["toaster"] | ToastSource<any>;
