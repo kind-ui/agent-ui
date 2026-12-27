@@ -30,7 +30,7 @@ StepGroup
     └── StepGroupChildren
 ```
 
-`StepGroup` renders these parts and puts its children, your rows, in `StepGroupChildren`. The trigger is a native button named by the title and the meta, like "Read auth.ts and ran npm test, 1 failed, 41 sec". `StepGroupIcon` is the group's status mark. To arrange the parts yourself, render them inside `StepGroupRoot`.
+`StepGroup` renders these parts and puts its children in `StepGroupChildren`. They're the group's content: usually your rows, but anything that should show when the group opens, like a summary or a link to a full log, goes there too. The trigger is a native button named by the title and the meta, like "Read auth.ts and ran npm test, 1 failed, 41 sec". `StepGroupIcon` is the group's status mark. To arrange the parts yourself, render them inside `StepGroupRoot`.
 
 ## Usage
 
@@ -74,10 +74,12 @@ With fewer than `minItems` items (3 by default), there's no group line: the rows
 
 ### Rows Rendered Elsewhere
 
-When your rows live outside the group, like in a list your app already virtualizes, render only the header and point it at them. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them, the group renders no content of its own, and it still won't fold while focus or a selection is in those rows. Show or hide them from `open` and `onOpenChange`.
+When your rows live outside the group, like in a list your app already virtualizes, point the group at them. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them beside the group's content, and the group won't fold while focus or a selection is in either. Show or hide the rows from `open` and `onOpenChange`. The content still opens and closes with the group, holding only what you pass as children, so you can leave it empty for a header alone or put something beside the rows in it, like a link to the full log.
 
 ```tsx
-<StepGroup items={items} controls="turn-4-rows" open={open} onOpenChange={setOpen} />
+<StepGroup items={items} controls="turn-4-rows" open={open} onOpenChange={setOpen}>
+  <a href={`/runs/${runId}/log`}>Open the full log</a>
+</StepGroup>
 {open ? <div id="turn-4-rows">{renderRows(items)}</div> : null}
 ```
 

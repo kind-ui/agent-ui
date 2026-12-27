@@ -200,15 +200,16 @@ test("steps finishing together read as one sentence", () => {
   );
 });
 
-test("with controls, the trigger names the host's rows and the group renders no content of its own", () => {
+test("with controls, the trigger controls the group's own content and the host's rows", () => {
   const items = [item("a", "running"), item("b", "pending"), item("c", "pending")];
-  const group = stepGroupPrimitive({ items, controls: "row-a row-b row-c" });
+  const group = stepGroupPrimitive({ items, controls: " row-a row-b " });
   const { slots } = stepGroupPrimitive;
-  const state = group.get();
-  assert.equal(slots.trigger.attrs(state, group.part("trigger"))["aria-controls"], "row-a row-b row-c");
-  assert.equal(slots.content.present(state, group.part("content")), false);
+  const trigger = group.part("trigger");
+  const content = group.part("content");
+  assert.equal(slots.content.present?.(group.get(), content) ?? true, true);
+  const id = slots.content.attrs(group.get(), content).id;
+  assert.equal(slots.trigger.attrs(group.get(), trigger)["aria-controls"], `${id} row-a row-b`);
   group.setOptions({ items });
-  assert.equal(slots.content.present(group.get(), group.part("content")), true);
-  assert.match(slots.trigger.attrs(group.get(), group.part("trigger"))["aria-controls"], /-content$/);
+  assert.equal(slots.trigger.attrs(group.get(), trigger)["aria-controls"], id);
   group.destroy();
 });

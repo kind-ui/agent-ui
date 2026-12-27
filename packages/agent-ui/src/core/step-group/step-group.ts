@@ -48,8 +48,8 @@ export type StepGroupOptions = StepOptions & {
   titleStyle?: StepGroupTitleStyle;
   /**
    * The ids of the elements that hold the steps, space-separated, when you render them outside the group, like rows
-   * of your own virtualized list. The trigger then controls them (`aria-controls`) and the group renders no content
-   * of its own: show or hide the rows from `open`.
+   * of your own virtualized list. The trigger then controls them (`aria-controls`) as well as the group's content,
+   * which holds only what you pass it: show or hide the rows from `open`.
    */
   controls?: string;
   /** Render only visible items with the viewport, rows and row parts. Read when the group mounts. @default false */
@@ -67,7 +67,7 @@ export type StepGroupState = StepState & {
   name: string;
   /** Whether there are too few items to group, so the steps show flat. */
   flat: boolean;
-  /** The `controls` option: the ids of the host's elements that hold the steps, else `undefined`. */
+  /** The `controls` option, trimmed: the ids of the host's elements that hold the steps, else `undefined`. */
   controls: string | undefined;
   items: StepGroupItem[];
   virtualize: boolean;
@@ -267,15 +267,12 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     store.subscribe(() => reword());
     context.onOptions(() => queueMicrotask(() => reword(true)));
 
-    // The steps are the content part's, or the host's elements that `controls` names.
+    // The content part, and the host's elements that `controls` names.
     const stepElements = () => {
-      const { controls } = store.get();
-      if (!controls) return [context.element("content")].filter((el) => el !== undefined);
+      const content = context.element("content");
       const root = context.element("root")?.getRootNode() as Document | ShadowRoot | undefined;
-      return controls
-        .split(/\s+/)
-        .map((id) => root?.getElementById(id))
-        .filter((el): el is HTMLElement => el instanceof HTMLElement);
+      const hosts = (store.get().controls?.split(/\s+/) ?? []).map((id) => root?.getElementById(id));
+      return [content, ...hosts].filter((el): el is HTMLElement => el instanceof HTMLElement);
     };
     const reading = () => {
       const elements = stepElements();
@@ -425,7 +422,7 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
         attrs: (state, part) => ({
           ...trigger.attrs?.(state, part),
           "aria-label": state.name,
-          ...(state.controls ? { "aria-controls": state.controls } : {}),
+          ...(state.controls ? { "aria-controls": `${part.id}-content ${state.controls}` } : {}),
         }),
       }),
       icon,
@@ -437,7 +434,6 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
       }),
       content: slot({
         ...content,
-        present: (state) => !state.controls,
         attrs: (state, part) => ({
           ...content.attrs?.(state, part),
           // Rows inside mark only what needs a person: a complete step's mark is a quiet dot (`status-mark.css`).

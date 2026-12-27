@@ -35,8 +35,9 @@ const fill = (part: Element | null, text: string) => {
 };
 
 /**
- * `<kind-step-group>` takes its steps inside a `<kind-step-group-content>` (in a `<kind-step-group-children>`), and
- * adds its trigger before that unless it has one of its own. `items` and `kinds` are properties.
+ * `<kind-step-group>` takes its content, the steps or anything else, inside a `<kind-step-group-content>` (in a
+ * `<kind-step-group-children>`), and adds its trigger before that unless it has one of its own. `items` and `kinds`
+ * are properties.
  */
 export function defineStepGroup(): void {
   if (customElements.get("kind-step-group")) return;
