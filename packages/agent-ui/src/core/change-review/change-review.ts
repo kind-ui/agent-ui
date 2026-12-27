@@ -9,7 +9,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { DiffFile, FileTreeEntry } from "../../types/index.js";
 import type { Highlight } from "../code-block/code-block.js";
 import { definePrimitive } from "../define-primitive.js";
-import type { DiffActionDetails, DiffOpenReason, DiffTarget, DiffViewReason } from "../diff/diff.js";
+import type { DiffOpenReason, DiffOptions, DiffViewReason } from "../diff/diff.js";
 import { fileRows } from "../diff/rows.js";
 import { type DiffView, diffView } from "../diff/table.js";
 import { diffCountsName } from "../diff/view.js";
@@ -61,9 +61,9 @@ export type ChangeReviewOptions = {
   /** Called when Review, Escape or `expand` and `collapse` show or fold a collapsible review's files, with why. */
   onExpandedChange?: (expanded: boolean, details: ChangeDetails<ChangeReviewExpandedChangeReason>) => void;
   /** Offers Keep on each file and change, and Keep all, as Diff's `onKeep` does. */
-  onKeep?: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
+  onKeep?: DiffOptions["onKeep"];
   /** Offers Undo, as Diff's `onUndo` does. Undo all asks first, in place. */
-  onUndo?: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
+  onUndo?: DiffOptions["onUndo"];
   /**
    * Whether each change of a file with several has its own Keep and Undo.
    * @default true
@@ -148,14 +148,14 @@ export type ChangeReviewDiffState = {
   label: string;
   open: string[];
   onOpenChange: (open: string[], details: ChangeDetails<DiffOpenReason>) => void;
-  onKeep?: (target: DiffTarget, details: DiffActionDetails) => unknown;
-  onUndo?: (target: DiffTarget, details: DiffActionDetails) => unknown;
+  onKeep: DiffOptions["onKeep"];
+  onUndo: DiffOptions["onUndo"];
   view: Required<DiffView>;
   onViewChange: (view: DiffView, details: ChangeDetails<DiffViewReason>) => void;
   perChange: boolean;
-  highlight?: Highlight;
-  keepLabel?: string;
-  undoLabel?: string;
+  highlight: Highlight | undefined;
+  keepLabel: string | undefined;
+  undoLabel: string | undefined;
   agentConfirm: boolean;
   motion: MotionMode;
 };
@@ -449,14 +449,14 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
         label: "Changes",
         open,
         onOpenChange,
-        ...(canKeep ? { onKeep } : {}),
-        ...(canUndo ? { onUndo } : {}),
+        onKeep: canKeep ? onKeep : undefined,
+        onUndo: canUndo ? onUndo : undefined,
         perChange,
         view,
         onViewChange,
-        ...(highlight !== undefined ? { highlight } : {}),
-        ...(keepLabel !== undefined ? { keepLabel } : {}),
-        ...(undoLabel !== undefined ? { undoLabel } : {}),
+        highlight,
+        keepLabel,
+        undoLabel,
         agentConfirm,
         motion,
       }),

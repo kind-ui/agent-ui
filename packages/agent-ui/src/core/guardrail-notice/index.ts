@@ -6,3 +6,4 @@ export {
   type GuardrailNoticeState,
   guardrailNoticePrimitive,
 } from "./guardrail-notice.js";
+export { GUARDRAIL_NOTICE_MESSAGES, type GuardrailNoticeMessages } from "./messages.js";

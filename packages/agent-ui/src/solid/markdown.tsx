@@ -20,9 +20,11 @@ import { type ComponentProps, Dynamic, type JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { type Component, createMemo, For, merge, untrack } from "solid-js";
 import { CodeBlock } from "./code-block.js";
+import { withMessages } from "./internal/messages.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
+const Root = withMessages(parts.Root);
 const math = createParts(markdownMathPrimitive, { root: "span" });
 const details = createParts(markdownDetailsPrimitive, {
   root: "div",
@@ -50,6 +52,8 @@ type Context = {
   readonly typeset: Typeset | undefined;
   readonly diagrams: Record<string, Diagram>;
   readonly components: MarkdownComponents;
+  readonly codeLabel: string;
+  readonly tableLabel: string;
 };
 type Parent = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -159,7 +163,7 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
       const code = createMemo(() => markdownCode(node<"code">(), props.context));
       return (
         <CodeBlock
-          aria-label="Code"
+          aria-label={props.context.codeLabel}
           code={code().code}
           language={code().language}
           highlight={code().highlight}
@@ -215,7 +219,7 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
     case "table":
       return (
         <MarkdownTable
-          aria-label="Table"
+          aria-label={props.context.tableLabel}
           markdown={node<"table">().markdown}
           style={{ "--kind-markdown-table-columns": node<"table">().align.length }}
         >
@@ -291,7 +295,7 @@ export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" |
  */
 export function Markdown(props: MarkdownProps) {
   return (
-    <parts.Root {...props}>
+    <Root {...props}>
       {(state) => (
         <Blocks
           blocks={state.blocks}
@@ -311,9 +315,15 @@ export function Markdown(props: MarkdownProps) {
             get components() {
               return state.components as MarkdownComponents;
             },
+            get codeLabel() {
+              return state.codeLabel;
+            },
+            get tableLabel() {
+              return state.tableLabel;
+            },
           }}
         />
       )}
-    </parts.Root>
+    </Root>
   );
 }

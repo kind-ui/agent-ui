@@ -25,11 +25,11 @@ import { expose } from "../../shared/expose.js";
 import {
   attachmentItems,
   attachmentsHost,
-  commands,
+  fixtureCommands,
+  fixtureMentions,
   draftOptions,
   uploadOptions,
   history,
-  mentions,
   recorder,
 } from "../../shared/composer.js";
 
@@ -102,8 +102,8 @@ onMounted(() => {
     <div v-if="mounted" class="mx-auto max-w-xl p-6">
       <Composer
         aria-label="Message"
-        :mentions="mentions"
-        :commands="commands"
+        :mentions="fixtureMentions(params)"
+        :commands="fixtureCommands(params)"
         :history="history"
         accept="image/*,.txt,.md"
         :max-size="3072"

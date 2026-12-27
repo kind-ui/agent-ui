@@ -8,14 +8,15 @@ import {
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createCountdown } from "../countdown.js";
 import { bindLeavingRow } from "../leaving.js";
+import { type LabelDefinition, type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { leftText, localTimeZone, resetWhen } from "../reset.js";
 import { nearestTabStop } from "../tab-stop.js";
-import { WORDS } from "../words.js";
+import type { NoticeBaseMessages } from "./messages.js";
 
 export type NoticeVariant = "info" | "success" | "warning" | "error";
 
-export type NoticeOptions = {
+export type NoticeOptions = LabelOptions<NoticeBaseMessages> & {
   /**
    * How the notice reads: its icon and colors.
    * @default "info"
@@ -73,6 +74,10 @@ export type NoticeState = {
   dismissing: boolean;
   /** The `motion` option. */
   motion: MotionMode;
+  /** Reads the notice's words, from `labels`, `messages` and the English defaults. */
+  t: Translate<NoticeBaseMessages>;
+  /** The language of `messages`, which times in the reset line follow. */
+  locale: string | undefined;
 };
 
 export type NoticeApi = {
@@ -84,22 +89,24 @@ export type NoticeApi = {
   resetText: (state: NoticeState) => string;
 };
 
-export type NoticeBaseConfig<Options extends NoticeOptions> = {
+export type NoticeBaseConfig<Options extends NoticeOptions, Catalog extends NoticeBaseMessages> = {
+  /** The component's words. */
+  messages: LabelDefinition<Catalog>;
   /** The variant when the host passes none. Else `"info"`. */
   variant?: NoticeVariant;
-  /** The title when the host passes no `label`. Else none. */
-  label?: (options: Options) => string;
+  /** The title when the host passes no `label`, in the component's words. Else none. */
+  label?: (options: Options, t: Translate<Catalog>) => string;
   /** Whether the announcement interrupts what a screen reader is saying. Else it waits. */
   urgent?: (options: Options) => boolean;
   /** Whether an `"error"` notice added after the page loaded takes `role="alert"`, in place of its announcement. */
   alertOnError?: boolean;
 };
 
-const VARIANTS: Record<NoticeVariant, { mark: string; name: string }> = {
-  info: { mark: "info", name: "Info" },
-  success: { mark: "complete", name: "Success" },
-  warning: { mark: "warning", name: "Warning" },
-  error: { mark: "error", name: "Error" },
+const MARKS: Record<NoticeVariant, string> = {
+  info: "info",
+  success: "complete",
+  warning: "warning",
+  error: "error",
 };
 
 // Roots on the page before this module ran (server markup an app hydrates later) or already shown once, as when a
@@ -126,17 +133,22 @@ export const noticeBase = <
   State extends NoticeState = NoticeState,
   Api extends NoticeApi = NoticeApi,
   Options extends NoticeOptions = NoticeOptions,
+  Catalog extends NoticeBaseMessages = NoticeBaseMessages,
 >({
+  messages,
   variant: defaultVariant = "info",
   label: defaultLabel = () => "",
   urgent = () => false,
   alertOnError = false,
-}: NoticeBaseConfig<Options> = {}) => {
+}: NoticeBaseConfig<Options, Catalog>) => {
   const variantOf = (options: Options): NoticeVariant =>
     // Web attributes are untyped: an unknown variant reads as the default.
-    options.variant && Object.hasOwn(VARIANTS, options.variant) ? options.variant : defaultVariant;
-  const labelOf = (options: Options) => options.label ?? defaultLabel(options);
+    options.variant && Object.hasOwn(MARKS, options.variant) ? options.variant : defaultVariant;
+  const words = (options: Options) => translatorFor(messages, options as unknown as LabelOptions<Catalog>);
+  const labelOf = (options: Options) => options.label ?? defaultLabel(options, words(options));
   const presentation = (options: Options) => ({
+    t: words(options),
+    locale: options.messages?.locale,
     variant: variantOf(options),
     label: labelOf(options),
     canDismiss: options.onDismiss !== undefined && (options.dismissible ?? variantOf(options) !== "error"),
@@ -152,9 +164,11 @@ export const noticeBase = <
       resetsAt: "string",
       focusFallback: "value",
       motion: "string",
+      messages: "value",
+      labels: "value",
     } as const,
     live: ["resetSeconds"] as "resetSeconds"[],
-    state: (options: Options): NoticeState => ({
+    state: (options: Options): NoticeState & { t: Translate<Catalog> } => ({
       ...presentation(options),
       dismissing: false,
       resetSeconds: null,
@@ -162,7 +176,7 @@ export const noticeBase = <
       alert: false,
     }),
     // Typed on `State`, so a component's own `sync` can spread it.
-    sync: (options: Options) => presentation(options) as Partial<State>,
+    sync: (options: Options) => presentation(options) as unknown as Partial<State>,
     api: (context: PrimitiveContext<Options, NoticeState, string>): NoticeApi => {
       const { store } = context;
       // A variant set before the notice's first frame isn't news.
@@ -234,17 +248,17 @@ export const noticeBase = <
           };
         },
         resetText: (state) => {
-          const { resetsAt, resetSeconds: seconds, variant, timeZone } = state;
+          const { resetsAt, resetSeconds: seconds, variant, timeZone, t, locale } = state;
           if (!resetsAt || Number.isNaN(Date.parse(resetsAt))) return "";
           const error = variant === "error";
-          if (seconds === 0) return error ? `${WORDS.sendAgain}.` : WORDS.limitReset;
+          if (seconds === 0) return t(error ? "sendAgain" : "limitReset");
           if (seconds !== null && seconds < 3600) {
-            const left = leftText(seconds * 1000);
-            return error ? `${WORDS.sendAgain} in ${left}.` : `${WORDS.resets} in ${left}.`;
+            return t(error ? "sendAgainIn" : "resetsIn", { time: leftText(seconds * 1000, locale) });
           }
           // The countdown says how far off the reset is, so the words follow it without a clock of their own.
           const now = seconds === null ? undefined : Date.parse(resetsAt) - seconds * 1000;
-          return `${WORDS.resets} ${resetWhen(resetsAt, { now, timeZone: timeZone ?? undefined, style: "long" })}.`;
+          const when = resetWhen(resetsAt, { now, timeZone: timeZone ?? undefined, style: "long", locale });
+          return t("resetsAt", { when });
         },
       };
     },
@@ -264,10 +278,10 @@ export const noticeBase = <
       icon: slot({
         role: "img",
         attrs: (state) => ({
-          "aria-label": VARIANTS[state.variant].name,
+          "aria-label": state.t(state.variant),
           "data-notice-part": "icon",
           "data-status-mark": "",
-          "data-status": VARIANTS[state.variant].mark,
+          "data-status": MARKS[state.variant],
           "data-motion": state.motion,
         }),
       }),
@@ -288,9 +302,9 @@ export const noticeBase = <
         focus: "native",
         present: (state) => state.canDismiss,
         press: ({ api }) => api.dismiss?.(),
-        attrs: () => ({
+        attrs: (state) => ({
           type: "button",
-          "aria-label": "Dismiss",
+          "aria-label": state.t("dismiss"),
           "data-notice-part": "dismiss",
           "data-kind-icon-button": "",
           "data-kind-size": "sm",

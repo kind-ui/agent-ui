@@ -23,11 +23,11 @@
   import {
     attachmentItems,
     attachmentsHost,
-    commands,
+    fixtureCommands,
+    fixtureMentions,
     draftOptions,
     uploadOptions,
     history,
-    mentions,
     recorder,
   } from "../../shared/composer.js";
   import { expose } from "../../shared/expose.js";
@@ -81,8 +81,8 @@
   <div class="mx-auto max-w-xl p-6">
     <Composer
       aria-label="Message"
-      {mentions}
-      {commands}
+      mentions={fixtureMentions(params)}
+      commands={fixtureCommands(params)}
       {history}
       accept="image/*,.txt,.md"
       maxSize={3072}

@@ -113,11 +113,11 @@ export type DiffOptions = {
    * Resolves colored tokens for a file's lines, as Code Block's does; they show plain until it does. It's called
    * for the lines in view, up to 600 at a time.
    */
-  highlight?: Highlight;
+  highlight?: Highlight | undefined;
   /** @default "Keep" */
-  keepLabel?: string;
+  keepLabel?: string | undefined;
   /** @default "Undo" */
-  undoLabel?: string;
+  undoLabel?: string | undefined;
   /**
    * Whether an agent needs a person to confirm its actions while Undo is offered. UI SDK marks the whole
    * component, so `keep`, `open` and `copy` need one then too.

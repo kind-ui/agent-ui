@@ -112,8 +112,13 @@ export function ComposerInput(props: ComposerInputProps) {
 }
 
 const TriggerItem = (props: { row: ComposerTriggerRow }) => (
-  <KindTriggerMenuItem value={props.row.value} label={props.row.label}>
-    <span>{props.row.label}</span>
+  <KindTriggerMenuItem
+    value={props.row.value}
+    label={props.row.label}
+    aria-label={props.row.label}
+    title={props.row.description}
+  >
+    <span data-composer-trigger-label="">{props.row.label}</span>
     <Show when={props.row.description}>
       <span data-description="">{props.row.description}</span>
     </Show>
@@ -138,7 +143,7 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
         >
           <TriggerMenuHint data-composer-trigger-hint="" />
           <TriggerMenuStatus data-composer-trigger-status="" />
-          <KindTriggerMenuContent {...props}>
+          <KindTriggerMenuContent {...props} data-composer-trigger-popup="">
             <parts.TriggerHeading>
               {(heading) => (
                 <>

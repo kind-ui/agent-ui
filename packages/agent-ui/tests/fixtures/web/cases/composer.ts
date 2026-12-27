@@ -5,10 +5,10 @@ import { defineQueue } from "../../../../src/web/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
-  commands,
   draftOptions,
+  fixtureCommands,
+  fixtureMentions,
   history,
-  mentions,
   recorder,
   uploadOptions,
 } from "../../shared/composer.js";
@@ -74,8 +74,8 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
   });
   const { onSubmit, onStop } = recorder();
   Object.assign(composer, {
-    mentions,
-    commands,
+    mentions: fixtureMentions(params),
+    commands: fixtureCommands(params),
     history,
     canStop: params.has("stop"),
     ...draftOptions(params),

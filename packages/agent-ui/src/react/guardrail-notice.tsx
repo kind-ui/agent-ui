@@ -3,6 +3,7 @@
 import { guardrailNoticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
+import { useMessages, withMessages } from "./internal/messages.js";
 
 const parts = createParts(guardrailNoticePrimitive, {
   root: "div",
@@ -15,6 +16,7 @@ const parts = createParts(guardrailNoticePrimitive, {
   actions: "div",
   dismiss: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** More text under the reason. */
@@ -29,8 +31,9 @@ export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "chil
  * use `GuardrailNoticeRoot`.
  */
 export function GuardrailNotice({ children, actions, ...props }: GuardrailNoticeProps) {
+  const messages = useMessages();
   return (
-    <parts.Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <GuardrailNoticeIcon />
       <GuardrailNoticeTitle />
       <GuardrailNoticeReason />
@@ -44,7 +47,7 @@ export function GuardrailNotice({ children, actions, ...props }: GuardrailNotice
 }
 
 /** The bare root, for arranging the parts yourself. */
-export const GuardrailNoticeRoot = parts.Root;
+export const GuardrailNoticeRoot = Root;
 export const GuardrailNoticeIcon = parts.Icon;
 export const GuardrailNoticeDescription = parts.Description;
 export const GuardrailNoticeActions = parts.Actions;
@@ -74,7 +77,7 @@ export type GuardrailNoticeDetailTriggerProps = ComponentProps<typeof parts.Deta
 
 /** Shows and hides the detail. Reads "Why?" unless you pass children. Rendered only with a `detail`. */
 export function GuardrailNoticeDetailTrigger({
-  children = "Why?",
+  children = ({ label }) => label,
   ...props
 }: GuardrailNoticeDetailTriggerProps) {
   return <parts.DetailTrigger {...props}>{children}</parts.DetailTrigger>;

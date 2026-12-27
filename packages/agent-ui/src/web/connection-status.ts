@@ -2,6 +2,7 @@ import {
   type ConnectionStatusRetryDetails,
   connectionStatusPrimitive,
   connectionStatusText,
+  elementMessages,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
@@ -37,7 +38,10 @@ export function defineConnectionStatus(): void {
       // Conversation fires its own `retry`, which a capture listener on it would hear from this element too.
       events: { onRetry: "connectionretry" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => ((el as KindConnectionStatusElement).canRetry ? {} : { onRetry: undefined }),
+      options: (el) => ({
+        messages: elementMessages(el),
+        ...((el as KindConnectionStatusElement).canRetry ? {} : { onRetry: undefined }),
+      }),
       render: (el, instance) => {
         let after: Element | null = null;
         for (const [tag, inner] of PARTS) {
