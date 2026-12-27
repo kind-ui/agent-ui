@@ -4,6 +4,7 @@ import { createParts } from "@ui-sdk/svelte/primitive";
 export const parts = createParts(planPrimitive, {
   root: "div",
   trigger: "button",
+  header: "div",
   icon: "span",
   title: "span",
   meta: "span",

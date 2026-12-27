@@ -72,6 +72,15 @@ A group opens while it runs, and by itself whenever a step waits for a person, e
 
 With fewer than `minItems` items (3 by default), there's no group line: the rows show flat, since grouping two rows hides more than it saves.
 
+### Rows Rendered Elsewhere
+
+When your rows live outside the group, like in a list your app already virtualizes, render only the header and point it at them. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them, the group renders no content of its own, and it still won't fold while focus or a selection is in those rows. Show or hide them from `open` and `onOpenChange`.
+
+```tsx
+<StepGroup items={items} controls="turn-4-rows" open={open} onOpenChange={setOpen} />
+{open ? <div id="turn-4-rows">{renderRows(items)}</div> : null}
+```
+
 ### Large Groups
 
 To render only the rows in view, pass `virtualize` when the group mounts. Put `StepGroupRows` inside `StepGroupViewport`. Render each visible item inside `StepGroupRow`, using the item's ID as both the framework key and the row's `value`. Look up the item by ID so a row keeps the right content when items are inserted or reordered.
