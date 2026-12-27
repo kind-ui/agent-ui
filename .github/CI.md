@@ -24,6 +24,23 @@ CI never runs the full browser matrix. `node scripts/affected-specs.mjs --ci` (i
 
 A shard takes about 10 minutes at most, setup included; `timeout-minutes: 20` is only a guard. Web, StrictMode, Vue, Svelte and Solid, `parity.spec.ts` and `hydration.spec.ts` in full run only on a release PR.
 
+#### Cold-render budget
+
+The heavy-thread budget is a separate production Chromium run. It mounts the latest of 11 turns, each with tools, terminal output, a diff and Markdown, then scrolls to the first turn. Build the fixtures and run it from the repository root:
+
+```sh
+(
+  for layer in react web vue svelte solid; do
+    npx vite build --config "packages/agent-ui/tests/fixtures/$layer/vite.config.mjs" \
+      --outDir "$PWD/artifacts/cold-render/$layer" --emptyOutDir --sourcemap || exit 1
+  done
+) && KIND_COLD_RENDER=1 npx playwright test tests/browser/wave-1/budgets.spec.ts --workers=2
+```
+
+The test caps Chromium's style recalculation work at mount and on first scroll, counting repeat visits to the same element. Frame timings are diagnostic only. Set `KIND_COLD_TRACE=1` to save a source-map-ready profile in the test's output directory. This runs separately from the development browser checks.
+
+The baseline's largest cost was style recalculation forced by UI SDK Scroll Area geometry reads. On React, first scroll spent about 7.4 s recalculating style and 0.4 s laying out; cold module evaluation was about 0.06 s. Making Kind's layout variables non-inheriting did not reduce style work. Hiding closed panels with `display: none` saved only 6–8% of style visits in React and Web Components and broke native Find, so neither experiment ships. A dependency-side change should batch geometry reads and writes and avoid measuring undisplayed areas. The fixture does not enable optional syntax highlighting.
+
 ### Release PRs
 
 A release PR is a pull request whose diff changes the `version` in `packages/agent-ui/package.json`: `scripts/ci-changes.mjs` compares it at the base and at the merge commit and outputs `release=true`. Only a release changes that version (the Changesets version PR, or one made by hand), whatever its branch is called, and it's read from the diff, not from a label, so it adds no trigger and no run. On a release PR, CI runs every stage of `npm run check`: Fast (`check:fast`), Packed (`check:packed`), Docs (`build:docs`, `check:docs`) and, in place of Browser, the full browser suite:
