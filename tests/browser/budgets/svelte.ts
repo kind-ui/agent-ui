@@ -3,6 +3,7 @@ import type { Budgets } from "./react.js";
 // Svelte's count budgets (plan D12), measured on Linux CI. Svelte has no component re-render, so its budgets
 // are `writes`, `layoutReads` and `parses` only. `budgets.spec.ts` skips a case with no entry here.
 export const budgets: Partial<Budgets> = {
+  disclosureOpen: { firstMove: 32, longestFrame: 50 },
   conversationStream: { writes: 1, renders: 0, notified: 1 },
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
   // (`0.1.0-beta.17`), as on React.

@@ -161,6 +161,20 @@ The colors are `--kind-color-*` tokens. Each is a `light-dark()` pair, so dark m
 
 Prose reads at 15px, the prompt at 14px (16px on a touch screen, so iOS doesn't zoom into it) and menu rows are 28px tall, as in coding-agent apps. For the 16px prose and prompt and 32px rows of a chat app, set `data-kind-density="comfortable"` on `<html>`, so menus and popups follow too. The sizes are `--kind-prose-size`, `--kind-prompt-size` and `--kind-menu-row-height`, which you can set like any token.
 
+### Motion
+
+Work rows (Step, Tool, Reasoning, Terminal, Chain of Thought, Step Group and the other rows built on Step) open and close their content over `--kind-duration-disclosure`, 150 ms, on `--kind-ease-disclosure`, a curve that covers most of the distance at once. Set the duration to `0ms` to show and hide them with no motion. Dialogs, sheets and popups keep their own, longer tokens. A row starts moving in the first frame after the press, the first time it opens too.
+
+Every component takes a `motion` option: `"auto"` follows `prefers-reduced-motion`, `"reduced"` fades instead of moving, and `"none"` shows the end state at once. Rows that set none follow the element around them, so set it once for a whole conversation with Conversation's `motion`, or for any part of the page with a `data-kind-motion` attribute:
+
+```html
+<section data-kind-motion="reduced">
+  <!-- every row in here fades rather than moves -->
+</section>
+```
+
+A row's own `motion` wins, and reaches the rows nested inside it.
+
 ### Focus rings
 
 A control shows a 2px ring, `--kind-focus-ring`, only when the keyboard focused it. A click or a tap shows none, and a text field never shows one: the composer's editor, the search fields and the reason boxes show their caret. A global focus rule in your own stylesheet, such as `:focus-visible { outline: … }`, still rings the buttons, but not these text fields. If your rule leaves out text fields, leave out editable elements too, since the composer's editor isn't an `input`:

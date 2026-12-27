@@ -18,6 +18,7 @@ import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
 import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js";
+import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import { createPendingAction } from "../pending.js";
 import { isSending } from "../sending.js";
 import { nextFollowState } from "./follow.js";
@@ -154,7 +155,9 @@ export type ConversationOptions = {
    */
   minimap?: boolean;
   /**
-   * `"auto"` follows `prefers-reduced-motion`.
+   * `"auto"` follows `prefers-reduced-motion`. Every work row inside that sets no `motion` of its own (Step, Tool,
+   * Reasoning, Terminal, Chain of Thought, Step Group and the other Step-based rows) follows it. Left out, the
+   * conversation follows the nearest element around it with a `data-kind-motion` attribute.
    * @default "auto"
    */
   motion?: MotionMode;
@@ -196,8 +199,10 @@ export type ConversationState = {
   messageCount: number;
   /** The `virtualize` option the conversation mounted with. */
   virtualize: boolean;
-  /** The `motion` option. */
+  /** The `motion` option, else the scope's around the conversation. */
   motion: MotionMode;
+  /** The `motion` option, which the root writes as `data-kind-motion` for the rows inside. */
+  ownMotion: MotionMode | undefined;
   /** The `status` option. */
   status: ConversationStatus;
   /** The `error` option, or its default, while `status` is `"error"`; `undefined` otherwise, since agents read a set `error` as a failed action. */
@@ -257,6 +262,8 @@ export type ConversationApi = ConversationController & {
   bindSelection: (el: HTMLElement) => () => void;
   /** Restores the saved position for `positionKey` as the viewport binds, and saves it as it unbinds. */
   bindPosition: () => () => void;
+  /** Internal: follows the `motion` of the scope around the root while the conversation sets none. */
+  bindMotion: (el: HTMLElement) => () => void;
   /** Keeps the last scroll position, to save it once the viewport has left the page. Called by the viewport part. */
   noteScroll: () => void;
   /** Notes a wheel, touch or scrolling key while a selection holds the view, so clearing it doesn't follow again. */
@@ -330,7 +337,8 @@ const statusOf = (options: ConversationOptions): ConversationStatus =>
 
 const presentation = (options: ConversationOptions) => ({
   messageCount: options.messageCount ?? 0,
-  motion: options.motion ?? "auto",
+  ...(options.motion === undefined ? {} : { motion: options.motion }),
+  ownMotion: options.motion,
   status: statusOf(options),
   error: statusOf(options) === "error" ? (options.error ?? "Couldn't load this conversation") : undefined,
   canRetry: options.onRetry !== undefined,
@@ -447,6 +455,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   },
   state: (options: ConversationOptions): ConversationState => ({
     ...presentation(options),
+    motion: options.motion ?? "auto",
     virtualize: options.virtualize ?? false,
     following: !savedAway(options),
     newCount: 0,
@@ -466,6 +475,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   controlled: ["following", "newCount"],
   api: (context): ConversationApi => {
     const { store } = context;
+    const motion = inheritMotion(store, context.options);
     const turnFocus = createListFocus<ConversationState, MarkProps>(context, {
       slot: "turn-mark",
       key: "turnFocused",
@@ -691,6 +701,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     });
 
     context.onOptions((options) => {
+      if (options.motion === undefined) motion.resolve(options);
       const previousActivity = activity;
       activity = options.activity;
       if (
@@ -1035,6 +1046,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
           }
           if (store.get().virtualize) virtual.refresh();
         }),
+      bindMotion: motion.bind,
       bindPosition: () => {
         if (savedAway(context.options())) restore(saved(context.options()));
         return save;
@@ -1195,7 +1207,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         "data-following": state.following ? "" : undefined,
         "data-virtualize": state.virtualize ? "" : undefined,
         "data-status": state.status === "ready" ? undefined : state.status,
+        [MOTION_SCOPE]: state.ownMotion,
       }),
+      bind: (el, { api }) => api.bindMotion(el),
     }),
     viewport: slot({
       selects: outsideMarks(),

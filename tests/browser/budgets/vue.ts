@@ -4,6 +4,7 @@ import type { Budgets } from "./react.js";
 // DevTools hook. `budgets.spec.ts` skips a
 // case with no entry here.
 export const budgets: Partial<Budgets> = {
+  disclosureOpen: { firstMove: 32, longestFrame: 50 },
   // A streamed token updates only the last row's components, as many at 10 rows as at 500.
   conversationStream: { writes: 1, renders: 11, notified: 0 },
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
