@@ -18,7 +18,7 @@ export type PlanOptions = ItemListOptions<PlanItem> & {
    * Called when the plan is accepted. Shows the Accept button while set. Return a promise to keep Accept pending
    * until it settles: a rejection makes it available again.
    */
-  onAccept?: () => unknown;
+  onAccept?: (() => unknown) | undefined;
   /**
    * Whether the plan was accepted, which replaces Accept with "Accepted". Without it, a plan shows "Accepted" once a
    * call to `onAccept` resolves.

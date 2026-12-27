@@ -433,30 +433,30 @@ type Row = Parts & {
   /** The message the row shows now: one of its versions. */
   id: string;
   /** A person's files, above their bubble. */
-  attachments?: KindAttachmentsElement;
-  attached?: AttachmentItem[];
+  attachments?: KindAttachmentsElement | undefined;
+  attached?: AttachmentItem[] | undefined;
   /** The person's message's editor, while it's `revisable`. */
-  editor?: Element;
+  editor?: Element | undefined;
   /** Its edit note, read as an edit starts, so a new message doesn't write to every row. */
   note: () => string | undefined;
   /** The settled message's actions, drawn for `actionsFor`. */
-  toolbar?: Element;
-  actionsFor?: string;
+  toolbar?: Element | undefined;
+  actionsFor?: string | undefined;
   /** The files the answer changed, once it has finished, and what was decided on them. */
-  changes?: KindChangeReviewElement;
-  turn?: DiffFile[];
-  decided?: ChatChangeDecisions;
+  changes?: KindChangeReviewElement | undefined;
+  turn?: DiffFile[] | undefined;
+  decided?: ChatChangeDecisions | undefined;
   /** The version the review and its decisions are for. */
   changesFor?: string;
   /** The host's `messageActions` and `messageFooter`. */
-  added?: ChildNode;
-  footer?: ChildNode;
+  added?: ChildNode | undefined;
+  footer?: ChildNode | undefined;
   /** The answer's tokens and cost, with `usage`. */
-  spent?: Element;
+  spent?: Element | undefined;
   delivery: Element;
   /** The follow-ups under the last answer, once it's done. */
-  followUps?: HTMLElementTagNameMap["kind-suggestion"];
-  offered?: ChatStarters;
+  followUps?: HTMLElementTagNameMap["kind-suggestion"] | undefined;
+  offered?: ChatStarters | undefined;
   row: HTMLElementTagNameMap["kind-conversation-row"];
   /** The "New since your last visit" divider, with `lastSeenAt` or `lastSeenId`. */
   since?: Element;
@@ -1340,7 +1340,7 @@ export function bindChat<UI extends UIMessage>(
       drawChanges(entry, message);
       drawFiles(entry, message);
       drawParts(entry, message.parts as ChatViewPart[], {
-        summary: group_ === false ? undefined : message.summary,
+        ...(group_ !== false && message.summary !== undefined && { summary: message.summary }),
         live: streams(message),
         files: message.role !== "user",
         artifacts: true,

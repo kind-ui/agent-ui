@@ -47,8 +47,10 @@ export interface MarkdownBlock {
   node: MdNode;
 }
 
-const target = ({ url, title }: Target = { url: "" }) => ({
-  url: sanitizeUrl(url),
+const linkProtocol = /^(?:https?:\/\/[^/\\\s?#]|mailto:)/i;
+
+const target = ({ url, title }: Target = { url: "" }, link = false) => ({
+  url: !link || (linkProtocol.test(url) && URL.canParse(url)) ? sanitizeUrl(url) : null,
   source: url === incompleteImage ? "" : url,
   ...(title ? { title } : {}),
 });
@@ -214,7 +216,7 @@ export function toFlow(source: string, parse: (source: string) => Root, inSummar
     links += 1;
     const converted = children(node);
     links -= 1;
-    return [{ type: "link", ...target(to), text: plainText(node), children: converted }];
+    return [{ type: "link", ...target(to, true), text: plainText(node), children: converted }];
   }
 
   const image = (alt: string | null | undefined, to: Target | undefined): MdNode[] => [

@@ -21,7 +21,7 @@ import { defineFileTree } from "./components/ui/web/file-tree.js";
 import { defineGeneratedImage } from "./components/ui/web/generated-image.js";
 import { defineGuardrailNotice } from "./components/ui/web/guardrail-notice.js";
 import { defineInlineCitation } from "./components/ui/web/inline-citation.js";
-import { defineInternalToolbar } from "./components/ui/web/internal/toolbar.js";
+import { defineInternalToolbar } from "./components/ui/web/internal-toolbar.js";
 import { defineLoader } from "./components/ui/web/loader.js";
 import { defineMarkdown } from "./components/ui/web/markdown.js";
 import { defineMarkdownTable } from "./components/ui/web/markdown-table.js";

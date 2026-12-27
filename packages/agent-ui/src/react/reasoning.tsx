@@ -21,8 +21,12 @@ export type ReasoningProps = Omit<ComponentProps<typeof parts.Root>, "components
  * The model's thinking as a step: "Thinking" while it runs, "Thought for N s" once done, and its `text` as streamed
  * markdown. Any `children` replace the default trigger and content.
  */
-export function Reasoning({ children, ...props }: ReasoningProps) {
-  return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
+export function Reasoning({ children, components, ...props }: ReasoningProps) {
+  return (
+    <parts.Root {...props} {...(components ? { components } : {})}>
+      {children !== undefined ? children : DEFAULT_PARTS}
+    </parts.Root>
+  );
 }
 
 export const ReasoningTrigger = parts.Trigger;
@@ -43,7 +47,7 @@ export function ReasoningContent({
     <Markdown
       source={text}
       streaming={streaming}
-      extensions={extensions}
+      {...(extensions ? { extensions } : {})}
       components={components as MarkdownComponents}
     />
   ),

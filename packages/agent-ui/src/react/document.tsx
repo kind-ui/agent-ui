@@ -65,7 +65,7 @@ export function DocumentToolbar({
         (downloads.length > 1 ? (
           downloads.map(({ id }) => <DocumentDownload key={id} value={id} />)
         ) : (
-          <DocumentDownload value={downloads[0]?.id} />
+          <DocumentDownload {...(downloads[0] ? { value: downloads[0].id } : {})} />
         ))}
     </KindToolbar>
   ),
@@ -122,14 +122,14 @@ export type DocumentContentProps = ComponentProps<typeof parts.Content>;
 export function DocumentContent({
   children = ({ format, content, language, highlight, streaming }) =>
     format === "markdown" ? (
-      <Markdown source={content} streaming={streaming} highlight={highlight} />
+      <Markdown source={content} streaming={streaming} {...(highlight ? { highlight } : {})} />
     ) : format === "code" ? (
       <CodeBlock
         header={false}
         code={content}
-        language={language}
+        {...(language !== undefined ? { language } : {})}
         streaming={streaming}
-        highlight={highlight}
+        {...(highlight ? { highlight } : {})}
       />
     ) : (
       <pre>{content}</pre>

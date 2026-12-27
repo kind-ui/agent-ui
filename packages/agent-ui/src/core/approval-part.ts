@@ -8,14 +8,14 @@ import type { MotionMode } from "./motion/index.js";
 
 export type ApprovalPartOptions = {
   /** Called when the approval is approved, with its `approvalId` and `generation`. Shows Approve while set. */
-  onApprove?: ConfirmationCallback;
+  onApprove?: ConfirmationCallback | undefined;
   /** Called when the approval is denied, with its `approvalId`, `generation` and reason. Shows Deny while set. */
-  onDeny?: ConfirmationCallback;
+  onDeny?: ConfirmationCallback | undefined;
   /**
    * Called when a person approves and asks not to be asked again, with `always: true` and `alwaysScope` as `scope`.
    * Shows Always allow while set and `risk` isn't `"danger"`. The host keeps the allow list.
    */
-  onAlwaysAllow?: ConfirmationCallback;
+  onAlwaysAllow?: ConfirmationCallback | undefined;
   /**
    * Shows a box for the reason Deny sends, as Confirmation's `reason` does.
    * @default false
@@ -58,7 +58,7 @@ type ConfirmationProp =
   | "motion";
 
 /** The Confirmation the approval part renders. */
-export type ApprovalPartState = { [Key in ConfirmationProp]?: ConfirmationOptions[Key] | undefined };
+export type ApprovalPartState = Pick<ConfirmationOptions, ConfirmationProp>;
 
 /** What a component that spreads the approval part keeps in its state. */
 export type ApprovalState = {

@@ -203,7 +203,7 @@ function update(el: Element, node: MdNode, context: Context): void {
       attribute(el, "code", code);
       attribute(el, "language", language);
       attribute(el, "streaming", streaming ? "" : undefined);
-      const block = el as HTMLElement & { highlight?: Highlight; diagram?: Diagram };
+      const block = el as HTMLElement & { highlight?: Highlight | undefined; diagram?: Diagram | undefined };
       if (block.highlight !== highlight) block.highlight = highlight;
       if (block.diagram !== diagram) block.diagram = diagram;
       return;
@@ -211,7 +211,7 @@ function update(el: Element, node: MdNode, context: Context): void {
     case "math": {
       attribute(el, "tex", node.value);
       attribute(el, "display", node.display ? "" : undefined);
-      const formula = el as HTMLElement & { typeset?: Typeset };
+      const formula = el as HTMLElement & { typeset?: Typeset | undefined };
       if (formula.typeset !== context.typeset) formula.typeset = context.typeset;
       return;
     }

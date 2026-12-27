@@ -19,8 +19,18 @@ test("parseStack leaves out the message, keeps unread lines and flags library fr
 });
 
 test("parseStack reads SpiderMonkey and JavaScriptCore frames", () => {
-  const [gecko, jsc] = parseStack("f@https://app.test/a.js:3:5\ng@https://app.test/b.js:4:6");
-  assert.deepEqual([gecko.fn, gecko.line, jsc.fn, jsc.column], ["f", 3, "g", 6]);
+  const [gecko, jsc] = parseStack("open file@https://app.test/a.js:3:5\ng@https://app.test/b.js:4:6");
+  assert.deepEqual([gecko.fn, gecko.line, jsc.fn, jsc.column], ["open file", 3, "g", 6]);
+});
+
+test("parseStack leaves diagnostics after the final frame out of the trace", () => {
+  const frames = parseStack(
+    "Error: x\n    at run (/app/a.js:1:2)\nAdditional details\nSee https://app.test/help:3:4",
+  );
+  assert.deepEqual(
+    frames.map(({ raw }) => raw),
+    ["    at run (/app/a.js:1:2)"],
+  );
 });
 
 test("isLibraryFrame takes the host's word first", () => {

@@ -134,7 +134,7 @@ export type ComposerOptions = {
    * Called when Stop is pressed. While it's set, Stop takes Send's place during a pending submission and while
    * `running`.
    */
-  onStop?: () => void;
+  onStop?: (() => void) | undefined;
   /**
    * Whether the agent's turn is running. Stop shows while it is (with `onStop`), and Enter never sends a new turn:
    * with `onSteer`, a draft goes into the running turn instead.
@@ -147,7 +147,7 @@ export type ComposerOptions = {
    * a promise to lock sending until it settles: resolving clears what was sent, keeping anything typed since, and
    * rejecting keeps the draft. While it's set and a turn runs, Send shows beside Stop once there's text.
    */
-  onSteer?: (draft: ComposerDraft, details: ComposerSteerDetails) => unknown;
+  onSteer?: ((draft: ComposerDraft, details: ComposerSteerDetails) => unknown) | undefined;
   /**
    * What Send and Enter do while `running`. The other mode is in Send's menu and on Alt+Enter.
    * @default "steer"

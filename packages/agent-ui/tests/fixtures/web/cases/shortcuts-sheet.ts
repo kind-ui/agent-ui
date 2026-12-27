@@ -17,4 +17,20 @@ const page =
     root.append(wrapper);
   };
 
-export const cases = { all: page(), empty: page(true) };
+export const cases = {
+  all: page(),
+  empty: page(true),
+  triggerless(root: HTMLElement) {
+    defineShortcutsSheet();
+    root.innerHTML = `<div class="flex gap-4">
+      <span id="before-sheet">Before</span>
+      <kind-shortcuts-sheet id="sheet" shortcut="?">
+        <kind-shortcuts-sheet-backdrop hidden></kind-shortcuts-sheet-backdrop>
+        <kind-shortcuts-sheet-content hidden>
+          <kind-shortcuts-sheet-title><h2></h2></kind-shortcuts-sheet-title>
+        </kind-shortcuts-sheet-content>
+      </kind-shortcuts-sheet>
+      <span id="after-sheet">After</span>
+    </div>`;
+  },
+};

@@ -31,7 +31,15 @@ export type SidebarTriggerProps = ComponentProps<typeof parts.Trigger>;
 export function Sidebar({ children, ...props }: SidebarProps) {
   return (
     <parts.Root {...props}>
-      {({ resizable }) => <KindResizable {...resizable}>{children}</KindResizable>}
+      {({ resizable: { autoSaveId, storage, ...resizable } }) => (
+        <KindResizable
+          {...resizable}
+          {...(autoSaveId !== undefined ? { autoSaveId } : {})}
+          {...(storage ? { storage } : {})}
+        >
+          {children}
+        </KindResizable>
+      )}
     </parts.Root>
   );
 }
@@ -54,7 +62,11 @@ export function SidebarHandle({ className, ...props }: SidebarHandleProps) {
   return (
     <parts.Handle {...props}>
       {(state) => (
-        <KindResizableHandle aria-label={state["aria-label"]} className={className} data-agent-hidden="" />
+        <KindResizableHandle
+          aria-label={state["aria-label"]}
+          {...(className !== undefined ? { className } : {})}
+          data-agent-hidden=""
+        />
       )}
     </parts.Handle>
   );

@@ -163,7 +163,12 @@ export type TestResultsFailureProps = ComponentProps<typeof parts.Failure>;
 /** A failed test's message and stack trace, as a Stack Trace, unless you pass children. Its `value` is the test's. */
 export function TestResultsFailure({
   children = ({ message, stack, motion }) => (
-    <StackTrace message={message || undefined} stack={stack} autoOpen="never" motion={motion} />
+    <StackTrace
+      {...(message ? { message } : {})}
+      {...(stack !== undefined ? { stack } : {})}
+      autoOpen="never"
+      motion={motion}
+    />
   ),
   ...props
 }: TestResultsFailureProps) {

@@ -10,7 +10,6 @@ import {
   type SettingsMenuChangeReason,
   type SettingsMenuContentState,
 } from "@kind-ui/agent-ui/core";
-import type { OptionsOf } from "@ui-sdk/core";
 import type { MenuOpenChangeReason } from "@ui-sdk/core/menu";
 import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
@@ -67,11 +66,7 @@ export function defineModelControl(): void {
       kinds: { canRun: "boolean" },
       // A `false` property otherwise reads as a missing attribute.
       defaults: { icons: true },
-      // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) =>
-        ((el as ModelControlRootElement).canRun ? {} : { onAction: undefined }) as Partial<
-          OptionsOf<typeof modelControlPrimitive>
-        >,
+      options: (el) => ((el as ModelControlRootElement).canRun ? {} : { onAction: undefined }),
       state: {
         open: { get: (api) => api.isOpen(), set: (api, open) => api.setOpen(!!open) },
         model: { get: (api) => api.getModel(), set: (api, model) => api.setModel?.(String(model)) },

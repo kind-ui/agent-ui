@@ -1,5 +1,5 @@
 import { h } from "vue";
-import { KindToolbar, KindToolbarButton } from "../components/ui/vue/internal/toolbar.js";
+import { KindToolbar, KindToolbarButton } from "../components/ui/vue/internal-toolbar.js";
 import { Message, MessageContent, MessageCopy, MessageToolbar } from "../components/ui/vue/message.js";
 
 export default () =>

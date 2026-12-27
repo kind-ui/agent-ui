@@ -102,7 +102,7 @@ export function ToolInput({
         code={code}
         language="json"
         streaming={streaming}
-        highlight={highlight}
+        {...(highlight ? { highlight } : {})}
       />
     </>
   ),
@@ -128,14 +128,14 @@ export function ToolOutput({
         <ToolOutputCopy />
       </div>
       {kind === "markdown" ? (
-        <Markdown source={text} streaming={preliminary} highlight={highlight} />
+        <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
       ) : (
         <ToolCodeBlock
           aria-label={label}
           code={text}
           language="json"
           streaming={preliminary}
-          highlight={highlight}
+          {...(highlight ? { highlight } : {})}
         />
       )}
     </>
