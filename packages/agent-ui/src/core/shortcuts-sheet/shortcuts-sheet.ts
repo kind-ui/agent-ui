@@ -18,10 +18,11 @@ import {
 } from "@ui-sdk/core";
 import { type DialogOpenChangeReason, dialogPreset } from "@ui-sdk/core/dialog";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { ariaKeyshortcuts, formatShortcut, registerShortcut, shortcuts } from "@ui-sdk/core/shortcuts";
+import { ariaKeyshortcuts, formatShortcut, shortcuts } from "@ui-sdk/core/shortcuts";
 import { definePrimitive } from "../define-primitive.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
+import { bindShortcut, type ShortcutOption, shortcutKeys } from "../shortcut.js";
 
 export type ShortcutsSheetPresentation = "auto" | "dialog" | "sheet";
 
@@ -47,10 +48,19 @@ export type ShortcutsSheetOptions = {
    * @default "Keyboard shortcuts"
    */
   label?: string;
-  /** The keys that open the sheet, like `"?"`, registered as a page shortcut with UI SDK and listed with the rest. */
-  shortcut?: string;
+  /**
+   * The keys that open the sheet, like `"?"`, registered as a page shortcut with UI SDK and listed with the rest, or a
+   * `ShortcutBinding` your app's keymap runs.
+   */
+  shortcut?: ShortcutOption;
   /** Shortcuts to list though nothing registered them, after the registered ones of their group. */
   items?: ShortcutsSheetItem[];
+  /**
+   * Whether the sheet lists the shortcuts registered with UI SDK. Turn it off when your app keeps its own keymap and
+   * passes every row in `items`.
+   * @default true
+   */
+  registered?: boolean;
   /**
    * The names of groups, by a shortcut's UI SDK `scope` or an item's `group`. A group without one is named by its key.
    * Shortcuts with neither are under "General".
@@ -108,6 +118,8 @@ export type ShortcutsSheetApi = Omit<Popup, "open" | "close"> & {
   readonly close: (() => boolean) | undefined;
   /** Reads what the sheet lists again, as opening it does. */
   refresh: () => void;
+  /** Binds the `shortcut` while the root is in the page, and returns a function that unbinds it. The root calls it. */
+  bindKeys: () => () => void;
 };
 
 type Slot<
@@ -177,7 +189,7 @@ export const shortcutsSheetGroups = (
 
 const presentation = (options: ShortcutsSheetOptions) => ({
   label: options.label || "Keyboard shortcuts",
-  shortcut: options.shortcut || undefined,
+  shortcut: shortcutKeys(options.shortcut),
   emptyText: options.emptyText || "No shortcuts here.",
   disabled: options.disabled ?? false,
   motion: options.motion ?? "auto",
@@ -199,6 +211,7 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
     label: "string",
     shortcut: "string",
     items: "value",
+    registered: "boolean",
     groupLabels: "value",
     emptyText: "string",
     disabled: "boolean",
@@ -226,10 +239,27 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
       { preset: dialogPreset },
     );
     const refresh = () => {
-      const { items, groupLabels } = context.options();
+      const { items, groupLabels, registered } = context.options();
       // Only a browser has shortcuts to list.
       if (typeof document === "undefined") return;
-      store.set({ groups: shortcutsSheetGroups(shortcuts.list(), items, groupLabels) });
+      store.set({
+        groups: shortcutsSheetGroups(registered === false ? [] : shortcuts.list(), items, groupLabels),
+      });
+    };
+    let shortcut: ReturnType<typeof bindShortcut> | undefined;
+    context.onOptions(() => shortcut?.refresh());
+    const bindKeys = () => {
+      // A page shortcut, which a modal pauses; the keys are read on each press.
+      const unbind = bindShortcut(
+        () => context.options().shortcut,
+        (event) => popup.setOpen(true, event ? { reason: "shortcut", event } : { reason: "shortcut" }),
+        { description: store.get().label, when: () => !store.get().disabled },
+      );
+      shortcut = unbind;
+      return () => {
+        unbind();
+        shortcut = undefined;
+      };
     };
     // Read as `open` turns on, in the same store write, before the dialog's layer pauses the page's shortcuts.
     let open = store.get().open;
@@ -248,6 +278,7 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
         return store.get().open ? () => popup.setOpen(false) : undefined;
       },
       refresh,
+      bindKeys,
     };
   },
   slots: (slot) => {
@@ -274,12 +305,7 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
           show();
           const unsubscribe = store.subscribe(show);
           if (store.get().open) api.refresh();
-          // A page shortcut, which a modal pauses; the keys are read on each press.
-          const unregister = registerShortcut(
-            () => store.get().shortcut,
-            (event) => api.setOpen(true, { reason: "shortcut", event }),
-            { description: store.get().label, when: () => !store.get().disabled },
-          );
+          const unregister = api.bindKeys();
           return () => {
             unsubscribe();
             unregister();

@@ -51,13 +51,28 @@ registerShortcut("mod+shift+o", newChat, { description: "New chat" });
 
 Some keys belong to a field rather than the page, like Enter to send in a composer. List them in `items`, each with its `keys`, `description` and an optional `group`. They follow the registered shortcuts of their group, and a shortcut listed twice shows once.
 
+### Your App's Keymap
+
+If your app keeps its own keymap, with keys people can change or a command palette, list its rows in `items` and pass `registered={false}`: the sheet then shows only what you pass, never a shortcut your keymap already replaced.
+
+Agent UI's own shortcuts work the same way. Each takes `false` for none, or a `ShortcutBinding` instead of keys: its `keys` show in the trigger and `aria-keyshortcuts`, and its `register(command)` adds the command to your keymap and returns a function that removes it. Nothing listens for the keys then; your keymap runs `command.run()`, which does nothing while the component can't.
+
+```ts
+const shortcut = {
+  keys: keymap.keysFor("search-chats"),
+  register: (command) => keymap.add("search-chats", command.description, command.run),
+};
+```
+
+Pass it to Thread Search's, Conversation Search's, the Sidebar's or this sheet's `shortcut`.
+
 ### Groups
 
 A registered shortcut is grouped by its `scope`, and an item by its `group`. A scoped shortcut only runs while its scope is on (UI SDK's `shortcuts.setScope`), so it's only listed then too. Name the groups with `groupLabels`, as in `{ chats: "Chats" }`. Anything with neither is under "General", which comes first. The other groups keep the order of their first registered shortcut, then come the groups only `items` use.
 
 ### Opening It
 
-Pass `shortcut`, like `"?"`, to open the sheet from anywhere on the page. It's registered with UI SDK under the sheet's `label`, so the sheet lists itself too, and the trigger gets the matching `aria-keyshortcuts`. `disabled` turns off both the trigger and the shortcut. Pass `defaultOpen`, or `open` with `onOpenChange`, to open it yourself.
+Pass `shortcut`, like `"?"`, to open the sheet from anywhere on the page, or a `ShortcutBinding` (see "Your App's Keymap"). It's registered with UI SDK under the sheet's `label`, so the sheet lists itself too, and the trigger gets the matching `aria-keyshortcuts`. `disabled` turns off both the trigger and the shortcut. Pass `defaultOpen`, or `open` with `onOpenChange`, to open it yourself.
 
 ### Presentation and Motion
 

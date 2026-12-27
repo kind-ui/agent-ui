@@ -119,6 +119,26 @@ const commands = [
 ];
 ```
 
+### Testing Mentions and Commands
+
+The suggestions open only on a person's own typing, so an end-to-end test's keys and scripts can't open them. `@kind-ui/agent-ui/testing` can: `openTrigger(target, "@", query?)` opens a composer's menu, `pickTriggerItem(target, valueOrLabel)` chooses an item as Enter does, waiting for items that load, and `triggerItems(target)` lists what's shown. The target is the composer, an element inside it, or a selector for one. Choosing a category lists its items, which a second `pickTriggerItem` chooses from.
+
+Load the helpers only in your test build, so they never reach your app's bundle. For a runner that drives the page from outside, like Playwright, `installTestHooks()` puts them on `window.kindTesting`:
+
+```ts
+// in a test-only entry of your app
+import { installTestHooks } from "@kind-ui/agent-ui/testing";
+installTestHooks();
+
+// in the test
+await page.evaluate(async () => {
+  const prompt = '[aria-label="Prompt"]';
+  await kindTesting.openTrigger(prompt, "@");
+  await kindTesting.pickTriggerItem(prompt, "Files");
+  await kindTesting.pickTriggerItem(prompt, "README.md");
+});
+```
+
 ### Files
 
 Files attach when someone presses `ComposerAttach`, drops them on the composer, or pastes them while it has focus. Pass `accept` and `maxSize` to limit them. A file they rule out still attaches, with its error on the chip, so the person sees why; it has an `error` in the draft, and a draft with only those files doesn't send. Each chip has a remove button, and Delete or Backspace removes the focused one.

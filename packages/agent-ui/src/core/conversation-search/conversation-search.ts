@@ -11,12 +11,12 @@ import {
 } from "@ui-sdk/core";
 import { createInputController, type InputController } from "@ui-sdk/core/input";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import type { ConversationController } from "../conversation/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createMarkdownEngine, type MarkdownEngine, type MarkdownExtension } from "../markdown/index.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
+import { bindShortcut, type ShortcutOption } from "../shortcut.js";
 import { clearMatches, paintMatches, revealText } from "./highlights.js";
 import { type ConversationSearchMatch, rangesOf, searchBlocks } from "./text.js";
 
@@ -62,9 +62,10 @@ export type ConversationSearchOptions = {
   label?: string;
   /**
    * Keys that open the bar, like `"mod+f"`, through UI SDK's shortcuts. None by default: `"mod+f"` replaces the
-   * browser's find, which can't reach messages a virtualized conversation hasn't rendered.
+   * browser's find, which can't reach messages a virtualized conversation hasn't rendered. `false` for none, or a
+   * `ShortcutBinding` your app's keymap runs.
    */
-  shortcut?: string;
+  shortcut?: ShortcutOption;
   /** Called with the indexes of the messages that hold a match whenever they change: pass them to Conversation's `marks`. */
   onMarksChange?: (indexes: readonly number[]) => void;
   /**
@@ -278,7 +279,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     let announceTimer: ReturnType<typeof setTimeout> | undefined;
     let painting = false;
     let retry = 0;
-    let unregisterShortcut: (() => void) | undefined;
+    let unregisterShortcut: ReturnType<typeof bindShortcut> | undefined;
 
     // Each message's text and matches, by id, so a streamed message is read and searched again alone. A message
     // whose text changed keeps an engine, which parses only the blocks that changed.
@@ -502,9 +503,10 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     store.subscribe(syncInput);
 
     const ensureShortcut = () => {
-      if (!mounted || unregisterShortcut || !context.options().shortcut) return;
+      if (unregisterShortcut) return unregisterShortcut.refresh();
+      if (!mounted || !context.options().shortcut) return;
       // Keys are read on each press, so a new `shortcut` needs no new registration.
-      unregisterShortcut = registerShortcut(
+      unregisterShortcut = bindShortcut(
         () => context.options().shortcut,
         () => {
           if (store.get().open) {
