@@ -1,3 +1,5 @@
+const warned = new WeakSet<Element>();
+
 export function warnUnplacedChildren(root: HTMLElement): (() => void) | undefined {
   try {
     if (process.env.NODE_ENV !== "development") return;
@@ -5,7 +7,6 @@ export function warnUnplacedChildren(root: HTMLElement): (() => void) | undefine
     return;
   }
 
-  const warned = new WeakSet<Element>();
   const check = () => {
     frame = 0;
     const grid = root.querySelector('[data-slot="file-input-dropzone"]');

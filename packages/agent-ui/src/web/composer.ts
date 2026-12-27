@@ -108,7 +108,7 @@ function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void 
   for (const item of menu.querySelectorAll<HTMLElement>(
     "ui-trigger-menu-item[data-composer-trigger-default]:not([data-composer-row])",
   )) {
-    const row = rowOf(item.getAttribute("value") ?? "");
+    const row = rowOf(item.getAttribute("value") ?? "", item.getAttribute("label") ?? undefined);
     item.setAttribute("data-composer-row", "");
     if (!row) continue;
     item.ariaLabel = row.label;

@@ -326,8 +326,8 @@ export type ComposerApi = ComposerController & {
   appendText: (text: string, source?: ChangeSource, reason?: TextInsertReason) => boolean;
   /** Leaves a category's list for every mention, as Backspace past its start does. */
   triggerBack: () => void;
-  /** An item of the list the Trigger Menu shows, by its value, for Web Components to draw its description. */
-  triggerRow: (value: string) => ComposerTriggerRow | undefined;
+  /** An item of the list the Trigger Menu shows; its label disambiguates values reused across levels. */
+  triggerRow: (value: string, label?: string) => ComposerTriggerRow | undefined;
   /** The Trigger Menu's events on Web Components, heard by the trigger-menu slot through `hearComposed`. */
   triggerEvents: Record<string, ComposedHandler>;
   /** Inserts a mention or command at the caret. Returns whether it was inserted. */
@@ -1051,10 +1051,14 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       setCategory(found);
       return found;
     };
-    const triggerRow = (value: string) =>
-      triggerScopes
-        .get(category === undefined ? (triggerController.getMatch()?.trigger ?? "") : `@${category}`)
-        ?.get(value);
+    const triggerRow = (value: string, label?: string) => {
+      const trigger = triggerController.getMatch()?.trigger ?? "";
+      const entry = triggerScopes.get(category === undefined ? trigger : `@${category}`)?.get(value);
+      if (label === undefined || entry?.label === label) return entry;
+      // Web can draw the parent list before the editor reports that it left the category.
+      const parent = triggerScopes.get(trigger)?.get(value);
+      return parent?.label === label ? parent : undefined;
+    };
     let triggerOpen = false;
     const onTriggerOpen = (open: boolean) => {
       triggerOpen = open;
