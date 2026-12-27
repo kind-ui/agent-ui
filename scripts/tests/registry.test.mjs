@@ -203,7 +203,7 @@ test("a manifest's components and internals become that layer's items", () => {
     ["@kind-ui/agent-ui", "@ui-sdk/core", "@ui-sdk/vue"],
   );
   // A component that takes the host's words ships the messages provider beside it.
-  assert.deepEqual(targets("code-block-vue"), ["@ui/vue/code-block.ts", "@ui/vue/internal/messages.ts"]);
+  assert.deepEqual(targets("code-block-vue"), ["@ui/vue/code-block.ts", "@ui/vue/internal-messages.ts"]);
   assert.deepEqual(targets("internal-scroll-area-vue"), [
     "@ui/vue/internal-scroll-area.ts",
     "@ui/vue/internal-kind-class.ts",
