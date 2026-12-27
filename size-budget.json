@@ -8,13 +8,15 @@
     "imports codeBlockPrimitive": "Raised 11,800 to 12,700. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
     "imports previewFramePrimitive": "Raised 11,550 to 12,000. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
     "imports toolFramePrimitive": "Raised 14,000 to 14,450. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
-    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash. Raised to 353,900 for localization: the shared messages module, its exports and six components' catalogs. Raised to 354,000 for Markdown link validation, stack frame filtering and native Copy semantics.",
-    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash. Raised to 383,200 for localization and 383,300 for the same changes as ./core.",
-    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta.",
+    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash. Raised to 353,900 for localization: the shared messages module, its exports and six components' catalogs. Raised to 354,000 for Markdown link validation, stack frame filtering and native Copy semantics. Raised 354,000 to 354,950 for Step Group's controls, Plan's collapsible, Checkpoint's unavailableScopes and Dictation's controlled phase.",
+    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash. Raised to 383,200 for localization and 383,300 for the same changes as ./core. Raised 383,300 to 384,250 with ./core's raise for those slots and modes.",
+    "imports dictationButtonPrimitive": "Raised 10,250 to 10,450 for the controlled phase, level and interim.",
+    "imports checkpointPrimitive": "Raised 43,600 to 43,750 for unavailableScopes and their reasons.",
+    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta. Raised to 20,900 for controls, rows rendered outside the group.",
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 354000,
+  "./core": 354950,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -62,7 +64,7 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 383300
+    "./core": 384250
   },
   "imports": {
     "stepBase": 8400,
@@ -89,7 +91,7 @@
     "messagePrimitive": 52850,
     "modelControlPrimitive": 17950,
     "contextBarPrimitive": 92350,
-    "dictationButtonPrimitive": 10250,
+    "dictationButtonPrimitive": 10450,
     "threadListPrimitive": 39450,
     "sidebarPrimitive": 17400,
     "daySeparatorPrimitive": 6650,
@@ -99,10 +101,10 @@
     "threadSearchPrimitive": 69950,
     "confirmationPrimitive": 46000,
     "toolPrimitive": 15900,
-    "stepGroupPrimitive": 20800,
+    "stepGroupPrimitive": 20900,
     "diffPrimitive": 42500,
     "changeReviewPrimitive": 18450,
-    "checkpointPrimitive": 43600,
+    "checkpointPrimitive": 43750,
     "conversationPrimitive": 55550,
     "markdownViewPrimitive": 64750,
     "markdownTablePrimitive": 10950,
