@@ -21,7 +21,15 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import catalog from "../registry/catalog.mjs";
 import { selectedLayers } from "../registry/layers/index.mjs";
-import { NAMESPACE, registryContent, SHADCN, targetOf, validateCatalog } from "./build-registry.mjs";
+import {
+  installedFilePath,
+  NAMESPACE,
+  registryContent,
+  SHADCN,
+  targetOf,
+  toRegistry,
+  validateCatalog,
+} from "./build-registry.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const registryDir = join(root, "artifacts/registry/r");
@@ -45,7 +53,7 @@ const consumers = {
     turbopack: true,
     devDependencies: [...vite, "react", "react-dom", "next", "typescript", "@types/react", "@types/node"],
   },
-  web: { entry: "web.ts", devDependencies: vite },
+  web: { entry: "web.ts", devDependencies: [...vite, "typescript"] },
   vue: {
     entry: "vue",
     main: "main.ts",
@@ -74,13 +82,34 @@ export function checkRegistryIntegrity(dir) {
   const errors = validateCatalog(catalog, pkg);
   const served = new Set(readdirSync(dir).map((file) => file.replace(/\.json$/, "")));
   const index = JSON.parse(readFileSync(join(dir, "registry.json"), "utf8"));
-  for (const { name } of catalog.items) {
-    if (!index.items.some((item) => item.name === name)) errors.push(`registry.json does not list ${name}`);
+  const byName = new Map(index.items.map((item) => [item.name, item]));
+  for (const { name, files } of toRegistry(catalog).items) {
+    const listed = byName.get(name);
+    if (!listed) errors.push(`registry.json does not list ${name}`);
     if (!served.has(name)) {
       errors.push(`${name}.json was not built`);
       continue;
     }
     const item = JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
+    if (
+      listed &&
+      JSON.stringify(listed.files) !== JSON.stringify(item.files.map(({ content, ...file }) => file))
+    ) {
+      errors.push(`${name}: file metadata differs from the registry index`);
+    }
+    if (
+      item.files.length !== files.length ||
+      files.some((file, i) => {
+        const shipped = item.files[i];
+        return (
+          shipped.path !== installedFilePath(file) ||
+          shipped.target !== file.target ||
+          shipped.type !== file.type
+        );
+      })
+    ) {
+      errors.push(`${name}: file metadata differs from the catalog`);
+    }
     if (Boolean(item.meta?.hidden) !== name.startsWith("internal-")) errors.push(`${name}: hidden is wrong`);
     for (const dependency of item.registryDependencies) {
       if (!served.has(dependency.slice(NAMESPACE.length + 1)))
@@ -152,7 +181,7 @@ function serve(tarball) {
   });
 }
 
-async function install(layer, dir) {
+async function install(layer, dir, path) {
   const { entry, main = entry, plugin, jsx = { jsx: "react-jsx" }, devDependencies } = consumers[layer];
   const json = (file, value) => writeFileSync(join(dir, file), `${JSON.stringify(value, null, 2)}\n`);
   json("package.json", {
@@ -201,11 +230,50 @@ async function install(layer, dir) {
       recursive: true,
     },
   );
+  if (path) {
+    const src = join(dir, "src");
+    const layerPrefix = layer === "react" ? "" : `${layer}/`;
+    const prefix = `/${path.slice("src/".length)}/`;
+    for (const file of readdirSync(src, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || !/\.tsx?$/.test(file.name)) continue;
+      const source = join(file.parentPath, file.name);
+      writeFileSync(source, readFileSync(source, "utf8").replaceAll(`/components/ui/${layerPrefix}`, prefix));
+    }
+  }
 
   await run("npm", ["install", "--no-audit", "--no-fund"], dir);
   const items = visibleItems(layer);
-  await run("npx", ["--yes", SHADCN, "add", ...items.map((name) => `${NAMESPACE}/${name}`), "--yes"], dir);
+  await run(
+    "npx",
+    [
+      "--yes",
+      SHADCN,
+      "add",
+      ...items.map((name) => `${NAMESPACE}/${name}`),
+      "--yes",
+      ...(path ? ["--path", path] : []),
+    ],
+    dir,
+  );
   return items;
+}
+
+async function checkInstalledTypes(dir, path) {
+  writeFileSync(
+    join(dir, "tsconfig.registry.json"),
+    JSON.stringify({
+      extends: "./tsconfig.json",
+      compilerOptions: {
+        noEmit: true,
+        strict: true,
+        exactOptionalPropertyTypes: true,
+        skipLibCheck: true,
+        target: "ES2022",
+      },
+      include: [`${path}/**/*`],
+    }),
+  );
+  await run("npx", ["tsc", "-p", "tsconfig.registry.json"], dir);
 }
 
 function checkInstall(layer, dir, items) {
@@ -296,11 +364,22 @@ async function check() {
     return;
   }
   const server = await serve(join(root, manifest.tarball));
-  const browser = await chromium.launch();
+  const compileOnly = process.argv.includes("--compile-only");
+  let browser;
   const dirs = [];
   const evidence = { shadcn: SHADCN, tarball: manifest.tarball, sha256: manifest.sha256, consumers: {} };
   try {
     const errors = [];
+    for (const layer of layers.filter((layer) => layer !== "svelte")) {
+      const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-custom-${layer}-`));
+      dirs.push(dir);
+      mkdirSync(join(dir, "src"));
+      const path = "src/chat-kit";
+      await install(layer, dir, path);
+      await run("npx", ["vite", "build"], dir);
+      if (layer === "react" || layer === "web") await checkInstalledTypes(dir, path);
+    }
+    if (!compileOnly) browser = await chromium.launch();
     for (const layer of layers) {
       // Outside the workspace, so nothing resolves from the repository's own node_modules.
       const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-${layer}-`));
@@ -325,6 +404,7 @@ async function check() {
         cpSync(join(root, "registry/consumers/turbopack"), dir, { recursive: true });
         await run("npx", ["next", "build"], dir);
       }
+      if (!browser) continue;
       server.sites[layer] = join(dir, "dist");
       const { rendered, problems } = await render(browser, layer, items);
       errors.push(...problems.map((problem) => `${layer}: ${problem}`));
@@ -341,16 +421,17 @@ async function check() {
       };
     }
     // Only a run over every layer writes the evidence, so a filtered run never replaces it with less.
-    const complete = !process.env.KIND_LAYERS?.trim();
+    const complete = !compileOnly && !process.env.KIND_LAYERS?.trim();
     if (complete) writeFileSync(evidenceFile, `${JSON.stringify(evidence, null, 2)}\n`);
     if (errors.length) throw new Error(errors.join("\n  "));
+    if (compileOnly) return;
     const counts = Object.entries(evidence.consumers).map(
       ([layer, { rendered }]) => `${rendered.length} ${layer}`,
     );
     const where = complete ? `; evidence in ${evidenceFile.slice(root.length + 1)}` : "";
     console.log(`rendered ${counts.join(" and ")} items${where}`);
   } finally {
-    await browser.close();
+    await browser?.close();
     server.close();
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }

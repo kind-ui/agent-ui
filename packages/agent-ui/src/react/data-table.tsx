@@ -38,7 +38,7 @@ const DataTableRow = /* @__PURE__ */ memo(function DataTableRow({
   position,
 }: {
   row: DataTableRowView;
-  position?: number;
+  position?: number | undefined;
 }) {
   return (
     <tr aria-rowindex={position}>

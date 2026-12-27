@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { layerOf } from "../layer.js";
 
 type Fixture = {
   kindSpeech: { calls: string[]; finish(): void; fail(): void };
@@ -84,6 +85,23 @@ test.describe("Shortcuts Sheet", () => {
   test("closed, it offers agents open", async ({ page }) => {
     await page.goto("/?c=shortcuts-sheet&case=all");
     await expectAgentActions(page, "Keyboard shortcuts", ["open", "press"]);
+  });
+
+  test("without a trigger it takes no space and the shortcut still opens it", async ({ page }, info) => {
+    test.skip(!["react", "web"].includes(layerOf(info)), "Uses the React and Web composition fixtures");
+    await page.goto("/?c=shortcuts-sheet&case=triggerless");
+    await expect(trigger(page)).toHaveCount(0);
+    const gap = await page.locator("#before-sheet").evaluate((before) => {
+      const after = document.querySelector("#after-sheet");
+      if (!after || !before.parentElement) throw new Error("Missing sheet fixture siblings");
+      return {
+        actual: after.getBoundingClientRect().left - before.getBoundingClientRect().right,
+        expected: Number.parseFloat(getComputedStyle(before.parentElement).columnGap),
+      };
+    });
+    expect(gap.actual).toBeCloseTo(gap.expected);
+    await page.keyboard.press("?");
+    await expect(sheet(page)).toBeVisible();
   });
 });
 

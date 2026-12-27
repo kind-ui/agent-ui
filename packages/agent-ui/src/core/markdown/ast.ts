@@ -53,6 +53,8 @@ const target = ({ url, title }: Target = { url: "" }) => ({
   ...(title ? { title } : {}),
 });
 
+const linkProtocol = /^(?:https?:\/\/[^/\\\s?#]|mailto:)/i;
+
 // What browsers title a `<details>` without a summary.
 const untitled: MdNode[] = [{ type: "text", value: "Details" }];
 
@@ -214,7 +216,19 @@ export function toFlow(source: string, parse: (source: string) => Root, inSummar
     links += 1;
     const converted = children(node);
     links -= 1;
-    return [{ type: "link", ...target(to), text: plainText(node), children: converted }];
+    const destination = target(to);
+    return [
+      {
+        type: "link",
+        ...destination,
+        url:
+          destination.url && linkProtocol.test(destination.url) && URL.canParse(destination.url)
+            ? destination.url
+            : null,
+        text: plainText(node),
+        children: converted,
+      },
+    ];
   }
 
   const image = (alt: string | null | undefined, to: Target | undefined): MdNode[] => [

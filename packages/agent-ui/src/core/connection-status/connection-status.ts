@@ -60,7 +60,7 @@ export type ConnectionStatusOptions = {
    * Return a promise to show "Reconnecting", without Retry, until it settles; a rejection or a throw offers Retry
    * again, and so does the next outage.
    */
-  onRetry?: (details: ConnectionStatusRetryDetails) => unknown;
+  onRetry?: ((details: ConnectionStatusRetryDetails) => unknown) | undefined;
   /** The words to show and announce, for another language or tone. Each one left out keeps its English default. */
   labels?: Partial<ConnectionStatusLabels>;
   /**

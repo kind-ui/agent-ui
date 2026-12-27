@@ -106,12 +106,12 @@ export type CodeBlockApi = {
   readonly retryDiagram: (() => boolean) | undefined;
 } & FullScreenApi;
 
-type CodeBlockSlot<Public extends object = Record<never, never>> = SlotDefinition<
-  CodeBlockState,
-  CodeBlockApi,
-  BaseSlotProps,
-  Public
->;
+type CodeBlockSlot<
+  Public extends object = Record<never, never>,
+  Props extends BaseSlotProps = BaseSlotProps,
+> = SlotDefinition<CodeBlockState, CodeBlockApi, Props, Public>;
+
+type CopyProps = BaseSlotProps & { nativeButton?: boolean };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type CodeBlockPrimitive = ReturnType<
@@ -126,7 +126,7 @@ export type CodeBlockPrimitive = ReturnType<
       language: CodeBlockSlot<{ language: string | undefined }>;
       view: CodeBlockSlot;
       wrap: CodeBlockSlot;
-      copy: CodeBlockSlot;
+      copy: CodeBlockSlot<Record<never, never>, CopyProps>;
       code: CodeBlockSlot<{ lines: Token[][] }>;
       diagram: CodeBlockSlot;
       retry: CodeBlockSlot;
@@ -384,8 +384,10 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         "aria-pressed": String(state.wrap),
       }),
     }),
-    copy: slot({
-      role: "button",
+    copy: slot<CopyProps>({
+      props: { nativeButton: "boolean" },
+      role: (_state, { props }) => (props.nativeButton ? undefined : "button"),
+      roles: ["button"],
       focus: "native",
       press: ({ api }) => void api.copy(),
       attrs: (state) => ({

@@ -61,19 +61,19 @@ export type ConfirmationOptions = {
    */
   label?: string;
   /** Called when the request is approved. Shows Approve while set. */
-  onApprove?: ConfirmationCallback;
+  onApprove?: ConfirmationCallback | undefined;
   /** Called when the request is denied. Shows Deny while set. */
-  onDeny?: ConfirmationCallback;
+  onDeny?: ConfirmationCallback | undefined;
   /**
    * Called when a person approves and asks not to be asked again, with `always: true` and `alwaysScope` as `scope` in
    * the decision. Shows Always allow, between Deny and Approve, while set and `risk` isn't `"danger"`. The host keeps
    * the allow list and its revocation.
    */
-  onAlwaysAllow?: ConfirmationCallback;
+  onAlwaysAllow?: ConfirmationCallback | undefined;
   /** Replaces the built-in choices, in the order given. An empty list offers no choices. */
   decisionOptions?: readonly ConfirmationDecisionOption[];
   /** Called when a person chooses one of `decisionOptions`. Return a promise as with `onApprove`. */
-  onDecision?: (decision: ConfirmationOptionDecision, details: ActionDetails) => unknown;
+  onDecision?: ((decision: ConfirmationOptionDecision, details: ActionDetails) => unknown) | undefined;
   /**
    * Asks for the reason Deny sends, while `onDeny` is set: a person's first Deny opens a box for it above the
    * choices, and Deny then sends it. It keeps its text through a new `generation` of the same request, and empties
@@ -82,30 +82,30 @@ export type ConfirmationOptions = {
    */
   reason?: boolean;
   /** @default "Approve" */
-  approveLabel?: string;
+  approveLabel?: string | undefined;
   /** @default "Deny" */
   denyLabel?: string;
   /** @default "Always allow" */
-  alwaysLabel?: string;
+  alwaysLabel?: string | undefined;
   /** What Always allow covers, like "search_docs", shown as code after its label and in the outcome. */
-  alwaysTarget?: string;
+  alwaysTarget?: string | undefined;
   /**
    * Where Always allow reaches, like "in this project" or "in this session", added to its label ("Always allow
    * `search_docs` in this project") and to the outcome. Use the same words in `alwaysDetail`.
    */
-  alwaysScope?: string;
+  alwaysScope?: string | undefined;
   /**
    * A line under the choices while Always allow shows, saying what it covers, like "Covers `search_docs` in this
    * project.". Text in backticks shows as code.
    */
-  alwaysDetail?: string;
+  alwaysDetail?: string | undefined;
   /** `"danger"` makes Approve a danger button and leaves out Always allow. */
-  risk?: "danger";
+  risk?: "danger" | undefined;
   /**
    * What could go wrong, shown above the choices after a warning mark, like "Changes how releases publish.". Without
    * it, the approval's `requestReason` shows there.
    */
-  riskText?: string;
+  riskText?: string | undefined;
   /** Where focus goes when a choice leaves while focused, like a tool's trigger. Defaults to the outcome. */
   focusFallback?: () => HTMLElement | null | undefined;
   /**

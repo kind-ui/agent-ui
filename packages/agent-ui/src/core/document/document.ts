@@ -59,7 +59,7 @@ export type DocumentOptions = {
    * Called with the chosen download's `id`, or `undefined` without `downloads`. Shows Download while set. The host
    * builds and saves the file; return a promise to keep Download pending until it settles.
    */
-  onDownload?: (formatId: string | undefined, details: ActionDetails) => unknown;
+  onDownload?: ((formatId: string | undefined, details: ActionDetails) => unknown) | undefined;
   /** Called before `content` is copied. Cancel it to copy something else yourself. */
   onCopy?: (content: string, details: ChangeDetails<"copy-press" | "imperative">) => void;
   /** Whether the preview shows in full rather than up to `--kind-document-max-height`. Passing it controls it. */

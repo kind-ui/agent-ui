@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.checks.json",
+  "compilerOptions": { "exactOptionalPropertyTypes": true },
+  "include": ["packages/agent-ui/src/react", "packages/agent-ui/src/web"]
+}

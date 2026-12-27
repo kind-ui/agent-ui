@@ -27,7 +27,7 @@
     /><parts.ZoomIn
     /><parts.View
     /><parts.Wrap
-    /><parts.Copy
+    /><parts.Copy nativeButton
     /><parts.FullScreen /></parts.Header
   >{/if}<CodeBlockContent streaming={props.streaming}
   />{#if props.diagram}<parts.Diagram />{/if}</parts.Surface

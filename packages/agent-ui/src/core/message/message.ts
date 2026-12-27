@@ -152,7 +152,7 @@ export type MessageOptions = {
    */
   markdown?: string;
   /** Called to download the whole chat, from the More menu's Download chat, which shows while it's set. */
-  onDownloadChat?: () => void;
+  onDownloadChat?: (() => void) | undefined;
   /**
    * When the toolbar's actions show on a pointer that hovers: `"last"` on the last message, and on the others while
    * hovered or focused; `"hover"` only while hovered or focused; `"always"` always. Touch screens always show them.
@@ -163,7 +163,7 @@ export type MessageOptions = {
    * Called to ask for a new response. Shows the regenerate action while set. `details.optionId` is the
    * `regenerateOptions` row chosen, or `undefined` for a plain regenerate or "Try again".
    */
-  onRegenerate?: (text: string, details: MessageRegenerateDetails) => void;
+  onRegenerate?: ((text: string, details: MessageRegenerateDetails) => void) | undefined;
   /**
    * Ways to regenerate, like "More concise". With any, Regenerate opens a menu whose first row is "Try again", then
    * these; one with `items` opens a submenu of them. Every `id` is unique across all levels and isn't `"try-again"`.
@@ -181,7 +181,7 @@ export type MessageOptions = {
    */
   speech?: SpeechOutput;
   /** Called with the new text when someone saves an edit. Shows the edit action on user messages while set. */
-  onEdit?: (text: string, details: ChangeDetails<InlineEditReason>) => void;
+  onEdit?: ((text: string, details: ChangeDetails<InlineEditReason>) => void) | undefined;
   /**
    * What saving an edit does to the messages after it, like "2 replies stay on the old branch": shown beside Cancel
    * and Save, and read as the editor's description. A function is called as an edit starts, so a note that depends
@@ -223,12 +223,12 @@ export type MessageOptions = {
    * Called to try a failed response again. Shows Retry while set and the status is `error`. Return a promise to keep
    * it pending until it settles: a rejection makes it available again.
    */
-  onRetry?: (details: MessageOutcomeDetails) => unknown;
+  onRetry?: ((details: MessageOutcomeDetails) => unknown) | undefined;
   /**
    * Called to continue a stopped response. Shows Continue while set and the status is `aborted`. Return a promise to
    * keep it pending until it settles.
    */
-  onContinue?: (details: MessageOutcomeDetails) => unknown;
+  onContinue?: ((details: MessageOutcomeDetails) => unknown) | undefined;
   /**
    * A user message that isn't with the agent yet: `"queued"` waits on the server (the bubble turns muted and dashed),
    * `"steering"` was sent into the running turn and not yet read, `"not-sent"` failed to send. The footer says so,
@@ -239,9 +239,9 @@ export type MessageOptions = {
    * Called to take back a queued or steering message. Shows Withdraw while set. Once the call resolves, the text goes
    * back to the nearest Composer and you remove the message; until `delivery` changes, Withdraw stays locked.
    */
-  onWithdraw?: (details: MessageDeliveryDetails) => unknown;
+  onWithdraw?: ((details: MessageDeliveryDetails) => unknown) | undefined;
   /** Called to send a message again after `"not-sent"`. Shows Retry beside "Not sent" while set. */
-  onResend?: (details: MessageDeliveryDetails) => unknown;
+  onResend?: ((details: MessageDeliveryDetails) => unknown) | undefined;
   /**
    * The request is being retried: "Rate limited. Retrying in 4 sec, attempt 2 of 5" shows after the content, counting
    * down `retryAfter` from when you pass it. Keep the status `submitted` or `streaming`; set it to `error` with `retry`
@@ -249,9 +249,9 @@ export type MessageOptions = {
    */
   retry?: RetryState;
   /** Called to try again without waiting. Shows Retry now while retrying; locked until `retry.attempt` changes. */
-  onRetryNow?: (details: MessageDeliveryDetails) => unknown;
+  onRetryNow?: ((details: MessageDeliveryDetails) => unknown) | undefined;
   /** Called to stop retrying. Shows Cancel while retrying. */
-  onCancelRetry?: (details: MessageDeliveryDetails) => unknown;
+  onCancelRetry?: ((details: MessageDeliveryDetails) => unknown) | undefined;
   /**
    * `"auto"` follows `prefers-reduced-motion`.
    * @default "auto"

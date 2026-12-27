@@ -50,12 +50,12 @@ export type ThreadSearchOptions = Omit<
      */
     threads?: Thread[];
     /** Called when a person or `select` chooses a thread, by its `id`. Cancel it to keep the dialog open. */
-    onSelect?: (id: string, details: ChangeDetails<ThreadSearchSelectReason>) => void;
+    onSelect?: ((id: string, details: ChangeDetails<ThreadSearchSelectReason>) => void) | undefined;
     /**
      * Adds a "New chat" row after the threads, which shows whatever the search and names it (`New chat: “text”`),
      * called with the search text when a person or `newThread` runs it.
      */
-    onNew?: (query: string, details: ChangeDetails<ThreadSearchSelectReason>) => void;
+    onNew?: ((query: string, details: ChangeDetails<ThreadSearchSelectReason>) => void) | undefined;
     /**
      * Names the "New chat" row.
      * @default "New chat"

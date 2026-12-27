@@ -126,7 +126,9 @@ test("unsafe links and raw HTML render as text", async ({ page }) => {
 test("copies code to the clipboard and announces it", async ({ page, context, browserName }) => {
   await allowClipboard(context, browserName);
   await open(page, "answer");
-  await page.getByRole("button", { name: "Copy code" }).click();
+  const copy = page.getByRole("button", { name: "Copy code" });
+  await expect(copy).not.toHaveAttribute("role", "button");
+  await copy.click();
   await expect.poll(() => readClipboard(page, browserName)).toContain("async function retry<T>");
   await expect(page.getByRole("button", { name: "Copy code" })).toHaveAttribute("data-copied", "");
   await expect

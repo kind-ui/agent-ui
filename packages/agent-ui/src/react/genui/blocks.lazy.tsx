@@ -71,8 +71,8 @@ export function DateTimeInput({ value }: BlockProps) {
                 <DateInput
                   controller={field.date}
                   defaultValue={field.defaultDate}
-                  min={field.dateMin}
-                  max={field.dateMax}
+                  {...(field.dateMin !== undefined ? { min: field.dateMin } : {})}
+                  {...(field.dateMax !== undefined ? { max: field.dateMax } : {})}
                   readOnly={field.readOnly}
                   onValueChange={field.onDateChange}
                   {...half("date")}
@@ -82,8 +82,8 @@ export function DateTimeInput({ value }: BlockProps) {
                 <KindTimeInput
                   controller={field.time}
                   defaultValue={field.defaultTime}
-                  min={field.timeMin}
-                  max={field.timeMax}
+                  {...(field.timeMin !== undefined ? { min: field.timeMin } : {})}
+                  {...(field.timeMax !== undefined ? { max: field.timeMax } : {})}
                   readOnly={field.readOnly}
                   onValueChange={field.onTimeChange}
                   {...half("time")}

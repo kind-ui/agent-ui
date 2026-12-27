@@ -32,7 +32,7 @@ export type AddMenuOptions = MenuBaseOptions & {
    * Called when a person or `run` runs an item, by its `id`. Cancel it to keep the menu open. Without it, every item
    * is disabled.
    */
-  onAction?: (id: string, details: ChangeDetails<AddMenuActionReason>) => void;
+  onAction?: ((id: string, details: ChangeDetails<AddMenuActionReason>) => void) | undefined;
 };
 
 /** A row of the menu: an item that runs, or one that opens a submenu of its own sections. */

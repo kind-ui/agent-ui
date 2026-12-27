@@ -6,7 +6,7 @@ export type MarkdownComponentMap = Partial<Record<"link" | "image" | "inlineCode
 
 /** What a `link` component gets, beside its children. */
 export type MarkdownLink = {
-  /** The URL, left out unless it's relative or `http:`, `https:` or `mailto:`. */
+  /** The URL, left out unless it's an absolute `http:`, `https:` or `mailto:` target. */
   href?: string;
   /** The target as written, unchecked, like `src/auth.ts:42`. Match it to what you know; never use it as an `href`. */
   source: string;

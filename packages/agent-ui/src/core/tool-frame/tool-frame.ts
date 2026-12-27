@@ -72,9 +72,9 @@ export type ToolFrameOptions = {
    * Called with a tool call the view asked for, once a person approved it. Return the tool's `CallToolResult`, or a
    * promise of it, which goes back to the view. Without it, the view can't call tools.
    */
-  onToolCall?: (call: ToolFrameToolCall, details: ActionDetails) => unknown;
+  onToolCall?: ((call: ToolFrameToolCall, details: ActionDetails) => unknown) | undefined;
   /** Called with a message the view asked to send to the chat, once a person approved it. Without it, it can't. */
-  onMessage?: (text: string, details: ActionDetails) => unknown;
+  onMessage?: ((text: string, details: ActionDetails) => unknown) | undefined;
 };
 
 /** The Confirmation the approval part renders, for the request the view is waiting on. */

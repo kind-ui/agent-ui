@@ -95,15 +95,20 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
         <code key={key}>{node.value}</code>
       );
     case "code": {
-      const { meta, ...props } = markdownCode(node, context);
-      return components.code ? (
-        <components.code key={key} {...props} meta={meta} />
-      ) : (
-        <CodeBlock key={key} aria-label="Code" {...props} />
-      );
+      const props = markdownCode(node, context);
+      if (components.code) return <components.code key={key} {...props} />;
+      const { meta: _meta, ...codeBlock } = props;
+      return <CodeBlock key={key} aria-label="Code" {...codeBlock} />;
     }
     case "math":
-      return <math.Root key={key} tex={node.value} display={node.display} typeset={context.typeset} />;
+      return (
+        <math.Root
+          key={key}
+          tex={node.value}
+          display={node.display}
+          {...(context.typeset ? { typeset: context.typeset } : {})}
+        />
+      );
     case "link":
       if (components.link) {
         return (

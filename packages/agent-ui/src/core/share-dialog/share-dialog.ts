@@ -86,14 +86,14 @@ export type ShareDialogOptions = {
    * or throws, the dialog shows and announces "Couldn't create a link", and Create link is offered again. A call that
    * resolves without a new `link` keeps Create link disabled until `link` changes.
    */
-  onCreateLink?: (details: ShareDialogActionDetails) => unknown;
+  onCreateLink?: ((details: ShareDialogActionDetails) => unknown) | undefined;
   /**
    * Called when Stop sharing is pressed. Shows Stop sharing while set and there's a `link`. Revoke the link, then
    * clear `link` (and usually set `visibility` to `"private"`); a promise keeps it pending until it settles. If it
    * rejects or throws, the dialog shows and announces "Couldn't stop sharing". A call that resolves without clearing
    * `link` keeps Stop sharing disabled until `link` changes.
    */
-  onRevoke?: (details: ShareDialogActionDetails) => unknown;
+  onRevoke?: ((details: ShareDialogActionDetails) => unknown) | undefined;
   /** Called before Copy link writes `link` to the clipboard. `details.cancel()` keeps it from writing. */
   onCopy?: (link: string, details: ChangeDetails<"copy-press" | "imperative">) => void;
   /**

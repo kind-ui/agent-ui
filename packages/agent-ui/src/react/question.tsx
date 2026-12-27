@@ -224,8 +224,8 @@ function fieldControl(state: QuestionFieldState | Record<never, never>) {
         <NumberInput
           controller={state.controller}
           defaultValue={state.defaultValue}
-          min={state.min}
-          max={state.max}
+          {...(state.min !== undefined ? { min: state.min } : {})}
+          {...(state.max !== undefined ? { max: state.max } : {})}
           readOnly={readOnly}
         >
           <NumberInputGroup>

@@ -132,7 +132,7 @@ export type ConversationOptions = {
    * until it settles; a rejection gives Retry back. A `status` change while it's pending drops the lock and ignores
    * the late result.
    */
-  onRetry?: (details: ConversationRetryDetails) => unknown;
+  onRetry?: ((details: ConversationRetryDetails) => unknown) | undefined;
   /**
    * Indexes of messages to mark beside the scrollbar, like a search's matches. Marks closer than 4px merge into one.
    * @default []
@@ -178,7 +178,7 @@ export type ConversationOptions = {
    * shows "Loading earlier messages" in `ConversationEarlier` until a promise it returns settles, keeps the reader's
    * place as the messages arrive, and doesn't count them as new. Asks again once the reader nears the top again.
    */
-  onLoadEarlier?: () => unknown;
+  onLoadEarlier?: (() => unknown) | undefined;
   /**
    * Whether there are older messages for `onLoadEarlier` to load. `false` shows "Beginning of conversation" instead.
    * @default true

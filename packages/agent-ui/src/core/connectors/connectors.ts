@@ -35,9 +35,11 @@ export type ConnectorsOptions = MenuBaseOptions & {
    * Called when a person or an `api` call turns tools on or off. The host owns each tool's `enabled`: pass the new
    * `connectors` back. Cancel it to refuse. Without it, the switches are disabled.
    */
-  onToolsChange?: (change: ConnectorsToolsChange, details: ChangeDetails<ConnectorsChangeReason>) => void;
+  onToolsChange?:
+    | ((change: ConnectorsToolsChange, details: ChangeDetails<ConnectorsChangeReason>) => void)
+    | undefined;
   /** Called with a connector's `id` when a person chooses one that needs sign-in. Without it, those are disabled. */
-  onSignIn?: (connector: string, details: ActionDetails) => void;
+  onSignIn?: ((connector: string, details: ActionDetails) => void) | undefined;
 };
 
 /** A tool's switch. */

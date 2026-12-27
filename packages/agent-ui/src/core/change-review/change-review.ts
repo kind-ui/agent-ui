@@ -61,9 +61,9 @@ export type ChangeReviewOptions = {
   /** Called when Review, Escape or `expand` and `collapse` show or fold a collapsible review's files, with why. */
   onExpandedChange?: (expanded: boolean, details: ChangeDetails<ChangeReviewExpandedChangeReason>) => void;
   /** Offers Keep on each file and change, and Keep all, as Diff's `onKeep` does. */
-  onKeep?: (target: DiffTarget, details: DiffActionDetails) => unknown;
+  onKeep?: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
   /** Offers Undo, as Diff's `onUndo` does. Undo all asks first, in place. */
-  onUndo?: (target: DiffTarget, details: DiffActionDetails) => unknown;
+  onUndo?: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
   /**
    * Whether each change of a file with several has its own Keep and Undo.
    * @default true
@@ -148,14 +148,14 @@ export type ChangeReviewDiffState = {
   label: string;
   open: string[];
   onOpenChange: (open: string[], details: ChangeDetails<DiffOpenReason>) => void;
-  onKeep: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
-  onUndo: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
+  onKeep?: (target: DiffTarget, details: DiffActionDetails) => unknown;
+  onUndo?: (target: DiffTarget, details: DiffActionDetails) => unknown;
   view: Required<DiffView>;
   onViewChange: (view: DiffView, details: ChangeDetails<DiffViewReason>) => void;
   perChange: boolean;
-  highlight: Highlight | undefined;
-  keepLabel: string | undefined;
-  undoLabel: string | undefined;
+  highlight?: Highlight;
+  keepLabel?: string;
+  undoLabel?: string;
   agentConfirm: boolean;
   motion: MotionMode;
 };
@@ -449,14 +449,14 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
         label: "Changes",
         open,
         onOpenChange,
-        onKeep: canKeep ? onKeep : undefined,
-        onUndo: canUndo ? onUndo : undefined,
+        ...(canKeep ? { onKeep } : {}),
+        ...(canUndo ? { onUndo } : {}),
         perChange,
         view,
         onViewChange,
-        highlight,
-        keepLabel,
-        undoLabel,
+        ...(highlight !== undefined ? { highlight } : {}),
+        ...(keepLabel !== undefined ? { keepLabel } : {}),
+        ...(undoLabel !== undefined ? { undoLabel } : {}),
         agentConfirm,
         motion,
       }),

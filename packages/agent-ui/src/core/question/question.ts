@@ -62,14 +62,14 @@ export type QuestionOptions = {
    * Called with the answers when they're sent, a `secret`'s included. Shows Submit while set, available once every
    * required question has an answer and every answer fits its question.
    */
-  onSubmit?: QuestionCallback;
+  onSubmit?: QuestionCallback | undefined;
   /** Called with the answers so far when the questions are skipped. Shows Skip while set. */
-  onSkip?: QuestionCallback;
+  onSkip?: QuestionCallback | undefined;
   /**
    * Called with the answers so far when a person dismisses the questions with Escape, or an agent calls `cancel`,
    * without choosing Submit or Skip: MCP elicitation's `"cancel"`, beside Skip's `"decline"`.
    */
-  onCancel?: QuestionCallback;
+  onCancel?: QuestionCallback | undefined;
   /** A line above the questions, like who asks and why. */
   description?: string;
   /**

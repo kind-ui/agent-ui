@@ -48,9 +48,9 @@ export type UploaderOptions = {
   /** Called with the files `accept` or `maxSize` turns down, each with its `reasons`. */
   onReject?: (rejected: FileRejection[], details: UploaderFilesDetails) => void;
   /** Called with an item's `id` when it's cancelled. While it's set, queued and uploading items show Cancel. */
-  onCancel?: (id: string, details: ChangeDetails<"cancel-press" | "imperative">) => void;
+  onCancel?: ((id: string, details: ChangeDetails<"cancel-press" | "imperative">) => void) | undefined;
   /** Called with an item's `id` when it's retried. While it's set, failed items show Retry. */
-  onRetry?: (id: string, details: ChangeDetails<"retry-press" | "imperative">) => void;
+  onRetry?: ((id: string, details: ChangeDetails<"retry-press" | "imperative">) => void) | undefined;
   /** The file types to accept, like the `accept` attribute. Without it, any file. */
   accept?: string;
   /** The largest file to accept, in bytes. Without it, any size. */

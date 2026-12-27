@@ -30,7 +30,7 @@ export type NoticeOptions = {
    * Called once Dismiss has faded the notice out: remove the notice then. Shows Dismiss while set and `dismissible`.
    * Return a promise to wait for it: a rejection brings the notice back.
    */
-  onDismiss?: () => unknown;
+  onDismiss?: (() => unknown) | undefined;
   /**
    * Whether Dismiss shows while `onDismiss` is set. A notice at a limit (`"error"`) can't be dismissed by default.
    * @default true, unless `variant` is `"error"`
