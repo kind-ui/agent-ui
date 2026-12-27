@@ -76,10 +76,7 @@ test("CI runs the smoke set for a change of unknown reach", () => {
     plan.jobs
       .filter((job) => job.specs === SMOKE.join(" "))
       .map(({ layer, shard, of }) => [layer, shard, of]),
-    ["react", "react-strict", "web", "vue", "svelte", "solid"].flatMap((layer) => [
-      [layer, 1, 2],
-      [layer, 2, 2],
-    ]),
+    ["react", "react-strict", "web", "vue", "svelte", "solid"].map((layer) => [layer, 1, 1]),
   );
   const rootJobs = plan.jobs.filter((job) => job.project === "root-*");
   assert.deepEqual(
@@ -88,7 +85,9 @@ test("CI runs the smoke set for a change of unknown reach", () => {
   );
   for (const job of rootJobs) {
     assert.equal(job.specs, "tests/browser/parity.spec.ts tests/browser/hydration.spec.ts");
-    assert.match(`${job.layers}: composer ?c=composer&case=basic`, new RegExp(job.grep));
+    assert.match(`${job.layers}: composer ?c=composer&case=shell`, new RegExp(job.grep));
+    assert.match(`${job.layers}: composer /?c=composer&case=shell`, new RegExp(job.grep));
+    assert.doesNotMatch(`${job.layers}: composer ?c=composer&case=full`, new RegExp(job.grep));
   }
 });
 
@@ -118,6 +117,27 @@ test("CI shards affected tests independently and keeps root projects separate", 
 
 test("CI runs the smoke set when one affected wave group exceeds its budget", () =>
   assert.equal(ciPlan([spec("step")], () => ({ solid: MAX_TESTS + 1 })).mode, "smoke"));
+
+test("CI caps affected plans at ten jobs", () => {
+  const affected = [spec("step"), "tests/browser/parity.spec.ts"];
+  const counts = {
+    react: 151,
+    "react-strict": 150,
+    web: 150,
+    vue: 150,
+    svelte: 150,
+    solid: 150,
+    "vue-root": 20,
+    "svelte-root": 20,
+    "solid-root": 20,
+  };
+  const atCap = ciPlan(affected, () => counts);
+  assert.equal(atCap.mode, "affected");
+  assert.equal(atCap.jobs.length, 10);
+  const capped = ciPlan(affected, () => ({ ...counts, web: 151 }));
+  assert.equal(capped.mode, "smoke");
+  assert.equal(capped.jobs.length, 9);
+});
 
 test("CI runs root-only changes even when no wave spec is affected", () => {
   const specs = ["tests/browser/hydration.spec.ts"];

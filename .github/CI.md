@@ -19,10 +19,10 @@
 CI is the browser gate. `node scripts/affected-specs.mjs --ci` (in the Changes job) picks one of:
 
 - **Affected:** the specs the diff reaches, in React, React StrictMode, Web, Vue, Svelte and Solid wherever their Playwright projects list the spec. Each wave group gets one shard up to 150 tests or two up to 300. When affected, `parity.spec.ts` and `hydration.spec.ts` run in separate root jobs for Vue, Svelte and Solid.
-- **Smoke:** for a change of unknown reach (the lockfile, root config, `.github/`, a diff it can't read), a default manual run, or more than 300 affected tests in any wave group. Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat run in every layer, including React StrictMode, with parity and hydration for the same components in Vue, Svelte and Solid. The Changes log lists any affected specs the smoke set replaced.
-- **None:** docs, tooling and other files no spec reaches.
+- **Smoke:** for unknown reach (a lockfile, browser config, CI workflow, or unreadable diff), a default manual run, or an affected plan that exceeds the cap. Each wave group runs one case each for Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat, and each root group runs one parity and one hydration case per component: nine jobs in all. Changes lists any affected specs that smoke replaced.
+- **None:** docs-only and Markdown-only diffs, or tooling and other files no browser spec reaches. These path filters run inside Changes so the required `Check` still reports on docs PRs.
 
-Shards run in parallel and target about 10 minutes including setup. The 20-minute timeout is a guard, not a runtime estimate.
+Ordinary PRs cap browser work at ten jobs: six wave groups plus three shorter root groups, with room for an extra shard when all nine groups are affected. The 150-test wave split targets about 10 minutes including setup; the 20-minute timeout is a guard, not a runtime estimate. If any wave group exceeds 300 tests or the matrix needs more than ten jobs, run smoke instead of the full suite. Changes primes the npm and Chromium caches before shards start, including on a cache miss. Shards restore those caches rather than downloading Chromium independently; system packages are cached by runner image and Playwright version.
 
 ### Full browser suite
 
@@ -46,6 +46,7 @@ Locally, `simple-git-hooks` runs `npm run check:fast` before every push (`SKIP_S
 - No `schedule` triggers, and no bots but Dependabot: no Renovate or auto-merge.
 - Dependabot (`dependabot.yml`) runs weekly with grouped updates and never auto-merges; its pull requests go through normal CI and a review before merging.
 - No AI or LLM in Actions, and no polling of third-party APIs.
+- PR runs cancel stale work via `concurrency` and `cancel-in-progress`. There are no workflow-level auto-retry loops; Playwright keeps its existing limit of two CI retries per test.
 - CI browser tests run in Chromium only. Run at most the one browser spec you're iterating on locally.
 - Every job sets `timeout-minutes`, at most 20 in `ci.yml`.
 - Actions are pinned by SHA, checkouts set `persist-credentials: false`, and workflows grant `contents: read` at the top and write only per job.
@@ -53,4 +54,4 @@ Locally, `simple-git-hooks` runs `npm run check:fast` before every push (`SKIP_S
 
 ## Weekly check, for the maintainer
 
-Once a week, open **Settings → Billing → Usage**, filter by Actions, and check the minutes `kind-ui/agent-ui` used. Smoke adds 15 browser jobs (two shards per wave group and one per root group), while the affected run varies with the diff. Check the runs list for repeated or stuck runs.
+Once a week, open **Settings → Billing → Usage**, filter by Actions, and check the minutes `kind-ui/agent-ui` used. Smoke adds nine browser jobs, and other ordinary PR runs add at most ten. Check the runs list for repeated or stuck runs.

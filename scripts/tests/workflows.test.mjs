@@ -95,6 +95,9 @@ test("ci uses the planner's browser matrix, never on a push to main", () => {
   const browserTests = browser.steps.find((step) => step.run?.includes("test:browser"));
   assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
   assert.match(browserTests.env.PROJECT, /matrix\.project/);
+  const warm = changes.steps.find((step) => step.uses === "./.github/actions/playwright");
+  assert.match(warm.if, /steps\.browser\.outputs\.matrix != '\[\]'/);
+  assert.ok(ci.concurrency["cancel-in-progress"]);
 });
 
 test("ci runs only for main, skips drafts, and nothing runs on a schedule", () => {

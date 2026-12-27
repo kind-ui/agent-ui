@@ -28,7 +28,7 @@ const unrelated = [
   /^(docs|apps\/docs|registry|tests\/types|\.agents|\.claude|\.changeset|\.vscode)\//,
   /^scripts\/(?!affected-specs\.mjs$|run-checks\.mjs$)/,
   /^\.github\/workflows\/(?!ci\.yml$)/,
-  /\.md$/,
+  /\.mdx?$/,
   /^(LICENSE|biome\.json|size-budget\.json|skills-lock\.json|\.mcp\.json|\.gitignore)$/,
 ];
 
@@ -157,21 +157,25 @@ export function affectedSpecs(changed, { dependents, specs } = loadGraph(), laye
 }
 
 const smokeCases = [
-  ["wave-1", "composer"],
-  ["wave-1", "conversation"],
-  ["wave-1", "message"],
-  ["wave-2", "tool"],
-  ["wave-3", "confirmation"],
-  ["wave-6", "ai-sdk-chat"],
+  ["wave-1", "composer", "a double click on Send submits once, and focus stays in the editor", "shell"],
+  ["wave-1", "conversation", "starts at the end and follows appended messages", "chat"],
+  ["wave-1", "message", "writes its role and status", "all"],
+  ["wave-2", "tool", "shows the input as partial while it streams, then as ready", "all"],
+  ["wave-3", "confirmation", "Approve then Deny within one task calls the host once", "all"],
+  ["wave-6", "ai-sdk-chat", "a sent prompt streams its answer as Markdown", "chat"],
 ];
 export const SMOKE = smokeCases.map(([wave, name]) => `tests/browser/${wave}/${name}.spec.ts`);
 const smokeRoots = ["parity.spec.ts", "hydration.spec.ts"].map((name) => `tests/browser/${name}`);
-const smokeGrep = `: (${smokeCases.map(([, name]) => name).join("|")}) (?:/|\\?c=)`;
+const smokeTitles = `(?:${smokeCases.map(([, , title]) => title).join("|")})$`;
+const smokePages = smokeCases
+  .map(([, name, , variant]) => `${name} /?\\?c=${name}&case=${variant}`)
+  .join("|");
 const waveLayers = ["react", "react-strict", ...LAYERS.filter((layer) => layer !== "react")];
 const rootLayers = Object.keys(manifests);
 const waveSpec = /^tests\/browser\/wave-\d+\//;
 export const MAX_TESTS = 300;
 const TESTS_PER_SHARD = 150;
+const MAX_JOBS = 10;
 
 function waveJobs(layer, specs, of) {
   return Array.from({ length: of }, (_, index) => ({
@@ -197,8 +201,11 @@ const smoke = (reason) => ({
   mode: "smoke",
   reason,
   jobs: [
-    ...waveLayers.flatMap((layer) => waveJobs(layer, SMOKE, 2)),
-    ...rootLayers.map((layer) => ({ ...rootJob(layer, smokeRoots), grep: smokeGrep })),
+    ...waveLayers.flatMap((layer) => waveJobs(layer, SMOKE, 1).map((job) => ({ ...job, grep: smokeTitles }))),
+    ...rootLayers.map((layer) => ({
+      ...rootJob(layer, smokeRoots),
+      grep: `${layer}: (?:${smokePages})$`,
+    })),
   ],
 });
 
@@ -217,6 +224,7 @@ export function ciPlan(affected, countTests) {
     ),
     ...rootLayers.filter((layer) => counts[`${layer}-root`] > 0).map((layer) => rootJob(layer, roots)),
   ];
+  if (jobs.length > MAX_JOBS) return smoke(`${jobs.length} affected jobs, over ${MAX_JOBS}`);
   return { mode: jobs.length ? "affected" : "none", jobs };
 }
 

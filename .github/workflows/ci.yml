@@ -26,7 +26,7 @@ jobs:
     name: Changes
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       code: ${{ steps.changes.outputs.code }}
       docs: ${{ steps.changes.outputs.docs }}
@@ -47,7 +47,7 @@ jobs:
       - id: full-browser
         if: (github.event_name == 'pull_request' && steps.changes.outputs.release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.full-browser)
         run: echo "enabled=true" >> "$GITHUB_OUTPUT"
-      - if: github.event_name != 'push' && steps.changes.outputs.browser == 'true' && steps.full-browser.outputs.enabled != 'true'
+      - if: github.event_name != 'push' && steps.changes.outputs.browser == 'true'
         uses: ./.github/actions/setup
       - id: browser
         if: github.event_name != 'push' && steps.changes.outputs.browser == 'true' && steps.full-browser.outputs.enabled != 'true'
@@ -56,6 +56,9 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # SMOKE is empty or one argument.
           node scripts/affected-specs.mjs --ci $SMOKE
+      # Finish saving the caches before the shards fan out, even on a cold cache.
+      - if: steps.full-browser.outputs.enabled == 'true' || (steps.browser.outputs.matrix != '' && steps.browser.outputs.matrix != '[]')
+        uses: ./.github/actions/playwright
 
   fast:
     name: Fast
