@@ -7,6 +7,6 @@
 </script>
 
 <parts.Byline {...props}
-  >{#snippet children(state)}{#if content}{@render content(state)}{:else if state.at}<time dateTime={state.at}
+  >{#snippet children(state)}{#if content}{@render content(state)}{:else if state.at}<time datetime={state.at}
         >{state.text}</time
       >{:else}{state.text}{/if}{/snippet}</parts.Byline>

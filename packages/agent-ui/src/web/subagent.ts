@@ -93,7 +93,7 @@ export function defineSubagent(): void {
           const { title, avatarSrc, progress, result } = state;
           fill(own("kind-subagent-title"), title);
           fill(own("kind-subagent-meta"), subagentMeta(state));
-          fill(own("kind-subagent-progress"), progress);
+          fill(own("kind-subagent-progress"), progress ?? "");
           drawAvatar(own("kind-subagent-avatar"), avatarSrc);
           const resultPart = own("kind-subagent-result");
           if (claim(resultPart)) {
@@ -289,6 +289,9 @@ declare global {
     "kind-subagent-icon": HTMLElement;
     "kind-subagent-title": HTMLElement;
     "kind-subagent-meta": HTMLElement;
+    "kind-subagent-link": HTMLElement;
+    "kind-subagent-open": HTMLElement;
+    "kind-subagent-progress": HTMLElement;
     "kind-subagent-content": HTMLElement;
     "kind-subagent-children": HTMLElement;
     "kind-subagent-cancel": HTMLElement;

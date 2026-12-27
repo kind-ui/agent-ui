@@ -82,6 +82,8 @@ const write = <Target extends object, Key extends keyof Target>(
 export type ToolResultRenderer = (result: ToolResult, current: Element | undefined) => Element;
 
 const resultRenderers = new Map<string, ToolResultRenderer>();
+/** Every connected tool's draw, so a renderer registered or removed later reaches tools already on the page. */
+const toolDraws = new Set<() => void>();
 
 /**
  * Draws every Tool's output of `kind` (a Tool's `resultKind`, else its call's name) with `render`, in place of its
@@ -89,12 +91,18 @@ const resultRenderers = new Map<string, ToolResultRenderer>();
  */
 export function registerToolResult(kind: string, render: ToolResultRenderer): () => void {
   resultRenderers.set(kind, render);
+  for (const draw of toolDraws) draw();
   return () => {
-    if (resultRenderers.get(kind) === render) resultRenderers.delete(kind);
+    if (resultRenderers.get(kind) !== render) return;
+    resultRenderers.delete(kind);
+    for (const draw of toolDraws) draw();
   };
 }
 
-const drawnResults = new WeakMap<Element, { result: ToolResult; element: Element }>();
+const drawnResults = new WeakMap<
+  Element,
+  { result: ToolResult; render: ToolResultRenderer; element: Element }
+>();
 
 /** Draws the output's result through its kind's renderer, and says whether it did. */
 const drawResult = (output: Element, result: ToolResult | undefined) => {
@@ -105,7 +113,13 @@ const drawResult = (output: Element, result: ToolResult | undefined) => {
     drawnResults.delete(output);
     return false;
   }
-  if (drawn && drawn.result.value === result.value && drawn.result.preliminary === result.preliminary)
+  if (
+    drawn &&
+    drawn.render === render &&
+    drawn.result.kind === result.kind &&
+    drawn.result.value === result.value &&
+    drawn.result.preliminary === result.preliminary
+  )
     return true;
   const element = render(result, drawn?.element);
   element.setAttribute("data-tool-result", "");
@@ -113,7 +127,7 @@ const drawResult = (output: Element, result: ToolResult | undefined) => {
     if (drawn) drawn.element.replaceWith(element);
     else output.append(element);
   }
-  drawnResults.set(output, { result, element });
+  drawnResults.set(output, { result, render, element });
   return true;
 };
 
@@ -226,7 +240,9 @@ export function defineTool(): void {
           if (arrived) draw();
         });
         arrivals.observe(el, { childList: true, subtree: true });
+        toolDraws.add(draw);
         return () => {
+          toolDraws.delete(draw);
           unsubscribe();
           arrivals.disconnect();
         };

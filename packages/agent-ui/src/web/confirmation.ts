@@ -165,7 +165,8 @@ export function defineConfirmation(): void {
           fill(el.querySelector("kind-confirmation-note"), state.disabledReason ?? "");
           const time = el.querySelector<HTMLTimeElement>("kind-confirmation-byline time");
           fill(time ?? el.querySelector("kind-confirmation-byline"), state.byline);
-          write(time, "dateTime", state.decidedAt ?? "");
+          if (state.decidedAt) write(time, "dateTime", state.decidedAt);
+          else time?.removeAttribute("datetime");
           fill(el.querySelector("kind-confirmation-outcome [data-confirmation-label]"), state.outcome ?? "");
           fill(
             el.querySelector("kind-confirmation-outcome [data-confirmation-reason]"),

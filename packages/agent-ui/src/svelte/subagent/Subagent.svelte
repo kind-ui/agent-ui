@@ -1,7 +1,7 @@
 <!--
   A subagent's run: its status, name and avatar, Open while it has an `href` or `onOpen`, its latest `progress`, then
-  its own steps, a Stop button while `onCancel` is set, and
-  its `result` once complete. Its `children` are the steps; to arrange the parts yourself, use `SubagentRoot`.
+  its own steps, a Stop button while `onCancel` is set, and its `result` once complete. Its `children` are the steps;
+  to arrange the parts yourself, use `SubagentRoot`.
 -->
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";

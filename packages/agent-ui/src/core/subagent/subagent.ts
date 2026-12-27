@@ -20,7 +20,10 @@ export type SubagentOptions = StepOptions & {
   result?: string;
   /** The model it runs on, like "GPT-5 · High", shown in the meta after the status. */
   model?: string;
-  /** The latest progress, like "Reading `auth.ts`", shown as one line under the header until it finishes. */
+  /**
+   * The latest progress, like "Reading `auth.ts`", shown as one line under the header while the subagent runs. Pass
+   * it, even empty, from the start, so the line keeps its place and the content under it never moves.
+   */
   progress?: string;
   /**
    * Why the subagent needs a person, like "Waiting for approval". While set, its mark asks for input, the meta says
@@ -58,8 +61,8 @@ export type SubagentState = StepState & {
   result: string;
   /** The `model`, or empty. */
   model: string;
-  /** The `progress`, or empty. */
-  progress: string;
+  /** The `progress`, when passed. */
+  progress: string | undefined;
   /** The `attention`, or empty. */
   attention: string;
   /** The `href`, when it's safe to link to. */
@@ -153,7 +156,7 @@ const presentation = (options: SubagentOptions) => ({
   avatarSrc: options.avatarSrc || undefined,
   result: options.result ?? "",
   model: options.model ?? "",
-  progress: options.progress ?? "",
+  progress: options.progress,
   attention: options.attention ?? "",
   href: (options.href && sanitizeUrl(options.href)) || undefined,
   canOpen: options.onOpen !== undefined,
@@ -287,8 +290,8 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
         }),
       }),
       progress: slot<BaseSlotProps, { progress: string }>({
-        present: (state) => state.progress !== "" && state.status !== "complete",
-        state: (state) => ({ progress: state.progress }),
+        present: (state) => state.progress !== undefined && ACTIVE.has(state.status),
+        state: (state) => ({ progress: state.progress ?? "" }),
         attrs: () => ({ "data-step-part": "progress" }),
       }),
       cancel: slot<BaseSlotProps, { pending: boolean }>({

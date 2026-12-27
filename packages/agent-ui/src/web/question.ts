@@ -387,7 +387,8 @@ export function defineQuestion(): void {
           fill(form.querySelector("kind-question-note"), state.disabledReason ?? "");
           const time = form.querySelector<HTMLTimeElement>("kind-question-byline time");
           fill(time ?? form.querySelector("kind-question-byline"), state.byline);
-          write(time, "dateTime", state.answeredAt ?? "");
+          if (state.answeredAt) write(time, "dateTime", state.answeredAt);
+          else time?.removeAttribute("datetime");
           const summary = api.summaryState(state);
           fill(
             form.querySelector("kind-question-summary [data-question-outcome] [data-question-label]"),

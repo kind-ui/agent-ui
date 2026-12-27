@@ -67,7 +67,7 @@ test("the chosen option's preview shows under the options", async ({ page }) => 
   await expect(preview).toHaveText("deploy --env production\n  replicas: 3");
 });
 
-test("a controlled step moves only when the host takes the change", async ({ page }) => {
+test("a controlled step follows the host and reports why it moved", async ({ page }) => {
   const steps = page.locator("#steps");
   await steps.getByRole("button", { name: "Next" }).click();
   await expect(steps.getByRole("textbox")).toBeVisible();

@@ -347,6 +347,18 @@ test("a controlled step moves only when the host passes it back", () => {
   assert.equal(question.get().step, 1);
 });
 
+test("a disabled step-by-step form still moves between questions but never submits", () => {
+  const { question, calls } = setup({ stepByStep: true, disabled: true });
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 1);
+  question.api.pressPrimary();
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 2);
+  assert.deepEqual(calls, []);
+  question.api.previous();
+  assert.equal(question.get().step, 1);
+});
+
 test("a disabled question takes no answer, and the chosen option's preview shows", () => {
   const preview = {
     ...env,

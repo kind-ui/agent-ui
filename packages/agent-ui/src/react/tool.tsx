@@ -111,7 +111,10 @@ export function ToolInput({
   return <parts.Input {...props}>{children}</parts.Input>;
 }
 
-/** Renders a call's result in place of its output code, like a web search's results as Sources. */
+/**
+ * Renders a call's result in place of its output code, like a web search's results as Sources. It's called during
+ * render, so return elements rather than calling hooks.
+ */
 export type ToolResultRenderer = (result: ToolResult) => ReactNode;
 
 const ToolResultContext = createContext<Readonly<Record<string, ToolResultRenderer>>>({});

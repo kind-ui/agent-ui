@@ -165,13 +165,14 @@ export function ToolResults(props: ToolResultsProps) {
 
 function ToolOutputBody(props: { result: ToolResult | undefined; children: JSX.Element }) {
   const renderers = useContext(ToolResultContext);
-  const render = createMemo(() => {
-    const { result } = props;
-    return result && Object.hasOwn(renderers(), result.kind) ? renderers()[result.kind] : undefined;
-  });
+  const render = createMemo(() =>
+    props.result && Object.hasOwn(renderers(), props.result.kind)
+      ? renderers()[props.result.kind]
+      : undefined,
+  );
   return (
     <Show when={render()} fallback={props.children}>
-      {(renderer) => (props.result ? renderer()(props.result) : null)}
+      {(renderer) => <>{props.result && renderer()(props.result)}</>}
     </Show>
   );
 }

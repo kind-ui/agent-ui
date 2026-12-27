@@ -460,6 +460,7 @@ const firstInvalidStep = (state: QuestionState) => {
   return state.questions.findIndex(({ id }) => required.includes(id) || errorOf(state, id) !== undefined);
 };
 const primaryBlocked = (state: QuestionState) => {
+  if (state.disabled) return !hasNext(state);
   if (!hasSteps(state)) return isBlocked(state);
   if (!hasNext(state)) return firstInvalidStep(state) === state.step;
   const id = state.questions[state.step]?.id;
@@ -856,14 +857,24 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       return next !== answers && write(question.id, answerOf(next, question.id) ?? null, details);
     };
 
-    const moveStep = (step: number, reason: QuestionStepChangeReason) => {
-      const id = store.get().questions[step]?.id;
-      if (!change("step", step, { reason }) || store.get().step !== step) return;
-      if (id === undefined || !context.element("prompt", id)) return;
+    // A controlled step arrives with the host's next options, so its prompt takes focus once the store shows it.
+    let focusAfterStep: string | undefined;
+    const focusPrompt = (id: string) =>
       queueMicrotask(() => {
         const current = store.get();
         if (isAnswering(current) && hasSteps(current) && isCurrent(current, id)) roving.focus(id);
       });
+    store.subscribe(() => {
+      if (focusAfterStep === undefined) return;
+      const id = focusAfterStep;
+      focusAfterStep = undefined;
+      if (isCurrent(store.get(), id)) focusPrompt(id);
+    });
+    const moveStep = (step: number, reason: QuestionStepChangeReason) => {
+      const id = store.get().questions[step]?.id;
+      if (!change("step", step, { reason }) || id === undefined || !context.element("prompt", id)) return;
+      if (store.get().step === step) focusPrompt(id);
+      else focusAfterStep = id;
     };
 
     const callbackOf = (action: "submit" | "skip" | "cancel") => {
@@ -960,9 +971,11 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       press: run,
       pressPrimary: (event) => {
         const state = store.get();
-        if (!isAnswering(state) || isFrozen(state)) return;
+        if (!isAnswering(state) || isLocked(state)) return;
         if (hasNext(state)) {
           if (!primaryBlocked(state)) moveStep(state.step + 1, "next-press");
+        } else if (state.disabled) {
+          return;
         } else if (hasSteps(state) && state.canSubmit) {
           const invalid = firstInvalidStep(state);
           if (invalid >= 0 && invalid < state.step) moveStep(invalid, "next-press");
@@ -971,7 +984,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       },
       previous: () => {
         const state = store.get();
-        if (hasSteps(state) && state.step > 0 && isAnswering(state) && !isFrozen(state))
+        if (hasSteps(state) && state.step > 0 && isAnswering(state) && !isLocked(state))
           moveStep(state.step - 1, "back-press");
       },
       roving,
@@ -1229,7 +1242,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       attrs: (state) => ({
         type: "button",
         "data-kind-button": "secondary",
-        "aria-disabled": isFrozen(state) || state.step === 0 ? "true" : undefined,
+        "aria-disabled": isLocked(state) || state.step === 0 ? "true" : undefined,
       }),
       bind: (el, part) => part.api.recovery.bind(el, part),
     }),
@@ -1242,7 +1255,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       attrs: (state) => ({
         type: "button",
         "data-kind-button": "primary",
-        "aria-disabled": isFrozen(state) || primaryBlocked(state) ? "true" : undefined,
+        "aria-disabled": isLocked(state) || primaryBlocked(state) ? "true" : undefined,
         "data-pending": state.pressed === "submit" ? "" : undefined,
       }),
       bind: (el, part) => part.api.recovery.bind(el, part),

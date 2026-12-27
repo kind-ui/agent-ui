@@ -14,7 +14,7 @@ Large agent apps render a thread's whole history, not only the turn that's runni
 - **D6. Compact notices sit inside rows.** `compact` on Notice and Guardrail Notice drops the icon, title and box for a row that has its own title. The root keeps a name: `aria-label` from `label`, else the variant.
 - **D7. Unnamed steps fall back to their label.** A Step-based root points `aria-labelledby` at its title part only while one binds; without one (a Task rendered as a plain list), it takes `aria-label` from `label`. Before, it named an id that was never rendered.
 - **D8. Result renderers are host code, keyed by kind.** Backends name the same tool differently, so a call's `resultKind` (else its `name`) picks a renderer the host registers: by context in React, Vue, Svelte and Solid (`ToolResults`, nested maps merged), and through a page-wide `registerToolResult` on Web Components. Core only hands the output part `{ kind, value, call, preliminary }`; it never imports a renderer, so Sources isn't bundled with Tool.
-- **D9. A subagent links to its own view.** `href` (safe URLs only) shows Open as a link, else `onOpen` shows it as a button. `progress` is one line under the header, `model` joins the meta, and `attention` turns the mark to awaiting input, replaces the meta and is announced.
+- **D9. A subagent links to its own view.** `href` (safe URLs only) shows Open as a link, else `onOpen` shows it as a button. `progress` is one line under the header while it runs, kept in place while empty so nothing moves, `model` joins the meta, and `attention` turns the mark to awaiting input, replaces the meta and is announced.
 
 ## Out of scope
 

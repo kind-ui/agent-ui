@@ -44,7 +44,7 @@
   }
 
   /* Body only, inside a row that has its own title and mark: no box, and the empty mark column takes no room. */
-  [data-notice-part="root"][data-compact] {
+  [data-notice-part="root"]:where([data-compact]) {
     grid-template-columns: 0 minmax(0, 1fr) auto;
     column-gap: 0;
     padding: 0;

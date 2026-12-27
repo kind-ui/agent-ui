@@ -72,7 +72,7 @@ export type StepState = StalledState & {
   motion: MotionMode;
   userToggled: boolean;
   exiting: boolean;
-  /** Names the root while it has no title part: the `label`, else the component's own. */
+  /** Names the root while it has no title part: the `label`, else the component's own, else its title in words. */
   stepLabel: string | undefined;
   /** Whether the root bound without a title part, so `aria-labelledby` would name nothing. */
   untitled: boolean;
@@ -196,6 +196,12 @@ export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() =
  * slots and the agent actions, each spread into the component's own `definePrimitive`. A component with its own
  * state overrides `state` and `sync`, spreading `base.state(options)` and `base.sync(options)` into them.
  */
+/** A component's own title without its code marks, as its title part would read. */
+const titleWords = (state: StepState) => {
+  const { title } = state as { title?: unknown };
+  return typeof title === "string" ? title.replaceAll("`", "") || undefined : undefined;
+};
+
 export const stepBase = <
   State extends StepState = StepState,
   Api extends StepApi = StepApi,
@@ -388,7 +394,9 @@ export const stepBase = <
       root: slot({
         role: "group",
         attrs: (state, part) => ({
-          ...(state.untitled ? { "aria-label": state.stepLabel } : { "aria-labelledby": `${part.id}-title` }),
+          ...(state.untitled
+            ? { "aria-label": state.stepLabel ?? titleWords(state) }
+            : { "aria-labelledby": `${part.id}-title` }),
           "data-step-part": "root",
           "data-status": state.status,
           "data-kind": state.kind,

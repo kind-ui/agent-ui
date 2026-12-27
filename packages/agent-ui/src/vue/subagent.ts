@@ -102,9 +102,8 @@ export const SubagentResult = withDefault<{ result: string }>(parts.Result, "Sub
 
 /**
  * A subagent's run: its status, name and avatar, Open while it has an `href` or `onOpen`, its latest `progress`, then
- * its own steps, a Stop button while `onCancel` is set, and its
- * `result` once complete. Its default slot holds the steps, like a `StepList` of `Tool`s; to arrange the parts
- * yourself, use `SubagentRoot`.
+ * its own steps, a Stop button while `onCancel` is set, and its `result` once complete. Its default slot holds the
+ * steps, like a `StepList` of `Tool`s; to arrange the parts yourself, use `SubagentRoot`.
  */
 export const Subagent = defineComponent({
   name: "Subagent",

@@ -192,9 +192,11 @@
 
   /* Open sits beside the header rather than in it, so it opens the subagent's own view without toggling the
      content. Web wraps each button in a `display: contents` element, so its button is the grid item. */
-  [data-step-part="root"][data-slot="kind-subagent"]:has(
-    > [data-step-part="open"]:not([hidden]),
-    > * > [data-step-part="open"]:not([hidden])
+  :where(
+    [data-step-part="root"][data-slot="kind-subagent"]:has(
+      > [data-step-part="open"]:not([hidden]),
+      > * > [data-step-part="open"]:not([hidden])
+    )
   ) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -220,8 +222,9 @@
     display: none;
   }
 
-  /* The latest progress, one muted line under the title. */
-  [data-step-part="progress"] {
+  /* The latest progress, one muted line under the title. It keeps its height while empty, so the content under it
+     doesn't move as progress arrives. */
+  :where([data-slot="kind-subagent"]) [data-step-part="progress"] {
     display: block;
     margin: 0;
     padding-inline: var(--kind-step-indent) 6px;
@@ -232,16 +235,18 @@
     line-height: var(--kind-text-xs-leading);
     letter-spacing: var(--kind-text-xs-tracking);
     color: var(--kind-color-muted);
+    min-block-size: var(--kind-text-xs-leading);
 
-    &[hidden],
-    &:empty {
+    &[hidden] {
       display: none;
     }
   }
 
   /* What needs attention reads in the warning text color, beside the mark that asks for input. */
-  [data-slot="kind-subagent"][data-attention]
-    > :is([data-step-part="trigger"], * > [data-step-part="trigger"])
+  :where(
+      [data-slot="kind-subagent"][data-attention]
+        > :is([data-step-part="trigger"], * > [data-step-part="trigger"])
+    )
     [data-step-part="meta"] {
     color: var(--kind-color-warning-text);
   }
