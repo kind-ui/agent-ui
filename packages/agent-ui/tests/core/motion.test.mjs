@@ -33,4 +33,5 @@ test("agent-ui.css mirrors the motion tokens", () => {
   assert.equal(value("--kind-ease-enter"), `cubic-bezier(${EASE.enter.join(", ")})`);
   assert.equal(value("--kind-ease-exit"), `cubic-bezier(${EASE.exit.join(", ")})`);
   assert.equal(value("--kind-ease-in-out"), `cubic-bezier(${EASE.inOut.join(", ")})`);
+  assert.equal(value("--kind-ease-disclosure"), `cubic-bezier(${EASE.disclosure.join(", ")})`);
 });

@@ -65,7 +65,7 @@
   @media (prefers-reduced-motion: no-preference) {
     [data-notice-part="detail"][data-motion="auto"] {
       transition:
-        height var(--kind-duration-panel) var(--kind-ease-in-out),
+        height var(--kind-duration-disclosure) var(--kind-ease-disclosure),
         opacity var(--kind-duration-base) var(--kind-ease-out);
 
       &:is([data-starting-style], [data-ending-style]) {

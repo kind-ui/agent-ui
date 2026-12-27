@@ -72,6 +72,8 @@ Last reviewed: 9beb152a
 
 ## Known and open (don't report again, check whether fixed)
 
+- `startOpening` (`step/base.ts`) works around UI SDK `animateIn` holding `data-starting-style` for a frame and a timeout; ask UI SDK for an option to start at once, then drop it (E1 review).
+- Conversation's jump button may play its `fade-up` once under a `data-kind-motion="none"` scope when it mounts in the first commit, since React binds children before the root resolves the scope (E1 review, not reproduced).
 - Diff comments: a server render starts the comments chunk's `import()` it never uses (Wave 15 review, not measured in a framework server).
 - Diff comments: a thread id or path holding `#` or `:` breaks `pathOf` and `composerKey`, and thread ids share the agent's closed items with file paths (Wave 15 review, not exercised).
 - In WebKit, narrowing a split Diff past `--kind-diff-split-width` logs "ResizeObserver loop completed with undelivered notifications", since the root's observer changes the layout (Wave 13).

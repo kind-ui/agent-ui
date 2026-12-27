@@ -24,6 +24,7 @@ Last reviewed: 188b2fe8
 
 ## Known and open (don't report again, check whether fixed)
 
+- A Step-based row a portal renders outside its Conversation doesn't follow the Conversation's `motion`, since the scope follows the DOM (E1 review, documented on `motion`).
 - `DiffComposer` isn't `memo`, so an open composer may render again with each streamed line (Wave 15 review, not measured).
 - `Surface` (GenUI G2): Tabs, Modal, Slider, Date Time Input and a Select render nothing in `renderToString` markup, since they're `lazy`, so content below moves once they load after hydration; streaming server rendering waits for them.
 - `ChatTool` (AI SDK native Task 3): a preset whose fallback flips once the input is whole (Terminal while streaming, a plain Tool after) remounts the call; harmless while those parts keep no state.

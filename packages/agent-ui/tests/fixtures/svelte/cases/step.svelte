@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["list", "reduced", "none"];
+  export const variants = ["list", "reduced", "none", "disclosure"];
 </script>
 
 <script lang="ts">
@@ -15,11 +15,15 @@
     StepTitle,
     StepTrigger,
   } from "../../../../src/svelte/step/index.js";
+  import { Markdown } from "../../../../src/svelte/markdown/index.js";
+  import { disclosure } from "../../shared/disclosure.js";
+  import { answer } from "../../shared/markdown.js";
   import { expose } from "../../shared/expose.js";
 
   type Row = { id: string; title: string; status: StepStatus; meta?: string; body: string; duration?: number };
 
-  let { variant }: { variant: string; params: URLSearchParams } = $props();
+  let { variant, params }: { variant: string; params: URLSearchParams } = $props();
+  const open = $derived(disclosure(params));
 
   let rows: Row[] = $state.raw([
     {
@@ -74,6 +78,27 @@
       </Step>
     {/each}
   </StepList>
+{:else if variant === "disclosure"}
+  <div data-disclosure-scope="" data-kind-motion={open.scope} class="w-[36rem] max-w-full p-4">
+    <Step status="complete" motion={open.motion}>
+      <StepTrigger>
+        <StepIcon
+        /><StepTitle>Read the retry helper</StepTitle>
+      </StepTrigger
+      ><StepContent>
+        <Markdown source={answer}
+        /><Step status="complete">
+          <StepTrigger>
+            <StepIcon
+            /><StepTitle>Check the delays</StepTitle>
+          </StepTrigger
+          ><StepContent>
+            <p>Each delay doubles.</p>
+          </StepContent>
+        </Step>
+      </StepContent>
+    </Step>
+  </div>
 {:else}
   <Step motion={variant === "reduced" ? "reduced" : "none"} {status}>
     <StepTrigger>

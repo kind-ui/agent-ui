@@ -201,8 +201,8 @@
     [data-test-results-part="tree"][data-motion="auto"] {
       & [data-slot="tree-group"] {
         transition:
-          height var(--kind-duration-panel) var(--kind-ease-enter),
-          opacity var(--kind-duration-base) var(--kind-ease-in-out);
+          height var(--kind-duration-disclosure) var(--kind-ease-disclosure),
+          opacity var(--kind-duration-disclosure) var(--kind-ease-in-out);
 
         &:is([data-starting-style], [data-ending-style]) {
           height: 0;
