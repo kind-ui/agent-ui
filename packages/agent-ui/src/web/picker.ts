@@ -269,7 +269,7 @@ export type PickerElementsConfig<P extends Primitive> = {
   /** Draws the component's own parts on every draw, after the rows fill in. */
   draw?: (el: Element, state: PickerBaseState, api: PickerBaseApi) => void;
   /** More of the component's options, read as `createParts` reads them. */
-  options?: (el: Element) => Partial<OptionsOf<P>>;
+  options?: (el: HTMLElement) => Partial<OptionsOf<P>>;
 };
 
 const pickerTrigger = (button: Element, state: PickerBaseState, api: PickerBaseApi) => {

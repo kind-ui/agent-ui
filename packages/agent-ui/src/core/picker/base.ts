@@ -31,6 +31,7 @@ import { type MatchSegment, matchRanges, matchSegments } from "@ui-sdk/core/text
 import type { PickerAction, PickerItem } from "../../types/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
 import { memo } from "../memo.js";
+import type { Label, Translate } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
 import { keyKind, keyValue, type PickerPage, type PickerRow, pickerLeaves, pickerPages } from "./pages.js";
@@ -48,6 +49,11 @@ export type PickerOpenChangeReason = PopoverOpenChangeReason | DialogOpenChangeR
 export type PickerPresentation = "auto" | "popover" | "sheet";
 
 export type PickerValue = string | string[];
+export type PickerSelectionMessages = {
+  selectionCount: Label<{ count: number }>;
+  selected: Label;
+  notSelected: Label;
+};
 
 export const latestPickerValue = (value: PickerValue | null) =>
   Array.isArray(value) ? (value.at(-1) ?? null) : value;
@@ -159,6 +165,7 @@ export type PickerSelectOptions = {
 };
 
 export type PickerBaseState<Value extends PickerValue = string> = PopupState & {
+  selectionText?: Translate<PickerSelectionMessages>;
   /** The items, from the component's `toItems`. */
   items: PickerItem<unknown>[];
   /** The rows the first page shows while the search is empty, in place of `items`, from the component's `emptyItems`. */
@@ -375,6 +382,7 @@ export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
   ) => { items: PickerItem<unknown>[]; actions: PickerAction<unknown>[]; matched: boolean };
   /** A line under the list, read whenever the options change; empty renders none. */
   note?: (options: Options) => string;
+  selectionText?: (options: Options) => Translate<PickerSelectionMessages>;
   /**
    * Makes each instance's rows for the first page from its state, in place of the items, to filter or regroup them.
    * The items stay what can be chosen.
@@ -452,6 +460,7 @@ export const pickerBase = <
       disabled: options.disabled ?? false,
       motion: options.motion ?? "auto",
       note: config.note?.(options) ?? "",
+      ...(config.selectionText && { selectionText: config.selectionText(options) }),
     };
   };
   const leafOf = (state: PickerBaseState<Value>, value: string | null) =>
@@ -646,7 +655,17 @@ export const pickerBase = <
           actions: PickerAction<unknown>[],
           value: Value | null,
           backLabel: string,
-        ) => pickerPages(items, actions, { chosen: value, check, backLabel }),
+          text: Translate<PickerSelectionMessages> | undefined,
+        ) =>
+          pickerPages(items, actions, {
+            chosen: value,
+            check,
+            backLabel,
+            descriptions:
+              text && Array.isArray(value)
+                ? { selected: text("selected"), notSelected: text("notSelected") }
+                : undefined,
+          }),
       );
       const rows = memo((all: PickerPage[]) => {
         const byKey = new Map<string, PickerRow>();
@@ -668,7 +687,7 @@ export const pickerBase = <
             : { items: viewOf(state), actions: state.actions, matched: true };
       const pagesOf = (state: PickerBaseState<Value>) => {
         const { items, actions } = rowsOf(state);
-        return pages(items, actions, state.value, state.backLabel);
+        return pages(items, actions, state.value, state.backLabel, state.selectionText);
       };
 
       const commandState = memo(
@@ -733,6 +752,10 @@ export const pickerBase = <
         icon: item?.icon,
         chosen: item !== undefined,
       }));
+      const selectionSummary = ({ value, selectionText }: PickerBaseState<Value>) =>
+        Array.isArray(value) && value.length > 1
+          ? selectionText?.("selectionCount", { count: value.length })
+          : undefined;
 
       // Command fires each on `ui-command`, which carries the new value in `detail.value`.
       const composedEvents: Record<string, ComposedHandler> = {
@@ -797,13 +820,15 @@ export const pickerBase = <
             ...(state.canRun ? state.actions.map(({ id, label }) => ({ value: id, label })) : []),
           ];
         },
-        triggerState: (state) =>
-          Array.isArray(state.value) && state.value.length > 1
-            ? { text: `${state.value.length} selected`, icon: undefined, chosen: true }
-            : triggerState(leafOf(state, latestPickerValue(state.value)), state.label),
+        triggerState: (state) => {
+          const summary = selectionSummary(state);
+          return summary === undefined
+            ? triggerState(leafOf(state, latestPickerValue(state.value)), state.label)
+            : { text: summary, icon: undefined, chosen: true };
+        },
         name: (state) => {
-          if (Array.isArray(state.value) && state.value.length > 1)
-            return `${state.label}, ${state.value.length} selected`;
+          const summary = selectionSummary(state);
+          if (summary !== undefined) return `${state.label}, ${summary}`;
           const item = leafOf(state, latestPickerValue(state.value));
           return item ? `${state.label}, ${item.label}` : state.label;
         },

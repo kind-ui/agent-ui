@@ -10,6 +10,7 @@ import { createParts } from "@ui-sdk/react/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { type ComponentProps, Fragment, memo, type ReactElement, type ReactNode } from "react";
 import { KindCommandGroup, KindCommandSeparator } from "./internal/command.js";
+import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
   type PickerFooterAction,
@@ -33,8 +34,8 @@ const parts = createParts(modelSelectorPrimitive, {
   rail: "div",
   pin: "span",
   rows: "div",
-  settings: "div",
 });
+const Root = withMessages(parts.Root);
 
 // Model Selector's state adds to Picker's, which its parts only read.
 const picker = pickerParts(parts as unknown as PickerParts, "ModelSelector", {
@@ -65,7 +66,7 @@ export type ModelSelectorProps = Omit<
  * list by provider. Any `children` replace the trigger and the list.
  */
 export function ModelSelector({ children = DEFAULT, ...props }: ModelSelectorProps) {
-  return <parts.Root {...props}>{children}</parts.Root>;
+  return <Root {...props}>{children}</Root>;
 }
 
 export type ModelSelectorTriggerProps = PickerTriggerProps;

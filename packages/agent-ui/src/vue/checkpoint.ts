@@ -14,6 +14,7 @@ import {
   KindAlertDialogTitle,
   KindAlertDialogTrigger,
 } from "./internal/alert-dialog.js";
+import { useMessages, withProvided } from "./internal/messages.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
 import { KindTooltip, KindTooltipContent, KindTooltipTrigger } from "./internal/tooltip.js";
 
@@ -42,8 +43,9 @@ export const Checkpoint = defineComponent({
   name: "Checkpoint",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     return () =>
-      h(parts.Root, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         ...slots,
         default:
           slots.default ??

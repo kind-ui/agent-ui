@@ -10,6 +10,7 @@ import { createParts } from "@ui-sdk/vue/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/vue/segmented-control";
 import { defineComponent, Fragment, h, type VNode } from "vue";
 import { KindCommandGroup, KindCommandSeparator } from "./internal/command.js";
+import { useMessages, withProvided } from "./internal/messages.js";
 import { type PickerParts, pickerParts } from "./picker.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
@@ -33,7 +34,6 @@ const parts = createParts(primitive, {
   rail: "div",
   pin: "span",
   rows: "div",
-  settings: "div",
 });
 
 // Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
@@ -169,7 +169,9 @@ export const ModelSelector = defineComponent({
   name: "ModelSelector",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
-    return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? Default });
+    const messages = useMessages();
+    return () =>
+      h(parts.Root, withProvided(attrs, messages), { ...slots, default: slots.default ?? Default });
   },
 }) as unknown as new (
   props: ModelSelectorProps,

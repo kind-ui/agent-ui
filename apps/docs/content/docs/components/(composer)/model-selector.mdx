@@ -64,6 +64,8 @@ Set `multiple` to use a list of selected keys instead of one key. Selecting a mo
 
 The search field's highlight follows keyboard and pointer navigation. A check and an accessible description identify models in the committed selection independently of that highlight.
 
+To translate the trigger's selection count and the row descriptions, use the `modelSelector` keys in [Translate Component Words](../../guides/localization.mdx#modelselector).
+
 If two providers use the same model ID, give each model a `provider` as well as its `id`. Import `modelSelectorKey` from `@kind-ui/agent-ui/core` to get its selection, favorite or recent key. `modelSelectorKey({ provider: "hosted", id: "sonnet" })` and the same ID with `provider: "local"` produce different keys. A model without a provider keeps its plain `id`; reserve `model:` for generated keys and `group:` for provider pages. Set `group` if the provider's display name differs from its ID. Add short `capabilities` text, such as `"Vision · 128K"`, to show it beside the model.
 
 ### Icons

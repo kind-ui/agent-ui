@@ -7,7 +7,8 @@ To show components in another language, or in your product's own words, give the
 
 <Callout title="First components">
   Code Block, Markdown, Markdown Table, Connection Status, Notice and Guardrail Notice read messages so far. The others
-  still show English, and join one component at a time.
+  still show English, and join one component at a time. Model Selector and Checkpoint read messages for the keys listed
+  below.
 </Callout>
 
 ## Set Messages for the App
@@ -172,5 +173,19 @@ Also reads `copy`. Guardrail Notice reads every key but `copyError`.
 | `blocked` | Response blocked, the title while blocking |
 | `filtered` | Response filtered, the title otherwise |
 | `why` | Why? |
+
+### modelSelector
+
+| Key | Default |
+| --- | --- |
+| `selectionCount` | `{count}` selected, shown on the trigger when more than one model is selected |
+| `selected` | Selected, a selected model's accessible description in multiple selection |
+| `notSelected` | Not selected, an unselected model's accessible description in multiple selection |
+
+### checkpoint
+
+| Key | Default |
+| --- | --- |
+| `restoreUnavailable` | Restore unavailable, shown when `disabledReason` is empty or only whitespace |
 
 <Caption>Runs in React, Vue, Svelte, Solid and Web Components.</Caption>

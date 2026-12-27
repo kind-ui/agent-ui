@@ -17,6 +17,7 @@ import type { ModelOption, PickerItem } from "../../types/index.js";
 import { costNoteOf, costName as defaultCostName } from "../cost.js";
 import { definePrimitive } from "../define-primitive.js";
 import { cached, memo } from "../memo.js";
+import { type LabelOptions, translatorFor } from "../messages.js";
 import {
   latestPickerValue,
   type PickerBaseApi,
@@ -39,6 +40,7 @@ import {
   sameList,
   saveModelLists,
 } from "./lists.js";
+import { MODEL_SELECTOR_MESSAGES, type ModelSelectorMessages } from "./messages.js";
 import {
   hasTab,
   type ModelSelectorListChangeReason,
@@ -78,6 +80,7 @@ export type ModelSelectorOptions = Omit<
   PickerBaseOptions,
   "label" | "placeholder" | "emptyText" | "value" | "defaultValue" | "onValueChange"
 > &
+  Omit<LabelOptions<ModelSelectorMessages>, "labels"> &
   ModelSelectorSelection & {
     /**
      * The models to choose from, grouped by their `group` in the order groups first appear. The primitive passes each
@@ -146,8 +149,8 @@ export type ModelSelectorOptions = Omit<
      * @default false
      */
     providerRail?: boolean;
-    /** The words for favorites, recents and the rail, over the English ones. */
-    labels?: Partial<ModelSelectorLabels>;
+    /** The words for favorites, recents, the rail and multiple selection, over the English ones. */
+    labels?: Partial<ModelSelectorLabels> & LabelOptions<ModelSelectorMessages>["labels"];
   };
 
 export type ModelSelectorEntry = ModelOption<unknown> & {
@@ -329,6 +332,7 @@ const base = pickerBase<ModelSelectorOptions, string | string[]>({
   placeholder: "Search models…",
   emptyText: "No models found",
   sharedTrigger: true,
+  selectionText: (options) => translatorFor(MODEL_SELECTOR_MESSAGES, options),
   initialValue: ({ value, defaultValue, multiple }) => {
     const selected = selectionOf((value === undefined ? defaultValue : value) ?? null, multiple);
     if (!Array.isArray(selected)) return selected;
@@ -796,6 +800,7 @@ export const modelSelectorPrimitive: ModelSelectorPrimitive = definePrimitive<
     onRecentsChange: "callback",
     storage: "value",
     providerRail: "boolean",
+    messages: "value",
     labels: "value",
   },
   state: (options) => {

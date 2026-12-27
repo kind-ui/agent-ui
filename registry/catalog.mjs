@@ -672,11 +672,13 @@ const internalInfo = (name, suffix) => ({
 // Components whose roots take the host's words from a messages provider ship that provider in every layer but
 // Web Components, whose roots read it from the page.
 const localized = new Set([
+  "checkpoint",
   "code-block",
   "connection-status",
   "guardrail-notice",
   "markdown",
   "markdown-table",
+  "model-selector",
   "notice",
 ]);
 const messagesFile = (layer) =>

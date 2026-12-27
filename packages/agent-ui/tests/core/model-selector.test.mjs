@@ -46,6 +46,28 @@ test("an agent chooses any model by id, never a group row", () => {
   assert.equal(instance.api.name(instance.get()), "Model, Opus");
 });
 
+test("multi-select uses the catalog for the trigger count and each row's selection description", () => {
+  const options = { models, multiple: true, label: "Modèles", defaultValue: ["opus", "sonnet"] };
+  const instance = modelSelectorPrimitive(options);
+  instance.setOptions({
+    ...options,
+    messages: {
+      locale: "fr",
+      modelSelector: {
+        selectionCount: "{count} modèles choisis",
+        selected: "Choisi",
+        notSelected: "Non choisi",
+      },
+    },
+  });
+
+  const state = instance.get();
+  assert.equal(instance.api.triggerState(state).text, "2 modèles choisis");
+  assert.equal(instance.api.name(state), "Modèles, 2 modèles choisis");
+  assert.equal(instance.api.itemState(state, "i:opus").row.option["aria-description"], "Choisi");
+  assert.equal(instance.api.itemState(state, "i:local").row.option["aria-description"], "Non choisi");
+});
+
 test("multi-select toggles models, reports an array, and leaves the list open", () => {
   const changes = [];
   const instance = modelSelectorPrimitive({

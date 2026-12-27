@@ -76,7 +76,14 @@ const option = (value: string, label: string, rest: Partial<PickerOption> = {}):
   ...rest,
 });
 
-const itemRow = (item: PickerItem<unknown>, chosen: string | string[] | null, check: boolean): PickerRow => {
+type SelectionDescriptions = { selected: string; notSelected: string };
+
+const itemRow = (
+  item: PickerItem<unknown>,
+  chosen: string | string[] | null,
+  check: boolean,
+  descriptions: SelectionDescriptions | undefined,
+): PickerRow => {
   const opens = item.items !== undefined;
   const keywords = [...(item.keywords ?? []), ...(item.description ? [item.description] : [])];
   return {
@@ -95,7 +102,11 @@ const itemRow = (item: PickerItem<unknown>, chosen: string | string[] | null, ch
       ...(check &&
         !opens &&
         (Array.isArray(chosen)
-          ? { "aria-description": chosen.includes(item.value) ? "Selected" : "Not selected" }
+          ? descriptions && {
+              "aria-description": chosen.includes(item.value)
+                ? descriptions.selected
+                : descriptions.notSelected,
+            }
           : { "aria-checked": item.value === chosen ? "true" : "false" })),
     }),
   };
@@ -135,7 +146,17 @@ const backRow = (page: string, label: string): PickerRow => ({
 export function pickerPages(
   items: PickerItem<unknown>[],
   actions: PickerAction<unknown>[],
-  { chosen, check, backLabel }: { chosen: string | string[] | null; check: boolean; backLabel: string },
+  {
+    chosen,
+    check,
+    backLabel,
+    descriptions,
+  }: {
+    chosen: string | string[] | null;
+    check: boolean;
+    backLabel: string;
+    descriptions?: SelectionDescriptions | undefined;
+  },
 ): PickerPage[] {
   const pages: PickerPage[] = [];
   const visit = (level: PickerItem<unknown>[], page: string | undefined) => {
@@ -148,7 +169,7 @@ export function pickerPages(
         groups.set(item.group, section);
         sections.push(section);
       }
-      section.rows.push(itemRow(item, chosen, check));
+      section.rows.push(itemRow(item, chosen, check, descriptions));
     }
     const footer = page === undefined ? actions.map(actionRow) : [backRow(page, backLabel)];
     if (footer.length) sections.push({ label: undefined, footer: true, rows: footer });

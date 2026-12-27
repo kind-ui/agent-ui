@@ -4,6 +4,7 @@ import {
   type CheckpointScopeState,
   type CheckpointState,
   checkpointPrimitive,
+  elementMessages,
   type FollowController,
 } from "@kind-ui/agent-ui/core";
 import type { ActionDetails } from "@ui-sdk/core";
@@ -88,6 +89,7 @@ export function defineCheckpoint(): void {
       options: (el) => {
         const { canRestore, canCompare } = el as KindCheckpointElement;
         return {
+          messages: elementMessages(el),
           ...(canRestore ? {} : { onRestore: undefined }),
           ...(canCompare ? {} : { onCompare: undefined }),
         };

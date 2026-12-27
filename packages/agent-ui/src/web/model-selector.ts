@@ -1,4 +1,5 @@
 import {
+  elementMessages,
   type ModelSelectorApi,
   type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
@@ -261,7 +262,7 @@ export function defineModelSelector(): void {
           drawPins(el, state as ModelSelectorState, api as ModelSelectorApi);
           keepLists(el, state as ModelSelectorState);
         },
-        options: (el) => kept.get(el) ?? {},
+        options: (el) => ({ ...kept.get(el), messages: elementMessages(el) }),
       },
     ),
   );

@@ -14,6 +14,7 @@ import {
   KindAlertDialogTitle,
   KindAlertDialogTrigger,
 } from "./internal/alert-dialog.js";
+import { withMessages } from "./internal/messages.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
 import { KindTooltip, KindTooltipContent, KindTooltipTrigger } from "./internal/tooltip.js";
 
@@ -31,6 +32,7 @@ const parts = createParts(checkpointPrimitive, {
   cancel: "button",
   confirm: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type CheckpointProps = ComponentProps<typeof parts.Root>;
 
@@ -39,7 +41,7 @@ export type CheckpointProps = ComponentProps<typeof parts.Root>;
  * `onRestore`. Any `children` replace the default parts.
  */
 export function Checkpoint(props: CheckpointProps) {
-  return <parts.Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</parts.Root>;
+  return <Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</Root>;
 }
 
 export const CheckpointLine = parts.Line;

@@ -12,6 +12,7 @@ import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/solid/segmented-
 import { For, omit, Show } from "solid-js";
 import { KindCommandGroup, KindCommandSeparator } from "./internal/command.js";
 import { iconElement } from "./internal/kind-class.js";
+import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
   type PickerFooterAction,
@@ -35,8 +36,8 @@ const parts = createParts(modelSelectorPrimitive, {
   rail: "div",
   pin: "span",
   rows: "div",
-  settings: "div",
 });
+const Root = withMessages(parts.Root);
 
 // Model Selector's state adds to Picker's, which its parts only read.
 const picker = pickerParts(parts as unknown as PickerParts, {
@@ -75,14 +76,14 @@ export type ModelSelectorProps = Omit<
  */
 export function ModelSelector(props: ModelSelectorProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <Root {...omit(props, "children")}>
       {props.children ?? (
         <>
           <ModelSelectorTrigger />
           <ModelSelectorContent />
         </>
       )}
-    </parts.Root>
+    </Root>
   );
 }
 

@@ -125,3 +125,12 @@ test("a blank disabled reason still prevents restore", () => {
     "Restore unavailable",
   );
 });
+
+test("a blank disabled reason uses the catalog, while a specific host reason wins", () => {
+  const messages = { checkpoint: { restoreUnavailable: "Restauration indisponible" } };
+  const checkpoint = checkpointPrimitive({ ...host, disabledReason: " ", messages });
+
+  assert.equal(checkpoint.get().disabledReason, "Restauration indisponible");
+  checkpoint.setOptions({ ...host, disabledReason: "Instantané expiré", messages });
+  assert.equal(checkpoint.get().disabledReason, "Instantané expiré");
+});

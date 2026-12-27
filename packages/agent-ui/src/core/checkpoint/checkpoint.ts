@@ -17,9 +17,11 @@ import { actionSource } from "../action-source.js";
 import { type FollowController, followBinding } from "../conversation/follow.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
+import { type LabelOptions, translatorFor } from "../messages.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { textTargetNearby } from "../text-target.js";
+import { CHECKPOINT_MESSAGES, type CheckpointMessages } from "./messages.js";
 import {
   type CheckpointChanges,
   type CheckpointScope,
@@ -34,7 +36,7 @@ import {
 /** `onRestore`'s details: who confirmed, and what to restore. */
 export type CheckpointRestoreDetails = ActionDetails & { scope: CheckpointScope };
 
-export type CheckpointOptions = {
+export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
   /**
    * Names the checkpoint, like "Checkpoint 3". Shown before the description only when set; the row's accessible
    * name is "Checkpoint" without it, described by the `description`.
@@ -301,7 +303,11 @@ const presentation = (options: CheckpointOptions) => ({
   description: options.description,
   canRestore: options.onRestore !== undefined,
   disabledReason:
-    options.disabledReason === undefined ? "" : options.disabledReason.trim() || "Restore unavailable",
+    options.disabledReason === undefined
+      ? ""
+      : options.disabledReason.trim() ||
+        translatorFor<CheckpointMessages>(CHECKPOINT_MESSAGES, options)("restoreUnavailable").trim() ||
+        CHECKPOINT_MESSAGES.defaults.restoreUnavailable,
   canCompare: options.onCompare !== undefined,
   restored: options.restored ?? false,
   confirmTitle: options.confirmTitle ?? "Restore to this point?",
@@ -339,6 +345,8 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     onRestore: "action",
     followController: "value",
     disabledReason: "string",
+    messages: "value",
+    labels: "value",
     scopes: "value",
     defaultScope: "string",
     changes: "value",
