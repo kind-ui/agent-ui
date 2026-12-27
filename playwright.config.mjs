@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { fixtureIdentity, identityPath } from "./packages/agent-ui/tests/fixtures/identity.mjs";
 import { manifests, selectedLayers } from "./registry/layers/index.mjs";
@@ -15,13 +16,16 @@ const allServers = [
 ].map((server, index) => ({ ...server, index }));
 
 const layers = selectedLayers();
+const coldRender = process.env.KIND_COLD_RENDER === "1";
 const specsOf = (layer) => manifests[layer]?.specs ?? [];
 // `parity.spec.ts` compares each layer with React's page, so a layer that runs it starts React's server too.
 const parity = layers.some((layer) => manifests[layer] && specsOf(layer).includes("parity.spec.ts"));
 const servers = allServers.filter(({ layer, mode }) =>
-  layers.includes(layer)
-    ? !manifests[layer] || specsOf(layer).length > 0
-    : layer === "react" && mode === "development" && parity,
+  coldRender
+    ? layers.includes(layer) && mode === "development"
+    : layers.includes(layer)
+      ? !manifests[layer] || specsOf(layer).length > 0
+      : layer === "react" && mode === "development" && parity,
 );
 
 async function probe(port, identity) {
@@ -37,7 +41,7 @@ async function probe(port, identity) {
 
 const ports = (base) =>
   Promise.all(servers.map(({ layer, mode, index }) => probe(base + index, fixtureIdentity(layer, mode))));
-const ours = (found) => !process.env.CI && found.every((state) => state === "ours");
+const ours = (found) => !coldRender && !process.env.CI && found.every((state) => state === "ours");
 
 async function pickBase() {
   const fixed = process.env.KIND_FIXTURE_PORT_BASE;
@@ -66,7 +70,9 @@ process.env.KIND_FIXTURE_SERVERS = JSON.stringify(
 );
 
 const webServer = servers.map(({ layer, mode, index }) => ({
-  command: `npx vite --config packages/agent-ui/tests/fixtures/${layer}/vite.config.mjs --port ${base + index} --strictPort --mode ${mode}`,
+  command: coldRender
+    ? `npx vite preview --config packages/agent-ui/tests/fixtures/${layer}/vite.config.mjs --port ${base + index} --strictPort --outDir ${JSON.stringify(resolve(`artifacts/cold-render/${layer}`))}`
+    : `npx vite --config packages/agent-ui/tests/fixtures/${layer}/vite.config.mjs --port ${base + index} --strictPort --mode ${mode}`,
   url: origin(index),
   reuseExistingServer: reuse,
 }));
@@ -94,6 +100,7 @@ process.env.KIND_TEST_RUN ??= `${Date.now()}-${process.pid}`;
 
 export default defineConfig({
   testDir: "tests/browser",
+  grep: coldRender ? /cold render of a heavy thread/ : undefined,
   outputDir: `artifacts/test-results/${process.env.KIND_TEST_RUN}`,
   forbidOnly: !!process.env.CI,
   // `--shard` splits by test rather than by file, so one long spec file never fills a shard or leaves one empty.
@@ -108,7 +115,7 @@ export default defineConfig({
       testMatch,
       use: { baseURL: originOf(layer) },
     })),
-    ...(layers.includes("react")
+    ...(!coldRender && layers.includes("react")
       ? waves.map((wave) => ({
           name: `${wave}-react-strict`,
           testMatch: `${wave}/**/*.spec.ts`,
@@ -118,5 +125,5 @@ export default defineConfig({
   ],
   webServer,
   // Runs once the servers answer and before any worker starts.
-  globalSetup: "./tests/browser/warm-up.ts",
+  globalSetup: coldRender ? undefined : "./tests/browser/warm-up.ts",
 });

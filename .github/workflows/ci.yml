@@ -8,6 +8,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full-browser:
+        description: Run the full browser suite instead of the smoke set
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -21,15 +26,12 @@ jobs:
     name: Changes
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       code: ${{ steps.changes.outputs.code }}
       docs: ${{ steps.changes.outputs.docs }}
-      release: ${{ github.event_name == 'pull_request' && steps.changes.outputs.release == 'true' }}
-      browser-specs: ${{ steps.browser.outputs.specs }}
-      browser-parity: ${{ steps.browser.outputs.parity }}
-      browser-shards: ${{ steps.browser.outputs.shards }}
-      browser-shard-count: ${{ steps.browser.outputs.shard-count }}
+      full-browser: ${{ steps.full-browser.outputs.enabled }}
+      browser-matrix: ${{ steps.browser.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,17 +44,21 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # ALL is empty or one argument.
           node scripts/ci-changes.mjs $ALL
-      # Browser tests run on pull requests and by hand: React's fixtures in Chromium, the affected specs or a smoke set.
-      # A release PR runs the full suite (the Full jobs) instead.
-      - if: github.event_name != 'push' && steps.changes.outputs.browser == 'true' && steps.changes.outputs.release != 'true'
+      - id: full-browser
+        if: (github.event_name == 'pull_request' && steps.changes.outputs.release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.full-browser)
+        run: echo "enabled=true" >> "$GITHUB_OUTPUT"
+      - if: github.event_name != 'push' && steps.changes.outputs.browser == 'true'
         uses: ./.github/actions/setup
       - id: browser
-        if: github.event_name != 'push' && steps.changes.outputs.browser == 'true' && steps.changes.outputs.release != 'true'
+        if: github.event_name != 'push' && steps.changes.outputs.browser == 'true' && steps.full-browser.outputs.enabled != 'true'
         env:
           SMOKE: ${{ github.event_name == 'workflow_dispatch' && '--smoke' || '' }}
         run: |
           # shellcheck disable=SC2086 # SMOKE is empty or one argument.
           node scripts/affected-specs.mjs --ci $SMOKE
+      # Finish saving the caches before the shards fan out, even on a cold cache.
+      - if: steps.full-browser.outputs.enabled == 'true' || (steps.browser.outputs.matrix != '' && steps.browser.outputs.matrix != '[]')
+        uses: ./.github/actions/playwright
 
   fast:
     name: Fast
@@ -101,16 +107,16 @@ jobs:
       - run: node scripts/run-checks.mjs check:docs
 
   browser:
-    name: Browser (${{ matrix.shard }}/${{ needs.changes.outputs.browser-shard-count }})
+    name: Browser (${{ matrix.layer }} ${{ matrix.shard }}/${{ matrix.of }})
     needs: changes
-    if: needs.changes.outputs.browser-specs != ''
+    if: needs.changes.outputs.browser-matrix != '' && needs.changes.outputs.browser-matrix != '[]'
     runs-on: ubuntu-latest
-    # The plan keeps a shard near 10 minutes (scripts/affected-specs.mjs, `MAX_TESTS`); this is only a guard.
+    # The plan keeps a shard near 10 minutes; this timeout is only a guard.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.browser-shards) }}
+        include: ${{ fromJSON(needs.changes.outputs.browser-matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,32 +124,29 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
       - env:
-          KIND_LAYERS: react
-          SHARD: ${{ matrix.shard }}/${{ needs.changes.outputs.browser-shard-count }}
-          SPECS: ${{ needs.changes.outputs.browser-specs }}
+          KIND_LAYERS: ${{ matrix.layers }}
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+          SPECS: ${{ matrix.specs }}
+          GREP: ${{ matrix.grep }}
         run: |
-          # shellcheck disable=SC2086 # SPECS is a list of arguments.
-          npm run test:browser -- --project='wave-*-react' --shard="$SHARD" --pass-with-no-tests $SPECS
-      # The smoke set also compares Vue's pages for the same components with React's.
-      - if: needs.changes.outputs.browser-parity != '' && matrix.shard == 1
-        env:
-          KIND_LAYERS: react,vue
-          PARITY: ${{ needs.changes.outputs.browser-parity }}
-        run: npm run test:browser -- --project=root-vue --grep="$PARITY" tests/browser/parity.spec.ts
+          read -r -a specs <<< "$SPECS"
+          filters=()
+          if [[ -n "$GREP" ]]; then filters+=(--grep="$GREP"); fi
+          npm run test:browser -- --project="$PROJECT" --shard="$SHARD" "${filters[@]}" "${specs[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-results-${{ matrix.shard }}
+          name: playwright-results-${{ matrix.layer }}-${{ matrix.shard }}
           path: artifacts/test-results
           retention-days: 7
           if-no-files-found: ignore
 
-  # Release PRs only (a pull request that changes packages/agent-ui/package.json's version): the whole browser suite
-  # of `npm run check`, every layer and React StrictMode, split so each shard stays near 10 minutes. See .github/CI.md.
+  # The full browser suite on release PRs and manual opt-in runs. See .github/CI.md.
   full:
     name: Full (${{ matrix.layer }} ${{ matrix.shard }}/${{ matrix.of }})
     needs: changes
-    if: needs.changes.outputs.release == 'true'
+    if: needs.changes.outputs.full-browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -201,11 +204,11 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # One HTML report for the release PR's full suite, merged from every shard's blob report, failed shards included.
+  # One HTML report for the full suite, including failed shards.
   report:
     name: Full report
     needs: [changes, full]
-    if: ${{ !cancelled() && needs.changes.outputs.release == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.full-browser == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
