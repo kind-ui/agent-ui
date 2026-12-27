@@ -15,8 +15,10 @@ export type PickerOption = {
   disabled: boolean;
   /** The page choosing it opens, for an item with `items`. */
   page: string | undefined;
-  /** Whether it's the chosen item, while the picker shows a check. */
+  /** Whether it's the chosen item while the picker shows a check, or whether its toggle is on. */
   "aria-checked": "true" | "false" | undefined;
+  /** Its `shortcut` for assistive technology, once the platform is known. */
+  "aria-keyshortcuts": string | undefined;
 };
 
 /** A row of the list, with what it shows and the props its `CommandItem` takes. */
@@ -37,6 +39,12 @@ export type PickerRow = {
   icon: unknown;
   /** Whether choosing it opens a page. */
   opens: boolean;
+  /** Its keyboard shortcut, in UI SDK's syntax. */
+  shortcut: string | undefined;
+  /** Whether its toggle is on, for a row that has one. */
+  checked: boolean | undefined;
+  /** Whether choosing it closes the list, when the row says. */
+  closeOnSelect: boolean | undefined;
   option: PickerOption;
 };
 
@@ -71,10 +79,19 @@ const option = (value: string, label: string, rest: Partial<PickerOption> = {}):
   disabled: false,
   page: undefined,
   "aria-checked": undefined,
+  "aria-keyshortcuts": undefined,
   ...rest,
 });
 
-const itemRow = (item: PickerItem<unknown>, chosen: string | null, check: boolean): PickerRow => {
+type RowOptions = {
+  chosen: string | null;
+  check: boolean;
+  keyshortcuts: ((keys: string) => string) | undefined;
+};
+
+const ariaChecked = (on: boolean) => (on ? "true" : "false");
+
+const itemRow = (item: PickerItem<unknown>, { chosen, check, keyshortcuts }: RowOptions): PickerRow => {
   const opens = item.items !== undefined;
   const keywords = [...(item.keywords ?? []), ...(item.description ? [item.description] : [])];
   return {
@@ -86,16 +103,26 @@ const itemRow = (item: PickerItem<unknown>, chosen: string | null, check: boolea
     metaLabel: item.meta === undefined ? undefined : item.metaLabel,
     icon: item.icon,
     opens,
+    shortcut: item.shortcut,
+    checked: opens ? undefined : item.checked,
+    closeOnSelect: item.closeOnSelect,
     option: option(itemKey(item.value), item.label, {
       keywords: keywords.length ? keywords : undefined,
       disabled: item.disabled ?? false,
       page: opens ? itemKey(item.value) : undefined,
-      "aria-checked": check && !opens ? (item.value === chosen ? "true" : "false") : undefined,
+      "aria-checked": opens
+        ? undefined
+        : item.checked !== undefined
+          ? ariaChecked(item.checked)
+          : check
+            ? ariaChecked(item.value === chosen)
+            : undefined,
+      "aria-keyshortcuts": item.shortcut && keyshortcuts ? keyshortcuts(item.shortcut) : undefined,
     }),
   };
 };
 
-const actionRow = (action: PickerAction<unknown>): PickerRow => ({
+const actionRow = (action: PickerAction<unknown>, { keyshortcuts }: RowOptions): PickerRow => ({
   kind: "action",
   value: action.id,
   label: action.label,
@@ -104,8 +131,12 @@ const actionRow = (action: PickerAction<unknown>): PickerRow => ({
   metaLabel: undefined,
   icon: action.icon,
   opens: false,
+  shortcut: action.shortcut,
+  checked: undefined,
+  closeOnSelect: action.closeOnSelect,
   option: option(actionKey(action.id), action.label, {
     keywords: action.description ? [action.description] : undefined,
+    "aria-keyshortcuts": action.shortcut && keyshortcuts ? keyshortcuts(action.shortcut) : undefined,
   }),
 });
 
@@ -118,19 +149,34 @@ const backRow = (page: string, label: string): PickerRow => ({
   metaLabel: undefined,
   icon: undefined,
   opens: false,
+  shortcut: undefined,
+  checked: undefined,
+  closeOnSelect: undefined,
   option: option(backKey(page), label),
 });
 
 /**
  * The list as pages of sections: each page's items under their `group`s in the order groups first appear, then a
  * footer, which holds the `actions` on the first page and the way back on the others. The `chosen` item is
- * `aria-checked` while `check` is on.
+ * `aria-checked` while `check` is on, and an item with `checked` always is. With `keyshortcuts`, a row's `shortcut`
+ * becomes its `aria-keyshortcuts`.
  */
 export function pickerPages(
   items: PickerItem<unknown>[],
   actions: PickerAction<unknown>[],
-  { chosen, check, backLabel }: { chosen: string | null; check: boolean; backLabel: string },
+  {
+    chosen,
+    check,
+    backLabel,
+    keyshortcuts,
+  }: {
+    chosen: string | null;
+    check: boolean;
+    backLabel: string;
+    keyshortcuts?: ((keys: string) => string) | undefined;
+  },
 ): PickerPage[] {
+  const rowOptions: RowOptions = { chosen, check, keyshortcuts };
   const pages: PickerPage[] = [];
   const visit = (level: PickerItem<unknown>[], page: string | undefined) => {
     const sections: PickerSection[] = [];
@@ -142,9 +188,12 @@ export function pickerPages(
         groups.set(item.group, section);
         sections.push(section);
       }
-      section.rows.push(itemRow(item, chosen, check));
+      section.rows.push(itemRow(item, rowOptions));
     }
-    const footer = page === undefined ? actions.map(actionRow) : [backRow(page, backLabel)];
+    const footer =
+      page === undefined
+        ? actions.map((action) => actionRow(action, rowOptions))
+        : [backRow(page, backLabel)];
     if (footer.length) sections.push({ label: undefined, footer: true, rows: footer });
     pages.push({ page, sections });
     for (const item of level) if (item.items) visit(item.items, itemKey(item.value));

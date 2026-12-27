@@ -524,9 +524,13 @@ export {
   type PickerState,
   type PickerTriggerState,
   type PickerValueChangeReason,
+  type PickerVirtual,
+  type PickerVirtualSection,
+  type PickerVirtualState,
   pickerBase,
   pickerPages,
   pickerPrimitive,
+  pickerVirtual,
 } from "./picker/index.js";
 export {
   type PlanApi,

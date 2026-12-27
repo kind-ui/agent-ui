@@ -32,6 +32,7 @@ export type ThreadSearchSelectReason = PickerValueChangeReason;
 export type ThreadSearchOptions = Omit<
   PickerBaseOptions,
   | "actions"
+  | "closeOnSelect"
   | "onAction"
   | "value"
   | "defaultValue"

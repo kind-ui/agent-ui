@@ -5,17 +5,31 @@ import {
   type PickerBaseOptions,
   type PickerBaseSlots,
   type PickerBaseState,
+  type PickerSearchOptions,
+  type PickerSelectOptions,
   pickerBase,
 } from "./base.js";
+import { pickerVirtual } from "./virtual.js";
 
-export type PickerOptions = PickerBaseOptions & {
-  /**
-   * The rows to choose from, grouped by their `group` in the order groups first appear. An item with `items` opens a
-   * page of them. Every `value` is unique across all pages. The primitive passes each `icon` through untouched.
-   * @default []
-   */
-  items?: PickerItem<unknown>[];
-};
+export type PickerOptions = PickerBaseOptions &
+  PickerSearchOptions &
+  PickerSelectOptions & {
+    /**
+     * The rows to choose from, grouped by their `group` in the order groups first appear. An item with `items` opens a
+     * page of them. Every `value` is unique across all pages. The primitive passes each `icon` through untouched.
+     * Above 100 rows without pages, only the rows near view render.
+     * @default []
+     */
+    items?: PickerItem<unknown>[];
+    /** The rows shown while the search is empty, like recent commands, in place of `items`. */
+    emptyItems?: PickerItem<unknown>[];
+    /**
+     * `"dialog"` opens the list in a modal dialog over the page, as a command palette does, a sheet on small touch
+     * screens. Read as the picker mounts.
+     * @default "popover"
+     */
+    popup?: "popover" | "dialog";
+  };
 
 export type PickerState = PickerBaseState;
 export type PickerApi = PickerBaseApi;
@@ -32,9 +46,19 @@ const base = pickerBase<PickerOptions>({
   kind: "picker",
   label: "Choose",
   sharedTrigger: true,
+  search: true,
+  select: "option",
+  popup: (options) => options.popup,
+  virtual: pickerVirtual,
   toItems: (options) => options.items ?? noItems,
+  emptyItems: (options) => options.emptyItems,
 });
 
+/**
+ * A button whose popover, or dialog, holds a searchable list of rows: groups, pages, two-line rows, trailing text,
+ * shortcuts, toggles and footer actions. With `onSelect` a row runs a command rather than becoming the value, and with
+ * `filter: false` the host searches.
+ */
 export const pickerPrimitive: PickerPrimitive = definePrimitive<
   PickerOptions,
   PickerState,
@@ -42,11 +66,24 @@ export const pickerPrimitive: PickerPrimitive = definePrimitive<
   PickerSlots
 >({
   name: "kind-picker",
-  options: { ...base.options, items: "value" },
+  options: {
+    ...base.options,
+    items: "value",
+    emptyItems: "value",
+    popup: "string",
+    query: "string",
+    defaultQuery: "string",
+    onQueryChange: "callback",
+    filter: "boolean",
+    status: "string",
+    loadingText: "string",
+    errorText: "string",
+    onSelect: "callback",
+  },
   state: base.state,
   sync: base.sync,
-  controlled: base.controlled,
+  controlled: [...base.controlled, "query"],
   api: base.api,
   slots: (slot) => base.slots(slot),
-  agent: base.agent,
+  agent: { ...base.agent, actions: [...base.agent.actions, "select"] },
 });

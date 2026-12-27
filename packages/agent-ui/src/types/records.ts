@@ -319,6 +319,15 @@ export interface PickerItem<Icon = unknown> {
   group?: string;
   disabled?: boolean;
   items?: PickerItem<Icon>[];
+  /**
+   * A keyboard shortcut shown at the row's end, in UI SDK's shortcut syntax, like `"mod+shift+p"`. It's only shown:
+   * the host registers the key.
+   */
+  shortcut?: string;
+  /** Whether a toggle the row runs is on, shown with a check whatever is chosen. Leave it out for other rows. */
+  checked?: boolean;
+  /** Whether choosing it closes the list, over the picker's own `closeOnSelect`. */
+  closeOnSelect?: boolean;
 }
 
 /** A footer row of a picker, like "More models". */
@@ -327,6 +336,10 @@ export interface PickerAction<Icon = unknown> {
   label: string;
   description?: string;
   icon?: Icon;
+  /** A keyboard shortcut shown at the row's end, in UI SDK's shortcut syntax. The host registers the key. */
+  shortcut?: string;
+  /** Whether running it closes the list, over the picker's own `closeOnSelect`. */
+  closeOnSelect?: boolean;
 }
 
 /** A tool an MCP server offers, on or off for the agent. */
