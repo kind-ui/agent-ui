@@ -121,11 +121,28 @@ test("unsafe link and image urls become null", () => {
   assert.equal(url("[x](< JaVaScRiPt:x>)"), null);
   assert.equal(url("[x](data:text/html,x)"), null);
   assert.equal(url("![x](javascript:x)"), null);
-  assert.equal(url("[x](/docs)"), "/docs");
   assert.equal(url("[x](mailto:a@b.c)"), "mailto:a@b.c");
   assert.equal(url("[x](HTTPS://a.b)"), "HTTPS://a.b");
   assert.equal(url("[x][d]\n\n[d]: javascript:x"), null);
   assert.equal(url("[x][d]\n\n[d]: https://a.b"), "https://a.b");
+});
+
+test("relative Markdown links retain their source without a navigation target", () => {
+  for (const path of [
+    "src/main.ts",
+    "/docs",
+    "#settings",
+    "//example.com/docs",
+    "https:docs",
+    "https:///docs",
+    "https://:443/docs",
+  ]) {
+    const link = find(parseOne(`[x](${path})`), "link");
+    assert.equal(link.url, null);
+    assert.equal(link.source, path);
+  }
+  assert.equal(find(parseOne("![x](./diagram.png)"), "image").url, "./diagram.png");
+  assert.equal(find(parseOne("[Compose](mailto:?subject=Hello)"), "link").url, "mailto:?subject=Hello");
 });
 
 const withMath = (source, streaming = false) =>

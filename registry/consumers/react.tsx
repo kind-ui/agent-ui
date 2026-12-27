@@ -29,7 +29,7 @@ import { FileTree } from "./components/ui/file-tree.js";
 import { GeneratedImage } from "./components/ui/generated-image.js";
 import { GuardrailNotice } from "./components/ui/guardrail-notice.js";
 import { InlineCitation } from "./components/ui/inline-citation.js";
-import { KindToolbar, KindToolbarButton } from "./components/ui/internal/toolbar.js";
+import { KindToolbar, KindToolbarButton } from "./components/ui/internal-toolbar.js";
 import { Loader } from "./components/ui/loader.js";
 import { Markdown } from "./components/ui/markdown.js";
 import { MarkdownTable } from "./components/ui/markdown-table.js";

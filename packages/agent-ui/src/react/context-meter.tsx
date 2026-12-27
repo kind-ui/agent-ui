@@ -208,11 +208,9 @@ export function ContextMeterLimits({
         <MeterValue>{() => limit.percent}</MeterValue>
         <MeterTrack
           data-pace={limit.pace === undefined ? undefined : ""}
-          style={
-            limit.pace === undefined
-              ? undefined
-              : ({ "--kind-limit-pace": `${limit.pace * 100}%` } as CSSProperties)
-          }
+          {...(limit.pace === undefined
+            ? {}
+            : { style: { "--kind-limit-pace": `${limit.pace * 100}%` } as CSSProperties })}
         >
           <MeterIndicator />
         </MeterTrack>

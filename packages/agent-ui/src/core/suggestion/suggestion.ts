@@ -24,7 +24,7 @@ export type SuggestionOptions = {
    */
   suggestions?: SuggestionItem[];
   /** Called with a suggestion's `id` when a person or `pick` chooses it. Without it the suggestions can't be chosen. */
-  onPick?: (id: string, details: ChangeDetails<SuggestionPickReason>) => void;
+  onPick?: ((id: string, details: ChangeDetails<SuggestionPickReason>) => void) | undefined;
   /**
    * Names the row of suggestions.
    * @default "Suggestions"

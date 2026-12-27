@@ -90,9 +90,9 @@ export type DiffOptions = {
    * Offers Keep on each undecided file and change, and Keep all. Return a promise to show "Keeping…" until it
    * settles; the target stays locked until you report its `decision` or replace the file.
    */
-  onKeep?: (target: DiffTarget, details: DiffActionDetails) => unknown;
+  onKeep?: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
   /** Offers Undo, as `onKeep` offers Keep. Undo all asks first, in place. */
-  onUndo?: (target: DiffTarget, details: DiffActionDetails) => unknown;
+  onUndo?: ((target: DiffTarget, details: DiffActionDetails) => unknown) | undefined;
   /**
    * Whether each change of a file with several has its own Keep and Undo. Turn it off when you can only apply whole
    * files.
@@ -113,11 +113,11 @@ export type DiffOptions = {
    * Resolves colored tokens for a file's lines, as Code Block's does; they show plain until it does. It's called
    * for the lines in view, up to 600 at a time.
    */
-  highlight?: Highlight;
+  highlight?: Highlight | undefined;
   /** @default "Keep" */
-  keepLabel?: string;
+  keepLabel?: string | undefined;
   /** @default "Undo" */
-  undoLabel?: string;
+  undoLabel?: string | undefined;
   /**
    * Whether an agent needs a person to confirm its actions while Undo is offered. UI SDK marks the whole
    * component, so `keep`, `open` and `copy` need one then too.
@@ -138,9 +138,9 @@ export type DiffOptions = {
    * Offers a comment button on each line, and Reply on each thread. Return a promise to show "Sending…" until it
    * settles: the composer closes once it resolves, and keeps its text when it rejects. Add the comment to `threads`.
    */
-  onComment?: (comment: DiffCommentDraft, details: DiffCommentDetails) => unknown;
+  onComment?: ((comment: DiffCommentDraft, details: DiffCommentDetails) => unknown) | undefined;
   /** Offers Resolve and Reopen on each thread. It stays locked until you change the thread's `resolved`. */
-  onResolve?: (target: DiffResolveTarget, details: DiffCommentDetails) => unknown;
+  onResolve?: ((target: DiffResolveTarget, details: DiffCommentDetails) => unknown) | undefined;
 };
 
 export type DiffState = {

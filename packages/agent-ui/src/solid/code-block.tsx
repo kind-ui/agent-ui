@@ -57,7 +57,7 @@ export function CodeBlock(props: CodeBlockProps) {
             <parts.ZoomIn />
             <parts.View />
             <parts.Wrap />
-            <parts.Copy />
+            <parts.Copy nativeButton />
             <parts.FullScreen />
           </parts.Header>
         </Show>

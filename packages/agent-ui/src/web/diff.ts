@@ -568,6 +568,7 @@ export interface KindDiffElement
   /** Called in place of `viewchange`, by a component the Diff sits in. */
   viewHandler?: DiffOptions["onViewChange"];
   files?: DiffOptions["files"];
+  highlight?: DiffOptions["highlight"];
   view?: DiffOptions["view"];
   defaultView?: DiffOptions["defaultView"];
   api: Pick<DiffApi, "setOpen" | "expand" | "setView">;

@@ -126,7 +126,7 @@ export type ModelControlOptions = SettingsBaseOptions & {
    */
   actions?: PickerAction<unknown>[];
   /** Called with an action's `id` when a person or `run` runs it. Cancel it to keep the menu open. */
-  onAction?: (id: string, details: ChangeDetails<ModelControlChangeReason>) => void;
+  onAction?: ((id: string, details: ChangeDetails<ModelControlChangeReason>) => void) | undefined;
   /**
    * Names the trigger, with the chosen model and effort after it ("Model, GPT-5, High effort").
    * @default "Model"

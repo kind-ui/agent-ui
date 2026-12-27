@@ -57,7 +57,7 @@ export type ToolOptions = Omit<StepOptions, "status" | "label"> &
      * Called to run the failed call again: shows Retry beside its error while set. Retry stays unavailable while a
      * returned promise is pending, unless the status changes first.
      */
-    onRetry?: (details: ToolRetryDetails) => unknown;
+    onRetry?: ((details: ToolRetryDetails) => unknown) | undefined;
     /** Colors the input and output code, as Code Block's `highlight` does. */
     highlight?: Highlight;
   };

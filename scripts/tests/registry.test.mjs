@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import catalog, { layerItems } from "../../registry/catalog.mjs";
-import { registryContent, toRegistry, validateCatalog } from "../build-registry.mjs";
+import { installedFilePath, registryContent, toRegistry, validateCatalog } from "../build-registry.mjs";
 import { checkRegistryIntegrity } from "../check-registry-consumers.mjs";
 import { liveCatalog } from "../check-registry-namespace.mjs";
 
@@ -106,7 +106,7 @@ test("hidden items are marked in meta, and files keep their layer's folders", ()
   const registry = toRegistry(catalog);
   const scrollArea = registry.items.find((each) => each.name === "internal-scroll-area-web");
   assert.deepEqual(scrollArea.meta, { layer: "web", hidden: true });
-  assert.equal(scrollArea.files[0].target, "@ui/web/internal/scroll-area.ts");
+  assert.equal(scrollArea.files[0].target, "@ui/web/internal-scroll-area.ts");
   assert.equal(registry.items.find((each) => each.name === "step").files[0].target, "@ui/step.tsx");
 });
 
@@ -114,10 +114,15 @@ test("the integrity check finds unbuilt dependencies and visible internals", () 
   const out = join(dir, "r");
   mkdirSync(out);
   const registry = toRegistry(catalog);
+  for (const each of registry.items) {
+    for (const file of each.files) file.path = installedFilePath(file);
+    if (each.name === "code-block") each.files[0].path = "wrong.tsx";
+  }
   writeFileSync(join(out, "registry.json"), JSON.stringify(registry));
   for (const each of registry.items) {
     const payload = { ...each, files: each.files.map((file) => ({ ...file, content: "x" })) };
     if (each.name === "internal-scroll-area") delete payload.meta;
+    if (each.name === "step") payload.files[0].path = "different.tsx";
     if (each.name !== "internal-toolbar")
       writeFileSync(join(out, `${each.name}.json`), JSON.stringify(payload));
   }
@@ -125,6 +130,8 @@ test("the integrity check finds unbuilt dependencies and visible internals", () 
   assert.match(errors, /internal-toolbar\.json was not built/);
   assert.match(errors, /message: @kind-ui\/internal-toolbar is not served/);
   assert.match(errors, /internal-scroll-area: hidden is wrong/);
+  assert.match(errors, /step: file metadata differs from the registry index/);
+  assert.match(errors, /code-block: file metadata differs from the catalog/);
 });
 
 test("an import outside the item's dependencies, a range and a missing file fail", () => {
@@ -152,6 +159,10 @@ test("shipped files name TS sources without an extension, and keep .svelte and r
     }
   }
   assert.match(registryContent("packages/agent-ui/src/react/tool.tsx"), /from "\.\/markdown"/);
+  assert.match(
+    registryContent("packages/agent-ui/src/react/code-block.tsx"),
+    /from "\.\/internal-scroll-area"/,
+  );
   const svelte = registryContent("packages/agent-ui/src/svelte/tool/index.ts");
   assert.match(svelte, /from "\.\/parts";/);
   assert.match(svelte, /from "\.\/Tool\.svelte";/);
@@ -192,10 +203,10 @@ test("a manifest's components and internals become that layer's items", () => {
     ["@kind-ui/agent-ui", "@ui-sdk/core", "@ui-sdk/vue"],
   );
   // A component that takes the host's words ships the messages provider beside it.
-  assert.deepEqual(targets("code-block-vue"), ["@ui/vue/code-block.ts", "@ui/vue/internal/messages.ts"]);
+  assert.deepEqual(targets("code-block-vue"), ["@ui/vue/code-block.ts", "@ui/vue/internal-messages.ts"]);
   assert.deepEqual(targets("internal-scroll-area-vue"), [
-    "@ui/vue/internal/scroll-area.ts",
-    "@ui/vue/internal/kind-class.ts",
+    "@ui/vue/internal-scroll-area.ts",
+    "@ui/vue/internal-kind-class.ts",
   ]);
   assert.deepEqual(targets("code-block-svelte"), [
     "@ui/svelte/code-block/CodeBlock.svelte",

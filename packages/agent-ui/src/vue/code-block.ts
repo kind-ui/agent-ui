@@ -97,7 +97,7 @@ export const CodeBlock = defineComponent({
           h(parts.ZoomIn),
           h(parts.View),
           h(parts.Wrap),
-          h(parts.Copy),
+          h(parts.Copy, { nativeButton: true }),
           h(parts.FullScreen),
         ]),
       h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),

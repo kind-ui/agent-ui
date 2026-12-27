@@ -60,7 +60,11 @@ export function Toaster({ motion = "auto", ...props }: ToasterProps) {
             </ToastAction>
           )}
           {toast.cancel && (
-            <ToastClose action={toast.cancel.onCancel} data-kind-button="" data-kind-size="sm">
+            <ToastClose
+              {...(toast.cancel.onCancel ? { action: toast.cancel.onCancel } : {})}
+              data-kind-button=""
+              data-kind-size="sm"
+            >
               {toast.cancel.label}
               <PendingMark motion={motion} />
             </ToastClose>

@@ -52,7 +52,7 @@ export type ApprovalModeOptions = MenuBaseOptions & {
    * Called when a person chooses Learn more, with the `learnMoreHref` if there is one. The link opens whatever it
    * does: call `details.event?.preventDefault()` to route it yourself.
    */
-  onLearnMore?: (href: string | undefined, details: ChangeDetails<"item-press">) => void;
+  onLearnMore?: ((href: string | undefined, details: ChangeDetails<"item-press">) => void) | undefined;
   /**
    * Whether an agent needs a person before it acts on the menu, since changing the mode widens or narrows what it may
    * do without asking. Renders `data-agent-confirm` on the root.
