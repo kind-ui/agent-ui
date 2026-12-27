@@ -1,5 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  longCategoryLabel,
+  longCommandDescription,
+} from "../../../packages/agent-ui/tests/fixtures/shared/composer.js";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { isWebElements, layerOf } from "../layer.js";
 import { addBack, travel, watchExit } from "../leaving.js";
@@ -145,6 +149,143 @@ test("@ and / open the Trigger Menu; choosing inserts a token, Escape closes it"
   await expect(page.getByRole("option", { name: /summarize/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("listbox")).toBeHidden();
+});
+
+test("long slash commands fit the popup and scroll with the active option", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 640 });
+  const editor = await open(page, "case=full&long-commands");
+  await editor.click();
+  await page.keyboard.type("/");
+  const popup = page.locator('[data-slot="trigger-menu-content"]');
+  const list = popup.getByRole("listbox");
+  const options = popup.getByRole("option");
+  await expect(options).toHaveCount(60);
+  await expect
+    .poll(() =>
+      popup.evaluate((element) => {
+        const { width, height, top, bottom, left, right } = element.getBoundingClientRect();
+        return (
+          width <= 512 &&
+          height <= 288 &&
+          top >= 0 &&
+          bottom <= innerHeight &&
+          left >= 0 &&
+          right <= innerWidth
+        );
+      }),
+    )
+    .toBe(true);
+  expect(
+    await options.evaluateAll((rows) =>
+      rows.every((row) => {
+        const description = row.querySelector("[data-description]");
+        return (
+          row.getBoundingClientRect().height <= 36 &&
+          description &&
+          description.clientWidth > 0 &&
+          description.scrollWidth > description.clientWidth &&
+          getComputedStyle(description).textOverflow === "ellipsis"
+        );
+      }),
+    ),
+  ).toBe(true);
+  await expect(options.first()).toHaveAccessibleName("command-1");
+  await expect(options.first()).toHaveAccessibleDescription(longCommandDescription);
+  const last = options.last();
+  await expect(last).not.toBeInViewport();
+  for (let index = 0; index < 59; index++) await editor.press("ArrowDown");
+  const id = await last.getAttribute("id");
+  expect(id).toBeTruthy();
+  await expect(editor).toHaveAttribute("aria-activedescendant", id ?? "");
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
+test("a narrow trigger menu honors custom caps and keeps the category chevron visible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 360 });
+  const editor = await open(page, "case=full&long-commands");
+  await page.addStyleTag({
+    content:
+      ":root { --kind-composer-trigger-menu-max-width: 8rem; --kind-composer-trigger-menu-max-height: 7rem; }",
+  });
+  const popup = page.locator('[data-slot="trigger-menu-content"]');
+  await editor.click();
+  await page.keyboard.type("/");
+  await expect(popup.getByRole("option")).toHaveCount(60);
+  await expect
+    .poll(() =>
+      popup.evaluate((element) => {
+        const { width, height, left, right, top, bottom } = element.getBoundingClientRect();
+        return (
+          width <= 128 &&
+          height <= 112 &&
+          left >= 0 &&
+          right <= innerWidth &&
+          top >= 0 &&
+          bottom <= innerHeight
+        );
+      }),
+    )
+    .toBe(true);
+  await editor.press("Escape");
+  await editor.press("Backspace");
+  await page.keyboard.type("@");
+  const option = popup.getByRole("option", { name: longCategoryLabel });
+  await expect(option).toBeVisible();
+  expect(
+    await option.evaluate((element) => {
+      const label = element.querySelector("[data-composer-trigger-label]");
+      const chevron = element.querySelector("[data-composer-category]")?.getBoundingClientRect();
+      return (
+        label &&
+        label.scrollWidth > label.clientWidth &&
+        chevron &&
+        chevron.right <= element.getBoundingClientRect().right
+      );
+    }),
+  ).toBe(true);
+  await option.click();
+  await expect(popup.getByRole("option", { name: "README.md" })).toBeVisible();
+  await popup.locator('[data-slot="kind-composer-trigger-back"]').click();
+  await expect(option).toBeVisible();
+});
+
+test("a host-authored Web trigger row keeps its label and description", async ({ page }, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Web Components markup");
+  const editor = await open(page);
+  const list = page.locator("ui-trigger-menu-list");
+  await list.evaluate((element) => {
+    element.insertAdjacentHTML(
+      "beforeend",
+      '<ui-trigger-menu-item value="summarize" aria-label="Custom summary" title="Custom help">My summary</ui-trigger-menu-item>',
+    );
+  });
+  await editor.click();
+  await page.keyboard.type("/");
+  const option = list.getByRole("option", { name: "Custom summary" });
+  await expect(option).toHaveText("My summary");
+  await expect(option).toHaveAccessibleDescription("Custom help");
+});
+
+test("a portaled trigger menu reads its caps from the portal container", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "React portal fixture");
+  const editor = await open(page, "case=full&long-commands&trigger-portal");
+  await page.addStyleTag({
+    content:
+      "[data-trigger-portal] { --kind-composer-trigger-menu-max-width: 12rem; --kind-composer-trigger-menu-max-height: 8rem; }",
+  });
+  await editor.click();
+  await page.keyboard.type("/");
+  const popup = page.locator('[data-trigger-portal] [data-slot="trigger-menu-content"]');
+  await expect(popup.getByRole("option")).toHaveCount(60);
+  await expect
+    .poll(() =>
+      popup.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return width <= 192 && height <= 128;
+      }),
+    )
+    .toBe(true);
 });
 
 const token = (editor: Locator) => editor.locator('[data-slot="token-input-token"]');

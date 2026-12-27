@@ -18,7 +18,7 @@ export const KindTriggerMenuInput = withKindClass(
 );
 export const KindTriggerMenuContent = withKindClass(
   TriggerMenuContent,
-  "z-50 min-w-40 rounded-[var(--kind-popup-radius)] bg-[var(--kind-color-raised)] p-[var(--kind-popup-padding)] text-[length:var(--kind-text-md)]/5 text-[var(--kind-color-fg)] shadow-[var(--kind-shadow-popover)] outline-hidden",
+  "z-50 min-w-[var(--kind-trigger-menu-min-width,10rem)] rounded-[var(--kind-popup-radius)] bg-[var(--kind-color-raised)] p-[var(--kind-popup-padding)] text-[length:var(--kind-text-md)]/5 text-[var(--kind-color-fg)] shadow-[var(--kind-shadow-popover)] outline-hidden",
   "KindTriggerMenuContent",
 );
 export const KindTriggerMenuList = withKindClass(TriggerMenuList, "flex flex-col", "KindTriggerMenuList");

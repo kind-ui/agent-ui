@@ -135,11 +135,21 @@ export const ComposerInput = defineComponent({
 });
 
 const triggerItem = (item: ComposerTriggerRow) =>
-  h(KindTriggerMenuItem, { key: item.value, value: item.value, label: item.label }, () => [
-    h("span", item.label),
-    item.description ? h("span", { "data-description": "" }, item.description) : null,
-    item.category ? h("span", { "data-composer-category": "", "aria-hidden": "true" }) : null,
-  ]);
+  h(
+    KindTriggerMenuItem,
+    {
+      key: item.value,
+      value: item.value,
+      label: item.label,
+      "aria-label": item.label,
+      title: item.description,
+    },
+    () => [
+      h("span", { "data-composer-trigger-label": "" }, item.label),
+      item.description ? h("span", { "data-description": "" }, item.description) : null,
+      item.category ? h("span", { "data-composer-category": "", "aria-hidden": "true" }) : null,
+    ],
+  );
 
 /**
  * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
@@ -159,7 +169,7 @@ export const ComposerTriggerMenu = defineComponent({
             () => [
               h(TriggerMenuHint, { "data-composer-trigger-hint": "" }),
               h(TriggerMenuStatus, { "data-composer-trigger-status": "" }),
-              h(KindTriggerMenuContent, attrs, () => [
+              h(KindTriggerMenuContent, { ...attrs, "data-composer-trigger-popup": "" }, () => [
                 h(parts.TriggerHeading, null, {
                   default: ({ state: heading }: { state: { label: string } }) => [
                     h(parts.TriggerBack),
