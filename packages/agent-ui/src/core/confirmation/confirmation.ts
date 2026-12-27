@@ -52,7 +52,7 @@ export type ConfirmationDecisionOption = {
    * Asks for feedback first: a person's first press opens the reason box, and pressing the option again sends what
    * they wrote as `reason`.
    */
-  reason?: boolean;
+  reason?: boolean | undefined;
 };
 
 export type ConfirmationOptionDecision = ConfirmationDecision & { optionId: string };
@@ -89,7 +89,7 @@ export type ConfirmationOptions = {
    * for a new `approvalId`.
    * @default false
    */
-  reason?: boolean;
+  reason?: boolean | undefined;
   /** @default "Approve" */
   approveLabel?: string | undefined;
   /** @default "Deny" */

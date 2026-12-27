@@ -54,11 +54,11 @@ export type QuestionOptions = {
    */
   stepByStep?: boolean;
   /** The current question's index in step mode. Passing it controls the step: change it in `onStepChange`. */
-  step?: number;
+  step?: number | undefined;
   /** The step at first, when `step` isn't passed. @default 0 */
-  defaultStep?: number;
+  defaultStep?: number | undefined;
   /** Called when the step changes, with what caused it. Cancel `details` to refuse the change. */
-  onStepChange?: (step: number, details: ChangeDetails<QuestionStepChangeReason>) => void;
+  onStepChange?: ((step: number, details: ChangeDetails<QuestionStepChangeReason>) => void) | undefined;
   /**
    * The answers by question id. Passing it controls them: change them in `onValueChange`. Don't pass it with
    * `defaultValue`. A `secret`'s answer is never in it: only `onSubmit` gets one.
@@ -88,19 +88,19 @@ export type QuestionOptions = {
    */
   submitted?: Answers;
   /** Who answered, like "Alex", shown in the summary beside `answeredAt`. */
-  answeredBy?: string;
+  answeredBy?: string | undefined;
   /** When the questions were answered, as an ISO 8601 date-time, shown in the summary. */
-  answeredAt?: string;
+  answeredAt?: string | undefined;
   /** The time zone `answeredAt` reads in, like "Europe/Paris". Defaults to UTC, so server markup agrees. */
-  timeZone?: string;
+  timeZone?: string | undefined;
   /**
    * Shows the questions but lets no one answer, like when the run has ended or the person may not answer.
    * `disabledReason` says why.
    * @default false
    */
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   /** Why no one can answer, shown in the actions row while `disabled`, like "Only the owner can answer". */
-  disabledReason?: string;
+  disabledReason?: string | undefined;
   /**
    * Names the form, like "Deploy questions".
    * @default "Questions"

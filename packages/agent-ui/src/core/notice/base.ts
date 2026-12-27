@@ -47,7 +47,7 @@ export type NoticeOptions = LabelOptions<NoticeBaseMessages> & {
    * `label`, else the variant, still names the notice.
    * @default false
    */
-  compact?: boolean;
+  compact?: boolean | undefined;
   /**
    * Where focus goes when Dismiss is pressed. Defaults to the next element Tab reaches after the notice, else the
    * last one before it.

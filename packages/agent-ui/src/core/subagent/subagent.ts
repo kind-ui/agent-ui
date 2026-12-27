@@ -19,24 +19,24 @@ export type SubagentOptions = StepOptions & {
   /** The subagent's final answer, as markdown, shown once the status is `complete`. */
   result?: string;
   /** The model it runs on, like "GPT-5 · High", shown in the meta after the status. */
-  model?: string;
+  model?: string | undefined;
   /**
    * The latest progress, like "Reading `auth.ts`", shown as one line under the header while the subagent runs. Pass
    * it, even empty, from the start, so the line keeps its place and the content under it never moves.
    */
-  progress?: string;
+  progress?: string | undefined;
   /**
    * Why the subagent needs a person, like "Waiting for approval". While set, its mark asks for input, the meta says
    * it, and it's announced.
    */
-  attention?: string;
+  attention?: string | undefined;
   /** Where the subagent's own view lives, like its thread. Shows Open as a link. Only `http`, `https` and `mailto`. */
-  href?: string;
+  href?: string | undefined;
   /**
    * Called when Open is pressed. Shows Open as a button while set and there's no `href`; with one, the link calls it
    * too.
    */
-  onOpen?: (details: ActionDetails) => unknown;
+  onOpen?: ((details: ActionDetails) => unknown) | undefined;
   /**
    * Called when the subagent is stopped. Shows the Stop button while set and the subagent hasn't finished. Return
    * a promise to keep Stop pending until it settles: a rejection makes it available again.

@@ -64,7 +64,7 @@ export type ToolOptions = Omit<StepOptions, "status" | "label"> &
      * The name a result renderer is registered under, like "web-search", so calls named differently by each backend
      * render their results the same way. Defaults to the call's `name`.
      */
-    resultKind?: string;
+    resultKind?: string | undefined;
   };
 
 /** What a result renderer gets: the call's output, as the host passed it. */
