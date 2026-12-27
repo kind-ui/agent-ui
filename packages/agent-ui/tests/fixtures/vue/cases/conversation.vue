@@ -33,6 +33,7 @@ export const variants = [
   "chat-10",
   "chat-500",
   "virtual",
+  "navigation",
   "turns",
   "turns-virtual",
   "remount",
@@ -87,10 +88,16 @@ const Row = defineComponent({
 
 const Chat = defineComponent({
   name: "Chat",
-  props: { count: { type: Number, required: true }, virtualize: Boolean, turns: Boolean },
+  props: {
+    count: { type: Number, required: true },
+    virtualize: Boolean,
+    turns: Boolean,
+    navigation: Boolean,
+  },
   setup(props) {
     const all = shallowRef(messages(0, props.count));
     const controller = createConversationController();
+    let range: import("@kind-ui/agent-ui/core").ConversationVisibleRange | null = null;
     onMounted(() => {
       let appended = props.count;
       let older = 0;
@@ -114,6 +121,7 @@ const Chat = defineComponent({
           remove: (n = 1) => {
             all.value = all.value.slice(0, -n);
           },
+          visibleRange: () => range,
         },
       });
     });
@@ -128,6 +136,11 @@ const Chat = defineComponent({
           virtualize: props.virtualize,
           rowKey: (index: number) => all.value[index]?.id ?? String(index),
           controller,
+          ...(props.navigation && {
+            onVisibleRangeChange: (value: typeof range) => {
+              range = value;
+            },
+          }),
           ...(props.turns && { turnStart: (index: number) => all.value[index]?.role === "user" }),
           ...(props.turns && props.virtualize && { turnMarks: [0, 500, 998] }),
           class: "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]",
@@ -356,6 +369,7 @@ defineProps<{ variant: string; params: URLSearchParams }>();
   <Chat v-else-if="variant === 'chat-10'" :count="10" />
   <Chat v-else-if="variant === 'chat-500'" :count="500" />
   <Chat v-else-if="variant === 'virtual'" :count="1000" virtualize />
+  <Chat v-else-if="variant === 'navigation'" :count="1000" virtualize navigation />
   <Chat v-else-if="variant === 'turns'" :count="32" turns />
   <Chat v-else-if="variant === 'turns-virtual'" :count="1000" virtualize turns />
   <Remount v-else-if="variant === 'remount'" />

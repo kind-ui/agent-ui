@@ -212,6 +212,7 @@ export {
   type ConversationRetryDetails,
   type ConversationState,
   type ConversationStatus,
+  type ConversationVisibleRange,
   conversationPrimitive,
   createConversationController,
   createFollowController,

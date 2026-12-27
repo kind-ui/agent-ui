@@ -9,6 +9,7 @@ type Fixture = {
     prepend(n?: number): void;
     stream(chunk: string): void;
     remove(n?: number): void;
+    visibleRange(): { first: { key: string }; last: { key: string } } | null;
   };
 };
 
@@ -26,10 +27,13 @@ const open = async (page: Page, name = "chat") => {
   await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-following", "");
 };
 const call = <K extends keyof Fixture["kindConversation"]>(page: Page, method: K, arg?: number | string) =>
-  page.evaluate(([m, a]) => (window as unknown as Fixture).kindConversation[m as K](a as never), [
-    method,
-    arg,
-  ] as const);
+  page.evaluate(
+    ([m, a]) =>
+      (window as unknown as Fixture).kindConversation[m](a as never) as ReturnType<
+        Fixture["kindConversation"][K]
+      >,
+    [method, arg] as const,
+  );
 const viewport = (page: Page) => page.locator('[data-slot="kind-conversation-viewport"]');
 const jump = (page: Page) => page.getByRole("button", { name: /^Jump to latest/ });
 const distanceFromEnd = (page: Page) =>
@@ -410,6 +414,36 @@ test("virtualize renders only the rows in view", async ({ page }) => {
   expect(await rows.count()).toBeLessThan(100);
   await atEnd(page);
   await expect(rows.last().locator("[data-message]")).toHaveAttribute("data-message", "m999");
+});
+
+test("visible range reports intersecting virtual rows, not overscan", async ({ page }) => {
+  await open(page, "navigation");
+  const matches = () =>
+    viewport(page).evaluate((view) => {
+      const top = view.getBoundingClientRect().top + view.clientTop;
+      const bottom = top + view.clientHeight;
+      const rows = [...view.querySelectorAll('[data-slot="kind-conversation-row"]')];
+      const visible = rows.flatMap((row) => {
+        const { top: start, bottom: end } = row.getBoundingClientRect();
+        const key = row.querySelector("[data-message]")?.getAttribute("data-message");
+        return key && end > top && start < bottom ? [key] : [];
+      });
+      const range = (window as unknown as Fixture).kindConversation.visibleRange();
+      return (
+        visible.length > 0 &&
+        visible.length < rows.length &&
+        range !== null &&
+        range.first.key === visible[0] &&
+        range.last.key === visible.at(-1)
+      );
+    });
+  await expect.poll(matches).toBe(true);
+  const before = await call(page, "visibleRange");
+  await viewport(page).evaluate((view) => {
+    view.scrollTop -= 600;
+  });
+  await expect.poll(() => call(page, "visibleRange")).not.toEqual(before);
+  await expect.poll(matches).toBe(true);
 });
 
 test("shows the empty part with no messages", async ({ page }) => {

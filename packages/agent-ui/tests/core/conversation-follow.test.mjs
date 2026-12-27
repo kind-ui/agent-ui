@@ -26,11 +26,79 @@ test("jump reaches the host virtualizer's last row and resumes following", () =>
     initialCount: 8,
     scrollToIndex: (...args) => calls.push(args),
   });
+
   follow.update(10);
   follow.jump("smooth");
   assert.deepEqual(calls, [[9, { behavior: "smooth" }]]);
   assert.equal(follow.get().following, true);
   assert.equal(follow.get().unread, 0);
+});
+
+test("host visibility reports keyed endpoints once per frame and skips duplicates", (t) => {
+  const frames = new Map();
+  let frame = 0;
+  globalThis.requestAnimationFrame = (run) => {
+    frames.set(++frame, run);
+    return frame;
+  };
+  globalThis.cancelAnimationFrame = (id) => frames.delete(id);
+  t.after(() => {
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  });
+  const paint = () => {
+    for (const [id, run] of frames) {
+      frames.delete(id);
+      run();
+    }
+  };
+  const viewport = Object.assign(new EventTarget(), {
+    children: [],
+    ownerDocument: {},
+    style: new Map(),
+    getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+    scrollTop: 115,
+    scrollHeight: 500,
+    clientHeight: 100,
+  });
+  viewport.style.getPropertyValue = (key) => viewport.style.get(key) ?? "";
+  viewport.style.getPropertyPriority = () => "";
+  viewport.style.setProperty = (key, value) => viewport.style.set(key, value);
+  viewport.style.removeProperty = (key) => viewport.style.delete(key);
+  const keys = ["a", "b", "c", "d"];
+  let visible = [1, 2];
+  const ranges = [];
+  const follow = core.createFollowController({
+    initial: false,
+    initialCount: keys.length,
+    rowKey: (index) => keys[index],
+    getVisibleRange: () => visible,
+    onVisibleRangeChange: (range) => ranges.push(range),
+  });
+  const disconnect = follow.connect(viewport);
+  follow.refresh();
+  follow.refresh();
+  assert.equal(frames.size, 1);
+  paint();
+  assert.deepEqual(ranges, [{ first: { index: 1, key: "b" }, last: { index: 2, key: "c" } }]);
+
+  follow.refresh();
+  paint();
+  assert.equal(ranges.length, 1);
+
+  keys.unshift("older");
+  visible = [2, 3];
+  follow.update(keys.length, "prepend");
+  paint();
+  assert.deepEqual(ranges.at(-1), { first: { index: 2, key: "b" }, last: { index: 3, key: "c" } });
+
+  visible = null;
+  viewport.dispatchEvent(new Event("scroll"));
+  paint();
+  assert.equal(ranges.at(-1), null);
+  follow.refresh();
+  disconnect();
+  assert.equal(frames.size, 0);
 });
 
 const away = { following: false, newCount: 0, count: 10 };
