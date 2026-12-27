@@ -131,6 +131,7 @@ export default {
     "wave-3/question.spec.ts",
     "wave-3/checkpoint.spec.ts",
     "wave-1/budgets.spec.ts",
+    "wave-1/timing-budgets.spec.ts",
 
     "wave-3/reasoning-effort.spec.ts",
     "wave-3/context-meter.spec.ts",

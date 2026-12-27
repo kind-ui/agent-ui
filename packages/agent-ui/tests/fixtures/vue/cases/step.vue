@@ -1,5 +1,5 @@
 <script lang="ts">
-export const variants = ["list", "reduced", "none"] as const;
+export const variants = ["list", "reduced", "none", "disclosure"] as const;
 </script>
 
 <script setup lang="ts">
@@ -16,9 +16,13 @@ import {
   StepTitle,
   StepTrigger,
 } from "../../../../src/vue/step.js";
+import { Markdown } from "../../../../src/vue/markdown.js";
+import { disclosure } from "../../shared/disclosure.js";
+import { answer } from "../../shared/markdown.js";
 import { expose } from "../../shared/expose.js";
 
-defineProps<{ variant: string; params: URLSearchParams }>();
+const props = defineProps<{ variant: string; params: URLSearchParams }>();
+const open = disclosure(props.params);
 
 type Row = { id: string; title: string; status: StepStatus; meta?: string; body: string; duration?: number };
 
@@ -81,6 +85,31 @@ onMounted(() =>
       <StepChildren />
     </Step>
   </StepList>
+  <div
+    v-else-if="variant === 'disclosure'"
+    data-disclosure-scope=""
+    :data-kind-motion="open.scope"
+    class="w-[36rem] max-w-full p-4"
+  >
+    <Step status="complete" :motion="open.motion">
+      <StepTrigger>
+        <StepIcon />
+        <StepTitle>Read the retry helper</StepTitle>
+      </StepTrigger>
+      <StepContent>
+        <Markdown :source="answer" />
+        <Step status="complete">
+          <StepTrigger>
+            <StepIcon />
+            <StepTitle>Check the delays</StepTitle>
+          </StepTrigger>
+          <StepContent>
+            <p>Each delay doubles.</p>
+          </StepContent>
+        </Step>
+      </StepContent>
+    </Step>
+  </div>
   <Step v-else :motion="variant === 'reduced' ? 'reduced' : 'none'" :status="status">
     <StepTrigger>
       <StepIcon />
