@@ -1,17 +1,20 @@
 import { guardrailNoticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
+import { withMessages } from "../internal/messages.js";
 
-export const parts = createParts(guardrailNoticePrimitive, {
-  root: "div",
-  icon: "span",
-  title: "p",
-  reason: "p",
-  "detail-trigger": "button",
-  detail: "div",
-  description: "div",
-  actions: "div",
-  dismiss: "button",
-});
+export const parts = withMessages(
+  createParts(guardrailNoticePrimitive, {
+    root: "div",
+    icon: "span",
+    title: "p",
+    reason: "p",
+    "detail-trigger": "button",
+    detail: "div",
+    description: "div",
+    actions: "div",
+    dismiss: "button",
+  }),
+);
 
 export { default as GuardrailNotice } from "./GuardrailNotice.svelte";
 /** The bare root, for arranging the parts yourself. */

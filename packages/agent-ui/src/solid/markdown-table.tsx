@@ -1,4 +1,4 @@
-import { MARKDOWN_TABLE_FORMATS, markdownTablePrimitive } from "@kind-ui/agent-ui/core";
+import { type MarkdownTableFormatRow, markdownTablePrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
@@ -11,6 +11,7 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
+import { withMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -28,6 +29,7 @@ const parts = createParts(markdownTablePrimitive, {
   "formats-content": "span",
   table: "table",
 });
+const Root = withMessages(parts.Root);
 
 export type MarkdownTableProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The table's `thead` and `tbody`. */
@@ -48,15 +50,17 @@ function Formats() {
             )}
           </parts.FormatsTrigger>
           <parts.FormatsContent>
-            <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
-              <For each={MARKDOWN_TABLE_FORMATS}>
-                {({ value, label }) => (
-                  <KindMenuItem value={value} label={label}>
-                    <KindMenuItemContent label={label} />
-                  </KindMenuItem>
-                )}
-              </For>
-            </KindMenuContent>
+            {(state: { rows: MarkdownTableFormatRow[] }) => (
+              <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
+                <For each={state.rows}>
+                  {({ value, label }) => (
+                    <KindMenuItem value={value} label={label}>
+                      <KindMenuItemContent label={label} />
+                    </KindMenuItem>
+                  )}
+                </For>
+              </KindMenuContent>
+            )}
           </parts.FormatsContent>
         </KindMenu>
       )}
@@ -70,7 +74,7 @@ function Formats() {
  */
 export function MarkdownTable(props: MarkdownTableProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <Root {...omit(props, "children")}>
       <parts.Header>
         <parts.Copy />
         <Formats />
@@ -85,6 +89,6 @@ export function MarkdownTable(props: MarkdownTableProps) {
           <KindScrollAreaThumb />
         </KindScrollAreaScrollbar>
       </KindScrollArea>
-    </parts.Root>
+    </Root>
   );
 }

@@ -1,16 +1,19 @@
 import { noticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
+import { withMessages } from "../internal/messages.js";
 
-export const parts = createParts(noticePrimitive, {
-  root: "div",
-  icon: "span",
-  title: "p",
-  description: "div",
-  reset: "p",
-  actions: "div",
-  copy: "button",
-  dismiss: "button",
-});
+export const parts = withMessages(
+  createParts(noticePrimitive, {
+    root: "div",
+    icon: "span",
+    title: "p",
+    description: "div",
+    reset: "p",
+    actions: "div",
+    copy: "button",
+    dismiss: "button",
+  }),
+);
 
 export { default as Notice } from "./Notice.svelte";
 /** The bare root, for arranging the parts yourself. */

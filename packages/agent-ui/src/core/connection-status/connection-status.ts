@@ -11,9 +11,17 @@ import {
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
+import {
+  type LabelOptions,
+  type Labels,
+  type PluralLabel,
+  type Translate,
+  translatorFor,
+} from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { nearestTabStop } from "../tab-stop.js";
+import { CONNECTION_STATUS_MESSAGES, type ConnectionStatusMessages } from "./messages.js";
 
 /** Where the app's connection to its server stands. */
 export type ConnectionState = "online" | "connecting" | "reconnecting" | "offline";
@@ -39,7 +47,15 @@ export type ConnectionStatusLabels = {
 /** Who pressed Retry, and how: Retry's own button, or a call to the api or an agent's. */
 export type ConnectionStatusRetryDetails = ActionDetails & { reason: "retry-press" | "imperative" };
 
-export type ConnectionStatusOptions = {
+/**
+ * Replacements for Connection Status's words. A `countdown` function gets the seconds left as a number, as it did
+ * before messages had params; in `messages`, it gets `{ seconds }` like any other message.
+ */
+export type ConnectionStatusLabelOverrides = Labels<Omit<ConnectionStatusMessages, "countdown">> & {
+  countdown?: string | PluralLabel | ((seconds: number) => string);
+};
+
+export type ConnectionStatusOptions = Pick<LabelOptions<ConnectionStatusMessages>, "messages"> & {
   /**
    * Where the connection stands. The pill shows while it isn't `online`, and fades out when it turns `online`.
    * @default "online"
@@ -61,8 +77,11 @@ export type ConnectionStatusOptions = {
    * again, and so does the next outage.
    */
   onRetry?: (details: ConnectionStatusRetryDetails) => unknown;
-  /** The words to show and announce, for another language or tone. Each one left out keeps its English default. */
-  labels?: Partial<ConnectionStatusLabels>;
+  /**
+   * The words to show and announce, for another language or tone, over `messages.connectionStatus`. Each one left
+   * out keeps its default.
+   */
+  labels?: ConnectionStatusLabelOverrides;
   /**
    * How the pill comes and goes: at full motion it drops in and fades out, a 120 ms fade with reduced motion, at once
    * with `"none"`. `"auto"` follows `prefers-reduced-motion`.
@@ -127,15 +146,44 @@ export type ConnectionStatusPrimitive = ReturnType<
   >
 >;
 
-const DEFAULT_LABELS: ConnectionStatusLabels = {
-  connecting: "Connecting",
-  reconnecting: "Reconnecting",
-  offline: "Offline",
-  resuming: "Resuming",
-  retry: "Retry",
-  countdown: (seconds) => `Retrying in ${seconds} s`,
-  lost: "Connection lost",
-  restored: "Reconnected",
+// The default countdown, which keeps a digit's room for each digit the seconds lose.
+const defaultCountdowns = new WeakSet<ConnectionStatusLabels["countdown"]>();
+type LabelSets = { plain?: ConnectionStatusLabels; byCountdown: WeakMap<object, ConnectionStatusLabels> };
+const labelSets = new WeakMap<Translate<ConnectionStatusMessages>, LabelSets>();
+
+const KEYS = ["connecting", "reconnecting", "offline", "resuming", "retry", "lost", "restored"] as const;
+
+/** The words, from `labels`, `messages` and the English defaults: the same object while they don't change. */
+const labelsOf = (options: ConnectionStatusOptions): ConnectionStatusLabels => {
+  const { countdown, ...rest } = options.labels ?? {};
+  // A function of the seconds alone, as `labels.countdown` was before messages had params.
+  const legacy = typeof countdown === "function" ? (countdown as (seconds: number) => string) : undefined;
+  const t = translatorFor(CONNECTION_STATUS_MESSAGES, {
+    messages: options.messages,
+    labels: (legacy || countdown === undefined
+      ? rest
+      : { ...rest, countdown }) as Labels<ConnectionStatusMessages>,
+  });
+  let sets = labelSets.get(t);
+  if (!sets) {
+    sets = { byCountdown: new WeakMap() };
+    labelSets.set(t, sets);
+  }
+  let labels = legacy ? sets.byCountdown.get(legacy) : sets.plain;
+  if (!labels) {
+    const words = Object.fromEntries(KEYS.map((key) => [key, t(key)])) as Omit<
+      ConnectionStatusLabels,
+      "countdown"
+    >;
+    const count = legacy ?? ((seconds: number) => t("countdown", { seconds }));
+    const overridden =
+      countdown !== undefined || Object.hasOwn(options.messages?.connectionStatus ?? {}, "countdown");
+    if (!overridden) defaultCountdowns.add(count);
+    labels = { ...words, countdown: count };
+    if (legacy) sets.byCountdown.set(legacy, labels);
+    else sets.plain = labels;
+  }
+  return labels;
 };
 
 const STATES: readonly string[] = ["online", "connecting", "reconnecting", "offline"];
@@ -163,7 +211,7 @@ export const connectionStatusText = (
   if (state.pending) return state.labels.reconnecting;
   if (state.shown !== "reconnecting" || state.seconds <= 0) return state.labels[state.shown];
   const text = state.labels.countdown(state.seconds);
-  return state.labels.countdown === DEFAULT_LABELS.countdown
+  return defaultCountdowns.has(state.labels.countdown)
     ? text + "\u2007".repeat(state.spareDigits ?? 0)
     : text;
 };
@@ -171,7 +219,7 @@ export const connectionStatusText = (
 const presentation = (options: ConnectionStatusOptions) => ({
   retryAt: options.retryAt,
   canRetry: options.onRetry !== undefined,
-  labels: { ...DEFAULT_LABELS, ...options.labels },
+  labels: labelsOf(options),
   motion: options.motion ?? "auto",
 });
 
@@ -193,6 +241,7 @@ export const connectionStatusPrimitive: ConnectionStatusPrimitive = definePrimit
     retryAt: "string",
     onRetry: "action",
     labels: "value",
+    messages: "value",
     motion: "string",
   },
   state: (options) => {
@@ -228,7 +277,7 @@ export const connectionStatusPrimitive: ConnectionStatusPrimitive = definePrimit
         lost = isLost(phase);
         return;
       }
-      const labels = { ...DEFAULT_LABELS, ...options.labels };
+      const labels = labelsOf(options);
       if (isLost(phase) && !lost) {
         lost = true;
         announce(labels.lost, { priority: "polite" });

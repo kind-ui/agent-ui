@@ -79,6 +79,12 @@ function assign(el: Element | null, properties: Record<string, unknown>): void {
 
 // The Trigger Menu's hint, status and category heading, added once, as React's `ComposerTriggerMenu` renders them.
 function drawTriggerParts(menu: Element, label: string | null): void {
+  if (!menu.querySelector(":scope > template")) {
+    menu.insertAdjacentHTML(
+      "afterbegin",
+      "<template><ui-trigger-menu-content data-composer-trigger-popup></ui-trigger-menu-content><ui-trigger-menu-item data-composer-trigger-default></ui-trigger-menu-item></template>",
+    );
+  }
   if (!menu.querySelector(":scope > ui-trigger-menu-status")) {
     menu.insertAdjacentHTML(
       "afterbegin",
@@ -86,6 +92,7 @@ function drawTriggerParts(menu: Element, label: string | null): void {
     );
   }
   const content = menu.querySelector(":scope > ui-trigger-menu-content");
+  content?.toggleAttribute("data-composer-trigger-popup", true);
   if (content && !content.querySelector(":scope > kind-composer-trigger-heading")) {
     content.insertAdjacentHTML(
       "afterbegin",
@@ -97,12 +104,25 @@ function drawTriggerParts(menu: Element, label: string | null): void {
 
 // The list draws its items from data with only their labels, so each gets its description and category mark here.
 function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void {
-  for (const item of menu.querySelectorAll("ui-trigger-menu-item:not([data-composer-row])")) {
+  for (const item of menu.querySelectorAll<HTMLElement>(
+    "ui-trigger-menu-item[data-composer-trigger-default]:not([data-composer-row])",
+  )) {
     const row = rowOf(item.getAttribute("value") ?? "");
     item.setAttribute("data-composer-row", "");
-    if (row?.description) item.insertAdjacentHTML("beforeend", '<span data-description=""></span>');
-    write(item.querySelector("[data-description]"), row?.description ?? "");
-    if (row?.category)
+    if (!row) continue;
+    item.ariaLabel = row.label;
+    const label = document.createElement("span");
+    label.dataset.composerTriggerLabel = "";
+    label.textContent = row.label;
+    item.replaceChildren(label);
+    if (row.description) {
+      item.title = row.description;
+      const description = document.createElement("span");
+      description.dataset.description = "";
+      description.textContent = row.description;
+      item.append(description);
+    }
+    if (row.category)
       item.insertAdjacentHTML("beforeend", '<span data-composer-category aria-hidden="true"></span>');
   }
 }
@@ -267,8 +287,8 @@ export function defineComposer(): void {
           const menu = el.querySelector("kind-composer-trigger-menu ui-trigger-menu");
           if (menu) {
             const { triggers, controller } = api.partState.triggerMenu(state);
-            assign(menu, { triggers, controller });
             drawTriggerParts(menu, state.triggerCategory);
+            assign(menu, { triggers, controller });
             drawTriggerRows(menu, api.triggerRow);
           }
           const { controller, open, items } = api.partState.sendMenu(state);

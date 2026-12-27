@@ -98,6 +98,8 @@ On Web Components, set `hold-send` on `kind-composer` and nest an empty `kind-qu
 
 Pass `mentions` to suggest them after `@`, and `commands` to suggest them after `/` at the start of a line. Each item has a `value`, a `label` and an optional `description`, and items that share a `group` are listed under its heading. Choosing one inserts it into the prompt as a token, and Escape closes the suggestions.
 
+Suggestions stay on one line. Long descriptions end in an ellipsis, but the full description is available on hover and to screen readers. The list scrolls when it runs out of room. Set `--kind-composer-trigger-menu-max-width` (default `32rem`) or `--kind-composer-trigger-menu-max-height` (default `18rem`) on the Composer or an ancestor to change the caps. If you render the popup in a separate container, set the properties there instead. The popup still fits the available space.
+
 A mention with `items` is a category, like Files or Threads: choosing it lists its own items under its name, and Backspace or the back arrow returns. `items` can be a function of the typed text and an `AbortSignal` that returns them, or a promise of them, for a search; the list says it's loading until they arrive. A command can ask for `arguments` after its name, shown at the caret, and one with `send` sends the draft once chosen.
 
 ```ts

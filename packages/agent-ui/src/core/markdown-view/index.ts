@@ -15,3 +15,4 @@ export {
   type MarkdownViewPrimitive,
   markdownViewPrimitive,
 } from "./markdown-view.js";
+export { MARKDOWN_MESSAGES, type MarkdownMessages } from "./messages.js";

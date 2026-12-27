@@ -65,6 +65,29 @@ export const commands: ComposerCommand[] = [
   },
 ];
 
+export const longCommandDescription =
+  "Summarize the current thread and list the next steps without changing the original text. "
+    .repeat(4)
+    .trim();
+
+export const longCategoryLabel = "Files and folders in the current workspace and every open project";
+
+const longCommands: ComposerCommand[] = Array.from({ length: 60 }, (_, index) => ({
+  value: `command-${index + 1}`,
+  label: `command-${index + 1}`,
+  description: longCommandDescription,
+}));
+
+const longMentions = mentions.map((item) =>
+  item.value === "files" ? { ...item, label: longCategoryLabel } : item,
+);
+
+export const fixtureCommands = (params: URLSearchParams) =>
+  params.has("long-commands") ? longCommands : commands;
+
+export const fixtureMentions = (params: URLSearchParams) =>
+  params.has("long-commands") ? longMentions : mentions;
+
 export const history = ["What changed in the last release?", "Summarize the open issues"];
 
 type Submission = { draft: ComposerDraft; resolve: () => void; reject: () => void };

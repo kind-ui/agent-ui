@@ -19,10 +19,10 @@ import { Queue } from "../../../../src/react/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
-  commands,
   draftOptions,
+  fixtureCommands,
+  fixtureMentions,
   history,
-  mentions,
   recorder,
   uploadOptions,
 } from "../../shared/composer.js";
@@ -41,6 +41,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
   const [draft, setDraft] = useState<ComposerDraft>({ text: "", tokens: [], attachments: [] });
   const [draftKey, setDraftKey] = useState(params.get("draftKey") ?? "chat-1");
   const [uploads] = useState(() => uploadOptions(params));
+  const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     Object.assign(window, {
       unmountComposer: () => setMounted(false),
@@ -51,10 +52,11 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
   if (!mounted) return null;
   return (
     <div className="mx-auto max-w-xl p-6">
+      {params.has("trigger-portal") ? <div data-trigger-portal="" ref={setPortal} /> : null}
       <Composer
         aria-label="Message"
-        mentions={mentions}
-        commands={commands}
+        mentions={fixtureMentions(params)}
+        commands={fixtureCommands(params)}
         history={history}
         accept="image/*,.txt,.md"
         maxSize={3072}
@@ -83,7 +85,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
               event.preventDefault();
           }}
         >
-          <ComposerTriggerMenu />
+          <ComposerTriggerMenu container={portal ?? undefined} />
         </ComposerInput>
         <ComposerAttach />
         <ComposerRestored />
