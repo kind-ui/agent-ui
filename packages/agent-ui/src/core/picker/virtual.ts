@@ -1,14 +1,10 @@
 import { createVirtualizer, type PrimitiveContext, type VirtualItem } from "@ui-sdk/core";
 import type { CommandController, CommandValueChangeDetails } from "@ui-sdk/core/command";
 import { fuzzyScore, matchRanges, matchSegments } from "@ui-sdk/core/text-match";
-import type { PickerItem } from "../../types/index.js";
 import type { ComposedHandler } from "../composed-events.js";
 import { memo } from "../memo.js";
 import type { PickerBaseState, PickerCommandState, PickerItemState } from "./base.js";
-import { type PickerRow, type PickerSection, pickerLeaves } from "./pages.js";
-
-/** Above this many rows in a list without pages, only the rows near view render. */
-export const VIRTUAL_THRESHOLD = 100;
+import { type PickerRow, type PickerSection, pickerVirtualizes } from "./pages.js";
 
 /** The section label's and footer separator's heights in picker.css, and a row's until the list reads its own. */
 export const ROW_HEIGHT = 44;
@@ -138,10 +134,7 @@ export function pickerVirtual(
   controller: CommandController,
   listed: (state: PickerBaseState) => PickerCommandState,
 ): PickerVirtual {
-  const isLarge = memo(
-    (items: PickerItem<unknown>[]) =>
-      !items.some((item) => item.items) && pickerLeaves(items).length > VIRTUAL_THRESHOLD,
-  );
+  const isLarge = memo(pickerVirtualizes);
   const isVirtual = (state: PickerBaseState) => isLarge(state.items);
 
   const onValueChange = (value: string | null, { reason }: CommandValueChangeDetails) => {

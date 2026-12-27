@@ -9,7 +9,6 @@ import {
   type PickerSelectOptions,
   pickerBase,
 } from "./base.js";
-import { pickerVirtual } from "./virtual.js";
 
 export type PickerOptions = PickerBaseOptions &
   PickerSearchOptions &
@@ -17,7 +16,7 @@ export type PickerOptions = PickerBaseOptions &
     /**
      * The rows to choose from, grouped by their `group` in the order groups first appear. An item with `items` opens a
      * page of them. Every `value` is unique across all pages. The primitive passes each `icon` through untouched.
-     * Above 100 rows without pages, only the rows near view render.
+     * Above 100 rows without pages, only the rows near view render, once their code loads.
      * @default []
      */
     items?: PickerItem<unknown>[];
@@ -49,7 +48,8 @@ const base = pickerBase<PickerOptions>({
   search: true,
   select: "option",
   popup: (options) => options.popup,
-  virtual: pickerVirtual,
+  // Long lists are rare in a picker, so their rows load the first time one is.
+  loadVirtual: () => import("./virtual.js").then((module) => module.pickerVirtual),
   toItems: (options) => options.items ?? noItems,
   emptyItems: (options) => options.emptyItems,
 });

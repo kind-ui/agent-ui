@@ -205,3 +205,10 @@ export function pickerPages(
 /** Every item that can be chosen, through every page. */
 export const pickerLeaves = (items: PickerItem<unknown>[]): PickerItem<unknown>[] =>
   items.flatMap((item) => (item.items ? pickerLeaves(item.items) : [item]));
+
+/** Above this many rows in a list without pages, only the rows near view render. */
+export const VIRTUAL_THRESHOLD = 100;
+
+/** Whether a list renders only the rows near view: it's long and has no pages. */
+export const pickerVirtualizes = (items: PickerItem<unknown>[]): boolean =>
+  !items.some((item) => item.items) && pickerLeaves(items).length > VIRTUAL_THRESHOLD;

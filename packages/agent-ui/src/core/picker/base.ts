@@ -38,7 +38,15 @@ import { type ComposedHandler, hearComposed } from "../composed-events.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
-import { keyKind, keyValue, type PickerPage, type PickerRow, pickerLeaves, pickerPages } from "./pages.js";
+import {
+  keyKind,
+  keyValue,
+  type PickerPage,
+  type PickerRow,
+  pickerLeaves,
+  pickerPages,
+  pickerVirtualizes,
+} from "./pages.js";
 import type { PickerVirtualState, pickerVirtual } from "./virtual.js";
 
 /** `"item-press"`: a person chose a row. `"imperative"`: an `api` call, like an agent's `setValue` or `run`. */
@@ -410,6 +418,8 @@ export type PickerBaseConfig<Options extends PickerBaseOptions> = {
    * without it doesn't bundle.
    */
   virtual?: typeof pickerVirtual;
+  /** Loads `pickerVirtual` the first time the list is long and has no pages, in place of `virtual`. */
+  loadVirtual?: () => Promise<typeof pickerVirtual>;
   /** The footer rows and what running one calls, in place of the `actions` and `onAction` options. */
   actions?: {
     /** The footer rows, read whenever the options change. */
@@ -751,7 +761,28 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         chosen: item !== undefined,
       }));
 
-      const virtual = config.virtual?.(store, controller, (state: PickerBaseState) => commandStateOf(state));
+      const listed = (state: PickerBaseState) => commandStateOf(state);
+      let virtual = config.virtual?.(store, controller, listed);
+      const { loadVirtual } = config;
+      if (loadVirtual) {
+        const large = memo(pickerVirtualizes);
+        let stop: (() => void) | undefined;
+        const load = () => {
+          if (!large(store.get().items)) return false;
+          stop?.();
+          void loadVirtual().then((create) => {
+            virtual = create(store, controller, listed);
+            // A new array, so every part reads the list again, now with its virtual rows.
+            store.set({ virtualItems: [] });
+          });
+          return true;
+        };
+        if (!load()) {
+          stop = store.subscribe(() => {
+            load();
+          });
+        }
+      }
       const commandStateOf = (state: PickerBaseState) =>
         commandState(
           pagesOf(state),
@@ -769,7 +800,9 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
 
       // Command fires each on `ui-command`, which carries the new value in `detail.value`.
       const composedEvents: Record<string, ComposedHandler> = {
-        ...virtual?.composedEvents,
+        ...(config.virtual || loadVirtual
+          ? { valuechange: (detail, event) => virtual?.composedEvents.valuechange?.(detail, event) }
+          : {}),
         action: (detail, event) => {
           if ((event.target as Element).localName !== "ui-command") return;
           const { value, ...details } = detail as { value: string } & CommandActionDetails;

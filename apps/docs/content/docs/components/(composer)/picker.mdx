@@ -77,7 +77,7 @@ The list opens as a popover below the button. With `presentation="auto"`, the de
 
 ### Command palette
 
-A command palette is a Picker with `popup="dialog"` and `onSelect`. The dialog sits near the top of the window over a backdrop, and on small touch screens it's a bottom sheet. With `onSelect`, choosing a row runs it: `onSelect` gets its `value` and the list closes, but no item becomes the picker's value, so nothing is checked and the button doesn't change. Rows with more than 100 items and no pages render only the rows near view, so a palette can list thousands of commands or files.
+A command palette is a Picker with `popup="dialog"` and `onSelect`. The dialog sits near the top of the window over a backdrop, and on small touch screens it's a bottom sheet. With `onSelect`, choosing a row runs it: `onSelect` gets its `value` and the list closes, but no item becomes the picker's value, so nothing is checked and the button doesn't change. A list of more than 100 items without pages renders only the rows near view, so a palette can list thousands of commands or files. That code loads the first time a list grows that long, so a picker that never does doesn't download it.
 
 - **No button:** render `PickerBackdrop` and `PickerContent` without `PickerTrigger`, control `open`, and open it from your own shortcut. Pass `finalFocus` (an element or a selector) to say where focus goes when it closes, like back to the message field.
 - **Shortcuts:** an item's `shortcut` (`"mod+shift+o"`) shows as a key chip at the end of its row, in the reader's platform's symbols, and is the option's `aria-keyshortcuts`. It only shows the keys: register them yourself, with UI SDK's `registerShortcut` or your app's own key handling.

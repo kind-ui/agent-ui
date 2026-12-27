@@ -70,7 +70,8 @@ test("a long list renders only the rows near view, and the arrow keys reach the 
   await openPalette(page);
   await search(page).fill("module");
   await expect(option(page, /src\/module-0\.ts/)).toBeVisible();
-  expect(await options(page).count()).toBeLessThan(40);
+  // The virtual rows load the first time the list passes 100 rows, so the full list may show for a moment.
+  await expect.poll(() => options(page).count()).toBeLessThan(40);
   await page.keyboard.press("ArrowUp");
   await expect(option(page, /src\/module-199\.ts/)).toBeVisible();
   await expect(search(page)).toHaveAttribute(
