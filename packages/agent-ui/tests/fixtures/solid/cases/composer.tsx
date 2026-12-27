@@ -19,10 +19,10 @@ import { Queue } from "../../../../src/solid/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
-  commands,
   draftOptions,
+  fixtureCommands,
+  fixtureMentions,
   history,
-  mentions,
   recorder,
   uploadOptions,
 } from "../../shared/composer.js";
@@ -68,8 +68,8 @@ function Full(props: FullProps) {
       <Show when={mounted()}>
         <Composer
           aria-label="Message"
-          mentions={mentions}
-          commands={commands}
+          mentions={fixtureMentions(props.params)}
+          commands={fixtureCommands(props.params)}
           history={history}
           accept="image/*,.txt,.md"
           maxSize={3072}
