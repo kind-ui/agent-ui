@@ -30,7 +30,7 @@ The installed docs describe the exact pinned version. Where the spec or plan nam
 - a render file hand-writes focus, keyboard, scroll, or ARIA code (`addEventListener`, `onKeyDown`, `tabIndex`, `.focus(`, `scrollTo`, `role=`, …);
 - a core file does so without an entry in `scripts/ui-sdk-exceptions.json`, whose values must be exact "Exception" cells from the spec §2 table.
 
-**Versions:** `@ui-sdk/core`, `@ui-sdk/react`, and `@ui-sdk/web` are pinned to one exact version. Upgrading any of them is a separate PR with its own changeset and a full `npm run check`.
+**Versions:** `@ui-sdk/core`, `@ui-sdk/react`, and `@ui-sdk/web` are pinned to one exact version. Upgrading any of them is a separate PR with its own changeset and a [full CI run](.github/CI.md#full-browser-suite).
 
 ## Skills and experts
 
@@ -51,7 +51,7 @@ The design system is the "System" section of `docs/design-principles.md`: tokens
 ## Verification policy
 
 - **Quick checks while you work:** `npm run lint` and `npm run typecheck`, plus the relevant unit tests.
-- **Before you push:** run `npm run check:fast`, `unslop` and `expert-review`. Run at most the one browser spec you're iterating on locally; CI runs the browser suites. See [CI](.github/CI.md) for full runs on release PRs or on demand.
+- **Before you push:** run `npm run check:fast`, `unslop` and `expert-review`. For changes that reach browser tests, run the targeted specs across React, Web, Vue, Svelte and Solid wherever the specs are listed. The full suite runs only in [CI on release PRs or on demand](.github/CI.md#full-browser-suite).
 - **Browser verification:** a PR reports what was checked in a real browser: keyboard, focus, reduced motion (`prefers-reduced-motion` and the `motion` option), and light and dark. Component PRs include light and dark screenshots, taken with nothing focused unless they show focus. Axe passing does not establish animation quality; check motion by eye and say what was not checked.
 
 ### Streaming UX acceptance checklist

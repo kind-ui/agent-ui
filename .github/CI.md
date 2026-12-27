@@ -2,7 +2,7 @@
 
 ## What runs when
 
-`ci.yml` runs on pull requests into `main` (not drafts), on pushes to `main`, and by hand. `scripts/ci-changes.mjs` reads the diff and picks the jobs. A change to `.github/` or to that script runs everything, and so does a diff it can't read.
+`ci.yml` runs on pull requests into `main` (not drafts), on pushes to `main`, and by hand. `scripts/ci-changes.mjs` reads the diff and picks the jobs. Non-Markdown changes to `.github/` or edits to that script trigger the same checks as an unreadable diff, subject to the event rules below.
 
 | Job | Runs when | Pull request | Push to `main` |
 | --- | --- | --- | --- |
@@ -39,7 +39,11 @@ Stacked layers target another layer's branch, not `main`, so they don't trigger 
 
 `version.yml` and `release.yml` run only by hand (`workflow_dispatch`): Version opens the version PR, and Release publishes once a maintainer approves the `npm-release` environment.
 
-Locally, `simple-git-hooks` runs `npm run check:fast` before every push (`SKIP_SIMPLE_GIT_HOOKS=1 git push` skips it). `npm run lint:workflows` runs zizmor and actionlint over `.github/` and needs [uv](https://docs.astral.sh/uv/).
+### Before pushing
+
+Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, Svelte and Solid wherever those specs are listed. Leave `KIND_LAYERS` unset to include all five. Skip local browser tests if the change reaches no browser spec. Run the full suite only in CI, on a release PR or via `workflow_dispatch` with `full-browser` enabled.
+
+The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
 
 ## Rules
 
@@ -47,7 +51,7 @@ Locally, `simple-git-hooks` runs `npm run check:fast` before every push (`SKIP_S
 - Dependabot (`dependabot.yml`) runs weekly with grouped updates and never auto-merges; its pull requests go through normal CI and a review before merging.
 - No AI or LLM in Actions, and no polling of third-party APIs.
 - PR runs cancel stale work via `concurrency` and `cancel-in-progress`. There are no workflow-level auto-retry loops; Playwright keeps its existing limit of two CI retries per test.
-- CI browser tests run in Chromium only. Run at most the one browser spec you're iterating on locally.
+- CI browser tests run in Chromium only.
 - Every job sets `timeout-minutes`, at most 20 in `ci.yml`.
 - Actions are pinned by SHA, checkouts set `persist-credentials: false`, and workflows grant `contents: read` at the top and write only per job.
 - Add no workflows. Change these ones only in small pull requests, after `npm run lint:workflows` passes.

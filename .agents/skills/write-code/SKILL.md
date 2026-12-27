@@ -56,7 +56,7 @@ npm run test:scripts       # when you touched scripts/
 npx playwright test tests/browser/wave-1/<name>.spec.ts   # only if iterating on this spec
 ```
 
-Follow [the repo's verification policy](../../../AGENTS.md#verification-policy) before pushing. CI runs the browser suites.
+Follow [the repo's verification policy](../../../AGENTS.md#verification-policy) before pushing: `check:fast` and targeted browser specs across all five layers where they apply. The full suite runs only in CI.
 
 ## 5. Read it cold
 
