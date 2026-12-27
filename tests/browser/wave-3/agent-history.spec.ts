@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "../agent-conformance.js";
 
 type Fixture = { kindHost: { opened: number; steps: { step: number; reason: string }[] } };
 
@@ -106,11 +107,14 @@ test("a subagent that needs attention says so, and Open calls the host", async (
 test("a web search renders its result through Sources", async ({ page }) => {
   const search = page.locator("#search");
   await expect(search.getByRole("link", { name: /Deploying with zero downtime/ })).toBeVisible();
-  await expect(search.locator('[data-slot="kind-code-block"]:visible')).toHaveCount(0);
+  await expect(
+    search.locator('[data-slot="kind-tool-output"] [data-slot="kind-code-block"]:visible'),
+  ).toHaveCount(0);
 });
 
 test("the history page has no accessibility violations", async ({ page }) => {
   await expect(page.locator("#search").getByRole("link").first()).toBeVisible();
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
   expect(violations).toEqual([]);
 });

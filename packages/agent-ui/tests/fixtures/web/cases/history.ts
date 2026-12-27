@@ -96,11 +96,16 @@ const history = (root: HTMLElement) => {
       },
       ["can-approve", "can-deny"],
     ),
-    element("kind-confirmation", "options", {
-      label: "Deploy the plan?",
-      approval: pending,
-      decisionOptions: planOptions,
-    }),
+    element(
+      "kind-confirmation",
+      "options",
+      {
+        label: "Deploy the plan?",
+        approval: pending,
+        decisionOptions: planOptions,
+      },
+      ["can-decide"],
+    ),
     element("kind-confirmation", "revised", {
       label: "Deploy the plan?",
       approval: revised,
@@ -118,14 +123,14 @@ const history = (root: HTMLElement) => {
       "kind-question",
       "locked",
       {
-        label: "Deploy target",
+        label: "Release target",
         questions: answeredQuestions,
         disabled: true,
         disabledReason: "Only the run's owner can answer.",
       },
       ["can-submit"],
     ),
-    element("kind-question", "preview", { label: "Deploy target", questions: answeredQuestions }, [
+    element("kind-question", "preview", { label: "Preview target", questions: answeredQuestions }, [
       "can-submit",
     ]),
     steps,

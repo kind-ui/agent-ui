@@ -70,13 +70,13 @@
   />
   <Question
     id="locked"
-    label="Deploy target"
+    label="Release target"
     questions={answeredQuestions}
     disabled
     disabledReason="Only the run's owner can answer."
     onSubmit={noop}
   />
-  <Question id="preview" label="Deploy target" questions={answeredQuestions} onSubmit={noop} />
+  <Question id="preview" label="Preview target" questions={answeredQuestions} onSubmit={noop} />
   <Question
     id="steps"
     label="Deploy steps"

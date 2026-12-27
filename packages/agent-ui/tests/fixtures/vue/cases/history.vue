@@ -79,13 +79,13 @@ onMounted(() => expose({ kindHost: host }));
     />
     <Question
       id="locked"
-      label="Deploy target"
+      label="Release target"
       :questions="answeredQuestions"
       disabled
       disabled-reason="Only the run's owner can answer."
       :on-submit="noop"
     />
-    <Question id="preview" label="Deploy target" :questions="answeredQuestions" :on-submit="noop" />
+    <Question id="preview" label="Preview target" :questions="answeredQuestions" :on-submit="noop" />
     <Question
       id="steps"
       label="Deploy steps"
