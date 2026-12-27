@@ -299,22 +299,34 @@ function hostScroller(root: HTMLElement) {
   defineConversation();
   root.innerHTML = `<div data-host-scroller class="h-32 overflow-auto" tabindex="-1"></div>
     <kind-follow-jump><button hidden></button></kind-follow-jump>
+    <kind-follow-minimap class="h-32"></kind-follow-minimap>
     <button type="button" data-append>Append</button>
     <button type="button" data-disconnect>Disconnect</button>`;
   const scroller = root.querySelector<HTMLElement>("[data-host-scroller]");
   const jump = root.querySelector("kind-follow-jump");
+  const minimap = root.querySelector("kind-follow-minimap");
   const append = root.querySelector("[data-append]");
   const detach = root.querySelector("[data-disconnect]");
-  if (!scroller || !jump || !append || !detach) throw new Error("Missing host scroller fixture parts");
-  const follow = createFollowController({ initialCount: 10 });
+  if (!scroller || !jump || !minimap || !append || !detach)
+    throw new Error("Missing host scroller fixture parts");
+  const follow = createFollowController({
+    initialCount: 10,
+    scrollToIndex: (index, { behavior }) => scroller.scrollTo({ top: index * 24, behavior }),
+  });
   const add = () => {
     const message = document.createElement("p");
+    message.className = "h-6";
     message.textContent = `Message ${scroller.children.length + 1}`;
     scroller.append(message);
   };
   for (let index = 0; index < 10; index++) add();
   const disconnect = follow.connect(scroller);
   jump.followController = follow;
+  minimap.followController = follow;
+  minimap.turns = [
+    { index: 0, offset: 0, preview: { title: "First turn", excerpt: "Opening reply" } },
+    { index: 2, offset: 48, preview: { title: "Next turn" } },
+  ];
   append.addEventListener("click", () => {
     add();
     follow.update(scroller.children.length);

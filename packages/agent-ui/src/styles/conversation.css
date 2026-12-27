@@ -363,9 +363,7 @@
     background-color: color-mix(in oklab, var(--kind-color-warning) 75%, var(--kind-color-fg));
   }
 
-  /* The whole conversation to scale: one gradient of turn marks and answer blocks, which core writes once a frame, and
-     the view's window over it. A pointer aid: the turn rail and search reach the same places from the keyboard. */
-  [data-slot="kind-conversation"] {
+  :where([data-slot="kind-conversation"], [data-slot="kind-follow-minimap"]) {
     --kind-conversation-minimap-width: 1rem;
     --kind-conversation-minimap-fill: color-mix(in oklab, var(--kind-color-muted) 35%, transparent);
     --kind-conversation-minimap-turn: var(--kind-color-muted);
@@ -375,6 +373,16 @@
     position: absolute;
     inset-block: 0;
     inset-inline-end: 100%;
+  }
+
+  [data-slot="kind-follow-minimap"] {
+    display: block;
+    position: relative;
+    align-self: stretch;
+    flex-shrink: 0;
+  }
+
+  :where([data-slot="kind-conversation-minimap"], [data-slot="kind-follow-minimap"]) {
     inline-size: var(--kind-conversation-minimap-width);
     background: var(--kind-conversation-minimap-lines, none) center / 0.5rem 100% no-repeat;
     pointer-events: auto;
@@ -387,10 +395,64 @@
       position: absolute;
       inset-inline: 0;
       top: calc(var(--kind-conversation-window-top, 0) * 100%);
-      height: calc(var(--kind-conversation-window-size, 1) * 100%);
+      height: calc(var(--kind-conversation-window-size, 0) * 100%);
       border-radius: var(--kind-radius-sm);
       background: var(--kind-color-current);
       box-shadow: inset 0 0 0 1px var(--kind-color-muted);
+      pointer-events: none;
+    }
+  }
+
+  [data-minimap-mark] {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: clamp(0px, calc(var(--kind-minimap-mark) - 2px), calc(100% - 5px));
+    block-size: 5px;
+    border-radius: var(--kind-radius-sm);
+    background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      z-index: 1;
+      background: var(--kind-color-muted);
+    }
+
+    &:focus-visible {
+      z-index: 2;
+      background: var(--kind-color-surface);
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset-inset);
+    }
+  }
+
+  [data-minimap-preview] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0.5rem 0.625rem;
+    inline-size: max-content;
+    max-inline-size: min(16rem, calc(100vw - 2rem));
+    border: 1px solid var(--kind-color-border);
+    border-radius: var(--kind-radius-sm);
+    background: var(--kind-color-raised);
+    color: var(--kind-color-fg);
+    box-shadow: var(--kind-shadow-popover);
+    forced-color-adjust: auto;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    overflow-wrap: anywhere;
+
+    & > strong,
+    & > span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+
+    & > span {
+      margin-block-start: 0.125rem;
+      color: var(--kind-color-muted);
     }
   }
 
@@ -451,7 +513,7 @@
       background-color: Highlight;
     }
 
-    [data-slot="kind-conversation-minimap"] {
+    :where([data-slot="kind-conversation-minimap"], [data-slot="kind-follow-minimap"]) {
       forced-color-adjust: none;
       --kind-conversation-minimap-fill: GrayText;
       --kind-conversation-minimap-turn: CanvasText;
@@ -459,6 +521,10 @@
       &::after {
         background: none;
         box-shadow: inset 0 0 0 1px Highlight;
+      }
+
+      [data-minimap-mark]:focus-visible {
+        outline-color: Highlight;
       }
     }
   }

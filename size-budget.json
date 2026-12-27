@@ -1,16 +1,17 @@
 {
   "notes": {
-    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash, then to 353,375 for host following and Jump, the Step Group header, lazy panels and Terminal output states.",
-    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash, then to 382,675 for the host-owned controls and Terminal output states.",
-    "imports conversationPrimitive": "Raised 55,550 to 55,575 for the shared follow transition and stick binding. The standalone controller and Jump tree-shake.",
+    "./core": "Raised to 350,050 for the timeline, to 352,100 for Composer held sends and draft stash, and to 353,375 for host following, lazy panels and Terminal states. The standalone minimap primitive, the follow controller's viewport subscription and the UI SDK helpers its deferred chunk shares raise it to 354,915 B; the minimap passes the shared modules into its chunk rather than importing them, so they don't split into chunks of their own.",
+    "total ./core": "Raised to 379,200 for the timeline, to 381,250 for Composer held sends and draft stash, and to 382,675 for host-owned controls and Terminal states. The standalone rail and previews bring the total to 386,538 B measured.",
+    "imports conversationPrimitive": "Raised to 55,575 for shared follow transitions and stick binding, then to 56,350 for the minimap's turn options and toolbar role, and for the UI SDK platform helpers its deferred popup placement shares with Conversation, which UI SDK keeps in modules Conversation already loads. The standalone primitive still tree-shakes.",
+    "lazy minimap": "Turn buttons and previews (UI SDK roving focus, layer binding and placement) stay deferred: 4,522 B beside the full core entry and 12,915 B beside Conversation alone, which doesn't otherwise need those helpers.",
     "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta. Raised to 20,825 for sharing disclosure and summary behavior with the header.",
     "imports terminalPrimitive": "Raised 26,250 to 26,610 for lazy mounting and separate loading, error and truncated output states.",
     "imports toolPrimitive": "Raised 15,900 to 15,990 for mounting the content on first open.",
     "imports checkpointPrimitive": "Raised 43,600 to 43,650 for pinning the host viewport on restore without affecting a replacement conversation.",
-    "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
+    "./adapters/ai-sdk/internal": "Raised to 11,600 for timed step groups and rewind guards, then to 11,910 for the default minimap prompt and excerpt."
   },
   ".": 245,
-  "./core": 353375,
+  "./core": 354915,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -24,7 +25,7 @@
   "./adapters/ai-sdk/harness": 3700,
   "./adapters/ai-sdk/threads": 5700,
   "./adapters/ai-sdk/usage": 955,
-  "./adapters/ai-sdk/internal": 11600,
+  "./adapters/ai-sdk/internal": 11910,
   "./adapters/ai-sdk/experimental/genui": 450,
   "./adapters/ai-sdk/experimental/genui/server": 231448,
   "./adapters/ai-sdk/experimental/agent": 450,
@@ -40,9 +41,9 @@
     "./core redact": 3500,
     "./core composerPrimitive redact": 4500,
     "./core overlay": 2100,
-    "./core minimap": 2200,
+    "./core minimap": 4570,
     "./core conversationPrimitive findable-rows": 2400,
-    "./core conversationPrimitive minimap": 3250,
+    "./core conversationPrimitive minimap": 12960,
     "./core sidebarPrimitive overlay": 21700,
     "./core sidebarPrimitive sheet-presentation": 37000,
     "./highlight/shiki shiki-engine": 73500,
@@ -58,7 +59,7 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 382675
+    "./core": 386580
   },
   "imports": {
     "stepBase": 8400,
@@ -99,7 +100,7 @@
     "diffPrimitive": 42500,
     "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43650,
-    "conversationPrimitive": 55575,
+    "conversationPrimitive": 56350,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
     "codeBlockPrimitive": 11800,

@@ -19,6 +19,7 @@ import {
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
+  FollowMinimap,
 } from "../../../../src/react/conversation.js";
 import {
   type ConversationRestore,
@@ -298,7 +299,12 @@ function HostScroller() {
   const viewport = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(10);
   const [connected, setConnected] = useState(true);
-  const [follow] = useState(() => createFollowController({ initialCount: 10 }));
+  const [follow] = useState(() =>
+    createFollowController({
+      initialCount: 10,
+      scrollToIndex: (index, { behavior }) => viewport.current?.scrollTo({ top: index * 24, behavior }),
+    }),
+  );
   useEffect(() => {
     if (connected && viewport.current) return follow.connect(viewport.current);
   }, [connected, follow]);
@@ -307,10 +313,20 @@ function HostScroller() {
     <>
       <div ref={viewport} data-host-scroller className="h-32 overflow-auto" tabIndex={-1}>
         {Array.from({ length: count }, (_, index) => (
-          <p key={index}>Message {index + 1}</p>
+          <p key={index} className="h-6">
+            Message {index + 1}
+          </p>
         ))}
       </div>
       <ConversationJump controller={follow} />
+      <FollowMinimap
+        className="h-32"
+        followController={follow}
+        turns={[
+          { index: 0, offset: 0, preview: { title: "First turn", excerpt: "Opening reply" } },
+          { index: 2, offset: 48, preview: { title: "Next turn" } },
+        ]}
+      />
       <button type="button" onClick={() => setCount((value) => value + 1)}>
         Append
       </button>

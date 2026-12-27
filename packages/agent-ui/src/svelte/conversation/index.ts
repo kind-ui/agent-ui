@@ -10,6 +10,8 @@ import ConversationRetry from "./ConversationRetry.svelte";
 import ConversationSkeleton from "./ConversationSkeleton.svelte";
 import { parts } from "./parts.js";
 
+export { FollowMinimap } from "./parts.js";
+
 /** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
 export const Conversation = parts.Root;
 export const ConversationViewport = parts.Viewport;

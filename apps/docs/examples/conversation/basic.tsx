@@ -1,7 +1,10 @@
+"use client";
+
 import {
   Conversation,
   ConversationContent,
   ConversationJump,
+  ConversationMarks,
   ConversationRow,
   ConversationViewport,
 } from "@/components/ui/conversation";
@@ -34,6 +37,9 @@ export default function ConversationExample() {
     <Conversation
       aria-label="Conversation"
       messageCount={messages.length}
+      minimap
+      minimapTurnStart={(index) => messages[index]?.role === "user"}
+      turnPreview={(index) => ({ title: messages[index]?.text ?? "", excerpt: messages[index + 1]?.text })}
       className="h-80 w-full max-w-xl rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -54,6 +60,7 @@ export default function ConversationExample() {
         </ConversationContent>
       </ConversationViewport>
       <ConversationJump />
+      <ConversationMarks />
     </Conversation>
   );
 }

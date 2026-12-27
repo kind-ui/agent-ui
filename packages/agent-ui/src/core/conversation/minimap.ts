@@ -1,5 +1,8 @@
-import { bindDrag, type VirtualItem } from "@ui-sdk/core";
+import { bindDrag, dragThreshold, type VirtualItem } from "@ui-sdk/core";
 import type { ConversationOptions, ConversationState } from "./conversation.js";
+import type { FollowController, followBinding } from "./follow.js";
+import type { FollowMinimapOptions } from "./follow-minimap.js";
+import { bindTurnNavigation, type FocusKit } from "./minimap-navigation.js";
 
 /** Turn marks closer than this, in pixels, merge into one, so a long thread's minimap stays a short gradient. */
 const STEP = 3;
@@ -68,7 +71,7 @@ export const minimapWindow = (
 
 /**
  * The minimap's lines as one CSS gradient over a track `height` pixels tall: each turn a block, with a mark where it
- * starts. One background, so a thread of any length adds no elements, and marks closer than 3px merge.
+ * starts. The background merges marks closer than 3px; each turn still has its own button.
  */
 export const minimapLines = (starts: Float64Array, turns: readonly number[], height: number): string => {
   const layout = starts[starts.length - 1] ?? 0;
@@ -95,8 +98,11 @@ type MinimapSource = {
   content: () => HTMLElement | undefined;
   virtualize: () => boolean;
   count: () => number;
+  key: (index: number) => string;
+  starts?: () => Float64Array;
   estimate: (index: number) => number;
   turnStart: () => ((index: number) => boolean) | undefined;
+  preview: () => ConversationOptions["turnPreview"];
   /** The virtualizer's rendered rows, with `virtualize`. */
   rows: () => readonly VirtualItem[];
   /** The rows' measured height together, with `virtualize`. */
@@ -109,6 +115,7 @@ type MinimapSource = {
   rowElements: () => ReadonlyMap<number, HTMLElement>;
   /** Brings a row into the middle of the view at once. */
   jump: (index: number) => void;
+  focus: FocusKit;
 };
 
 export type Minimap = {
@@ -129,44 +136,63 @@ export type MinimapHost = {
   context: {
     element: (slot: "viewport" | "content") => HTMLElement | undefined;
     options: () => ConversationOptions;
+    onOptions: (listener: (options: ConversationOptions) => void) => void;
     store: { get: () => ConversationState; subscribe: (listener: () => void) => () => void };
   };
   estimate: (options: ConversationOptions) => (index: number) => number;
   virtual: { scrollToIndex: (index: number, options: { align: "center"; behavior: "instant" }) => void };
   stick: { release: () => void };
   padding: () => number;
-  // Handed over rather than imported, so the minimap's chunk shares no module with the conversation's.
   scrollTopOf: (el: HTMLElement) => number;
   rowElements: ReadonlyMap<number, HTMLElement>;
+  focus: FocusKit;
 };
 
 /** The minimap of a conversation, kept current as its messages and rows change. */
 export const createMinimap = ({
-  context: { element, options, store },
+  context: { element, options, onOptions, store },
   estimate,
   virtual,
   stick,
   padding,
   scrollTopOf,
   rowElements,
+  focus,
 }: MinimapHost): Minimap => {
   const minimap = drawMinimap({
     viewport: () => element("viewport"),
     content: () => element("content"),
     virtualize: () => store.get().virtualize,
     count: () => store.get().messageCount,
+    key: (index) => String(options().rowKey?.(index) ?? index),
     estimate: (index) => estimate(options())(index),
-    turnStart: () => options().turnStart,
+    turnStart: () => options().minimapTurnStart ?? options().turnStart,
+    preview: () => options().turnPreview,
     rows: () => store.get().rows,
     size: () => store.get().size,
     padding,
     scrollTopOf,
     rowElements: () => rowElements,
+    focus,
     jump: (index) => {
       stick.release();
       if (store.get().virtualize) virtual.scrollToIndex(index, { align: "center", behavior: "instant" });
       else rowElements.get(index)?.scrollIntoView({ block: "center", behavior: "instant" });
     },
+  });
+  let destroyed = false;
+  let drawnOptions = options();
+  onOptions((next) => {
+    const previous = drawnOptions;
+    drawnOptions = next;
+    if (
+      !destroyed &&
+      (next.minimapTurnStart !== previous.minimapTurnStart ||
+        next.turnStart !== previous.turnStart ||
+        next.turnPreview !== previous.turnPreview ||
+        next.positionKey !== previous.positionKey)
+    )
+      minimap.lines();
   });
   let drawn = { rows: store.get().rows, count: store.get().messageCount };
   const unsubscribe = store.subscribe(() => {
@@ -179,12 +205,99 @@ export const createMinimap = ({
   return {
     ...minimap,
     destroy: () => {
+      destroyed = true;
       unsubscribe();
       minimap.destroy();
     },
   };
 };
 
+const allTurns = () => true;
+const noRows: readonly VirtualItem[] = [];
+const noElements = new Map<number, HTMLElement>();
+
+type FollowBinding = NonNullable<FollowController[typeof followBinding]>;
+
+/** Takes the controller's binding and scroll reader from its caller, so this chunk imports nothing loaded up front. */
+export function createFollowMinimap(
+  options: () => FollowMinimapOptions,
+  binding: () => FollowBinding | undefined,
+  scrollTopOf: (el: HTMLElement) => number,
+  focus: FocusKit,
+): Minimap {
+  const viewport = () => binding()?.viewport;
+  const turns = () => (viewport()?.isConnected && binding()?.scrollToIndex ? (options().turns ?? []) : []);
+  const minimap = drawMinimap({
+    viewport,
+    content: () => undefined,
+    virtualize: () => false,
+    count: () => turns().length,
+    key: (index) => String(options().turns?.[index]?.index ?? index),
+    estimate: () => 0,
+    starts: () => Float64Array.from([...turns().map(({ offset }) => offset), viewport()?.scrollHeight ?? 0]),
+    turnStart: () => allTurns,
+    preview: () => (index) => options().turns?.[index]?.preview ?? null,
+    rows: () => noRows,
+    size: () => 0,
+    padding: () => 0,
+    scrollTopOf,
+    rowElements: () => noElements,
+    focus,
+    jump: (index) => {
+      const turn = options().turns?.[index];
+      const scroll = binding()?.scrollToIndex;
+      if (!turn || !scroll || !viewport()?.isConnected) return;
+      options().followController?.release();
+      scroll(turn.index, { behavior: "instant" });
+    },
+  });
+  let refresh: (() => void) | undefined;
+  return {
+    ...minimap,
+    lines() {
+      refresh?.();
+      minimap.lines();
+    },
+    bind(el) {
+      const unbind = minimap.bind(el);
+      let current: ReturnType<typeof binding>;
+      let observed: HTMLElement | undefined;
+      let unsubscribe: (() => void) | undefined;
+      const resize = new ResizeObserver(minimap.lines);
+      const mutations = new MutationObserver(minimap.lines);
+      const observe = () => {
+        observed?.removeEventListener("scroll", minimap.view);
+        resize.disconnect();
+        mutations.disconnect();
+        observed = viewport();
+        if (observed) {
+          observed.addEventListener("scroll", minimap.view, { passive: true });
+          resize.observe(observed);
+          if (observed.firstElementChild) resize.observe(observed.firstElementChild);
+          mutations.observe(observed, { childList: true, characterData: true, subtree: true });
+        }
+        minimap.lines();
+      };
+      refresh = () => {
+        const next = binding();
+        if (next === current && observed === viewport()) return;
+        unsubscribe?.();
+        current = next;
+        unsubscribe = next?.subscribe(observe);
+        observe();
+      };
+      refresh();
+      return () => {
+        refresh = undefined;
+        unsubscribe?.();
+        observed?.removeEventListener("scroll", minimap.view);
+        resize.disconnect();
+        mutations.disconnect();
+        unbind();
+      };
+    },
+  };
+}
 /**
  * A long conversation's minimap: a turn's mark and its answer's block, drawn to scale down a track as one gradient, and
  * the view's window over them. Both are inline custom properties written once a frame, so scrolling renders nothing.
@@ -201,6 +314,9 @@ const drawMinimap = (source: MinimapSource): Minimap => {
   // only the last row, which is the one a streamed chunk grows.
   let measureAll = true;
   let stop: (() => void) | undefined;
+  let navigation: ReturnType<typeof bindTurnNavigation> | undefined;
+  let drawnTurns: readonly number[] | undefined;
+  let drawnPreview: ConversationOptions["turnPreview"];
 
   const measuredStarts = () => {
     const content = source.content();
@@ -238,12 +354,23 @@ const drawMinimap = (source: MinimapSource): Minimap => {
   const drawLines = () => {
     if (!el) return;
     const count = source.count();
-    if (count !== drawnCount) measureAll = true;
-    starts = source.virtualize() ? rowStarts(count, source.estimate) : measuredStarts();
+    const nextTurns = turnsOf(count);
+    if (count !== drawnCount || nextTurns !== drawnTurns) measureAll = true;
+    starts =
+      source.starts?.() ?? (source.virtualize() ? rowStarts(count, source.estimate) : measuredStarts());
     drawnCount = count;
+    const preview = source.preview();
+    navigation?.update(
+      nextTurns,
+      source.key,
+      (index) => (starts[index] ?? 0) / (starts[count] || 1),
+      nextTurns !== drawnTurns || drawnPreview !== preview,
+    );
+    drawnTurns = nextTurns;
+    drawnPreview = preview;
     el.style.setProperty(
       "--kind-conversation-minimap-lines",
-      minimapLines(starts, turnsOf(count), el.clientHeight),
+      minimapLines(starts, nextTurns, el.clientHeight),
     );
   };
 
@@ -258,7 +385,12 @@ const drawMinimap = (source: MinimapSource): Minimap => {
 
   const drawView = () => {
     const viewport = source.viewport();
-    if (!el || !viewport?.isConnected) return;
+    if (!el) return;
+    if (!viewport?.isConnected) {
+      el.style.removeProperty("--kind-conversation-window-top");
+      el.style.removeProperty("--kind-conversation-window-size");
+      return;
+    }
     const { top, size } = minimapWindow(source.virtualize() ? source.rows() : [], starts, {
       top: source.scrollTopOf(viewport) - source.padding(),
       height: viewport.clientHeight,
@@ -275,6 +407,7 @@ const drawMinimap = (source: MinimapSource): Minimap => {
       if (dirtyLines || source.count() !== drawnCount) drawLines();
       dirtyLines = false;
       drawView();
+      navigation?.refreshPreview();
     });
   };
 
@@ -286,6 +419,7 @@ const drawMinimap = (source: MinimapSource): Minimap => {
   return {
     bind: (next) => {
       el = next;
+      navigation = bindTurnNavigation(next, (index) => source.preview()?.(index), source.jump, source.focus);
       dirtyLines = true;
       measureAll = true;
       const resize =
@@ -299,9 +433,14 @@ const drawMinimap = (source: MinimapSource): Minimap => {
       // Unvirtualized, the lines are the rows' measured places, which move as the content grows.
       const content = source.content();
       if (content && !source.virtualize()) resize?.observe(content);
+      const mutations = content ? new MutationObserver(schedule) : undefined;
+      if (content) mutations?.observe(content, { childList: true, characterData: true, subtree: true });
       schedule();
       return () => {
         resize?.disconnect();
+        mutations?.disconnect();
+        navigation?.destroy();
+        navigation = undefined;
         stop?.();
         stop = undefined;
         cancelAnimationFrame(frame);
@@ -312,17 +451,20 @@ const drawMinimap = (source: MinimapSource): Minimap => {
     lines,
     view: schedule,
     press: (event) => {
-      if (!el || event.button !== 0) return;
-      event.preventDefault();
+      if (!el || event.button !== 0 || navigation?.isPreview(event.target)) return;
+      const mark = navigation?.isMark(event.target);
+      if (!mark) event.preventDefault();
       stop?.();
       stop = bindDrag(el, event, {
+        threshold: mark ? dragThreshold : 0,
         cancelOnEscape: true,
+        onStart: () => navigation?.close(),
         onMove: ({ y }) => jumpAt(y),
         onEnd: () => {
           stop = undefined;
         },
       });
-      jumpAt(event.clientY);
+      if (!mark) jumpAt(event.clientY);
     },
     destroy: () => {
       stop?.();

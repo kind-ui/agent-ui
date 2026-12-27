@@ -35,8 +35,10 @@ import {
   type ChatChangeDecisions,
   chatGroup,
   chatMarkdown,
+  chatTurnPreview,
   chatViewFor,
   composerSends,
+  createMinimapTurnStart,
   createNewSince,
   createSearchMessages,
   decide,
@@ -336,6 +338,7 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
   | "positionKey"
   | "positions"
   | "turnStart"
+  | "minimapTurnStart"
   | "newSince"
   | "activity"
 > & {
@@ -516,6 +519,7 @@ export function ChatConversation<UI extends UIMessage>({
   search = true,
   positionKey,
   anchorTurns = true,
+  turnPreview,
   rewind = false,
   announceActivity = false,
   turnMarks,
@@ -563,6 +567,9 @@ export function ChatConversation<UI extends UIMessage>({
   }, []);
   const estimateRow = useCallback((index: number) => rowEstimate(shown.current[index], grouped), [grouped]);
   const turnStart = useCallback((index: number) => shown.current[index]?.role === "user", []);
+  const [turnsOf] = useState(createMinimapTurnStart);
+  const minimapTurnStart = props.minimap ? turnsOf(messages) : undefined;
+  const defaultTurnPreview = useCallback((index: number) => chatTurnPreview(shown.current, index), []);
   const [newSinceOf] = useState(createNewSince);
   const newSince = newSinceOf(messages, { id: lastSeenId, at: lastSeenAt });
   const [ownController] = useState(createConversationController);
@@ -635,6 +642,8 @@ export function ChatConversation<UI extends UIMessage>({
       rowKey={rowKey}
       estimateRow={estimateRow}
       {...(anchorTurns && { turnStart })}
+      minimapTurnStart={minimapTurnStart}
+      turnPreview={turnPreview ?? defaultTurnPreview}
       turnMarks={turnMarks}
       activity={
         announceActivity

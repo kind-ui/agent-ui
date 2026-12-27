@@ -1,5 +1,5 @@
 import { type ConversationStatus, createConversationController } from "@kind-ui/agent-ui/core";
-import { createMemo, createSignal, For, flush, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, flush, onCleanup, onSettled, Show } from "solid-js";
 import {
   Conversation,
   ConversationContent,
@@ -14,11 +14,14 @@ import {
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
+  FollowMinimap,
 } from "../../../../src/solid/conversation.js";
 import {
   type ConversationRestore,
   type ConversationStates,
   earlierPager,
+  fixtureFollow,
+  hostTurns,
   restorePositions,
   restoreRows,
   retryRecorder,
@@ -305,7 +308,29 @@ function States(props: { initial: ConversationStatus; canRetry?: boolean }) {
   );
 }
 
+function HostScroller() {
+  let viewport: HTMLDivElement | undefined;
+  const follow = fixtureFollow(() => viewport);
+  let disconnect: (() => void) | undefined;
+  onSettled(() => {
+    if (viewport) disconnect = follow.connect(viewport);
+  });
+  onCleanup(() => disconnect?.());
+  return (
+    <>
+      <div ref={viewport} data-host-scroller class="h-32 overflow-auto">
+        <For each={Array.from({ length: 10 }, (_, index) => index + 1)}>
+          {(number) => <p class="h-6">Message {number}</p>}
+        </For>
+      </div>
+      <ConversationJump controller={follow} />
+      <FollowMinimap class="h-32" followController={follow} turns={hostTurns} />
+    </>
+  );
+}
+
 export const cases = {
+  "host-scroller": () => <HostScroller />,
   chat: () => <Chat count={31} />,
   empty: () => <Chat count={0} />,
   "chat-10": () => <Chat count={10} />,

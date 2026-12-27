@@ -1,8 +1,22 @@
-import type {
-  ConversationPosition,
-  ConversationRetryDetails,
-  ConversationStatus,
+import {
+  type ConversationPosition,
+  type ConversationRetryDetails,
+  type ConversationStatus,
+  createFollowController,
+  type FollowMinimapTurn,
 } from "@kind-ui/agent-ui/core";
+
+export const hostTurns: readonly FollowMinimapTurn[] = [
+  { index: 0, offset: 0, preview: { title: "First turn", excerpt: "Opening reply" } },
+  { index: 2, offset: 48, preview: { title: "Next turn" } },
+];
+
+export function fixtureFollow(viewport: () => HTMLElement | undefined | null) {
+  return createFollowController({
+    initialCount: 10,
+    scrollToIndex: (index, { behavior }) => viewport()?.scrollTo({ top: index * 24, behavior }),
+  });
+}
 
 export type ConversationStates = {
   set(status: ConversationStatus, count?: number, error?: string): void;

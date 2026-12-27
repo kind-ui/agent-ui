@@ -216,11 +216,15 @@ export {
   type FollowController,
   type FollowControllerOptions,
   type FollowEvent,
+  type FollowMinimapOptions,
+  type FollowMinimapTurn,
   type FollowSnapshot,
   type FollowState,
   followJumpPrimitive,
   followJumpText,
+  followMinimapPrimitive,
   nextFollowState,
+  type TurnPreview,
 } from "./conversation/index.js";
 export {
   createSpeechDictation,

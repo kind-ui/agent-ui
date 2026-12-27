@@ -1,5 +1,6 @@
 <script module lang="ts">
   export const variants = [
+    "host-scroller",
     "chat",
     "empty",
     "chat-10",
@@ -41,6 +42,7 @@
   import { type ConversationStates, restoreRows, retryRecorder } from "../../shared/conversation.js";
   import { expose } from "../../shared/expose.js";
   import Earlier from "./conversation/Earlier.svelte";
+  import HostScroller from "./conversation/HostScroller.svelte";
   import Restore from "./conversation/Restore.svelte";
 
   type Message = { id: string; role: "user" | "assistant"; text: string };
@@ -146,7 +148,9 @@
   <ConversationRow value={message.id} {index}>{@render bubble(message)}</ConversationRow>
 {/snippet}
 
-{#if variant === "restore"}
+{#if variant === "host-scroller"}
+  <HostScroller />
+{:else if variant === "restore"}
   <Restore count={restoreRows(params)} />
 {:else if variant === "earlier"}
   <Earlier />

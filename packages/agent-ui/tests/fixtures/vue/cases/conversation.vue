@@ -1,6 +1,6 @@
 <script lang="ts">
 import { type ConversationStatus, createConversationController } from "@kind-ui/agent-ui/core";
-import { defineComponent, h, onMounted, type PropType, shallowRef } from "vue";
+import { defineComponent, h, onMounted, onUnmounted, type PropType, shallowRef } from "vue";
 import {
   Conversation,
   ConversationContent,
@@ -15,11 +15,14 @@ import {
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
+  FollowMinimap,
 } from "../../../../src/vue/conversation.js";
 import {
   type ConversationRestore,
   type ConversationStates,
   earlierPager,
+  fixtureFollow,
+  hostTurns,
   restorePositions,
   restoreRows,
   retryRecorder,
@@ -28,6 +31,7 @@ import { expose } from "../../shared/expose.js";
 import { useFlush } from "./flush.js";
 
 export const variants = [
+  "host-scroller",
   "chat",
   "empty",
   "chat-10",
@@ -43,6 +47,27 @@ export const variants = [
   "error-plain",
   "welcome",
 ] as const;
+
+const HostScroller = defineComponent({
+  setup() {
+    const viewport = shallowRef<HTMLElement | null>(null);
+    const follow = fixtureFollow(() => viewport.value);
+    let disconnect: (() => void) | undefined;
+    onMounted(() => {
+      if (viewport.value) disconnect = follow.connect(viewport.value);
+    });
+    onUnmounted(() => disconnect?.());
+    return () => [
+      h(
+        "div",
+        { ref: viewport, "data-host-scroller": "", class: "h-32 overflow-auto" },
+        Array.from({ length: 10 }, (_, index) => h("p", { class: "h-6" }, `Message ${index + 1}`)),
+      ),
+      h(ConversationJump, { controller: follow }),
+      h(FollowMinimap, { class: "h-32", followController: follow, turns: hostTurns }),
+    ];
+  },
+});
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
 
@@ -352,6 +377,7 @@ defineProps<{ variant: string; params: URLSearchParams }>();
 
 <template>
   <Chat v-if="variant === 'chat'" :count="31" />
+  <HostScroller v-else-if="variant === 'host-scroller'" />
   <Chat v-else-if="variant === 'empty'" :count="0" />
   <Chat v-else-if="variant === 'chat-10'" :count="10" />
   <Chat v-else-if="variant === 'chat-500'" :count="500" />

@@ -28,7 +28,9 @@ import {
   type ChatChangeDecisions,
   chatGroup,
   chatMarkdown,
+  chatTurnPreview,
   composerSends,
+  createMinimapTurnStart,
   createNewSince,
   createSearchMessages,
   decide as decideChange,
@@ -320,6 +322,7 @@ export interface BindChatOptions<UI extends UIMessage = UIMessage>
    * @default true
    */
   anchorTurns?: boolean;
+  turnPreview?: KindConversationElement["turnPreview"];
   /**
    * A `kind-checkpoint` above each message the person sent: Restore asks first, stops a running turn, then takes the
    * chat back to before that message, through `actions.rewind`, and gives its text back to the composer to edit and
@@ -558,6 +561,7 @@ export function bindChat<UI extends UIMessage>(
     positionKey,
     announceActivity = false,
     anchorTurns = true,
+    turnPreview,
     rewind = false,
     lastSeenAt,
     lastSeenId,
@@ -616,7 +620,15 @@ export function bindChat<UI extends UIMessage>(
     conversation.positions = positions;
     conversation.positionKey = positionKey ?? chat.id;
   }
-  if (anchorTurns) conversation.turnStart = (index) => latest[index]?.role === "user";
+  const turnStart = (index: number) => latest[index]?.role === "user";
+  const preview = turnPreview ?? ((index: number) => chatTurnPreview(latest, index));
+  const previousMinimapTurnStart = conversation.minimapTurnStart;
+  const previousTurnPreview = conversation.turnPreview;
+  const turnsOf = createMinimapTurnStart();
+  let minimapTurnStart = turnsOf(latest);
+  if (anchorTurns) conversation.turnStart = turnStart;
+  conversation.minimapTurnStart = minimapTurnStart;
+  conversation.turnPreview = preview;
   const seen = lastSeenAt !== undefined || lastSeenId !== undefined;
   let newSince: number | undefined;
   const newSinceOf = createNewSince();
@@ -1217,6 +1229,10 @@ export function bindChat<UI extends UIMessage>(
       if (link.canRetry !== offline) link.canRetry = offline;
     }
     if (dock && dock.items !== queued) dock.items = queued;
+    if (latest !== messages && conversation.minimapTurnStart === minimapTurnStart) {
+      const next = turnsOf(messages);
+      if (next !== minimapTurnStart) conversation.minimapTurnStart = minimapTurnStart = next;
+    }
     latest = messages;
     if (seen) {
       const since = newSinceOf(messages, { id: lastSeenId, at: lastSeenAt });
@@ -1570,6 +1586,9 @@ export function bindChat<UI extends UIMessage>(
       if (bar) conversation.marks = [];
       if (ownController) conversation.controller = undefined;
       if (anchorTurns) conversation.turnStart = undefined;
+      if (conversation.minimapTurnStart === minimapTurnStart)
+        conversation.minimapTurnStart = previousMinimapTurnStart;
+      if (conversation.turnPreview === preview) conversation.turnPreview = previousTurnPreview;
       if (seen) conversation.newSince = undefined;
       for (const root of chatRoots) root.removeAttribute("data-kind-chat");
       if (hostLink) Object.assign(link as KindConnectionStatusElement, hostLink);

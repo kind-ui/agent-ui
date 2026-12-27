@@ -3,8 +3,10 @@ import {
   announce,
   createController,
   createFocusRecovery,
+  createRovingFocus,
   createVirtualizer,
   css,
+  definePrimitive as defineUiSdkPrimitive,
   type FocusRecovery,
   type SlotDefinition,
   type StickToBottom,
@@ -20,6 +22,7 @@ import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js"
 import { createPendingAction } from "../pending.js";
 import { isSending } from "../sending.js";
 import { followStick, newMessages, nextFollowState } from "./follow.js";
+import type { TurnPreview } from "./follow-minimap.js";
 import type { Minimap } from "./minimap.js";
 import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
 import { bindConversationSelection } from "./selection.js";
@@ -144,11 +147,8 @@ export type ConversationOptions = {
    */
   turnMarks?: readonly number[];
   /**
-   * Draws `ConversationMinimap` beside the scrollbar: the whole conversation to scale, each turn (see `turnStart`) a
-   * mark above its answer, and a window where the view is. Pressing or dragging on it jumps there. It's a pointer aid
-   * beside the turn rail and search, which reach the same places from the keyboard, so it's hidden from assistive
-   * technology. With `virtualize`, every message sits at its estimated height, so the lines don't move as rows
-   * measure.
+   * Draws `ConversationMinimap` beside the scrollbar, with a jump button for each turn and a window over the part in
+   * view. Press or drag the track to scroll. With `virtualize`, positions use estimated row heights.
    * @default false
    */
   minimap?: boolean;
@@ -172,6 +172,10 @@ export type ConversationOptions = {
    * passes the fold, then the conversation follows it again. Scrolling away lets go, as it always does.
    */
   turnStart?: (index: number) => boolean;
+  /** Identifies minimap turns independently of turn anchoring. Defaults to `turnStart`. */
+  minimapTurnStart?: (index: number) => boolean;
+  /** Supplies the title and excerpt for a minimap turn. Return null to omit its preview. */
+  turnPreview?: (index: number) => TurnPreview | null;
   /**
    * Called when the reader nears the top, within a view's height of it, to add older messages above. The conversation
    * shows "Loading earlier messages" in `ConversationEarlier` until a promise it returns settles, keeps the reader's
@@ -437,6 +441,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     positionKey: "string",
     positions: "value",
     turnStart: "value",
+    minimapTurnStart: "value",
+    turnPreview: "value",
     onLoadEarlier: "action",
     hasEarlier: "boolean",
     newSince: "number",
@@ -1138,6 +1144,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
               padding,
               scrollTopOf,
               rowElements,
+              focus: { definePrimitive: defineUiSdkPrimitive, createRovingFocus },
             });
             return minimap;
           },
@@ -1415,7 +1422,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         loadingEarlier: [],
       }),
       present: (state) => state.minimap,
-      attrs: () => ({ "aria-hidden": "true" }),
+      role: "toolbar",
+      keys: { none: "The turn buttons handle navigation." },
+      attrs: () => ({ "aria-label": "Conversation turns", "aria-orientation": "vertical" }),
       on: {
         pointerdown: (event, { api }) => api.pressMinimap(event as PointerEvent),
       },
