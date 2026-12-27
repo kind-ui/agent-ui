@@ -6,6 +6,6 @@
   let { children, ...props }: ComponentProps<typeof parts.DetailTrigger> = $props();
 </script>
 
-{#snippet why()}Why?{/snippet}
+{#snippet why({ label }: { label: string })}{label}{/snippet}
 
 <parts.DetailTrigger {...props} children={children ?? why} />

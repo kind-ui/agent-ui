@@ -669,6 +669,24 @@ const internalInfo = (name, suffix) => ({
   categories: ["internal"],
 });
 
+// Components whose roots take the host's words from a messages provider ship that provider in every layer but
+// Web Components, whose roots read it from the page.
+const localized = new Set([
+  "code-block",
+  "connection-status",
+  "guardrail-notice",
+  "markdown",
+  "markdown-table",
+  "notice",
+]);
+const messagesFile = (layer) =>
+  layer === "web"
+    ? []
+    : [
+        `packages/agent-ui/src/${layer}/internal/messages${layer === "vue" || layer === "svelte" ? ".ts" : ".tsx"}`,
+      ];
+const localizedFiles = (layer, name) => (localized.has(name) ? messagesFile(layer) : []);
+
 const items = [setup];
 for (const [layer, { suffix }] of Object.entries(layers)) {
   for (const [name, { title, description, uses, packages }] of Object.entries(components)) {
@@ -678,7 +696,7 @@ for (const [layer, { suffix }] of Object.entries(layers)) {
       layer,
       title: layer === "web" ? `${title} (Web Components)` : title,
       description,
-      files: [source(layer, name)],
+      files: [source(layer, name), ...localizedFiles(layer, name)],
       registryDependencies: [setup.name, ...uses.map((use) => use + suffix)].map((use) => `@kind-ui/${use}`),
       dependencies: [`@kind-ui/agent-ui@${packageVersion}`, ...uiSdk(layer), ...(packages?.[layer] ?? [])],
     });
@@ -729,7 +747,7 @@ export function layerItems(layerManifests, list) {
         layer,
         title: `${title} (${framework})`,
         description,
-        files: files(name),
+        files: [...files(name), ...localizedFiles(layer, name)],
         registryDependencies: [setup.name, ...uses.map((use) => `${use}-${layer}`)].map(
           (use) => `@kind-ui/${use}`,
         ),

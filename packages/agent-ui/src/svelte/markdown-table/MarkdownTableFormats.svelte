@@ -1,6 +1,6 @@
 <!-- The menu that copies the table in a format. Hidden from agents, which use the table's own `copy`. -->
 <script lang="ts">
-  import { MARKDOWN_TABLE_FORMATS, type MenuPartState, type MenuTriggerState } from "@kind-ui/agent-ui/core";
+  import type { MarkdownTableFormatRow, MenuPartState, MenuTriggerState } from "@kind-ui/agent-ui/core";
   import { MenuTrigger } from "@ui-sdk/svelte/menu";
   import { KindMenu, KindMenuContent, KindMenuItem, KindMenuItemContent } from "../internal/menu/index.js";
   import { parts } from "./parts.js";
@@ -29,11 +29,13 @@
         {/snippet}
       </parts.FormatsTrigger
       ><parts.FormatsContent>
-        <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
-          {#each MARKDOWN_TABLE_FORMATS as { value, label } (value)}<KindMenuItem {value} {label}
-              ><KindMenuItemContent {label} /></KindMenuItem
-            >{/each}
-        </KindMenuContent>
+        {#snippet children({ rows }: { rows: MarkdownTableFormatRow[] })}
+          <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
+            {#each rows as { value, label } (value)}<KindMenuItem {value} {label}
+                ><KindMenuItemContent {label} /></KindMenuItem
+              >{/each}
+          </KindMenuContent>
+        {/snippet}
       </parts.FormatsContent>
     </KindMenu>
   {/snippet}

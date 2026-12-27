@@ -13,6 +13,8 @@ import {
   fullScreenState,
   withFullScreen,
 } from "../full-screen.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
+import { CODE_BLOCK_MESSAGES, type CodeBlockMessages } from "./messages.js";
 
 /**
  * A run of highlighted code. Its `content` may hold line breaks. `color` is any CSS color: a
@@ -39,7 +41,7 @@ export type Diagram = (code: string, theme: DiagramTheme) => Promise<string>;
 
 export type CodeBlockWrapChangeReason = "wrap-press" | "imperative";
 
-export type CodeBlockOptions = {
+export type CodeBlockOptions = LabelOptions<CodeBlockMessages> & {
   /**
    * The code to show.
    * @default ""
@@ -89,6 +91,8 @@ export type CodeBlockState = FullScreenState & {
   diagram: "none" | "drawing" | "drawn" | "failed";
   /** Whether a person chose the code over the drawn diagram. */
   showCode: boolean;
+  /** Reads the block's words, from `labels`, `messages` and the English defaults. */
+  t: Translate<CodeBlockMessages>;
 };
 
 export type CodeBlockApi = {
@@ -129,7 +133,7 @@ export type CodeBlockPrimitive = ReturnType<
       copy: CodeBlockSlot;
       code: CodeBlockSlot<{ lines: Token[][] }>;
       diagram: CodeBlockSlot;
-      retry: CodeBlockSlot;
+      retry: CodeBlockSlot<{ label: string }>;
       "full-screen": CodeBlockSlot;
       "zoom-out": CodeBlockSlot;
       "zoom-reset": CodeBlockSlot;
@@ -171,6 +175,7 @@ const presentation = (options: CodeBlockOptions) => ({
   language: options.language,
   lineNumbers: options.lineNumbers ?? false,
   streaming: options.streaming ?? false,
+  t: translatorFor(CODE_BLOCK_MESSAGES, options),
 });
 
 export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
@@ -185,6 +190,8 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     lineNumbers: "boolean",
     streaming: "boolean",
     diagram: "value",
+    messages: "value",
+    labels: "value",
   },
   state: (options: CodeBlockOptions): CodeBlockState => ({
     ...presentation(options),
@@ -203,7 +210,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
   api: (context): CodeBlockApi => {
     const { store } = context;
     const change = createChange(context);
-    const copy = createCopy(context);
+    const copy = createCopy(context, "copied", (word) => store.get().t(word));
     let highlighted: Highlighted | undefined;
     let pending = false;
     let destroyed = false;
@@ -292,7 +299,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
             () => {
               if (drawn !== current) return;
               store.set({ diagram: "failed" });
-              announce("Diagram couldn't render. Showing source code.", { doc: el.ownerDocument });
+              announce(store.get().t("diagramFailedAnnouncement"), { doc: el.ownerDocument });
             },
           );
       };
@@ -356,7 +363,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     header: slot({}),
     language: slot<BaseSlotProps, { language: string | undefined }>({
       state: (state) => ({ language: state.language }),
-      attrs: (state) => ({ "data-note": state.diagram === "failed" ? "Diagram couldn't render" : undefined }),
+      attrs: (state) => ({ "data-note": state.diagram === "failed" ? state.t("diagramFailed") : undefined }),
     }),
     view: slot({
       role: "button",
@@ -367,7 +374,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         type: "button",
         "data-kind-icon-button": "",
         "data-kind-size": "sm",
-        "aria-label": "Show code",
+        "aria-label": state.t("showCode"),
         "aria-pressed": String(state.showCode),
       }),
     }),
@@ -380,7 +387,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         type: "button",
         "data-kind-icon-button": "",
         "data-kind-size": "sm",
-        "aria-label": "Wrap lines",
+        "aria-label": state.t("wrapLines"),
         "aria-pressed": String(state.wrap),
       }),
     }),
@@ -392,7 +399,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         type: "button",
         "data-kind-icon-button": "",
         "data-kind-size": "sm",
-        "aria-label": "Copy code",
+        "aria-label": state.t("copyCode"),
         "data-copied": state.copied ? "" : undefined,
       }),
     }),
@@ -407,16 +414,17 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     diagram: slot({
       role: "img",
       present: (state) => state.diagram !== "none",
-      attrs: (state) => ({ "aria-label": "Diagram", hidden: showsDiagram(state) ? undefined : "" }),
+      attrs: (state) => ({ "aria-label": state.t("diagram"), hidden: showsDiagram(state) ? undefined : "" }),
       // `code-block.css` transitions its `color`, so a theme switch ends a transition here.
       on: { transitionend: (_event, { api }) => api.redrawDiagram() },
       bind: (el, { api }) => api.bindDiagram(el),
     }),
-    retry: slot({
+    retry: slot<BaseSlotProps, { label: string }>({
       role: "button",
       focus: "native",
       present: (state) => state.diagram === "failed",
       press: ({ api }) => void api.retryDiagram?.(),
+      state: (state) => ({ label: state.t("retry") }),
       attrs: () => ({ type: "button", "data-kind-button": "", "data-kind-size": "sm" }),
     }),
   }),

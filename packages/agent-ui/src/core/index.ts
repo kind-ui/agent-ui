@@ -94,8 +94,11 @@ export {
   type CheckpointState,
   checkpointPrimitive,
 } from "./checkpoint/index.js";
+export { COPY_MESSAGES, type CopyMessages } from "./clipboard.js";
 export {
+  CODE_BLOCK_MESSAGES,
   type CodeBlockApi,
+  type CodeBlockMessages,
   type CodeBlockOptions,
   type CodeBlockPrimitive,
   type CodeBlockState,
@@ -277,6 +280,7 @@ export {
   type FileTreeValueChangeReason,
   fileTreePrimitive,
 } from "./file-tree/index.js";
+export { FULL_SCREEN_MESSAGES, type FullScreenMessages } from "./full-screen.js";
 export {
   type GeneratedImageApi,
   type GeneratedImageDownloadDetails,
@@ -289,7 +293,9 @@ export {
   generatedImagePrimitive,
 } from "./generated-image/index.js";
 export {
+  GUARDRAIL_NOTICE_MESSAGES,
   type GuardrailNoticeApi,
+  type GuardrailNoticeMessages,
   type GuardrailNoticeOpenChangeReason,
   type GuardrailNoticeOptions,
   type GuardrailNoticePrimitive,
@@ -348,19 +354,24 @@ export {
 } from "./markdown-math/index.js";
 export {
   MARKDOWN_TABLE_FORMATS,
+  MARKDOWN_TABLE_MESSAGES,
   type MarkdownTableApi,
   type MarkdownTableFormat,
+  type MarkdownTableFormatRow,
+  type MarkdownTableMessages,
   type MarkdownTableOptions,
   type MarkdownTablePrimitive,
   type MarkdownTableState,
   markdownTablePrimitive,
 } from "./markdown-table/index.js";
 export {
+  MARKDOWN_MESSAGES,
   type MarkdownCode,
   type MarkdownComponentMap,
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownMessages,
   type MarkdownOptions,
   type MarkdownState,
   type MarkdownViewPrimitive,
@@ -411,6 +422,24 @@ export {
   messageRetryText,
 } from "./message/index.js";
 export {
+  elementMessages,
+  formatLabel,
+  type Label,
+  type LabelDefinition,
+  type LabelOptions,
+  type LabelParams,
+  type Labels,
+  type MessageCatalogs,
+  type Messages,
+  mergeMessages,
+  messagesFor,
+  type PluralLabel,
+  provideMessages,
+  type Translate,
+  translate,
+  translatorFor,
+} from "./messages.js";
+export {
   isSvgIcon,
   MODEL_CONTROL_CONTEXT_WINDOW,
   MODEL_CONTROL_EFFORT,
@@ -456,7 +485,11 @@ export {
   resolveMotion,
 } from "./motion/index.js";
 export {
+  NOTICE_BASE_MESSAGES,
+  NOTICE_MESSAGES,
   type NoticeApi,
+  type NoticeBaseMessages,
+  type NoticeMessages,
   type NoticeOptions,
   type NoticePrimitive,
   type NoticeState,
@@ -882,10 +915,13 @@ export {
 // wave-6-task-7: Connection Status
 
 export {
+  CONNECTION_STATUS_MESSAGES,
   type ConnectionPhase,
   type ConnectionState,
   type ConnectionStatusApi,
+  type ConnectionStatusLabelOverrides,
   type ConnectionStatusLabels,
+  type ConnectionStatusMessages,
   type ConnectionStatusOptions,
   type ConnectionStatusPrimitive,
   type ConnectionStatusRetryDetails,

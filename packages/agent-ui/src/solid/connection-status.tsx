@@ -2,6 +2,7 @@ import { connectionStatusPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(connectionStatusPrimitive, {
   root: "div",
@@ -9,6 +10,7 @@ const parts = createParts(connectionStatusPrimitive, {
   text: "span",
   retry: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type ConnectionStatusProps = Omit<ComponentProps<typeof parts.Root>, "children">;
 
@@ -18,16 +20,16 @@ export type ConnectionStatusProps = Omit<ComponentProps<typeof parts.Root>, "chi
  */
 export function ConnectionStatus(props: ConnectionStatusProps) {
   return (
-    <parts.Root {...props}>
+    <Root {...props}>
       <ConnectionStatusMark />
       <ConnectionStatusText />
       <ConnectionStatusRetry />
-    </parts.Root>
+    </Root>
   );
 }
 
 /** The bare root, for arranging the parts yourself. */
-export const ConnectionStatusRoot = parts.Root;
+export const ConnectionStatusRoot = Root;
 export const ConnectionStatusMark = parts.Mark;
 
 export type ConnectionStatusTextProps = ComponentProps<typeof parts.Text>;

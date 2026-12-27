@@ -1,10 +1,11 @@
 "use client";
 
-import { MARKDOWN_TABLE_FORMATS, markdownTablePrimitive } from "@kind-ui/agent-ui/core";
+import { markdownTablePrimitive } from "@kind-ui/agent-ui/core";
 import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuItemContent } from "./internal/menu.js";
+import { useMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -41,13 +42,15 @@ const FORMATS = (
           )}
         </parts.FormatsTrigger>
         <parts.FormatsContent>
-          <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
-            {MARKDOWN_TABLE_FORMATS.map(({ value, label }) => (
-              <KindMenuItem key={value} value={value} label={label}>
-                <KindMenuItemContent label={label} />
-              </KindMenuItem>
-            ))}
-          </KindMenuContent>
+          {({ rows }) => (
+            <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
+              {rows.map(({ value, label }) => (
+                <KindMenuItem key={value} value={value} label={label}>
+                  <KindMenuItemContent label={label} />
+                </KindMenuItem>
+              ))}
+            </KindMenuContent>
+          )}
         </parts.FormatsContent>
       </KindMenu>
     )}
@@ -59,8 +62,9 @@ const FORMATS = (
  * `--kind-markdown-table-columns` to the column count so it scrolls sideways rather than squeezing its columns.
  */
 export function MarkdownTable({ children, ...props }: MarkdownTableProps) {
+  const messages = useMessages();
   return (
-    <parts.Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <parts.Header>
         <parts.Copy />
         {FORMATS}

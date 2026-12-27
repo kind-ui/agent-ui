@@ -1,5 +1,31 @@
 import { announce, bindLayer, css, type SlotDefinition, type SlotFactory } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { type Label, type Translate, translate } from "./messages.js";
+
+/** Full screen and zoom controls' words (`messages.fullScreen`), which every component that goes full screen shares. */
+export type FullScreenMessages = {
+  fullScreen: Label;
+  zoomIn: Label;
+  zoomOut: Label;
+  /** The zoom level, which resets it. Gets `{percent}`, like "150%". */
+  resetZoom: Label<{ percent: string }>;
+  /** Announced as the zoom changes. Gets `{percent}`. */
+  zoom: Label<{ percent: string }>;
+};
+
+export const FULL_SCREEN_MESSAGES: FullScreenMessages = {
+  fullScreen: "Full screen",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  resetZoom: "{percent}, reset zoom",
+  zoom: "Zoom {percent}",
+};
+
+const englishFullScreen = translate({ name: "fullScreen", defaults: FULL_SCREEN_MESSAGES });
+
+/** The component's words, when its state holds a translator (`t`), else English. */
+const wordsOf = (state: object): Translate<FullScreenMessages> =>
+  (state as { t?: Translate<FullScreenMessages> }).t ?? englishFullScreen;
 
 /**
  * Whether a component shows over the whole window, how far its content is zoomed (1 is its own size), and the height
@@ -82,7 +108,7 @@ export function createFullScreen<State extends FullScreenState>(
     const next = Math.min(max, Math.max(min, zoom));
     if (!store.get().expanded || Math.abs(next - store.get().zoom) < 0.001) return false;
     store.set({ zoom: next } as Partial<State>);
-    if (said) announce(`Zoom ${percent(next)}`, { priority: "polite" });
+    if (said) announce(wordsOf(store.get())("zoom", { percent: percent(next) }), { priority: "polite" });
     return true;
   };
   const nextLevel = (direction: 1 | -1) => {
@@ -119,7 +145,9 @@ export function createFullScreen<State extends FullScreenState>(
     const nearest = config.snap
       ? levels.reduce((best, level) => (Math.abs(level - zoom) < Math.abs(best - zoom) ? level : best), 1)
       : zoom;
-    if (!zoomTo(nearest)) announce(`Zoom ${percent(store.get().zoom)}`, { priority: "polite" });
+    if (!zoomTo(nearest)) {
+      announce(wordsOf(store.get())("zoom", { percent: percent(store.get().zoom) }), { priority: "polite" });
+    }
   };
 
   return {
@@ -284,7 +312,7 @@ export function fullScreenSlots<State extends FullScreenState, Api extends { ful
       press: ({ api }) => void api.fullScreen.toggle(),
       attrs: (state) => ({
         ...button("full-screen"),
-        "aria-label": "Full screen",
+        "aria-label": wordsOf(state)("fullScreen"),
         "aria-pressed": String(state.expanded),
         "aria-keyshortcuts": state.expanded ? "Escape" : undefined,
       }),
@@ -296,7 +324,7 @@ export function fullScreenSlots<State extends FullScreenState, Api extends { ful
       press: ({ api }) => void api.fullScreen.zoomOut(),
       attrs: (state) => ({
         ...button("zoom-out"),
-        "aria-label": "Zoom out",
+        "aria-label": wordsOf(state)("zoomOut"),
         "aria-keyshortcuts": "-",
         "aria-disabled": state.zoom <= min + 0.001 ? "true" : undefined,
       }),
@@ -312,7 +340,7 @@ export function fullScreenSlots<State extends FullScreenState, Api extends { ful
         "data-kind-size": "sm",
         "data-kind-full-screen": "zoom-reset",
         ...part("zoom-reset"),
-        "aria-label": `${percent(state.zoom)}, reset zoom`,
+        "aria-label": wordsOf(state)("resetZoom", { percent: percent(state.zoom) }),
         "aria-keyshortcuts": "0",
         "data-zoom": percent(state.zoom),
       }),
@@ -324,7 +352,7 @@ export function fullScreenSlots<State extends FullScreenState, Api extends { ful
       press: ({ api }) => void api.fullScreen.zoomIn(),
       attrs: (state) => ({
         ...button("zoom-in"),
-        "aria-label": "Zoom in",
+        "aria-label": wordsOf(state)("zoomIn"),
         "aria-keyshortcuts": "+",
         "aria-disabled": state.zoom >= max - 0.001 ? "true" : undefined,
       }),
