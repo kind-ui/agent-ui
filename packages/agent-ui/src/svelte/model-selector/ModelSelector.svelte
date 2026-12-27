@@ -12,7 +12,6 @@
   import type { ModelSelectorModel } from "./index.js";
   import ModelSelectorContent from "./ModelSelectorContent.svelte";
   import ModelSelectorPin from "./ModelSelectorPin.svelte";
-  import ModelSelectorVirtualRows from "./ModelSelectorVirtualRows.svelte";
   import { parts } from "./parts.js";
 
   type Props = ComponentProps<typeof parts.Root> & {
@@ -30,7 +29,7 @@
     ...props
   }: Props = $props();
   // Its parts are Picker's, with state the picker parts never read.
-  setPickerConfig({ parts: parts as unknown as PickerParts, trailing, virtual: ModelSelectorVirtualRows });
+  setPickerConfig({ parts: parts as unknown as PickerParts, trailing });
 </script>
 
 {#snippet trailing(row: PickerRow)}

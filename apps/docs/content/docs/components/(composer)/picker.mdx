@@ -6,6 +6,7 @@ description: Let people choose one item, like a project or a branch, from a sear
 import PickerExample from "../../../../examples/picker/basic";
 import PickerProjectExample from "../../../../examples/picker/project";
 import PickerBranchExample from "../../../../examples/picker/branch";
+import PickerPaletteExample from "../../../../examples/picker/palette";
 
 Use a picker when people choose where or what the agent works on, from more items than fit in a row of buttons. The button shows the chosen item, and pressing it opens a search field over the list, with footer actions like **New project** below it.
 
@@ -24,6 +25,7 @@ Use a picker when people choose where or what the agent works on, from more item
 ```text
 Picker
 ├── PickerTrigger
+├── PickerBackdrop
 └── PickerContent
     └── PickerList
         └── PickerSectionRows
@@ -31,13 +33,13 @@ Picker
                 └── PickerItem
 ```
 
-`Picker` is a group named by its `label` and the chosen item. `PickerTrigger` is the button, with the chosen item's icon and label, or the `label` while nothing is chosen. `PickerContent` is the popover, and `PickerList` is UI SDK's Command inside it: the search field, the text shown while nothing matches, and every page of rows. To arrange the list yourself, pass `PickerList` a function of its state that renders `PickerSectionRows` for each section of `pages`. `PickerRowItem` is a row, and `PickerItem` is its content: its icon, label, description, trailing text and a check on the chosen item.
+`Picker` is a group named by its `label` and the chosen item. `PickerTrigger` is the button, with the chosen item's icon and label, or the `label` while nothing is chosen. `PickerBackdrop` dims the page behind a dialog and renders only with `popup="dialog"`. `PickerContent` is the popover or dialog, and `PickerList` is UI SDK's Command inside it: the search field, the text shown while nothing matches, and every page of rows. To arrange the list yourself, pass `PickerList` a function of its state that renders `PickerSectionRows` for each section of `pages`. `PickerRowItem` is a row, and `PickerItem` is its content: its icon, label, description, trailing text and a check on the chosen item.
 
 ## Usage
 
 ### Items
 
-Pass `items`, each with a `value` and a `label`, and optionally a `description` (a second line under the label), `meta` (trailing text), an `icon`, `keywords`, a `group` and `disabled`. Groups show in the order they first appear. A disabled item stays in the list, its label dimmed and its description readable, so it can say why, and can't be chosen. Every `value` must be unique, on every page, and differ from every action's `id`.
+Pass `items`, each with a `value` and a `label`, and optionally a `description` (a second line under the label), `meta` (trailing text), a `shortcut`, an `icon`, `keywords`, a `group` and `disabled`. Groups show in the order they first appear. A disabled item stays in the list, its label dimmed and its description readable, so it can say why, and can't be chosen. Every `value` must be unique, on every page, and differ from every action's `id`.
 
 In React, `icon` is an image URL or an element, like an inline `<svg>`. Icons render at 16px and are hidden from assistive technology, so the label names the row.
 
@@ -46,6 +48,8 @@ Pass `value` and `onValueChange` to control the chosen item, or `defaultValue` t
 ### Searching
 
 Typing in the search field filters the list as you type. An item matches when its label, description or `keywords` hold the letters in order, and the matching letters are marked. When nothing matches, the list shows `emptyText` ("No matches"). Set `placeholder` to change the field's "Search…".
+
+With `filter={false}` the list shows `items` as you pass them, so you can search yourself, on a server or with a fuzzy matching library. Follow the search text with `query` and `onQueryChange` (or `defaultQuery`), and set `status` to `"loading"` or `"error"` while results are on their way or failed: the list says `loadingText` ("Searching") or `errorText` ("Search failed").
 
 ### Actions
 
@@ -70,6 +74,21 @@ The button is one Tab stop. Enter or Space opens the list with focus in the sear
 ### Presentation and Motion
 
 The list opens as a popover below the button. With `presentation="auto"`, the default, it's a bottom sheet on small touch screens instead; pass `"popover"` or `"sheet"` to choose one. The popover rises and fades in. Under `prefers-reduced-motion`, or with `motion="reduced"`, it only fades, over 120 ms, and with `motion="none"` it opens at once.
+
+### Command palette
+
+A command palette is a Picker with `popup="dialog"` and `onSelect`. The dialog sits near the top of the window over a backdrop, and on small touch screens it's a bottom sheet. With `onSelect`, choosing a row runs it: `onSelect` gets its `value` and the list closes, but no item becomes the picker's value, so nothing is checked and the button doesn't change. Rows with more than 100 items and no pages render only the rows near view, so a palette can list thousands of commands or files.
+
+- **No button:** render `PickerBackdrop` and `PickerContent` without `PickerTrigger`, control `open`, and open it from your own shortcut. Pass `finalFocus` (an element or a selector) to say where focus goes when it closes, like back to the message field.
+- **Shortcuts:** an item's `shortcut` (`"mod+shift+o"`) shows as a key chip at the end of its row, in the reader's platform's symbols, and is the option's `aria-keyshortcuts`. It only shows the keys: register them yourself, with UI SDK's `registerShortcut` or your app's own key handling.
+- **Toggles:** an item's `checked` shows a check and makes it `aria-checked`, for a setting like word wrap. Give it `closeOnSelect: false` to keep the list open as it's toggled, or pass `closeOnSelect={false}` to keep it open for every row.
+- **Recents:** `emptyItems` replaces `items` while the search is empty, like the commands someone ran last.
+
+<Example caption="Press Ctrl+K or ⌘K, choose Word wrap to toggle it, then type part-2 to search 300 files. Escape closes the palette and focus returns to the message field.">
+  <PickerPaletteExample />
+
+  <ExampleCode example="picker/palette" />
+</Example>
 
 ### Project
 
@@ -99,10 +118,10 @@ Put each branch's ahead and behind counts in `meta`, which sits at the end of it
 
 ### Agent
 
-An agent connected with `createAgent` finds the picker by its label and reads `open` and the chosen item's `value`. Its `setValue` takes any item on any page and refuses an unknown or disabled one. `run` takes an action's `id` and is offered only while `onAction` is set. Neither closes the list, and neither is offered while the picker is `disabled`. It needs no person to confirm.
+An agent connected with `createAgent` finds the picker by its label and reads `open` and the chosen item's `value`. Its `setValue` takes any item on any page and refuses an unknown or disabled one. `run` takes an action's `id` and is offered only while `onAction` is set, and `select` takes an item's `value` and is offered only while `onSelect` is set. None of them closes the list, and neither is offered while the picker is `disabled`. It needs no person to confirm.
 
-<auto-type-table path="../../../../../../packages/agent-ui/src/core/picker/picker.ts" name="PickerAgentActions" type='Pick<PickerApi, "open" | "close" | "setValue" | "run">' />
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/picker/picker.ts" name="PickerAgentActions" type='Pick<PickerApi, "open" | "close" | "setValue" | "run" | "select">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-picker label="Work in" can-run>`, set `items`, `actions` and `value` as properties, and listen for `pickerchange`, with the item's `value` as `event.detail.value`, `pickeraction`, with the action's `id`, and `openchange`. An item's `icon` is an image URL or an Element, which the element copies into its row. The element fills in its button and list when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-picker label="Work in" can-run>`, set `items`, `actions` and `value` as properties, and listen for `pickerchange`, with the item's `value` as `event.detail.value`, `pickeraction`, with the action's `id`, and `openchange`. For a palette, set `popup="dialog"`, `can-select` and `emptyItems`, listen for `pickerselect`, with the item's `value`, and `pickerquerychange`, and write `<kind-picker-backdrop>` and `<kind-picker-content final-focus="#editor">` without a trigger; the element fills in the list. An item's `icon` is an image URL or an Element, which the element copies into its row. The element fills in its button and list when it has no children.
 </Caption>

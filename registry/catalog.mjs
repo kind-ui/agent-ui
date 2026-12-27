@@ -277,10 +277,10 @@ export const components = {
   },
   picker: {
     group: "composer",
-    when: "a person chooses from a long, searchable list that doesn't fit a menu.",
+    when: "a person chooses from a long, searchable list that doesn't fit a menu, or runs commands from a command palette.",
     title: "Picker",
     description:
-      "A button that opens a searchable list of choices, with groups, two-line rows, pages and footer actions.",
+      "A searchable list of choices or commands in a popover or dialog, with groups, two-line rows, shortcuts, toggles, pages and footer actions.",
     uses: ["internal-command"],
   },
   "add-menu": {

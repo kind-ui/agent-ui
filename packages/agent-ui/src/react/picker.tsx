@@ -263,8 +263,8 @@ export function pickerParts(
           </span>
         ) : null}
         {row.meta && row.metaLabel ? <span data-picker-meta-label="">{row.metaLabel}</span> : null}
-        {/* The option's `aria-keyshortcuts` says it. */}
         {shortcut ? (
+          // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a kbd isn't focusable; the option's `aria-keyshortcuts` says the keys.
           <kbd data-kind-kbd="" data-picker-shortcut="" aria-hidden="true">
             {shortcut}
           </kbd>
