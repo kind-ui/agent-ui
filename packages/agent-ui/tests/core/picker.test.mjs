@@ -143,3 +143,138 @@ test("run is offered only with onAction, and an agent's run leaves the list open
   assert.deepEqual(calls, [["action", "new", "imperative"]]);
   assert.equal(instance.get().open, true);
 });
+
+test("an item's checked shows its toggle whatever is chosen, and its shortcut becomes aria-keyshortcuts once known", () => {
+  const rows = [
+    { value: "wrap", label: "Word wrap", checked: true, shortcut: "alt+z" },
+    { value: "minimap", label: "Minimap", checked: false },
+    { value: "plain", label: "Plain" },
+  ];
+  const [first] = pickerPages(rows, [{ id: "new", label: "New", shortcut: "mod+n" }], {
+    chosen: null,
+    check: false,
+    backLabel: "Back",
+    keyshortcuts: (keys) => `<${keys}>`,
+  });
+  const [items, footer] = first.sections;
+  assert.deepEqual(
+    items.rows.map((row) => [row.option["aria-checked"], row.option["aria-keyshortcuts"], row.checked]),
+    [
+      ["true", "<alt+z>", true],
+      ["false", undefined, false],
+      [undefined, undefined, undefined],
+    ],
+  );
+  assert.equal(footer.rows[0].option["aria-keyshortcuts"], "<mod+n>");
+  assert.equal(footer.rows[0].shortcut, "mod+n");
+  const [later] = pickerPages(rows, [], { chosen: null, check: false, backLabel: "Back" });
+  assert.equal(later.sections[0].rows[0].option["aria-keyshortcuts"], undefined);
+});
+
+test("a checked item's row shows the check, and no shortcut text before a row binds, as a server renders it", () => {
+  const { instance } = picker({
+    items: [{ value: "wrap", label: "Wrap", checked: true, shortcut: "alt+z" }],
+  });
+  const row = instance.api.itemState(instance.get(), "i:wrap");
+  assert.equal(row.chosen, true);
+  assert.equal(row.shortcut, "");
+  assert.equal(row.row.option["aria-keyshortcuts"], undefined);
+});
+
+test("closeOnSelect keeps the list open, for the whole picker or one row, which wins", () => {
+  const open = picker({
+    defaultOpen: true,
+    closeOnSelect: false,
+    items: [
+      { value: "a", label: "A" },
+      { value: "b", label: "B", closeOnSelect: true },
+    ],
+  });
+  open.run("i:a");
+  assert.equal(open.instance.get().open, true);
+  open.run("a:new");
+  assert.equal(open.instance.get().open, true);
+  open.run("i:b");
+  assert.equal(open.instance.get().open, false);
+
+  const rows = picker({
+    defaultOpen: true,
+    items: [{ value: "wrap", label: "Wrap", checked: false, closeOnSelect: false }],
+    actions: [{ id: "keep", label: "Keep", closeOnSelect: false }],
+  });
+  rows.run("i:wrap");
+  rows.run("a:keep");
+  assert.equal(rows.instance.get().open, true);
+});
+
+test("with onSelect a row runs a command: nothing is chosen or checked, and setValue isn't offered", () => {
+  const { instance, calls, run } = picker({
+    defaultOpen: true,
+    defaultValue: "a",
+    onSelect: (value, details) => calls.push(["select", value, details.reason]),
+  });
+  assert.equal(instance.api.setValue, undefined);
+  assert.equal(instance.api.itemState(instance.get(), "i:a").chosen, false);
+  assert.equal(
+    instance.api.commandState(instance.get()).pages[0].sections[0].rows[0].option["aria-checked"],
+    undefined,
+  );
+  run("i:b");
+  assert.equal(instance.api.select("x"), true);
+  assert.deepEqual(calls, [
+    ["select", "b", "item-press"],
+    ["open", false, "item-press"],
+    ["select", "x", "imperative"],
+  ]);
+  assert.equal(instance.get().value, "a");
+});
+
+test("host-driven search reports the query, keeps the host's order and says when results load", () => {
+  const queries = [];
+  const { instance } = picker({
+    filter: false,
+    status: "loading",
+    onQueryChange: (query, details) => queries.push([query, details.reason]),
+  });
+  const command = instance.api.commandState(instance.get());
+  assert.equal(command.props.filter, false);
+  assert.equal(command.props.status, "loading");
+  assert.equal(instance.api.search("deploy"), true);
+  assert.deepEqual(queries, [["deploy", "imperative"]]);
+  assert.equal(instance.get().query, "deploy");
+});
+
+test("emptyItems show while the search is empty", () => {
+  const { instance } = picker({ emptyItems: [{ value: "recent", label: "Recent", group: "Recent" }] });
+  const values = () =>
+    instance.api
+      .commandState(instance.get())
+      .pages[0].sections.flatMap((section) => section.rows.map((row) => row.option.value));
+  assert.deepEqual(values(), ["i:recent", "a:new", "a:open"]);
+  instance.api.search("a");
+  assert.ok(values().includes("i:a"));
+  assert.ok(!values().includes("i:recent"));
+});
+
+test("a flat list over 100 rows renders only the rows near view, and a paged one doesn't", () => {
+  const many = Array.from({ length: 150 }, (_, i) => ({
+    value: `c${i}`,
+    label: `Command ${i}`,
+    group: "All",
+  }));
+  const flat = picker({ items: many, actions: [] }).instance;
+  const virtual = flat.api.commandState(flat.get()).virtual;
+  assert.ok(virtual);
+  assert.equal(virtual.props.items[0].items.length, 150);
+  const shown = flat.api.virtualState(flat.get());
+  assert.ok(shown.size > 0);
+  assert.ok(shown.sections[0].rows.length < 150);
+
+  const paged = picker({ items: [{ value: "all", label: "All", items: many }], actions: [] }).instance;
+  assert.equal(paged.api.commandState(paged.get()).virtual, undefined);
+});
+
+test("a dialog picker opens as one, read as it mounts", () => {
+  assert.equal(picker({ popup: "dialog" }).instance.get().dialog, true);
+  assert.equal(picker({}).instance.get().dialog, false);
+});
