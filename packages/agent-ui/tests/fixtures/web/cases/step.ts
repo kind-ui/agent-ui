@@ -1,4 +1,7 @@
+import { defineMarkdown } from "../../../../src/web/markdown.js";
 import { defineStep, defineStepList } from "../../../../src/web/step.js";
+import { disclosure } from "../../shared/disclosure.js";
+import { answer } from "../../shared/markdown.js";
 
 const rows = [
   {
@@ -49,7 +52,25 @@ const single = (root: HTMLElement, motion: string, title: string) => {
   });
 };
 
+const stepOf = (title: string, content: string) => `
+  <kind-step status="complete">
+    <kind-step-trigger><button><kind-step-icon></kind-step-icon><kind-step-title>${title}</kind-step-title></button></kind-step-trigger>
+    <kind-step-content>${content}</kind-step-content>
+  </kind-step>`;
+
 export const cases = {
+  disclosure: (root: HTMLElement, params: URLSearchParams) => {
+    defineStep();
+    defineMarkdown();
+    const { scope, motion } = disclosure(params);
+    root.innerHTML = `<div data-disclosure-scope class="w-[36rem] max-w-full p-4">${stepOf(
+      "Read the retry helper",
+      `<kind-markdown></kind-markdown>${stepOf("Check the delays", "<p>Each delay doubles.</p>")}`,
+    )}</div>`;
+    if (scope) root.querySelector("[data-disclosure-scope]")?.setAttribute("data-kind-motion", scope);
+    if (motion) root.querySelector("kind-step")?.setAttribute("motion", motion);
+    root.querySelector("kind-markdown")?.setAttribute("source", answer);
+  },
   list: (root: HTMLElement) => {
     defineStep();
     defineStepList();

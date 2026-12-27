@@ -53,10 +53,10 @@ npm run lint
 npm run typecheck
 npm run test:unit          # when you touched core, types or the adapter
 npm run test:scripts       # when you touched scripts/
-npx playwright test tests/browser/wave-1/<name>.spec.ts   # only the spec your change reaches
+npx playwright test tests/browser/wave-1/<name>.spec.ts   # only if iterating on this spec
 ```
 
-Run `npm run check` (all of it, browser included) once before you push. When a check is slow, hand it to a subagent with only the command and the files it covers, and keep writing.
+Follow [the repo's verification policy](../../../AGENTS.md#verification-policy) before pushing: `check:fast` and targeted browser specs across all five layers where they apply. The full suite runs only in CI.
 
 ## 5. Read it cold
 

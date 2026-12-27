@@ -118,7 +118,7 @@ export type TestResultsFailureState = {
   message: string;
   /** The test's stack trace, as JavaScript writes it. */
   stack: string | undefined;
-  /** The `motion` option. */
+  /** The `motion` option, else the nearest scope's once the root binds, else `"auto"`. */
   motion: MotionMode;
 };
 

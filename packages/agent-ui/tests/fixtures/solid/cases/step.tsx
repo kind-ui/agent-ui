@@ -1,5 +1,6 @@
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
+import { Markdown } from "../../../../src/solid/markdown.js";
 import {
   Step,
   StepChildren,
@@ -11,7 +12,9 @@ import {
   StepTitle,
   StepTrigger,
 } from "../../../../src/solid/step.js";
+import { disclosure } from "../../shared/disclosure.js";
 import { expose } from "../../shared/expose.js";
+import { answer } from "../../shared/markdown.js";
 
 type Row = { id: string; title: string; status: StepStatus; meta?: string; body: string; duration?: number };
 
@@ -87,8 +90,35 @@ function Single(props: { motion: "reduced" | "none"; title: string }) {
   );
 }
 
+function Disclosure(props: { params: URLSearchParams }) {
+  const open = disclosure(props.params);
+  return (
+    <div data-kind-motion={open.scope} data-disclosure-scope="" class="w-[36rem] max-w-full p-4">
+      <Step status="complete" motion={open.motion}>
+        <StepTrigger>
+          <StepIcon />
+          <StepTitle>Read the retry helper</StepTitle>
+        </StepTrigger>
+        <StepContent>
+          <Markdown source={answer} />
+          <Step status="complete">
+            <StepTrigger>
+              <StepIcon />
+              <StepTitle>Check the delays</StepTitle>
+            </StepTrigger>
+            <StepContent>
+              <p>Each delay doubles.</p>
+            </StepContent>
+          </Step>
+        </StepContent>
+      </Step>
+    </div>
+  );
+}
+
 export const cases = {
   list: () => <Steps />,
+  disclosure: (params: URLSearchParams) => <Disclosure params={params} />,
   reduced: () => <Single motion="reduced" title="Reduced" />,
   none: () => <Single motion="none" title="Instant" />,
 };
