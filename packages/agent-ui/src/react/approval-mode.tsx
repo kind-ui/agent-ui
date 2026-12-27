@@ -119,7 +119,7 @@ export function ApprovalModeContent({ children = DEFAULT_ROWS, ...props }: Appro
                 value={APPROVAL_MODE_LEARN_MORE}
                 data-approval-mode-learn-more=""
                 // biome-ignore lint/a11y/useAnchorContent: UI SDK renders the item's children into the link.
-                render={state.learnMoreHref ? <a href={state.learnMoreHref} /> : undefined}
+                {...(state.learnMoreHref ? { render: <a href={state.learnMoreHref} /> } : {})}
               >
                 Learn more
               </KindMenuItem>

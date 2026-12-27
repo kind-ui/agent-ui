@@ -50,7 +50,7 @@ export type CheckpointOptions = {
    * until it settles: a rejection keeps it open with an error, and Restore works again. `details.source` says who
    * pressed it, and `details.scope` what to restore.
    */
-  onRestore?: (details: CheckpointRestoreDetails) => unknown;
+  onRestore?: ((details: CheckpointRestoreDetails) => unknown) | undefined;
   /** Pins the host's viewport after a successful conversation or combined restore. */
   followController?: FollowController;
   /**
@@ -76,7 +76,7 @@ export type CheckpointOptions = {
    */
   restoreText?: string;
   /** Shows Compare in the dialog, which calls it, so the host can show what the restore would undo. */
-  onCompare?: (details: ActionDetails) => unknown;
+  onCompare?: ((details: ActionDetails) => unknown) | undefined;
   /**
    * Whether the host restored the checkpoint. Shows "Restored" in place of Restore, and closes the dialog.
    * @default false

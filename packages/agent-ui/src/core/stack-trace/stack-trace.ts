@@ -51,10 +51,9 @@ export type StackTraceOptions = Omit<StepOptions, "status" | "label" | "defaultO
   /** Called when library frames show or fold, with what caused it. */
   onShowLibraryFramesChange?: (show: boolean, details: ChangeDetails<StackTraceLibraryChangeReason>) => void;
   /** Called when someone opens a frame, with its index among the frames as `details.index`. Makes each frame a button. */
-  onOpenFrame?: (
-    frame: StackFrame,
-    details: ChangeDetails<StackTraceOpenFrameReason> & { index: number },
-  ) => void;
+  onOpenFrame?:
+    | ((frame: StackFrame, details: ChangeDetails<StackTraceOpenFrameReason> & { index: number }) => void)
+    | undefined;
   /** Called before the message and raw frames are copied. Cancel it to copy something else yourself. */
   onCopy?: (text: string, details: ChangeDetails<StackTraceCopyReason>) => void;
 };

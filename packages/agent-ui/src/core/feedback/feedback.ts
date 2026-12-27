@@ -51,7 +51,7 @@ export type FeedbackOptions = {
   /** Called when a person or `rate` changes the rating, with why. Pressing the pressed thumb clears it. */
   onRatingChange?: (rating: FeedbackRating, details: ChangeDetails<FeedbackRatingChangeReason>) => void;
   /** Called with a comment. While set, "Add a comment" shows once there's a rating and opens a box to write one. */
-  onComment?: FeedbackCommentCallback;
+  onComment?: FeedbackCommentCallback | undefined;
   /**
    * Whether the host has the comment: "Thanks for your feedback" replaces "Add a comment".
    * @default false

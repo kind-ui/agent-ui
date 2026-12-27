@@ -3,6 +3,10 @@
    top of the screen, as Share Dialog's does, and scrolls its list past the screen's height, so Done stays in view. */
 @layer components {
   [data-shortcuts-sheet-part="root"] {
+    display: contents;
+  }
+
+  [data-shortcuts-sheet-part="root"]:where(:has([data-shortcuts-sheet-part="trigger"])) {
     display: inline-flex;
   }
 

@@ -33,7 +33,7 @@ const parts = `
       <kind-code-block-zoom-in><button></button></kind-code-block-zoom-in>
       <kind-code-block-view><button></button></kind-code-block-view>
       <kind-code-block-wrap><button></button></kind-code-block-wrap>
-      <kind-code-block-copy><button></button></kind-code-block-copy>
+      <kind-code-block-copy native-button><button></button></kind-code-block-copy>
       <kind-code-block-full-screen><button></button></kind-code-block-full-screen>
     </kind-code-block-header>${scrollAreaParts}
   </kind-code-block-surface>`;

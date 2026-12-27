@@ -25,11 +25,10 @@
     }
   }
 
-  /* Until UI SDK has measured the chosen level (on the server, before hydration), the level fills in its place. */
+  /* Until UI SDK has measured the chosen level (on the server, before hydration), the level fills in its place.
+     `data-visible`, not `[style]`: a style test inside `:has()` restyles the page on every inline style write. */
   :where(
-      [data-slot="kind-reasoning-effort"]:not(
-        :has([data-slot="segmented-control-indicator"][style*="--segmented-control-indicator-width"])
-      )
+      [data-slot="kind-reasoning-effort"]:not(:has([data-slot="segmented-control-indicator"][data-visible]))
     )
     [data-slot="segmented-control-item"]:where([data-checked]) {
     background-color: var(--kind-color-raised);

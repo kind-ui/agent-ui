@@ -64,7 +64,7 @@ export type FileTreeOptions = {
    * Called with a file's path when a person presses it or presses Enter on it, or an agent selects it, once the
    * selection moved to it; not when `onValueChange` refused that.
    */
-  onSelect?: (path: string, details: ChangeDetails<FileTreeSelectReason>) => void;
+  onSelect?: ((path: string, details: ChangeDetails<FileTreeSelectReason>) => void) | undefined;
   /**
    * How folders open and close, and how files added after the first frame come in. `"auto"` follows
    * `prefers-reduced-motion`.

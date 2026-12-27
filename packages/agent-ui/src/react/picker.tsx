@@ -160,7 +160,7 @@ export function pickerParts(
 
   const DEFAULT_ROWS = ({ pages }: PickerCommandState) =>
     pages.map(({ page, sections }) => (
-      <KindCommandPage key={page ?? ""} value={page}>
+      <KindCommandPage key={page ?? ""} {...(page !== undefined ? { value: page } : {})}>
         {sections.map((section, index) => (
           <SectionRows
             key={section.footer ? "\u0000footer" : (section.label ?? "")}
@@ -192,9 +192,14 @@ export function pickerParts(
   }
 
   function RowItem({ row, children, ...props }: PickerRowItemProps) {
+    const { keywords, page, ...option } = { ...props, ...row.option };
     return (
-      <KindCommandItem {...props} {...row.option}>
-        {children ?? <Item value={row.option.value} />}
+      <KindCommandItem
+        {...option}
+        {...(keywords ? { keywords } : {})}
+        {...(page !== undefined ? { page } : {})}
+      >
+        {children ?? <Item value={option.value} />}
       </KindCommandItem>
     );
   }

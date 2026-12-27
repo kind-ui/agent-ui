@@ -248,8 +248,8 @@ export type PickerElementsConfig<P extends Primitive> = {
   can?: Record<string, string>;
   /** The root's live properties: `open` and `value` by default. */
   state?: RootOptions<P>["state"];
-  /** The api methods copied onto the element: `isOpen`, `setOpen` and `getValue` by default. */
-  api?: RootOptions<P>["api"];
+  /** The api methods copied onto the element. */
+  api: NonNullable<RootOptions<P>["api"]>;
   /** Draws the trigger's content into the button it filled in: Picker's icon, text and chevron by default. */
   drawTrigger?: (button: Element, state: PickerBaseState, api: PickerBaseApi) => void;
   /** A row's icon: an image URL or a copied element by default. None draws no icon. */
@@ -284,7 +284,7 @@ const pickerTrigger = (button: Element, state: PickerBaseState, api: PickerBaseA
 export function pickerElements<P extends Primitive>(
   tag: string,
   events: Record<string, string>,
-  config: PickerElementsConfig<P> = {},
+  config: PickerElementsConfig<P>,
 ): { root: RootOptions<P> } & Record<
   "trigger" | "content" | "viewport" | "command" | "item" | "note",
   string | PartOptions<P>
@@ -297,7 +297,7 @@ export function pickerElements<P extends Primitive>(
     root: {
       tag,
       kinds: Object.fromEntries(Object.keys(can).map((key) => [key, "boolean"])),
-      // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
+      // An explicit undefined suppresses the event callback that UI SDK injects for a missing key.
       options: (el) =>
         ({
           ...Object.fromEntries(
@@ -320,7 +320,7 @@ export function pickerElements<P extends Primitive>(
       // The inner Command fires `valuechange` and `action` of its own, and its items a `select`.
       events,
       // `setValue` is offered only while enabled, so it isn't copied onto `api`.
-      api: config.api ?? (["isOpen", "setOpen", "getValue"] as RootOptions<P>["api"]),
+      api: config.api,
       // A sheet sits in a full-screen viewport, which the content moves into while it presents as one.
       portal: {
         slots: ["content"],
@@ -426,10 +426,11 @@ export function definePicker(): void {
   defineInternalCommand();
   createParts(
     pickerPrimitive,
-    pickerElements<typeof pickerPrimitive>("kind-picker", {
-      onValueChange: "pickerchange",
-      onAction: "pickeraction",
-    }),
+    pickerElements<typeof pickerPrimitive>(
+      "kind-picker",
+      { onValueChange: "pickerchange", onAction: "pickeraction" },
+      { api: ["isOpen", "setOpen", "getValue"] },
+    ),
   );
 }
 

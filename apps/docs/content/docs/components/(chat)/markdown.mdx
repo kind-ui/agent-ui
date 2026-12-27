@@ -37,7 +37,7 @@ Markdown follows GitHub Flavored Markdown: headings, paragraphs, emphasis, strik
 
 `<details>` with a `<summary>` renders as a button that shows and hides what's inside, closed unless it says `<details open>`. Find in page opens it when the match is inside. Any other raw HTML shows as text, and the tags' attributes are dropped.
 
-Links and images keep relative, `http`, `https` and `mailto` URLs; any other URL renders as its text, with no link.
+Links navigate only to absolute `http`, `https` or `mailto` URLs. Relative paths, fragments and other targets render as text. Images still accept relative URLs.
 
 Each block takes its direction from its own text, so an Arabic or Hebrew paragraph can sit between English paragraphs without changing their direction.
 
@@ -62,7 +62,7 @@ Pass `components` to render links, images, inline code or code blocks yourself. 
 | `inlineCode` | `code` and `linked` |
 | `code` | [Code Block](../(code-and-diff)/code-block.mdx)'s `code`, `language`, `highlight`, `streaming` and `diagram`, and the fence's other words as `meta` |
 
-`href` and `src` are left out when the URL isn't relative, `http`, `https` or `mailto`. `source` is the target as the agent wrote it, unchecked, like `src/auth.ts:42` or `thread:42`. Match it to something you know, and never use it as a URL as is.
+`href` and `src` are left out when the default renderer wouldn't use the URL. `source` is the target as the agent wrote it, unchecked, like `src/auth.ts:42` or `thread:42`. Match it to something you know, and never use it as a URL as is.
 
 To open images in a viewer, pass an `image` component that wraps the image in a button. When `linked` is true, the image or code sits inside a link or a details summary, so show it without a link or button of its own.
 

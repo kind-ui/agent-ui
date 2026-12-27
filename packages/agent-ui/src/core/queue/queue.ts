@@ -58,7 +58,9 @@ export type QueueOptions = {
    * Called when someone moves a pending item, with its `id` and, in `details.index`, the index it moves to in
    * `items`. Move it there: the queue shows your next `items`. While it's set, pending items can be reordered.
    */
-  onReorder?: (id: string, details: ChangeDetails<QueueReorderReason> & { index: number }) => void;
+  onReorder?:
+    | ((id: string, details: ChangeDetails<QueueReorderReason> & { index: number }) => void)
+    | undefined;
   /**
    * The sections open at first.
    * @default ["pending"]
@@ -68,19 +70,19 @@ export type QueueOptions = {
    * Called with an item's `id` when someone removes it. While it's set, items can be removed. An item is asked for
    * once: a host that keeps it, say after a failed removal, passes a new object for it to allow another try.
    */
-  onRemove?: (id: string, details: ChangeDetails<"remove-press" | "imperative">) => void;
+  onRemove?: ((id: string, details: ChangeDetails<"remove-press" | "imperative">) => void) | undefined;
   /**
    * Called with a queued item's `id` when someone sends it now: into the running turn, or as the next message. While
    * it's set, queued items show Send now. Return a promise to lock sending until it settles; a resolved send stays
    * locked until the host removes or changes the item.
    */
-  onSend?: (id: string, details: QueueItemActionDetails) => unknown;
+  onSend?: ((id: string, details: QueueItemActionDetails) => unknown) | undefined;
   /**
    * Called with a queued item's `id` when someone edits it: remove it from `items`. Once the call resolves, its title
    * goes back into the Composer the Queue is docked in, on its own line. While it's set and the Queue is docked, queued
    * items show Edit, and Alt+Up in that Composer's empty editor takes back the last one.
    */
-  onEdit?: (id: string, details: QueueItemActionDetails) => unknown;
+  onEdit?: ((id: string, details: QueueItemActionDetails) => unknown) | undefined;
   /**
    * Why Send now can't run right now, like "Available after you answer the pending request". While it's set, Send
    * now is disabled and says this.

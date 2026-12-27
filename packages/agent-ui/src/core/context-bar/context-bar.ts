@@ -46,7 +46,7 @@ export type ContextBarOptions = {
    */
   label?: string;
   /** Called with a chip's `id` when someone removes it. While it's set, chips can be removed. */
-  onRemove?: (id: string, details: ChangeDetails<ContextBarRemoveReason>) => void;
+  onRemove?: ((id: string, details: ChangeDetails<ContextBarRemoveReason>) => void) | undefined;
   /**
    * Where focus goes when a focused chip leaves and no chip is left to take it, like the composer's editor. Without
    * it, focus is lost.

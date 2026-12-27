@@ -11,6 +11,7 @@ const stages = {
   "lint:guard": ["node", "scripts/check-ui-sdk-usage.mjs"],
   build: ["npm", "run", "build", "-w", "@kind-ui/agent-ui"],
   "typecheck:extra": ["npx", "tsc", "-p", "tsconfig.checks.json"],
+  "typecheck:renderers": ["npx", "tsc", "-p", "tsconfig.renderers.json"],
   "typecheck:vue": ["npx", "vue-tsc", "-p", "tsconfig.vue.json"],
   "typecheck:svelte": ["npx", "svelte-check", "--tsconfig", "tsconfig.svelte.json", "--fail-on-warnings"],
   "typecheck:solid": ["npx", "tsc", "-p", "tsconfig.solid.json"],
@@ -36,6 +37,7 @@ const groups = {
   typecheck: [
     "build",
     "typecheck:extra",
+    "typecheck:renderers",
     "typecheck:vue",
     "typecheck:svelte",
     "typecheck:solid",

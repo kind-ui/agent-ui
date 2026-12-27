@@ -84,7 +84,7 @@ export type PickerBaseOptions = {
   /** Called when a person or `setValue` chooses an item, with why. */
   onValueChange?: (value: string, details: ChangeDetails<PickerValueChangeReason>) => void;
   /** Called when a person or `run` runs one of the `actions`, by its `id`. Cancel it to keep the list open. */
-  onAction?: (id: string, details: ChangeDetails<PickerValueChangeReason>) => void;
+  onAction?: ((id: string, details: ChangeDetails<PickerValueChangeReason>) => void) | undefined;
   /** Whether the list is open. Passing it controls it: change it in `onOpenChange`. */
   open?: boolean;
   /**

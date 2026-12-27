@@ -39,7 +39,7 @@ export type SelectionOptions = {
    * Called when a person or `run` chooses an action, then the toolbar hides. Without it the actions can't be chosen.
    * Cancel it to keep the toolbar.
    */
-  onAction?: (run: SelectionActionRun, details: ChangeDetails<SelectionActionReason>) => void;
+  onAction?: ((run: SelectionActionRun, details: ChangeDetails<SelectionActionReason>) => void) | undefined;
   /**
    * Called with the selected text when Escape, a press outside or `dismiss` hides the toolbar. The selection stays.
    * Cancel it to keep the toolbar.
