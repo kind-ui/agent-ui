@@ -3,7 +3,7 @@
 import { noticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withMessages } from "./internal/messages.js";
 
 const parts = createParts(noticePrimitive, {
   root: "div",
@@ -30,8 +30,9 @@ export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & 
  * `NoticeRoot`.
  */
 export function Notice({ children, actions, ...props }: NoticeProps) {
+  const messages = useMessages();
   return (
-    <Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <NoticeIcon />
       <NoticeTitle />
       <NoticeReset />
@@ -39,7 +40,7 @@ export function Notice({ children, actions, ...props }: NoticeProps) {
       <NoticeActions>{actions}</NoticeActions>
       <NoticeCopy>{({ label }) => label}</NoticeCopy>
       <NoticeDismiss />
-    </Root>
+    </parts.Root>
   );
 }
 

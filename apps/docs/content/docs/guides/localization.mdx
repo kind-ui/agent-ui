@@ -60,9 +60,11 @@ Pass `labels` to change words on one instance, over the provider's. It takes the
 <Notice variant="error" label="Limit reached" labels={{ dismiss: "Hide" }} />
 ```
 
-A component's own `messages` prop wins over the provider's too, for a part of the page in another language. On Web Components, `messages` and `labels` are properties.
+A component's own `messages` prop wins over the provider's for that component alone: Markdown's doesn't reach the code blocks and tables inside it. For a part of the page in another language, wrap it in its own provider. On Web Components, `messages` and `labels` are properties.
 
-Connection Status's `labels` still take a `countdown` function of the seconds left, as before.
+`labels` compare their words, so a new object of the same text and plural forms each render changes nothing. A function compares by identity, so define it outside the render or memoize it.
+
+Connection Status's `labels` still take a `countdown` function of the seconds left as a number, as before. Under `messages`, `countdown` gets `{ seconds }`, like every other message.
 
 ## Plurals and Placeholders
 

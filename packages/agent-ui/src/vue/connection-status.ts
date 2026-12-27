@@ -1,7 +1,7 @@
 import { connectionStatusPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withMessages, withProvided } from "./internal/messages.js";
 
 const parts = createParts(connectionStatusPrimitive, {
   root: "div",
@@ -48,8 +48,9 @@ export const ConnectionStatus = defineComponent({
   name: "ConnectionStatus",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     return () =>
-      h(ConnectionStatusRoot, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         render: slots.render,
         default: () => [h(ConnectionStatusMark), h(ConnectionStatusText), h(ConnectionStatusRetry)],
       });

@@ -64,6 +64,15 @@ test("a translator stays the same while its messages and labels do", () => {
   assert.equal(translatorFor(CODE_BLOCK_MESSAGES, { messages, labels: { wrapLines: "Retour" } }), first);
   assert.notEqual(translatorFor(CODE_BLOCK_MESSAGES, { messages, labels: { wrapLines: "Autre" } }), first);
   assert.notEqual(translatorFor(CODE_BLOCK_MESSAGES, { messages: { ...messages } }), first);
+  // An inline plural label holding the same words keeps the translator.
+  const plural = translatorFor(CODE_BLOCK_MESSAGES, {
+    messages,
+    labels: { retry: { one: "a", other: "b" } },
+  });
+  assert.equal(
+    translatorFor(CODE_BLOCK_MESSAGES, { messages, labels: { retry: { one: "a", other: "b" } } }),
+    plural,
+  );
 });
 
 test("inner messages override outer ones per component", () => {
@@ -81,6 +90,14 @@ test("inner messages override outer ones per component", () => {
   // Providers merge on every read, so the same pair gives the same object and components keep their translator.
   const inner = { notice: { dismiss: "Fermer" } };
   assert.equal(mergeMessages(outer, inner), mergeMessages(outer, inner));
+  // A nested provider's unset keys keep the outer ones.
+  assert.deepEqual(
+    mergeMessages(
+      { locale: "fr", codeBlock: { copyCode: "Copier" } },
+      { locale: undefined, codeBlock: { copyCode: undefined, wrapLines: "Retour" }, notice: undefined },
+    ),
+    { locale: "fr", codeBlock: { copyCode: "Copier", wrapLines: "Retour" } },
+  );
 });
 
 test("Code Block's controls read its messages and labels", () => {

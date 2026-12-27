@@ -3,7 +3,7 @@
 import { connectionStatusPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withMessages } from "./internal/messages.js";
 
 const parts = createParts(connectionStatusPrimitive, {
   root: "div",
@@ -20,12 +20,13 @@ export type ConnectionStatusProps = Omit<ComponentProps<typeof parts.Root>, "chi
  * Put it inside the Conversation, beside the viewport. To arrange the parts yourself, use `ConnectionStatusRoot`.
  */
 export function ConnectionStatus(props: ConnectionStatusProps) {
+  const messages = useMessages();
   return (
-    <Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <ConnectionStatusMark />
       <ConnectionStatusText />
       <ConnectionStatusRetry />
-    </Root>
+    </parts.Root>
   );
 }
 

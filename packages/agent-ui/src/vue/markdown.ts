@@ -29,11 +29,10 @@ import {
   type VNodeChild,
 } from "vue";
 import { CodeBlock } from "./code-block.js";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withProvided } from "./internal/messages.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
-const Root = withMessages(parts.Root, "MarkdownRoot");
 const math = createParts(markdownMathPrimitive, { root: "span" });
 const details = createParts(markdownDetailsPrimitive, {
   root: "div",
@@ -231,10 +230,11 @@ export const Markdown = defineComponent({
   name: "Markdown",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     const renderers: Renderers = { highlight: undefined, typeset: undefined, diagrams: {} };
     provide(RENDERERS, renderers);
     return () =>
-      h(Root, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         ...slots,
         default: ({ state }: { state: MarkdownSlotState }) => {
           Object.assign(renderers, {

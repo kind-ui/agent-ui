@@ -1,7 +1,7 @@
 import { codeBlockPrimitive, type Token } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withProvided } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -26,7 +26,6 @@ const parts = createParts(codeBlockPrimitive, {
   "zoom-reset": "button",
   "zoom-in": "button",
 });
-const Root = withMessages(parts.Root, "CodeBlockRoot");
 
 const tokenStyle = (token: Token) => (token.color ? { "--kind-code-block-token": token.color } : undefined);
 
@@ -64,8 +63,9 @@ export const toolCodeBlock = defineComponent({
     streaming: { type: Boolean, default: undefined },
   },
   setup(props, { attrs }) {
+    const messages = useMessages();
     return () =>
-      h(Root, { ...attrs, streaming: props.streaming }, () =>
+      h(parts.Root, withProvided({ ...attrs, streaming: props.streaming }, messages), () =>
         h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
       );
   },
@@ -84,6 +84,7 @@ export const CodeBlock = defineComponent({
     streaming: { type: Boolean, default: undefined },
   },
   setup(props, { attrs, slots }) {
+    const messages = useMessages();
     const body = () => [
       props.header &&
         h(parts.Header, null, () => [
@@ -102,13 +103,9 @@ export const CodeBlock = defineComponent({
       h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
     ];
     return () =>
-      h(
-        Root,
-        { ...attrs, streaming: props.streaming },
-        {
-          ...slots,
-          default: () => h(parts.Surface, null, () => [...body(), attrs.diagram && h(parts.Diagram)]),
-        },
-      );
+      h(parts.Root, withProvided({ ...attrs, streaming: props.streaming }, messages), {
+        ...slots,
+        default: () => h(parts.Surface, null, () => [...body(), attrs.diagram && h(parts.Diagram)]),
+      });
   },
 });

@@ -11,7 +11,13 @@ import {
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
-import { type Label, type LabelOptions, type Labels, type Translate, translatorFor } from "../messages.js";
+import {
+  type LabelOptions,
+  type Labels,
+  type PluralLabel,
+  type Translate,
+  translatorFor,
+} from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { nearestTabStop } from "../tab-stop.js";
@@ -42,11 +48,11 @@ export type ConnectionStatusLabels = {
 export type ConnectionStatusRetryDetails = ActionDetails & { reason: "retry-press" | "imperative" };
 
 /**
- * Replacements for Connection Status's words. `countdown` may also be a function of the seconds left, as it was
- * before messages had params.
+ * Replacements for Connection Status's words. A `countdown` function gets the seconds left as a number, as it did
+ * before messages had params; in `messages`, it gets `{ seconds }` like any other message.
  */
 export type ConnectionStatusLabelOverrides = Labels<Omit<ConnectionStatusMessages, "countdown">> & {
-  countdown?: Label<{ seconds: number }> | ((seconds: number) => string);
+  countdown?: string | PluralLabel | ((seconds: number) => string);
 };
 
 export type ConnectionStatusOptions = Pick<LabelOptions<ConnectionStatusMessages>, "messages"> & {
@@ -142,7 +148,8 @@ export type ConnectionStatusPrimitive = ReturnType<
 
 // The default countdown, which keeps a digit's room for each digit the seconds lose.
 const defaultCountdowns = new WeakSet<ConnectionStatusLabels["countdown"]>();
-const labelSets = new WeakMap<Translate<ConnectionStatusMessages>, Map<unknown, ConnectionStatusLabels>>();
+type LabelSets = { plain?: ConnectionStatusLabels; byCountdown: WeakMap<object, ConnectionStatusLabels> };
+const labelSets = new WeakMap<Translate<ConnectionStatusMessages>, LabelSets>();
 
 const KEYS = ["connecting", "reconnecting", "offline", "resuming", "retry", "lost", "restored"] as const;
 
@@ -153,17 +160,16 @@ const labelsOf = (options: ConnectionStatusOptions): ConnectionStatusLabels => {
   const legacy = typeof countdown === "function" ? (countdown as (seconds: number) => string) : undefined;
   const t = translatorFor(CONNECTION_STATUS_MESSAGES, {
     messages: options.messages,
-    labels:
-      legacy || countdown === undefined
-        ? rest
-        : { ...rest, countdown: countdown as Label<{ seconds: number }> },
+    labels: (legacy || countdown === undefined
+      ? rest
+      : { ...rest, countdown }) as Labels<ConnectionStatusMessages>,
   });
-  let byCountdown = labelSets.get(t);
-  if (!byCountdown) {
-    byCountdown = new Map();
-    labelSets.set(t, byCountdown);
+  let sets = labelSets.get(t);
+  if (!sets) {
+    sets = { byCountdown: new WeakMap() };
+    labelSets.set(t, sets);
   }
-  let labels = byCountdown.get(legacy);
+  let labels = legacy ? sets.byCountdown.get(legacy) : sets.plain;
   if (!labels) {
     const words = Object.fromEntries(KEYS.map((key) => [key, t(key)])) as Omit<
       ConnectionStatusLabels,
@@ -174,7 +180,8 @@ const labelsOf = (options: ConnectionStatusOptions): ConnectionStatusLabels => {
       countdown !== undefined || Object.hasOwn(options.messages?.connectionStatus ?? {}, "countdown");
     if (!overridden) defaultCountdowns.add(count);
     labels = { ...words, countdown: count };
-    byCountdown.set(legacy, labels);
+    if (legacy) sets.byCountdown.set(legacy, labels);
+    else sets.plain = labels;
   }
   return labels;
 };

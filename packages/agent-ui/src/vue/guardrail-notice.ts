@@ -1,7 +1,7 @@
 import { type GuardrailNoticeState, guardrailNoticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type SlotsType, type VNode } from "vue";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withMessages, withProvided } from "./internal/messages.js";
 
 // The root's props and `#render` slot, with plain `default` and `#actions` slots for the notice's content.
 type WithActions<C extends abstract new (...args: never) => { $slots: { render?: unknown } }> = new (
@@ -74,8 +74,9 @@ export const GuardrailNotice = defineComponent({
   inheritAttrs: false,
   slots: Object as SlotsType<{ default?: () => VNode[]; actions?: () => VNode[]; render?: Slot }>,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     return () =>
-      h(GuardrailNoticeRoot, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         render: slots.render,
         default: () => [
           h(GuardrailNoticeIcon),

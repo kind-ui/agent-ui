@@ -55,6 +55,9 @@ function tokenElement(token: Token): HTMLElement {
   return span;
 }
 
+// Retry buttons the element filled in, kept across instances so a language change reaches one put back on the page.
+const ownedRetry = new WeakSet<Element>();
+
 /**
  * `<kind-code-block code="…" language="ts" aria-label="Code">` fills in its header, scroll area and diagram when it
  * has no children, or leaves out the header (and with it Full screen and Retry) with the `headerless` attribute. Set `highlight` and `diagram` as
@@ -80,7 +83,8 @@ export function defineCodeBlock(): void {
           el.innerHTML = el.hasAttribute("headerless")
             ? `<kind-code-block-surface>${scrollAreaParts}</kind-code-block-surface>`
             : parts;
-        const retry = filled ? el.querySelector("kind-code-block-retry > button") : null;
+        const retry = el.querySelector("kind-code-block-retry > button");
+        if (filled && retry) ownedRetry.add(retry);
         const label = el.querySelector("kind-code-block-language");
         const scrollArea = el.querySelector("ui-scroll-area");
         const code = el.querySelector("kind-code-block-code code");
@@ -88,7 +92,8 @@ export function defineCodeBlock(): void {
         const draw = () => {
           const { language, lines, streaming, t } = instance.get() as CodeBlockState;
           if (label && label.textContent !== (language ?? "")) label.textContent = language ?? "";
-          if (retry && retry.textContent !== t("retry")) retry.textContent = t("retry");
+          if (retry && ownedRetry.has(retry) && retry.textContent !== t("retry"))
+            retry.textContent = t("retry");
           scrollArea?.toggleAttribute("stick-to-end", streaming);
           if (!code || lines === drawn) return;
           lines.forEach((tokens, index) => {

@@ -5,8 +5,11 @@ const MESSAGES = Symbol("kind-messages");
 
 type Read = () => Messages | undefined;
 
-/** The messages the nearest `setMessages` gives, merged with the ones around it. Call it while a component starts. */
-export const getMessages = (): Messages | undefined => getContext<Read | undefined>(MESSAGES)?.();
+/**
+ * Reads the messages the nearest `setMessages` gives, merged with the ones around it. Call it while a component
+ * starts, and call what it returns in `$derived` or the template, so a change reaches you.
+ */
+export const getMessages = (): Read => getContext<Read | undefined>(MESSAGES) ?? (() => undefined);
 
 /**
  * Gives every Agent UI component inside this one its messages: their language and replacement words. Call it while

@@ -5,7 +5,7 @@ import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuItemContent } from "./internal/menu.js";
-import { withMessages } from "./internal/messages.js";
+import { useMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -23,7 +23,6 @@ const parts = createParts(markdownTablePrimitive, {
   "formats-content": "span",
   table: "table",
 });
-const Root = withMessages(parts.Root);
 
 export type MarkdownTableProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The table's `thead` and `tbody`. */
@@ -63,8 +62,9 @@ const FORMATS = (
  * `--kind-markdown-table-columns` to the column count so it scrolls sideways rather than squeezing its columns.
  */
 export function MarkdownTable({ children, ...props }: MarkdownTableProps) {
+  const messages = useMessages();
   return (
-    <Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <parts.Header>
         <parts.Copy />
         {FORMATS}
@@ -79,6 +79,6 @@ export function MarkdownTable({ children, ...props }: MarkdownTableProps) {
           <KindScrollAreaThumb />
         </KindScrollAreaScrollbar>
       </KindScrollArea>
-    </Root>
+    </parts.Root>
   );
 }

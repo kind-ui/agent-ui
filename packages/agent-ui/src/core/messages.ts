@@ -125,15 +125,25 @@ const lookup = (catalog: unknown, key: string): Label | undefined => {
     : undefined;
 };
 
-const sameLabels = (a: object | undefined, b: object | undefined) => {
-  if (a === b) return true;
-  if (!a || !b) return false;
+const sameEntries = (a: object, b: object, same: (x: unknown, y: unknown) => boolean) => {
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
+    keys.every((key) => same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
   );
 };
+
+// Plural forms compare by their words, so an inline `{ one, other }` keeps its translator; functions by identity.
+const sameLabel = (a: unknown, b: unknown) =>
+  Object.is(a, b) ||
+  (typeof a === "object" &&
+    a !== null &&
+    typeof b === "object" &&
+    b !== null &&
+    sameEntries(a, b, Object.is));
+
+const sameLabels = (a: object | undefined, b: object | undefined) =>
+  a === b || (!!a && !!b && sameEntries(a, b, sameLabel));
 
 /**
  * Reads a component's messages: its `labels`, then its own entry in `messages`, then the shared catalogs it reads,
@@ -167,7 +177,7 @@ const KEPT = 16;
 /**
  * The translator for a component's options, the same function while `messages` is the same object and `labels`
  * holds the same values, so state that holds it changes only when the words do: a host passing a new `labels`
- * object each render renders nothing new.
+ * object of the same words each render renders nothing new. A function label compares by identity, so keep it stable.
  */
 export function translatorFor<Catalog>(
   definition: LabelDefinition<Catalog>,
@@ -192,6 +202,9 @@ export function translatorFor<Catalog>(
   return t;
 }
 
+const defined = (entry: object) =>
+  Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined));
+
 const mergedPairs = new WeakMap<Messages, WeakMap<Messages, Messages>>();
 
 /** Puts one set of messages over another, component by component, as nested providers do. The same pair gives the same object. */
@@ -210,10 +223,12 @@ export function mergeMessages(
   if (kept) return kept;
   const merged: Record<string, unknown> = { ...outer };
   for (const [key, value] of Object.entries(inner)) {
+    // An unset key, `locale: props.locale` in a nested provider, keeps the outer one's.
+    if (value === undefined) continue;
     const before = merged[key];
     merged[key] =
-      value && typeof value === "object" && before && typeof before === "object"
-        ? { ...before, ...value }
+      typeof value === "object" && value !== null && typeof before === "object" && before !== null
+        ? { ...before, ...defined(value) }
         : value;
   }
   byInner.set(inner, merged as Messages);

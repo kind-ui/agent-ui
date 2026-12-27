@@ -15,7 +15,7 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withProvided } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -33,7 +33,6 @@ const parts = createParts(markdownTablePrimitive, {
   "formats-content": "span",
   table: "table",
 });
-const Root = withMessages(parts.Root, "MarkdownTableRoot");
 
 // Hidden from agents, which use the table's own `copy`.
 const formats = () =>
@@ -67,8 +66,9 @@ export const MarkdownTable = defineComponent({
   name: "MarkdownTable",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     return () =>
-      h(Root, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         ...slots,
         default: () => [
           h(parts.Header, null, { default: () => [h(parts.Copy), formats()], $stable: true }),

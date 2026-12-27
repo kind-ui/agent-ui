@@ -21,11 +21,10 @@ import {
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, type ComponentType, type CSSProperties, memo, type ReactNode } from "react";
 import { CodeBlock } from "./code-block.js";
-import { withMessages } from "./internal/messages.js";
+import { useMessages } from "./internal/messages.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
-const Root = withMessages(parts.Root);
 const math = createParts(markdownMathPrimitive, { root: "span" });
 const details = createParts(markdownDetailsPrimitive, {
   root: "div",
@@ -213,8 +212,9 @@ export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" |
  * and your own links, images and code through `components`.
  */
 export function Markdown(props: MarkdownProps) {
+  const messages = useMessages();
   return (
-    <Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       {({ blocks, highlight, streaming, typeset, diagrams, components, codeLabel, tableLabel }) =>
         blocks.map((block, index) => (
           // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
@@ -231,6 +231,6 @@ export function Markdown(props: MarkdownProps) {
           />
         ))
       }
-    </Root>
+    </parts.Root>
   );
 }

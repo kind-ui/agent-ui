@@ -3,7 +3,7 @@
 import { guardrailNoticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
-import { withMessages } from "./internal/messages.js";
+import { useMessages, withMessages } from "./internal/messages.js";
 
 const parts = createParts(guardrailNoticePrimitive, {
   root: "div",
@@ -31,8 +31,9 @@ export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "chil
  * use `GuardrailNoticeRoot`.
  */
 export function GuardrailNotice({ children, actions, ...props }: GuardrailNoticeProps) {
+  const messages = useMessages();
   return (
-    <Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <GuardrailNoticeIcon />
       <GuardrailNoticeTitle />
       <GuardrailNoticeReason />
@@ -41,7 +42,7 @@ export function GuardrailNotice({ children, actions, ...props }: GuardrailNotice
       {children === undefined ? null : <GuardrailNoticeDescription>{children}</GuardrailNoticeDescription>}
       <GuardrailNoticeActions>{actions}</GuardrailNoticeActions>
       <GuardrailNoticeDismiss />
-    </Root>
+    </parts.Root>
   );
 }
 
