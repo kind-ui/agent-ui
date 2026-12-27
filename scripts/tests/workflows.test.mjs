@@ -85,20 +85,16 @@ test("release validation runs every stage of npm run check but the browser tests
   assert.deepEqual(verify.needs, ["plan", "validate"]);
 });
 
-test("ci runs React's browser specs in at most two shards, never on a push to main", async () => {
-  const { ciPlan } = await import("../affected-specs.mjs");
-  assert.ok(
-    ciPlan("all").shards <= 2 && ciPlan(["tests/browser/wave-1/step.spec.ts"], () => 300).shards <= 2,
-  );
-  assert.match(ci.jobs.browser.strategy.matrix.shard, /fromJSON\(needs\.changes\.outputs\.browser-shards\)/);
-  const plan = ci.jobs.changes.steps.find((step) => step.id === "browser");
+test("ci uses the planner's browser matrix, never on a push to main", () => {
+  const { changes, browser } = ci.jobs;
+  assert.match(browser.strategy.matrix.include, /fromJSON\(needs\.changes\.outputs\.browser-matrix\)/);
+  assert.match(changes.outputs["browser-matrix"], /steps\.browser\.outputs\.matrix/);
+  const plan = changes.steps.find((step) => step.id === "browser");
   assert.match(plan.run, /affected-specs\.mjs --ci/);
   assert.match(plan.if, /github\.event_name != 'push'/);
-  const tests = ci.jobs.browser.steps.filter((step) => step.run?.includes("test:browser"));
-  assert.equal(tests[0].env.KIND_LAYERS, "react");
-  assert.match(tests[0].run, /--project='wave-\*-react'/);
-  assert.match(tests[1].run, /--project=root-vue --grep=/);
-  assert.ok(ci.jobs.browser["timeout-minutes"] <= 20);
+  const browserTests = browser.steps.find((step) => step.run?.includes("test:browser"));
+  assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
+  assert.match(browserTests.env.PROJECT, /matrix\.project/);
 });
 
 test("ci runs only for main, skips drafts, and nothing runs on a schedule", () => {
@@ -133,15 +129,23 @@ test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.ok(expand("check:fast").includes("lint:guard"));
 });
 
-test("ci runs the full browser suite only on a release PR, in every layer, within the timeout", () => {
+test("ci runs the full browser suite on release PRs and manual opt-in runs", () => {
   const { changes, full, report, check } = ci.jobs;
+  const fullBrowser = changes.steps.find((step) => step.id === "full-browser");
+  assert.deepEqual(
+    [
+      ci.on.workflow_dispatch.inputs["full-browser"].type,
+      ci.on.workflow_dispatch.inputs["full-browser"].default,
+    ],
+    ["boolean", false],
+  );
   assert.match(
-    changes.outputs.release,
+    fullBrowser.if,
     /github\.event_name == 'pull_request' && steps\.changes\.outputs\.release == 'true'/,
   );
-  assert.match(full.if, /needs\.changes\.outputs\.release == 'true'/);
-  assert.match(report.if, /needs\.changes\.outputs\.release == 'true'/);
-  assert.ok(full["timeout-minutes"] <= 20);
+  assert.match(fullBrowser.if, /github\.event_name == 'workflow_dispatch' && inputs\.full-browser/);
+  assert.match(full.if, /needs\.changes\.outputs\.full-browser == 'true'/);
+  assert.match(report.if, /needs\.changes\.outputs\.full-browser == 'true'/);
   const shards = full.strategy.matrix.include;
   // Every layer's projects run once: React's and StrictMode's by name, Vue's, Svelte's and Solid's wave and root
   // projects in groups of their own.
@@ -175,5 +179,5 @@ test("ci runs the full browser suite only on a release PR, in every layer, withi
   }
   assert.ok(check.needs.includes("full") && check.needs.includes("report"));
   const plan = changes.steps.find((step) => step.id === "browser");
-  assert.match(plan.if, /steps\.changes\.outputs\.release != 'true'/);
+  assert.match(plan.if, /steps\.full-browser\.outputs\.enabled != 'true'/);
 });

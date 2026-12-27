@@ -71,33 +71,70 @@ test("a layer fixture case reaches the root specs its manifest lists", () => {
 
 test("CI runs the smoke set for a change of unknown reach", () => {
   const plan = ciPlan("all", () => assert.fail("nothing to count"));
-  assert.deepEqual([plan.mode, plan.specs, plan.shards], ["smoke", SMOKE, 1]);
-  assert.ok(plan.parity);
+  assert.equal(plan.mode, "smoke");
+  assert.deepEqual(
+    plan.jobs
+      .filter((job) => job.specs === SMOKE.join(" "))
+      .map(({ layer, shard, of }) => [layer, shard, of]),
+    ["react", "react-strict", "web", "vue", "svelte", "solid"].flatMap((layer) => [
+      [layer, 1, 2],
+      [layer, 2, 2],
+    ]),
+  );
+  const rootJobs = plan.jobs.filter((job) => job.project === "root-*");
+  assert.deepEqual(
+    rootJobs.map((job) => job.layer),
+    ["vue-root", "svelte-root", "solid-root"],
+  );
+  for (const job of rootJobs) {
+    assert.equal(job.specs, "tests/browser/parity.spec.ts tests/browser/hydration.spec.ts");
+    assert.match(`${job.layers}: composer ?c=composer&case=basic`, new RegExp(job.grep));
+  }
 });
 
-test("CI runs the affected wave specs, on two shards past 150 tests", () => {
+test("CI shards affected tests independently and keeps root projects separate", () => {
   const affected = [spec("step"), "tests/browser/parity.spec.ts"];
-  assert.deepEqual(
-    ciPlan(affected, () => 40),
+  assert.deepEqual(ciPlan(affected, () => ({ react: 151, "react-strict": 150, "vue-root": 20 })).jobs, [
+    { layer: "react", layers: "react", project: "wave-*-react", specs: spec("step"), shard: 1, of: 2 },
+    { layer: "react", layers: "react", project: "wave-*-react", specs: spec("step"), shard: 2, of: 2 },
     {
-      mode: "affected",
-      specs: [spec("step")],
-      tests: 40,
-      parity: "",
-      shards: 1,
+      layer: "react-strict",
+      layers: "react",
+      project: "wave-*-react-strict",
+      specs: spec("step"),
+      shard: 1,
+      of: 1,
     },
-  );
-  assert.equal(ciPlan(affected, () => 200).shards, 2);
-  assert.deepEqual(ciPlan(["tests/browser/wave-10/surface.spec.ts"], () => 1).specs, [
-    "tests/browser/wave-10/surface.spec.ts",
+    {
+      layer: "vue-root",
+      layers: "vue",
+      project: "root-*",
+      specs: "tests/browser/parity.spec.ts",
+      shard: 1,
+      of: 1,
+    },
   ]);
 });
 
-test("CI runs the smoke set when the affected specs hold too many tests", () =>
-  assert.equal(ciPlan([spec("step")], () => MAX_TESTS + 1).mode, "smoke"));
+test("CI runs the smoke set when one affected wave group exceeds its budget", () =>
+  assert.equal(ciPlan([spec("step")], () => ({ solid: MAX_TESTS + 1 })).mode, "smoke"));
 
-test("CI runs nothing for root-level specs alone", () =>
-  assert.equal(ciPlan(["tests/browser/parity.spec.ts"], () => 1).mode, "none"));
+test("CI runs root-only changes even when no wave spec is affected", () => {
+  const specs = ["tests/browser/hydration.spec.ts"];
+  const plan = ciPlan(specs, () => ({ "svelte-root": 20 }));
+  assert.equal(plan.mode, "affected");
+  assert.deepEqual(
+    plan.jobs.map((job) => [job.layer, job.specs]),
+    [["svelte-root", "tests/browser/hydration.spec.ts"]],
+  );
+});
+
+test("CI schedules nothing when no specs are affected", () => {
+  assert.deepEqual(
+    ciPlan([], () => assert.fail("nothing to count")),
+    { mode: "none", jobs: [] },
+  );
+});
 
 test("a generative UI block reaches the specs of the render files that import its subpath", () => {
   const specs = affectedSpecs(["packages/agent-ui/src/core/genui/blocks/data-table/data-table.ts"]);
