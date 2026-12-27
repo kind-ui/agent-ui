@@ -155,9 +155,10 @@ export type ConversationOptions = {
    */
   minimap?: boolean;
   /**
-   * `"auto"` follows `prefers-reduced-motion`. Every work row inside that sets no `motion` of its own (Step, Tool,
-   * Reasoning, Terminal, Chain of Thought, Step Group and the other Step-based rows) follows it. Left out, the
-   * conversation follows the nearest element around it with a `data-kind-motion` attribute.
+   * `"auto"` follows `prefers-reduced-motion`. Every work row in the conversation's element (Step, Tool, Reasoning,
+   * Terminal, Chain of Thought, Step Group and the other Step-based rows) that sets no `motion` of its own follows it;
+   * a row a portal renders elsewhere doesn't. Left out, the conversation follows the nearest element around it with a
+   * `data-kind-motion` attribute.
    * @default "auto"
    */
   motion?: MotionMode;
@@ -199,9 +200,9 @@ export type ConversationState = {
   messageCount: number;
   /** The `virtualize` option the conversation mounted with. */
   virtualize: boolean;
-  /** The `motion` option, else the scope's around the conversation. */
+  /** The `motion` option, else the nearest scope's once the root binds, else `"auto"`. */
   motion: MotionMode;
-  /** The `motion` option, which the root writes as `data-kind-motion` for the rows inside. */
+  /** Internal: the `motion` option, which the root writes as `data-kind-motion` for the rows inside. */
   ownMotion: MotionMode | undefined;
   /** The `status` option. */
   status: ConversationStatus;

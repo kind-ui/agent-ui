@@ -60,6 +60,7 @@ const longestFrame = (frames: Frames, fromClick = true) =>
 test("a work row moves in the first frame after a click, with none long", async ({ page }, testInfo) => {
   const limit = tables[layerOf(testInfo)]?.disclosureOpen;
   test.skip(!limit, `no ${layerOf(testInfo)} budget for disclosureOpen yet`);
+  test.skip(testInfo.project.name.endsWith("-strict"), "StrictMode's double render is development-only");
   if (!limit) return;
   await page.goto("/?c=step&case=disclosure");
   await expect(page.locator('[data-slot="kind-step-content"]').first()).toHaveAttribute(

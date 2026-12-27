@@ -279,7 +279,7 @@
   --kind-duration-fast: 150ms;
   --kind-duration-base: 200ms;
   --kind-duration-panel: 280ms;
-  /* A row's content opening in place. Set it to 0ms to open and close rows at once. */
+  /* A row's content opening in place, at full motion; 0ms opens and closes rows at once. */
   --kind-duration-disclosure: 150ms;
   --kind-duration-reduced: 120ms;
   --kind-duration-instant: 100ms;

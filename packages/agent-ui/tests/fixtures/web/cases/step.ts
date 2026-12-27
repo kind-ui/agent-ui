@@ -52,8 +52,8 @@ const single = (root: HTMLElement, motion: string, title: string) => {
   });
 };
 
-const stepOf = (title: string, content: string, motion?: string) => `
-  <kind-step status="complete"${motion ? ` motion="${motion}"` : ""}>
+const stepOf = (title: string, content: string) => `
+  <kind-step status="complete">
     <kind-step-trigger><button><kind-step-icon></kind-step-icon><kind-step-title>${title}</kind-step-title></button></kind-step-trigger>
     <kind-step-content>${content}</kind-step-content>
   </kind-step>`;
@@ -63,11 +63,12 @@ export const cases = {
     defineStep();
     defineMarkdown();
     const { scope, motion } = disclosure(params);
-    root.innerHTML = `<div data-disclosure-scope class="w-[36rem] max-w-full p-4"${scope ? ` data-kind-motion="${scope}"` : ""}>${stepOf(
+    root.innerHTML = `<div data-disclosure-scope class="w-[36rem] max-w-full p-4">${stepOf(
       "Read the retry helper",
       `<kind-markdown></kind-markdown>${stepOf("Check the delays", "<p>Each delay doubles.</p>")}`,
-      motion,
     )}</div>`;
+    if (scope) root.querySelector("[data-disclosure-scope]")?.setAttribute("data-kind-motion", scope);
+    if (motion) root.querySelector("kind-step")?.setAttribute("motion", motion);
     root.querySelector("kind-markdown")?.setAttribute("source", answer);
   },
   list: (root: HTMLElement) => {

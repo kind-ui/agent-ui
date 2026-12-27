@@ -72,8 +72,9 @@ export type StepState = StalledState & {
   startedAt: number | undefined;
   /** Elapsed time in 15-second steps from 15 s, the trigger's description while running; the meta shows each second. */
   elapsed: string | undefined;
+  /** The `motion` option, else the nearest scope's once the root binds, else `"auto"`. */
   motion: MotionMode;
-  /** The `motion` option, which the root writes as `data-kind-motion` for the rows inside. */
+  /** Internal: the `motion` option, which the root writes as `data-kind-motion` for the rows inside. */
   ownMotion: MotionMode | undefined;
   userToggled: boolean;
   exiting: boolean;
@@ -173,8 +174,11 @@ export const holdTransitions = (el: Element): (() => void) => {
 const startOpening = (el: HTMLElement) => {
   if (!el.hasAttribute("data-starting-style")) return;
   el.removeAttribute("data-starting-style");
-  const now = document.timeline?.currentTime;
-  if (typeof now !== "number") return;
+  const now = el.ownerDocument.timeline?.currentTime;
+  // Some engines move the timeline only on frames, so after an idle spell it lags the press and would skip the
+  // transition ahead; it then starts in the next frame, as UI SDK would.
+  const clock = el.ownerDocument.defaultView?.performance.now();
+  if (typeof now !== "number" || clock === undefined || clock - now > 20) return;
   for (const animation of el.getAnimations?.() ?? [])
     if (animation.pending && "transitionProperty" in animation) animation.startTime = now;
 };

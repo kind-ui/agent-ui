@@ -25,5 +25,5 @@ export const EASE = {
   disclosure: [0.05, 0.7, 0.1, 1],
 } as const;
 
-/** Full-motion spring for the helper. It settles in `DURATION.panel`, the CSS panel height transition. */
+/** Full-motion spring for the helper's `expand`. It settles in `DURATION.panel`. */
 export const SPRING = { type: "spring", visualDuration: DURATION.panel, bounce: 0 } as const;

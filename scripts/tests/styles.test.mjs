@@ -288,8 +288,10 @@ test("component stylesheets place shared controls but don't restyle them", () =>
 const hasArguments = (text) =>
   [...text.matchAll(/:has\(/g)].map(({ index }) => {
     let depth = 0;
-    for (let at = index + 4; at < text.length; at++) {
-      if (text[at] === "(") depth++;
+    for (let at = index + 4, quote = ""; at < text.length; at++) {
+      if (quote) quote = text[at] === quote ? "" : quote;
+      else if (text[at] === '"' || text[at] === "'") quote = text[at];
+      else if (text[at] === "(") depth++;
       else if (text[at] === ")" && --depth === 0) return text.slice(index + 5, at);
     }
     return text.slice(index + 5);
@@ -299,6 +301,6 @@ test("no :has() tests an inline style, which makes every style write in the page
   for (const name of stylesheets) {
     const text = withoutComments(readFileSync(new URL(`styles/${name}`, source), "utf8"));
     for (const argument of hasArguments(text))
-      assert.doesNotMatch(argument, /\[style\b/, `${name}: :has(${argument})`);
+      assert.doesNotMatch(argument, /\[\s*style\b/i, `${name}: :has(${argument})`);
   }
 });

@@ -86,8 +86,8 @@
         /><StepTitle>Read the retry helper</StepTitle>
       </StepTrigger
       ><StepContent>
-        <Markdown source={answer} />
-        <Step status="complete">
+        <Markdown source={answer}
+        /><Step status="complete">
           <StepTrigger>
             <StepIcon
             /><StepTitle>Check the delays</StepTitle>
