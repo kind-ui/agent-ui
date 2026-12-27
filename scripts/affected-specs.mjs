@@ -166,7 +166,9 @@ const smokeCases = [
 ];
 export const SMOKE = smokeCases.map(([wave, name]) => `tests/browser/${wave}/${name}.spec.ts`);
 const smokeRoots = ["parity.spec.ts", "hydration.spec.ts"].map((name) => `tests/browser/${name}`);
-const smokeTitles = `(?:${smokeCases.map(([, , title]) => title).join("|")})$`;
+const smokeTitles = `(?:^| )(?:${smokeCases
+  .map(([wave, name, title]) => `${wave}/${name}\\.spec\\.ts ${title}`)
+  .join("|")})$`;
 const smokePages = smokeCases
   .map(([, name, , variant]) => `${name} /?\\?c=${name}&case=${variant}`)
   .join("|");

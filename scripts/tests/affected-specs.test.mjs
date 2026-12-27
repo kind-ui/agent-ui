@@ -78,6 +78,13 @@ test("CI runs the smoke set for a change of unknown reach", () => {
       .map(({ layer, shard, of }) => [layer, shard, of]),
     ["react", "react-strict", "web", "vue", "svelte", "solid"].map((layer) => [layer, 1, 1]),
   );
+  const waveGrep = new RegExp(plan.jobs[0].grep);
+  assert.match("wave-1-react wave-1/message.spec.ts writes its role and status", waveGrep);
+  assert.doesNotMatch("wave-1-react wave-1/composer.spec.ts writes its role and status", waveGrep);
+  assert.doesNotMatch(
+    "wave-1-react wave-1/message.spec.ts when the server reconnects, writes its role and status",
+    waveGrep,
+  );
   const rootJobs = plan.jobs.filter((job) => job.project === "root-*");
   assert.deepEqual(
     rootJobs.map((job) => job.layer),
