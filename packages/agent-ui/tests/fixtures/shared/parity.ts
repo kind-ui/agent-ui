@@ -355,6 +355,7 @@ export const parityPages: Record<string, readonly ParityPage[]> = {
   ],
   "step-group": [
     { c: "step-group", case: "all", interaction: press('#done [data-slot="kind-step-group-trigger"]') },
+    { c: "step-group", case: "header", interaction: press('[data-slot="kind-step-group-header-trigger"]') },
     { c: "step-group", case: "live" },
     { c: "step-group", case: "titles" },
   ],

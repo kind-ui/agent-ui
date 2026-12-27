@@ -21,6 +21,7 @@ const parts = createParts(terminalPrimitive, {
   command: "div",
   copy: "button",
   resize: "div",
+  "output-status": "div",
   viewport: "div",
   output: "div",
   line: "div",
@@ -103,6 +104,12 @@ export const TerminalCommand = withDefault(
   (state: { command: string }) => state.command,
 );
 
+export const TerminalOutputStatus = withDefault(
+  parts.OutputStatus,
+  "TerminalOutputStatus",
+  (state: { text: string }) => state.text,
+);
+
 const spanStyle = (span: AnsiSpan) =>
   span.fg || span.bg ? { color: span.fg, backgroundColor: span.bg } : undefined;
 
@@ -172,6 +179,7 @@ const defaultParts = (resizable: boolean) => [
     stable(() =>
       h("div", { "data-terminal-screen": "", "data-kind-code": "" }, [
         h("div", { "data-terminal-header": "" }, [h(TerminalCommand), h(TerminalCopy)]),
+        h(TerminalOutputStatus),
         resizable
           ? h(
               parts.Resize,

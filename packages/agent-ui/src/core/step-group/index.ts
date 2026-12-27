@@ -1,4 +1,9 @@
 export {
+  type StepGroupHeaderOptions,
+  type StepGroupHeaderState,
+  stepGroupHeaderPrimitive,
+} from "./header.js";
+export {
   type StepGroupApi,
   type StepGroupOptions,
   type StepGroupPrimitive,

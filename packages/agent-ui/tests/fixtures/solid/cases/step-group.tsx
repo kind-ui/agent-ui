@@ -3,6 +3,7 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import { StepList, StepListItem } from "../../../../src/solid/step.js";
 import {
   StepGroup,
+  StepGroupHeader,
   StepGroupRows,
   StepGroupViewport,
   StepGroupRow as VirtualRow,
@@ -177,9 +178,22 @@ function LargeGroup() {
 }
 
 export const cases = {
+  header: () => <HostRows />,
   all: () => <Frames />,
   live: () => <Live />,
   titles: () => <Titles />,
   command: () => <Tool id="command" call={titled.bare} command={longCommand} defaultOpen />,
   large: () => <LargeGroup />,
 };
+
+function HostRows() {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <>
+      <StepGroupHeader count={1} meta="Ready for review" open={open()} onOpenChange={setOpen} />
+      <ul id="host-work" hidden={!open()}>
+        <li>Checked the build</li>
+      </ul>
+    </>
+  );
+}

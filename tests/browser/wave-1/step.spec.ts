@@ -33,6 +33,62 @@ test("beforematch on hidden content opens the step", async ({ page }) => {
   await expect(page.getByText("Collapsed text: kumquat.")).toBeVisible();
 });
 
+test("lazy content mounts on automatic open, keeps local state and becomes findable", async ({ page }) => {
+  await open(page, "lazy");
+  const button = trigger(page, "Deferred details");
+  const input = page.locator('input[aria-label="Note"]');
+  await expect(input).toHaveCount(0);
+  await expect(button).not.toHaveAttribute("aria-controls");
+
+  await page.evaluate(() =>
+    (window as unknown as { kindStep: { setStatus(status: string): void } }).kindStep.setStatus("running"),
+  );
+  await expect(input).toBeVisible();
+  await expect(button).toHaveAttribute("aria-controls", /.+/);
+  await input.fill("Keep this");
+  await button.click();
+  await expect(input).toBeHidden();
+  await expect(input).toHaveCount(1);
+
+  const content = page.locator('[data-slot="kind-step-content"]');
+  await content.evaluate((el) => el.dispatchEvent(new Event("beforematch", { bubbles: true })));
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue("Keep this");
+});
+
+test("Web lazy content remains mounted after reconnect and skips nested owners", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Web Component templates");
+  await open(page, "lazy");
+  await page.locator("kind-step").evaluate((el) => {
+    const child = document.createElement("kind-step");
+    child.setAttribute("lazy", "");
+    child.innerHTML = "<kind-step-content><template><p>Nested details</p></template></kind-step-content>";
+    el.prepend(child);
+  });
+  const button = trigger(page, "Deferred details");
+  const note = page.locator('input[aria-label="Note"]');
+  await button.click();
+  await expect(note).toBeVisible();
+  await expect(page.getByText("Nested details")).toHaveCount(0);
+  await note.fill("Kept after reconnect");
+  await button.click();
+  await page
+    .locator("kind-step")
+    .first()
+    .evaluate(async (el) => {
+      const parent = el.parentElement;
+      if (!parent) throw new Error("Missing step parent");
+      el.remove();
+      await new Promise(requestAnimationFrame);
+      parent.append(el);
+    });
+  await expect(button).toHaveAttribute("aria-controls", /.+/);
+  await button.click();
+  await expect(note).toHaveValue("Kept after reconnect");
+});
+
 test("StepList has one Tab stop and arrow, Home, End navigation", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Tab");

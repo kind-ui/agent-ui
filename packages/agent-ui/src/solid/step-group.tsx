@@ -1,4 +1,4 @@
-import { codeSpans, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
+import { codeSpans, stepGroupHeaderPrimitive, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit } from "solid-js";
@@ -15,6 +15,29 @@ const parts = createParts(stepGroupPrimitive, {
   rows: "div",
   row: "div",
 });
+
+const header = createParts(stepGroupHeaderPrimitive, {
+  root: "div",
+  trigger: "button",
+  icon: "span",
+  title: "span",
+  meta: "span",
+});
+
+export type StepGroupHeaderProps = Omit<ComponentProps<typeof header.Root>, "children">;
+
+/** A disclosure for work rows rendered elsewhere by the host. */
+export function StepGroupHeader(props: StepGroupHeaderProps) {
+  return (
+    <header.Root {...props}>
+      <header.Trigger>
+        <header.Icon />
+        <header.Title>{(state) => <Code text={state.title} />}</header.Title>
+        <header.Meta>{(state) => state.meta}</header.Meta>
+      </header.Trigger>
+    </header.Root>
+  );
+}
 
 export type StepGroupProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The steps, like a `StepList` of `Tool`s, `Terminal`s or `Subagent`s. */

@@ -5,6 +5,9 @@ import {
   type ConversationState,
   conversationPrimitive,
   earlierLabel,
+  type FollowController,
+  followJumpPrimitive,
+  followJumpText,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement, UiPartElement } from "@ui-sdk/web/events";
@@ -88,6 +91,22 @@ const drawTurns = (track: Element, turns: readonly number[]) => {
  */
 export function defineConversation(): void {
   if (customElements.get("kind-conversation")) return;
+  createParts(followJumpPrimitive, {
+    root: {
+      tag: "kind-follow-jump",
+      target: wrappedButton,
+      display: "contents",
+      render: (el, instance) => {
+        const draw = () => {
+          const button = el.querySelector(":scope > button");
+          const label = followJumpText(instance.get().unread);
+          if (button && button.textContent !== label) button.textContent = label;
+        };
+        draw();
+        return instance.subscribe(draw);
+      },
+    },
+  });
   createParts(conversationPrimitive, {
     root: {
       tag: "kind-conversation",
@@ -196,6 +215,12 @@ export type KindConversationEvents = {
   retry: CustomEvent<ConversationRetryDetails & Pick<UiActionDetail, "waitUntil">>;
   loadearlier: CustomEvent<Pick<UiActionDetail, "waitUntil">>;
 };
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "kind-follow-jump": HTMLElement & { followController?: FollowController };
+  }
+}
 
 export interface KindConversationElement
   extends UiElement<KindConversationEvents>,
