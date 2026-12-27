@@ -27,8 +27,9 @@ export type ApprovalModeChangeReason = "item-press" | "imperative";
 export type ApprovalModeOptions = MenuBaseOptions & {
   /**
    * The modes, in order, each a radio item. Every `value` is unique. A `danger` mode lets the agent do more without
-   * asking: it's drawn with a warning mark, which reads "Risky". Without it the menu offers `APPROVAL_MODES`, Ask
-   * first chosen; pass your own, or `[]` for none.
+   * asking: it's drawn with a warning mark, which reads "Risky". A `disabled` mode can't be chosen; a
+   * `disabledReason` also disables it and replaces its description. Without `modes` the menu offers
+   * `APPROVAL_MODES`, Ask first chosen; pass your own, or `[]` for none.
    * @default APPROVAL_MODES
    */
   modes?: ApprovalModeOption[];
@@ -69,6 +70,8 @@ export type ApprovalModeRow = {
   label: string;
   /** The second line, under the label. */
   description: string | undefined;
+  /** Whether the mode is unavailable for selection. */
+  disabled?: boolean;
   /** Whether the mode is risky: drawn with the warning mark, which reads "Risky". */
   danger: boolean;
 };
@@ -110,8 +113,8 @@ export type ApprovalModeApi = MenuBaseApi & {
   /** The chosen mode's `value`. */
   getValue: () => string | undefined;
   /**
-   * Chooses a mode by its `value`. Offered only while the menu is enabled and holds a mode. Returns whether the change
-   * was accepted: `false` for an unknown value, or one the owner cancelled.
+   * Chooses a mode by its `value`. Offered only while the menu is enabled and holds an enabled mode. Returns whether
+   * the change was accepted: `false` for an unknown or disabled value, or one the owner cancelled.
    */
   readonly setValue: ((value: string) => boolean) | undefined;
   /** The modes an agent can choose, or none while disabled. */
@@ -156,12 +159,16 @@ export const APPROVAL_MODES: readonly ApprovalModeOption[] = [
 ];
 const PRESET = APPROVAL_MODES as ApprovalModeOption[];
 
+const modeDisabled = (mode: ApprovalModeOption) =>
+  mode.disabled === true || mode.disabledReason !== undefined;
+
 /** The rows the modes draw. */
 export const approvalModeRows = (modes: ApprovalModeOption[]): ApprovalModeRow[] =>
   modes.map((mode) => ({
     value: mode.value,
     label: mode.label,
-    description: mode.description,
+    description: mode.disabledReason?.trim() || mode.description,
+    disabled: modeDisabled(mode),
     danger: mode.danger === true,
   }));
 
@@ -175,7 +182,7 @@ const toData = (modes: ApprovalModeOption[]) =>
     {
       type: "radio-group" as const,
       name: APPROVAL_MODE_GROUP,
-      items: modes.map(({ value, label }) => ({ value, label })),
+      items: modes.map((mode) => ({ value: mode.value, label: mode.label, disabled: modeDisabled(mode) })),
     },
   ]);
 
@@ -262,7 +269,7 @@ export const approvalModePrimitive: ApprovalModePrimitive = definePrimitive<
 
     const change = (value: string, cause: Cause) => {
       const { disabled, modes, value: current } = store.get();
-      if (disabled || !modes.some((mode) => mode.value === value)) return false;
+      if (disabled || !modes.some((mode) => mode.value === value && !modeDisabled(mode))) return false;
       if (current === value) return true;
       return changeValue("value", value, cause);
     };
@@ -314,9 +321,12 @@ export const approvalModePrimitive: ApprovalModePrimitive = definePrimitive<
       getValue: () => store.get().value,
       get setValue() {
         const { disabled, modes } = store.get();
-        return disabled || modes.length === 0 ? undefined : setValue;
+        return disabled || !modes.some((mode) => !modeDisabled(mode)) ? undefined : setValue;
       },
-      getModes: () => (store.get().disabled ? NO_MODES : store.get().modes),
+      getModes: () => {
+        const { disabled, modes } = store.get();
+        return disabled ? NO_MODES : modes.filter((mode) => !modeDisabled(mode));
+      },
       triggerState: (state) => trigger(state.label, state.disabled, chosen(state)),
       contentState: (state) =>
         content(state.label, state.learnMoreHref, state.canLearnMore, state.modes, state.value),

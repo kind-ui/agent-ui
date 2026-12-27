@@ -427,6 +427,7 @@
         id="model"
         {models}
         defaultValue="gpt-5"
+        multiple={false}
         onValueChange={(_value, details) => host.change("model", details)}
         {...wave === 5 ? { actions: modelActions, onAction: host.decide("model-action") } : {}}
       /><ReasoningEffort

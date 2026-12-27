@@ -47,7 +47,15 @@ export type PickerOpenChangeReason = PopoverOpenChangeReason | DialogOpenChangeR
 /** `"sheet"` slides the list up from the bottom of the screen; `"auto"` does that on small touch screens. */
 export type PickerPresentation = "auto" | "popover" | "sheet";
 
-export type PickerBaseOptions = {
+export type PickerValue = string | string[];
+
+export const latestPickerValue = (value: PickerValue | null) =>
+  Array.isArray(value) ? (value.at(-1) ?? null) : value;
+
+const copyValue = <Value extends PickerValue | null>(value: Value): Value =>
+  Array.isArray(value) ? (value.slice() as Value) : value;
+
+export type PickerBaseOptions<Value extends PickerValue = string> = {
   /**
    * Footer rows after the items, like "More models", in one group the arrow keys reach. Shown on the first page. Each
    * `id` differs from every item's `value`, since agents name both alike.
@@ -75,14 +83,14 @@ export type PickerBaseOptions = {
    */
   backLabel?: string;
   /** The chosen item's `value`. Passing it controls it: change it in `onValueChange`. */
-  value?: string | null;
+  value?: Value | null;
   /**
    * The chosen item's `value` at first, when `value` isn't passed.
    * @default null
    */
-  defaultValue?: string | null;
+  defaultValue?: Value | null;
   /** Called when a person or `setValue` chooses an item, with why. */
-  onValueChange?: (value: string, details: ChangeDetails<PickerValueChangeReason>) => void;
+  onValueChange?: (value: Value, details: ChangeDetails<PickerValueChangeReason>) => void;
   /** Called when a person or `run` runs one of the `actions`, by its `id`. Cancel it to keep the list open. */
   onAction?: ((id: string, details: ChangeDetails<PickerValueChangeReason>) => void) | undefined;
   /** Whether the list is open. Passing it controls it: change it in `onOpenChange`. */
@@ -150,7 +158,7 @@ export type PickerSelectOptions = {
   onSelect?: (value: string, details: ChangeDetails<PickerValueChangeReason>) => void;
 };
 
-export type PickerBaseState = PopupState & {
+export type PickerBaseState<Value extends PickerValue = string> = PopupState & {
   /** The items, from the component's `toItems`. */
   items: PickerItem<unknown>[];
   /** The rows the first page shows while the search is empty, in place of `items`, from the component's `emptyItems`. */
@@ -158,7 +166,7 @@ export type PickerBaseState = PopupState & {
   /** The `actions`. */
   actions: PickerAction<unknown>[];
   /** The chosen item's `value`. */
-  value: string | null;
+  value: Value | null;
   /** The `label`, else the component's. */
   label: string;
   /** The `placeholder`, else the component's (Picker: "Search…"). */
@@ -251,13 +259,13 @@ type Popup = ReturnType<typeof createPopup<PickerBaseOptions, PickerBaseState, t
 
 type SearchContext = PrimitiveContext<PickerSearchOptions, PickerBaseState, string>;
 
-export type PickerBaseApi = Omit<Popup, "open" | "close"> & {
+export type PickerBaseApi<Value extends PickerValue = string> = Omit<Popup, "open" | "close"> & {
   /** Opens the list. Offered only while it's closed and enabled. Returns whether the change was accepted. */
   readonly open: (() => boolean) | undefined;
   /** Closes the list. Offered only while it's open. Returns whether the change was accepted. */
   readonly close: (() => boolean) | undefined;
   /** The chosen item's `value`. */
-  getValue: () => string | null;
+  getValue: () => Value | null;
   /**
    * Chooses an item by its `value`, on any page, leaving the list as it is. Returns `false` for an unknown or disabled
    * one, or a refused change. Offered only while the picker is enabled.
@@ -279,25 +287,25 @@ export type PickerBaseApi = Omit<Popup, "open" | "close"> & {
   /** Every item that can be chosen and every action, for agents. */
   getChoices: () => { value: string; label: string; disabled?: boolean }[];
   /** Hands the trigger its text and icon. Called by the trigger slot. */
-  triggerState: (state: PickerBaseState) => { text: string; icon: unknown; chosen: boolean };
+  triggerState: (state: PickerBaseState<Value>) => { text: string; icon: unknown; chosen: boolean };
   /** The trigger's and root's name: the `label`, and the chosen item's after it. */
-  name: (state: PickerBaseState) => string;
+  name: (state: PickerBaseState<Value>) => string;
   /** Hands UI SDK Command its props and the rows. Called by the command slot. */
-  commandState: (state: PickerBaseState) => PickerCommandState;
+  commandState: (state: PickerBaseState<Value>) => PickerCommandState;
   /** Hands a row's `item` part what it shows, by its row key. */
-  itemState: (state: PickerBaseState, key: string) => PickerItemState | undefined;
+  itemState: (state: PickerBaseState<Value>, key: string) => PickerItemState | undefined;
   /** UI SDK Command's events on Web Components, heard by the command slot through `hearComposed`. */
   composedEvents: Record<string, ComposedHandler>;
 };
 
 type Slot<
-  State extends PickerBaseState,
-  Api extends PickerBaseApi,
+  State extends PickerBaseState<PickerValue>,
+  Api,
   Props extends object = BaseSlotProps,
   Public extends object = Record<never, never>,
 > = SlotDefinition<State, Api, Props, Public>;
 
-export type PickerBaseSlots<State extends PickerBaseState, Api extends PickerBaseApi> = {
+export type PickerBaseSlots<State extends PickerBaseState<PickerValue>, Api> = {
   root: Slot<State, Api>;
   trigger: Slot<State, Api, PopupTriggerProps & BaseSlotProps, PickerTriggerState>;
   content: Slot<State, Api, PopupContentProps & BaseSlotProps, PopupContentState>;
@@ -307,7 +315,9 @@ export type PickerBaseSlots<State extends PickerBaseState, Api extends PickerBas
   note: Slot<State, Api, BaseSlotProps, { note: string }>;
 };
 
-export type PickerBaseConfig<Options extends PickerBaseOptions> = {
+export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
+  initialValue?: (options: Options) => Value | null;
+  nextValue?: (value: string, current: Value | null, options: Options) => Value;
   /** Written as the root's `data-kind`. */
   kind: string;
   /** The rows to choose from, read whenever the options change. */
@@ -369,10 +379,10 @@ export type PickerBaseConfig<Options extends PickerBaseOptions> = {
    * Makes each instance's rows for the first page from its state, in place of the items, to filter or regroup them.
    * The items stay what can be chosen.
    */
-  view?: () => (state: PickerBaseState) => PickerItem<unknown>[];
+  view?: () => (state: PickerBaseState<Value>) => PickerItem<unknown>[];
   /** Runs after a person or `setValue` chooses an item. */
   chosen?: (
-    context: PrimitiveContext<Options, PickerBaseState, string>,
+    context: PrimitiveContext<Options, PickerBaseState<Value>, string>,
     value: string,
     event?: Event,
   ) => void;
@@ -382,7 +392,7 @@ export type PickerBaseConfig<Options extends PickerBaseOptions> = {
     of: (options: Options) => PickerAction<unknown>[];
     /** Runs one, returning whether its callback was canceled. */
     run: (
-      context: PrimitiveContext<Options, PickerBaseState, string>,
+      context: PrimitiveContext<Options, PickerBaseState<Value>, string>,
       id: string,
       details: { reason: PickerValueChangeReason; event?: Event },
     ) => boolean;
@@ -400,7 +410,12 @@ export const PICKER_SEARCH = 'input:not([type="radio"])';
  * Command searches, marks matches and opens pages; the picker adds the chosen item, two-line rows, trailing text and
  * the footer actions.
  */
-export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBaseConfig<Options>) => {
+export const pickerBase = <
+  Options extends Omit<PickerBaseOptions<Value>, "onValueChange">,
+  Value extends PickerValue = string,
+>(
+  config: PickerBaseConfig<Options, Value>,
+) => {
   const select = config.select ?? false;
   const match = config.rank ? "contains" : "fuzzy";
   const check = !select && (config.check ?? true);
@@ -439,7 +454,7 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
       note: config.note?.(options) ?? "",
     };
   };
-  const leafOf = (state: PickerBaseState, value: string | null) =>
+  const leafOf = (state: PickerBaseState<Value>, value: string | null) =>
     value === null ? undefined : pickerLeaves(state.items).find((item) => item.value === value);
 
   return {
@@ -460,33 +475,60 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
       disabled: "boolean",
       motion: "string",
     } as const,
-    state: (options: Options): PickerBaseState => ({
+    state: (options: Options): PickerBaseState<Value> => ({
       ...popupState(options),
       ...presentation(options),
-      value: select ? null : (options.value ?? options.defaultValue ?? null),
+      value: select
+        ? null
+        : config.initialValue
+          ? config.initialValue(options)
+          : (options.value ?? options.defaultValue ?? null),
       query: config.search ? (searchOf(options).query ?? searchOf(options).defaultQuery ?? "") : "",
       pages: [],
     }),
-    sync: (options: Options): Partial<PickerBaseState> => {
+    sync: (options: Options): Partial<PickerBaseState<Value>> => {
       const query = config.search ? searchOf(options).query : undefined;
       return {
         ...presentation(options),
         ...(options.open === undefined ? {} : { open: options.open }),
-        ...(select || options.value === undefined ? {} : { value: options.value }),
+        ...(select || options.value === undefined
+          ? {}
+          : { value: config.initialValue ? config.initialValue(options) : options.value }),
         ...(query === undefined ? {} : { query }),
       };
     },
     controlled: ["open", "value"] as ("open" | "value")[],
-    api: (context: PrimitiveContext<Options, PickerBaseState, string>): PickerBaseApi => {
+    api: (context: PrimitiveContext<Options, PickerBaseState<Value>, string>): PickerBaseApi<Value> => {
       const { store } = context;
       // `createChange` reads reasons from the options type, which a generic `Options` hides.
-      const typed = context as unknown as PrimitiveContext<PickerBaseOptions, PickerBaseState, string>;
-      const popup = createPopup<PickerBaseOptions, PickerBaseState, typeof popoverPreset>(
+      const typed = context as unknown as PrimitiveContext<
+        PickerBaseOptions<Value>,
+        PickerBaseState<Value>,
+        string
+      >;
+      const popup = createPopup<PickerBaseOptions<Value>, PickerBaseState<Value>, typeof popoverPreset>(
         { ...typed, options: () => withAutoPresentation(typed.options()) },
         // Both presets give the same api; only how the list presents differs.
         { preset: (config.popup === "dialog" ? dialogPreset : popoverPreset) as typeof popoverPreset },
       );
       const change = createChange(typed);
+      const changeValue = config.nextValue
+        ? createChange({
+            ...typed,
+            options: () => {
+              const options = typed.options();
+              const callback = options.onValueChange;
+              return callback
+                ? Object.create(options, {
+                    onValueChange: {
+                      value: (value: Value, details: ChangeDetails<PickerValueChangeReason>) =>
+                        callback(copyValue(value), details),
+                    },
+                  })
+                : options;
+            },
+          } as typeof typed)
+        : change;
       const changeQuery = createChange(context as unknown as SearchContext);
       const controller = createCommandController();
       // A search's text as a Command mounts: the host's `query`, else empty. React mounts a new Command each time.
@@ -534,16 +576,19 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         const item = leafOf(state, value);
         if (!item || item.disabled || state.disabled) return false;
         // Choosing the chosen item changes nothing, but still counts as choosing it.
-        if (value === state.value) {
+        const next = config.nextValue
+          ? config.nextValue(value, state.value, context.options())
+          : (value as Value);
+        if (next === state.value) {
           config.chosen?.(context, value, event);
           return true;
         }
-        const chosen = change(
+        const chosen = changeValue(
           "value",
-          value,
+          next,
           event ? { reason: "item-press", event } : { reason: "imperative" },
         );
-        if (chosen) config.chosen?.(context, value, event);
+        if (chosen && (!Array.isArray(next) || next.includes(value))) config.chosen?.(context, value, event);
         return chosen;
       };
 
@@ -578,7 +623,11 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         else if (kind === "action") run(value, event);
         // A row with `items` opens its page, which Command does.
         // A choice the owner refuses keeps the list open, as a canceled action does.
-        else if (select ? choose(value, event) : setValue(value, event)) close(event);
+        else if (
+          (select ? choose(value, event) : setValue(value, event)) &&
+          !Array.isArray(store.get().value)
+        )
+          close(event);
       };
       const onQueryChange = (query: string, details?: ChangeDetails<CommandQueryChangeReason>) => {
         if (!config.search) return store.set({ query });
@@ -595,7 +644,7 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         (
           items: PickerItem<unknown>[],
           actions: PickerAction<unknown>[],
-          value: string | null,
+          value: Value | null,
           backLabel: string,
         ) => pickerPages(items, actions, { chosen: value, check, backLabel }),
       );
@@ -610,14 +659,14 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         (items: PickerItem<unknown>[], actions: PickerAction<unknown>[], query: string) =>
           config.rank?.(items, actions, query.trim()) ?? { items, actions, matched: true },
       );
-      const viewOf = config.view?.() ?? ((state: PickerBaseState) => state.items);
-      const rowsOf = (state: PickerBaseState) =>
+      const viewOf = config.view?.() ?? ((state: PickerBaseState<Value>) => state.items);
+      const rowsOf = (state: PickerBaseState<Value>) =>
         !state.query.trim()
           ? { items: state.emptyItems ?? viewOf(state), actions: state.actions, matched: true }
           : state.filter
             ? ranked(viewOf(state), state.actions, state.query)
             : { items: viewOf(state), actions: state.actions, matched: true };
-      const pagesOf = (state: PickerBaseState) => {
+      const pagesOf = (state: PickerBaseState<Value>) => {
         const { items, actions } = rowsOf(state);
         return pages(items, actions, state.value, state.backLabel);
       };
@@ -655,7 +704,7 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
       const items = new WeakMap<PickerRow, { marks: string; state: PickerItemState }>();
       // A row's last state by key, for its part while it leaves, like when the search clears as the list closes.
       const shown = new Map<string, PickerItemState>();
-      const itemState = (row: PickerRow, query: string, value: string | null): PickerItemState => {
+      const itemState = (row: PickerRow, query: string, value: Value | null): PickerItemState => {
         const description =
           row.description && query && !matchRanges(row.label, query, match).length
             ? matchSegments(row.description, matchRanges(row.description, query, match))
@@ -668,7 +717,11 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         const state = {
           row,
           description,
-          chosen: check && row.kind === "item" && row.value === value,
+          chosen:
+            check &&
+            row.kind === "item" &&
+            !row.opens &&
+            (Array.isArray(value) ? value.includes(row.value) : row.value === value),
           check,
         };
         items.set(row, { marks, state });
@@ -719,7 +772,7 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         get close() {
           return store.get().open ? () => popup.setOpen(false) : undefined;
         },
-        getValue: () => store.get().value,
+        getValue: () => copyValue(store.get().value),
         get setValue() {
           return select || store.get().disabled ? undefined : (value: string) => setValue(value);
         },
@@ -744,9 +797,14 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
             ...(state.canRun ? state.actions.map(({ id, label }) => ({ value: id, label })) : []),
           ];
         },
-        triggerState: (state) => triggerState(leafOf(state, state.value), state.label),
+        triggerState: (state) =>
+          Array.isArray(state.value) && state.value.length > 1
+            ? { text: `${state.value.length} selected`, icon: undefined, chosen: true }
+            : triggerState(leafOf(state, latestPickerValue(state.value)), state.label),
         name: (state) => {
-          const item = leafOf(state, state.value);
+          if (Array.isArray(state.value) && state.value.length > 1)
+            return `${state.label}, ${state.value.length} selected`;
+          const item = leafOf(state, latestPickerValue(state.value));
           return item ? `${state.label}, ${item.label}` : state.label;
         },
         commandState: (state) =>
@@ -773,7 +831,7 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
         composedEvents,
       };
     },
-    slots: <State extends PickerBaseState, Api extends PickerBaseApi>(
+    slots: <State extends PickerBaseState<Value>, Api extends PickerBaseApi<Value>>(
       slot: SlotFactory<State, Api>,
     ): PickerBaseSlots<State, Api> => {
       const trigger = popupTrigger(slot);
@@ -843,7 +901,7 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
     },
     agent: {
       actions: ["open", "close", "setValue", "run"],
-      items: (api: PickerBaseApi) => api.getChoices(),
+      items: (api: PickerBaseApi<Value>) => api.getChoices(),
       closed: true,
     },
   };

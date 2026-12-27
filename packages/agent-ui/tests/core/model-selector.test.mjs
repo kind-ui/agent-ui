@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { modelSelectorPrimitive } from "@kind-ui/agent-ui/core";
+import { modelSelectorKey, modelSelectorPrimitive } from "@kind-ui/agent-ui/core";
 
 const models = [
   { id: "gpt-5", name: "GPT-5", group: "OpenAI", icon: "openai.svg" },
@@ -44,6 +44,107 @@ test("an agent chooses any model by id, never a group row", () => {
   assert.equal(instance.api.setValue("group:OpenAI"), false);
   assert.equal(instance.api.setValue("opus"), true);
   assert.equal(instance.api.name(instance.get()), "Model, Opus");
+});
+
+test("multi-select toggles models, reports an array, and leaves the list open", () => {
+  const changes = [];
+  const instance = modelSelectorPrimitive({
+    models,
+    multiple: true,
+    defaultOpen: true,
+    defaultValue: ["opus"],
+    onValueChange: (value) => changes.push(value),
+  });
+  const choose = (value) => instance.api.commandState(instance.get()).props.onAction(`i:${value}`, {});
+  choose("sonnet");
+  assert.equal(instance.get().open, true);
+  for (const key of ["i:opus", "i:sonnet"]) {
+    const { chosen, row } = instance.api.itemState(instance.get(), key);
+    assert.equal(chosen, true);
+    assert.equal(row.option["aria-description"], "Selected");
+    assert.equal(row.option["aria-checked"], undefined);
+  }
+  choose("opus");
+  assert.deepEqual(instance.api.getValue(), ["sonnet"]);
+  assert.equal(
+    instance.api.itemState(instance.get(), "i:opus").row.option["aria-description"],
+    "Not selected",
+  );
+  assert.deepEqual(changes, [["opus", "sonnet"], ["sonnet"]]);
+});
+
+test("provider-scoped ids distinguish models with the same id", () => {
+  const instance = modelSelectorPrimitive({
+    models: [
+      { id: "shared", provider: "first", name: "First model" },
+      { id: "shared", provider: "second", name: "Second model" },
+    ],
+  });
+
+  const keys = instance.api.getChoices().map(({ value }) => value);
+  assert.equal(keys[1], modelSelectorKey({ provider: "second", id: "shared" }));
+  assert.notEqual(keys[0], keys[1]);
+  assert.equal(instance.api.setValue(keys[1]), true);
+  assert.equal(instance.api.name(instance.get()), "Model, Second model");
+});
+
+test("controlled multi-select keeps the owner's selection when a toggle is refused", () => {
+  const selection = ["opus"];
+  const instance = modelSelectorPrimitive({
+    models,
+    multiple: true,
+    value: selection,
+    defaultOpen: true,
+    onValueChange: (next, details) => {
+      assert.deepEqual(next, ["opus", "sonnet"]);
+      details.cancel();
+    },
+  });
+  assert.equal(instance.api.setValue("sonnet"), false);
+  assert.deepEqual(instance.api.getValue(), ["opus"]);
+  assert.deepEqual(selection, ["opus"]);
+  assert.equal(instance.get().open, true);
+});
+
+test("selection arrays are independent of the host's arrays", () => {
+  const defaultValue = ["opus"];
+  const instance = modelSelectorPrimitive({
+    models,
+    multiple: true,
+    defaultValue,
+    onValueChange: (value) => value.pop(),
+  });
+  defaultValue.pop();
+  instance.api.getValue().pop();
+  assert.deepEqual(instance.api.getValue(), ["opus"]);
+  instance.api.setValue("sonnet");
+  assert.deepEqual(instance.api.getValue(), ["opus", "sonnet"]);
+});
+
+test("a fresh selector reads the current contents of a reused selection array", () => {
+  for (const prop of ["defaultValue", "value"]) {
+    const selection = ["opus"];
+    const options = { models, multiple: true, [prop]: selection };
+    const first = modelSelectorPrimitive(options);
+    selection.push("sonnet");
+
+    assert.deepEqual(first.api.getValue(), ["opus"]);
+    assert.deepEqual(modelSelectorPrimitive(options).api.getValue(), ["opus", "sonnet"]);
+  }
+});
+
+test("an unavailable model explains why and cannot be chosen", () => {
+  const instance = modelSelectorPrimitive({
+    models: [
+      { id: "opus", name: "Opus", disabledReason: "Requires a paid plan" },
+      { id: "sonnet", name: "Sonnet", disabledReason: "", description: "Fast" },
+    ],
+  });
+
+  assert.equal(instance.api.itemState(instance.get(), "i:opus").row.description, "Requires a paid plan");
+  assert.equal(instance.api.setValue("opus"), false);
+  assert.equal(instance.api.itemState(instance.get(), "i:sonnet").row.description, "Fast");
+  assert.equal(instance.api.setValue("sonnet"), false);
 });
 
 // A store holding `saved`, whose writes throw when `broken`, like a full quota.

@@ -53,6 +53,26 @@ test("a group and a button named Model and the chosen model", async ({ page }) =
   await expect(option(page, /^GPT-5(?! mini)/)).toHaveAttribute("aria-checked", "true");
 });
 
+test("provider-scoped models toggle independently without closing a multi-select", async ({ page }) => {
+  await page.goto("/?c=model-selector&case=multiple");
+  await openList(page);
+  await expect(content(page).getByRole("listbox")).not.toHaveAttribute("aria-multiselectable", "true");
+  const cloud = option(page, /Cloud model/);
+  const local = option(page, /Local model/);
+  const unavailable = option(page, /Restricted.*Requires a paid plan/);
+  await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+  await expect(unavailable.getByText("Requires a paid plan")).toBeVisible();
+  await expect(cloud).toHaveAccessibleDescription("Selected");
+  await local.click();
+  await expect(local).toHaveAccessibleDescription("Selected");
+  await expect(cloud).toHaveAccessibleDescription("Selected");
+  await expect(trigger(page)).toHaveAccessibleName("Model, 2 selected");
+  await cloud.click();
+  await expect(cloud).toHaveAccessibleDescription("Not selected");
+  await expect(trigger(page)).toHaveAccessibleName("Model, Local model");
+  await expect(content(page)).toBeVisible();
+});
+
 test("typing filters and marks the name; Enter chooses the match, closes and renames the trigger", async ({
   page,
 }) => {

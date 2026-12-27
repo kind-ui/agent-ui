@@ -4,7 +4,7 @@
   list by provider. Any `children` replace the trigger and the list.
 -->
 <script lang="ts">
-  import type { PickerRow } from "@kind-ui/agent-ui/core";
+  import type { ModelSelectorSelection, PickerRow } from "@kind-ui/agent-ui/core";
   import type { ComponentProps, Snippet } from "svelte";
   import type { PickerFooterAction } from "../picker/index.js";
   import PickerTrigger from "../picker/PickerTrigger.svelte";
@@ -15,7 +15,12 @@
   import ModelSelectorVirtualRows from "./ModelSelectorVirtualRows.svelte";
   import { parts } from "./parts.js";
 
-  type Props = ComponentProps<typeof parts.Root> & {
+  type RootProps = ComponentProps<typeof parts.Root>;
+  type Props = {
+    [K in keyof RootProps as K extends "multiple" | "value" | "defaultValue" | "onValueChange"
+      ? never
+      : K]: RootProps[K];
+  } & ModelSelectorSelection & {
     models?: ModelSelectorModel[];
     actions?: PickerFooterAction[];
     children?: Snippet;
@@ -27,6 +32,7 @@
     favorites = $bindable(),
     recents = $bindable(),
     children,
+    onValueChange,
     ...props
   }: Props = $props();
   // Its parts are Picker's, with state the picker parts never read.
@@ -37,6 +43,6 @@
   {#if row.kind === "item" && !row.opens}<ModelSelectorPin value={row.option.value} />{/if}
 {/snippet}
 
-<parts.Root bind:value bind:open bind:favorites bind:recents {...props}>
+<parts.Root bind:value bind:open bind:favorites bind:recents {...props} onValueChange={onValueChange as RootProps["onValueChange"]}>
   {#if children}{@render children()}{:else}<PickerTrigger /><ModelSelectorContent />{/if}
 </parts.Root>

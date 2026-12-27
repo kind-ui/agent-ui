@@ -2,6 +2,7 @@ import {
   type ModelSelectorOptions,
   type ModelSelectorPinState,
   type ModelSelectorRailState,
+  type ModelSelectorSelection,
   type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -32,6 +33,7 @@ const parts = createParts(primitive, {
   rail: "div",
   pin: "span",
   rows: "div",
+  settings: "div",
 });
 
 // Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
@@ -151,13 +153,29 @@ export const ModelSelectorPin = defineComponent({
  * footer `actions`. Models can be pinned and the recent ones remembered, and `providerRail` adds a rail that narrows the
  * list by provider. A default slot replaces the trigger and the list.
  */
+type ModelSelectorRoot = InstanceType<typeof parts.Root>;
+type SelectionUpdate<Value> = (value: NonNullable<Value>) => void;
+type VueSelection<Selection extends ModelSelectorSelection> = Selection extends ModelSelectorSelection
+  ? Selection & {
+      modelValue?: Selection["value"];
+      "onUpdate:modelValue"?: SelectionUpdate<Selection["value"]>;
+      "onUpdate:value"?: SelectionUpdate<Selection["value"]>;
+    }
+  : never;
+type ModelSelectorProps = Omit<ModelSelectorRoot["$props"], keyof VueSelection<ModelSelectorSelection>> &
+  VueSelection<ModelSelectorSelection>;
+
 export const ModelSelector = defineComponent({
   name: "ModelSelector",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
     return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? Default });
   },
-}) as unknown as typeof parts.Root;
+}) as unknown as new (
+  props: ModelSelectorProps,
+) => Omit<ModelSelectorRoot, "$props"> & {
+  $props: ModelSelectorProps;
+};
 
 /** Opens the list. Shows the chosen model's icon and name, or the `label` while none is chosen, unless you pass a slot. */
 export const ModelSelectorTrigger = picker.Trigger;
@@ -183,3 +201,4 @@ export const ModelSelectorSectionRows = picker.SectionRows;
 export const ModelSelectorRowItem = picker.RowItem;
 /** A row's content: the model's icon, its marked name, its description, its pin, and a check when chosen. */
 export const ModelSelectorItem = picker.Item;
+export const ModelSelectorNote = picker.Note;

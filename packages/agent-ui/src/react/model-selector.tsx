@@ -2,6 +2,7 @@
 
 import {
   type ModelSelectorOptions,
+  type ModelSelectorSelection,
   type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -32,6 +33,7 @@ const parts = createParts(modelSelectorPrimitive, {
   rail: "div",
   pin: "span",
   rows: "div",
+  settings: "div",
 });
 
 // Model Selector's state adds to Picker's, which its parts only read.
@@ -48,13 +50,14 @@ export type ModelSelectorModel = Omit<NonNullable<ModelSelectorOptions["models"]
 
 export type ModelSelectorProps = Omit<
   ComponentProps<typeof parts.Root>,
-  "children" | "models" | "actions"
-> & {
-  models?: ModelSelectorModel[];
-  /** Footer rows after the models, like "More models". */
-  actions?: PickerFooterAction[];
-  children?: ReactNode;
-};
+  "children" | "models" | "actions" | keyof ModelSelectorSelection
+> &
+  ModelSelectorSelection & {
+    models?: ModelSelectorModel[];
+    /** Footer rows after the models, like "More models". */
+    actions?: PickerFooterAction[];
+    children?: ReactNode;
+  };
 
 /**
  * A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
@@ -90,6 +93,7 @@ export const ModelSelectorSectionRows = picker.SectionRows;
 export const ModelSelectorRowItem = picker.RowItem;
 /** A row's content: the model's icon, its marked name, its description, its pin, and a check when chosen. */
 export const ModelSelectorItem = picker.Item;
+export const ModelSelectorNote = picker.Note;
 
 /** UI SDK Segmented Control over every model, the pinned ones and each provider. Rendered only with `providerRail`. */
 export function ModelSelectorRail(props: ModelSelectorRailProps) {

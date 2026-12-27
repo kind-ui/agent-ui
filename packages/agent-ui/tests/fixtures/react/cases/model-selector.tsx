@@ -10,12 +10,14 @@ import {
 import { ReasoningEffort } from "../../../../src/react/reasoning-effort.js";
 import { controls } from "../../shared/full-composer.js";
 import {
+  cloudModel,
   costModels,
   iconModels,
   levels,
   manyModels,
   modelActions,
   models,
+  scopedModels,
   selectionHost,
 } from "../../shared/model-selector.js";
 
@@ -183,6 +185,9 @@ function Large({ rail, params }: { rail?: boolean; params: URLSearchParams }) {
 }
 
 export const cases = {
+  multiple: () => (
+    <ModelSelector id="model" models={scopedModels} multiple defaultValue={[cloudModel]} motion="none" />
+  ),
   pinned: () => <Pinned />,
   sections: () => <Pinned rail={false} />,
   large: (params: URLSearchParams) => <Large params={params} />,

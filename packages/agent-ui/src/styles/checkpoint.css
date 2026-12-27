@@ -43,6 +43,12 @@
     display: contents;
   }
 
+  [data-slot="kind-checkpoint-disabled-reason"] {
+    max-inline-size: 50%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   /* The shared icon button; the icon is a mask on `::after`, since `::before` is its hit area. */
   :where([data-slot="kind-checkpoint"]) [data-checkpoint-trigger] {
     &::after {

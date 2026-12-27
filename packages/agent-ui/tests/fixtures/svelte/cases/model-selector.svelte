@@ -12,6 +12,7 @@
     "sections",
     "large",
     "large-rail",
+    "multiple",
   ];
 </script>
 
@@ -28,12 +29,14 @@
   import { ReasoningEffort } from "../../../../src/svelte/reasoning-effort/index.js";
   import { expose } from "../../shared/expose.js";
   import {
+    cloudModel,
     costModels,
     iconModels,
     levels,
     manyModels,
     modelActions,
     models,
+    scopedModels,
     selectionHost,
   } from "../../shared/model-selector.js";
 
@@ -57,7 +60,9 @@
   const logoModels = iconModels(logo);
 </script>
 
-{#if variant === "pinned" || variant === "sections"}
+{#if variant === "multiple"}
+  <ModelSelector id="model" models={scopedModels} multiple defaultValue={[cloudModel]} motion="none" />
+{:else if variant === "pinned" || variant === "sections"}
   <div class="p-6">
     <ModelSelector
       id="model"

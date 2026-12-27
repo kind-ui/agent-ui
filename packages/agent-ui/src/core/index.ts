@@ -464,6 +464,7 @@ export {
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,
+  type ModelSelectorEntry,
   type ModelSelectorLabels,
   type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
@@ -471,9 +472,11 @@ export {
   type ModelSelectorPrimitive,
   type ModelSelectorRailItem,
   type ModelSelectorRailState,
+  type ModelSelectorSelection,
   type ModelSelectorState,
   type ModelSelectorValueChangeReason,
   type ModelSelectorVirtualSection,
+  modelSelectorKey,
   modelSelectorPrimitive,
 } from "./model-selector/index.js";
 export {

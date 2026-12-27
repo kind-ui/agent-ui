@@ -18,6 +18,7 @@ import { costNoteOf, costName as defaultCostName } from "../cost.js";
 import { definePrimitive } from "../define-primitive.js";
 import { cached, memo } from "../memo.js";
 import {
+  latestPickerValue,
   type PickerBaseApi,
   type PickerBaseOptions,
   type PickerBaseSlots,
@@ -63,79 +64,104 @@ import {
 /** `"item-press"`: a person chose a model in the list. `"imperative"`: an `api` call, like an agent's `setValue`. */
 export type ModelSelectorValueChangeReason = PickerValueChangeReason;
 
-export type ModelSelectorOptions = Omit<PickerBaseOptions, "label" | "placeholder" | "emptyText"> & {
-  /**
-   * The models to choose from, grouped by their `group` in the order groups first appear. The primitive passes each
-   * `icon` through to the render layer untouched.
-   * @default []
-   */
-  models?: ModelOption<unknown>[];
-  /**
-   * `"groups"` lists each `group` as a row that opens a page of its models, shown with the first icon among them and
-   * found by their names, so a model `id` mustn't start with `group:`. `"flat"` lists every model under its group's
-   * label.
-   * @default "flat"
-   */
-  pages?: "flat" | "groups";
-  /**
-   * Names the trigger, with the chosen model's name after it, and the search field.
-   * @default "Model"
-   */
-  label?: string;
-  /**
-   * Shown in the empty search field.
-   * @default "Search models…"
-   */
-  placeholder?: string;
-  /**
-   * Shown while no model matches the search.
-   * @default "No models found"
-   */
-  emptyText?: string;
-  /**
-   * A line under the list that says what the models' `cost` means. Empty hides it.
-   * @default "Cost per request, relative to the default model." while any model has a `cost`
-   */
-  costNote?: string;
-  /**
-   * What screen readers hear after a model's name for its `cost`, in place of the cost as shown.
-   * @default ", 3 times the cost" for "3×", ", the same cost" for "1×", else ", " and the cost
-   */
-  costName?: (cost: string) => string;
-  /**
-   * The pinned models' ids, under "Favorites". Passing it controls them: change it in `onFavoritesChange`. Pinning
-   * shows once `favorites`, `defaultFavorites` or `storage` is set.
-   */
-  favorites?: string[];
-  /** The pinned models' ids at first, when `favorites` isn't passed. */
-  defaultFavorites?: string[];
-  /** Called when a model is pinned or unpinned, with every pinned id. */
-  onFavoritesChange?: (favorites: string[], details: ChangeDetails<ModelSelectorListChangeReason>) => void;
-  /**
-   * The chosen models' ids, newest first: the first three that aren't pinned show under "Recent". Passing it controls
-   * them. Recents show once `recents`, `defaultRecents` or `storage` is set.
-   */
-  recents?: string[];
-  /** The chosen models' ids at first, when `recents` isn't passed. */
-  defaultRecents?: string[];
-  /** Called when choosing a model puts it first among the recent ones. */
-  onRecentsChange?: (recents: string[], details: ChangeDetails<ModelSelectorListChangeReason>) => void;
-  /**
-   * Keeps the favorites and recents that aren't controlled, from UI SDK's `createLocalStorage`. Storage that fails is
-   * ignored.
-   */
-  storage?: ValueStorage;
-  /**
-   * Shows a rail beside the list that narrows it to every model, the pinned ones or one `group`. A search still finds
-   * every model. It lists the models flat, whatever `pages` says.
-   * @default false
-   */
-  providerRail?: boolean;
-  /** The words for favorites, recents and the rail, over the English ones. */
-  labels?: Partial<ModelSelectorLabels>;
+export type ModelSelectorSelection =
+  | (Pick<PickerBaseOptions, "value" | "defaultValue" | "onValueChange"> & {
+      /** Choose one model and close the popup. */
+      multiple?: false;
+    })
+  | (Pick<PickerBaseOptions<string[]>, "value" | "defaultValue" | "onValueChange"> & {
+      /** Toggle models in place, keeping the popup open. */
+      multiple: true;
+    });
+
+export type ModelSelectorOptions = Omit<
+  PickerBaseOptions,
+  "label" | "placeholder" | "emptyText" | "value" | "defaultValue" | "onValueChange"
+> &
+  ModelSelectorSelection & {
+    /**
+     * The models to choose from, grouped by their `group` in the order groups first appear. The primitive passes each
+     * `icon` through to the render layer untouched.
+     * @default []
+     */
+    models?: ModelSelectorEntry[];
+    /**
+     * `"groups"` lists each `group` as a row that opens a page of its models, shown with the first icon among them and
+     * found by their names, so a model `id` mustn't start with `group:`. `"flat"` lists every model under its group's
+     * label.
+     * @default "flat"
+     */
+    pages?: "flat" | "groups";
+    /**
+     * Names the trigger, with the chosen model's name after it, and the search field.
+     * @default "Model"
+     */
+    label?: string;
+    /**
+     * Shown in the empty search field.
+     * @default "Search models…"
+     */
+    placeholder?: string;
+    /**
+     * Shown while no model matches the search.
+     * @default "No models found"
+     */
+    emptyText?: string;
+    /**
+     * A line under the list that says what the models' `cost` means. Empty hides it.
+     * @default "Cost per request, relative to the default model." while any model has a `cost`
+     */
+    costNote?: string;
+    /**
+     * What screen readers hear after a model's name for its `cost`, in place of the cost as shown.
+     * @default ", 3 times the cost" for "3×", ", the same cost" for "1×", else ", " and the cost
+     */
+    costName?: (cost: string) => string;
+    /**
+     * The pinned models' ids, under "Favorites". Passing it controls them: change it in `onFavoritesChange`. Pinning
+     * shows once `favorites`, `defaultFavorites` or `storage` is set.
+     */
+    favorites?: string[];
+    /** The pinned models' ids at first, when `favorites` isn't passed. */
+    defaultFavorites?: string[];
+    /** Called when a model is pinned or unpinned, with every pinned id. */
+    onFavoritesChange?: (favorites: string[], details: ChangeDetails<ModelSelectorListChangeReason>) => void;
+    /**
+     * The chosen models' ids, newest first: the first three that aren't pinned show under "Recent". Passing it controls
+     * them. Recents show once `recents`, `defaultRecents` or `storage` is set.
+     */
+    recents?: string[];
+    /** The chosen models' ids at first, when `recents` isn't passed. */
+    defaultRecents?: string[];
+    /** Called when choosing a model puts it first among the recent ones. */
+    onRecentsChange?: (recents: string[], details: ChangeDetails<ModelSelectorListChangeReason>) => void;
+    /**
+     * Keeps the favorites and recents that aren't controlled, from UI SDK's `createLocalStorage`. Storage that fails is
+     * ignored.
+     */
+    storage?: ValueStorage;
+    /**
+     * Shows a rail beside the list that narrows it to every model, the pinned ones or one `group`. A search still finds
+     * every model. It lists the models flat, whatever `pages` says.
+     * @default false
+     */
+    providerRail?: boolean;
+    /** The words for favorites, recents and the rail, over the English ones. */
+    labels?: Partial<ModelSelectorLabels>;
+  };
+
+export type ModelSelectorEntry = ModelOption<unknown> & {
+  /** Optional stable provider ID. Also used as the group label if `group` is omitted. */
+  provider?: string;
+  /** Explains why this model can't be chosen; also disables its row. */
+  disabledReason?: string;
+  /** Short capability text, such as "Vision · 128K". */
+  capabilities?: string;
 };
 
-export type ModelSelectorApi = PickerBaseApi & {
+export type ModelSelectorApi = PickerBaseApi<string | string[]> & {
+  /** Replaces the live value when a Web Component's `value` property is written. */
+  setSelection: (value: string | string[] | null) => void;
   /** Pins a model by its id. Offered only while pinning is on and the selector is enabled. */
   readonly pin: ((id: string) => boolean) | undefined;
   /** Unpins a model by its id. Offered like `pin`. */
@@ -178,46 +204,58 @@ export type ModelSelectorPrimitive = ReturnType<
   typeof definePrimitive<ModelSelectorOptions, ModelSelectorState, ModelSelectorApi, ModelSelectorSlots>
 >;
 
-const noModels: ModelOption<unknown>[] = [];
+const noModels: ModelSelectorEntry[] = [];
 
 // A provider row's value, apart from model ids, since rows and pages share one set of values.
 const groupValue = (group: string) => `group:${group}`;
 
+/** Selection and favorites key for a model; unscoped models retain their original id. */
+export const modelSelectorKey = ({ provider, id }: Pick<ModelSelectorEntry, "provider" | "id">) =>
+  provider === undefined ? id : `model:${JSON.stringify([provider, id])}`;
+
 const itemOf = (
-  { id, name, group, description, icon, disabled, cost }: ModelOption<unknown>,
+  model: ModelSelectorEntry,
   flat: boolean,
   costName: (cost: string) => string,
-): PickerItem<unknown> => ({
-  value: id,
-  label: name,
-  ...(description === undefined ? {} : { description }),
-  ...(cost ? { meta: cost, metaLabel: costName(cost) } : {}),
-  ...(icon === undefined ? {} : { icon }),
-  ...(disabled === undefined ? {} : { disabled }),
-  // A search for the provider finds its models.
-  ...(flat && group !== undefined ? { group, keywords: [group] } : {}),
-});
+): PickerItem<unknown> => {
+  const { name, provider, group = provider, icon, disabledReason, cost, capabilities } = model;
+  const description = disabledReason?.trim() || model.description;
+  const disabled = disabledReason !== undefined ? true : model.disabled;
+  const meta = capabilities && cost ? `${capabilities} · ${cost}` : capabilities || cost;
+  return {
+    value: modelSelectorKey(model),
+    label: name,
+    ...(description === undefined ? {} : { description }),
+    ...(meta ? { meta } : {}),
+    ...(cost ? { metaLabel: `${capabilities ? `, ${capabilities}` : ""}${costName(cost)}` } : {}),
+    ...(icon === undefined ? {} : { icon }),
+    ...(disabled === undefined ? {} : { disabled }),
+    // A search for the provider finds its models.
+    ...(flat && group !== undefined ? { group, keywords: [group] } : {}),
+  };
+};
 
-type Cache = WeakMap<ModelOption<unknown>[], PickerItem<unknown>[]>;
+type Cache = WeakMap<ModelSelectorEntry[], PickerItem<unknown>[]>;
 const flat = new WeakMap<(cost: string) => string, Cache>();
 const grouped = new WeakMap<(cost: string) => string, Cache>();
 
 /** Each group as a row that opens a page of its models; models without a group stay on the first page. */
-const groupItems = (models: ModelOption<unknown>[], costName: (cost: string) => string) => {
+const groupItems = (models: ModelSelectorEntry[], costName: (cost: string) => string) => {
   const items: PickerItem<unknown>[] = [];
   const groups = new Map<
     string,
     PickerItem<unknown> & { items: PickerItem<unknown>[]; keywords: string[] }
   >();
   for (const model of models) {
-    if (model.group === undefined) {
+    const group = model.group ?? model.provider;
+    if (group === undefined) {
       items.push(itemOf(model, false, costName));
       continue;
     }
-    let row = groups.get(model.group);
+    let row = groups.get(group);
     if (!row) {
-      row = { value: groupValue(model.group), label: model.group, items: [], keywords: [] };
-      groups.set(model.group, row);
+      row = { value: groupValue(group), label: group, items: [], keywords: [] };
+      groups.set(group, row);
       items.push(row);
     }
     row.icon ??= model.icon;
@@ -230,7 +268,7 @@ const groupItems = (models: ModelOption<unknown>[], costName: (cost: string) => 
 
 /** The models as picker items, kept while the host keeps its `models` array and `costName`. */
 const toItems = (
-  models: ModelOption<unknown>[],
+  models: ModelSelectorEntry[],
   pages: "flat" | "groups",
   costName: (cost: string) => string,
 ) =>
@@ -247,6 +285,9 @@ const toItems = (
       );
 
 const noIds: string[] = [];
+const selectionCopies = new WeakMap<string[], string[]>();
+const selectionOf = (value: string | string[] | null, multiple: boolean | undefined) =>
+  multiple ? (Array.isArray(value) ? value : value === null ? noIds : [value]) : latestPickerValue(value);
 const labelsCache = new WeakMap<Partial<ModelSelectorLabels>, ModelSelectorLabels>();
 
 const presentation = (options: ModelSelectorOptions) => ({
@@ -268,7 +309,8 @@ const presentation = (options: ModelSelectorOptions) => ({
 const openingTab = (state: ModelSelectorState) => {
   if (!state.providerRail) return "all";
   const pinned = pinnedModels(state);
-  return pinned.length && (state.value === null || pinned.includes(state.value)) ? "favorites" : "all";
+  const value = latestPickerValue(state.value);
+  return pinned.length && (value === null || pinned.includes(value)) ? "favorites" : "all";
 };
 
 const searching = (state: ModelSelectorState) => state.query.trim() !== "";
@@ -281,12 +323,27 @@ const changeList = (
   event?: Event,
 ) => createChange(context)(key, next, event ? { reason, event } : { reason });
 
-const base = pickerBase<ModelSelectorOptions>({
+const base = pickerBase<ModelSelectorOptions, string | string[]>({
   kind: "model-selector",
   label: "Model",
   placeholder: "Search models…",
   emptyText: "No models found",
   sharedTrigger: true,
+  initialValue: ({ value, defaultValue, multiple }) => {
+    const selected = selectionOf((value === undefined ? defaultValue : value) ?? null, multiple);
+    if (!Array.isArray(selected)) return selected;
+    const previous = selectionCopies.get(selected);
+    if (previous && sameList(previous, selected)) return previous;
+    const next = [...new Set(selected)];
+    if (previous && sameList(previous, next)) return previous;
+    selectionCopies.set(selected, next);
+    return next;
+  },
+  nextValue: (value, current, options) => {
+    if (!options.multiple) return value;
+    const selected = Array.isArray(current) ? current : noIds;
+    return selected.includes(value) ? selected.filter((id) => id !== value) : [...selected, value];
+  },
   toItems: (options) =>
     toItems(
       options.models ?? noModels,
@@ -337,7 +394,7 @@ const modelSelectorApi = (
 ): ModelSelectorApi => {
   const { store } = context;
   const picker = base.api(
-    context as unknown as PrimitiveContext<ModelSelectorOptions, PickerBaseState, string>,
+    context as unknown as PrimitiveContext<ModelSelectorOptions, PickerBaseState<string | string[]>, string>,
   );
   const { commandState: listState, itemState: rowState } = picker;
   const command = () => listState(store.get()).props.controller;
@@ -578,7 +635,11 @@ const modelSelectorApi = (
 
   context.onOptions((options) => {
     const { favorites, recents } = options;
+    const value = store.get().value;
     store.set({
+      ...(options.value !== undefined || Boolean(options.multiple) === Array.isArray(value)
+        ? {}
+        : { value: selectionOf(value, options.multiple) }),
       ...(favorites && !sameList(favorites, store.get().favorites) ? { favorites } : {}),
       ...(recents && !sameList(recents, store.get().recents) ? { recents } : {}),
     });
@@ -589,6 +650,13 @@ const modelSelectorApi = (
     picker,
     Object.getOwnPropertyDescriptors({
       commandState,
+      setSelection: (value: string | string[] | null) => {
+        if (context.options().multiple) {
+          if (value === null || Array.isArray(value))
+            store.set({ value: value === null ? noIds : [...new Set(value)] });
+        } else if (value === null) store.set({ value });
+        else if (typeof value === "string") picker.setValue?.(value);
+      },
       get pin() {
         const { pinning, disabled } = store.get();
         return pinning && !disabled ? (id: string) => setPinned(id, true, "imperative") : undefined;
@@ -715,6 +783,7 @@ export const modelSelectorPrimitive: ModelSelectorPrimitive = definePrimitive<
   name: "kind-model-selector",
   options: {
     ...base.options,
+    multiple: "boolean",
     models: "value",
     pages: "string",
     costNote: "string",

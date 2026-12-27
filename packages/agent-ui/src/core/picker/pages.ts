@@ -17,6 +17,8 @@ export type PickerOption = {
   page: string | undefined;
   /** Whether it's the chosen item, while the picker shows a check. */
   "aria-checked": "true" | "false" | undefined;
+  /** Committed choice in multiple mode, distinct from Command's highlighted option. */
+  "aria-description"?: string;
 };
 
 /** A row of the list, with what it shows and the props its `CommandItem` takes. */
@@ -74,7 +76,7 @@ const option = (value: string, label: string, rest: Partial<PickerOption> = {}):
   ...rest,
 });
 
-const itemRow = (item: PickerItem<unknown>, chosen: string | null, check: boolean): PickerRow => {
+const itemRow = (item: PickerItem<unknown>, chosen: string | string[] | null, check: boolean): PickerRow => {
   const opens = item.items !== undefined;
   const keywords = [...(item.keywords ?? []), ...(item.description ? [item.description] : [])];
   return {
@@ -90,7 +92,11 @@ const itemRow = (item: PickerItem<unknown>, chosen: string | null, check: boolea
       keywords: keywords.length ? keywords : undefined,
       disabled: item.disabled ?? false,
       page: opens ? itemKey(item.value) : undefined,
-      "aria-checked": check && !opens ? (item.value === chosen ? "true" : "false") : undefined,
+      ...(check &&
+        !opens &&
+        (Array.isArray(chosen)
+          ? { "aria-description": chosen.includes(item.value) ? "Selected" : "Not selected" }
+          : { "aria-checked": item.value === chosen ? "true" : "false" })),
     }),
   };
 };
@@ -129,7 +135,7 @@ const backRow = (page: string, label: string): PickerRow => ({
 export function pickerPages(
   items: PickerItem<unknown>[],
   actions: PickerAction<unknown>[],
-  { chosen, check, backLabel }: { chosen: string | null; check: boolean; backLabel: string },
+  { chosen, check, backLabel }: { chosen: string | string[] | null; check: boolean; backLabel: string },
 ): PickerPage[] {
   const pages: PickerPage[] = [];
   const visit = (level: PickerItem<unknown>[], page: string | undefined) => {

@@ -6,6 +6,7 @@ export const parts = createParts(checkpointPrimitive, {
   label: "span",
   description: "span",
   line: "span",
+  "disabled-reason": "span",
   restore: "div",
   restored: "span",
   scope: "div",

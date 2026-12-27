@@ -160,6 +160,10 @@ export interface QuestionOption {
   value: string;
   label: string;
   description?: string;
+  /** Prevents choosing this option. */
+  disabled?: boolean;
+  /** Explains why this option can't be chosen and disables it even if `disabled` is false. */
+  disabledReason?: string;
 }
 
 export interface Question {
@@ -404,6 +408,10 @@ export interface ApprovalModeOption {
   label: string;
   description?: string;
   danger?: boolean;
+  /** Keeps the mode visible but prevents choosing it. */
+  disabled?: boolean;
+  /** Explains why the mode is unavailable in place of its description, and disables it. */
+  disabledReason?: string;
 }
 
 /** A level of an effort slider, in order from least to most effort. */

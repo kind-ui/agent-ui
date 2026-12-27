@@ -107,10 +107,10 @@ export const components = {
   },
   "model-selector": {
     group: "composer",
-    when: "a person picks the model from a searchable list grouped by provider.",
+    when: "a person picks one or more models from a searchable list grouped by provider.",
     title: "Model Selector",
     description:
-      "A button that opens a searchable list of models grouped by provider, with their logos, costs, favorites, a provider rail and footer actions.",
+      "A searchable, provider-grouped choice of one or more models, with capabilities, costs, favorites, recents and footer actions.",
     uses: ["picker"],
   },
   "reasoning-effort": {

@@ -14,7 +14,7 @@ import { defineInternalAlertDialog } from "./internal/alert-dialog.js";
 import { defineInternalRadio } from "./internal/radio.js";
 import { defineInternalTooltip } from "./internal/tooltip.js";
 
-const DEFAULT_PARTS = `<kind-checkpoint-label></kind-checkpoint-label><kind-checkpoint-description></kind-checkpoint-description><kind-checkpoint-line></kind-checkpoint-line><kind-checkpoint-restore><kind-internal-alert-dialog><ui-alert-dialog><kind-internal-tooltip><ui-tooltip type="label"><ui-tooltip-trigger><ui-alert-dialog-trigger><button data-checkpoint-trigger data-kind-icon-button></button></ui-alert-dialog-trigger></ui-tooltip-trigger><ui-tooltip-content hidden>Restore checkpoint</ui-tooltip-content></ui-tooltip></kind-internal-tooltip><ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop><ui-alert-dialog-content hidden><ui-alert-dialog-title></ui-alert-dialog-title><p data-checkpoint-point></p><kind-checkpoint-scope></kind-checkpoint-scope><ui-alert-dialog-description data-checkpoint-loss><span data-checkpoint-loss-text></span><span data-checkpoint-note></span></ui-alert-dialog-description><div data-checkpoint-answers><kind-checkpoint-compare><button><span data-checkpoint-compare-icon aria-hidden="true"></span>Compare</button></kind-checkpoint-compare><kind-checkpoint-error>Couldn't restore. Try again.</kind-checkpoint-error><kind-checkpoint-cancel><button>Cancel</button></kind-checkpoint-cancel><kind-checkpoint-confirm><button><span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>Restore</button></kind-checkpoint-confirm></div></ui-alert-dialog-content></ui-alert-dialog></kind-internal-alert-dialog></kind-checkpoint-restore><kind-checkpoint-restored><span aria-hidden="true" data-status-mark data-status="complete"></span><span data-checkpoint-outcome></span><span data-checkpoint-outcome-meta></span></kind-checkpoint-restored>`;
+const DEFAULT_PARTS = `<kind-checkpoint-label></kind-checkpoint-label><kind-checkpoint-description></kind-checkpoint-description><kind-checkpoint-line></kind-checkpoint-line><kind-checkpoint-disabled-reason></kind-checkpoint-disabled-reason><kind-checkpoint-restore><kind-internal-alert-dialog><ui-alert-dialog><kind-internal-tooltip><ui-tooltip type="label"><ui-tooltip-trigger><ui-alert-dialog-trigger focusable-when-disabled><button data-checkpoint-trigger data-kind-icon-button></button></ui-alert-dialog-trigger></ui-tooltip-trigger><ui-tooltip-content hidden>Restore checkpoint</ui-tooltip-content></ui-tooltip></kind-internal-tooltip><ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop><ui-alert-dialog-content hidden><ui-alert-dialog-title></ui-alert-dialog-title><p data-checkpoint-point></p><kind-checkpoint-scope></kind-checkpoint-scope><ui-alert-dialog-description data-checkpoint-loss><span data-checkpoint-loss-text></span><span data-checkpoint-note></span></ui-alert-dialog-description><div data-checkpoint-answers><kind-checkpoint-compare><button><span data-checkpoint-compare-icon aria-hidden="true"></span>Compare</button></kind-checkpoint-compare><kind-checkpoint-error>Couldn't restore. Try again.</kind-checkpoint-error><kind-checkpoint-cancel><button>Cancel</button></kind-checkpoint-cancel><kind-checkpoint-confirm><button><span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>Restore</button></kind-checkpoint-confirm></div></ui-alert-dialog-content></ui-alert-dialog></kind-internal-alert-dialog></kind-checkpoint-restore><kind-checkpoint-restored><span aria-hidden="true" data-status-mark data-status="complete"></span><span data-checkpoint-outcome></span><span data-checkpoint-outcome-meta></span></kind-checkpoint-restored>`;
 
 // Parts this element wrote text into. A part someone wrote text into keeps it, as React's children do. Kept across
 // instances, because UI SDK rebuilds one when the element returns to the page.
@@ -106,8 +106,25 @@ export function defineCheckpoint(): void {
           const state = instance.get() as CheckpointState;
           fill(el.querySelector("kind-checkpoint-label"), state.label);
           fill(el.querySelector("kind-checkpoint-description"), state.description ?? "");
-          const { controller, dismissible, busy, initialFocus, title, point, description, note } =
-            api.dialogState(state);
+          const {
+            controller,
+            dismissible,
+            disabled,
+            disabledReason,
+            busy,
+            initialFocus,
+            title,
+            point,
+            description,
+            note,
+          } = api.dialogState(state);
+          fill(el.querySelector("kind-checkpoint-disabled-reason"), disabledReason);
+          const trigger = el.querySelector<HTMLElementTagNameMap["ui-alert-dialog-trigger"]>(
+            "kind-checkpoint-restore ui-alert-dialog-trigger",
+          );
+          if (disabled) write(trigger, "focusableWhenDisabled", true);
+          write(trigger, "disabled", disabled);
+          write(trigger ? wrappedButton(trigger) : null, "ariaDescription", disabledReason || null);
           const dialog = el.querySelector<DialogElement>("kind-checkpoint-restore ui-alert-dialog");
           write(dialog, "controller", controller);
           write(dialog, "dismissible", dismissible);
@@ -139,6 +156,7 @@ export function defineCheckpoint(): void {
     label: "kind-checkpoint-label",
     description: "kind-checkpoint-description",
     line: "kind-checkpoint-line",
+    "disabled-reason": "kind-checkpoint-disabled-reason",
     restore: { tag: "kind-checkpoint-restore", display: "contents" },
     restored: "kind-checkpoint-restored",
     scope: "kind-checkpoint-scope",
@@ -171,6 +189,7 @@ declare global {
     "kind-checkpoint-label": HTMLElement;
     "kind-checkpoint-description": HTMLElement;
     "kind-checkpoint-line": HTMLElement;
+    "kind-checkpoint-disabled-reason": HTMLElement;
     "kind-checkpoint-restore": HTMLElement;
     "kind-checkpoint-restored": HTMLElement;
     "kind-checkpoint-scope": HTMLElement;

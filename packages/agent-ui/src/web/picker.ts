@@ -186,6 +186,7 @@ export const drawRow = (document: Document, items: Map<string, Element>, row: Pi
     item.keywords = keywords;
   }
   write(item, "ariaChecked", row.option["aria-checked"] ?? null);
+  write(item, "ariaDescription", row.option["aria-description"] ?? null);
   return item;
 };
 
