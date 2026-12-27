@@ -1,4 +1,5 @@
 import {
+  elementMessages,
   type GuardrailNoticeApi,
   type GuardrailNoticeOpenChangeReason,
   guardrailNoticePrimitive,
@@ -7,7 +8,7 @@ import {
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 
-const HEAD = `<kind-guardrail-notice-icon></kind-guardrail-notice-icon><kind-guardrail-notice-title></kind-guardrail-notice-title><kind-guardrail-notice-reason></kind-guardrail-notice-reason><kind-guardrail-notice-detail-trigger><button>Why?</button></kind-guardrail-notice-detail-trigger><kind-guardrail-notice-detail><p></p></kind-guardrail-notice-detail>`;
+const HEAD = `<kind-guardrail-notice-icon></kind-guardrail-notice-icon><kind-guardrail-notice-title></kind-guardrail-notice-title><kind-guardrail-notice-reason></kind-guardrail-notice-reason><kind-guardrail-notice-detail-trigger><button></button></kind-guardrail-notice-detail-trigger><kind-guardrail-notice-detail><p></p></kind-guardrail-notice-detail>`;
 const DISMISS = "<kind-guardrail-notice-dismiss><button></button></kind-guardrail-notice-dismiss>";
 
 // Parts this element filled in. A part someone wrote into keeps what they wrote, as React's children do. Kept
@@ -43,7 +44,10 @@ export function defineGuardrailNotice(): void {
       tag: "kind-guardrail-notice",
       kinds: { canDismiss: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => ((el as KindGuardrailNoticeElement).canDismiss ? {} : { onDismiss: undefined }),
+      options: (el) => ({
+        messages: elementMessages(el),
+        ...((el as KindGuardrailNoticeElement).canDismiss ? {} : { onDismiss: undefined }),
+      }),
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -59,8 +63,9 @@ export function defineGuardrailNotice(): void {
           dismiss = el.lastElementChild;
         }
         const draw = () => {
-          const { label, reason, detail } = instance.get();
+          const { label, reason, detail, t } = instance.get();
           fill(el.querySelector(":scope > kind-guardrail-notice-title"), label);
+          fill(el.querySelector(":scope > kind-guardrail-notice-detail-trigger > button"), t("why"));
           fill(el.querySelector(":scope > kind-guardrail-notice-reason"), reason);
           fill(el.querySelector(":scope > kind-guardrail-notice-detail > p"), detail);
         };

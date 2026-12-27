@@ -1,5 +1,5 @@
 import {
-  MARKDOWN_TABLE_FORMATS,
+  elementMessages,
   type MarkdownTableApi,
   type MarkdownTableOptions,
   type MarkdownTableState,
@@ -25,6 +25,9 @@ const parts = `
 // Hidden from agents, which use the table's own `copy`.
 const formats = `<kind-internal-menu><ui-menu><kind-markdown-table-formats-trigger><ui-menu-trigger><button type="button" data-kind-size="sm" data-agent-hidden><span data-menu-trigger-icon aria-hidden="true"></span></button></ui-menu-trigger></kind-markdown-table-formats-trigger><kind-markdown-table-formats-content><ui-menu-content side-offset="6" align="end" data-agent-hidden></ui-menu-content></kind-markdown-table-formats-content></ui-menu></kind-internal-menu>`;
 
+// The rows each menu drew, kept across instances so a language change redraws rows the element drew, never a host's.
+const drawnRows = new WeakMap<Element, MarkdownTableState["formats"]>();
+
 /**
  * `<kind-markdown-table aria-label="Table"><table>…</table></kind-markdown-table>` moves its table into a
  * scroll area under a copy button and a menu that copies it as Markdown, CSV or HTML, unless those parts are already written. Set `--kind-markdown-table-columns`
@@ -38,6 +41,7 @@ export function defineMarkdownTable(): void {
     root: {
       tag: "kind-markdown-table",
       api: ["copy"],
+      options: (el) => ({ messages: elementMessages(el) }),
       render: (el, instance) => {
         if (!el.querySelector("kind-markdown-table-table")) {
           const table = el.querySelector("table");
@@ -49,19 +53,27 @@ export function defineMarkdownTable(): void {
         const { formatsMenu } = instance.api as MarkdownTableApi;
         if (!root.firstElementChild) root.innerHTML = formats;
         const button = root.querySelector("ui-menu-trigger > button");
-        const trigger = formatsMenu.partState.trigger(instance.get() as MarkdownTableState);
-        if (button) button.ariaLabel = trigger["aria-label"];
-        button?.toggleAttribute("data-kind-icon-button", trigger["data-kind-icon-button"] === "");
         const content = root.querySelector("ui-menu-content");
-        if (content && !content.firstChild) {
-          for (const { value, label } of MARKDOWN_TABLE_FORMATS) {
-            const item = menuElement(el.ownerDocument, "ui-menu-item", { value, label });
-            drawMenuItemContent(item, { label });
-            content.append(item);
-          }
-        }
         const menu = root.querySelector("ui-menu");
         const draw = () => {
+          const state = instance.get() as MarkdownTableState;
+          const trigger = formatsMenu.partState.trigger(state);
+          if (button && button.ariaLabel !== trigger["aria-label"]) button.ariaLabel = trigger["aria-label"];
+          button?.toggleAttribute("data-kind-icon-button", trigger["data-kind-icon-button"] === "");
+          if (
+            content &&
+            drawnRows.get(content) !== state.formats &&
+            (drawnRows.has(content) || !content.firstChild)
+          ) {
+            drawnRows.set(content, state.formats);
+            content.replaceChildren(
+              ...state.formats.map(({ value, label }) => {
+                const item = menuElement(el.ownerDocument, "ui-menu-item", { value, label });
+                drawMenuItemContent(item, { label });
+                return item;
+              }),
+            );
+          }
           if (!menu) return;
           const { controller, presentation, open } = formatsMenu.partState.menu(
             instance.get() as MarkdownTableState,

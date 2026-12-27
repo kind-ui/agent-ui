@@ -1,4 +1,4 @@
-import { type NoticeApi, type NoticeOptions, noticePrimitive } from "@kind-ui/agent-ui/core";
+import { elementMessages, type NoticeApi, type NoticeOptions, noticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 
@@ -33,17 +33,17 @@ export function defineNotice(): void {
       tag: "kind-notice",
       kinds: { canDismiss: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => ((el as KindNoticeElement).canDismiss ? {} : { onDismiss: undefined }),
+      options: (el) => ({
+        messages: elementMessages(el),
+        ...((el as KindNoticeElement).canDismiss ? {} : { onDismiss: undefined }),
+      }),
       render: (el, instance) => {
         let dismiss: Element | null = null;
         let copy: Element | null = null;
         if (!el.querySelector(":scope > kind-notice-icon")) {
           el.insertAdjacentHTML("afterbegin", HEAD);
           if (!el.querySelector(":scope > kind-notice-copy")) {
-            el.insertAdjacentHTML(
-              "beforeend",
-              "<kind-notice-copy><button>Copy error</button></kind-notice-copy>",
-            );
+            el.insertAdjacentHTML("beforeend", "<kind-notice-copy><button></button></kind-notice-copy>");
             copy = el.lastElementChild;
           }
           el.insertAdjacentHTML("beforeend", DISMISS);
@@ -57,6 +57,7 @@ export function defineNotice(): void {
         const draw = () => {
           const state = instance.get();
           fill(el.querySelector(":scope > kind-notice-title"), state.label);
+          fill(el.querySelector(":scope > kind-notice-copy > button"), state.t("copyError"));
           fill(el.querySelector(":scope > kind-notice-reset"), (instance.api as NoticeApi).resetText(state));
         };
         draw();

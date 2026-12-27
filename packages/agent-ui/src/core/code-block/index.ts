@@ -10,3 +10,4 @@ export {
   type Highlight,
   type Token,
 } from "./code-block.js";
+export { CODE_BLOCK_MESSAGES, type CodeBlockMessages } from "./messages.js";

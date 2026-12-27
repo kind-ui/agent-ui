@@ -9,9 +9,11 @@ import {
   type MarkdownExtension,
 } from "../markdown/index.js";
 import type { Typeset } from "../markdown-math/markdown-math.js";
+import { type LabelOptions, translatorFor } from "../messages.js";
 import type { MarkdownComponentMap } from "./components.js";
+import { MARKDOWN_MESSAGES, type MarkdownMessages } from "./messages.js";
 
-export type MarkdownOptions = {
+export type MarkdownOptions = LabelOptions<MarkdownMessages> & {
   /** The markdown to show, so far. Appending parses only the blocks that changed. */
   source?: string;
   /**
@@ -55,6 +57,10 @@ export type MarkdownState = {
   diagrams: Record<string, Diagram>;
   /** The `components` option. A new object holding the same components keeps the earlier one. */
   components: MarkdownComponentMap;
+  /** Each code block's name. */
+  codeLabel: string;
+  /** Each table's name. */
+  tableLabel: string;
 };
 
 type MarkdownPublic = Omit<MarkdownState, "engine">;
@@ -73,6 +79,11 @@ const NO_COMPONENTS: MarkdownComponentMap = {};
 const sameComponents = (a: MarkdownComponentMap, b: MarkdownComponentMap) =>
   a.link === b.link && a.image === b.image && a.inlineCode === b.inlineCode && a.code === b.code;
 
+const labelsOf = (options: MarkdownOptions) => {
+  const t = translatorFor(MARKDOWN_MESSAGES, options);
+  return { codeLabel: t("code"), tableLabel: t("table") };
+};
+
 export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
   name: "kind-markdown",
   options: {
@@ -82,6 +93,8 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
     extensions: "value",
     engine: "value",
     components: "value",
+    messages: "value",
+    labels: "value",
   },
   state: (options: MarkdownOptions): MarkdownState => {
     const extensions = options.extensions ?? [];
@@ -95,11 +108,13 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
       // No prototype, so a code block's language can't name one of `Object`'s methods.
       diagrams: Object.assign(Object.create(null), ...extensions.map((extension) => extension.diagrams)),
       components: options.components ?? NO_COMPONENTS,
+      ...labelsOf(options),
     };
   },
   sync: (options: MarkdownOptions) => ({
     streaming: options.streaming ?? false,
     highlight: options.highlight,
+    ...labelsOf(options),
   }),
   api: (context) => {
     const { engine } = context.store.get();
@@ -123,6 +138,8 @@ export const markdownViewPrimitive: MarkdownViewPrimitive = definePrimitive({
         typeset: state.typeset,
         diagrams: state.diagrams,
         components: state.components,
+        codeLabel: state.codeLabel,
+        tableLabel: state.tableLabel,
       }),
       attrs: (state) => ({ "data-streaming": state.streaming ? "" : undefined }),
     }),

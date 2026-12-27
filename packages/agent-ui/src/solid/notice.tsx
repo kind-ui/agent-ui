@@ -2,6 +2,7 @@ import { noticePrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(noticePrimitive, {
   root: "div",
@@ -13,6 +14,7 @@ const parts = createParts(noticePrimitive, {
   copy: "button",
   dismiss: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The notice's text. */
@@ -29,20 +31,20 @@ export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & 
 export function Notice(props: NoticeProps) {
   const rest = omit(props, "children", "actions");
   return (
-    <parts.Root {...rest}>
+    <Root {...rest}>
       <NoticeIcon />
       <NoticeTitle />
       <NoticeReset />
       <NoticeDescription>{props.children}</NoticeDescription>
       <NoticeActions>{props.actions}</NoticeActions>
-      <NoticeCopy>Copy error</NoticeCopy>
+      <NoticeCopy>{(state: { label: string }) => state.label}</NoticeCopy>
       <NoticeDismiss />
-    </parts.Root>
+    </Root>
   );
 }
 
 /** The bare root, for arranging the parts yourself. */
-export const NoticeRoot = parts.Root;
+export const NoticeRoot = Root;
 export const NoticeIcon = parts.Icon;
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;

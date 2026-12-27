@@ -191,7 +191,8 @@ test("a manifest's components and internals become that layer's items", () => {
     items[0].dependencies.map((each) => each.split("@").slice(0, -1).join("@")),
     ["@kind-ui/agent-ui", "@ui-sdk/core", "@ui-sdk/vue"],
   );
-  assert.deepEqual(targets("code-block-vue"), ["@ui/vue/code-block.ts"]);
+  // A component that takes the host's words ships the messages provider beside it.
+  assert.deepEqual(targets("code-block-vue"), ["@ui/vue/code-block.ts", "@ui/vue/internal/messages.ts"]);
   assert.deepEqual(targets("internal-scroll-area-vue"), [
     "@ui/vue/internal/scroll-area.ts",
     "@ui/vue/internal/kind-class.ts",
@@ -199,6 +200,7 @@ test("a manifest's components and internals become that layer's items", () => {
   assert.deepEqual(targets("code-block-svelte"), [
     "@ui/svelte/code-block/CodeBlock.svelte",
     "@ui/svelte/code-block/index.ts",
+    "@ui/svelte/internal/messages.ts",
   ]);
   assert.deepEqual(targets("internal-scroll-area-svelte"), [
     "@ui/svelte/internal/scroll-area/index.ts",

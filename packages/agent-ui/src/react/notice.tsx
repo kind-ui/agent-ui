@@ -3,6 +3,7 @@
 import { noticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
+import { useMessages, withMessages } from "./internal/messages.js";
 
 const parts = createParts(noticePrimitive, {
   root: "div",
@@ -14,6 +15,7 @@ const parts = createParts(noticePrimitive, {
   copy: "button",
   dismiss: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The notice's text. */
@@ -28,21 +30,22 @@ export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & 
  * `NoticeRoot`.
  */
 export function Notice({ children, actions, ...props }: NoticeProps) {
+  const messages = useMessages();
   return (
-    <parts.Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <NoticeIcon />
       <NoticeTitle />
       <NoticeReset />
       <NoticeDescription>{children}</NoticeDescription>
       <NoticeActions>{actions}</NoticeActions>
-      <NoticeCopy>Copy error</NoticeCopy>
+      <NoticeCopy>{({ label }) => label}</NoticeCopy>
       <NoticeDismiss />
     </parts.Root>
   );
 }
 
 /** The bare root, for arranging the parts yourself. */
-export const NoticeRoot = parts.Root;
+export const NoticeRoot = Root;
 export const NoticeIcon = parts.Icon;
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;
