@@ -256,13 +256,17 @@ test("emptyItems show while the search is empty", () => {
   assert.ok(!values().includes("i:recent"));
 });
 
-test("a flat list over 100 rows renders only the rows near view, and a paged one doesn't", () => {
+test("a flat list over 100 rows loads its virtual rows on first need, then renders only the rows near view; a paged one doesn't", async () => {
   const many = Array.from({ length: 150 }, (_, i) => ({
     value: `c${i}`,
     label: `Command ${i}`,
     group: "All",
   }));
   const flat = picker({ items: many, actions: [] }).instance;
+  // Picker loads its virtual rows as its list first grows long, so a short list never bundles them.
+  assert.equal(flat.api.commandState(flat.get()).virtual, undefined);
+  for (let tries = 0; tries < 100 && !flat.api.commandState(flat.get()).virtual; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
   const virtual = flat.api.commandState(flat.get()).virtual;
   assert.ok(virtual);
   assert.equal(virtual.props.items[0].items.length, 150);
