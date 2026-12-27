@@ -1,6 +1,7 @@
 import { noticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h, type Slot, type SlotsType, type VNode } from "vue";
+import { withMessages } from "./internal/messages.js";
 
 // The root's props and `#render` slot, with plain `default` and `#actions` slots for the notice's content.
 type WithActions<C extends abstract new (...args: never) => { $slots: { render?: unknown } }> = new (
@@ -21,7 +22,7 @@ const parts = createParts(noticePrimitive, {
 });
 
 /** The bare root, for arranging the parts yourself. */
-export const NoticeRoot = parts.Root;
+export const NoticeRoot = withMessages(parts.Root, "NoticeRoot");
 export const NoticeIcon = parts.Icon;
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;
@@ -65,7 +66,7 @@ export const Notice = defineComponent({
   slots: Object as SlotsType<{ default?: () => VNode[]; actions?: () => VNode[]; render?: Slot }>,
   setup(_, { attrs, slots }) {
     return () =>
-      h(parts.Root, attrs, {
+      h(NoticeRoot, attrs, {
         render: slots.render,
         default: () => [
           h(NoticeIcon),
@@ -73,7 +74,7 @@ export const Notice = defineComponent({
           h(NoticeReset),
           h(NoticeDescription, null, () => slots.default?.()),
           h(NoticeActions, null, () => slots.actions?.()),
-          h(NoticeCopy, null, () => "Copy error"),
+          h(NoticeCopy, null, { default: ({ state }: { state: { label: string } }) => state.label }),
           h(NoticeDismiss),
         ],
       });

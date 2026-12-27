@@ -1,10 +1,11 @@
 "use client";
 
-import { MARKDOWN_TABLE_FORMATS, markdownTablePrimitive } from "@kind-ui/agent-ui/core";
+import { markdownTablePrimitive } from "@kind-ui/agent-ui/core";
 import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuItemContent } from "./internal/menu.js";
+import { withMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -22,6 +23,7 @@ const parts = createParts(markdownTablePrimitive, {
   "formats-content": "span",
   table: "table",
 });
+const Root = withMessages(parts.Root);
 
 export type MarkdownTableProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The table's `thead` and `tbody`. */
@@ -41,13 +43,15 @@ const FORMATS = (
           )}
         </parts.FormatsTrigger>
         <parts.FormatsContent>
-          <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
-            {MARKDOWN_TABLE_FORMATS.map(({ value, label }) => (
-              <KindMenuItem key={value} value={value} label={label}>
-                <KindMenuItemContent label={label} />
-              </KindMenuItem>
-            ))}
-          </KindMenuContent>
+          {({ rows }) => (
+            <KindMenuContent align="end" sideOffset={6} data-agent-hidden="">
+              {rows.map(({ value, label }) => (
+                <KindMenuItem key={value} value={value} label={label}>
+                  <KindMenuItemContent label={label} />
+                </KindMenuItem>
+              ))}
+            </KindMenuContent>
+          )}
         </parts.FormatsContent>
       </KindMenu>
     )}
@@ -60,7 +64,7 @@ const FORMATS = (
  */
 export function MarkdownTable({ children, ...props }: MarkdownTableProps) {
   return (
-    <parts.Root {...props}>
+    <Root {...props}>
       <parts.Header>
         <parts.Copy />
         {FORMATS}
@@ -75,6 +79,6 @@ export function MarkdownTable({ children, ...props }: MarkdownTableProps) {
           <KindScrollAreaThumb />
         </KindScrollAreaScrollbar>
       </KindScrollArea>
-    </parts.Root>
+    </Root>
   );
 }

@@ -29,9 +29,11 @@ import {
   type VNodeChild,
 } from "vue";
 import { CodeBlock } from "./code-block.js";
+import { withMessages } from "./internal/messages.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
+const Root = withMessages(parts.Root, "MarkdownRoot");
 const math = createParts(markdownMathPrimitive, { root: "span" });
 const details = createParts(markdownDetailsPrimitive, {
   root: "div",
@@ -62,6 +64,8 @@ type Context = {
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
   components: MarkdownComponents;
+  codeLabel: string;
+  tableLabel: string;
 };
 type Row = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -108,7 +112,7 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
       const { meta, ...props } = markdownCode(node, context);
       return components.code
         ? h(components.code, { key, ...props, meta })
-        : h(CodeBlock, { key, "aria-label": "Code", ...props });
+        : h(CodeBlock, { key, "aria-label": context.codeLabel, ...props });
     }
     case "math":
       return h(math.Root, { key, tex: node.value, display: node.display, typeset: context.typeset });
@@ -138,6 +142,8 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
                 block,
                 streaming: context.streaming && !block.final,
                 components,
+                codeLabel: context.codeLabel,
+                tableLabel: context.tableLabel,
               }),
             ),
           ),
@@ -160,7 +166,7 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
         MarkdownTable,
         {
           key,
-          "aria-label": "Table",
+          "aria-label": context.tableLabel,
           markdown: node.markdown,
           style: { "--kind-markdown-table-columns": node.align.length },
         },
@@ -182,7 +188,7 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
   }
 }
 
-type Renderers = Omit<Context, "streaming" | "components">;
+type Renderers = Omit<Context, "streaming" | "components" | "codeLabel" | "tableLabel">;
 const RENDERERS = Symbol("kind-markdown-renderers");
 
 // A final block is the same object on every append, so it renders again only with other `components`. `highlight` comes through a holder,
@@ -193,6 +199,8 @@ const Block = defineComponent({
     block: { type: Object as PropType<MarkdownBlock>, required: true },
     streaming: { type: Boolean, required: true },
     components: { type: Object as PropType<MarkdownComponents>, required: true },
+    codeLabel: { type: String, required: true },
+    tableLabel: { type: String, required: true },
   },
   setup(props) {
     const renderers = inject(RENDERERS) as Renderers;
@@ -204,6 +212,8 @@ const Block = defineComponent({
           ...renderers,
           streaming: props.streaming,
           components: props.components,
+          codeLabel: props.codeLabel,
+          tableLabel: props.tableLabel,
         }),
       );
   },
@@ -224,7 +234,7 @@ export const Markdown = defineComponent({
     const renderers: Renderers = { highlight: undefined, typeset: undefined, diagrams: {} };
     provide(RENDERERS, renderers);
     return () =>
-      h(parts.Root, attrs, {
+      h(Root, attrs, {
         ...slots,
         default: ({ state }: { state: MarkdownSlotState }) => {
           Object.assign(renderers, {
@@ -239,6 +249,8 @@ export const Markdown = defineComponent({
               block,
               streaming: state.streaming && !block.final,
               components: state.components,
+              codeLabel: state.codeLabel,
+              tableLabel: state.tableLabel,
             }),
           );
         },

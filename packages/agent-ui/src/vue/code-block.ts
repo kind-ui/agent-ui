@@ -1,6 +1,7 @@
 import { codeBlockPrimitive, type Token } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
+import { withMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -25,6 +26,7 @@ const parts = createParts(codeBlockPrimitive, {
   "zoom-reset": "button",
   "zoom-in": "button",
 });
+const Root = withMessages(parts.Root, "CodeBlockRoot");
 
 const tokenStyle = (token: Token) => (token.color ? { "--kind-code-block-token": token.color } : undefined);
 
@@ -63,7 +65,7 @@ export const toolCodeBlock = defineComponent({
   },
   setup(props, { attrs }) {
     return () =>
-      h(parts.Root, { ...attrs, streaming: props.streaming }, () =>
+      h(Root, { ...attrs, streaming: props.streaming }, () =>
         h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
       );
   },
@@ -88,7 +90,7 @@ export const CodeBlock = defineComponent({
           h(parts.Language, null, {
             default: ({ state }: { state: { language: string | undefined } }) => state.language,
           }),
-          h(parts.Retry, null, () => "Retry"),
+          h(parts.Retry, null, { default: ({ state }: { state: { label: string } }) => state.label }),
           h(parts.ZoomOut),
           h(parts.ZoomReset),
           h(parts.ZoomIn),
@@ -101,7 +103,7 @@ export const CodeBlock = defineComponent({
     ];
     return () =>
       h(
-        parts.Root,
+        Root,
         { ...attrs, streaming: props.streaming },
         {
           ...slots,

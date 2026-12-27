@@ -1,5 +1,5 @@
 import {
-  MARKDOWN_TABLE_FORMATS,
+  elementMessages,
   type MarkdownTableApi,
   type MarkdownTableOptions,
   type MarkdownTableState,
@@ -38,6 +38,7 @@ export function defineMarkdownTable(): void {
     root: {
       tag: "kind-markdown-table",
       api: ["copy"],
+      options: (el) => ({ messages: elementMessages(el) }),
       render: (el, instance) => {
         if (!el.querySelector("kind-markdown-table-table")) {
           const table = el.querySelector("table");
@@ -49,19 +50,25 @@ export function defineMarkdownTable(): void {
         const { formatsMenu } = instance.api as MarkdownTableApi;
         if (!root.firstElementChild) root.innerHTML = formats;
         const button = root.querySelector("ui-menu-trigger > button");
-        const trigger = formatsMenu.partState.trigger(instance.get() as MarkdownTableState);
-        if (button) button.ariaLabel = trigger["aria-label"];
-        button?.toggleAttribute("data-kind-icon-button", trigger["data-kind-icon-button"] === "");
         const content = root.querySelector("ui-menu-content");
-        if (content && !content.firstChild) {
-          for (const { value, label } of MARKDOWN_TABLE_FORMATS) {
-            const item = menuElement(el.ownerDocument, "ui-menu-item", { value, label });
-            drawMenuItemContent(item, { label });
-            content.append(item);
-          }
-        }
+        // The rows this element drew, by translator, so a language change draws them again.
+        let rows: MarkdownTableState["formats"] | undefined;
         const menu = root.querySelector("ui-menu");
         const draw = () => {
+          const state = instance.get() as MarkdownTableState;
+          const trigger = formatsMenu.partState.trigger(state);
+          if (button && button.ariaLabel !== trigger["aria-label"]) button.ariaLabel = trigger["aria-label"];
+          button?.toggleAttribute("data-kind-icon-button", trigger["data-kind-icon-button"] === "");
+          if (content && state.formats !== rows && (rows || !content.firstChild)) {
+            rows = state.formats;
+            content.replaceChildren(
+              ...rows.map(({ value, label }) => {
+                const item = menuElement(el.ownerDocument, "ui-menu-item", { value, label });
+                drawMenuItemContent(item, { label });
+                return item;
+              }),
+            );
+          }
           if (!menu) return;
           const { controller, presentation, open } = formatsMenu.partState.menu(
             instance.get() as MarkdownTableState,

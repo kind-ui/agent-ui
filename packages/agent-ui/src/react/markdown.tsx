@@ -21,9 +21,11 @@ import {
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, type ComponentType, type CSSProperties, memo, type ReactNode } from "react";
 import { CodeBlock } from "./code-block.js";
+import { withMessages } from "./internal/messages.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
+const Root = withMessages(parts.Root);
 const math = createParts(markdownMathPrimitive, { root: "span" });
 const details = createParts(markdownDetailsPrimitive, {
   root: "div",
@@ -51,6 +53,8 @@ type Context = {
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
   components: MarkdownComponents;
+  codeLabel: string;
+  tableLabel: string;
 };
 type Row = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -99,7 +103,7 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
       return components.code ? (
         <components.code key={key} {...props} meta={meta} />
       ) : (
-        <CodeBlock key={key} aria-label="Code" {...props} />
+        <CodeBlock key={key} aria-label={context.codeLabel} {...props} />
       );
     }
     case "math":
@@ -163,7 +167,7 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
       return (
         <MarkdownTable
           key={key}
-          aria-label="Table"
+          aria-label={context.tableLabel}
           markdown={node.markdown}
           style={{ "--kind-markdown-table-columns": node.align.length } as CSSProperties}
         >
@@ -195,7 +199,9 @@ const Block = memo(
   (before, after) =>
     before.block === after.block &&
     before.streaming === after.streaming &&
-    before.components === after.components,
+    before.components === after.components &&
+    before.codeLabel === after.codeLabel &&
+    before.tableLabel === after.tableLabel,
 );
 
 export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" | "components"> & {
@@ -208,8 +214,8 @@ export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" |
  */
 export function Markdown(props: MarkdownProps) {
   return (
-    <parts.Root {...props}>
-      {({ blocks, highlight, streaming, typeset, diagrams, components }) =>
+    <Root {...props}>
+      {({ blocks, highlight, streaming, typeset, diagrams, components, codeLabel, tableLabel }) =>
         blocks.map((block, index) => (
           // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
           <Block
@@ -220,9 +226,11 @@ export function Markdown(props: MarkdownProps) {
             typeset={typeset}
             diagrams={diagrams}
             components={components as MarkdownComponents}
+            codeLabel={codeLabel}
+            tableLabel={tableLabel}
           />
         ))
       }
-    </parts.Root>
+    </Root>
   );
 }

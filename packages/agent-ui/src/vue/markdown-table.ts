@@ -1,5 +1,5 @@
 import {
-  MARKDOWN_TABLE_FORMATS,
+  type MarkdownTableFormatRow,
   type MenuPartState,
   type MenuTriggerState,
   markdownTablePrimitive,
@@ -15,6 +15,7 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
+import { withMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -32,6 +33,7 @@ const parts = createParts(markdownTablePrimitive, {
   "formats-content": "span",
   table: "table",
 });
+const Root = withMessages(parts.Root, "MarkdownTableRoot");
 
 // Hidden from agents, which use the table's own `copy`.
 const formats = () =>
@@ -46,13 +48,14 @@ const formats = () =>
               () => h("span", { "data-menu-trigger-icon": "", "aria-hidden": "true" }),
             ),
         }),
-        h(parts.FormatsContent, null, () =>
-          h(KindMenuContent, { align: "end", sideOffset: 6, "data-agent-hidden": "" }, () =>
-            MARKDOWN_TABLE_FORMATS.map(({ value, label }) =>
-              h(KindMenuItem, { key: value, value, label }, () => h(KindMenuItemContent, { label })),
+        h(parts.FormatsContent, null, {
+          default: ({ state }: { state: { rows: MarkdownTableFormatRow[] } }) =>
+            h(KindMenuContent, { align: "end", sideOffset: 6, "data-agent-hidden": "" }, () =>
+              state.rows.map(({ value, label }) =>
+                h(KindMenuItem, { key: value, value, label }, () => h(KindMenuItemContent, { label })),
+              ),
             ),
-          ),
-        ),
+        }),
       ]),
   });
 
@@ -65,7 +68,7 @@ export const MarkdownTable = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
     return () =>
-      h(parts.Root, attrs, {
+      h(Root, attrs, {
         ...slots,
         default: () => [
           h(parts.Header, null, { default: () => [h(parts.Copy), formats()], $stable: true }),

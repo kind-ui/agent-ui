@@ -3,6 +3,7 @@
 import { guardrailNoticePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(guardrailNoticePrimitive, {
   root: "div",
@@ -15,6 +16,7 @@ const parts = createParts(guardrailNoticePrimitive, {
   actions: "div",
   dismiss: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** More text under the reason. */
@@ -30,7 +32,7 @@ export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "chil
  */
 export function GuardrailNotice({ children, actions, ...props }: GuardrailNoticeProps) {
   return (
-    <parts.Root {...props}>
+    <Root {...props}>
       <GuardrailNoticeIcon />
       <GuardrailNoticeTitle />
       <GuardrailNoticeReason />
@@ -39,12 +41,12 @@ export function GuardrailNotice({ children, actions, ...props }: GuardrailNotice
       {children === undefined ? null : <GuardrailNoticeDescription>{children}</GuardrailNoticeDescription>}
       <GuardrailNoticeActions>{actions}</GuardrailNoticeActions>
       <GuardrailNoticeDismiss />
-    </parts.Root>
+    </Root>
   );
 }
 
 /** The bare root, for arranging the parts yourself. */
-export const GuardrailNoticeRoot = parts.Root;
+export const GuardrailNoticeRoot = Root;
 export const GuardrailNoticeIcon = parts.Icon;
 export const GuardrailNoticeDescription = parts.Description;
 export const GuardrailNoticeActions = parts.Actions;
@@ -74,7 +76,7 @@ export type GuardrailNoticeDetailTriggerProps = ComponentProps<typeof parts.Deta
 
 /** Shows and hides the detail. Reads "Why?" unless you pass children. Rendered only with a `detail`. */
 export function GuardrailNoticeDetailTrigger({
-  children = "Why?",
+  children = ({ label }) => label,
   ...props
 }: GuardrailNoticeDetailTriggerProps) {
   return <parts.DetailTrigger {...props}>{children}</parts.DetailTrigger>;

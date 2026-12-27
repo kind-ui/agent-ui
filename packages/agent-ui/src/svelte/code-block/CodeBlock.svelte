@@ -21,7 +21,7 @@
 <parts.Root {...props} bind:wrap><parts.Surface
   >{#if header}<parts.Header
     ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
-    ><parts.Retry>Retry</parts.Retry
+    ><parts.Retry>{#snippet children({ label }: { label: string })}{label}{/snippet}</parts.Retry
     ><parts.ZoomOut
     /><parts.ZoomReset
     /><parts.ZoomIn

@@ -88,8 +88,16 @@ const OWN_PACKAGES = {
   svelte: ["svelte"],
   solid: ["solid-js", "@solidjs/web"],
 };
-// Kind class helpers pass UI SDK parts through; React's is a `.ts` file, which its layer doesn't scan.
-const RENDER_EXEMPT = new Set(["src/vue/internal/kind-class.ts", "src/svelte/internal/kind-class.ts"]);
+// Kind class helpers pass UI SDK parts through; React's is a `.ts` file, which its layer doesn't scan. Messages
+// providers only hand a component's roots the host's words, through the framework's context.
+const RENDER_EXEMPT = new Set([
+  "src/vue/internal/kind-class.ts",
+  "src/svelte/internal/kind-class.ts",
+  "src/react/internal/messages.tsx",
+  "src/vue/internal/messages.ts",
+  "src/svelte/internal/messages.ts",
+  "src/solid/internal/messages.tsx",
+]);
 // Composition files render Kind components only, so they call no `createParts` and wrap no UI SDK component, but
 // every forbidden pattern still applies (AI SDK bindings spec D2). They may import `ai` types; only the files that
 // build a chat on `AbstractChat` import `ai` at runtime. Svelte's is its folder. A surface's Kind block maps load

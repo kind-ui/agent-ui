@@ -30,6 +30,8 @@
     typeset,
     diagrams,
     components,
+    codeLabel,
+    tableLabel,
   }: {
     block: Block;
     highlight: Highlight | undefined;
@@ -37,6 +39,8 @@
     typeset: Typeset | undefined;
     diagrams: Record<string, Diagram>;
     components: MarkdownComponents;
+    codeLabel: string;
+    tableLabel: string;
   } = $props();
 
   const rows = (node: { children: MdNode[] }) => node.children as Row[];
@@ -72,7 +76,7 @@
       node,
       { highlight, streaming, diagrams },
     )}{#if components.code}<components.code {...code} {meta} />{:else}<CodeBlock
-        aria-label="Code"
+        aria-label={codeLabel}
         {...code}
       />{/if}{:else if node.type === "math"}<math.Root
       tex={node.value}
@@ -101,6 +105,8 @@
               {typeset}
               {diagrams}
               {components}
+              {codeLabel}
+              {tableLabel}
             />{/each}</div
         ></details.Content
       ></details.Root
@@ -115,7 +121,7 @@
           readonly
         />{/if}{@render nodes(node.children, highlight, streaming)}</li
     >{:else if node.type === "table"}{@const [head, ...body] = rows(node)}<MarkdownTable
-      aria-label="Table"
+      aria-label={tableLabel}
       markdown={node.markdown}
       style="--kind-markdown-table-columns: {node.align.length}"
       ><thead>{#if head}{@render row(head.children, node.align, true)}{/if}</thead><tbody
