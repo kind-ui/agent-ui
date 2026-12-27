@@ -1,6 +1,10 @@
 // React's count budgets (plan D12). `writes`, `layoutReads` and `parses` are counted in every layer, `renders` are
 // React's component renders and `notified` the parts UI SDK re-reads on web, so one table holds React's and Web's.
 export const budgets = {
+  // Timing, in milliseconds (`timing-budgets.spec.ts`), for a work row holding an answer with code and a table. Its
+  // first open moves in the first frame drawn after the click, with no frame over `longestFrame`; a later open moves
+  // within `firstMove` of the click.
+  disclosureOpen: { firstMove: 32, longestFrame: 50 },
   conversationStream: { writes: 1, renders: 9, notified: 0 },
   // UI SDK's stick to bottom runs its pass (7 reads) on both the content's MutationObserver and its ResizeObserver,
   // which keeps rows in view still when rows above them change (`0.1.0-beta.17`).

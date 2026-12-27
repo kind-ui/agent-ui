@@ -45,6 +45,7 @@ Last reviewed: 9beb152a
 
 ## Known and open (don't report again, check whether fixed)
 
+- Diff and File Tree use `--kind-duration-disclosure` but read only their own `motion`, not a `data-kind-motion` scope (E1 review, documented in `scope.ts`).
 - A Picker row's `metaLabel` is visually hidden without a positioned parent, so it may scroll the popup, as Model Selector's pin label did before `position: relative`.
 - Surface tables (GenUI design reset): outside a card a Table's band reaches 14px past the text on each side so its words line up with it, so a host needs that much padding around a surface; in a Row a Table stays in its box.
 - Surface entrance (GenUI G2): `enterBlock` forgets an entering block after one frame, so a child that arrives inside its 200 ms fade fades on top of it. A surface Button keeps `controls.css`'s transitions, so one that arrives alone, outside a block, appears at once.

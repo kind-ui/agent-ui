@@ -279,6 +279,8 @@
   --kind-duration-fast: 150ms;
   --kind-duration-base: 200ms;
   --kind-duration-panel: 280ms;
+  /* A row's content opening in place, at full motion; 0ms opens and closes rows at once. */
+  --kind-duration-disclosure: 150ms;
   --kind-duration-reduced: 120ms;
   --kind-duration-instant: 100ms;
   --kind-duration-exit: 150ms;
@@ -287,6 +289,8 @@
   --kind-ease-enter: cubic-bezier(0.32, 0.72, 0, 1);
   --kind-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --kind-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Fast out: most of a row's height arrives in the first frames after the press. */
+  --kind-ease-disclosure: cubic-bezier(0.05, 0.7, 0.1, 1);
   /* A damped spring (response 0.4 s, damping 0.85) for a release or an expand, over --kind-duration-spring. */
   --kind-ease-spring: linear(
     0,

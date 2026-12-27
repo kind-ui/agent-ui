@@ -6,6 +6,8 @@ export const DURATION = {
   fast: 0.15,
   base: 0.2,
   panel: 0.28,
+  /** A row's content opening or closing in place: Step-based rows, trees, stack frames and diff files. */
+  disclosure: 0.15,
   reduced: 0.12,
   instant: 0.1,
   exit: 0.15,
@@ -19,7 +21,9 @@ export const EASE = {
   enter: [0.32, 0.72, 0, 1],
   exit: [0.4, 0, 1, 1],
   inOut: [0.4, 0, 0.2, 1],
+  /** Fast out: most of a disclosure's height arrives in its first frames, so a press shows at once. */
+  disclosure: [0.05, 0.7, 0.1, 1],
 } as const;
 
-/** Full-motion spring for the helper. It settles in `DURATION.panel`, the CSS panel height transition. */
+/** Full-motion spring for the helper's `expand`. It settles in `DURATION.panel`. */
 export const SPRING = { type: "spring", visualDuration: DURATION.panel, bounce: 0 } as const;

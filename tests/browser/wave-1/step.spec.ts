@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
-import { isWebElements } from "../layer.js";
+import { isWebElements, layerOf } from "../layer.js";
 
 type Steps = { kindSteps: { setStatus(id: string, status: string): void; remove(id: string): void } };
 
@@ -97,6 +97,48 @@ test("full motion animates height; reduced motion animates no height or transfor
   await open(page, "reduced");
   const reduced = await expandedProperties(page, "Reduced");
   expect(reduced.filter((p) => p === "height" || p === "transform")).toEqual([]);
+});
+
+const motions = (page: Page) =>
+  page
+    .locator('[data-slot="kind-step-content"]')
+    .evaluateAll((panels) => panels.map((panel) => panel.getAttribute("data-motion")));
+
+test("work rows follow the motion of the element around them, as it changes", async ({ page }) => {
+  await page.goto("/?c=step&case=disclosure&scope=none");
+  await expect.poll(() => motions(page)).toEqual(["none", "none"]);
+  await page
+    .locator("[data-disclosure-scope]")
+    .evaluate((el) => el.setAttribute("data-kind-motion", "reduced"));
+  await expect.poll(() => motions(page)).toEqual(["reduced", "reduced"]);
+  await page.locator("[data-disclosure-scope]").evaluate((el) => el.removeAttribute("data-kind-motion"));
+  await expect.poll(() => motions(page)).toEqual(["auto", "auto"]);
+});
+
+test("a step's own motion wins over the scope and reaches the rows inside it", async ({ page }) => {
+  await page.goto("/?c=step&case=disclosure&scope=none&motion=reduced");
+  await expect(page.locator('[data-slot="kind-step"]').first()).toHaveAttribute(
+    "data-kind-motion",
+    "reduced",
+  );
+  await expect.poll(() => motions(page)).toEqual(["reduced", "reduced"]);
+  await expect(page.locator('[data-slot="kind-step"]').nth(1)).not.toHaveAttribute("data-kind-motion");
+});
+
+test("a conversation's motion reaches the work rows inside it", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "the scope is core's; one layer renders it inside a Conversation");
+  await page.goto("/?c=step&case=in-conversation");
+  await expect(page.locator('[data-slot="kind-conversation"]')).toHaveAttribute("data-kind-motion", "none");
+  await expect.poll(() => motions(page)).toEqual(["none", "none"]);
+});
+
+test("a scope of none opens a row at once", async ({ page }) => {
+  await page.goto("/?c=step&case=disclosure&scope=none");
+  await expect.poll(() => motions(page)).toEqual(["none", "none"]);
+  await trigger(page, "Read the retry helper").click();
+  const content = page.locator('[data-slot="kind-step-content"]').first();
+  await expect(content).toHaveCSS("--kind-step-content-height", "auto");
+  expect(await content.evaluate((el) => el.getAnimations().length)).toBe(0);
 });
 
 const setSingleStatus = (page: Page, status: string) =>

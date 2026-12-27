@@ -11,6 +11,7 @@ import {
 } from "@ui-sdk/core";
 import type { StepStatus } from "../../types/index.js";
 import type { MotionMode } from "../motion/index.js";
+import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import {
   NOT_STALLED,
   STALLED_OPTIONS,
@@ -55,7 +56,9 @@ export type StepOptions = StalledOptions & {
   /** When the work started, as an ISO 8601 date-time. Shows elapsed time in the meta part while running. */
   startedAt?: string;
   /**
-   * `"auto"` follows `prefers-reduced-motion`.
+   * `"auto"` follows `prefers-reduced-motion`. Left out, the step takes the `motion` of the nearest element around
+   * it with a `data-kind-motion` attribute, which a Conversation or a step with its own `motion` writes, so the rows
+   * inside follow it.
    * @default "auto"
    */
   motion?: MotionMode;
@@ -69,7 +72,10 @@ export type StepState = StalledState & {
   startedAt: number | undefined;
   /** Elapsed time in 15-second steps from 15 s, the trigger's description while running; the meta shows each second. */
   elapsed: string | undefined;
+  /** The `motion` option, else the nearest scope's once the root binds, else `"auto"`. */
   motion: MotionMode;
+  /** Internal: the `motion` option, which the root writes as `data-kind-motion` for the rows inside. */
+  ownMotion: MotionMode | undefined;
   userToggled: boolean;
   exiting: boolean;
 };
@@ -93,6 +99,8 @@ export type StepApi = {
   bindStalled: () => () => void;
   /** Internal: writes the elapsed time into the meta's `data-elapsed` while it's mounted. */
   bindElapsed: (el: HTMLElement) => () => void;
+  /** Internal: follows the `motion` of the scope around the root while the step sets none. Bound by the root. */
+  bindMotion: (el: HTMLElement) => () => void;
 };
 
 export type StepBaseConfig<State extends StepState = StepState, Options extends StepOptions = StepOptions> = {
@@ -157,11 +165,30 @@ export const holdTransitions = (el: Element): (() => void) => {
   };
 };
 
+/**
+ * Starts the transitions an opening panel's starting style holds back now rather than in the frame after the press,
+ * which UI SDK waits for, so the row moves in the first frame the browser draws. UI SDK has measured the panel by
+ * then, which brought its style up to date with the starting style, so removing it starts every transition from
+ * there; each starts at the current frame's time, so the next frame already shows it under way.
+ */
+const startOpening = (el: HTMLElement) => {
+  if (!el.hasAttribute("data-starting-style")) return;
+  el.removeAttribute("data-starting-style");
+  const now = el.ownerDocument.timeline?.currentTime;
+  // Some engines move the timeline only on frames, so after an idle spell it lags the press and would skip the
+  // transition ahead; it then starts in the next frame, as UI SDK would.
+  const clock = el.ownerDocument.defaultView?.performance.now();
+  if (typeof now !== "number" || clock === undefined || clock - now > 20) return;
+  for (const animation of el.getAnimations?.() ?? [])
+    if (animation.pending && "transitionProperty" in animation) animation.startTime = now;
+};
+
 export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() => void) => {
   // A panel that mounts in the update that closes its step has no exit to play, as when its content arrives with
   // the step's completion; left exiting, it would stay shown.
   if (!options.isOpen() && options.isExiting()) options.exited();
   let opening: "mount" | "instant" | "animate" = options.isOpen() ? "mount" : "animate";
+  let animating = false;
   return bindPanel(el, {
     size: (panel, height) => panel.style.setProperty("--kind-step-content-height", height),
     isOpen: options.isOpen,
@@ -170,6 +197,7 @@ export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() =
     opening: () => {
       const current = options.motion() === "none" ? "instant" : opening;
       opening = "animate";
+      animating = current === "animate";
       return current;
     },
     reveal: (event) => {
@@ -177,7 +205,14 @@ export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() =
       options.reveal(event);
     },
     trigger: options.trigger,
-    subscribe: options.subscribe,
+    // UI SDK opens the panel in its listener, so the transition starts right after it.
+    subscribe: (listener) =>
+      options.subscribe(() => {
+        listener();
+        if (!animating) return;
+        animating = false;
+        startOpening(el);
+      }),
     settled: () => {},
     exited: options.exited,
   });
@@ -205,7 +240,7 @@ export const stepBase = <
     kind: options.kind ?? kind,
     durationSeconds: options.durationSeconds,
     startedAt: startedAt(options.startedAt),
-    motion: options.motion ?? "auto",
+    ownMotion: options.motion,
   });
   return {
     options: {
@@ -227,6 +262,7 @@ export const stepBase = <
         options.autoOpen !== "never" && (status === "running" || status === "awaiting-input");
       return {
         ...presentation(options),
+        motion: options.motion ?? "auto",
         open: options.open ?? options.defaultOpen ?? autoOpened,
         userToggled: false,
         exiting: false,
@@ -238,6 +274,7 @@ export const stepBase = <
     sync: (options: Options) =>
       ({
         ...presentation(options),
+        ...(options.motion === undefined ? {} : { motion: options.motion }),
         ...(options.open === undefined ? {} : { open: options.open }),
       }) as Partial<State>,
     controlled: ["open", "status"] as ("open" | "status")[],
@@ -252,6 +289,7 @@ export const stepBase = <
         stalledAfter: options.stalledAfter,
       });
       const stalled = watchStalled(context.store, () => stalledInput(context.options()));
+      const motion = inheritMotion(context.store, context.options);
       // Written on the element rather than through state, so a tick renders nothing and the primitive doesn't bundle
       // UI SDK's `live` writer for one attribute.
       let meta: HTMLElement | undefined;
@@ -312,6 +350,7 @@ export const stepBase = <
       });
 
       context.onOptions((options, synced) => {
+        if (options.motion === undefined) motion.resolve(options);
         stalled.check(stalledInput(options));
         updateElapsed(options);
         const status = statusOf(options);
@@ -337,6 +376,7 @@ export const stepBase = <
         toggle: (event?: Event) => setOpen(!context.store.get().open, { reason: "trigger-press", event }),
         trigger: () => context.element("trigger"),
         bindStalled: stalled.bind,
+        bindMotion: motion.bind,
         bindElapsed: (el) => {
           meta = el;
           updateElapsed(context.options());
@@ -360,6 +400,7 @@ export const stepBase = <
           "data-status": state.status,
           "data-kind": state.kind,
           "data-stalled": state.stalled ? "" : undefined,
+          [MOTION_SCOPE]: state.ownMotion,
           ...openAttrs(state.open),
           style: css({
             "--kind-step-duration":
@@ -369,9 +410,11 @@ export const stepBase = <
         bind: (el, { api }) => {
           const release = holdTransitions(el);
           const unwatch = api.bindStalled();
+          const unscope = api.bindMotion(el);
           return () => {
             release();
             unwatch();
+            unscope();
           };
         },
       }),
