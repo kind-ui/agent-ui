@@ -184,16 +184,14 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
   );
 }
 
-/** The draft's attachments, hidden while there are none. */
-export function ComposerAttachments(
-  props: Omit<AttachmentsProps, "items" | "onRemove" | "onRetry" | "focusFallback" | "motion">,
-) {
+/** The draft's attachments or a list supplied by the host. */
+export function ComposerAttachments(props: Omit<AttachmentsProps, "focusFallback" | "motion">) {
   return (
-    <parts.Attachments>
+    <parts.Attachments items={props.items} onRemove={props.onRemove} onRetry={props.onRetry}>
       {(state) => (
         <Attachments
           aria-label="Attachments"
-          {...props}
+          {...omit(props, "items", "onRemove", "onRetry")}
           items={state.items}
           onRemove={state.onRemove}
           onRetry={state.onRetry}

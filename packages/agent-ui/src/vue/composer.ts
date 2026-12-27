@@ -27,7 +27,7 @@ import {
   TriggerMenuHint,
   TriggerMenuStatus,
 } from "@ui-sdk/vue/trigger-menu";
-import { Comment, defineComponent, Fragment, h, type VNode } from "vue";
+import { Comment, defineComponent, Fragment, h, type PropType, type VNode } from "vue";
 import { Attachments } from "./attachments.js";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuSeparator } from "./internal/menu.js";
 import {
@@ -195,30 +195,39 @@ export const ComposerTriggerMenu = defineComponent({
   },
 });
 
-/** The draft's attachments, hidden while there are none. */
+/** The draft's attachments or a list supplied by the host. */
 export const ComposerAttachments = defineComponent({
   name: "ComposerAttachments",
   inheritAttrs: false,
-  setup(_, { attrs, slots }) {
+  props: {
+    items: Array as PropType<ComposerAttachmentsState["items"]>,
+    onRemove: Function as PropType<ComposerAttachmentsState["onRemove"]>,
+    onRetry: Function as PropType<ComposerAttachmentsState["onRetry"]>,
+  },
+  setup(props, { attrs, slots }) {
     return () =>
-      h(parts.Attachments, null, {
-        render: slots.render,
-        default: ({ state }: { state: ComposerAttachmentsState }) =>
-          h(
-            Attachments,
-            {
-              "aria-label": "Attachments",
-              ...attrs,
-              items: state.items,
-              motion: state.motion,
-              focusFallback: state.focusFallback,
-              onRemove: state.onRemove,
-              onRetry: state.onRetry,
-            },
-            // `#render` is the part's; the chips' slot is the Attachments'.
-            slots.default ? { default: slots.default } : undefined,
-          ),
-      });
+      h(
+        parts.Attachments,
+        { items: props.items, onRemove: props.onRemove, onRetry: props.onRetry },
+        {
+          render: slots.render,
+          default: ({ state }: { state: ComposerAttachmentsState }) =>
+            h(
+              Attachments,
+              {
+                "aria-label": "Attachments",
+                ...attrs,
+                items: state.items,
+                motion: state.motion,
+                focusFallback: state.focusFallback,
+                onRemove: state.onRemove,
+                onRetry: state.onRetry,
+              },
+              // `#render` is the part's; the chips' slot is the Attachments'.
+              slots.default ? { default: slots.default } : undefined,
+            ),
+        },
+      );
   },
 });
 

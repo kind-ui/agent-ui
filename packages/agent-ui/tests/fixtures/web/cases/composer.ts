@@ -69,6 +69,26 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     engine,
   );
   const composer = root.querySelector("kind-composer") as KindComposerElement;
+  const attachments = root.querySelector("kind-composer-attachments");
+  if (attachments) {
+    attachments.onRemove = (id) => {
+      attachments.items = attachments.items?.filter((item) => item.id !== id);
+    };
+    attachments.onRetry = (id) => {
+      attachments.items = attachments.items?.map((item) =>
+        item.id === id ? { id, name: item.name, progress: 0 } : item,
+      );
+    };
+  }
+  if (params.has("custom")) {
+    const submit = root.querySelector("kind-composer-submit > button");
+    const stop = root.querySelector("kind-composer-stop > button");
+    if (submit) submit.textContent = "Send prompt";
+    if (stop) stop.textContent = "Stop reply";
+    root
+      .querySelector("ui-file-input-dropzone")
+      ?.insertAdjacentHTML("beforeend", "<span data-unplaced>Unplaced control</span>");
+  }
   root.querySelector("[data-finish]")?.addEventListener("click", () => {
     composer.running = false;
   });
@@ -101,6 +121,10 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     unmountComposer: () => composer.remove(),
     remountComposer: () => full(root, params, submitOn),
     setDraftKey: (key: string) => composer.setAttribute("draft-key", key),
+    composerEditor: composer.api,
+    setHostItems: (items: AttachmentItem[]) => {
+      if (attachments) attachments.items = items;
+    },
   });
 }
 

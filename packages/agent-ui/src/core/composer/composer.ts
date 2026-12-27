@@ -3,6 +3,7 @@ import {
   type ChangeDetails,
   type ChangeSource,
   createChange,
+  createController,
   createFocusRecovery,
   createInputHistory,
   matchesShortcut,
@@ -22,10 +23,12 @@ import {
 } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
+import { matchRanges } from "@ui-sdk/core/text-match";
 import {
   createTokenInputController,
   defaultCodec,
   fromText,
+  type TextRange,
   type TokenCodec,
   type TokenInputController,
   type TokenInputOptions,
@@ -39,7 +42,7 @@ import {
   type TriggerMenuController,
 } from "@ui-sdk/core/trigger-menu";
 import { actionSource } from "../action-source.js";
-import type { AttachmentsOptions } from "../attachments/index.js";
+import type { AttachmentItem, AttachmentsOptions } from "../attachments/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
 import { fitChips } from "../context-bar/fit.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -57,6 +60,7 @@ import {
   takeBackText,
 } from "../text-target.js";
 import { WORDS } from "../words.js";
+import { bindActionContent } from "./action-content.js";
 import {
   type ComposerAttachment,
   type ComposerDraft,
@@ -68,6 +72,7 @@ import {
   readSavedDraft,
   saveDraft,
 } from "./draft.js";
+import { warnUnplacedChildren } from "./grid.js";
 import { focusedIn, isElsewhere, listenForPagePaste } from "./page-focus.js";
 import {
   type ComposerCommand,
@@ -115,6 +120,8 @@ export type ComposerSteerDetails = {
 };
 
 export type ComposerOptions = {
+  /** A handle from `createComposerController()` for editing and focusing the prompt. */
+  controller?: ComposerController;
   /** The draft. Passing it controls it: change it in `onValueChange`. Don't pass it with `defaultValue`. */
   value?: ComposerDraft;
   /** The draft at first, when `value` isn't passed. */
@@ -124,6 +131,7 @@ export type ComposerOptions = {
   /**
    * Called with the draft when it's sent. Return a promise to keep the composer pending: resolving clears the
    * draft unless it changed meanwhile, and rejecting keeps it. Otherwise the draft clears right away.
+   * Use this argument as the submitted draft, including when you control `value`.
    */
   onSubmit?: (draft: ComposerDraft) => unknown;
   /** Holds one follow-up during a run in a docked, hostless Queue. Does not replace `onSteer`. */
@@ -247,6 +255,7 @@ export type ComposerState = {
   pending: boolean;
   /** Whether the attachments part is collapsing after its last chip was removed; it stays shown until it ends. */
   attachmentsClosing: boolean;
+  hostAttachments: "ready" | "blocked" | undefined;
   /** Whether the draft came back from `draftStorage` and hasn't been edited since; "Draft restored" shows. */
   restored: boolean;
   /** Whether `onStop` is set, so Stop takes Send's place while pending or running. */
@@ -291,7 +300,19 @@ export type ComposerState = {
 
 type TokenToInsert = Omit<ComposerToken, "id">;
 
-export type ComposerApi = {
+export type ComposerController = {
+  /** Inserts literal text, replacing the selection at the caret or appending at the end. */
+  insertText: (text: string, at?: "caret" | "end") => void;
+  /** Focuses the editor at an endpoint or at a UTF-16 offset, counting each token as one. */
+  focusEditor: (at?: "start" | "end" | number) => void;
+  /** The editor's selection in the same offsets, null without a selection, or undefined while detached. */
+  getSelection: () => TextRange | null | undefined;
+};
+
+/** Makes a handle for the composer's `controller` option. */
+export const createComposerController = (): ComposerController => createController<ComposerController>();
+
+export type ComposerApi = ComposerController & {
   /** The current draft; the owner's `value` when controlled. */
   getValue: () => ComposerDraft;
   /** Replaces the draft. A string replaces only the text and keeps the attachments. Returns whether the change was accepted. */
@@ -377,7 +398,7 @@ export type ComposerApi = {
     root: (state: ComposerState) => ComposerRootState;
     input: (state: ComposerState) => ComposerInputState;
     triggerMenu: (state: ComposerState) => ComposerTriggerMenuState;
-    attachments: (state: ComposerState) => ComposerAttachmentsState;
+    attachments: (state: ComposerState, props?: ComposerAttachmentsProps) => ComposerAttachmentsState;
     steer: (state: ComposerState) => ComposerSteerState;
     sendMenu: (state: ComposerState) => ComposerSendMenuState;
     sendMenuTrigger: (state: ComposerState) => ComposerSendMenuTriggerState;
@@ -453,6 +474,10 @@ export type ComposerAttachmentsState = Required<
 > &
   Pick<AttachmentsOptions, "onRemove" | "onRetry">;
 
+export type ComposerAttachmentsProps = {
+  [Key in "items" | "onRemove" | "onRetry"]?: AttachmentsOptions[Key] | undefined;
+};
+
 type ComposerSlot<Public extends object = Record<never, never>> = SlotDefinition<
   ComposerState,
   ComposerApi,
@@ -473,7 +498,12 @@ export type ComposerPrimitive = ReturnType<
       "trigger-menu": ComposerSlot<ComposerTriggerMenuState>;
       "trigger-heading": ComposerSlot<{ label: string }>;
       "trigger-back": ComposerSlot;
-      attachments: ComposerSlot<ComposerAttachmentsState>;
+      attachments: SlotDefinition<
+        ComposerState,
+        ComposerApi,
+        BaseSlotProps & ComposerAttachmentsProps,
+        ComposerAttachmentsState
+      >;
       submit: ComposerSlot;
       steer: ComposerSlot<ComposerSteerState>;
       "send-menu": ComposerSlot<ComposerSendMenuState>;
@@ -614,12 +644,17 @@ const scanPaste = (text: string, decode?: TokenCodec["parse"]): TokenInputValue 
 const redactingCodec = { ...defaultCodec, parse: (text: string) => scanPaste(text, defaultCodec.parse) };
 
 /** Whether the draft fits, has something to send and has no file still uploading. */
+const hasContent = (state: ComposerState) => isSubmittable(state.value) || state.hostAttachments === "ready";
 const sendable = (state: ComposerState) =>
-  !exceedsLength(state) && isSubmittable(state.value) && Object.keys(state.uploads).length === 0;
+  !exceedsLength(state) &&
+  hasContent(state) &&
+  state.hostAttachments !== "blocked" &&
+  Object.keys(state.uploads).length === 0;
 
-const canHold = (state: ComposerState) => state.holdSend && state.holdReady;
+const canHold = (state: ComposerState) => state.holdSend && state.holdReady && !state.hostAttachments;
 const showsSend = (state: ComposerState) =>
-  (state.canSteer || (state.running && canHold(state))) && isSubmittable(state.value);
+  (state.canSteer || (state.running && canHold(state))) &&
+  (hasContent(state) || state.hostAttachments === "blocked");
 const draftEmpty = (draft: ComposerDraft) => draft.text === "" && draft.attachments.length === 0;
 const canStashDraft = (state: ComposerState) =>
   state.canStash &&
@@ -631,6 +666,7 @@ const canStashDraft = (state: ComposerState) =>
 export const composerPrimitive: ComposerPrimitive = definePrimitive({
   name: "kind-composer",
   options: {
+    controller: "value",
     value: "value",
     defaultValue: "value",
     onValueChange: "callback",
@@ -673,6 +709,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       held: false,
       stashed: false,
       attachmentsClosing: false,
+      hostAttachments: undefined,
       restored: false,
       uploading: false,
       uploads: {},
@@ -828,7 +865,10 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     const beginSend = (draft: ComposerDraft) => {
       noteSending(context, true);
-      store.set({ pending: true, uploading: draft.attachments.length > 0 });
+      store.set({
+        pending: true,
+        uploading: draft.attachments.length > 0 || store.get().hostAttachments === "ready",
+      });
       announce("Sending", { priority: "polite" });
     };
     const endSend = () => {
@@ -930,7 +970,18 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           // A Token Input that moved to another composer has left this controller, though its edits still reach us.
           if (edit.type !== "input" || tokenInput.getValue() === undefined) return;
           readInput();
-          readCategory();
+          const query = !edit.user && category === undefined ? triggerController.getQuery() : "";
+          const found = readCategory();
+          if (!found || !query || matchRanges(found.label, query, "startsWith").length) return;
+          const selection = tokenInput.editor.selection();
+          // The menu writes the category prefix before it enters the argument. Seed that argument afterward.
+          const match = triggerController.getMatch();
+          queueMicrotask(() => {
+            if (!selection || !match || triggerController.getMatch()?.start !== match.start) return;
+            const at = tokenInput.editor.selection();
+            if (at?.start === selection.start && at.end === selection.end && category === found.value)
+              tokenInput.insert(query);
+          });
         });
         const unsubscribe = store.subscribe(writeInput);
         disconnect = () => {
@@ -998,6 +1049,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           found = each;
       }
       setCategory(found);
+      return found;
     };
     const triggerRow = (value: string) =>
       triggerScopes
@@ -1053,6 +1105,42 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         ...(!disabled && { onRemove: (id, details) => void removeAttachment(id, details.event) }),
         ...(!disabled && canUpload && { onRetry: (id) => retryUpload(id) }),
       }),
+    );
+    const hostAttachments = memo(
+      (
+        own: ComposerAttachmentsState,
+        items: readonly AttachmentItem[],
+        onRemove: ComposerAttachmentsProps["onRemove"],
+        onRetry: ComposerAttachmentsProps["onRetry"],
+      ): ComposerAttachmentsState => {
+        const mixed = own.items.length > 0;
+        return {
+          items: mixed
+            ? [
+                ...own.items.map((item) => (own.onRetry ? item : { ...item, retryable: false })),
+                ...items.map((item) => ({
+                  ...item,
+                  removable: !!onRemove && item.removable !== false,
+                  retryable: !!onRetry && item.retryable !== false,
+                })),
+              ]
+            : items,
+          motion: own.motion,
+          focusFallback: own.focusFallback,
+          ...((own.onRemove && mixed) || onRemove
+            ? {
+                onRemove: (id, details) =>
+                  (items.some((item) => item.id === id) ? onRemove : own.onRemove)?.(id, details),
+              }
+            : {}),
+          ...((own.onRetry && mixed) || onRetry
+            ? {
+                onRetry: (id, details) =>
+                  (items.some((item) => item.id === id) ? onRetry : own.onRetry)?.(id, details),
+              }
+            : {}),
+        };
+      },
     );
 
     // The draft as restored; any other draft means it was edited.
@@ -1314,6 +1402,19 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         });
     };
     context.onDestroy(store.subscribe(updateHeld));
+    const attachmentParts = new Set<HTMLElement>();
+    const syncHostAttachments = () => {
+      let hostAttachments: ComposerState["hostAttachments"];
+      for (const part of attachmentParts) {
+        const status = part.getAttribute("data-host-attachments");
+        if (status === "blocked") {
+          hostAttachments = status;
+          break;
+        }
+        if (status === "ready") hostAttachments = status;
+      }
+      if (hostAttachments !== store.get().hostAttachments) store.set({ hostAttachments });
+    };
     let parkingKey = draftKey();
     context.onOptions(() => {
       const key = draftKey();
@@ -1327,6 +1428,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     });
 
     const submit = () => {
+      syncHostAttachments();
       const { onSubmit } = context.options();
       const state = store.get();
       const { value, pending, steerPending, running, disabled } = state;
@@ -1365,7 +1467,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     // A resolved send clears what it sent and keeps what was typed after it, past a space or a line break; a draft
     // edited in any other way stays whole, as the submit contract keeps it.
     const afterSend = (current: ComposerDraft, sent: ComposerDraft): ComposerDraft => {
-      const rest = current.text.startsWith(sent.text) ? current.text.slice(sent.text.length) : undefined;
+      const rest =
+        sent.text && current.text.startsWith(sent.text) ? current.text.slice(sent.text.length) : undefined;
       const text = rest !== undefined && (rest === "" || /^\s/.test(rest)) ? rest.trimStart() : current.text;
       const sentIds = new Set(sent.attachments.map((item) => item.id));
       const attachments = current.attachments.filter((item) => !sentIds.has(item.id));
@@ -1374,6 +1477,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     const steering = createPendingAction(context, { state: "steerPending" });
     const canSend = () => {
+      syncHostAttachments();
       const { canSteer, disabled, pending, steerPending } = store.get();
       return canSteer && !disabled && !pending && !steerPending && sendable(store.get());
     };
@@ -1502,7 +1606,14 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       }
       if (matchesShortcut(event, TAKE_BACK_SHORTCUT)) {
         const root = context.element("root");
-        if (disabled || !root || isSubmittable(value) || !takeBackText(root, "keyboard")) return false;
+        if (
+          disabled ||
+          !root ||
+          isSubmittable(value) ||
+          store.get().hostAttachments ||
+          !takeBackText(root, "keyboard")
+        )
+          return false;
         event.preventDefault();
         return true;
       }
@@ -1522,6 +1633,23 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
 
     return {
       getValue: () => store.get().value,
+      insertText: (text, at = "caret") => {
+        if (text && !store.get().disabled && tokenInput.editor.element && !tokenInput.editor.composing())
+          tokenInput.insert(text, { at });
+      },
+      focusEditor: (at = "end") => {
+        if (store.get().disabled || !tokenInput.editor.element) return;
+        if (typeof at !== "number") return controller.focus({ at });
+        if (!Number.isFinite(at) || tokenInput.editor.composing()) return;
+        const length = tokenInput
+          .getValue()
+          .reduce((sum, segment) => sum + (typeof segment === "string" ? segment.length : 1), 0);
+        const offset = Math.max(0, Math.min(length, Math.trunc(at)));
+        controller.focus({ at: "end" });
+        // An empty insertion at a collapsed range moves the SDK caret without changing the value or history.
+        tokenInput.insert([], { at: { start: offset, end: offset } });
+      },
+      getSelection: () => (tokenInput.editor.element ? tokenInput.editor.selection() : null),
       setValue,
       appendText,
       triggerBack,
@@ -1689,10 +1817,16 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       },
       bindAttachments: (el) => {
         const motion = () => ({ motion: store.get().motion });
-        let filled = store.get().value.attachments.length > 0;
+        const hasAttachments = () =>
+          el.hasAttribute("data-host-attachments") || store.get().value.attachments.length > 0;
+        const observer = new MutationObserver(syncHostAttachments);
+        attachmentParts.add(el);
+        observer.observe(el, { attributes: true, attributeFilter: ["data-host-attachments"] });
+        syncHostAttachments();
+        let filled = hasAttachments();
         let frame = 0;
         const unsubscribe = store.subscribe(() => {
-          if (filled === store.get().value.attachments.length > 0) return;
+          if (filled === hasAttachments()) return;
           filled = !filled;
           cancelAnimationFrame(frame);
           if (filled) {
@@ -1710,8 +1844,11 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           );
         });
         return () => {
+          observer.disconnect();
           cancelAnimationFrame(frame);
           unsubscribe();
+          attachmentParts.delete(el);
+          syncHostAttachments();
           cancel(el);
           if (store.get().attachmentsClosing) store.set({ attachmentsClosing: false });
         };
@@ -1721,8 +1858,22 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         input: (state) =>
           input(state.submitOn, state.disabled, state.redactSecrets, state.maxLength !== undefined),
         triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
-        attachments: (state) =>
-          attachments(state.value.attachments, state.uploads, state.motion, state.disabled, state.canUpload),
+        attachments: (state, props) => {
+          const own = attachments(
+            state.value.attachments,
+            state.uploads,
+            state.motion,
+            state.disabled,
+            state.canUpload,
+          );
+          if (!props?.items?.length) return own;
+          return hostAttachments(
+            own,
+            props.items,
+            state.disabled ? undefined : props.onRemove,
+            state.disabled ? undefined : props.onRetry,
+          );
+        },
         steer: (state) => steerState(state.canSteer ? state.steerMode : "queue"),
         sendMenu: (state) =>
           sendMenuState(state.steerMode, state.steerModes, state.stopAndSend, state.keys, state.sendMenuOpen),
@@ -1750,10 +1901,12 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         },
       },
       bind: (el, { api, store }) => {
+        const unbindGrid = warnUnplacedChildren(el);
         const stopForwarding = forwardFileInputEvents(el, api.intake);
         const unbindDraft = api.bindDraft();
         const unbindFocus = api.bindPageFocus(el);
-        const canTakeBack = () => !store.get().disabled && !isSubmittable(store.get().value);
+        const canTakeBack = () =>
+          !store.get().disabled && !hasContent(store.get()) && !store.get().hostAttachments;
         const text = bindTextTarget(
           el,
           api.appendText,
@@ -1776,6 +1929,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           text.update();
         });
         return () => {
+          unbindGrid?.();
           stopForwarding();
           unbindDraft();
           unbindFocus();
@@ -1857,11 +2011,20 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       on: { mousedown: (event) => event.preventDefault() },
     }),
     // Stays mounted while empty, so the first attachment plays its entrance like the rest.
-    attachments: slot<BaseSlotProps, ComposerAttachmentsState>({
-      attrs: (state) => ({
-        "data-empty": state.value.attachments.length === 0 && !state.attachmentsClosing ? "" : undefined,
+    attachments: slot<ComposerAttachmentsProps, ComposerAttachmentsState>({
+      props: { items: "value", onRemove: "value", onRetry: "value" },
+      attrs: (state, { props }) => ({
+        "data-host-attachments": props.items?.length
+          ? props.items.some((item) => item.error || item.progress !== undefined)
+            ? "blocked"
+            : "ready"
+          : undefined,
+        "data-empty":
+          !props.items?.length && !state.value.attachments.length && !state.attachmentsClosing
+            ? ""
+            : undefined,
       }),
-      state: (state, { api }) => api.partState.attachments(state),
+      state: (state, { api, props }) => api.partState.attachments(state, props),
       bind: (el, { api }) => api.bindAttachments(el),
     }),
     submit: slot({
@@ -1887,7 +2050,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       on: { mousedown: (event) => event.preventDefault() },
       bind: (el, part) => {
         part.api.enterSubmit(el);
-        return part.api.recovery.bind(el, part);
+        return bindActionContent(el, part.api.recovery.bind(el, part));
       },
     }),
     steer: slot<BaseSlotProps, ComposerSteerState>({
@@ -1949,7 +2112,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         "data-motion": state.motion,
       }),
       on: { mousedown: (event) => event.preventDefault() },
-      bind: (el, part) => part.api.recovery.bind(el, part),
+      bind: (el, part) => bindActionContent(el, part.api.recovery.bind(el, part)),
     }),
     restored: slot({
       role: "status",
