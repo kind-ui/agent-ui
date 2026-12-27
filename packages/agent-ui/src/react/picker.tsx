@@ -7,10 +7,11 @@ import {
   type PickerOptions,
   type PickerRow,
   type PickerSection,
+  type PickerVirtualSection,
   pickerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts, renderElement } from "@ui-sdk/react/primitive";
-import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from "react";
+import { type ComponentProps, Fragment, memo, type ReactElement, type ReactNode } from "react";
 import {
   KindCommand,
   KindCommandEmpty,
@@ -29,11 +30,13 @@ import {
 const parts = createParts(pickerPrimitive, {
   root: "div",
   trigger: "button",
+  backdrop: "div",
   content: "div",
   viewport: "div",
   command: "div",
   item: "span",
   note: "p",
+  rows: "div",
 });
 
 /** An item, whose `icon` is an image URL or an element such as an inline `svg`. */
@@ -75,19 +78,23 @@ export type PickerRowItemProps = Omit<ComponentProps<typeof KindCommandItem>, ke
   children?: ReactNode;
 };
 export type PickerItemProps = ComponentProps<typeof parts.Item>;
+export type PickerBackdropProps = ComponentProps<typeof parts.Backdrop>;
 
-/** The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. */
+/**
+ * The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. With `Rows`, a
+ * long list renders only the rows near view.
+ */
 export type PickerParts = Pick<
   typeof parts,
-  "Trigger" | "Content" | "Viewport" | "Command" | "Item" | "Note"
->;
+  "Trigger" | "Backdrop" | "Content" | "Viewport" | "Command" | "Item" | "Note"
+> &
+  Partial<Pick<typeof parts, "Rows">>;
 
 /**
  * The trigger, popover, list and rows of a picker, rendered through `parts`, for Model Selector and the other
  * components that spread `pickerBase` to share Picker's markup, each part named `<name><Part>` in React's tools.
- * `Default` is the trigger and the popover. `icon` draws a row's icon (an image URL or an element by default; `null`
- * draws none), `trailing` what follows its `meta`, and `virtual` the list's default rows while only those near view
- * render.
+ * `Default` is the trigger, the backdrop a dialog has and the list. `icon` draws a row's icon (an image URL or an
+ * element by default; `null` draws none), and `trailing` what follows its `meta` and shortcut.
  */
 export function pickerParts(
   parts: PickerParts,
@@ -95,11 +102,9 @@ export function pickerParts(
   {
     icon = (row: PickerRow) => iconOf(row.icon),
     trailing,
-    virtual: VirtualRows,
   }: {
     icon?: (row: PickerRow) => ReactNode;
     trailing?: (row: PickerRow) => ReactNode;
-    virtual?: () => ReactNode;
   } = {},
 ) {
   function Trigger({
@@ -113,6 +118,11 @@ export function pickerParts(
     ...props
   }: PickerTriggerProps) {
     return <parts.Trigger {...props}>{children}</parts.Trigger>;
+  }
+
+  /** Dims the page beneath the list while it's a dialog. A press on it closes the list. */
+  function Backdrop(props: PickerBackdropProps) {
+    return <parts.Backdrop {...props} />;
   }
 
   function Content({ children = DEFAULT_LIST, render, ...props }: PickerContentProps) {
@@ -137,7 +147,7 @@ export function pickerParts(
     return (
       <parts.Command {...props}>
         {(state) => {
-          const virtual = children === DEFAULT_ROWS && VirtualRows ? state.virtual : undefined;
+          const virtual = children === DEFAULT_ROWS && parts.Rows ? state.virtual : undefined;
           return (
             <KindCommand {...(virtual ?? state).props}>
               <KindCommandInput
@@ -150,7 +160,7 @@ export function pickerParts(
                 <KindCommandStatus>{state.statusText}</KindCommandStatus>
               ) : null}
               <KindCommandEmpty>{state.emptyText}</KindCommandEmpty>
-              <KindCommandList>{virtual && VirtualRows ? <VirtualRows /> : children(state)}</KindCommandList>
+              <KindCommandList>{virtual ? <VirtualRows /> : children(state)}</KindCommandList>
             </KindCommand>
           );
         }}
@@ -191,6 +201,40 @@ export function pickerParts(
     );
   }
 
+  // A row that stays in view keeps its place and row, so a scroll renders only the rows that come in.
+  const VirtualRow = memo(({ row, start, position }: PickerVirtualSection["rows"][number]) => (
+    <RowItem row={row} index={position} style={{ top: start }} />
+  ));
+
+  // Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
+  function VirtualRows() {
+    const Rows = parts.Rows;
+    if (!Rows) return null;
+    return (
+      <Rows>
+        {({ sections }) =>
+          sections.map((section) => (
+            <Fragment key={section.key}>
+              {section.separatorStart !== undefined ? (
+                <KindCommandSeparator style={{ top: section.separatorStart }} />
+              ) : null}
+              <KindCommandGroup aria-label={section.label}>
+                {section.labelStart !== undefined ? (
+                  <span data-picker-virtual-label="" aria-hidden="true" style={{ top: section.labelStart }}>
+                    {section.label}
+                  </span>
+                ) : null}
+                {section.rows.map((line) => (
+                  <VirtualRow key={line.row.option.value} {...line} />
+                ))}
+              </KindCommandGroup>
+            </Fragment>
+          ))
+        }
+      </Rows>
+    );
+  }
+
   function RowItem({ row, children, ...props }: PickerRowItemProps) {
     const { keywords, page, ...option } = { ...props, ...row.option };
     return (
@@ -205,7 +249,7 @@ export function pickerParts(
   }
 
   function Item({
-    children = ({ row, description, labelSegments }) => (
+    children = ({ row, description, labelSegments, shortcut }) => (
       <>
         {iconOfRow(row)}
         <span data-picker-item-text="">
@@ -219,6 +263,12 @@ export function pickerParts(
           </span>
         ) : null}
         {row.meta && row.metaLabel ? <span data-picker-meta-label="">{row.metaLabel}</span> : null}
+        {/* The option's `aria-keyshortcuts` says it. */}
+        {shortcut ? (
+          <kbd data-kind-kbd="" data-picker-shortcut="" aria-hidden="true">
+            {shortcut}
+          </kbd>
+        ) : null}
         {trailing?.(row)}
         <span data-picker-mark="" />
       </>
@@ -253,11 +303,12 @@ export function pickerParts(
   const Default = (
     <>
       <Trigger />
+      <Backdrop />
       <Content />
     </>
   );
 
-  const named = { Trigger, Content, List, SectionRows, RowItem, Item, Note };
+  const named = { Trigger, Backdrop, Content, List, SectionRows, RowItem, Item, Note };
   for (const [part, component] of Object.entries(named))
     (component as { displayName?: string }).displayName = `${name}${part}`;
   return { ...named, Default };
@@ -266,8 +317,9 @@ export function pickerParts(
 const picker = pickerParts(parts, "Picker");
 
 /**
- * A button that shows the chosen item and opens a searchable list of them, with groups, two-line rows, pages and
- * footer actions. Any `children` replace the trigger and the list.
+ * A button that shows the chosen item and opens a searchable list of them, with groups, two-line rows, pages,
+ * shortcuts, toggles and footer actions. With `popup="dialog"` and `onSelect` it's a command palette. Any `children`
+ * replace the trigger and the list, so a palette opened by a shortcut can leave the trigger out.
  */
 export function Picker({ children = picker.Default, ...props }: PickerProps) {
   return <parts.Root {...props}>{children}</parts.Root>;
@@ -275,6 +327,8 @@ export function Picker({ children = picker.Default, ...props }: PickerProps) {
 
 /** Opens the list. Shows the chosen item's icon and label, or the `label` while none is chosen, unless you pass children. */
 export const PickerTrigger = picker.Trigger;
+/** Dims the page beneath the list while `popup` is `"dialog"`. A press on it closes the list. */
+export const PickerBackdrop = picker.Backdrop;
 /** The popover: the search field and the list, unless you pass children. Focus moves to the search field. */
 export const PickerContent = picker.Content;
 /** UI SDK Command: the search field, the empty text, and every page of rows unless you pass children. */
@@ -283,5 +337,5 @@ export const PickerList = picker.List;
 export const PickerSectionRows = picker.SectionRows;
 /** A row: UI SDK's `CommandItem` with the row's props, holding its `PickerItem` unless you pass children. */
 export const PickerRowItem = picker.RowItem;
-/** A row's content: its icon, marked label, description, `meta`, and its check or chevron. */
+/** A row's content: its icon, marked label, description, `meta`, shortcut, and its check or chevron. */
 export const PickerItem = picker.Item;

@@ -884,9 +884,10 @@ export const pickerBase = <Options extends PickerBaseOptions>(config: PickerBase
             "data-picker-part": "trigger",
           }),
         }),
-        // The scrim behind a dialog: render it beside the content while the list is a dialog.
+        // The scrim behind a dialog, present only while the list is one.
         backdrop: slot<BaseSlotProps, PopupPartState>({
           ...backdrop,
+          present: (state, part) => state.dialog && (backdrop.present?.(state, part) ?? true),
           attrs: (state, part) => ({ ...backdrop.attrs?.(state, part), "data-kind-scrim": "" }),
         }),
         content: slot<PopupContentProps & BaseSlotProps, PopupContentState>({
