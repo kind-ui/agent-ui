@@ -38,12 +38,13 @@ const PendingMark = ({ motion }: ToasterOptions) => (
 
 /** Where toasts show: place one near your app's root, then call `toast()` from anywhere. */
 export function Toaster({ motion = "auto", toaster, shortcut, ...props }: ToasterProps) {
+  const queue = toastRegionQueue(toaster, createToaster);
   return (
     <ToastRegion
       data-kind-toaster=""
       data-motion={motion}
-      toaster={toastRegionQueue(toaster, createToaster)}
-      shortcut={shortcut === false ? null : shortcut}
+      {...(queue && { toaster: queue })}
+      {...(shortcut !== undefined && { shortcut: shortcut === false ? null : shortcut })}
       {...props}
     >
       {(toast) => (
