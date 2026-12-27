@@ -1,6 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextFollowState } from "@kind-ui/agent-ui/core";
+import * as core from "@kind-ui/agent-ui/core";
+
+const { nextFollowState } = core;
+
+test("a host reports appended history separately from prepends and resets", () => {
+  const follow = core.createFollowController({ initial: false, initialCount: 10 });
+  const unread = [];
+  const unsubscribe = follow.subscribe(() => unread.push(follow.get().unread));
+  follow.update(12);
+  follow.update(15, "prepend");
+  follow.update(16);
+  assert.equal(follow.get().unread, 3);
+  follow.update(30, "reset");
+  assert.equal(follow.get().unread, 0);
+  unsubscribe();
+  follow.update(31);
+  assert.deepEqual(unread, [2, 3, 0]);
+});
+
+test("jump reaches the host virtualizer's last row and resumes following", () => {
+  const calls = [];
+  const follow = core.createFollowController({
+    initial: false,
+    initialCount: 8,
+    scrollToIndex: (...args) => calls.push(args),
+  });
+  follow.update(10);
+  follow.jump("smooth");
+  assert.deepEqual(calls, [[9, { behavior: "smooth" }]]);
+  assert.equal(follow.get().following, true);
+  assert.equal(follow.get().unread, 0);
+});
 
 const away = { following: false, newCount: 0, count: 10 };
 

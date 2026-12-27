@@ -119,7 +119,8 @@
     :not(
       :has(
         [data-slot="kind-terminal-viewport"]:not([hidden]),
-        [data-slot="kind-terminal-command"]:not([hidden])
+        [data-slot="kind-terminal-command"]:not([hidden]),
+        [data-slot="kind-terminal-output-status"]:not([hidden])
       )
     )
   ) {
@@ -135,6 +136,13 @@
   /* Copy sits in the screen's corner, so the command (when shown) and the output start at the top. */
   [data-terminal-header] {
     display: contents;
+  }
+
+  [data-slot="kind-terminal-output-status"]:where(:not([hidden])) {
+    display: block;
+    padding: 0.5rem 2.5rem 0.5rem 0.75rem;
+    color: var(--kind-color-muted);
+    overflow-wrap: anywhere;
   }
 
   [data-slot="kind-terminal-command"] {

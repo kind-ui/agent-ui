@@ -1,5 +1,13 @@
 <script lang="ts">
-export const variants = ["approval", "all", "owned", "resizable", "stream-10", "stream-1000"] as const;
+export const variants = [
+  "approval",
+  "all",
+  "owned",
+  "fetched",
+  "resizable",
+  "stream-10",
+  "stream-1000",
+] as const;
 </script>
 
 <script setup lang="ts">
@@ -8,7 +16,14 @@ import { onMounted, shallowRef } from "vue";
 import { Terminal } from "../../../../src/vue/terminal.js";
 import { expose } from "../../shared/expose.js";
 import { confirmationHost } from "../../shared/confirmation.js";
-import { approvalTerminals, installRun, manyLines, resizableTerminal, testRun } from "../../shared/terminal.js";
+import {
+  approvalTerminals,
+  fetchedTerminal,
+  installRun,
+  manyLines,
+  resizableTerminal,
+  testRun,
+} from "../../shared/terminal.js";
 
 type Row = TerminalOptions & { id: string; keepClipboard?: boolean };
 
@@ -37,6 +52,7 @@ const streaming = (count: number): Row[] => [{ id: "stream", command: "npm run b
 const first: Record<string, Row[]> = {
   all,
   owned,
+  fetched: [fetchedTerminal],
   "stream-10": streaming(10),
   resizable: [resizableTerminal],
   "stream-1000": streaming(1000),

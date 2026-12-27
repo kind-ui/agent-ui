@@ -60,6 +60,16 @@ While the reader is away from the end, `ConversationJump` shows **Jump to latest
 
 The conversation tells screen readers the new-message count politely as it grows. The viewport is a single Tab stop, so the keyboard can scroll the log even when nothing in it is focusable.
 
+### Use Your Own Scroller
+
+When your app already renders and scrolls the message list, import `createFollowController` from `@kind-ui/agent-ui/core`. Call `follow.connect(scroller)` after the scroller mounts and call the returned cleanup on unmount. Give it the starting row count as `initialCount` and call `follow.update(count)` when that count changes. Use `follow.update(count, "prepend")` for older history or `"reset"` when switching lists. Streaming more text into an existing row doesn't change the count.
+
+Place `<ConversationJump controller={follow} />` wherever the button belongs. In Web Components, call `defineConversation()` and use `<kind-follow-jump><button hidden></button></kind-follow-jump>`, setting the element's `followController` property. Neither needs a Conversation root. If your virtualizer needs to reveal the final row first, pass its `scrollToIndex` to `createFollowController`.
+
+Make the viewport focusable, for example with `tabindex="-1"`, so focus can return to it when **Jump to latest** hides.
+
+While connected, the follower keeps the visible row in place when content grows above it. Report the new count as `"prepend"`, but don't also adjust the scroll position. If your virtualizer compensates for prepends itself, disconnect before the change and reconnect after its scroll adjustment.
+
 ### Loading and Errors
 
 Pass `status` to say whether the messages are there yet. While it's `"loading"`, `ConversationSkeleton` shows three placeholder rows shaped like what loads (a question's bubble, an answer's lines of text, then another bubble), hidden from screen readers, and `ConversationLoading` tells them "Loading conversation" instead. Put both in the content and render your rows only once the messages arrive.

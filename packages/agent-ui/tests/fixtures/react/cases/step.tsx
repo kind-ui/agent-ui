@@ -75,20 +75,18 @@ function Steps() {
   );
 }
 
-function Single({ motion, title }: { motion: "reduced" | "none"; title: string }) {
+function Single({ motion, title, lazy }: { motion: "reduced" | "none"; title: string; lazy?: boolean }) {
   const [status, setStatus] = useState<StepStatus>("pending");
   useEffect(() => {
     Object.assign(window, { kindStep: { setStatus } });
   }, []);
   return (
-    <Step motion={motion} status={status}>
+    <Step motion={motion} status={status} lazy={lazy}>
       <StepTrigger>
         <StepIcon />
         <StepTitle>{title}</StepTitle>
       </StepTrigger>
-      <StepContent>
-        <p>Step details.</p>
-      </StepContent>
+      <StepContent>{lazy ? <input aria-label="Note" /> : <p>Step details.</p>}</StepContent>
     </Step>
   );
 }
@@ -136,6 +134,7 @@ export const cases = {
   ),
   reduced: () => <Single motion="reduced" title="Reduced" />,
   none: () => <Single motion="none" title="Instant" />,
+  lazy: () => <Single motion="none" title="Deferred details" lazy />,
   elapsed: () => (
     <Step
       className="w-96 max-w-full"

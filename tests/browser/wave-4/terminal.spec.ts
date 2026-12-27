@@ -69,6 +69,31 @@ const open = async (page: Page, name = "all") => {
   await expect(page.locator('[data-slot="kind-terminal"]').first()).toBeVisible();
 };
 
+test("defers output until first open and shows the host fetch state", async ({ page }) => {
+  await open(page, "fetched");
+  await expect(trigger(page, "fetched")).not.toHaveAttribute("aria-controls");
+  await expect(viewport(page, "fetched")).toHaveCount(0);
+  await trigger(page, "fetched").click();
+  await expect(part(page, "fetched", "output-status")).toHaveText("Loading output…");
+  await expect(viewport(page, "fetched")).toBeHidden();
+
+  await set(page, "fetched", { outputStatus: "error", outputError: "The log expired." });
+  await expect(part(page, "fetched", "output-status")).toHaveText("The log expired.");
+  await expect(terminal(page, "fetched")).toHaveAttribute("data-status", "complete");
+  await expect(part(page, "fetched", "copy")).toBeHidden();
+
+  await set(page, "fetched", { outputStatus: "truncated", output: "Last line" });
+  await expect(part(page, "fetched", "output-status")).toHaveText("Output truncated.");
+  await expect(part(page, "fetched", "line").first()).toHaveText("Last line");
+  await expect(part(page, "fetched", "copy")).toBeVisible();
+
+  await set(page, "fetched", { outputStatus: "ready" });
+  await part(page, "fetched", "copy").focus();
+  await set(page, "fetched", { outputStatus: "loading" });
+  await expect(trigger(page, "fetched")).toBeFocused();
+  await expect.poll(() => announced(page)).toContain("Loading output…");
+});
+
 test("shows the command, its colored output, exit code and duration", async ({ page }) => {
   await open(page);
   await expect(terminal(page, "test")).toHaveAttribute("data-status", "running");

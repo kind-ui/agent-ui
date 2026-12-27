@@ -20,6 +20,7 @@ import changes from "./harness-streams/changes.json?raw";
 import claudeCode from "./harness-streams/claude-code.json?raw";
 import codex from "./harness-streams/codex.json?raw";
 import opencode from "./harness-streams/opencode.json?raw";
+import { heavyThread } from "./heavy-thread.js";
 import { levels, models } from "./model-control.js";
 
 type Settings = { model: string; effort: string; mode: string };
@@ -81,6 +82,7 @@ export const history = (count: number, prefix = "h"): FixtureMessage[] =>
   );
 
 export function seed(variant: string): FixtureMessage[] {
+  if (variant === "grouped-heavy-thread") return heavyThread();
   if (variant.endsWith("-flat")) return seed(variant.slice(0, -"-flat".length));
   if (variant.startsWith("branches-")) return seed(variant.slice("branches-".length));
   if (variant === "visited") return history(10);
@@ -623,6 +625,7 @@ export const AI_CHAT_VARIANTS = [
   "actions-always",
   "actions-hover",
   "grouped",
+  "grouped-heavy-thread",
   "grouped-history-10",
   "grouped-history-50",
   "grouped-history-50-flat",

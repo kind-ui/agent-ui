@@ -116,7 +116,7 @@ import {
   ConversationEmptyDescription,
   ConversationEmptyTitle,
   ConversationError,
-  ConversationJump,
+  conversationJumpPart as ConversationJump,
   ConversationLoading,
   ConversationMarks,
   ConversationNewSince,

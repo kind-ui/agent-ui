@@ -34,6 +34,7 @@ Terminal
         ├── div[data-terminal-header]
         │   ├── TerminalCommand
         │   └── TerminalCopy
+        ├── TerminalOutputStatus
         ├── TerminalViewport
         │   └── TerminalOutput
         │       └── TerminalLine
@@ -49,6 +50,16 @@ Terminal
 Pass `command` and `output`, the whole output so far with its ANSI escapes, and pass the whole output again on each update. When it continues the last one, only the new text is parsed, so a long run streams as fast as a short one. Text styles (the 16 colors, 256-color and truecolor, bold, dim, italic, underline, strikethrough and inverse) show as styled text, never HTML. Every other escape, like a cursor move or a window title, is dropped. A lone `\r` starts its line again, so a progress bar shows its last state.
 
 The 16 colors come from `--kind-ansi-*` tokens, like `--kind-ansi-red` and `--kind-ansi-bright-blue`, tuned to read on the screen in light and dark. Set them in your theme to use your own palette.
+
+### Loading Output from Your App
+
+Terminal doesn't fetch output. Set `outputStatus="loading"` while your app fetches a log, and `"error"` if that fetch fails. Both show text instead of the log and its copy control. Pass `outputError` to replace the fetch error message. With `"truncated"`, Terminal shows a note and keeps the available output visible and copyable. Use `"ready"` (the default) when you have the full log.
+
+These options don't change the command's status. A successful command can have a log that failed to load. If you write your own parts, put `TerminalOutputStatus` above the viewport. On `<kind-terminal>`, the attributes are `output-status` and `output-error`, and the custom part is `<kind-terminal-output-status>`.
+
+### Mounting Content on First Open
+
+Pass `lazy` to defer the screen until the terminal first opens, then keep it mounted on later closes. The approval isn't deferred. `<kind-terminal lazy>` defers its built-in content; to defer your own Web Components markup, put the deferred children in a native `<template>` inside `<kind-terminal-content>`.
 
 ### Status and Exit Code
 

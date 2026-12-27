@@ -1,4 +1,8 @@
-import type { ConversationController, ConversationStatus } from "@kind-ui/agent-ui/core";
+import {
+  type ConversationController,
+  type ConversationStatus,
+  createFollowController,
+} from "@kind-ui/agent-ui/core";
 import type { VirtualItem } from "@ui-sdk/core";
 import { defineConversation, type KindConversationElement } from "../../../../src/web/conversation.js";
 import {
@@ -291,7 +295,36 @@ function states(root: HTMLElement, initial: ConversationStatus, canRetry = true)
   Object.assign(window, { kindConversationStates });
 }
 
+function hostScroller(root: HTMLElement) {
+  defineConversation();
+  root.innerHTML = `<div data-host-scroller class="h-32 overflow-auto" tabindex="-1"></div>
+    <kind-follow-jump><button hidden></button></kind-follow-jump>
+    <button type="button" data-append>Append</button>
+    <button type="button" data-disconnect>Disconnect</button>`;
+  const scroller = root.querySelector<HTMLElement>("[data-host-scroller]");
+  const jump = root.querySelector("kind-follow-jump");
+  const append = root.querySelector("[data-append]");
+  const detach = root.querySelector("[data-disconnect]");
+  if (!scroller || !jump || !append || !detach) throw new Error("Missing host scroller fixture parts");
+  const follow = createFollowController({ initialCount: 10 });
+  const add = () => {
+    const message = document.createElement("p");
+    message.textContent = `Message ${scroller.children.length + 1}`;
+    scroller.append(message);
+  };
+  for (let index = 0; index < 10; index++) add();
+  const disconnect = follow.connect(scroller);
+  jump.followController = follow;
+  append.addEventListener("click", () => {
+    add();
+    follow.update(scroller.children.length);
+  });
+  window.addEventListener("pagehide", disconnect, { once: true });
+  detach.addEventListener("click", disconnect);
+}
+
 export const cases = {
+  "host-scroller": hostScroller,
   chat: (root: HTMLElement) => chat(root, 31),
   empty: (root: HTMLElement) => chat(root, 0),
   "chat-10": (root: HTMLElement) => chat(root, 10),

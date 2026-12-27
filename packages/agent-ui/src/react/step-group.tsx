@@ -1,6 +1,6 @@
 "use client";
 
-import { codeSpans, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
+import { codeSpans, stepGroupHeaderPrimitive, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, Fragment, type ReactNode } from "react";
 
@@ -16,6 +16,21 @@ const parts = createParts(stepGroupPrimitive, {
   rows: "div",
   row: "div",
 });
+
+const header = createParts(stepGroupHeaderPrimitive, {
+  root: "div",
+  trigger: "button",
+  icon: "span",
+  title: "span",
+  meta: "span",
+});
+
+export type StepGroupHeaderProps = Omit<ComponentProps<typeof header.Root>, "children">;
+
+/** A disclosure for work rows rendered elsewhere by the host. */
+export function StepGroupHeader(props: StepGroupHeaderProps) {
+  return <header.Root {...props}>{HEADER_TRIGGER}</header.Root>;
+}
 
 export type StepGroupProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** The steps, like a `StepList` of `Tool`s, `Terminal`s or `Subagent`s. */
@@ -75,4 +90,12 @@ const DEFAULT_TRIGGER = (
     <StepGroupTitle />
     <StepGroupMeta />
   </StepGroupTrigger>
+);
+
+const HEADER_TRIGGER = (
+  <header.Trigger>
+    <header.Icon />
+    <header.Title>{({ title }) => withCode(title)}</header.Title>
+    <header.Meta>{({ meta }) => meta}</header.Meta>
+  </header.Trigger>
 );

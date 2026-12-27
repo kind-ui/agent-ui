@@ -301,15 +301,16 @@
 
   /* A secondary pill that floats over the log's end, its arrow before the count. */
   [data-slot="kind-conversation-jump"] {
-    /* Lucide "arrow-down", see THIRD_PARTY_NOTICES.md. */
-    --kind-conversation-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M19 12l-7 7-7-7'/%3E%3C/svg%3E");
-
     position: absolute;
     bottom: 1rem;
     left: 50%;
     translate: -50% 0;
     z-index: 1;
+  }
 
+  :is([data-slot="kind-conversation-jump"], [data-slot="kind-follow-jump"]) {
+    /* Lucide "arrow-down", see THIRD_PARTY_NOTICES.md. */
+    --kind-conversation-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M19 12l-7 7-7-7'/%3E%3C/svg%3E");
     /* `::before` is the shared control's hit area, so the arrow is `::after`, ordered first. */
     &::after {
       content: "";
@@ -323,7 +324,7 @@
 
   /* Forced colors replace a background, which is all a mask draws. */
   @media (forced-colors: active) {
-    [data-slot="kind-conversation-jump"]::after {
+    :is([data-slot="kind-conversation-jump"], [data-slot="kind-follow-jump"])::after {
       forced-color-adjust: none;
       background-color: ButtonText;
     }
@@ -332,6 +333,7 @@
   /* Web keeps parts that aren't present in the page, with `hidden`. */
   :is(
     [data-slot="kind-conversation-jump"],
+    [data-slot="kind-follow-jump"],
     [data-slot="kind-conversation-empty"],
     [data-slot="kind-conversation-skeleton"],
     [data-slot="kind-conversation-loading"],

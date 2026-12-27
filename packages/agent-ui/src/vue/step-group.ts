@@ -1,4 +1,9 @@
-import { codeSpans, type StepGroupOptions, stepGroupPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  codeSpans,
+  type StepGroupOptions,
+  stepGroupHeaderPrimitive,
+  stepGroupPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type PropType, type Slot, type VNodeChild } from "vue";
 
@@ -13,6 +18,14 @@ const parts = createParts(stepGroupPrimitive, {
   viewport: "div",
   rows: "div",
   row: "div",
+});
+
+const header = createParts(stepGroupHeaderPrimitive, {
+  root: "div",
+  trigger: "button",
+  icon: "span",
+  title: "span",
+  meta: "span",
 });
 
 // A part whose default slot falls back to `fallback`, as React's default `children` do.
@@ -32,6 +45,30 @@ const withDefault = <State, Part extends Component = Component>(
 // Text with its backticks as `code`.
 const withCode = (text: string) =>
   codeSpans(text).map((piece, index) => (index % 2 ? h("code", piece) : piece));
+
+const HeaderTitle = withDefault<{ title: string }>(header.Title, "StepGroupHeaderTitle", ({ state }) =>
+  withCode(state.title),
+);
+const HeaderMeta = withDefault<{ meta: string }>(
+  header.Meta,
+  "StepGroupHeaderMeta",
+  ({ state }) => state.meta,
+);
+
+export type StepGroupHeaderProps = InstanceType<typeof header.Root>["$props"];
+
+/** A disclosure for work rows rendered elsewhere by the host. */
+export const StepGroupHeader = defineComponent({
+  name: "StepGroupHeader",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () =>
+      h(header.Root, attrs, {
+        ...slots,
+        default: () => h(header.Trigger, null, () => [h(header.Icon), h(HeaderTitle), h(HeaderMeta)]),
+      });
+  },
+}) as unknown as typeof header.Root;
 
 /** The bare root, for arranging the parts yourself. */
 export const StepGroupRoot = parts.Root;

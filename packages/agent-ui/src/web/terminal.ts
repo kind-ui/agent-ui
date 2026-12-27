@@ -21,7 +21,11 @@ import {
   writeApproval,
 } from "./confirmation.js";
 
-const DEFAULT_PARTS = `<kind-terminal-trigger><button><kind-terminal-icon></kind-terminal-icon><kind-terminal-title></kind-terminal-title><kind-terminal-exit></kind-terminal-exit><kind-terminal-meta></kind-terminal-meta></button></kind-terminal-trigger><kind-terminal-approval></kind-terminal-approval><kind-terminal-content><div data-terminal-screen data-kind-code><div data-terminal-header><kind-terminal-command></kind-terminal-command><kind-terminal-copy><button></button></kind-terminal-copy></div><kind-terminal-viewport><kind-terminal-output></kind-terminal-output></kind-terminal-viewport><kind-terminal-jump><button hidden>Jump to latest</button></kind-terminal-jump></div></kind-terminal-content>`;
+const SCREEN = `<div data-terminal-screen data-kind-code><div data-terminal-header><kind-terminal-command></kind-terminal-command><kind-terminal-copy><button></button></kind-terminal-copy></div><kind-terminal-viewport><kind-terminal-output></kind-terminal-output></kind-terminal-viewport><kind-terminal-jump><button hidden>Jump to latest</button></kind-terminal-jump></div>`;
+const defaultParts = (deferred: boolean) =>
+  `<kind-terminal-trigger><button><kind-terminal-icon></kind-terminal-icon><kind-terminal-title></kind-terminal-title><kind-terminal-exit></kind-terminal-exit><kind-terminal-meta></kind-terminal-meta></button></kind-terminal-trigger><kind-terminal-approval></kind-terminal-approval><kind-terminal-content>${deferred ? `<template>${SCREEN}</template>` : SCREEN}</kind-terminal-content>`;
+const defaultTerminals = new WeakSet<Element>();
+const mounted = new WeakSet<Element>();
 
 const RESIZABLE_PARTS = `<ui-resizable orientation="vertical" step="4" data-terminal-resize-track><ui-resizable-panel min-size="2.5rem" data-terminal-resize-panel></ui-resizable-panel><ui-resizable-handle aria-label="Resize output" data-terminal-resize-grip></ui-resizable-handle><ui-resizable-panel inert></ui-resizable-panel></ui-resizable>`;
 
@@ -150,7 +154,10 @@ export function defineTerminal(): void {
       tag: "kind-terminal",
       kinds: APPROVAL_KINDS,
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => approvalOptions(el as KindTerminalElement),
+      options: (el) => ({
+        ...approvalOptions(el as KindTerminalElement),
+        ...(mounted.has(el) && { lazy: false }),
+      }),
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -162,13 +169,25 @@ export function defineTerminal(): void {
       // `copy` is a getter, offered only with output, which a copied list of methods would freeze.
       api: ["isOpen", "setOpen", "expand", "collapse", "toggle", "scrollToEnd"],
       render: (el, instance) => {
-        if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
+        const { resizable, contentMounted } = instance.get() as TerminalState;
+        const lazyContent = contentMounted !== undefined || mounted.has(el);
+        if (!el.firstElementChild) {
+          defaultTerminals.add(el);
+          el.innerHTML = defaultParts(contentMounted === false);
+        }
         const api = instance.api as TerminalApi;
-        const { resizable } = instance.get() as TerminalState;
         const size = () => api.resizeState(instance.get() as TerminalState).defaultSize;
         wrapViewport(el, resizable, size());
         const draw = () => {
           const state = instance.get() as TerminalState;
+          if (lazyContent && state.contentMounted !== false) {
+            mounted.add(el);
+            for (const template of el.querySelectorAll<HTMLTemplateElement>(
+              "kind-terminal-content > template",
+            )) {
+              if (template.closest("kind-terminal") === el) template.replaceWith(template.content);
+            }
+          }
           fillTitle(el.querySelector("kind-terminal-title"), api.titleSpans(state));
           if (state.exitCode) fill(el.querySelector("kind-terminal-exit"), `Exit ${state.exitCode}`);
           fill(el.querySelector("kind-terminal-meta"), state.meta);
@@ -180,12 +199,23 @@ export function defineTerminal(): void {
             if (confirmation) writeApproval(confirmation, api.approvalState(state));
           }
           fill(el.querySelector("kind-terminal-command"), state.command);
+          let outputStatus = el.querySelector("kind-terminal-output-status");
+          if (!outputStatus && state.outputMessage && defaultTerminals.has(el)) {
+            const header = el.querySelector(
+              ":scope > kind-terminal-content > [data-terminal-screen] > [data-terminal-header]",
+            );
+            if (header) {
+              outputStatus = el.ownerDocument.createElement("kind-terminal-output-status");
+              header.after(outputStatus);
+            }
+          }
+          fill(outputStatus, state.outputMessage);
           const output = el.querySelector("kind-terminal-output");
           if (output) drawLines(output, state);
         };
         draw();
         const unsubscribe = instance.subscribe(draw);
-        if (!resizable) return unsubscribe;
+        if (!resizable && !lazyContent) return unsubscribe;
         const arrivals = new MutationObserver((records) => {
           if (
             records.some(({ addedNodes }) =>
@@ -193,13 +223,13 @@ export function defineTerminal(): void {
                 (node) =>
                   node instanceof Element &&
                   node.matches(
-                    "kind-terminal-content, [data-terminal-screen], [data-terminal-screen] > kind-terminal-viewport",
+                    "kind-terminal-content, kind-terminal-content > template, [data-terminal-screen], [data-terminal-screen] > kind-terminal-viewport",
                   ) &&
                   node.closest("kind-terminal") === el,
               ),
             )
           ) {
-            wrapViewport(el, resizable, size());
+            if (resizable) wrapViewport(el, resizable, size());
             draw();
           }
         });
@@ -220,6 +250,7 @@ export function defineTerminal(): void {
     command: "kind-terminal-command",
     copy: { tag: "kind-terminal-copy", target: wrappedButton, display: "contents" },
     resize: "kind-terminal-resize",
+    "output-status": "kind-terminal-output-status",
     viewport: "kind-terminal-viewport",
     output: "kind-terminal-output",
     line: "kind-terminal-line",
@@ -258,6 +289,7 @@ declare global {
     "kind-terminal-command": HTMLElement;
     "kind-terminal-copy": HTMLElement;
     "kind-terminal-resize": HTMLElement;
+    "kind-terminal-output-status": HTMLElement;
     "kind-terminal-viewport": HTMLElement;
     "kind-terminal-output": HTMLElement;
     "kind-terminal-line": HTMLElement;

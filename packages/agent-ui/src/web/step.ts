@@ -7,11 +7,14 @@ import {
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement, UiPartElement } from "@ui-sdk/web/events";
 
+const mounted = new WeakSet<Element>();
+
 export function defineStep(): void {
   if (customElements.get("kind-step")) return;
   createParts(stepPrimitive, {
     root: {
       tag: "kind-step",
+      options: (el) => (mounted.has(el) ? { lazy: false } : {}),
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -19,6 +22,24 @@ export function defineStep(): void {
         },
       },
       api: ["isOpen", "setOpen", "expand", "collapse", "toggle"],
+      render: (el, instance) => {
+        if (instance.get().contentMounted === undefined && !mounted.has(el)) return;
+        const mount = () => {
+          if (instance.get().contentMounted === false) return;
+          mounted.add(el);
+          for (const template of el.querySelectorAll<HTMLTemplateElement>("kind-step-content > template")) {
+            if (template.closest("kind-step") === el) template.replaceWith(template.content);
+          }
+        };
+        mount();
+        const unsubscribe = instance.subscribe(mount);
+        const arrivals = new MutationObserver(mount);
+        arrivals.observe(el, { childList: true, subtree: true });
+        return () => {
+          unsubscribe();
+          arrivals.disconnect();
+        };
+      },
     },
     trigger: { tag: "kind-step-trigger", target: wrappedButton, display: "contents" },
     icon: "kind-step-icon",

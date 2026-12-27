@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["all", "live", "titles", "command", "large"];
+  export const variants = ["all", "live", "titles", "command", "large", "header"];
 </script>
 
 <script lang="ts">
@@ -8,6 +8,7 @@
   import { StepList, StepListItem } from "../../../../src/svelte/step/index.js";
   import {
     StepGroup,
+    StepGroupHeader,
     StepGroupRow as VirtualRow,
     StepGroupRows,
     StepGroupViewport,
@@ -64,6 +65,7 @@
       changes,
     } satisfies StepGroupHandle,
   });
+  let hostOpen = $state(false);
 </script>
 
 {#snippet list(rows: StepGroupRow[], label: string)}<StepList aria-label={label}
@@ -136,4 +138,7 @@
       </StepGroupRows>
     </StepGroupViewport>
   </StepGroup>
+{:else if variant === "header"}
+  <StepGroupHeader count={1} meta="Ready for review" bind:open={hostOpen} />
+  <ul id="host-work" hidden={!hostOpen}><li>Checked the build</li></ul>
 {/if}
