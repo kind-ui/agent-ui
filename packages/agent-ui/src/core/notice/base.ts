@@ -278,7 +278,7 @@ export const noticeBase = <
         roles: ["alert", "note"],
         attrs: (state, part) => ({
           ...(state.compact
-            ? { "aria-label": state.label || VARIANTS[state.variant].name }
+            ? { "aria-label": state.label || state.t(state.variant) }
             : { "aria-labelledby": state.label ? `${part.id}-title` : undefined }),
           "data-compact": state.compact ? "" : undefined,
           "data-notice-part": "root",
