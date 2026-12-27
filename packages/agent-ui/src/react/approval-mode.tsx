@@ -49,7 +49,7 @@ export function ApprovalModeRows({ rows }: ApprovalModeRowsProps) {
       key={row.value}
       value={row.value}
       label={row.label}
-      disabled={row.disabled}
+      disabled={row.disabled ?? false}
       closeOnSelect
       data-danger={row.danger ? "" : undefined}
     >

@@ -120,11 +120,11 @@ export function QuestionChoices({
       // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
       <label key={option.value} data-question-option="">
         {state.kind === "single" ? (
-          <KindRadio value={option.value} disabled={option.disabled}>
+          <KindRadio value={option.value} disabled={option.disabled ?? false}>
             <KindRadioIndicator />
           </KindRadio>
         ) : (
-          <KindCheckbox value={option.value} disabled={option.disabled}>
+          <KindCheckbox value={option.value} disabled={option.disabled ?? false}>
             <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
           </KindCheckbox>
         )}
