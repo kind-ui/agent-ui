@@ -32,6 +32,9 @@ const parts = createParts(questionPrimitive, {
   error: "span",
   summary: "div",
   "summary-icon": "span",
+  byline: "span",
+  note: "span",
+  preview: "div",
 });
 
 export type QuestionProps = ComponentProps<typeof parts.Root>;
@@ -291,15 +294,40 @@ export function QuestionError({ children = "Answers not sent. Try again.", ...pr
   return <parts.Error {...props}>{children}</parts.Error>;
 }
 
+export type QuestionNoteProps = ComponentProps<typeof parts.Note>;
+
+/** The `disabledReason`, unless you pass children. Rendered in the actions row while `disabled`. */
+export function QuestionNote({ children = ({ label }) => label, ...props }: QuestionNoteProps) {
+  return <parts.Note {...props}>{children}</parts.Note>;
+}
+
+export type QuestionPreviewProps = ComponentProps<typeof parts.Preview>;
+
+/** The chosen option's `preview` as written, unless you pass children. Rendered once a chosen option has one. */
+export function QuestionPreview({ children = ({ text }) => text, ...props }: QuestionPreviewProps) {
+  return <parts.Preview {...props}>{children}</parts.Preview>;
+}
+
+export type QuestionBylineProps = ComponentProps<typeof parts.Byline>;
+
+/** Who answered and when, from `answeredBy` and `answeredAt`, unless you pass children. */
+export function QuestionByline({
+  children = ({ text, at }) => (at ? <time dateTime={at}>{text}</time> : text),
+  ...props
+}: QuestionBylineProps) {
+  return <parts.Byline {...props}>{children}</parts.Byline>;
+}
+
 export type QuestionSummaryProps = ComponentProps<typeof parts.Summary>;
 
-/** "Answered" with each question and its answer, or "Skipped", unless you pass children. */
+/** "Answered" with each question and its answer, or "Skipped", then who answered and when, unless you pass children. */
 export function QuestionSummary({
   children = ({ outcome, items }) => (
     <>
       <span data-question-outcome="">
         <QuestionSummaryIcon />
         {outcome}
+        <QuestionByline />
       </span>
       {items.length > 0 ? (
         <dl>
@@ -347,6 +375,7 @@ const DEFAULT_ITEM_PARTS = (
     <QuestionPrompt />
     <QuestionItemDescription />
     <QuestionChoices />
+    <QuestionPreview />
     <QuestionText />
     <QuestionField />
     <QuestionItemError />
@@ -360,6 +389,7 @@ const ACTIONS = (
     <QuestionSkip />
     <QuestionStatus />
     <QuestionError />
+    <QuestionNote />
   </QuestionActions>
 );
 

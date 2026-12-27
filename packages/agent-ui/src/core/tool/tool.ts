@@ -60,7 +60,24 @@ export type ToolOptions = Omit<StepOptions, "status" | "label"> &
     onRetry?: ((details: ToolRetryDetails) => unknown) | undefined;
     /** Colors the input and output code, as Code Block's `highlight` does. */
     highlight?: Highlight;
+    /**
+     * The name a result renderer is registered under, like "web-search", so calls named differently by each backend
+     * render their results the same way. Defaults to the call's `name`.
+     */
+    resultKind?: string;
   };
+
+/** What a result renderer gets: the call's output, as the host passed it. */
+export type ToolResult<Output = unknown> = {
+  /** The `resultKind`, else the call's name. */
+  kind: string;
+  /** The output's value, `0`, `false`, `""` and `null` included. */
+  value: Output;
+  /** The call. */
+  call: ToolCall;
+  /** Whether the output may still change. */
+  preliminary: boolean;
+};
 
 /** The Confirmation the approval part renders. */
 export type ToolApprovalState = ApprovalPartState;
@@ -88,6 +105,8 @@ export type ToolState = StepState &
     outputText: string;
     /** Whether the output may still change, labeled "Preliminary". */
     outputPreliminary: boolean;
+    /** The output for a result renderer, `undefined` while there is none. */
+    result: ToolResult | undefined;
     /** The call's outcome, so a denial is announced apart from a cancellation. */
     outcome: ToolCall["outcome"];
     /** The `error` message, else "The tool failed." */
@@ -150,6 +169,7 @@ type ToolSlots = {
     text: string;
     preliminary: boolean;
     highlight: Highlight | undefined;
+    result: ToolResult | undefined;
   }>;
   "output-copy": ToolSlot;
   error: ToolSlot<{ message: string }>;
@@ -171,6 +191,22 @@ const base = stepBase<ToolState, ToolApi, ToolOptions>({
 
 const statusOf = (options: ToolOptions) =>
   options.status ?? (options.call ? toolStatus(options.call) : "pending");
+
+// One object per output, so a render that keeps the call renders no result again.
+const results = new WeakMap<object, ToolResult>();
+const resultOf = (call: ToolCall & { output: NonNullable<ToolCall["output"]> }, resultKind?: string) => {
+  const kind = resultKind ?? call.name;
+  const cached = results.get(call.output);
+  if (cached?.kind === kind && cached.call === call) return cached;
+  const result: ToolResult = {
+    kind,
+    value: call.output.value,
+    call,
+    preliminary: call.output.state === "preliminary",
+  };
+  results.set(call.output, result);
+  return result;
+};
 
 // Reads options by name, since on Web Components `@ui-sdk/web` fills in the callbacks on read.
 const presentation = (options: ToolOptions) => {
@@ -194,6 +230,7 @@ const presentation = (options: ToolOptions) => {
     output: output?.kind,
     outputText: output ? (output.kind === "markdown" ? output.text : output.code) : "",
     outputPreliminary: call?.output?.state === "preliminary",
+    result: call && hasOutput(call) ? resultOf(call, options.resultKind) : undefined,
     outcome: call?.outcome,
     errorMessage: error?.message ?? "The tool failed.",
     highlight,
@@ -215,6 +252,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     ...base.options,
     call: "value",
     heading: "value",
+    resultKind: "string",
     command: "string",
     error: "value",
     highlight: "value",
@@ -374,6 +412,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           text: string;
           preliminary: boolean;
           highlight: Highlight | undefined;
+          result: ToolResult | undefined;
         }
       >({
         present: (state) => state.output !== undefined,
@@ -383,6 +422,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           text: state.outputText,
           preliminary: state.outputPreliminary,
           highlight: state.highlight,
+          result: state.result,
         }),
         attrs: (state) => ({
           "data-state": state.outputPreliminary ? "preliminary" : "available",

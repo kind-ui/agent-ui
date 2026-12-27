@@ -1,8 +1,10 @@
-import { createFocusRecovery, type SlotDefinition } from "@ui-sdk/core";
+import { type ActionDetails, announce, createFocusRecovery, type SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepStatus } from "../../types/index.js";
+import { actionSource } from "../action-source.js";
 import { stepDuration } from "../chain-of-thought/open-steps.js";
 import { definePrimitive } from "../define-primitive.js";
+import { sanitizeUrl } from "../markdown/url.js";
 import { createPendingAction } from "../pending.js";
 import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";
 import { WORDS } from "../words.js";
@@ -16,6 +18,19 @@ export type SubagentOptions = StepOptions & {
   avatarSrc?: string;
   /** The subagent's final answer, as markdown, shown once the status is `complete`. */
   result?: string;
+  /** The model it runs on, like "GPT-5 · High", shown in the meta after the status. */
+  model?: string;
+  /** The latest progress, like "Reading `auth.ts`", shown as one line under the header until it finishes. */
+  progress?: string;
+  /**
+   * Why the subagent needs a person, like "Waiting for approval". While set, its mark asks for input, the meta says
+   * it, and it's announced.
+   */
+  attention?: string;
+  /** Where the subagent's own view lives, like its thread. Shows Open as a link. Only `http`, `https` and `mailto`. */
+  href?: string;
+  /** Called when Open is pressed. Shows Open as a button while set and there's no `href`; with one, the link calls it too. */
+  onOpen?: (details: ActionDetails) => unknown;
   /**
    * Called when the subagent is stopped. Shows the Stop button while set and the subagent hasn't finished. Return
    * a promise to keep Stop pending until it settles: a rejection makes it available again.
@@ -38,6 +53,16 @@ export type SubagentState = StepState & {
   avatarSrc: string | undefined;
   /** The `result`, or empty. */
   result: string;
+  /** The `model`, or empty. */
+  model: string;
+  /** The `progress`, or empty. */
+  progress: string;
+  /** The `attention`, or empty. */
+  attention: string;
+  /** The `href`, when it's safe to link to. */
+  href: string | undefined;
+  /** Whether `onOpen` is set. */
+  canOpen: boolean;
   /** Whether `onCancel` is set. */
   canCancel: boolean;
   /** Whether a promise `onCancel` returned is still pending. */
@@ -51,6 +76,10 @@ export type SubagentApi = StepApi & {
   readonly cancel: (() => void) | undefined;
   /** Moves focus to the trigger when Stop leaves while focused. Called by the cancel slot. */
   cancelRecovery: ReturnType<typeof createFocusRecovery>;
+  /** Starts announcing what needs attention after the first frame. Called by the root slot. */
+  bindRoot: () => () => void;
+  /** Calls `onOpen`, as Open does. Called by the link and open slots. */
+  open: (event?: Event) => void;
 };
 
 type Slot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -67,6 +96,9 @@ type SubagentSlots = {
   icon: Slot;
   title: Slot<{ title: string }>;
   meta: Slot<{ label: string }>;
+  link: Slot;
+  open: Slot;
+  progress: Slot<{ progress: string }>;
   content: Slot;
   children: Slot;
   cancel: Slot<{ pending: boolean }>;
@@ -87,6 +119,14 @@ const STATUS_LABELS: Record<StepStatus, string> = {
   cancelled: WORDS.stopped,
 };
 
+/** The meta's words: what needs attention, else the status, then the model: "Working · GPT-5". */
+export const subagentMeta = (
+  state: Pick<SubagentState, "status" | "durationSeconds" | "attention" | "model">,
+) =>
+  [state.attention || subagentStatus(state.status, state.durationSeconds), state.model]
+    .filter(Boolean)
+    .join(" · ");
+
 /** The status in words, with the time it took once complete: "Working", "Done in 12 s". */
 export const subagentStatus = (status: StepStatus, durationSeconds?: number): string => {
   const duration = status === "complete" ? stepDuration(durationSeconds) : "";
@@ -101,6 +141,7 @@ const base = stepBase<SubagentState, SubagentApi, SubagentOptions>({
   // Matches Stop and the meta's "Stopped".
   announcement: (status, title) =>
     status === "cancelled" ? `${title} stopped` : stepAnnouncement(status, title),
+  label: (options) => options.label ?? (options.agentName || "Subagent"),
 });
 
 const presentation = (options: SubagentOptions) => ({
@@ -108,6 +149,11 @@ const presentation = (options: SubagentOptions) => ({
   agentName: options.agentName ?? "",
   avatarSrc: options.avatarSrc || undefined,
   result: options.result ?? "",
+  model: options.model ?? "",
+  progress: options.progress ?? "",
+  attention: options.attention ?? "",
+  href: (options.href && sanitizeUrl(options.href)) || undefined,
+  canOpen: options.onOpen !== undefined,
   canCancel: options.onCancel !== undefined,
   agentConfirm: options.agentConfirm ?? true,
 });
@@ -127,6 +173,11 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
     agentName: "string",
     avatarSrc: "string",
     result: "string",
+    model: "string",
+    progress: "string",
+    attention: "string",
+    href: "string",
+    onOpen: "action",
     onCancel: "action",
     agentConfirm: "boolean",
   },
@@ -139,8 +190,27 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
       const { onCancel } = context.options();
       if (onCancel) pendingCancel.run(onCancel);
     };
+    // Web hosts set `attention` once the element exists, so a change before the first frame isn't news.
+    let shown = false;
+    let attention = store.get().attention;
+    context.onOptions((options) => {
+      const next = options.attention ?? "";
+      if (next === attention) return;
+      attention = next;
+      if (next && shown)
+        announce(`${presentation(options).title} needs attention: ${next}`, { priority: "polite" });
+    });
     return {
       ...base.api(context),
+      bindRoot: () => {
+        const frame = requestAnimationFrame(() => {
+          shown = true;
+        });
+        return () => cancelAnimationFrame(frame);
+      },
+      open: (event) => {
+        context.options().onOpen?.({ source: actionSource(event, "open-press"), ...(event && { event }) });
+      },
       cancelRecovery: createFocusRecovery({ fallback: () => context.element("trigger") }),
       get cancel() {
         const state = store.get();
@@ -149,7 +219,7 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
     };
   },
   slots: (slot) => {
-    const { root, title, meta, ...slots } = base.slots(slot);
+    const { root, icon, title, meta, ...slots } = base.slots(slot);
     return {
       ...slots,
       root: slot({
@@ -159,6 +229,22 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
           "aria-busy": state.pending ? "true" : undefined,
           // UI SDK marks a whole component, so every subagent action asks the person while it's on.
           "data-agent-confirm": state.agentConfirm ? "Stops the subagent for you" : undefined,
+          "data-attention": state.attention ? "" : undefined,
+        }),
+        bind: (el, part) => {
+          const release = root.bind?.(el, part);
+          const unbind = part.api.bindRoot();
+          return () => {
+            release?.();
+            unbind();
+          };
+        },
+      }),
+      icon: slot({
+        ...icon,
+        attrs: (state, part) => ({
+          ...icon.attrs?.(state, part),
+          "data-status": state.attention ? "awaiting-input" : state.status,
         }),
       }),
       avatar: slot<BaseSlotProps, { name: string; src: string | undefined }>({
@@ -170,7 +256,37 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
       title: slot<BaseSlotProps, { title: string }>({ ...title, state: (state) => ({ title: state.title }) }),
       meta: slot<BaseSlotProps, { label: string }>({
         ...meta,
-        state: (state) => ({ label: subagentStatus(state.status, state.durationSeconds) }),
+        state: (state) => ({ label: subagentMeta(state) }),
+      }),
+      // After the header, so it opens the subagent's own view without toggling the content.
+      link: slot({
+        present: (state) => state.href !== undefined,
+        on: { click: (event, { api }) => api.open(event) },
+        attrs: (state) => ({
+          href: state.href,
+          "aria-label": `Open ${state.title}`,
+          "data-step-part": "open",
+          "data-kind-button": "ghost",
+          "data-kind-size": "sm",
+        }),
+      }),
+      open: slot({
+        role: "button",
+        focus: "native",
+        present: (state) => state.canOpen && state.href === undefined,
+        press: ({ api }, event) => api.open(event),
+        attrs: (state) => ({
+          type: "button",
+          "aria-label": `Open ${state.title}`,
+          "data-step-part": "open",
+          "data-kind-button": "ghost",
+          "data-kind-size": "sm",
+        }),
+      }),
+      progress: slot<BaseSlotProps, { progress: string }>({
+        present: (state) => state.progress !== "" && state.status !== "complete",
+        state: (state) => ({ progress: state.progress }),
+        attrs: () => ({ "data-step-part": "progress" }),
       }),
       cancel: slot<BaseSlotProps, { pending: boolean }>({
         role: "button",

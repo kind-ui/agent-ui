@@ -43,6 +43,28 @@
     }
   }
 
+  /* Body only, inside a row that has its own title and mark: no box, and the empty mark column takes no room. */
+  [data-notice-part="root"][data-compact] {
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+    column-gap: 0;
+    padding: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    font-size: var(--kind-text-sm);
+    line-height: var(--kind-text-sm-leading);
+    letter-spacing: var(--kind-text-sm-tracking);
+
+    & [data-notice-part="description"] {
+      color: inherit;
+    }
+
+    & [data-notice-part="dismiss"] {
+      margin-inline-start: 8px;
+      margin-block: calc((var(--kind-text-sm-leading) - var(--kind-control-height-sm)) / 2);
+    }
+  }
+
   /* The mark and Dismiss sit beside the first line; every other part stacks in the middle column. */
   [data-notice-part="icon"] {
     grid-row: 1;

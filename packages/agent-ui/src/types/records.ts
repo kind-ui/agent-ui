@@ -160,6 +160,8 @@ export interface QuestionOption {
   value: string;
   label: string;
   description?: string;
+  /** What choosing it would look like, like a snippet of the file it writes, shown under the options once chosen. */
+  preview?: string;
 }
 
 export interface Question {

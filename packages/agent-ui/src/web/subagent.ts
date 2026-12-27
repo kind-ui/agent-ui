@@ -4,17 +4,17 @@ import {
   type StepOpenChangeReason,
   type SubagentPanelItem,
   type SubagentState,
+  subagentMeta,
   subagentPanelDetails,
   subagentPanelPrimitive,
   subagentPreviewPrimitive,
   subagentPrimitive,
-  subagentStatus,
 } from "@kind-ui/agent-ui/core";
-import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
+import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
-const TRIGGER = `<kind-subagent-trigger><button><kind-subagent-icon></kind-subagent-icon><kind-subagent-avatar></kind-subagent-avatar><kind-subagent-title></kind-subagent-title><kind-subagent-meta></kind-subagent-meta></button></kind-subagent-trigger>`;
+const TRIGGER = `<kind-subagent-trigger><button><kind-subagent-icon></kind-subagent-icon><kind-subagent-avatar></kind-subagent-avatar><kind-subagent-title></kind-subagent-title><kind-subagent-meta></kind-subagent-meta></button></kind-subagent-trigger><kind-subagent-link><a>Open</a></kind-subagent-link><kind-subagent-open><button>Open</button></kind-subagent-open><kind-subagent-progress></kind-subagent-progress>`;
 const END = `<kind-subagent-cancel><button><span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>Stop</button></kind-subagent-cancel><kind-subagent-result></kind-subagent-result>`;
 
 // Parts this element filled in. A part someone wrote into keeps what they wrote, as React's children do. Kept
@@ -52,7 +52,8 @@ const drawAvatar = (part: Element | null, src: string | undefined) => {
  * `<kind-subagent agent-name="…" status="…">` takes the subagent's steps inside a `<kind-subagent-content>`, and
  * adds its trigger before that and its Stop button and result after it, unless it has a trigger of its own. It
  * writes its `result` into a `<kind-markdown>` inside an empty `kind-subagent-result`. The `can-cancel` attribute
- * shows Stop, which fires `subagentcancel`: call `event.detail.waitUntil(promise)` to keep it pending.
+ * shows Stop, which fires `subagentcancel`: call `event.detail.waitUntil(promise)` to keep it pending. An `href`
+ * shows Open as a link; without one, the `can-open` attribute shows it as a button, which fires `subagentopen`.
  */
 export function defineSubagent(): void {
   if (customElements.get("kind-subagent")) return;
@@ -60,10 +61,13 @@ export function defineSubagent(): void {
   createParts(subagentPrimitive, {
     root: {
       tag: "kind-subagent",
-      kinds: { canCancel: "boolean" },
+      kinds: { canCancel: "boolean", canOpen: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
-      options: (el) => ((el as KindSubagentElement).canCancel ? {} : { onCancel: undefined }),
-      events: { onCancel: "subagentcancel" },
+      options: (el) => ({
+        ...(!(el as KindSubagentElement).canCancel && { onCancel: undefined }),
+        ...(!(el as KindSubagentElement).canOpen && { onOpen: undefined }),
+      }),
+      events: { onCancel: "subagentcancel", onOpen: "subagentopen" },
       defaults: { agentConfirm: true },
       state: {
         open: {
@@ -85,9 +89,11 @@ export function defineSubagent(): void {
           content.insertAdjacentHTML("afterend", END);
         }
         const draw = () => {
-          const { title, status, durationSeconds, avatarSrc, result } = instance.get() as SubagentState;
+          const state = instance.get() as SubagentState;
+          const { title, avatarSrc, progress, result } = state;
           fill(own("kind-subagent-title"), title);
-          fill(own("kind-subagent-meta"), subagentStatus(status, durationSeconds));
+          fill(own("kind-subagent-meta"), subagentMeta(state));
+          fill(own("kind-subagent-progress"), progress);
           drawAvatar(own("kind-subagent-avatar"), avatarSrc);
           const resultPart = own("kind-subagent-result");
           if (claim(resultPart)) {
@@ -128,6 +134,9 @@ export function defineSubagent(): void {
     icon: "kind-subagent-icon",
     title: "kind-subagent-title",
     meta: "kind-subagent-meta",
+    link: { tag: "kind-subagent-link", target: wrappedChild("a"), display: "contents" },
+    open: { tag: "kind-subagent-open", target: wrappedButton, display: "contents" },
+    progress: "kind-subagent-progress",
     content: "kind-subagent-content",
     children: "kind-subagent-children",
     cancel: { tag: "kind-subagent-cancel", target: wrappedButton, display: "contents" },
@@ -138,6 +147,7 @@ export function defineSubagent(): void {
 export type KindSubagentEvents = {
   openchange: UiChangeEvent<boolean, StepOpenChangeReason>;
   subagentcancel: CustomEvent<Pick<UiActionDetail, "waitUntil">>;
+  subagentopen: CustomEvent<Pick<UiActionDetail, "waitUntil">>;
 };
 
 export interface KindSubagentElement
@@ -145,6 +155,7 @@ export interface KindSubagentElement
     AttributeProperties<typeof subagentPrimitive, "api" | "open"> {
   open: boolean;
   canCancel: boolean;
+  canOpen: boolean;
   api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
 }
 

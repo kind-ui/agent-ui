@@ -331,3 +331,33 @@ test("Submit sends an untouched yes-or-no answer as false, and lengths count the
   await tick();
   assert.deepEqual(calls, [{ code: "abcd", notify: "false" }]);
 });
+
+test("a controlled step moves only when the host passes it back", () => {
+  const steps = [];
+  const { question, set } = setup({
+    stepByStep: true,
+    step: 0,
+    defaultValue: { env: "prod" },
+    onStepChange: (step, details) => steps.push([step, details.reason]),
+  });
+  question.api.pressPrimary();
+  assert.deepEqual(steps, [[1, "next-press"]]);
+  assert.equal(question.get().step, 0);
+  set({ step: 1 });
+  assert.equal(question.get().step, 1);
+});
+
+test("a disabled question takes no answer, and the chosen option's preview shows", () => {
+  const preview = {
+    ...env,
+    options: [{ ...env.options[0], preview: "deploy --env staging" }, env.options[1]],
+  };
+  const { question, set } = setup({ questions: [preview], disabled: true });
+  question.api.select("env", "staging");
+  assert.deepEqual(question.api.getValue(), {});
+  set({ questions: [preview], disabled: false });
+  question.api.select("env", "staging");
+  assert.equal(question.api.previewState("env", question.get()).text, "deploy --env staging");
+  question.api.select("env", "prod");
+  assert.equal(question.api.previewState("env", question.get()).text, "");
+});

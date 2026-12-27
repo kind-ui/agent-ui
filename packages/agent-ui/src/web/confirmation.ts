@@ -16,7 +16,7 @@ import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 import { defineInternalTextarea } from "./internal/textarea.js";
 
 const PENDING_MARK = `<span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>`;
-const DEFAULT_PARTS = `<kind-confirmation-title></kind-confirmation-title><kind-confirmation-meta></kind-confirmation-meta><kind-confirmation-risk><kind-confirmation-risk-icon></kind-confirmation-risk-icon><span data-confirmation-risk-text></span></kind-confirmation-risk><kind-confirmation-reason><kind-internal-textarea><ui-textarea><textarea aria-label="Reason for denying" placeholder="Add a reason (optional)" rows="2"></textarea></ui-textarea></kind-internal-textarea></kind-confirmation-reason><kind-confirmation-choices><kind-confirmation-cancel><button>Cancel</button></kind-confirmation-cancel><kind-confirmation-deny><button>${PENDING_MARK}<span data-kind-label></span></button></kind-confirmation-deny><kind-confirmation-always><button>${PENDING_MARK}<span data-kind-label></span></button></kind-confirmation-always><kind-confirmation-approve><button>${PENDING_MARK}<span data-kind-label></span></button></kind-confirmation-approve><kind-confirmation-error>${WORDS.notSentRetry}</kind-confirmation-error></kind-confirmation-choices><kind-confirmation-detail></kind-confirmation-detail><kind-confirmation-outcome><kind-confirmation-outcome-icon></kind-confirmation-outcome-icon><span data-confirmation-label></span> <span data-confirmation-reason></span></kind-confirmation-outcome>`;
+const DEFAULT_PARTS = `<kind-confirmation-title></kind-confirmation-title><kind-confirmation-meta></kind-confirmation-meta><kind-confirmation-risk><kind-confirmation-risk-icon></kind-confirmation-risk-icon><span data-confirmation-risk-text></span></kind-confirmation-risk><kind-confirmation-reason><kind-internal-textarea><ui-textarea><textarea placeholder="Add a reason (optional)" rows="2"></textarea></ui-textarea></kind-internal-textarea></kind-confirmation-reason><kind-confirmation-choices><kind-confirmation-cancel><button>Cancel</button></kind-confirmation-cancel><kind-confirmation-deny><button>${PENDING_MARK}<span data-kind-label></span></button></kind-confirmation-deny><kind-confirmation-always><button>${PENDING_MARK}<span data-kind-label></span></button></kind-confirmation-always><kind-confirmation-approve><button>${PENDING_MARK}<span data-kind-label></span></button></kind-confirmation-approve><kind-confirmation-error>${WORDS.notSentRetry}</kind-confirmation-error></kind-confirmation-choices><kind-confirmation-detail></kind-confirmation-detail><kind-confirmation-note></kind-confirmation-note><kind-confirmation-outcome><kind-confirmation-outcome-icon></kind-confirmation-outcome-icon><span data-confirmation-label></span> <span data-confirmation-reason></span><kind-confirmation-byline><time></time></kind-confirmation-byline></kind-confirmation-outcome>`;
 
 // Parts this element wrote text into. A part someone wrote text into keeps it, as React's children do. Kept across
 // instances, because UI SDK rebuilds one when the element returns to the page.
@@ -162,12 +162,16 @@ export function defineConfirmation(): void {
             }
           }
           fill(el.querySelector("kind-confirmation-detail"), state.alwaysDetail ?? "");
+          fill(el.querySelector("kind-confirmation-note"), state.disabledReason ?? "");
+          const time = el.querySelector<HTMLTimeElement>("kind-confirmation-byline time");
+          fill(time ?? el.querySelector("kind-confirmation-byline"), state.byline);
+          write(time, "dateTime", state.decidedAt ?? "");
           fill(el.querySelector("kind-confirmation-outcome [data-confirmation-label]"), state.outcome ?? "");
           fill(
             el.querySelector("kind-confirmation-outcome [data-confirmation-reason]"),
             state.outcomeReason ?? "",
           );
-          const { controller, readOnly } = api.reasonState(state);
+          const { controller, readOnly, label: reasonLabel } = api.reasonState(state);
           write(
             el.querySelector<Element & { controller?: unknown }>("kind-confirmation-reason ui-textarea"),
             "controller",
@@ -177,6 +181,11 @@ export function defineConfirmation(): void {
             el.querySelector<HTMLTextAreaElement>("kind-confirmation-reason textarea"),
             "readOnly",
             readOnly,
+          );
+          write(
+            el.querySelector<HTMLTextAreaElement>("kind-confirmation-reason textarea"),
+            "ariaLabel",
+            reasonLabel,
           );
         };
         draw();
@@ -207,6 +216,8 @@ export function defineConfirmation(): void {
     detail: "kind-confirmation-detail",
     outcome: "kind-confirmation-outcome",
     "outcome-icon": "kind-confirmation-outcome-icon",
+    byline: "kind-confirmation-byline",
+    note: "kind-confirmation-note",
   });
 }
 
@@ -254,5 +265,7 @@ declare global {
     "kind-confirmation-detail": HTMLElement;
     "kind-confirmation-outcome": HTMLElement;
     "kind-confirmation-outcome-icon": HTMLElement;
+    "kind-confirmation-byline": HTMLElement;
+    "kind-confirmation-note": HTMLElement;
   }
 }

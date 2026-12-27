@@ -4,6 +4,7 @@ import {
   stepDuration,
   type ToolApi,
   type ToolOptions,
+  type ToolResult,
   type ToolRetryDetails,
   type ToolState,
   toolPrimitive,
@@ -77,6 +78,44 @@ const write = <Target extends object, Key extends keyof Target>(
   if (target[key] !== value) target[key] = value;
 };
 
+/** Draws a result of one kind. Gets the element it drew last time, to update in place or replace. */
+export type ToolResultRenderer = (result: ToolResult, current: Element | undefined) => Element;
+
+const resultRenderers = new Map<string, ToolResultRenderer>();
+
+/**
+ * Draws every Tool's output of `kind` (a Tool's `resultKind`, else its call's name) with `render`, in place of its
+ * code block or Markdown, as React's `ToolResults` does. Returns a function that removes it.
+ */
+export function registerToolResult(kind: string, render: ToolResultRenderer): () => void {
+  resultRenderers.set(kind, render);
+  return () => {
+    if (resultRenderers.get(kind) === render) resultRenderers.delete(kind);
+  };
+}
+
+const drawnResults = new WeakMap<Element, { result: ToolResult; element: Element }>();
+
+/** Draws the output's result through its kind's renderer, and says whether it did. */
+const drawResult = (output: Element, result: ToolResult | undefined) => {
+  const render = result && resultRenderers.get(result.kind);
+  const drawn = drawnResults.get(output);
+  if (!result || !render) {
+    drawn?.element.remove();
+    drawnResults.delete(output);
+    return false;
+  }
+  if (drawn && drawn.result.value === result.value && drawn.result.preliminary === result.preliminary) return true;
+  const element = render(result, drawn?.element);
+  element.setAttribute("data-tool-result", "");
+  if (element !== drawn?.element) {
+    if (drawn) drawn.element.replaceWith(element);
+    else output.append(element);
+  }
+  drawnResults.set(output, { result, element });
+  return true;
+};
+
 /**
  * `<kind-tool>` fills in its trigger and content when it has no children, and an empty `<kind-tool-input>` or
  * `<kind-tool-output>` with its heading, copy button and code block. Set `call` and `heading` as properties. It writes its title
@@ -148,9 +187,11 @@ export function defineTool(): void {
           }
           const output = fillParts(el.querySelector("kind-tool-output"), OUTPUT_PARTS);
           const code = output?.querySelector<KindCodeBlockElement>(":scope > kind-code-block");
+          // Only into the output this element filled in, as its code block and Markdown view are.
+          const rendered = !!output && !!code && owned.has(code) && drawResult(output, state.result);
           label(code, state.outputLabel);
           if (code) {
-            write(code, "hidden", state.output !== "code");
+            write(code, "hidden", rendered || state.output !== "code");
             if (state.output === "code") {
               write(code, "code", state.outputText);
               write(code, "streaming", state.outputPreliminary);
@@ -159,7 +200,7 @@ export function defineTool(): void {
           }
           const markdown = output?.querySelector<KindMarkdownElement>(":scope > kind-markdown");
           if (markdown) {
-            write(markdown, "hidden", state.output !== "markdown");
+            write(markdown, "hidden", rendered || state.output !== "markdown");
             if (state.output === "markdown") {
               write(markdown, "source", state.outputText);
               write(markdown, "streaming", state.outputPreliminary);
@@ -170,12 +211,16 @@ export function defineTool(): void {
         draw();
         const unsubscribe = instance.subscribe(draw);
         const arrivals = new MutationObserver((records) => {
-          // The lines and blocks the code blocks and Markdown view render aren't parts.
+          // The lines and blocks the code blocks, Markdown view and result renderers render aren't parts.
           const arrived = records.some(
             (record) =>
               !(
-                record.target instanceof Element && record.target.closest("kind-code-block, kind-markdown")
-              ) && [...record.addedNodes].some((node) => node instanceof Element),
+                record.target instanceof Element &&
+                record.target.closest("kind-code-block, kind-markdown, [data-tool-result]")
+              ) &&
+              [...record.addedNodes].some(
+                (node) => node instanceof Element && !node.hasAttribute("data-tool-result"),
+              ),
           );
           if (arrived) draw();
         });

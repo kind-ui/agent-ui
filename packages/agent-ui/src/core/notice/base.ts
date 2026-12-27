@@ -43,6 +43,12 @@ export type NoticeOptions = LabelOptions<NoticeBaseMessages> & {
    */
   resetsAt?: string;
   /**
+   * Shows only the body, for a row that already has its own title and status: no title or icon, and no box. The
+   * `label`, else the variant, still names the notice.
+   * @default false
+   */
+  compact?: boolean;
+  /**
    * Where focus goes when Dismiss is pressed. Defaults to the next element Tab reaches after the notice, else the
    * last one before it.
    */
@@ -64,6 +70,8 @@ export type NoticeState = {
   canDismiss: boolean;
   /** The `resetsAt` option. */
   resetsAt: string | undefined;
+  /** The `compact` option. */
+  compact: boolean;
   /** Seconds until `resetsAt`, counted once the notice is in the page; `null` before that or without one. */
   resetSeconds: number | null;
   /** The page's time zone, read once the notice is in the page. Null on the server. */
@@ -153,6 +161,7 @@ export const noticeBase = <
     label: labelOf(options),
     canDismiss: options.onDismiss !== undefined && (options.dismissible ?? variantOf(options) !== "error"),
     resetsAt: options.resetsAt,
+    compact: options.compact ?? false,
     motion: options.motion ?? "auto",
   });
   return {
@@ -162,6 +171,7 @@ export const noticeBase = <
       onDismiss: "action",
       dismissible: "boolean",
       resetsAt: "string",
+      compact: "boolean",
       focusFallback: "value",
       motion: "string",
       messages: "value",
@@ -267,7 +277,10 @@ export const noticeBase = <
         role: (state) => (state.alert ? "alert" : "note"),
         roles: ["alert", "note"],
         attrs: (state, part) => ({
-          "aria-labelledby": state.label ? `${part.id}-title` : undefined,
+          ...(state.compact
+            ? { "aria-label": state.label || VARIANTS[state.variant].name }
+            : { "aria-labelledby": state.label ? `${part.id}-title` : undefined }),
+          "data-compact": state.compact ? "" : undefined,
           "data-notice-part": "root",
           "data-variant": state.variant,
           "data-motion": state.motion,
@@ -277,6 +290,7 @@ export const noticeBase = <
       // Named, so the variant has words and not only a color and a glyph.
       icon: slot({
         role: "img",
+        present: (state) => !state.compact,
         attrs: (state) => ({
           "aria-label": state.t(state.variant),
           "data-notice-part": "icon",
@@ -286,7 +300,7 @@ export const noticeBase = <
         }),
       }),
       title: slot<BaseSlotProps, { label: string }>({
-        present: (state) => state.label !== "",
+        present: (state) => state.label !== "" && !state.compact,
         state: (state) => ({ label: state.label }),
         attrs: (_state, part) => ({ id: `${part.id}-title`, "data-notice-part": "title" }),
       }),

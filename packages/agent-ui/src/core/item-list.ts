@@ -124,6 +124,7 @@ export const itemList = <
     kind,
     status: (options) => itemsStatus(options.items ?? noItems, done),
     announcement: () => undefined,
+    label: (options) => options.label ?? defaultTitle,
   });
   const presentation = ({ items = noItems, label }: Options) => ({
     title: label ?? defaultTitle,

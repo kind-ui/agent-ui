@@ -60,7 +60,11 @@
     display: block;
   }
 
-  [data-slot="kind-confirmation-detail"] {
+  [data-slot="kind-confirmation-note"] {
+    display: block;
+  }
+
+  :is([data-slot="kind-confirmation-detail"], [data-slot="kind-confirmation-note"]) {
     font-size: var(--kind-text-sm);
     line-height: var(--kind-text-sm-leading);
     letter-spacing: var(--kind-text-sm-tracking);
@@ -137,6 +141,16 @@
     }
   }
 
+  /* Who decided and when, after the outcome's words, at the end of its row. */
+  [data-slot="kind-confirmation-byline"] {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
+    font-variant-numeric: tabular-nums;
+  }
+
   :is(
     [data-slot="kind-confirmation-title"],
     [data-slot="kind-confirmation-meta"],
@@ -150,7 +164,9 @@
     [data-slot="kind-confirmation-cancel"],
     [data-slot="kind-confirmation-error"],
     [data-slot="kind-confirmation-detail"],
-    [data-slot="kind-confirmation-outcome"]
+    [data-slot="kind-confirmation-outcome"],
+    [data-slot="kind-confirmation-byline"],
+    [data-slot="kind-confirmation-note"]
   )[hidden] {
     display: none;
   }
