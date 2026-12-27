@@ -78,7 +78,7 @@ When your rows live outside the group, like in a list your app already virtualiz
 
 ```tsx
 <StepGroup items={items} controls="turn-4-rows" open={open} onOpenChange={setOpen}>
-  <a href={`/runs/${runId}/log`}>Open the full log</a>
+  <a href={logUrl}>Open the full log</a>
 </StepGroup>
 {open ? <div id="turn-4-rows">{renderRows(items)}</div> : null}
 ```
