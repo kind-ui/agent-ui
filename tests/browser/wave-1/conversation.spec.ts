@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
-import { isWebElements } from "../layer.js";
+import { isWebElements, layerOf } from "../layer.js";
 
 type Fixture = {
   kindConversation: {
@@ -55,6 +55,27 @@ test("starts at the end and follows appended messages", async ({ page }) => {
   await call(page, "append", 3);
   await atEnd(page);
   await expect(jump(page)).toHaveCount(0);
+});
+
+test("jump follows a host-owned scroller without a Conversation root", async ({ page }, testInfo) => {
+  test.skip(!["react", "web"].includes(layerOf(testInfo)), "The host-scroller fixture is in React and Web.");
+  await page.goto("/?c=conversation&case=host-scroller");
+  const host = page.locator("[data-host-scroller]");
+  const distance = () => host.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  await expect.poll(distance).toBeLessThanOrEqual(1);
+  await host.hover();
+  await page.mouse.wheel(0, -180);
+  await expect.poll(distance).toBeGreaterThan(24);
+  await page.getByRole("button", { name: "Append" }).click();
+  await expect(jump(page)).toHaveText("1 new message");
+  await jump(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(distance).toBeLessThanOrEqual(1);
+  await expect(jump(page)).toBeHidden();
+  await expect(host).toBeFocused();
+  await expect(host).toHaveCSS("overflow-anchor", "none");
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(host).toHaveCSS("overflow-anchor", "auto");
 });
 
 test("keeps virtual rows covered by the native selection until it clears", async ({ page }) => {

@@ -4,6 +4,7 @@ import {
   type CheckpointScopeState,
   type CheckpointState,
   checkpointPrimitive,
+  type FollowController,
 } from "@kind-ui/agent-ui/core";
 import type { ActionDetails } from "@ui-sdk/core";
 import type { AlertDialogOpenChangeReason } from "@ui-sdk/core/alert-dialog";
@@ -156,10 +157,11 @@ export type KindCheckpointEvents = {
 
 export interface KindCheckpointElement
   extends UiElement<KindCheckpointEvents>,
-    AttributeProperties<typeof checkpointPrimitive, "api" | "open"> {
+    AttributeProperties<typeof checkpointPrimitive, "api" | "open" | "followController"> {
   canRestore: boolean;
   canCompare: boolean;
   open: boolean;
+  followController?: FollowController;
   api: Pick<CheckpointApi, "isOpen" | "setOpen">;
 }
 

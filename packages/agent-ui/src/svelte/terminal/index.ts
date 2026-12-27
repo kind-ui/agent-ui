@@ -8,6 +8,7 @@ import TerminalJump from "./TerminalJump.svelte";
 import TerminalLine from "./TerminalLine.svelte";
 import TerminalMeta from "./TerminalMeta.svelte";
 import TerminalOutput from "./TerminalOutput.svelte";
+import TerminalOutputStatus from "./TerminalOutputStatus.svelte";
 import TerminalTitle from "./TerminalTitle.svelte";
 
 export const TerminalTrigger = parts.Trigger;
@@ -26,6 +27,7 @@ export {
   TerminalLine,
   TerminalMeta,
   TerminalOutput,
+  TerminalOutputStatus,
   TerminalTitle,
 };
 export type TerminalProps = ComponentProps<typeof Terminal>;
@@ -35,5 +37,6 @@ export type TerminalMetaProps = ComponentProps<typeof TerminalMeta>;
 export type TerminalApprovalProps = ComponentProps<typeof TerminalApproval>;
 export type TerminalCommandProps = ComponentProps<typeof TerminalCommand>;
 export type TerminalOutputProps = ComponentProps<typeof TerminalOutput>;
+export type TerminalOutputStatusProps = ComponentProps<typeof TerminalOutputStatus>;
 export type TerminalLineProps = ComponentProps<typeof TerminalLine>;
 export type TerminalJumpProps = ComponentProps<typeof TerminalJump>;

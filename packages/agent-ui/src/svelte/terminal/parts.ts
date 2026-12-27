@@ -13,6 +13,7 @@ export const parts = createParts(terminalPrimitive, {
   command: "div",
   copy: "button",
   resize: "div",
+  "output-status": "div",
   viewport: "div",
   output: "div",
   line: "div",

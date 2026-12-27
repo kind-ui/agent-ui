@@ -35,12 +35,12 @@ const step = (row: (typeof rows)[number]) => `
     <kind-step-children></kind-step-children>
   </kind-step>`;
 
-const single = (root: HTMLElement, motion: string, title: string) => {
+const single = (root: HTMLElement, motion: string, title: string, lazy = false) => {
   defineStep();
   root.innerHTML = `
-    <kind-step motion="${motion}">
+    <kind-step motion="${motion}"${lazy ? " lazy" : ""}>
       <kind-step-trigger><button><kind-step-icon></kind-step-icon><kind-step-title>${title}</kind-step-title></button></kind-step-trigger>
-      <kind-step-content><p>Step details.</p></kind-step-content>
+      <kind-step-content>${lazy ? '<template><input aria-label="Note"></template>' : "<p>Step details.</p>"}</kind-step-content>
     </kind-step>`;
   Object.assign(window, {
     kindStep: {
@@ -64,4 +64,5 @@ export const cases = {
   },
   reduced: (root: HTMLElement) => single(root, "reduced", "Reduced"),
   none: (root: HTMLElement) => single(root, "none", "Instant"),
+  lazy: (root: HTMLElement) => single(root, "none", "Deferred details", true),
 };

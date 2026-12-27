@@ -1,6 +1,7 @@
 import {
   animateIn,
   animateOut,
+  announce,
   type ChangeDetails,
   createFocusRecovery,
   createStickToBottom,
@@ -28,7 +29,8 @@ import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { resolveMotion } from "../motion/presets.js";
-import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";
+import { type StepApi, stepAnnouncement } from "../step/base.js";
+import { type LazyStepOptions, type LazyStepState, lazyStepBase } from "../step/lazy.js";
 import { durationLabel } from "../time.js";
 import { WORDS } from "../words.js";
 
@@ -38,7 +40,9 @@ export type TerminalCopyReason = "copy-press" | "imperative";
 /** Why the output's height changed: a drag, a key, a double-click on the grip, or the bounds as the page resized. */
 export type TerminalResizeReason = ResizableLayoutChangeReason;
 
-export type TerminalOptions = Omit<StepOptions, "status" | "label"> &
+export type TerminalOutputStatus = "ready" | "loading" | "error" | "truncated";
+
+export type TerminalOptions = Omit<LazyStepOptions, "status" | "label"> &
   Omit<ApprovalPartOptions, "approveLabel"> & {
     /**
      * The approve button's label.
@@ -57,6 +61,13 @@ export type TerminalOptions = Omit<StepOptions, "status" | "label"> &
      * @default ""
      */
     output?: string;
+    /**
+     * The state of the host's output fetch, independent of the command's exit status.
+     * @default "ready"
+     */
+    outputStatus?: TerminalOutputStatus;
+    /** The message to show when `outputStatus` is `"error"`. */
+    outputError?: string;
     /**
      * Adds a resize grip below the default output viewport. Read once at mount.
      * @default false
@@ -88,7 +99,7 @@ export type TerminalOptions = Omit<StepOptions, "status" | "label"> &
     onCopy?: (output: string, details: ChangeDetails<TerminalCopyReason>) => void;
   };
 
-export type TerminalState = StepState &
+export type TerminalState = LazyStepState &
   ApprovalState & {
     /** The `label`, else the command. */
     title: string;
@@ -111,6 +122,8 @@ export type TerminalState = StepState &
     ansi: AnsiLines;
     /** The output's lines. While the output grows, only the last ones change. */
     lines: readonly AnsiLine[];
+    outputStatus: TerminalOutputStatus;
+    outputMessage: string;
     /** Whether the output scrolls to new lines. Set by `createStickToBottom`; in the agent snapshot. */
     following: boolean;
     /** Whether Jump to latest is still animating out after following resumed. */
@@ -181,6 +194,7 @@ type TerminalSlots = {
   command: TerminalSlot<BaseSlotProps, { command: string }>;
   copy: TerminalSlot;
   resize: TerminalSlot<BaseSlotProps, TerminalResizeState>;
+  "output-status": TerminalSlot<BaseSlotProps, { text: string }>;
   viewport: TerminalSlot;
   output: TerminalSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
   line: TerminalSlot<LineProps & BaseSlotProps, { spans: readonly AnsiSpan[] }>;
@@ -199,7 +213,7 @@ const waits = (approval: Approval | undefined) => isActionable(approval) || appr
 const declines = (approval: Approval | undefined) =>
   approval?.state === "expired" || approval?.state === "cancelled" || approval?.decision?.approved === false;
 
-const base = stepBase<TerminalState, TerminalApi, TerminalOptions>({
+const base = lazyStepBase<TerminalState, TerminalApi, TerminalOptions>({
   kind: "terminal",
   status: ({ exitCode, approval }) => {
     if (exitCode !== undefined) return exitCode === 0 ? "complete" : "error";
@@ -217,7 +231,7 @@ const base = stepBase<TerminalState, TerminalApi, TerminalOptions>({
 const question = (command: string) => (command ? `Run \`${command}\`?` : "Run this command?");
 
 const presentation = (options: TerminalOptions) => {
-  const { command = "", label, exitCode, durationSeconds, approval } = options;
+  const { command = "", label, exitCode, durationSeconds, approval, outputStatus = "ready" } = options;
   const waiting = waits(approval);
   const declined = declines(approval);
   const duration = durationLabel(durationSeconds);
@@ -230,6 +244,15 @@ const presentation = (options: TerminalOptions) => {
     waiting,
     declined,
     meta: waiting ? WORDS.waiting : declined ? "" : duration,
+    outputStatus,
+    outputMessage:
+      outputStatus === "loading"
+        ? "Loading output…"
+        : outputStatus === "error"
+          ? options.outputError?.trim() || "Output couldn’t be loaded."
+          : outputStatus === "truncated"
+            ? "Output truncated."
+            : "",
     ...approvalPart.presentation(approval, options),
     // On a Terminal the approve verb is Run (Wave 7 spec §2.1).
     approveLabel: options.approveLabel ?? "Run",
@@ -237,7 +260,13 @@ const presentation = (options: TerminalOptions) => {
 };
 
 // No output while the command waits or never ran, unless the host passed some.
-const showsOutput = (state: TerminalState) => state.hasOutput || !(state.waiting || state.declined);
+const showsOutput = (state: TerminalState) =>
+  state.outputStatus === "truncated" ||
+  (state.outputStatus !== "loading" &&
+    state.outputStatus !== "error" &&
+    (state.hasOutput || !(state.waiting || state.declined)));
+
+const canCopyOutput = (state: TerminalState) => state.hasOutput && showsOutput(state);
 
 const hasText = (lines: readonly AnsiLine[]) => lines.length > 1 || (lines[0]?.spans.length ?? 0) > 0;
 
@@ -297,6 +326,8 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     ...approvalPart.options,
     command: "string",
     output: "value",
+    outputStatus: "string",
+    outputError: "string",
     resizable: "boolean",
     outputHeight: "number",
     exitCode: "number",
@@ -355,6 +386,13 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     });
 
     const step = base.api(context);
+    let outputMessage = store.get().outputMessage;
+    store.subscribe(() => {
+      const state = store.get();
+      if (outputMessage === state.outputMessage) return;
+      outputMessage = state.outputMessage;
+      if (state.open) announce(outputMessage);
+    });
     // The same array while its pieces hold, so the title part renders only when its words change.
     let panel: HTMLElement | null = null;
     const commit = (details: { reason: TerminalResizeReason; event?: Event | undefined }) => {
@@ -399,7 +437,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
       },
       titleSpans: ({ waiting, title, command }) => spans(waiting, title, command),
       get copy() {
-        if (!store.get().hasOutput) return undefined;
+        if (!canCopyOutput(store.get())) return undefined;
         return async (event?: Event) => {
           const text = store.get().ansi.text();
           const details = event
@@ -426,7 +464,10 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         };
       },
       measureLine: (index, el) => virtual.measure(index, el),
-      recovery: createFocusRecovery({ fallback: () => context.element("viewport") }),
+      recovery: createFocusRecovery({
+        fallback: () =>
+          (showsOutput(store.get()) && context.element("viewport")) || context.element("trigger"),
+      }),
     };
   },
   slots: (slot) => {
@@ -490,7 +531,8 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         selects: outsideOutput,
         role: "button",
         focus: "native",
-        present: (state) => state.hasOutput,
+        present: canCopyOutput,
+        bind: (el, part) => part.api.recovery.bind(el, part),
         press: ({ api }, event) => void api.copy?.(event),
         attrs: (state) => ({
           type: "button",
@@ -505,21 +547,29 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         selects: outsideOutput,
         present: (state) => state.resizable && showsOutput(state),
         state: (state, { api }) => api.resizeState(state),
-        bind: (el, { api }) => {
+        bind: (el, part) => {
+          const { api } = part;
           const unbind = api.bindResize(el);
+          const recover = api.recovery.bind(el, part);
           const panel = el.querySelector("[data-terminal-resize-panel]");
-          if (!panel) return unbind;
-          // Resizable measures a fixed track. Only the output panel and grip take up space in the step.
           const observer = new ResizeObserver(([entry]) => {
             const height = entry?.borderBoxSize[0]?.blockSize;
             if (height) el.style.setProperty("--kind-terminal-output-height", `${height}px`);
           });
-          observer.observe(panel, { box: "border-box" });
+          if (panel) observer.observe(panel, { box: "border-box" });
           return () => {
             observer.disconnect();
+            recover();
             unbind();
           };
         },
+      }),
+      "output-status": slot<BaseSlotProps, { text: string }>({
+        selects: outsideOutput,
+        role: "status",
+        present: (state) => state.outputMessage !== "",
+        state: (state) => ({ text: state.outputMessage }),
+        attrs: (state) => ({ "data-output-status": state.outputStatus, "aria-live": "off" }),
       }),
       viewport: slot({
         selects: outsideOutput,
@@ -534,7 +584,14 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
           "aria-live": "off",
           "data-following": state.following ? "" : undefined,
         }),
-        bind: (el, { api }) => api.bindViewport(el),
+        bind: (el, part) => {
+          const recover = part.api.recovery.bind(el, part);
+          const unbind = part.api.bindViewport(el);
+          return () => {
+            recover();
+            unbind();
+          };
+        },
       }),
       output: slot<BaseSlotProps, { rows: readonly VirtualItem[] }>({
         selects: selects<TerminalState, TerminalApi, BaseSlotProps>({ lines: [] }),
@@ -560,7 +617,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         role: "button",
         focus: "native",
         press: ({ api }) => api.scrollToEnd(),
-        present: (state) => !state.following || state.jumpExiting,
+        present: (state) => showsOutput(state) && (!state.following || state.jumpExiting),
         attrs: (state) => ({ type: "button", "data-motion": state.motion }),
         // Enters and leaves through CSS on UI SDK's `data-starting-style` and `data-ending-style`.
         bind: (el, part) => {

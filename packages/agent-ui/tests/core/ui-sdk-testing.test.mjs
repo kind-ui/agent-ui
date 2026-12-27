@@ -115,6 +115,7 @@ const cases = {
     options: { messageCount: 2, marks: [1], turnMarks: [0], newSince: 1, onLoadEarlier: noop },
     keys: { row: ["0", "1"], mark: ["1"], "turn-mark": ["0"], "new-since": ["1"] },
   },
+  followJump: { options: {} },
   previewFrame: {
     options: { src: "https://preview.example.dev/" },
     keys: { viewport: ["desktop", "tablet", "mobile"] },
@@ -273,6 +274,7 @@ const cases = {
     },
     keys: { row: ["a"] },
   },
+  stepGroupHeader: { options: { count: 3, meta: "Ready for review" } },
   streamingText: { options: { text: "Hello", caret: true }, keys: { chunk: ["0"] } },
   subagent: { options: { ...step, agentName: "Researcher", result: "Found it", onCancel: noop } },
   subagentPanel: {

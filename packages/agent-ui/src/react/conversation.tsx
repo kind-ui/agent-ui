@@ -1,6 +1,6 @@
 "use client";
 
-import { conversationPrimitive } from "@kind-ui/agent-ui/core";
+import { conversationPrimitive, type FollowController, followJumpPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, memo } from "react";
 
@@ -37,8 +37,22 @@ export const ConversationViewport = conversation.Viewport;
  */
 export const ConversationContent = conversation.Content;
 export const ConversationRow = conversation.Row;
-/** Its text is the new-message count, written by the primitive; render it without children. */
-export const ConversationJump = conversation.Jump;
+const FollowJump = createParts(followJumpPrimitive, { root: "button" }).Root;
+export const conversationJumpPart = conversation.Jump;
+
+/** Render without children. Pass a controller to use the button outside a Conversation. */
+export const ConversationJump = /* @__PURE__ */ memo(function ConversationJump({
+  controller,
+  ...props
+}: ComponentProps<typeof conversation.Jump> & { controller?: FollowController }) {
+  return controller ? (
+    <FollowJump {...props} followController={controller}>
+      {({ label }) => label}
+    </FollowJump>
+  ) : (
+    <conversation.Jump {...props} />
+  );
+});
 export const ConversationEmpty = conversation.Empty;
 export const ConversationEmptyTitle = conversation.EmptyTitle;
 export const ConversationEmptyDescription = conversation.EmptyDescription;

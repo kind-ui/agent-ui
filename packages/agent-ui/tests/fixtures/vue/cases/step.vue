@@ -1,5 +1,5 @@
 <script lang="ts">
-export const variants = ["list", "reduced", "none"] as const;
+export const variants = ["list", "reduced", "none", "lazy"] as const;
 </script>
 
 <script setup lang="ts">
@@ -81,13 +81,14 @@ onMounted(() =>
       <StepChildren />
     </Step>
   </StepList>
-  <Step v-else :motion="variant === 'reduced' ? 'reduced' : 'none'" :status="status">
+  <Step v-else :motion="variant === 'reduced' ? 'reduced' : 'none'" :status="status" :lazy="variant === 'lazy'">
     <StepTrigger>
       <StepIcon />
-      <StepTitle>{{ variant === "reduced" ? "Reduced" : "Instant" }}</StepTitle>
+      <StepTitle>{{ variant === "lazy" ? "Deferred details" : variant === "reduced" ? "Reduced" : "Instant" }}</StepTitle>
     </StepTrigger>
     <StepContent>
-      <p>Step details.</p>
+      <input v-if="variant === 'lazy'" aria-label="Note" />
+      <p v-else>Step details.</p>
     </StepContent>
   </Step>
 </template>

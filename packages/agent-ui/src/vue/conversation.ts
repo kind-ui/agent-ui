@@ -1,6 +1,6 @@
-import { conversationPrimitive } from "@kind-ui/agent-ui/core";
+import { conversationPrimitive, type FollowController, followJumpPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { defineComponent, h, type Slots, type VNodeChild } from "vue";
+import { defineComponent, type FunctionalComponent, h, type Slots, type VNodeChild } from "vue";
 
 const conversation = createParts(conversationPrimitive, {
   root: "div",
@@ -35,8 +35,25 @@ export const ConversationViewport = conversation.Viewport;
  */
 export const ConversationContent = conversation.Content;
 export const ConversationRow = conversation.Row;
-/** Its text is the new-message count, written by the primitive; render it without children. */
-export const ConversationJump = conversation.Jump;
+const FollowJump = createParts(followJumpPrimitive, { root: "button" }).Root;
+
+/** Render without children. Pass a controller to use the button outside a Conversation. */
+export const ConversationJump: FunctionalComponent<
+  InstanceType<typeof conversation.Jump>["$props"] & { controller?: FollowController },
+  Record<never, never>,
+  InstanceType<typeof conversation.Jump>["$slots"]
+> = ({ controller, ...attrs }, { slots }) =>
+  controller
+    ? h(
+        FollowJump,
+        { ...attrs, followController: controller },
+        {
+          ...slots,
+          default: ({ state }: { state: { label: string } }) => state.label,
+        },
+      )
+    : h(conversation.Jump, attrs, slots);
+ConversationJump.inheritAttrs = false;
 export const ConversationEmpty = conversation.Empty;
 export const ConversationEmptyTitle = conversation.EmptyTitle;
 export const ConversationEmptyDescription = conversation.EmptyDescription;

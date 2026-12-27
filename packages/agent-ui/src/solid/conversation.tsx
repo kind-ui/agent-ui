@@ -1,4 +1,4 @@
-import { conversationPrimitive } from "@kind-ui/agent-ui/core";
+import { conversationPrimitive, type FollowController, followJumpPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
@@ -36,8 +36,23 @@ export const ConversationViewport = conversation.Viewport;
  */
 export const ConversationContent = conversation.Content;
 export const ConversationRow = conversation.Row;
-/** Its text is the new-message count, written by the primitive; render it without children. */
-export const ConversationJump = conversation.Jump;
+const FollowJump = createParts(followJumpPrimitive, { root: "button" }).Root;
+
+/** Render without children. Pass a controller to use the button outside a Conversation. */
+export function ConversationJump(
+  props: ComponentProps<typeof conversation.Jump> & { controller?: FollowController },
+) {
+  const rest = omit(props, "controller");
+  return (
+    <Show when={props.controller} fallback={<conversation.Jump {...rest} />}>
+      {(controller) => (
+        <FollowJump {...rest} followController={controller()}>
+          {(state) => state.label}
+        </FollowJump>
+      )}
+    </Show>
+  );
+}
 export const ConversationEmpty = conversation.Empty;
 export const ConversationEmptyTitle = conversation.EmptyTitle;
 export const ConversationEmptyDescription = conversation.EmptyDescription;

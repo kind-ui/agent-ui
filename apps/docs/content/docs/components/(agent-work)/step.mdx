@@ -40,6 +40,21 @@ Set `status` as the work moves along: `pending`, `running`, `awaiting-input`, `c
 
 When a step completes, fails, is cancelled or needs input, it tells screen readers politely. The content stays in the page while it's closed, so the browser's find in page still reaches it.
 
+### Mounting Content on First Open
+
+Pass `lazy` when a closed step has details you don't need to render yet. `StepContent` mounts the first time the step opens, including if it starts open or opens automatically. It stays mounted on later closes, so inputs keep their values and find in page can reach the details after that first open. `StepChildren` stays outside the panel.
+
+In Web Components, put the deferred children in a native `<template>` inside `<kind-step-content>`. Children you put directly in the content have already been created by the browser.
+
+```html
+<kind-step lazy>
+  <kind-step-trigger><button type="button">Read the logs</button></kind-step-trigger>
+  <kind-step-content>
+    <template><p>Three requests timed out.</p></template>
+  </kind-step-content>
+</kind-step>
+```
+
 ### Elapsed Time
 
 Pass `startedAt` as an ISO 8601 date-time and include `StepMeta` in the trigger to show how long the step has been running. The timer starts when the component mounts, updates once a second, and stops when the status changes. Screen readers hear the time from the trigger's description instead, in 15-second steps once 15 seconds have passed, so the button's name doesn't change every second. A stalled message takes its place when there hasn't been an update.
@@ -76,7 +91,7 @@ Put steps in a `StepList` so the keyboard moves between them with the arrow keys
 
 ## API Reference
 
-<auto-type-table path="../../../../../../packages/agent-ui/src/core/step/base.ts" name="StepOptions" />
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/step/step.ts" name="StepOptions" />
 
 <FrameworkNames name="step" />
 

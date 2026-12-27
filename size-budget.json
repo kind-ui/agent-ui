@@ -1,12 +1,16 @@
 {
   "notes": {
-    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash.",
-    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash.",
-    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta.",
+    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash, then to 353,375 for host following and Jump, the Step Group header, lazy panels and Terminal output states.",
+    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash, then to 382,675 for the host-owned controls and Terminal output states.",
+    "imports conversationPrimitive": "Raised 55,550 to 55,575 for the shared follow transition and stick binding. The standalone controller and Jump tree-shake.",
+    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta. Raised to 20,825 for sharing disclosure and summary behavior with the header.",
+    "imports terminalPrimitive": "Raised 26,250 to 26,610 for lazy mounting and separate loading, error and truncated output states.",
+    "imports toolPrimitive": "Raised 15,900 to 15,990 for mounting the content on first open.",
+    "imports checkpointPrimitive": "Raised 43,600 to 43,650 for pinning the host viewport on restore without affecting a replacement conversation.",
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 352100,
+  "./core": 353375,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -54,7 +58,7 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 381250
+    "./core": 382675
   },
   "imports": {
     "stepBase": 8400,
@@ -66,7 +70,7 @@
     "documentPrimitive": 8500,
     "generatedImagePrimitive": 47400,
     "fileTreePrimitive": 43850,
-    "terminalPrimitive": 26250,
+    "terminalPrimitive": 26610,
     "stackTracePrimitive": 19100,
     "testResultsPrimitive": 17150,
     "transcriptPrimitive": 23950,
@@ -90,12 +94,12 @@
     "conversationSearchPrimitive": 75650,
     "threadSearchPrimitive": 69950,
     "confirmationPrimitive": 46000,
-    "toolPrimitive": 15900,
-    "stepGroupPrimitive": 20800,
+    "toolPrimitive": 15990,
+    "stepGroupPrimitive": 20825,
     "diffPrimitive": 42500,
     "changeReviewPrimitive": 18450,
-    "checkpointPrimitive": 43600,
-    "conversationPrimitive": 55550,
+    "checkpointPrimitive": 43650,
+    "conversationPrimitive": 55575,
     "markdownViewPrimitive": 64300,
     "markdownTablePrimitive": 10150,
     "codeBlockPrimitive": 11800,

@@ -1,12 +1,12 @@
 <script lang="ts">
-export const variants = ["all", "live", "titles", "command", "large"] as const;
+export const variants = ["all", "live", "titles", "command", "large", "header"] as const;
 </script>
 
 <script setup lang="ts">
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { onMounted, shallowRef } from "vue";
 import { StepList, StepListItem } from "../../../../src/vue/step.js";
-import { StepGroup, StepGroupRow as VirtualRow, StepGroupRows, StepGroupViewport } from "../../../../src/vue/step-group.js";
+import { StepGroup, StepGroupHeader, StepGroupRow as VirtualRow, StepGroupRows, StepGroupViewport } from "../../../../src/vue/step-group.js";
 import {
   SubagentContent,
   SubagentIcon,
@@ -38,6 +38,7 @@ const itemsOf = (rows: StepGroupRow[]) =>
   rows.map(({ id, status, kind, target }) => ({ id, status, kind, target }));
 
 const rows = shallowRef(live);
+const hostOpen = shallowRef(false);
 const changes: StepGroupHandle["changes"] = [];
 const onOpenChange = (open: boolean, details: { reason: string }) => changes.push({ open, reason: details.reason });
 
@@ -150,5 +151,11 @@ onMounted(() => {
       </StepGroupRows>
     </StepGroupViewport>
   </StepGroup>
+  <template v-else-if="variant === 'header'">
+    <StepGroupHeader :count="1" meta="Ready for review" :open="hostOpen" @open-change="hostOpen = $event" />
+    <ul id="host-work" :hidden="!hostOpen">
+      <li>Checked the build</li>
+    </ul>
+  </template>
   <p v-else data-no-case>No case</p>
 </template>

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { layerOf } from "../layer.js";
 
 type Fixture = {
   kindHost: {
@@ -9,6 +10,10 @@ type Fixture = {
     permit: boolean;
   };
   kindCheckpoint: { restore(restored: boolean): void };
+  kindFollow: {
+    get(): { following: boolean };
+    update(count: number, change: "reset"): void;
+  };
   kindAnnounced: string[];
   agent: { act(input: unknown): Promise<unknown> };
 };
@@ -92,6 +97,43 @@ test("Restore asks first, starting on Cancel, and Escape and Cancel close withou
   await expect(dialog(page)).toBeHidden();
   await expect(trigger(page)).toBeFocused();
   expect(await restores(page)).toEqual([]);
+});
+
+test("only a successful conversation restore pins an external scroller", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "The external follow controller fixture is in React.");
+  await open(page, "outside-conversation");
+  const following = () => page.evaluate(() => (window as unknown as Fixture).kindFollow.get().following);
+  const distance = () =>
+    page.locator("[data-host-scroller]").evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  await expect.poll(distance).toBeGreaterThan(24);
+  await trigger(page).click();
+  await dialog(page).getByRole("radio", { name: "Code only" }).click();
+  await confirm(page).click();
+  await settle(page, 0, "resolve");
+  await expect(dialog(page)).toBeHidden();
+  expect(await following()).toBe(false);
+  expect(await distance()).toBeGreaterThan(24);
+
+  await trigger(page).click();
+  await dialog(page).getByRole("radio", { name: "Conversation only" }).click();
+  await confirm(page).click();
+  await settle(page, 1, "reject");
+  await expect(dialog(page).getByText("Couldn't restore. Try again.")).toBeVisible();
+  expect(await following()).toBe(false);
+  expect(await distance()).toBeGreaterThan(24);
+  await confirm(page).click();
+  await page.evaluate(() => (window as unknown as Fixture).kindFollow.update(20, "reset"));
+  await settle(page, 2, "resolve");
+  await expect(dialog(page)).toBeHidden();
+  expect(await following()).toBe(false);
+  expect(await distance()).toBeGreaterThan(24);
+
+  await trigger(page).click();
+  await dialog(page).getByRole("radio", { name: "Conversation only" }).click();
+  await confirm(page).click();
+  await settle(page, 3, "resolve");
+  await expect.poll(following).toBe(true);
+  await expect.poll(distance).toBeLessThanOrEqual(1);
 });
 
 test("a restore that rejects keeps the dialog open with the error, then works again", async ({ page }) => {

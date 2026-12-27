@@ -9,17 +9,15 @@ import {
 } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepGroupItem, StepStatus } from "../../types/index.js";
-import { aggregateStatus } from "../aggregate.js";
 import { definePrimitive } from "../define-primitive.js";
-import { bindStepPanel, type StepApi, type StepOptions, type StepState, stepBase } from "../step/base.js";
-import { plainText } from "../words.js";
+import { bindStepPanel, type StepApi, type StepOptions, type StepState } from "../step/base.js";
+import { stepGroupDisclosure } from "./disclosure.js";
 import {
   isFinished,
   type StepGroupKinds,
   type StepGroupTitleStyle,
   stepGroupFinished,
-  stepGroupMeta,
-  stepGroupTitle,
+  stepGroupWords,
 } from "./title.js";
 
 export type StepGroupOptions = StepOptions & {
@@ -117,48 +115,7 @@ const firstRows = (items: readonly StepGroupItem[]): VirtualItem[] =>
     size: ROW_HEIGHT,
   }));
 
-const statusOf = (options: StepGroupOptions) =>
-  aggregateStatus((options.items ?? NO_ITEMS).map((item) => item.status));
-
-const base = stepBase<StepGroupState, StepGroupApi, StepGroupOptions>({
-  kind: "step-group",
-  status: statusOf,
-  // The group's outcomes are read as one sentence of the steps that finished, below; a waiting step says so itself.
-  announcement: () => undefined,
-  // A closed group never hides a waiting step, even after a person closed it; folding waits (`bindFold`).
-  nextOpen: ({ status, open, userToggled, autoOpen }) => {
-    if (autoOpen === "never") return open;
-    if (status === "awaiting-input") return true;
-    return status === "running" && !userToggled ? true : open;
-  },
-});
-
-const words = (options: StepGroupOptions, status: StepStatus, open: boolean) => {
-  const items = options.items ?? NO_ITEMS;
-  const title =
-    options.label ??
-    stepGroupTitle({
-      status,
-      items,
-      kinds: options.kinds,
-      maxClauses: options.maxClauses,
-      current: options.current,
-      titleStyle: options.titleStyle,
-      durationSeconds: options.durationSeconds,
-    });
-  const meta = stepGroupMeta({
-    status,
-    items,
-    open,
-    durationSeconds: options.durationSeconds,
-    titleStyle: options.titleStyle,
-  });
-  return {
-    title,
-    meta,
-    name: meta ? `${plainText(title)}, ${meta.split(" · ").join(", ")}` : plainText(title),
-  };
-};
+const base = stepGroupDisclosure<StepGroupState, StepGroupApi, StepGroupOptions>("step-group");
 
 const presentation = (options: StepGroupOptions) => ({
   items: options.items ?? NO_ITEMS,
@@ -191,7 +148,7 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     return {
       ...state,
       ...view,
-      ...words(options, state.status, state.open),
+      ...stepGroupWords(options, state.status, state.open),
       virtualize,
       virtualRows: virtualize ? firstRows(view.items) : [],
       virtualSize: virtualize ? view.items.length * ROW_HEIGHT : 0,
@@ -251,7 +208,7 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
       if (!force && wordStatus === status && wordOpen === open) return;
       wordStatus = status;
       wordOpen = open;
-      const next = words(context.options(), status, open);
+      const next = stepGroupWords(context.options(), status, open);
       if (next.title !== title || next.meta !== meta) store.set(next);
     };
     store.subscribe(() => reword());

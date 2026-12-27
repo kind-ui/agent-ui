@@ -13,7 +13,8 @@ import { createCopy } from "../clipboard.js";
 import type { Highlight } from "../code-block/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createPendingAction } from "../pending.js";
-import { type StepApi, type StepOptions, type StepState, stepAnnouncement, stepBase } from "../step/base.js";
+import { type StepApi, stepAnnouncement } from "../step/base.js";
+import { type LazyStepOptions, type LazyStepState, lazyStepBase } from "../step/lazy.js";
 import { WORDS } from "../words.js";
 import { humanizeToolName, toolCode, toolStatus, toolValue } from "./format.js";
 
@@ -32,7 +33,7 @@ export type ToolRetryDetails = { reason: "retry-press" | "imperative"; source: C
 /** A call's title in words, from its status: "Reading `sign-in.ts`" while running, "Read `sign-in.ts`" when done. */
 export type ToolHeading = (call: ToolHeadingInput) => string;
 
-export type ToolOptions = Omit<StepOptions, "status" | "label"> &
+export type ToolOptions = Omit<LazyStepOptions, "status" | "label"> &
   ApprovalPartOptions & {
     /** The call to show, from the host. Update it as its input streams, its approval moves and its output arrives. */
     call?: ToolCall;
@@ -65,7 +66,7 @@ export type ToolOptions = Omit<StepOptions, "status" | "label"> &
 /** The Confirmation the approval part renders. */
 export type ToolApprovalState = ApprovalPartState;
 
-export type ToolState = StepState &
+export type ToolState = LazyStepState &
   ApprovalState & {
     /** The `heading`, else the `label`, else the call's `title`, else its name as words. Code is in backticks. */
     title: string;
@@ -159,7 +160,7 @@ type ToolSlots = {
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type ToolPrimitive = ReturnType<typeof definePrimitive<ToolOptions, ToolState, ToolApi, ToolSlots>>;
 
-const base = stepBase<ToolState, ToolApi, ToolOptions>({
+const base = lazyStepBase<ToolState, ToolApi, ToolOptions>({
   kind: "tool",
   // Spec §4.1: a denial and a cancellation are separate outcomes, though both show as `cancelled`.
   announcement: (status, title, state) =>
