@@ -1,4 +1,5 @@
-const warned = new WeakSet<Element>();
+// Kept per root, so StrictMode's second bind doesn't warn again but a child moved to another Composer does.
+const warnedByRoot = new WeakMap<HTMLElement, WeakSet<Element>>();
 
 export function warnUnplacedChildren(root: HTMLElement): (() => void) | undefined {
   try {
@@ -7,6 +8,8 @@ export function warnUnplacedChildren(root: HTMLElement): (() => void) | undefine
     return;
   }
 
+  const warned = warnedByRoot.get(root) ?? new WeakSet<Element>();
+  warnedByRoot.set(root, warned);
   const check = () => {
     frame = 0;
     const grid = root.querySelector('[data-slot="file-input-dropzone"]');
