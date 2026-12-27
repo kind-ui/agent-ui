@@ -290,6 +290,7 @@ export interface KindModelSelectorElement
   actions?: (Omit<NonNullable<PickerOptions["actions"]>[number], "icon"> & { icon?: ModelIcon })[];
   /** Keeps the favorites and recents, from UI SDK's `createLocalStorage`. */
   storage?: ModelSelectorOptions["storage"];
+  messages?: ModelSelectorOptions["messages"];
   labels?: ModelSelectorOptions["labels"];
   get value(): string | string[] | null;
   set value(value: string | string[]);

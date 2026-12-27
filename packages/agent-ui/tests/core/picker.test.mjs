@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pickerPages, pickerPrimitive } from "@kind-ui/agent-ui/core";
+import { pickerBase, pickerPages, pickerPrimitive } from "@kind-ui/agent-ui/core";
+import { definePrimitive } from "@ui-sdk/core";
 
 const items = [
   { value: "a", label: "A", group: "Projects" },
@@ -73,6 +74,25 @@ test("only the chosen leaf is checked while check is on; rows that open pages, a
   ]);
   const off = checked(pickerPages(items, actions, { ...options, check: false }));
   assert.ok(off.every(([, value]) => value === undefined));
+});
+
+test("picker pages describe multi-selection without a translation", () => {
+  const [first] = pickerPages(items, actions, { ...options, chosen: ["a", "x"] });
+  const [a, b] = first.sections[0].rows;
+  assert.equal(a.option["aria-description"], "Selected");
+  assert.equal(b.option["aria-description"], "Not selected");
+});
+
+test("a multi-value picker summarizes its selection without a translation", () => {
+  const primitive = definePrimitive({
+    name: "kind-multiple-picker-test",
+    ...pickerBase({ kind: "multiple-picker-test", label: "Projects", toItems: () => items }),
+  });
+  const instance = primitive({ defaultValue: ["a", "x"] });
+  const state = instance.get();
+
+  assert.equal(instance.api.triggerState(state).text, "2 selected");
+  assert.equal(instance.api.name(state), "Projects, 2 selected");
 });
 
 const picker = (options) => {

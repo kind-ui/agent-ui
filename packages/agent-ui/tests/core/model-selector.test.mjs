@@ -68,6 +68,24 @@ test("multi-select uses the catalog for the trigger count and each row's selecti
   assert.equal(instance.api.itemState(state, "i:local").row.option["aria-description"], "Non choisi");
 });
 
+test("changing only the selection count text keeps the open model list's rows", () => {
+  const options = {
+    models,
+    multiple: true,
+    defaultValue: ["opus", "sonnet"],
+    defaultFavorites: ["opus"],
+    defaultOpen: true,
+  };
+  const instance = modelSelectorPrimitive(options);
+  const before = instance.api.commandState(instance.get()).pages;
+
+  instance.setOptions({ ...options, labels: { selectionCount: "{count} models" } });
+  const state = instance.get();
+
+  assert.equal(instance.api.triggerState(state).text, "2 models");
+  assert.equal(instance.api.commandState(state).pages, before);
+});
+
 test("multi-select toggles models, reports an array, and leaves the list open", () => {
   const changes = [];
   const instance = modelSelectorPrimitive({

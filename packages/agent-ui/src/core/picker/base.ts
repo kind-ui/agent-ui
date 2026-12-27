@@ -34,7 +34,15 @@ import { memo } from "../memo.js";
 import type { Label, Translate } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
-import { keyKind, keyValue, type PickerPage, type PickerRow, pickerLeaves, pickerPages } from "./pages.js";
+import {
+  keyKind,
+  keyValue,
+  type PickerPage,
+  type PickerRow,
+  pickerLeaves,
+  pickerPages,
+  type SelectionDescriptions,
+} from "./pages.js";
 
 /** `"item-press"`: a person chose a row. `"imperative"`: an `api` call, like an agent's `setValue` or `run`. */
 export type PickerValueChangeReason = "item-press" | "imperative";
@@ -649,23 +657,19 @@ export const pickerBase = <
       };
       const onPagesChange = (pages: string[]) => store.set({ pages: pages.map(keyValue) });
 
+      const descriptionsOf = memo((selected: string, notSelected: string) => ({ selected, notSelected }));
+      const translatedDescriptions = memo(
+        (text: Translate<PickerSelectionMessages> | undefined) =>
+          text && descriptionsOf(text("selected"), text("notSelected")),
+      );
       const pages = memo(
         (
           items: PickerItem<unknown>[],
           actions: PickerAction<unknown>[],
           value: Value | null,
           backLabel: string,
-          text: Translate<PickerSelectionMessages> | undefined,
-        ) =>
-          pickerPages(items, actions, {
-            chosen: value,
-            check,
-            backLabel,
-            descriptions:
-              text && Array.isArray(value)
-                ? { selected: text("selected"), notSelected: text("notSelected") }
-                : undefined,
-          }),
+          descriptions: SelectionDescriptions | undefined,
+        ) => pickerPages(items, actions, { chosen: value, check, backLabel, descriptions }),
       );
       const rows = memo((all: PickerPage[]) => {
         const byKey = new Map<string, PickerRow>();
@@ -687,7 +691,10 @@ export const pickerBase = <
             : { items: viewOf(state), actions: state.actions, matched: true };
       const pagesOf = (state: PickerBaseState<Value>) => {
         const { items, actions } = rowsOf(state);
-        return pages(items, actions, state.value, state.backLabel, state.selectionText);
+        const descriptions = Array.isArray(state.value)
+          ? translatedDescriptions(state.selectionText)
+          : undefined;
+        return pages(items, actions, state.value, state.backLabel, descriptions);
       };
 
       const commandState = memo(
@@ -754,7 +761,7 @@ export const pickerBase = <
       }));
       const selectionSummary = ({ value, selectionText }: PickerBaseState<Value>) =>
         Array.isArray(value) && value.length > 1
-          ? selectionText?.("selectionCount", { count: value.length })
+          ? (selectionText?.("selectionCount", { count: value.length }) ?? `${value.length} selected`)
           : undefined;
 
       // Command fires each on `ui-command`, which carries the new value in `detail.value`.

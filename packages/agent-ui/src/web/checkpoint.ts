@@ -1,5 +1,6 @@
 import {
   type CheckpointApi,
+  type CheckpointOptions,
   type CheckpointRestoreDetails,
   type CheckpointScopeState,
   type CheckpointState,
@@ -178,6 +179,8 @@ export type KindCheckpointEvents = {
 export interface KindCheckpointElement
   extends UiElement<KindCheckpointEvents>,
     AttributeProperties<typeof checkpointPrimitive, "api" | "open" | "followController"> {
+  messages?: CheckpointOptions["messages"];
+  labels?: CheckpointOptions["labels"];
   canRestore: boolean;
   canCompare: boolean;
   open: boolean;

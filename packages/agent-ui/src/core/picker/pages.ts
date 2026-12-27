@@ -76,13 +76,18 @@ const option = (value: string, label: string, rest: Partial<PickerOption> = {}):
   ...rest,
 });
 
-type SelectionDescriptions = { selected: string; notSelected: string };
+export type SelectionDescriptions = { selected: string; notSelected: string };
+
+export const defaultSelectionDescriptions: SelectionDescriptions = {
+  selected: "Selected",
+  notSelected: "Not selected",
+};
 
 const itemRow = (
   item: PickerItem<unknown>,
   chosen: string | string[] | null,
   check: boolean,
-  descriptions: SelectionDescriptions | undefined,
+  descriptions: SelectionDescriptions,
 ): PickerRow => {
   const opens = item.items !== undefined;
   const keywords = [...(item.keywords ?? []), ...(item.description ? [item.description] : [])];
@@ -102,7 +107,7 @@ const itemRow = (
       ...(check &&
         !opens &&
         (Array.isArray(chosen)
-          ? descriptions && {
+          ? {
               "aria-description": chosen.includes(item.value)
                 ? descriptions.selected
                 : descriptions.notSelected,
@@ -150,7 +155,7 @@ export function pickerPages(
     chosen,
     check,
     backLabel,
-    descriptions,
+    descriptions = defaultSelectionDescriptions,
   }: {
     chosen: string | string[] | null;
     check: boolean;

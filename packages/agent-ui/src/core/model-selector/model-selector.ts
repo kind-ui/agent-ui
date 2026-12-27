@@ -363,8 +363,16 @@ const base = pickerBase<ModelSelectorOptions, string | string[]>({
         rail: boolean,
         favorites: string[],
         recents: string[],
-        labels: ModelSelectorLabels,
-      ) => modelItems(items, { tab, rail, favorites, recents, labels }),
+        favoritesLabel: string,
+        recentLabel: string,
+      ) =>
+        modelItems(items, {
+          tab,
+          rail,
+          favorites,
+          recents,
+          labels: { favorites: favoritesLabel, recent: recentLabel },
+        }),
     );
     return (picker) => {
       const state = picker as ModelSelectorState;
@@ -375,7 +383,8 @@ const base = pickerBase<ModelSelectorOptions, string | string[]>({
         state.providerRail,
         state.pinning ? state.favorites : noIds,
         state.recording ? state.shownRecents : noIds,
-        state.labels,
+        state.labels.favorites,
+        state.labels.recent,
       );
     };
   },

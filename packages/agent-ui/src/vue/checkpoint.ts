@@ -59,7 +59,7 @@ export const Checkpoint = defineComponent({
           ]),
       });
   },
-});
+}) as unknown as typeof parts.Root;
 
 export const CheckpointLine = parts.Line;
 
