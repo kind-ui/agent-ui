@@ -34,7 +34,7 @@ export type ModelControlProps = Omit<
 };
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+ * One button for the model and its effort that opens one menu: your toggles, then Model,
  * Effort and Context window, each a submenu showing its value, then your own choices. Any `children` replace the
  * trigger and the content, inside UI SDK Menu.
  */
@@ -48,16 +48,8 @@ const triggerContent = ({ model, effort }: ModelControlTriggerState) => (
     <span data-model-control-model="">{model.label}</span>
     {effort ? (
       <>
-        {/* Spaces around the "·", so the accessible name reads "GPT-5 · High"; the trigger's gap spaces it on screen. */}{" "}
-        <span data-model-control-separator="">·</span>{" "}
-        {/* Every level's label shares one cell and only the chosen one shows, so the trigger keeps its width. */}
-        <span data-model-control-effort="">
-          {effort.options.map((option) => (
-            <span key={option.value} data-current={option.value === effort.value ? "" : undefined}>
-              {option.label}
-            </span>
-          ))}
-        </span>
+        {" "}
+        <span data-model-control-effort="">{effort.label}</span>
       </>
     ) : null}
     <span data-menu-chevron="" />
@@ -101,7 +93,9 @@ export function ModelControlContent({ children = DEFAULT_ROWS, ...props }: Model
   );
 }
 
-const DEFAULT_ROWS = ({ rows }: SettingsMenuContentState) => <SettingsMenuRows rows={rows} />;
+const DEFAULT_ROWS = ({ rows, notes }: SettingsMenuContentState) => (
+  <SettingsMenuRows rows={rows} notes={notes} />
+);
 
 // Shared, so an update doesn't render the default parts' wrappers again.
 const DEFAULT_PARTS = (
