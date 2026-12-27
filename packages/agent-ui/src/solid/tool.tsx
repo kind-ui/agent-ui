@@ -1,7 +1,7 @@
-import { codeSpans, toolPrimitive } from "@kind-ui/agent-ui/core";
-import type { ComponentProps } from "@solidjs/web";
+import { codeSpans, type ToolResult, toolPrimitive } from "@kind-ui/agent-ui/core";
+import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { For, omit, Show } from "solid-js";
+import { createContext, createMemo, For, omit, Show, useContext } from "solid-js";
 import { toolCodeBlock as ToolCodeBlock } from "./code-block.js";
 import { Confirmation } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
@@ -143,11 +143,45 @@ export function ToolInput(props: ToolInputProps) {
   );
 }
 
+/** Renders a call's result in place of its output code, like a web search's results as Sources. */
+export type ToolResultRenderer = (result: ToolResult) => JSX.Element;
+
+type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+
+const ToolResultContext = createContext<() => ToolResultRenderers>(() => ({}));
+
+export type ToolResultsProps = {
+  /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
+  renderers: ToolResultRenderers;
+  children?: JSX.Element;
+};
+
+/** Gives every Tool inside it a renderer for its result kind, beside any renderers around it. */
+export function ToolResults(props: ToolResultsProps) {
+  const outer = useContext(ToolResultContext);
+  const merged = createMemo(() => ({ ...outer(), ...props.renderers }));
+  return <ToolResultContext value={merged}>{props.children}</ToolResultContext>;
+}
+
+function ToolOutputBody(props: { result: ToolResult | undefined; children: JSX.Element }) {
+  const renderers = useContext(ToolResultContext);
+  const render = createMemo(() => {
+    const { result } = props;
+    return result && Object.hasOwn(renderers(), result.kind) ? renderers()[result.kind] : undefined;
+  });
+  return (
+    <Show when={render()} fallback={props.children}>
+      {(renderer) => (props.result ? renderer()(props.result) : null)}
+    </Show>
+  );
+}
+
 export type ToolOutputProps = ComponentProps<typeof parts.Output>;
 
 /**
- * The output, once there is one: text as markdown, any other value as code. Labeled "Preliminary" until it's final,
- * with its copy button, unless you pass children. The code block is named by the tool, like "search_docs output".
+ * The output, once there is one: through the result renderer `ToolResults` gives its kind, else text as markdown and
+ * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you pass children.
+ * The code block is named by the tool, like "search_docs output".
  */
 export function ToolOutput(props: ToolOutputProps) {
   return (
@@ -162,20 +196,22 @@ export function ToolOutput(props: ToolOutputProps) {
               </span>
               <ToolOutputCopy />
             </div>
-            <Show
-              when={state.kind === "markdown"}
-              fallback={
-                <ToolCodeBlock
-                  aria-label={state.label}
-                  code={state.text}
-                  language="json"
-                  streaming={state.preliminary}
-                  highlight={state.highlight}
-                />
-              }
-            >
-              <Markdown source={state.text} streaming={state.preliminary} highlight={state.highlight} />
-            </Show>
+            <ToolOutputBody result={state.result}>
+              <Show
+                when={state.kind === "markdown"}
+                fallback={
+                  <ToolCodeBlock
+                    aria-label={state.label}
+                    code={state.text}
+                    language="json"
+                    streaming={state.preliminary}
+                    highlight={state.highlight}
+                  />
+                }
+              >
+                <Markdown source={state.text} streaming={state.preliminary} highlight={state.highlight} />
+              </Show>
+            </ToolOutputBody>
           </>
         ))}
     </parts.Output>

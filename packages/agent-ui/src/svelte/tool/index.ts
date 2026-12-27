@@ -8,9 +8,11 @@ import ToolError from "./ToolError.svelte";
 import ToolInput from "./ToolInput.svelte";
 import ToolMeta from "./ToolMeta.svelte";
 import ToolOutput from "./ToolOutput.svelte";
+import ToolResults from "./ToolResults.svelte";
 import ToolRetry from "./ToolRetry.svelte";
 import ToolTitle from "./ToolTitle.svelte";
 
+export type { ToolResultRenderer } from "./results.js";
 export {
   Tool,
   ToolApproval,
@@ -20,6 +22,7 @@ export {
   ToolInput,
   ToolMeta,
   ToolOutput,
+  ToolResults,
   ToolRetry,
   ToolTitle,
 };
@@ -34,6 +37,7 @@ export type ToolTitleProps = ComponentProps<typeof ToolTitle>;
 export type ToolApprovalProps = ComponentProps<typeof ToolApproval>;
 export type ToolInputProps = ComponentProps<typeof ToolInput>;
 export type ToolOutputProps = ComponentProps<typeof ToolOutput>;
+export type ToolResultsProps = ComponentProps<typeof ToolResults>;
 export type ToolMetaProps = ComponentProps<typeof ToolMeta>;
 export type ToolErrorProps = ComponentProps<typeof ToolError>;
 export type ToolRetryProps = ComponentProps<typeof ToolRetry>;

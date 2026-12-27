@@ -105,7 +105,8 @@ const drawResult = (output: Element, result: ToolResult | undefined) => {
     drawnResults.delete(output);
     return false;
   }
-  if (drawn && drawn.result.value === result.value && drawn.result.preliminary === result.preliminary) return true;
+  if (drawn && drawn.result.value === result.value && drawn.result.preliminary === result.preliminary)
+    return true;
   const element = render(result, drawn?.element);
   element.setAttribute("data-tool-result", "");
   if (element !== drawn?.element) {

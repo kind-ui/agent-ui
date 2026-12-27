@@ -70,6 +70,9 @@ const parts = createParts(subagentPrimitive, {
   icon: "span",
   title: "span",
   meta: "span",
+  link: "a",
+  open: "button",
+  progress: "p",
   content: "div",
   children: "div",
   cancel: "button",
@@ -82,8 +85,9 @@ export type SubagentProps = Omit<ComponentProps<typeof parts.Root>, "children"> 
 };
 
 /**
- * A subagent's run: its status, name and avatar, then its own steps, a Stop button while `onCancel` is set, and
- * its `result` once complete. Its `children` are the steps; to arrange the parts yourself, use `SubagentRoot`.
+ * A subagent's run: its status, name and avatar, Open while it has an `href` or `onOpen`, its latest `progress`, then
+ * its own steps, a Stop button while `onCancel` is set, and its `result` once complete. Its `children` are the steps;
+ * to arrange the parts yourself, use `SubagentRoot`.
  */
 export function Subagent(props: SubagentProps) {
   return (
@@ -94,6 +98,9 @@ export function Subagent(props: SubagentProps) {
         <SubagentTitle />
         <SubagentMeta />
       </SubagentTrigger>
+      <SubagentLink />
+      <SubagentOpen />
+      <SubagentProgress />
       <SubagentContent>
         <SubagentChildren>{props.children}</SubagentChildren>
       </SubagentContent>
@@ -139,12 +146,40 @@ export function SubagentTitle(props: SubagentTitleProps) {
 
 export type SubagentMetaProps = ComponentProps<typeof parts.Meta>;
 
-/** The status in words, like "Working" or "Done in 12 s", unless you pass children. */
+/**
+ * The status in words, like "Working" or "Done in 12 s", or what needs attention, then the `model`, unless you pass
+ * children.
+ */
 export function SubagentMeta(props: SubagentMetaProps) {
   return (
     <parts.Meta {...omit(props, "children")}>
       {props.children ?? ((state: { label: string }) => state.label)}
     </parts.Meta>
+  );
+}
+
+export type SubagentLinkProps = ComponentProps<typeof parts.Link>;
+
+/** A link to `href`, the subagent's own view. Reads "Open" unless you pass children. Rendered only with an `href`. */
+export function SubagentLink(props: SubagentLinkProps) {
+  return <parts.Link {...omit(props, "children")}>{props.children ?? "Open"}</parts.Link>;
+}
+
+export type SubagentOpenProps = ComponentProps<typeof parts.Open>;
+
+/** Calls `onOpen`. Reads "Open" unless you pass children. Rendered only with `onOpen` and no `href`. */
+export function SubagentOpen(props: SubagentOpenProps) {
+  return <parts.Open {...omit(props, "children")}>{props.children ?? "Open"}</parts.Open>;
+}
+
+export type SubagentProgressProps = ComponentProps<typeof parts.Progress>;
+
+/** The latest `progress`, unless you pass children. Rendered until the subagent completes. */
+export function SubagentProgress(props: SubagentProgressProps) {
+  return (
+    <parts.Progress {...omit(props, "children")}>
+      {props.children ?? ((state: { progress: string }) => state.progress)}
+    </parts.Progress>
   );
 }
 

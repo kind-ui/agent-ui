@@ -21,6 +21,8 @@ const parts = createParts(confirmationPrimitive, {
   detail: "div",
   outcome: "div",
   "outcome-icon": "span",
+  byline: "span",
+  note: "div",
 });
 
 export type ConfirmationProps = ComponentProps<typeof parts.Root>;
@@ -86,8 +88,8 @@ export function ConfirmationRisk(props: ConfirmationRiskProps) {
 export type ConfirmationReasonProps = ComponentProps<typeof parts.Reason>;
 
 /**
- * A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option, once a person's Deny
- * opens it.
+ * A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option once a person's Deny
+ * opens it, or once a person presses a decision option that asks for feedback.
  */
 export function ConfirmationReason(props: ConfirmationReasonProps) {
   return (
@@ -97,7 +99,7 @@ export function ConfirmationReason(props: ConfirmationReasonProps) {
           <KindTextarea
             controller={state.controller}
             readonly={state.readOnly}
-            aria-label="Reason for denying"
+            aria-label={state.label}
             placeholder="Add a reason (optional)"
             rows={2}
           />
@@ -164,9 +166,39 @@ export function ConfirmationDetail(props: ConfirmationDetailProps) {
   );
 }
 
+export type ConfirmationNoteProps = ComponentProps<typeof parts.Note>;
+
+/** The `disabledReason`, unless you pass children. Rendered under the choices while `disabled`. */
+export function ConfirmationNote(props: ConfirmationNoteProps) {
+  return (
+    <parts.Note {...omit(props, "children")}>
+      {props.children ?? ((state: { text: string }) => state.text)}
+    </parts.Note>
+  );
+}
+
+export type ConfirmationBylineProps = ComponentProps<typeof parts.Byline>;
+
+/** Who decided and when, from the decision's `by` and `at`, unless you pass children. */
+export function ConfirmationByline(props: ConfirmationBylineProps) {
+  return (
+    <parts.Byline {...omit(props, "children")}>
+      {props.children ??
+        ((state: { text: string; at: string | undefined }) => (
+          <Show when={state.at} fallback={state.text}>
+            {(at) => <time datetime={at()}>{state.text}</time>}
+          </Show>
+        ))}
+    </parts.Byline>
+  );
+}
+
 export type ConfirmationOutcomeProps = ComponentProps<typeof parts.Outcome>;
 
-/** Where the request stands, like "Approved", with the denial's reason, unless you pass children. */
+/**
+ * Where the request stands, like "Approved", with the denial's reason and who decided and when, unless you pass
+ * children.
+ */
 export function ConfirmationOutcome(props: ConfirmationOutcomeProps) {
   return (
     <parts.Outcome {...omit(props, "children")}>
@@ -180,6 +212,7 @@ export function ConfirmationOutcome(props: ConfirmationOutcomeProps) {
             <Show when={state.reason}>
               <span data-confirmation-reason="">{state.reason}</span>
             </Show>
+            <ConfirmationByline />
           </>
         ))}
     </parts.Outcome>
@@ -216,6 +249,7 @@ function DefaultParts() {
         )}
       </ConfirmationChoices>
       <ConfirmationDetail />
+      <ConfirmationNote />
       <ConfirmationOutcome />
     </>
   );

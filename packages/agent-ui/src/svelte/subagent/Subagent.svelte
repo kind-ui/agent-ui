@@ -1,5 +1,6 @@
 <!--
-  A subagent's run: its status, name and avatar, then its own steps, a Stop button while `onCancel` is set, and
+  A subagent's run: its status, name and avatar, Open while it has an `href` or `onOpen`, its latest `progress`, then
+  its own steps, a Stop button while `onCancel` is set, and
   its `result` once complete. Its `children` are the steps; to arrange the parts yourself, use `SubagentRoot`.
 -->
 <script lang="ts">
@@ -7,7 +8,10 @@
   import { parts } from "./parts.js";
   import SubagentAvatar from "./SubagentAvatar.svelte";
   import SubagentCancel from "./SubagentCancel.svelte";
+  import SubagentLink from "./SubagentLink.svelte";
   import SubagentMeta from "./SubagentMeta.svelte";
+  import SubagentOpen from "./SubagentOpen.svelte";
+  import SubagentProgress from "./SubagentProgress.svelte";
   import SubagentResult from "./SubagentResult.svelte";
   import SubagentTitle from "./SubagentTitle.svelte";
 
@@ -27,7 +31,10 @@
     /><SubagentTitle
     /><SubagentMeta
   /></parts.Trigger
-  ><parts.Content
+  ><SubagentLink
+  /><SubagentOpen
+  /><SubagentProgress
+  /><parts.Content
     ><parts.Children>{@render steps?.()}</parts.Children
   ></parts.Content
   ><SubagentCancel

@@ -1,14 +1,17 @@
-<!-- "Answered" with each question and its answer, or "Skipped", unless you pass children. -->
+<!--
+  "Answered" with each question and its answer, or "Skipped", then who answered and when, unless you pass children.
+-->
 <script lang="ts">
   import type { QuestionSummaryItem } from "@kind-ui/agent-ui/core";
   import type { ComponentProps } from "svelte";
   import { parts } from "./parts.js";
+  import QuestionByline from "./QuestionByline.svelte";
 
   let { children, ...props }: ComponentProps<typeof parts.Summary> = $props();
 </script>
 
 {#snippet defaultSummary({ outcome, items }: { outcome: string; items: QuestionSummaryItem[] })}
-  <span data-question-outcome=""><parts.SummaryIcon />{outcome}</span
+  <span data-question-outcome=""><parts.SummaryIcon />{outcome}<QuestionByline /></span
   >{#if items.length > 0}
     <dl>
       {#each items as item (item.id)}

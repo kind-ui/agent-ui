@@ -21,7 +21,6 @@ export const WORDS = {
   deadlinePassed: "Expired",
   decide: "Decide",
   denyReason: "Reason for denying",
-  feedback: "Feedback",
   allowThisTool: "Allow this tool?",
   steer: "Steer",
   steerNow: "Steer now",

@@ -17,6 +17,9 @@ const parts = createParts(subagentPrimitive, {
   icon: "span",
   title: "span",
   meta: "span",
+  link: "a",
+  open: "button",
+  progress: "p",
   content: "div",
   children: "div",
   cancel: "button",
@@ -58,11 +61,27 @@ export const SubagentTitle = withDefault<{ title: string }>(
   ({ state }) => state.title,
 );
 
-/** The status in words, like "Working" or "Done in 12 s", unless you fill the slot. */
+/**
+ * The status in words, like "Working" or "Done in 12 s", or what needs attention, then the `model`, unless you fill
+ * the slot.
+ */
 export const SubagentMeta = withDefault<{ label: string }>(
   parts.Meta,
   "SubagentMeta",
   ({ state }) => state.label,
+);
+
+/** A link to `href`, the subagent's own view. Reads "Open" unless you fill the slot. Rendered only with an `href`. */
+export const SubagentLink = withDefault(parts.Link, "SubagentLink", () => "Open");
+
+/** Calls `onOpen`. Reads "Open" unless you fill the slot. Rendered only with `onOpen` and no `href`. */
+export const SubagentOpen = withDefault(parts.Open, "SubagentOpen", () => "Open");
+
+/** The latest `progress`, unless you fill the slot. Rendered until the subagent completes. */
+export const SubagentProgress = withDefault<{ progress: string }>(
+  parts.Progress,
+  "SubagentProgress",
+  ({ state }) => state.progress,
 );
 
 /** Calls `onCancel`. Reads "Stop" unless you fill the slot. Rendered only while the subagent can be stopped. */
@@ -82,7 +101,8 @@ export const SubagentResult = withDefault<{ result: string }>(parts.Result, "Sub
 );
 
 /**
- * A subagent's run: its status, name and avatar, then its own steps, a Stop button while `onCancel` is set, and its
+ * A subagent's run: its status, name and avatar, Open while it has an `href` or `onOpen`, its latest `progress`, then
+ * its own steps, a Stop button while `onCancel` is set, and its
  * `result` once complete. Its default slot holds the steps, like a `StepList` of `Tool`s; to arrange the parts
  * yourself, use `SubagentRoot`.
  */
@@ -100,6 +120,9 @@ export const Subagent = defineComponent({
             h(SubagentTitle),
             h(SubagentMeta),
           ]),
+          h(SubagentLink),
+          h(SubagentOpen),
+          h(SubagentProgress),
           h(SubagentContent, null, () => h(SubagentChildren, null, () => slots.default?.())),
           h(SubagentCancel),
           h(SubagentResult),

@@ -138,7 +138,8 @@ export type ToolOutputProps = ComponentProps<typeof parts.Output>;
 
 /**
  * The output, once there is one: through the result renderer `ToolResults` gives its kind, else text as markdown and
- * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you pass children. The code block is named by the tool, like "search_docs output".
+ * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you pass children. The
+ * code block is named by the tool, like "search_docs output".
  */
 export function ToolOutput({
   children = ({ label, kind, text, preliminary, highlight, result }) => (

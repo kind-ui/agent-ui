@@ -35,7 +35,8 @@ export type SubagentProps = Omit<ComponentProps<typeof parts.Root>, "children"> 
 
 /**
  * A subagent's run: its status, name and avatar, Open while it has an `href` or `onOpen`, its latest `progress`,
- * then its own steps, a Stop button while `onCancel` is set, and its `result` once complete. Its `children` are the steps; to arrange the parts yourself, use `SubagentRoot`.
+ * then its own steps, a Stop button while `onCancel` is set, and its `result` once complete. Its `children` are the
+ * steps; to arrange the parts yourself, use `SubagentRoot`.
  */
 export function Subagent({ children, ...props }: SubagentProps) {
   return (

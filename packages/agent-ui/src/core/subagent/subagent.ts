@@ -29,7 +29,10 @@ export type SubagentOptions = StepOptions & {
   attention?: string;
   /** Where the subagent's own view lives, like its thread. Shows Open as a link. Only `http`, `https` and `mailto`. */
   href?: string;
-  /** Called when Open is pressed. Shows Open as a button while set and there's no `href`; with one, the link calls it too. */
+  /**
+   * Called when Open is pressed. Shows Open as a button while set and there's no `href`; with one, the link calls it
+   * too.
+   */
   onOpen?: (details: ActionDetails) => unknown;
   /**
    * Called when the subagent is stopped. Shows the Stop button while set and the subagent hasn't finished. Return

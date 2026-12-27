@@ -150,6 +150,7 @@ export default {
     "wave-2/status.spec.ts",
     "wave-3/notice.spec.ts",
     "wave-3/guardrail-notice.spec.ts",
+    "wave-3/agent-history.spec.ts",
 
     "wave-2/reasoning.spec.ts",
     "wave-2/tool.spec.ts",

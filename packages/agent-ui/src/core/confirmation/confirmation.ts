@@ -583,7 +583,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         });
       },
       reasonState: (state) =>
-        reasonState(!isOpen(state), state.composingOption === undefined ? WORDS.denyReason : WORDS.feedback),
+        reasonState(!isOpen(state), state.composingOption === undefined ? WORDS.denyReason : "Feedback"),
       recovery: createFocusRecovery({
         fallback: () => context.options().focusFallback?.() ?? context.element("outcome"),
       }),

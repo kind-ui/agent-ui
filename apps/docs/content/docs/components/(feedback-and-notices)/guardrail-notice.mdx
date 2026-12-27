@@ -54,6 +54,10 @@ Pass `detail` to add **Why?**. Pressing it, or Enter or Space on it, shows the d
 
 At full motion the detail slides open; under `prefers-reduced-motion`, or with `motion="reduced"`, it fades in over 120 ms, and with `motion="none"` it shows at once.
 
+### Inside a Row
+
+Pass `compact` to show only the reason, its detail and its actions, for a row that already has its own title, like a blocked tool call. The icon, title and box go, and the notice is still named by its `label`.
+
 ### Dismiss and Announcements
 
 **Dismiss**, `focusFallback` and the announcements work as in [Notice](./notice.mdx): a guardrail notice added after the page loads announces its title once.
