@@ -212,7 +212,7 @@ export const components = {
     title: "Diff",
     description:
       "One file's changes or a run's, with Keep and Undo for each file and change, Keep all and Undo all, and comment threads on lines.",
-    uses: ["internal-textarea"],
+    uses: ["internal-textarea", "markdown"],
   },
   "change-review": {
     group: "output",
@@ -674,6 +674,7 @@ const internalInfo = (name, suffix) => ({
 const localized = new Set([
   "code-block",
   "connection-status",
+  "diff",
   "guardrail-notice",
   "markdown",
   "markdown-table",

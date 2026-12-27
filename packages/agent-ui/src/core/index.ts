@@ -978,6 +978,8 @@ export {
 export { costName } from "./cost.js";
 export { type Countdown, type CountdownOptions, countdownText, createCountdown } from "./countdown.js";
 export {
+  createDiffController,
+  DIFF_MESSAGES,
   type DiffAction,
   type DiffActionDetails,
   type DiffAnchor,
@@ -986,11 +988,15 @@ export {
   type DiffColumn,
   type DiffCommentDetails,
   type DiffCommentDraft,
+  type DiffCommentEdit,
+  type DiffCommentTarget,
   type DiffCommentView,
   type DiffComposerInputState,
   type DiffComposerView,
+  type DiffController,
   type DiffFileView,
   type DiffLineView,
+  type DiffMessages,
   type DiffOpenReason,
   type DiffOptions,
   type DiffPiece,
