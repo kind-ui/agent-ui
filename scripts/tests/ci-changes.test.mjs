@@ -12,6 +12,12 @@ test("prose outside the docs site runs nothing", () =>
 test("docs content runs only the docs job", () =>
   assert.deepEqual(classify(["apps/docs/content/docs/step.mdx", "README.md"]), { ...none, docs: true }));
 
+test("Markdown-only changes skip browsers even in CI and package directories", () =>
+  assert.equal(
+    classify([".github/CI.md", "packages/agent-ui/src/core/README.md", "tests/browser/guide.mdx"]).browser,
+    false,
+  ));
+
 test("a component runs the code and browser jobs", () =>
   assert.deepEqual(classify(["packages/agent-ui/src/react/step.tsx"]), { ...all, docs: false }));
 
