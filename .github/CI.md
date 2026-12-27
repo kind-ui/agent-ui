@@ -24,6 +24,23 @@ CI is the browser gate. `node scripts/affected-specs.mjs --ci` (in the Changes j
 
 Ordinary PRs cap browser work at ten jobs: six wave groups plus three shorter root groups, with room for an extra shard when all nine groups are affected. The 150-test wave split targets about 10 minutes including setup; the 20-minute timeout is a guard, not a runtime estimate. If any wave group exceeds 300 tests or the matrix needs more than ten jobs, run smoke instead of the full suite. Changes primes the npm and Chromium caches before shards start, including on a cache miss. Shards restore those caches rather than downloading Chromium independently; system packages are cached by runner image and Playwright version.
 
+#### Cold-render budget
+
+The heavy-thread budget is a separate production Chromium run. It mounts the latest of 11 turns, each with tools, terminal output, a diff and Markdown, then scrolls to the first turn. Build the fixtures and run it from the repository root:
+
+```sh
+(
+  for layer in react web vue svelte solid; do
+    npx vite build --config "packages/agent-ui/tests/fixtures/$layer/vite.config.mjs" \
+      --outDir "$PWD/artifacts/cold-render/$layer" --emptyOutDir --sourcemap || exit 1
+  done
+) && KIND_COLD_RENDER=1 npx playwright test tests/browser/wave-1/budgets.spec.ts --workers=2
+```
+
+The test caps Chromium's style recalculation work at mount and on first scroll, counting repeat visits to the same element. Frame timings are diagnostic only. Set `KIND_COLD_TRACE=1` to save a source-map-ready profile in the test's output directory. This runs separately from the development browser checks.
+
+The baseline's largest cost was style recalculation forced by UI SDK Scroll Area geometry reads. On React, first scroll spent about 7.4 s recalculating style and 0.4 s laying out; cold module evaluation was about 0.06 s. Making Kind's layout variables non-inheriting did not reduce style work. Hiding closed panels with `display: none` saved only 6–8% of style visits in React and Web Components and broke native Find, so neither experiment ships. A dependency-side change should batch geometry reads and writes and avoid measuring undisplayed areas. The fixture does not enable optional syntax highlighting.
+
 ### Full browser suite
 
 To run the full suite on demand, open **Actions → CI → Run workflow**, select the branch and enable `full-browser`. A manual run without that option runs smoke.

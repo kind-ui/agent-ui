@@ -6,7 +6,7 @@ import "./styles.css";
 const params = new URLSearchParams(location.search);
 const name = params.get("c") ?? "";
 const path = casePath(name);
-if (path)
+if (import.meta.env.DEV && path)
   document.head.append(Object.assign(document.createElement("script"), { type: "module", src: path }));
 const fixture = await loadCase(name, params.get("case") ?? "");
 const root = document.getElementById("root") as HTMLElement;
