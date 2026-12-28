@@ -14,6 +14,26 @@ test("KIND_LAYERS selects layers and refuses unknown ones", () => {
   assert.throws(() => selectedLayers("angular"), /unknown layer angular/);
 });
 
+for (const [layer, { specs }] of Object.entries(manifests))
+  test(`${layer} projects run exactly the specs its manifest lists`, () => {
+    for (const spec of specs) assert.ok(existsSync(`${root}tests/browser/${spec}`), `${spec} exists`);
+    const listed = JSON.parse(
+      execFileSync("npx", ["playwright", "test", "--list", "--reporter=json", "--pass-with-no-tests"], {
+        cwd: root,
+        env: { ...process.env, KIND_LAYERS: layer, KIND_FIXTURE_PORT_BASE: "5990" },
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+    );
+    const files = new Set();
+    const visit = (suite) => {
+      if (suite.specs?.length) files.add(suite.file);
+      for (const child of suite.suites ?? []) visit(child);
+    };
+    for (const suite of listed.suites) visit(suite);
+    assert.deepEqual([...files].sort(), [...specs].sort());
+  });
+
 test("fixture warm-up defaults on and can be skipped locally or for cold-render benchmarks", () => {
   const setup = ({ ci = "", coldRender = "", warmup } = {}) =>
     execFileSync(
@@ -41,23 +61,3 @@ test("fixture warm-up defaults on and can be skipped locally or for cold-render 
   assert.equal(setup({ ci: "true", warmup: "0" }), "true");
   assert.equal(setup({ ci: "true", coldRender: "1" }), "false");
 });
-
-for (const [layer, { specs }] of Object.entries(manifests))
-  test(`${layer} projects run exactly the specs its manifest lists`, () => {
-    for (const spec of specs) assert.ok(existsSync(`${root}tests/browser/${spec}`), `${spec} exists`);
-    const listed = JSON.parse(
-      execFileSync("npx", ["playwright", "test", "--list", "--reporter=json", "--pass-with-no-tests"], {
-        cwd: root,
-        env: { ...process.env, KIND_LAYERS: layer, KIND_FIXTURE_PORT_BASE: "5990" },
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }),
-    );
-    const files = new Set();
-    const visit = (suite) => {
-      if (suite.specs?.length) files.add(suite.file);
-      for (const child of suite.suites ?? []) visit(child);
-    };
-    for (const suite of listed.suites) visit(suite);
-    assert.deepEqual([...files].sort(), [...specs].sort());
-  });
