@@ -7,8 +7,10 @@ import {
   earlierLabel,
   elementMessages,
   type FollowController,
+  type FollowMinimapOptions,
   followJumpPrimitive,
   followJumpText,
+  followMinimapPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement, UiPartElement } from "@ui-sdk/web/events";
@@ -92,6 +94,7 @@ const drawTurns = (track: Element, turns: readonly number[]) => {
  */
 export function defineConversation(): void {
   if (customElements.get("kind-conversation")) return;
+  createParts(followMinimapPrimitive, { root: "kind-follow-minimap" });
   createParts(followJumpPrimitive, {
     root: {
       tag: "kind-follow-jump",
@@ -221,6 +224,7 @@ export type KindConversationEvents = {
 declare global {
   interface HTMLElementTagNameMap {
     "kind-follow-jump": HTMLElement & { followController?: FollowController };
+    "kind-follow-minimap": HTMLElement & FollowMinimapOptions;
   }
 }
 
@@ -236,6 +240,8 @@ export interface KindConversationElement
       | "marks"
       | "positions"
       | "turnStart"
+      | "minimapTurnStart"
+      | "turnPreview"
       | "activity"
       | "turnMarks"
     > {
@@ -261,6 +267,8 @@ export interface KindConversationElement
   rowKey?: ConversationOptions["rowKey"];
   estimateRow?: ConversationOptions["estimateRow"];
   turnStart?: ConversationOptions["turnStart"];
+  minimapTurnStart?: ConversationOptions["minimapTurnStart"];
+  turnPreview?: ConversationOptions["turnPreview"];
   /** Offers Retry while `status` is `"error"`; pressing it fires `retry`. */
   canRetry: boolean;
   /** Fires `loadearlier` as the reader nears the top; call `event.detail.waitUntil(promise)` while it loads. */

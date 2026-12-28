@@ -1,6 +1,7 @@
 import {
   codeSpans,
   type DiffColumn as DiffColumnView,
+  type DiffCommentView,
   type DiffComposerInputState,
   type DiffComposerView,
   type DiffLineView,
@@ -35,6 +36,8 @@ const parts = createParts(diffPrimitive, {
   list: "div",
   file: "div",
   "file-trigger": "button",
+  "file-header-actions": "div",
+  "file-comment": "button",
   "file-path": "span",
   "file-old-path": "span",
   "file-status": "span",
@@ -71,6 +74,8 @@ const parts = createParts(diffPrimitive, {
   "thread-toggle": "button",
   "thread-comments": "ul",
   comment: "li",
+  "comment-edit": "button",
+  "comment-delete": "button",
   "thread-reply": "button",
   "thread-resolve": "button",
   composer: "div",
@@ -156,6 +161,9 @@ export const DiffViewport = parts.Viewport;
 export const DiffHead = parts.Head;
 /** Opens and closes the file's lines. Holds its path, status and counts. */
 export const DiffFileTrigger = parts.FileTrigger;
+export const DiffFileHeaderActions = parts.FileHeaderActions;
+/** "Comment", unless you fill the default slot. */
+export const DiffFileComment = withDefault(parts.FileComment, "DiffFileComment", text);
 /** The line's number in the old file, drawn from `data-line`, so a copy holds only code. */
 export const DiffOldNumber = parts.OldNumber;
 /** The line's number in the new file, drawn from `data-line`. */
@@ -329,14 +337,23 @@ export const DiffThreadToggle = withDefault(
 );
 
 /** Its author's name and its text, unless you fill the default slot. */
-export const DiffComment = withDefault(
-  parts.Comment,
-  "DiffComment",
-  (state: { author: string | undefined; body: string }) => [
-    state.author ? h("span", { "data-diff-comment-author": "" }, state.author) : null,
-    h("span", { "data-diff-comment-body": "" }, state.body),
-  ],
-);
+export const DiffComment = withDefault(parts.Comment, "DiffComment", (state: DiffCommentView) => [
+  state.author ? h("span", { "data-diff-comment-author": "" }, state.author) : null,
+  h("div", { "data-diff-comment-body": "" }, [h(CommentMarkdown, { source: state.body })]),
+  state.canEdit || state.canDelete
+    ? h("div", { "data-diff-comment-actions": "" }, [h(DiffCommentEdit), h(DiffCommentDelete)])
+    : null,
+  state.error ? h("span", { "data-diff-error": "" }, state.error) : null,
+]);
+const CommentMarkdown = defineAsyncComponent({
+  loader: () => import("./markdown.js").then(({ Markdown }) => Markdown),
+  loadingComponent: ({ source }: { source: string }) => h("span", source),
+  delay: 0,
+});
+/** "Edit", unless you fill the default slot. */
+export const DiffCommentEdit = withDefault(parts.CommentEdit, "DiffCommentEdit", text);
+/** "Delete", unless you fill the default slot. */
+export const DiffCommentDelete = withDefault(parts.CommentDelete, "DiffCommentDelete", text);
 
 /** A `DiffComment` for each comment, while the thread is open, unless you fill the default slot. */
 export const DiffThreadComments = withDefault(
@@ -427,7 +444,7 @@ const toolParts = () => [h(DiffSplitToggle), h(DiffWrapToggle), h(DiffWhitespace
 /** How the lines show: split or unified, wrapped, whitespace ignored. */
 export const DiffTools = withDefault(parts.Tools, "DiffTools", toolParts);
 
-const fileParts = (state: { single: boolean }) => [
+const fileParts = (state: { single: boolean; canComment: boolean }) => [
   h(
     DiffFileTrigger,
     null,
@@ -439,6 +456,13 @@ const fileParts = (state: { single: boolean }) => [
     ]),
   ),
   // A single file has no summary above it to hold the tools.
+  state.canComment
+    ? h(
+        DiffFileHeaderActions,
+        null,
+        stable(() => h(DiffFileComment)),
+      )
+    : null,
   state.single ? h(DiffTools) : null,
   h(
     DiffFileActions,

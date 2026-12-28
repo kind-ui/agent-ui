@@ -212,7 +212,7 @@ export const components = {
     title: "Diff",
     description:
       "One file's changes or a run's, with Keep and Undo for each file and change, Keep all and Undo all, and comment threads on lines.",
-    uses: ["internal-textarea"],
+    uses: ["internal-textarea", "markdown"],
   },
   "change-review": {
     group: "output",
@@ -277,10 +277,10 @@ export const components = {
   },
   picker: {
     group: "composer",
-    when: "a person chooses from a long, searchable list that doesn't fit a menu.",
+    when: "a person chooses from a long, searchable list that doesn't fit a menu, or runs commands from a command palette.",
     title: "Picker",
     description:
-      "A button that opens a searchable list of choices, with groups, two-line rows, pages and footer actions.",
+      "A searchable list of choices or commands in a popover or dialog, with groups, two-line rows, shortcuts, toggles, pages and footer actions.",
     uses: ["internal-command"],
   },
   "add-menu": {

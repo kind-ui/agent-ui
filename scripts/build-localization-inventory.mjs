@@ -23,6 +23,7 @@ const localized = new Set([
 const coveredFiles = new Set([
   "clipboard.ts",
   "conversation/messages.ts",
+  "diff/messages.ts",
   "full-screen.ts",
   "messages.ts",
   "notice/words.ts",
@@ -86,7 +87,10 @@ for (const file of walk(core)) {
   const path = relative(core, file);
   const folder = path.includes("/") ? path.split("/")[0] : path.replace(/\.ts$/, "");
   const covered = localized.has(folder) || coveredFiles.has(path);
-  for (const text of strings(file)) add(folder, text, covered);
+  // A component's own catalog, before the rest of its words move to it.
+  const component =
+    coveredFiles.has(path) && path.includes("/") && !localized.has(folder) ? `${folder} catalog` : folder;
+  for (const text of strings(file)) add(component, text, covered);
 }
 for (const file of walk(react)) {
   if (!/\.tsx$/.test(file)) continue;

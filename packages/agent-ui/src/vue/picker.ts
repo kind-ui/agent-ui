@@ -6,6 +6,7 @@ import {
   type PickerRow,
   type PickerSection,
   type PickerTriggerState,
+  type PickerVirtualSection,
   pickerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
@@ -26,10 +27,11 @@ import {
 } from "./internal/command.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
-// `onAction`, whose presence offers `run`, is declared a function prop instead, which `@action` binds.
+// `onAction`, whose presence offers `run`, and `onSelect`, whose presence turns rows into commands, are declared
+// function props instead, which `@action` and `@select` bind.
 const primitive = Object.defineProperty(
   Object.assign((options: never) => pickerPrimitive(options), pickerPrimitive, {
-    options: { ...pickerPrimitive.options, onAction: "action" },
+    options: { ...pickerPrimitive.options, onAction: "action", onSelect: "action" },
   }),
   "name",
   { value: pickerPrimitive.name },
@@ -38,11 +40,13 @@ const primitive = Object.defineProperty(
 const parts = createParts(primitive, {
   root: "div",
   trigger: "button",
+  backdrop: "div",
   content: "div",
   viewport: "div",
   command: "div",
   item: "span",
   note: "p",
+  rows: "div",
 });
 
 /** An item, whose `icon` is an image URL or a node such as an inline `svg`. */
@@ -59,18 +63,21 @@ export type PickerFooterAction = Omit<NonNullable<PickerOptions["actions"]>[numb
 const iconOf = (icon: unknown) =>
   typeof icon === "string" ? h("img", { src: icon, alt: "" }) : (icon as VNode | undefined);
 
-/** The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. */
+/**
+ * The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. With `Rows`, a
+ * long list renders only the rows near view.
+ */
 export type PickerParts = Pick<
   typeof parts,
-  "Trigger" | "Content" | "Viewport" | "Command" | "Item" | "Note"
->;
+  "Trigger" | "Backdrop" | "Content" | "Viewport" | "Command" | "Item" | "Note"
+> &
+  Partial<Pick<typeof parts, "Rows">>;
 
 /**
  * The trigger, popover, list and rows of a picker, rendered through `parts`, for Model Selector and the other
  * components that spread `pickerBase` to share Picker's markup, each part named `<name><Part>` in Vue's tools.
- * `Default` renders the trigger and the popover. `icon` draws a row's icon (an image URL or a node by default; `null`
- * draws none), `trailing` what follows its `meta`, and `virtual` the list's default rows while only those near view
- * render.
+ * `Default` renders the trigger, the backdrop a dialog has and the list. `icon` draws a row's icon (an image URL or a
+ * node by default; `null` draws none), and `trailing` what follows its `meta` and shortcut.
  */
 export function pickerParts<P extends PickerParts>(
   parts: P,
@@ -78,14 +85,13 @@ export function pickerParts<P extends PickerParts>(
   {
     icon = (row: PickerRow) => iconOf(row.icon),
     trailing,
-    virtual: VirtualRows,
   }: {
     icon?: (row: PickerRow) => unknown;
     trailing?: (row: PickerRow) => unknown;
-    virtual?: Component;
   } = {},
 ) {
-  const Part = parts as unknown as Record<keyof PickerParts, Component>;
+  const Part = parts as unknown as Record<keyof PickerParts, Component | undefined> &
+    Record<Exclude<keyof PickerParts, "Rows">, Component>;
 
   const Trigger = defineComponent({
     name: `${name}Trigger`,
@@ -115,7 +121,7 @@ export function pickerParts<P extends PickerParts>(
         h(Part.Command, attrs, {
           ...slots,
           default: ({ state }: { state: PickerCommandState }) => {
-            const virtual = !slots.default && VirtualRows ? state.virtual : undefined;
+            const virtual = !slots.default && Part.Rows ? state.virtual : undefined;
             return h(KindCommand, (virtual ?? state).props, () => [
               h(KindCommandInput, {
                 "aria-label": state.label,
@@ -126,11 +132,7 @@ export function pickerParts<P extends PickerParts>(
               state.statusText !== undefined ? h(KindCommandStatus, null, () => state.statusText) : null,
               h(KindCommandEmpty, null, () => state.emptyText),
               h(KindCommandList, null, () =>
-                virtual && VirtualRows
-                  ? h(VirtualRows)
-                  : slots.default
-                    ? slots.default({ state })
-                    : defaultRows(state),
+                virtual ? h(VirtualRows) : slots.default ? slots.default({ state }) : defaultRows(state),
               ),
             ]);
           },
@@ -176,6 +178,47 @@ export function pickerParts<P extends PickerParts>(
     },
   });
 
+  // Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
+  const VirtualRows = defineComponent({
+    name: `${name}VirtualRows`,
+    setup() {
+      return () =>
+        Part.Rows
+          ? h(Part.Rows, null, {
+              default: ({ state }: { state: { sections: PickerVirtualSection[] } }) =>
+                state.sections.map((section) =>
+                  h(Fragment, { key: section.key }, [
+                    section.separatorStart !== undefined
+                      ? h(KindCommandSeparator, { style: { top: `${section.separatorStart}px` } })
+                      : null,
+                    h(KindCommandGroup, { "aria-label": section.label }, () => [
+                      section.labelStart !== undefined
+                        ? h(
+                            "span",
+                            {
+                              "data-picker-virtual-label": "",
+                              "aria-hidden": "true",
+                              style: { top: `${section.labelStart}px` },
+                            },
+                            section.label,
+                          )
+                        : null,
+                      ...section.rows.map(({ row, start, position }) =>
+                        h(RowItem, {
+                          key: row.option.value,
+                          row,
+                          index: position,
+                          style: { top: `${start}px` },
+                        }),
+                      ),
+                    ]),
+                  ]),
+                ),
+            })
+          : null;
+    },
+  });
+
   const RowItem = defineComponent({
     name: `${name}RowItem`,
     inheritAttrs: false,
@@ -209,7 +252,7 @@ export function pickerParts<P extends PickerParts>(
           ...slots,
           default:
             slots.default ??
-            (({ state: { row, description, labelSegments } }: { state: PickerItemState }) => [
+            (({ state: { row, description, labelSegments, shortcut } }: { state: PickerItemState }) => [
               iconOfRow(row),
               h("span", { "data-picker-item-text": "" }, [
                 // Marks of our own replace Command's, which draws none when it doesn't filter.
@@ -224,6 +267,14 @@ export function pickerParts<P extends PickerParts>(
                   )
                 : null,
               row.meta && row.metaLabel ? h("span", { "data-picker-meta-label": "" }, row.metaLabel) : null,
+              // The option's `aria-keyshortcuts` says it.
+              shortcut
+                ? h(
+                    "kbd",
+                    { "data-kind-kbd": "", "data-picker-shortcut": "", "aria-hidden": "true" },
+                    shortcut,
+                  )
+                : null,
               trailing?.(row),
               h("span", { "data-picker-mark": "" }),
             ]),
@@ -268,10 +319,20 @@ export function pickerParts<P extends PickerParts>(
     },
   });
 
-  const Default = () => [h(Trigger), h(Content)];
+  /** Dims the page beneath the list while it's a dialog. A press on it closes the list. */
+  const Backdrop = defineComponent({
+    name: `${name}Backdrop`,
+    inheritAttrs: false,
+    setup(_, { attrs, slots }) {
+      return () => h(Part.Backdrop, attrs, slots);
+    },
+  });
+
+  const Default = () => [h(Trigger), h(Backdrop), h(Content)];
 
   return {
     Trigger: Trigger as unknown as P["Trigger"],
+    Backdrop: Backdrop as unknown as P["Backdrop"],
     Content: Content as unknown as P["Content"],
     List,
     SectionRows,
@@ -285,8 +346,9 @@ export function pickerParts<P extends PickerParts>(
 const picker = pickerParts(parts, "Picker");
 
 /**
- * A button that shows the chosen item and opens a searchable list of them, with groups, two-line rows, pages and
- * footer actions. A default slot replaces the trigger and the list.
+ * A button that shows the chosen item and opens a searchable list of them, with groups, two-line rows, pages,
+ * shortcuts, toggles and footer actions. With `popup="dialog"` and `@select` it's a command palette. A default slot
+ * replaces the trigger and the list, so a palette opened by a shortcut can leave the trigger out.
  */
 export const Picker = defineComponent({
   name: "Picker",
@@ -298,6 +360,8 @@ export const Picker = defineComponent({
 
 /** Opens the list. Shows the chosen item's icon and label, or the `label` while none is chosen, unless you pass a slot. */
 export const PickerTrigger = picker.Trigger;
+/** Dims the page beneath the list while `popup` is `"dialog"`. A press on it closes the list. */
+export const PickerBackdrop = picker.Backdrop;
 /** The popover: the search field and the list, unless you pass a slot. Focus moves to the search field. */
 export const PickerContent = picker.Content;
 /** UI SDK Command: the search field, the empty text, and every page of rows unless you pass a slot. */
@@ -306,5 +370,5 @@ export const PickerList = picker.List;
 export const PickerSectionRows = picker.SectionRows;
 /** A row: UI SDK's `CommandItem` with the row's props, holding its `PickerItem` unless you pass a slot. */
 export const PickerRowItem = picker.RowItem;
-/** A row's content: its icon, marked label, description, `meta`, and its check or chevron. */
+/** A row's content: its icon, marked label, description, `meta`, shortcut, and its check or chevron. */
 export const PickerItem = picker.Item;

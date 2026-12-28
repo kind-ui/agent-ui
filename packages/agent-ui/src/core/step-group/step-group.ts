@@ -44,6 +44,12 @@ export type StepGroupOptions = StepOptions & {
    * @default "work"
    */
   titleStyle?: StepGroupTitleStyle;
+  /**
+   * The ids of the elements that hold the steps, space-separated, when you render them outside the group, like rows
+   * of your own virtualized list. The trigger then controls them (`aria-controls`) as well as the group's content,
+   * which holds only what you pass it: show or hide the rows from `open`.
+   */
+  controls?: string;
   /** Render only visible items with the viewport, rows and row parts. Read when the group mounts. @default false */
   virtualize?: boolean;
   /** Called when the virtual window changes. */
@@ -59,6 +65,8 @@ export type StepGroupState = StepState & {
   name: string;
   /** Whether there are too few items to group, so the steps show flat. */
   flat: boolean;
+  /** The `controls` option, trimmed: the ids of the host's elements that hold the steps, else `undefined`. */
+  controls: string | undefined;
   items: StepGroupItem[];
   virtualize: boolean;
   virtualRows: readonly VirtualItem[];
@@ -119,6 +127,7 @@ const base = stepGroupDisclosure<StepGroupState, StepGroupApi, StepGroupOptions>
 
 const presentation = (options: StepGroupOptions) => ({
   items: options.items ?? NO_ITEMS,
+  controls: options.controls?.trim() || undefined,
   flat: (options.items ?? NO_ITEMS).length < (options.minItems ?? 3),
 });
 
@@ -138,6 +147,7 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     minItems: "number",
     current: "string",
     titleStyle: "string",
+    controls: "string",
     virtualize: "boolean",
     onRowsChange: "callback",
   },
@@ -214,15 +224,23 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
     store.subscribe(() => reword());
     context.onOptions(() => queueMicrotask(() => reword(true)));
 
-    const reading = () => {
+    // The content part, and the host's elements that `controls` names.
+    const stepElements = () => {
       const content = context.element("content");
-      const doc = content?.ownerDocument;
-      if (!content || !doc) return false;
+      const root = context.element("root")?.getRootNode() as Document | ShadowRoot | undefined;
+      const hosts = (store.get().controls?.split(/\s+/) ?? []).map((id) => root?.getElementById(id));
+      return [content, ...hosts].filter((el): el is HTMLElement => el instanceof HTMLElement);
+    };
+    const reading = () => {
+      const elements = stepElements();
+      const doc = elements[0]?.ownerDocument;
+      if (!doc) return false;
       const active = doc.activeElement;
       const selection = doc.getSelection();
-      return (
-        (active !== null && content.contains(active)) ||
-        (selection !== null && !selection.isCollapsed && content.contains(selection.anchorNode))
+      return elements.some(
+        (el) =>
+          (active !== null && el.contains(active)) ||
+          (selection !== null && !selection.isCollapsed && el.contains(selection.anchorNode)),
       );
     };
     const fold = () => {
@@ -358,7 +376,11 @@ export const stepGroupPrimitive: StepGroupPrimitive = definePrimitive<
       trigger: slot({
         ...trigger,
         present: (state) => !state.flat,
-        attrs: (state, part) => ({ ...trigger.attrs?.(state, part), "aria-label": state.name }),
+        attrs: (state, part) => ({
+          ...trigger.attrs?.(state, part),
+          "aria-label": state.name,
+          ...(state.controls ? { "aria-controls": `${part.id}-content ${state.controls}` } : {}),
+        }),
       }),
       icon,
       title: slot<BaseSlotProps, { title: string }>({ ...title, state: (state) => ({ title: state.title }) }),

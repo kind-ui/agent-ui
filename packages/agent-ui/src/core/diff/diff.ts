@@ -4,6 +4,7 @@ import {
   bindFindable,
   type ChangeDetails,
   createChange,
+  createController,
   createFocusRecovery,
   createStickToBottom,
   createVirtualizer,
@@ -16,7 +17,7 @@ import {
 } from "@ui-sdk/core";
 import { createInputController } from "@ui-sdk/core/input";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { createTwoFilesPatch } from "diff";
+import { createTwoFilesPatch, formatPatch } from "diff";
 import type { DiffFile, DiffThread } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { createCopy } from "../clipboard.js";
@@ -31,6 +32,8 @@ import type {
   Comments,
   DiffCommentDetails,
   DiffCommentDraft,
+  DiffCommentEdit,
+  DiffCommentTarget,
   DiffCommentView,
   DiffComposerInputState,
   DiffComposerView,
@@ -81,6 +84,8 @@ export type DiffOpenReason = "trigger-press" | "find-in-page" | "imperative";
 export type DiffViewReason = "view-press" | "imperative";
 
 export type DiffOptions = LabelOptions<DiffMessages> & {
+  /** A handle for writing or submitting a draft from a host-owned comment editor. */
+  controller?: DiffController;
   /** One file, or a run's changes. With several, a summary with Keep all and Undo all sits above them. */
   files?: DiffFile[];
   /**
@@ -106,6 +111,8 @@ export type DiffOptions = LabelOptions<DiffMessages> & {
   /** @default the only file's path, else none */
   defaultOpen?: string[];
   onOpenChange?: (open: string[], details: ChangeDetails<DiffOpenReason>) => void;
+  /** Requests an unloaded file when it opens. Replace it in `files` with its changes. Reject to show a retry message. */
+  onLoadFile?: ((path: string) => unknown) | undefined;
   /** Side by side or unified, wrapped or not, and whether spacing counts. Save it to keep a person's choice. */
   view?: DiffView;
   /** @default { layout: "unified", wrap: false, ignoreWhitespace: false } */
@@ -133,19 +140,24 @@ export type DiffOptions = LabelOptions<DiffMessages> & {
   motion?: MotionMode;
   /**
    * Review comments, each under the line it's on. A thread whose line isn't in the diff shows first in its file, as
-   * outdated, and one on a folded line shows the lines around it. Needs line numbers. Defaults to none.
+   * outdated, and one on a folded line shows the lines around it. File-level threads appear above the patch.
    */
   threads?: DiffThread[];
   /**
-   * Offers a comment button on each line, and Reply on each thread. Return a promise to show "Sending…" until it
-   * settles: the composer closes once it resolves, and keeps its text when it rejects. Add the comment to `threads`.
+   * Offers Comment in the file header and on each line, and Reply in each thread. Add the comment to `threads`.
+   * A rejected promise keeps the composer open with its draft.
    */
   onComment?: ((comment: DiffCommentDraft, details: DiffCommentDetails) => unknown) | undefined;
   /** Offers Resolve and Reopen on each thread. It stays locked until you change the thread's `resolved`. */
   onResolve?: ((target: DiffResolveTarget, details: DiffCommentDetails) => unknown) | undefined;
+  /** Saves an edited body for a comment with `canEdit`. Update `threads` with the result. */
+  onEditComment?: ((edit: DiffCommentEdit, details: DiffCommentDetails) => unknown) | undefined;
+  /** Deletes a comment with `canDelete`. Remove it from `threads` on success. */
+  onDeleteComment?: ((target: DiffCommentTarget, details: DiffCommentDetails) => unknown) | undefined;
 };
 
 export type DiffState = {
+  /** Reads the words for loading files and comment actions, from `labels`, `messages` and the English defaults. */
   t: Translate<DiffMessages>;
   /** The region's name. */
   label: string;
@@ -221,7 +233,18 @@ export type DiffPlace = {
   found: boolean;
 };
 
+export type DiffController = Pick<DiffApi, "writeComment" | "submitComment">;
+
+/** Creates a handle for the Diff's `controller` option. */
+export const createDiffController = (): DiffController => createController<DiffController>();
+
 export type DiffApi = {
+  /** Writes into the open comment draft. */
+  writeComment: (body: string) => void;
+  /** Submits the open comment draft. */
+  submitComment: () => void;
+  /** @internal */
+  pressFileComment: (path: string, event?: Event) => void;
   /** Keeps a file, a change, or with no path every undecided file. Offered while `onKeep` is set and nothing streams. */
   readonly keep: ((path?: string, change?: number, event?: Event) => void) | undefined;
   /** Undoes a file, a change, or with no path every undecided file, without asking. Offered as `keep` is. */
@@ -314,8 +337,10 @@ type DiffSlots = {
   "wrap-toggle": DiffSlot;
   "whitespace-toggle": DiffSlot;
   list: DiffSlot<BaseSlotProps, { paths: readonly string[] }>;
-  file: DiffSlot<FromFile, { file: DiffFileView | undefined; single: boolean }>;
+  file: DiffSlot<FromFile, { file: DiffFileView | undefined; single: boolean; canComment: boolean }>;
   "file-trigger": DiffSlot<FromFile>;
+  "file-header-actions": DiffSlot<FromFile, { path: string }>;
+  "file-comment": DiffSlot<FromFile, Text>;
   "file-path": DiffSlot<FromFile, Text>;
   "file-old-path": DiffSlot<FromFile, Text>;
   "file-status": DiffSlot<FromFile, Text>;
@@ -352,6 +377,8 @@ type DiffSlots = {
   "thread-toggle": DiffSlot<FromLine, { title: string; status: string; count: string }>;
   "thread-comments": DiffSlot<FromLine, { comments: readonly string[] }>;
   comment: DiffSlot<FromLine, DiffCommentView>;
+  "comment-edit": DiffSlot<FromLine, Text>;
+  "comment-delete": DiffSlot<FromLine, Text>;
   "thread-reply": DiffSlot<FromLine, Text>;
   "thread-resolve": DiffSlot<FromLine, Text>;
   composer: DiffSlot<FromLine>;
@@ -451,14 +478,24 @@ const fromComposer = { value: { kind: "string", from: "composer" } } as const;
 
 // Each part hears only its own entry: a streamed line reaches the rows it changed and its file's table.
 const own = <Props extends { value?: string }>(
-  record: "files" | "lines" | "changes" | "tables" | "places" | "threads" | "comments" | "composer",
+  record:
+    | "files"
+    | "lines"
+    | "changes"
+    | "tables"
+    | "places"
+    | "threads"
+    | "comments"
+    | "composer"
+    | "viewport",
 ) =>
   selects<DiffState, DiffApi, Props>({
     paths: [],
-    files: record === "files" ? ({ key }) => [key] : [],
+    files: record === "files" || record === "viewport" ? ({ key }) => [key] : [],
+    ...(record !== "files" && { canComment: [] }),
     lines: record === "lines" ? ({ key }) => [key] : [],
     changes: record === "changes" ? ({ key }) => [key] : [],
-    tables: record === "tables" ? ({ key }) => [key] : [],
+    tables: record === "tables" || record === "viewport" ? ({ key }) => [key] : [],
     windows: record === "tables" ? ({ key }) => [key] : [],
     places:
       record === "places" || record === "lines" || record === "changes" || record === "composer"
@@ -533,8 +570,7 @@ const placeAttrs = (state: DiffState, key: string) => {
 export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffState, DiffApi, DiffSlots>({
   name: "kind-diff",
   options: {
-    messages: "value",
-    labels: "value",
+    controller: "value",
     files: "value",
     label: "string",
     onKeep: "action",
@@ -543,6 +579,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     open: "list",
     defaultOpen: "list",
     onOpenChange: "callback",
+    onLoadFile: "action",
     view: "value",
     defaultView: "value",
     onViewChange: "callback",
@@ -554,13 +591,19 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     threads: "value",
     onComment: "action",
     onResolve: "action",
+    onEditComment: "action",
+    onDeleteComment: "action",
+    messages: "value",
+    labels: "value",
   },
   state: (options) => {
     const t = translatorFor(DIFF_MESSAGES, options);
     const files = options.files ?? [];
     const paths = uniquePaths(files);
     const view = diffView(options.view ?? options.defaultView ?? {});
-    const parsed = new Map(files.map((file) => [file.path, fileRows(file)]));
+    const parsed = new Map(
+      files.filter((file) => file.loaded !== false).map((file) => [file.path, fileRows(file)]),
+    );
     const contents = diffContents({
       t,
       files,
@@ -612,7 +655,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     const translate = () => translatorFor(DIFF_MESSAGES, context.options());
     const change = createChange(context);
     const copy = createCopy(context, "copied", (word) => translate()(word));
-    let parsed: ReadonlyMap<string, DiffRows> = new Map();
+    let parsed = new Map<string, DiffRows>();
     const expanded = new Set<string>();
     // Moves on whenever a run opens, so a file's rows are laid out again.
     let expansions = 0;
@@ -626,8 +669,61 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     let calls = 0;
     let comments: Comments | undefined;
     let loadingComments = false;
+    const fileLoads = new Map<string, { state: "loading" | "requested" | "error" }>();
+    let unloaded = new Set<string>();
+    let loadQueued = false;
+    let rootBound = false;
+    let filesByPath = new Map<string, DiffFile>();
+    let commentOnOpen: string | undefined;
 
-    const fileOf = (path: string) => (context.options().files ?? []).find((file) => file.path === path);
+    const fileOf = (path: string) => filesByPath.get(path);
+    function openFileComment() {
+      if (!comments || !commentOnOpen || !store.get().open.includes(commentOnOpen)) return;
+      const path = commentOnOpen;
+      commentOnOpen = undefined;
+      comments.pressFile(path);
+    }
+
+    const loadOpenFiles = () => {
+      if (!rootBound || loadQueued || !unloaded.size || !context.options().onLoadFile) return;
+      loadQueued = true;
+      queueMicrotask(() => {
+        loadQueued = false;
+        if (destroyed || !rootBound) return;
+        if (!context.options().onLoadFile) return;
+        const requests: Array<[string, { state: "loading" | "requested" | "error" }]> = [];
+        for (const path of store.get().open) {
+          if (!unloaded.has(path) || fileLoads.has(path)) continue;
+          const request = { state: "loading" } as const;
+          fileLoads.set(path, request);
+          requests.push([path, request]);
+        }
+        if (!requests.length) return;
+        show(contents());
+        for (const [path, request] of requests) {
+          if (fileLoads.get(path) !== request) continue;
+          const handler = context.options().onLoadFile;
+          if (!handler || !rootBound || destroyed || !store.get().open.includes(path)) {
+            fileLoads.delete(path);
+            continue;
+          }
+          const settle = (state: "requested" | "error") => {
+            if (destroyed || fileLoads.get(path) !== request) return;
+            if (store.get().open.includes(path)) fileLoads.set(path, { state });
+            else fileLoads.delete(path);
+            show(contents());
+            if (state === "error")
+              announce(translatorFor(DIFF_MESSAGES, context.options())("loadFailedAnnouncement", { path }), {
+                priority: "polite",
+              });
+          };
+          new Promise((resolve) => resolve(handler(path))).then(
+            () => settle("requested"),
+            () => settle("error"),
+          );
+        }
+      });
+    };
 
     /** Everything in state but the rows. */
     const contents = (): Partial<DiffState> => {
@@ -645,6 +741,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         canKeep: options.onKeep !== undefined,
         canUndo: options.onUndo !== undefined,
         threads: options.threads ?? [],
+        loadStates: fileLoads,
       });
       const paths = sameList(state.paths, next.paths) ? state.paths : next.paths;
       return {
@@ -694,7 +791,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     /** A file's rows, with its threads and the composer among them once comments load. */
     const entriesOf = (path: string): readonly TableEntry[] => {
       const { entries } = tableOf(path);
-      return comments ? comments.place(path, entries, fileOf(path)?.lineNumbers !== false) : entries;
+      if (!comments) return entries;
+      const file = fileOf(path);
+      return comments.place(path, entries, file?.loaded !== false, file?.lineNumbers !== false);
     };
 
     const virtuals = new Map<string, Virtualizer>();
@@ -735,6 +834,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       const limit = total > TOTAL_LIMIT ? SHARED_LIMIT : WINDOW_LIMIT;
       for (const file of files) {
         const { path } = file;
+        if (file.loaded === false && (!comments || !state.open.includes(path))) continue;
         const shown = state.open.includes(path) || state.closing.includes(path);
         if (Object.hasOwn(rows, path) || (total > TOTAL_LIMIT && !shown)) continue;
         const { columns } = tableOf(path);
@@ -796,9 +896,19 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     };
 
     const update = () => {
-      const files = context.options().files ?? [];
+      const { files = [], onLoadFile } = context.options();
+      filesByPath = new Map(files.map((file) => [file.path, file]));
       const before = parsed;
-      parsed = new Map(files.map((file) => [file.path, fileRows(file, parsed.get(file.path))]));
+      unloaded = new Set();
+      parsed = new Map();
+      for (const file of files) {
+        if (file.loaded === false) unloaded.add(file.path);
+        else parsed.set(file.path, fileRows(file, before.get(file.path)));
+      }
+      for (const path of fileLoads.keys()) {
+        if (!onLoadFile || !unloaded.has(path)) fileLoads.delete(path);
+      }
+      if (commentOnOpen && !filesByPath.has(commentOnOpen)) commentOnOpen = undefined;
       for (const [path, rows] of before) {
         if (!parsed.has(path)) forget(path);
         else if (!continues(rows, parsed.get(path) as DiffRows)) outdate(path);
@@ -810,6 +920,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         if (threads?.length || onComment) loadComments();
       }
       show(contents());
+      loadOpenFiles();
     };
 
     // Loaded on first use, so a Diff without comments carries none of their code.
@@ -830,9 +941,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           context,
           createListFocus,
           createFocusRecovery,
+          t: () => translatorFor(DIFF_MESSAGES, context.options()),
         });
         comments.update();
         show(contents());
+        openFileComment();
       });
     };
 
@@ -873,8 +986,21 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       const view = diffView(state.view);
       const changed = view !== shownView || layoutOf(before) !== layoutOf(state);
       shownView = view;
+      const opened = before.open !== state.open;
+      let resetLoad = false;
+      if (opened && fileLoads.size) {
+        for (const [path, request] of fileLoads) {
+          if (request.state !== "loading" && !state.open.includes(path)) {
+            fileLoads.delete(path);
+            resetLoad = true;
+          }
+        }
+      }
+      if (opened) loadOpenFiles();
       if (changed) relayout();
-      else if (before.open !== state.open || before.closing !== state.closing) show();
+      else if (resetLoad) show(contents());
+      else if (opened || before.closing !== state.closing) show();
+      if (opened) openFileComment();
     });
 
     // A target stays locked until the host decides it or replaces its file (§4.1).
@@ -887,7 +1013,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       return fileDecision(file, parsed.get(file.path)) !== undefined;
     };
     const sameContent = (a: DiffFile, b: DiffFile) =>
-      a.patch === b.patch && a.before === b.before && a.after === b.after;
+      a.loaded === b.loaded &&
+      a.patch === b.patch &&
+      a.before === b.before &&
+      a.after === b.after &&
+      a.hunks === b.hunks;
 
     const releaseSettled = () => {
       const done: { action: DiffAction; key: string; path: string; all: boolean }[] = [];
@@ -1140,6 +1270,16 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     const list = createListFocus<DiffState, FileProps>(context, { slot: "file-trigger" });
 
     return {
+      writeComment: (body: string) => comments?.writeComment(body),
+      submitComment: () => comments?.submitComment(),
+      pressFileComment: (path, event) => {
+        commentOnOpen = path;
+        if (!store.get().open.includes(path) && !setOpen(path, true, { reason: "trigger-press", event })) {
+          commentOnOpen = undefined;
+          return;
+        }
+        openFileComment();
+      },
       get keep() {
         const { canKeep, streaming, paths } = store.get();
         return canKeep && !streaming && paths.length > 0
@@ -1173,13 +1313,29 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         if (store.get().paths.length === 0) return undefined;
         return (path: string) => {
           const file = fileOf(path);
-          if (!file) return Promise.resolve(false);
+          if (!file || file.loaded === false) return Promise.resolve(false);
           const view = store.get().files[path];
           const text =
             file.patch ??
-            createTwoFilesPatch(view?.oldPath ?? path, path, file.before ?? "", file.after ?? "", "", "", {
-              context: 3,
-            });
+            (file.hunks
+              ? formatPatch({
+                  oldFileName: view?.oldPath ?? path,
+                  newFileName: path,
+                  oldHeader: undefined,
+                  newHeader: undefined,
+                  hunks: file.hunks.map((hunk) => ({ ...hunk, lines: [...hunk.lines] })),
+                })
+              : createTwoFilesPatch(
+                  view?.oldPath ?? path,
+                  path,
+                  file.before ?? "",
+                  file.after ?? "",
+                  "",
+                  "",
+                  {
+                    context: 3,
+                  },
+                ));
           return copy(text);
         };
       },
@@ -1226,6 +1382,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           exited: () => store.set({ closing: store.get().closing.filter((each) => each !== path) }),
         }),
       bindRoot: (el) => {
+        rootBound = true;
+        loadOpenFiles();
         let known = 0;
         const sizes = new ResizeObserver(([entry]) => {
           const inline = entry?.contentBoxSize[0]?.inlineSize ?? 0;
@@ -1237,7 +1395,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           store.set({ wide: inline >= (needed.endsWith("px") ? Number.parseFloat(needed) : SPLIT_WIDTH) });
         });
         sizes.observe(el);
-        return () => sizes.disconnect();
+        return () => {
+          rootBound = false;
+          sizes.disconnect();
+        };
       },
       bindViewport: (el, path) => {
         // Follows the end only while the file streams, so opening a run near the end doesn't jump to it.
@@ -1529,11 +1690,15 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: "list",
       state: (state) => ({ paths: state.paths }),
     }),
-    file: slot<FromFile, { file: DiffFileView | undefined; single: boolean }>({
+    file: slot<FromFile, { file: DiffFileView | undefined; single: boolean; canComment: boolean }>({
       props: { value: "string" },
       selects: ownFile,
       role: "listitem",
-      state: (state, { key }) => ({ file: state.files[key], single: state.single }),
+      state: (state, { key }) => ({
+        file: state.files[key],
+        single: state.single,
+        canComment: state.canComment,
+      }),
       attrs: (state, { key }) => {
         const file = state.files[key];
         return {
@@ -1698,18 +1863,37 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       },
       bind: (el, { api, key }) => api.bindContent(el, key),
     }),
+    "file-header-actions": slot<FromFile, { path: string }>({
+      props: fromFile,
+      selects: outside,
+      state: (_state, { key }) => ({ path: key }),
+    }),
+    "file-comment": slot<FromFile, Text>({
+      props: fromFile,
+      selects: ownFile,
+      present: (state) => state.canComment,
+      role: "button",
+      focus: "native",
+      state: (state) => ({ text: state.t("comment") }),
+      attrs: (state, { key }) => ({
+        ...buttonAttrs("ghost"),
+        "aria-label": state.t("commentOnFile", { path: key }),
+      }),
+      press: ({ api, key }, event) => api.pressFileComment(key, event),
+    }),
     "file-note": slot<FromFile, Text>({
       props: fromFile,
       selects: ownFile,
       present: (state, { key }) => (state.files[key]?.note ?? "") !== "",
       state: (state, { key }) => ({ text: state.files[key]?.note ?? "" }),
+      attrs: () => ({ role: "status" }),
     }),
     // A Tab stop, so the keyboard can scroll a long file, as Conversation's viewport does.
     viewport: slot<FromFile>({
       props: fromFile,
-      selects: ownFile,
+      selects: own<FromFile>("viewport"),
       focus: "tab-stop",
-      present: (state, { key }) => (state.files[key]?.note ?? "") === "",
+      present: (state, { key }) => !state.files[key]?.note || (state.tables[key]?.length ?? 0) > 0,
       attrs: (state, { key }) => ({
         tabindex: "0",
         "aria-label": key,
@@ -2051,6 +2235,26 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: "listitem",
       state: (state, { key }) => state.comments[key] ?? { author: "", body: "" },
     }),
+    "comment-edit": slot<FromLine, Text>({
+      props: { value: { kind: "string", from: "comment" } },
+      selects: own<FromLine>("comments"),
+      role: "button",
+      focus: "native",
+      state: (state) => ({ text: state.t("edit") }),
+      present: (state, { key }) => state.comments[key]?.canEdit === true,
+      press: ({ api, key }) => api.comments?.openEdit(key),
+      attrs: (state, { key }) => buttonAttrs("ghost", state.comments[key]?.deleting),
+    }),
+    "comment-delete": slot<FromLine, Text>({
+      props: { value: { kind: "string", from: "comment" } },
+      selects: own<FromLine>("comments"),
+      role: "button",
+      focus: "native",
+      state: (state) => ({ text: state.t("delete") }),
+      present: (state, { key }) => state.comments[key]?.canDelete === true,
+      press: ({ api, key }, event) => api.comments?.deleteComment(key, event),
+      attrs: (state, { key }) => buttonAttrs("ghost", state.comments[key]?.deleting),
+    }),
     "thread-reply": slot<FromLine, Text>({
       props: fromThread,
       selects: ownThread,
@@ -2099,7 +2303,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state, { api }) => ({ composer: state.composer, input: api.comments?.input() }),
       attrs: () => ({ "aria-colspan": "4" }),
       on: {
-        input: (event, { api }) => api.comments?.writeComment((event.target as HTMLTextAreaElement).value),
+        input: (event, { api }) => {
+          if (event.target instanceof HTMLTextAreaElement)
+            api.comments?.writeComment(event.target.value, false);
+        },
         keydown: (event, { api }) => {
           const key = event as KeyboardEvent;
           if (key.key === "Enter" && (key.metaKey || key.ctrlKey)) {
@@ -2138,7 +2345,15 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       press: ({ api }, event) => api.comments?.submitComment(event),
       state: (state) => ({
-        text: state.t(state.composer?.working ? "sending" : state.composer?.thread ? "reply" : "comment"),
+        text: state.t(
+          state.composer?.working
+            ? "sending"
+            : state.composer?.editing
+              ? "save"
+              : state.composer?.thread
+                ? "reply"
+                : "comment",
+        ),
       }),
       attrs: (state) => ({
         ...buttonAttrs("primary", !state.composer || state.composer.empty || state.composer.working),

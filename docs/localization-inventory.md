@@ -5,7 +5,7 @@ and the React render files that read as words a person sees or hears. Vue, Svelt
 same words as React. The scan is a heuristic, so a few entries are identifiers or developer messages; check each one when
 its component moves to a catalog.
 
-## Localized (89 strings)
+## Localized (93 strings)
 
 These read their words from a messages catalog. The keys are listed on the Localization docs page.
 
@@ -34,32 +34,43 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Resuming"
 - "Retry"
 
+### conversation catalog
+
+- "Beginning of conversation"
+- "Loading earlier messages"
+
 ### diff
 
 - "Added"
-- "All changes reviewed"
 - "Binary file, not shown"
 - "Cancel"
 - "Change"
 - "Changes"
+- "Changes not loaded"
 - "Code"
 - "Comment"
 - "Comment added"
+- "Comment deleted"
+- "Comment updated"
 - "Control+Enter Meta+Enter"
 - "Couldn't add comment"
+- "Couldn't delete comment"
 - "Couldn't keep all changes"
+- "Couldn't load changes. Close and reopen to retry."
 - "Couldn't reopen"
 - "Couldn't resolve"
 - "Couldn't undo all changes"
+- "Couldn't update comment"
+- "Delete"
 - "Deleted"
+- "Edit"
+- "Edit comment"
 - "Enter"
 - "Escape"
+- "File comment"
 - "Ignore whitespace"
-- "Keep"
-- "Keep all"
-- "Keeping…"
-- "Kept"
 - "Leave a comment"
+- "Loading changes…"
 - "New code"
 - "New line"
 - "No changes"
@@ -76,14 +87,10 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Resolve"
 - "Resolved"
 - "Resolving…"
+- "Save"
 - "Sending…"
 - "Split view"
-- "This can't be undone."
-- "Undo"
-- "Undo all"
 - "Undoes changes for you"
-- "Undoing…"
-- "Undone"
 - "Undone, added"
 - "Undone, removed"
 - "View"
@@ -128,7 +135,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 - "Dismiss"
 
-## Not yet localized (663 strings)
+## Not yet localized (666 strings)
 
 ### acp-chat
 
@@ -304,16 +311,17 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 ### conversation
 
-- "Beginning of conversation"
 - "Conversation turns"
 - "Couldn't load this conversation"
 - "End"
+- "Escape"
 - "Home"
 - "Jump to latest"
 - "Jump to latest, {…}"
-- "Loading earlier messages"
+- "Jump to {…}"
 - "Responding"
 - "Response complete"
+- "The turn buttons handle navigation."
 - "Turn {…}"
 
 ### conversation (React default children)
@@ -834,6 +842,11 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Passed"
 - "Skipped"
 - "Tests"
+
+### testing
+
+- "No item \"{…}\" to pick. The menu holds: {…}"
+- "The {…} menu didn't open"
 
 ### thinking-indicator
 

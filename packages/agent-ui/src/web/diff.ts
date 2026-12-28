@@ -4,6 +4,8 @@ import {
   type DiffApi,
   type DiffCommentDetails,
   type DiffCommentDraft,
+  type DiffCommentEdit,
+  type DiffCommentTarget,
   type DiffLineView,
   type DiffOpenReason,
   type DiffOptions,
@@ -197,12 +199,40 @@ const drawThread = (row: Element, key: string, state: DiffState) => {
     owned.add(list);
     place(list, thread.comments, (comment) => element(list, "kind-diff-comment", { value: comment }));
     for (const comment of thread.comments) {
-      draw(rowsOf.get(list)?.get(comment), state.comments[comment], (part, view) =>
-        part.replaceChildren(
-          ...(view?.author ? [element(part, "span", { "data-diff-comment-author": "" }, view.author)] : []),
-          element(part, "span", { "data-diff-comment-body": "" }, view?.body ?? ""),
-        ),
-      );
+      const part = rowsOf.get(list)?.get(comment);
+      const view = state.comments[comment];
+      if (!part || !view) continue;
+      if (!part.firstElementChild) {
+        fillWith(part, `<span data-diff-comment-author></span><div data-diff-comment-body></div>`);
+      }
+      draw(part.querySelector("[data-diff-comment-author]"), view.author, text);
+      draw(part.querySelector("[data-diff-comment-body]"), view.body, (body, source) => {
+        body.textContent = source;
+        markdown ??= import("./markdown.js").then(({ defineMarkdown }) => defineMarkdown());
+        void markdown.then(
+          () => {
+            if (body.textContent === source) body.replaceChildren(element(body, "kind-markdown", { source }));
+          },
+          () => {
+            markdown = undefined;
+          },
+        );
+      });
+      const actions = part.querySelector("[data-diff-comment-actions]");
+      if (!actions && (view.canEdit || view.canDelete)) {
+        const next = element(part, "div", { "data-diff-comment-actions": "" });
+        fillWith(
+          next,
+          `<kind-diff-comment-edit><button></button></kind-diff-comment-edit><kind-diff-comment-delete><button></button></kind-diff-comment-delete>`,
+        );
+        part.append(next);
+      } else if (actions && !view.canEdit && !view.canDelete) {
+        actions.remove();
+      }
+      draw(part.querySelector("kind-diff-comment-edit"), state.t("edit"), label);
+      draw(part.querySelector("kind-diff-comment-delete"), state.t("delete"), label);
+      owned.add(part);
+      placeError(part, "[data-diff-comment-actions]", view.error ?? "");
     }
   }
   placeError(row.querySelector("kind-diff-thread-cell"), "[data-diff-thread-actions]", thread.error);
@@ -222,6 +252,7 @@ const placeError = (cell: Element | null, before: string, error: string) => {
 
 // Whether the Textarea loaded.
 let textarea: Promise<boolean> | undefined;
+let markdown: Promise<void> | undefined;
 
 const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () => void) => {
   const { composer } = state;
@@ -248,7 +279,7 @@ const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () 
   draw(row.querySelector("kind-diff-composer-cancel"), state.t("cancel"), label);
   draw(
     row.querySelector("kind-diff-composer-submit"),
-    state.t(composer.working ? "sending" : composer.thread ? "reply" : "comment"),
+    state.t(composer.working ? "sending" : composer.editing ? "save" : composer.thread ? "reply" : "comment"),
     label,
   );
 };
@@ -265,6 +296,16 @@ const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi, r
   const view = state.files[path];
   if (!view) return;
   const own = (tag: string) => file.querySelector(tag);
+  const trigger = own(":scope > kind-diff-file-trigger");
+  const headerActions = own(":scope > kind-diff-file-header-actions");
+  if (!state.canComment && headerActions && owned.has(headerActions)) headerActions.remove();
+  if (state.canComment && owned.has(file) && trigger && !headerActions) {
+    const header = element(file, "kind-diff-file-header-actions");
+    owned.add(header);
+    fillWith(header, `<kind-diff-file-comment><button></button></kind-diff-file-comment>`);
+    trigger.after(header);
+  }
+  draw(own(":scope > kind-diff-file-header-actions > kind-diff-file-comment"), state.t("comment"), label);
   draw(own("kind-diff-file-path"), view.path, (part, value) =>
     part.replaceChildren(element(part, "bdi", {}, value)),
   );
@@ -382,7 +423,16 @@ export function defineDiff(): void {
   createParts(diffPrimitive, {
     root: {
       tag: "kind-diff",
-      kinds: { canKeep: "boolean", canUndo: "boolean", canComment: "boolean", canResolve: "boolean" },
+      kinds: {
+        canKeep: "boolean",
+        canUndo: "boolean",
+        canComment: "boolean",
+        canEditComment: "boolean",
+        canDeleteComment: "boolean",
+        canResolve: "boolean",
+        canLoadFile: "boolean",
+      },
+      events: { onLoadFile: "loadfile", onEditComment: "editcomment", onDeleteComment: "deletecomment" },
       defaults: { perChange: true, agentConfirm: true },
       // Without an attribute its callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       // The handlers of a Change Review, which offer Keep and Undo without the attributes.
@@ -392,27 +442,33 @@ export function defineDiff(): void {
           canKeep,
           canUndo,
           canComment,
+          canEditComment,
+          canDeleteComment,
           canResolve,
+          canLoadFile,
           keepHandler,
           undoHandler,
           openHandler,
           viewHandler,
         } = el as KindDiffElement;
         return {
-          messages: elementMessages(el),
           ...(canKeep ? {} : { onKeep: undefined }),
           ...(canUndo ? {} : { onUndo: undefined }),
           ...(canComment ? {} : { onComment: undefined }),
+          ...(canEditComment ? {} : { onEditComment: undefined }),
+          ...(canDeleteComment ? {} : { onDeleteComment: undefined }),
           ...(canResolve ? {} : { onResolve: undefined }),
+          ...(canLoadFile ? {} : { onLoadFile: undefined }),
           ...(keepHandler && { onKeep: keepHandler }),
           ...(undoHandler && { onUndo: undoHandler }),
           ...(openHandler && { onOpenChange: openHandler }),
           ...(viewHandler && { onViewChange: viewHandler }),
+          messages: elementMessages(el),
         };
       },
       state: { view: { get: (api) => api.getView(), set: (api, view) => api.setView(view as DiffView) } },
       // The actions are getters, offered only while available, which a copied list of methods would freeze.
-      api: ["setOpen", "expand", "setView"],
+      api: ["setOpen", "expand", "setView", "writeComment", "submitComment"],
       render: (el, instance) => {
         if (!el.firstElementChild) fillWith(el, DEFAULT_PARTS);
         const paint = () => {
@@ -454,12 +510,16 @@ export function defineDiff(): void {
             owned.add(list);
             place(list, state.paths, (path) => {
               const file = element(list, "kind-diff-file", { value: path });
+              owned.add(file);
               fillWith(file, FILE_PARTS);
               return file;
             });
           }
           for (const file of el.querySelectorAll("kind-diff-file")) {
-            if (!file.firstChild) fillWith(file, FILE_PARTS);
+            if (!file.firstChild) {
+              owned.add(file);
+              fillWith(file, FILE_PARTS);
+            }
             const path = file.getAttribute("value");
             if (path !== null && file.closest("kind-diff") === el)
               drawFile(file, path, state, instance.api as DiffApi, paint);
@@ -506,6 +566,8 @@ export function defineDiff(): void {
     list: "kind-diff-list",
     file: "kind-diff-file",
     "file-trigger": { tag: "kind-diff-file-trigger", target: wrappedButton, display: "contents" },
+    "file-header-actions": "kind-diff-file-header-actions",
+    "file-comment": { tag: "kind-diff-file-comment", target: wrappedButton, display: "contents" },
     "file-path": "kind-diff-file-path",
     "file-old-path": "kind-diff-file-old-path",
     "file-status": "kind-diff-file-status",
@@ -542,6 +604,8 @@ export function defineDiff(): void {
     "thread-toggle": { tag: "kind-diff-thread-toggle", target: wrappedButton, display: "contents" },
     "thread-comments": "kind-diff-thread-comments",
     comment: "kind-diff-comment",
+    "comment-edit": { tag: "kind-diff-comment-edit", target: wrappedButton, display: "contents" },
+    "comment-delete": { tag: "kind-diff-comment-delete", target: wrappedButton, display: "contents" },
     "thread-reply": { tag: "kind-diff-thread-reply", target: wrappedButton, display: "contents" },
     "thread-resolve": { tag: "kind-diff-thread-resolve", target: wrappedButton, display: "contents" },
     composer: "kind-diff-composer",
@@ -557,7 +621,14 @@ export type KindDiffEvents = {
   openchange: UiChangeEvent<string[], DiffOpenReason>;
   viewchange: UiChangeEvent<Required<DiffView>, DiffViewReason>;
   comment: CustomEvent<{ value: DiffCommentDraft } & DiffCommentDetails & Pick<UiActionDetail, "waitUntil">>;
+  editcomment: CustomEvent<
+    { value: DiffCommentEdit } & DiffCommentDetails & Pick<UiActionDetail, "waitUntil">
+  >;
+  deletecomment: CustomEvent<
+    { value: DiffCommentTarget } & DiffCommentDetails & Pick<UiActionDetail, "waitUntil">
+  >;
   resolve: CustomEvent<{ value: DiffResolveTarget } & DiffCommentDetails & Pick<UiActionDetail, "waitUntil">>;
+  loadfile: CustomEvent<{ value: string } & Pick<UiActionDetail, "waitUntil">>;
 };
 
 export interface KindDiffElement
@@ -566,8 +637,11 @@ export interface KindDiffElement
     AttributeProperties<typeof diffPrimitive, "api"> {
   canKeep: boolean;
   canUndo: boolean;
+  canLoadFile: boolean;
   /** Offers comments, which fire `comment`; listeners call `event.detail.waitUntil(promise)`. */
   canComment: boolean;
+  canEditComment: boolean;
+  canDeleteComment: boolean;
   /** Offers Resolve and Reopen, which fire `resolve`. */
   canResolve: boolean;
   threads?: DiffOptions["threads"];
@@ -583,7 +657,7 @@ export interface KindDiffElement
   highlight?: DiffOptions["highlight"];
   view?: DiffOptions["view"];
   defaultView?: DiffOptions["defaultView"];
-  api: Pick<DiffApi, "setOpen" | "expand" | "setView">;
+  api: Pick<DiffApi, "setOpen" | "expand" | "setView" | "writeComment" | "submitComment">;
 }
 
 declare global {

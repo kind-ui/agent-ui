@@ -223,11 +223,15 @@ export {
   type FollowController,
   type FollowControllerOptions,
   type FollowEvent,
+  type FollowMinimapOptions,
+  type FollowMinimapTurn,
   type FollowSnapshot,
   type FollowState,
   followJumpPrimitive,
   followJumpText,
+  followMinimapPrimitive,
   nextFollowState,
+  type TurnPreview,
 } from "./conversation/index.js";
 export {
   createSpeechDictation,
@@ -239,6 +243,7 @@ export {
   type DictationApi,
   type DictationOptions,
   type DictationPhase,
+  type DictationPhaseChangeReason,
   type DictationPrimitive,
   type DictationState,
   type DictationStatusState,
@@ -525,9 +530,13 @@ export {
   type PickerState,
   type PickerTriggerState,
   type PickerValueChangeReason,
+  type PickerVirtual,
+  type PickerVirtualSection,
+  type PickerVirtualState,
   pickerBase,
   pickerPages,
   pickerPrimitive,
+  pickerVirtual,
 } from "./picker/index.js";
 export {
   type PlanApi,
@@ -935,7 +944,6 @@ export {
   connectionStatusText,
 } from "./connection-status/index.js";
 export type { ConversationMessages } from "./conversation/messages.js";
-export type { DiffMessages } from "./diff/messages.js";
 export { toastRegionQueue } from "./toast-source.js";
 export {
   TOASTER_MESSAGES,
@@ -995,6 +1003,8 @@ export {
 export { costName } from "./cost.js";
 export { type Countdown, type CountdownOptions, countdownText, createCountdown } from "./countdown.js";
 export {
+  createDiffController,
+  DIFF_MESSAGES,
   type DiffAction,
   type DiffActionDetails,
   type DiffAnchor,
@@ -1003,11 +1013,15 @@ export {
   type DiffColumn,
   type DiffCommentDetails,
   type DiffCommentDraft,
+  type DiffCommentEdit,
+  type DiffCommentTarget,
   type DiffCommentView,
   type DiffComposerInputState,
   type DiffComposerView,
+  type DiffController,
   type DiffFileView,
   type DiffLineView,
+  type DiffMessages,
   type DiffOpenReason,
   type DiffOptions,
   type DiffPiece,

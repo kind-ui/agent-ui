@@ -1,6 +1,8 @@
 export type {
   DiffCommentDetails,
   DiffCommentDraft,
+  DiffCommentEdit,
+  DiffCommentTarget,
   DiffCommentView,
   DiffComposerInputState,
   DiffComposerView,
@@ -9,9 +11,11 @@ export type {
   DiffThreadView,
 } from "./comments.js";
 export {
+  createDiffController,
   type DiffActionDetails,
   type DiffApi,
   type DiffColumn,
+  type DiffController,
   type DiffOpenReason,
   type DiffOptions,
   type DiffPlace,
@@ -22,6 +26,7 @@ export {
   type DiffWindow,
   diffPrimitive,
 } from "./diff.js";
+export { DIFF_MESSAGES, type DiffMessages } from "./messages.js";
 export { type DiffPiece, type DiffRow, type DiffRows, type DiffWord, diffRows } from "./rows.js";
 export type { DiffAnchor, DiffLineView, DiffTableRow, DiffView } from "./table.js";
 export {

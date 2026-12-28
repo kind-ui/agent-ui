@@ -150,6 +150,29 @@ Also reads `copy`.
 | `lost` | Connection lost, announced |
 | `restored` | Reconnected, announced |
 
+### diff
+
+Only the words for files loaded on open and for editing and deleting comments so far; the rest of Diff still shows
+English.
+
+| Key | Default |
+| --- | --- |
+| `notLoaded` | Changes not loaded, an unloaded file's note |
+| `loading` | Loading changes…, while `onLoadFile` runs |
+| `loadFailed` | Couldn't load changes. Close and reopen to retry. |
+| `loadFailedAnnouncement` | Couldn't load changes for `{path}`, announced |
+| `comment` | Comment, the file header's button |
+| `commentOnFile` | Comment on `{path}`, that button's name |
+| `fileComment` | File comment, a file comment's title |
+| `edit` | Edit |
+| `delete` | Delete |
+| `editComment` | Edit comment, the text box's name while editing |
+| `save` | Save, while editing |
+| `commentUpdated` | Comment updated, announced |
+| `commentDeleted` | Comment deleted, announced |
+| `updateFailed` | Couldn't update comment |
+| `deleteFailed` | Couldn't delete comment |
+
 ### notice
 
 Also reads `copy`. Guardrail Notice reads every key but `copyError`.

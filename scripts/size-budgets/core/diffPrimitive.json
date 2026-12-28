@@ -1,15 +1,15 @@
 {
-  "limit": 43380,
+  "limit": 44620,
+  "coreDelta": {
+    "eager": 2112,
+    "total": 2924
+  },
   "coreLazy": {
-    "comments": 4300
+    "comments": 5050
   },
   "lazy": {
     "findable-rows": 2400,
-    "comments": 4300
+    "comments": 5050
   },
-  "coreDelta": {
-    "eager": 800,
-    "total": 880
-  },
-  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 43,380 (measured 43,335) and its comments chunk to 4,300 (measured 4,253) for moving Diff's strings into the shared catalog as messages.diff. Full ./core grew 1,676 B eager and 1,759 B total over main (measured 361,495 and 390,879 B) for the integration gaps' catalogs; 800 B eager and 880 B total of that is Diff's catalog (messages.diff) and the Toaster dismiss label."
+  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 44,500 (measured 44,453) for unloaded files, structured hunks, the file header actions slot, comment actions and the diff messages catalog. The comments chunk, in ./core and standalone, raised 4,200 to 4,951 (measured 4,922) for file comments, edits, deletes and controller-driven drafts. coreDelta: the same changes add 1,412 B eager (359,819 to 361,231) and 2,164 B total (389,120 to 391,284) to the full ./core bundle. Raised to 44,620 (measured 44,578) and the comments chunk to 5,050 (measured 5,009) for moving every Diff string into messages.diff (about 100 words, plural forms and the file-comment words). coreDelta adds 700 B eager and 760 B total for the same catalog and the Toaster dismiss label."
 }

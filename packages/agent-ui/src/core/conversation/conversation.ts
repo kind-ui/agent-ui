@@ -3,8 +3,10 @@ import {
   announce,
   createController,
   createFocusRecovery,
+  createRovingFocus,
   createVirtualizer,
   css,
+  definePrimitive as defineUiSdkPrimitive,
   type FocusRecovery,
   type SlotDefinition,
   type StickToBottom,
@@ -22,8 +24,12 @@ import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import { createPendingAction } from "../pending.js";
 import { isSending } from "../sending.js";
 import { followStick, newMessages, nextFollowState } from "./follow.js";
+import type { TurnPreview } from "./follow-minimap.js";
 import { CONVERSATION_MESSAGES, type ConversationMessages } from "./messages.js";
 import type { Minimap } from "./minimap.js";
+
+type TurnCard = ReturnType<typeof import("./minimap.js")["createTurnPreviewCard"]>;
+
 import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
 import { bindConversationSelection } from "./selection.js";
 
@@ -147,11 +153,8 @@ export type ConversationOptions = LabelOptions<ConversationMessages> & {
    */
   turnMarks?: readonly number[];
   /**
-   * Draws `ConversationMinimap` beside the scrollbar: the whole conversation to scale, each turn (see `turnStart`) a
-   * mark above its answer, and a window where the view is. Pressing or dragging on it jumps there. It's a pointer aid
-   * beside the turn rail and search, which reach the same places from the keyboard, so it's hidden from assistive
-   * technology. With `virtualize`, every message sits at its estimated height, so the lines don't move as rows
-   * measure.
+   * Draws `ConversationMinimap` beside the scrollbar, with a jump button for each turn and a window over the part in
+   * view. Press or drag the track to scroll. With `virtualize`, positions use estimated row heights.
    * @default false
    */
   minimap?: boolean;
@@ -178,6 +181,14 @@ export type ConversationOptions = LabelOptions<ConversationMessages> & {
    * passes the fold, then the conversation follows it again. Scrolling away lets go, as it always does.
    */
   turnStart?: (index: number) => boolean;
+  /** Identifies minimap turns independently of turn anchoring. Defaults to `turnStart`. */
+  minimapTurnStart?: (index: number) => boolean;
+  /**
+   * The preview a turn's tick in the turn rail, or its mark in the minimap, shows while hovered or focused: a title on
+   * one line, an excerpt and when it was sent, read in the page's language and time zone. Takes the turn's message
+   * index. Return `null` for no preview.
+   */
+  turnPreview?: (index: number) => TurnPreview | null;
   /**
    * Called when the reader nears the top, within a view's height of it, to add older messages above. The conversation
    * shows "Loading earlier messages" in `ConversationEarlier` until a promise it returns settles, keeps the reader's
@@ -242,8 +253,12 @@ export type ConversationState = {
   markSteps: readonly number[];
   /** The `turnMarks` option. Not synced, so a new turn renders only the rail. */
   turnMarks: readonly number[];
-  /** The value of the turn mark holding the rail's Tab stop. */
+  /** The value of the turn tick holding the rail's Tab stop. */
   turnFocused: string | undefined;
+  /** The position in `turnMarks` of the turn the view is in, or -1 before it's read. */
+  turnCurrent: number;
+  /** The position in `turnMarks` of the first tick the rail shows: a long thread shows a window of ticks. */
+  turnWindow: number;
   /** The height of the marks' track, in pixels. */
   trackHeight: number;
   /** Room under the last message, in pixels, that keeps a new turn at the top of the view while its answer is short. */
@@ -281,6 +296,10 @@ export type ConversationApi = ConversationController & {
   bindMarks: (el: HTMLElement) => () => void;
   /** Roving focus over the turn marks, for the turn mark slot. */
   turnFocus: ListFocus<ConversationState, MarkProps>;
+  /** Shows a turn's preview beside its mark, or hides it: `"leave"` after a moment, `"close"` at once. */
+  previewTurn: (el: HTMLElement, index: number | "leave" | "close", related?: EventTarget | null) => void;
+  /** Notes keyboard focus entering or leaving the rail, which then centers its window on the focused tick. */
+  noteRailFocus: (within: boolean) => void;
   /** Asks for older messages when the earlier part nears the view. Called by the earlier part. */
   bindEarlier: (el: HTMLElement) => () => void;
   /** Calls `onRetry`. Offered while `status` is `"error"`, `onRetry` is set and no retry is pending. */
@@ -397,6 +416,21 @@ const showsEarlier = (state: ConversationState) =>
 const prefersReduced = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** How many ticks the turn rail shows at most: a longer thread shows a window of them around the current turn. */
+export const TURN_WINDOW = 15;
+
+/** The position of the first tick a rail of `count` turns shows, so the window of `size` holds `center` near its middle. */
+export const turnWindow = (count: number, center: number, size = TURN_WINDOW): number =>
+  Math.max(0, Math.min(count - size, center - Math.floor(size / 2)));
+
+/** The position in `turns` (message indexes, ascending) of the turn holding the message at `index`. */
+export const turnAt = (turns: readonly number[], index: number): number => {
+  let at = 0;
+  for (let position = 0; position < turns.length; position++)
+    if ((turns[position] ?? 0) <= index) at = position;
+  return at;
+};
+
 /** Marks closer than this, in pixels, merge into one. */
 const MARK_STEP = 4;
 const NO_MARKS: readonly number[] = [];
@@ -413,8 +447,19 @@ const markSteps = (positions: readonly number[], height: number) => {
 
 // The marks don't reach the rows, the viewport or the other parts, so a search renders only the marks; nor does the
 // reserve, which only the content reads, so a streamed answer renders no row for it.
-const MARK_KEYS = { marks: [], markSteps: [], turnMarks: [], turnFocused: [], trackHeight: [], reserve: [] };
+const MARK_KEYS = {
+  marks: [],
+  markSteps: [],
+  turnMarks: [],
+  turnFocused: [],
+  turnCurrent: [],
+  turnWindow: [],
+  trackHeight: [],
+  reserve: [],
+};
 const ROW_KEYS = {
+  turnCurrent: [],
+  turnWindow: [],
   marks: [],
   rows: [],
   size: [],
@@ -452,6 +497,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     positionKey: "string",
     positions: "value",
     turnStart: "value",
+    minimapTurnStart: "value",
+    turnPreview: "value",
     onLoadEarlier: "action",
     hasEarlier: "boolean",
     newSince: "number",
@@ -472,6 +519,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     markSteps: NO_MARKS,
     turnMarks: options.turnMarks ?? NO_MARKS,
     turnFocused: undefined,
+    turnCurrent: -1,
+    turnWindow: 0,
     trackHeight: 0,
     reserve: 0,
   }),
@@ -480,9 +529,12 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   api: (context): ConversationApi => {
     const { store } = context;
     const motion = inheritMotion(store, context.options);
+    // The ticks in the rail's window, by value: arrow keys stop at its edge, and the window follows the focused tick.
+    let shownTurns = new Set<string>();
     const turnFocus = createListFocus<ConversationState, MarkProps>(context, {
       slot: "turn-mark",
       key: "turnFocused",
+      focusable: ({ key }) => shownTurns.has(key),
       fallback: () => context.element("viewport"),
     });
     let activity = context.options().activity;
@@ -579,6 +631,94 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     let minimap: Minimap | undefined;
     let minimapLoad: Promise<Minimap | undefined> | undefined;
     context.onDestroy(() => minimap?.destroy());
+
+    // The rail's current turn is read once a frame as the view scrolls, and only with turn marks.
+    let turnFrame = 0;
+    let railFocused = false;
+    const placeWindow = () => {
+      const state = store.get();
+      const count = state.turnMarks.length;
+      const focused =
+        railFocused && state.turnFocused !== undefined
+          ? state.turnMarks.indexOf(Number(state.turnFocused))
+          : -1;
+      const center = focused >= 0 ? focused : state.turnCurrent >= 0 ? state.turnCurrent : count - 1;
+      const start = turnWindow(count, center);
+      shownTurns = new Set(state.turnMarks.slice(start, start + TURN_WINDOW).map(String));
+      if (start !== state.turnWindow) store.set({ turnWindow: start });
+    };
+    // The message at the middle of the view, or the last one while following.
+    const middleRow = () => {
+      const state = store.get();
+      if (state.following) return state.messageCount - 1;
+      const viewport = context.element("viewport");
+      if (!viewport?.isConnected) return undefined;
+      if (state.virtualize) {
+        const middle = scrollTopOf(viewport) - padding() + viewport.clientHeight / 2;
+        return (state.rows.find((row) => row.start + row.size > middle) ?? state.rows.at(-1))?.index;
+      }
+      const box = viewport.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const rows = [...rowElements].sort(([a], [b]) => a - b);
+      return (rows.find(([, el]) => el.getBoundingClientRect().bottom > middle) ?? rows.at(-1))?.[0];
+    };
+    const readTurn = () => {
+      turnFrame = 0;
+      const turns = store.get().turnMarks;
+      if (turns.length === 0) return;
+      const index = middleRow();
+      const current = index === undefined ? -1 : turnAt(turns, index);
+      if (current !== store.get().turnCurrent) store.set({ turnCurrent: current });
+      placeWindow();
+    };
+    const noteTurn = () => {
+      if (turnFrame || store.get().turnMarks.length === 0) return;
+      turnFrame = requestAnimationFrame(readTurn);
+    };
+    context.onDestroy(() => {
+      if (turnFrame) cancelAnimationFrame(turnFrame);
+    });
+
+    // The tick's preview card loads with the minimap's chunk, on the first hover or focus.
+    let preview: TurnCard | undefined;
+    let chunk: Promise<typeof import("./minimap.js")> | undefined;
+    const loadMinimapChunk = () => {
+      chunk ??= import("./minimap.js").catch((error: unknown) => {
+        chunk = undefined;
+        throw error;
+      });
+      return chunk;
+    };
+    let previewFor: HTMLElement | undefined;
+    context.onDestroy(() => preview?.close());
+    const previewTurn = (
+      el: HTMLElement,
+      index: number | "leave" | "close",
+      related?: EventTarget | null,
+    ) => {
+      if (index === "close") {
+        previewFor = undefined;
+        preview?.close();
+        return;
+      }
+      if (index === "leave") {
+        if (related instanceof Node && (el.contains(related) || preview?.contains(related))) return;
+        previewFor = undefined;
+        preview?.leave();
+        return;
+      }
+      previewFor = el;
+      loadMinimapChunk().then(
+        ({ createTurnPreviewCard }) => {
+          if (destroyed || previewFor !== el || !el.isConnected) return;
+          const rail = el.parentElement;
+          if (!rail) return;
+          preview ??= createTurnPreviewCard(rail);
+          preview.show(el, context.options().turnPreview?.(index));
+        },
+        () => {},
+      );
+    };
 
     // Room under the rows that puts the anchor at the top of the view while the view is at the end: the view's height
     // less what sits from the anchor's top to the last row's end, and the content's own padding. Rows share their
@@ -724,7 +864,14 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       const marks = options.marks ?? NO_MARKS;
       if (!sameNumbers(marks, store.get().marks)) store.set({ marks });
       const turns = options.turnMarks ?? NO_MARKS;
-      if (!sameNumbers(turns, store.get().turnMarks)) store.set({ turnMarks: turns });
+      if (!sameNumbers(turns, store.get().turnMarks)) {
+        store.set({ turnMarks: turns });
+        if (turns.length > 0) {
+          placeWindow();
+          noteTurn();
+        } else preview?.close();
+      }
+      if (previewFor) preview?.refresh(options.turnPreview?.(Number(previewFor.dataset.turn)));
       const count = options.messageCount ?? 0;
       const next = statusOf(options);
       const loaded = next === "ready" && status !== "ready";
@@ -994,6 +1141,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
 
     return {
       turnFocus,
+      previewTurn,
+      noteRailFocus: (within) => {
+        railFocused = within;
+        placeWindow();
+      },
       scrollToEnd: () => {
         const instant = resolveMotion(store.get().motion, prefersReduced()) !== "full";
         stick.scrollToBottom({ behavior: instant ? "instant" : "smooth" });
@@ -1056,6 +1208,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         const viewport = context.element("viewport");
         if (!viewport) return;
         minimap?.view();
+        noteTurn();
         if (resumeAfterSelection && !scrolledDuringSelection && scrollTopOf(viewport) < selectionTop - 1)
           scrolledDuringSelection = true;
         if (positionKey === undefined) return;
@@ -1157,6 +1310,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
               padding,
               scrollTopOf,
               rowElements,
+              focus: { definePrimitive: defineUiSdkPrimitive, createRovingFocus },
             });
             return minimap;
           },
@@ -1242,6 +1396,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         markSteps: [],
         turnMarks: [],
         turnFocused: [],
+        turnCurrent: [],
+        turnWindow: [],
         trackHeight: [],
       }),
       state: (state) => ({ rows: state.rows }),
@@ -1397,6 +1553,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       selects: selects<ConversationState, ConversationApi, MarkProps>({
         marks: [],
         markSteps: [],
+        turnCurrent: [],
+        turnWindow: [],
         rows: [],
         size: [],
         following: [],
@@ -1416,7 +1574,17 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     "turn-rail": slot({
       role: "group",
       present: (state) => state.turnMarks.length > 0,
-      attrs: () => ({ "aria-label": "Conversation turns" }),
+      attrs: (state) => ({
+        "aria-label": "Conversation turns",
+        "data-motion": state.motion,
+      }),
+      on: {
+        focusin: (_event, { api }) => api.noteRailFocus(true),
+        focusout: (event, { api, el }) => {
+          const next = (event as FocusEvent).relatedTarget;
+          if (!(next instanceof Node && el?.contains(next))) api.noteRailFocus(false);
+        },
+      },
     }),
     minimap: slot({
       selects: selects<ConversationState, ConversationApi, BaseSlotProps>({
@@ -1424,6 +1592,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         markSteps: [],
         turnMarks: [],
         turnFocused: [],
+        turnCurrent: [],
+        turnWindow: [],
         trackHeight: [],
         rows: [],
         size: [],
@@ -1436,7 +1606,9 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         loadingEarlier: [],
       }),
       present: (state) => state.minimap,
-      attrs: () => ({ "aria-hidden": "true" }),
+      role: "toolbar",
+      keys: { none: "The turn buttons handle navigation." },
+      attrs: () => ({ "aria-label": "Conversation turns", "aria-orientation": "vertical" }),
       on: {
         pointerdown: (event, { api }) => api.pressMinimap(event as PointerEvent),
       },
@@ -1446,16 +1618,50 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       props: { value: "string", ordinal: "number" },
       role: "button",
       focus: "roving",
-      attrs: (state, part) => ({
-        type: "button",
-        "aria-label": `Turn ${part.props.ordinal}`,
-        title: `Turn ${part.props.ordinal}`,
-        tabindex: part.api.turnFocus.roving.tabIndex(state, part),
-      }),
-      press: ({ api, props }) => api.scrollToIndex(Number(props.value)),
+      attrs: (state, part) => {
+        const position = part.props.ordinal - 1;
+        const start = state.turnWindow;
+        const shown = position >= start && position < start + TURN_WINDOW;
+        const current =
+          position === (state.turnCurrent >= 0 ? state.turnCurrent : state.turnMarks.length - 1);
+        return {
+          type: "button",
+          "aria-label": `Turn ${part.props.ordinal}`,
+          "aria-current": current ? "true" : undefined,
+          "data-turn": part.props.value,
+          "data-current": current ? "" : undefined,
+          // The window's first and last ticks fade when more turns lie past them.
+          "data-edge":
+            shown &&
+            ((position === start && start > 0) ||
+              (position === start + TURN_WINDOW - 1 && position < state.turnMarks.length - 1))
+              ? ""
+              : undefined,
+          hidden: shown ? undefined : "",
+          tabindex: part.api.turnFocus.roving.tabIndex(state, part),
+        };
+      },
+      press: ({ api, el, props }) => {
+        if (el) api.previewTurn(el, "close");
+        api.scrollToIndex(Number(props.value));
+      },
       on: {
         keydown: (event, { api, el }) => {
-          if (el) api.turnFocus.roving.keydown(event, el);
+          if (!el) return;
+          if ((event as KeyboardEvent).key === "Escape") api.previewTurn(el, "close");
+          api.turnFocus.roving.keydown(event, el);
+        },
+        pointerenter: (_event, { api, el, props }) => {
+          if (el) api.previewTurn(el, Number(props.value));
+        },
+        pointerleave: (event, { api, el }) => {
+          if (el) api.previewTurn(el, "leave", (event as PointerEvent).relatedTarget);
+        },
+        focusin: (_event, { api, el, props }) => {
+          if (el?.matches(":focus-visible")) api.previewTurn(el, Number(props.value));
+        },
+        focusout: (event, { api, el }) => {
+          if (el) api.previewTurn(el, "leave", (event as FocusEvent).relatedTarget);
         },
       },
       bind: (el, part) => {

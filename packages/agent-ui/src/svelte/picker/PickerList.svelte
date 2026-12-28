@@ -11,6 +11,7 @@
     KindCommandStatus,
   } from "../internal/command/index.js";
   import PickerSectionRows from "./PickerSectionRows.svelte";
+  import PickerVirtualRows from "./PickerVirtualRows.svelte";
   import { type PickerParts, pickerConfig } from "./parts.js";
 
   type Props = ComponentProps<PickerParts["Command"]> & {
@@ -19,12 +20,12 @@
   };
 
   let { children: rows, ...props }: Props = $props();
-  const { parts, virtual: VirtualRows } = pickerConfig();
+  const { parts } = pickerConfig();
 </script>
 
 <parts.Command {...props}>
   {#snippet children(state: PickerCommandState)}
-    {@const virtual = !rows && VirtualRows ? state.virtual : undefined}
+    {@const virtual = !rows && parts.Rows ? state.virtual : undefined}
     <KindCommand {...(virtual ?? state).props}>
       <KindCommandInput
         aria-label={state.label}
@@ -34,7 +35,7 @@
       />{#if state.statusText !== undefined}<KindCommandStatus>{state.statusText}</KindCommandStatus>{/if}<KindCommandEmpty
       >{state.emptyText}</KindCommandEmpty
       ><KindCommandList>
-        {#if virtual && VirtualRows}<VirtualRows />{:else if rows}{@render rows(state)}{:else}
+        {#if virtual}<PickerVirtualRows />{:else if rows}{@render rows(state)}{:else}
           {#each state.pages as { page, sections } (page ?? "")}
             <KindCommandPage value={page}>
               {#each sections as section, index (section.footer ? "\u0000footer" : (section.label ?? ""))}

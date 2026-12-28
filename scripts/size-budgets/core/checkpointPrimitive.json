@@ -1,4 +1,4 @@
 {
-  "limit": 43675,
-  "notes": "Raised 43,600 to 43,675 when #327's host-owned work rows met #330's motion scope: measured 43,651 B, +51 B, for pinning the host viewport on restore without affecting a replacement conversation."
+  "limit": 43850,
+  "notes": "Raised 43,600 to 43,675 when #327's host-owned work rows met #330's motion scope: measured 43,651 B, +51 B, for pinning the host viewport on restore without affecting a replacement conversation. Raised to 43,850 for unavailableScopes and their reasons."
 }

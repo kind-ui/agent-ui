@@ -1,15 +1,15 @@
 {
-  "limit": 56720,
+  "limit": 58380,
+  "coreDelta": {
+    "eager": 3082,
+    "total": 6096
+  },
   "coreLazy": {
-    "minimap": 2200
+    "minimap": 5190
   },
   "lazy": {
     "findable-rows": 2400,
-    "minimap": 3250
+    "minimap": 13560
   },
-  "coreDelta": {
-    "eager": 650,
-    "total": 650
-  },
-  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake. Raised to 56,720 (measured 56,679) for the earlier-history catalog (Loading earlier messages, Beginning of conversation). Full ./core grew 1,676 B eager and 1,759 B total over main (measured 361,495 and 390,879 B) for the integration gaps' catalogs; 650 B eager and 650 B total of that is Conversation's earlier-history catalog."
+  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake. Raised to 57,720 (measured 57,672) for turn navigation: keyboard minimap turns and their preview loader, and the turn rail as a centered tick cluster with its current turn, window and preview triggers. The minimap chunk grew to 5,190 beside the full core entry (measured 5,143) and 13,560 beside Conversation alone (measured 13,515): turn buttons and the preview card the minimap and the turn rail share (UI SDK roving focus, layer binding, placement and Intl time formatting), which stay deferred. Full ./core grows by 2,452 B eager (360,872 to 363,324 B measured) and 5,446 B total (390,171 to 395,617 B), against main's measurements, for the same turn navigation: the eager rail and loaders, plus the deferred preview card and FollowMinimap. Raised to 58,380 (measured 58,331) for the earlier-history catalog (Loading earlier messages, Beginning of conversation); coreDelta adds 630 B eager and 650 B total for it. With Question's 230 B, full ./core measured 367,080 B eager and 400,206 B total."
 }

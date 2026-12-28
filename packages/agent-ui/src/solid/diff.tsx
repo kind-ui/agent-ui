@@ -2,7 +2,7 @@ import { codeSpans, type DiffLineView, type DiffPiece, diffPrimitive } from "@ki
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, Loading, lazy, Match, omit, Show, Switch } from "solid-js";
-import { useMessages } from "./internal/messages.js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -26,6 +26,8 @@ const parts = createParts(diffPrimitive, {
   list: "div",
   file: "div",
   "file-trigger": "button",
+  "file-header-actions": "div",
+  "file-comment": "button",
   "file-path": "span",
   "file-old-path": "span",
   "file-status": "span",
@@ -62,6 +64,8 @@ const parts = createParts(diffPrimitive, {
   "thread-toggle": "button",
   "thread-comments": "ul",
   comment: "li",
+  "comment-edit": "button",
+  "comment-delete": "button",
   "thread-reply": "button",
   "thread-resolve": "button",
   composer: "div",
@@ -72,10 +76,13 @@ const parts = createParts(diffPrimitive, {
 
 // Loaded with the first composer, so a Diff without comments carries none of it.
 const KindTextarea = lazy(() => import("./internal/textarea.js"), { export: "KindTextarea" });
+const CommentMarkdown = lazy(() => import("./markdown.js"), { export: "Markdown" });
 
 // Text with its backticks as `code`.
 const withCode = (text: string) =>
   codeSpans(text).map((piece, index) => (index % 2 ? <code>{piece}</code> : piece));
+
+const Root = withMessages(parts.Root);
 
 export type DiffProps = ComponentProps<typeof parts.Root>;
 
@@ -84,12 +91,7 @@ export type DiffProps = ComponentProps<typeof parts.Root>;
  * Undo, opening to its lines. Any `children` replace the default parts.
  */
 export function Diff(props: DiffProps) {
-  const messages = useMessages();
-  return (
-    <parts.Root {...omit(props, "children", "messages")} messages={props.messages ?? messages()}>
-      {props.children ?? <DefaultParts />}
-    </parts.Root>
-  );
+  return <Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</Root>;
 }
 
 export type DiffSummaryProps = ComponentProps<typeof parts.Summary>;
@@ -284,13 +286,15 @@ export type DiffFileProps = ComponentProps<typeof parts.File>;
 export function DiffFile(props: DiffFileProps) {
   return (
     <parts.File {...omit(props, "children")}>
-      {props.children ?? ((state) => <FileParts single={state.single} />)}
+      {props.children ?? ((state) => <FileParts single={state.single} canComment={state.canComment} />)}
     </parts.File>
   );
 }
 
 /** Opens and closes the file's lines. Holds its path, status and counts. */
 export const DiffFileTrigger = parts.FileTrigger;
+export const DiffFileHeaderActions = parts.FileHeaderActions;
+export const DiffFileComment = parts.FileComment;
 
 export type DiffFilePathProps = ComponentProps<typeof parts.FilePath>;
 
@@ -691,12 +695,27 @@ export function DiffComment(props: DiffCommentProps) {
             <Show when={state.author}>
               <span data-diff-comment-author="">{state.author}</span>
             </Show>
-            <span data-diff-comment-body="">{state.body}</span>
+            <div data-diff-comment-body="">
+              <Loading fallback={state.body}>
+                <CommentMarkdown source={state.body} />
+              </Loading>
+            </div>
+            <Show when={state.canEdit || state.canDelete}>
+              <div data-diff-comment-actions="">
+                <DiffCommentEdit>{(edit) => edit.text}</DiffCommentEdit>
+                <DiffCommentDelete>{(remove) => remove.text}</DiffCommentDelete>
+              </div>
+            </Show>
+            <Show when={state.error}>
+              <span data-diff-error="">{state.error}</span>
+            </Show>
           </>
         ))}
     </parts.Comment>
   );
 }
+export const DiffCommentEdit = parts.CommentEdit;
+export const DiffCommentDelete = parts.CommentDelete;
 
 export type DiffThreadReplyProps = ComponentProps<typeof parts.ThreadReply>;
 
@@ -813,7 +832,7 @@ function Toggles() {
   );
 }
 
-function FileParts(props: { single: boolean }) {
+function FileParts(props: { single: boolean; canComment: boolean }) {
   return (
     <>
       <DiffFileTrigger>
@@ -825,6 +844,11 @@ function FileParts(props: { single: boolean }) {
         <DiffFileCounts />
         <DiffFileMark />
       </DiffFileTrigger>
+      <Show when={props.canComment}>
+        <DiffFileHeaderActions>
+          <DiffFileComment>{(comment) => comment.text}</DiffFileComment>
+        </DiffFileHeaderActions>
+      </Show>
       {/* A single file has no summary above it to hold the tools. */}
       <Show when={props.single}>
         <DiffTools />

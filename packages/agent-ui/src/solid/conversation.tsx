@@ -1,4 +1,9 @@
-import { conversationPrimitive, type FollowController, followJumpPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  conversationPrimitive,
+  type FollowController,
+  followJumpPrimitive,
+  followMinimapPrimitive,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
@@ -38,6 +43,7 @@ export const ConversationViewport = conversation.Viewport;
 export const ConversationContent = conversation.Content;
 export const ConversationRow = conversation.Row;
 const FollowJump = createParts(followJumpPrimitive, { root: "button" }).Root;
+export const FollowMinimap = createParts(followMinimapPrimitive, { root: "div" }).Root;
 
 /** Render without children. Pass a controller to use the button outside a Conversation. */
 export function ConversationJump(
