@@ -15,6 +15,8 @@
 | Full (Chromium, every layer, 22 shards) and Full report | release PRs or a manual run with `full-browser` enabled | ✓ | – |
 | Check | always: the one required status, where a skipped job passes | ✓ | ✓ |
 
+Each `run-checks.mjs` invocation runs only its first explicit package build. Standalone checks still build when they need to, and `npm pack` still runs the package's `prepack` build.
+
 ### Bundle size
 
 Packed runs `npm run check:size`. It checks minified gzip sizes for each package entry, selected standalone `./core` exports, and budgeted lazy chunks. It also checks the actual eager and total sizes of the full `./core` bundle. Those two caps use fixed baselines plus the explicit adjustments in the affected component files under `scripts/size-budgets/core/`. A standalone or lazy cap increase does not automatically raise either aggregate cap. For intentional overages, follow the [budget update workflow](../AGENTS.md#bundle-size-budgets).
@@ -66,8 +68,6 @@ Stacked layers target another layer's branch, not `main`, so they don't trigger 
 Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, Svelte and Solid wherever those specs are listed. Leave `KIND_LAYERS` unset to include all five. Skip local browser tests if the change reaches no browser spec. Run the full suite only in CI, on a release PR or via `workflow_dispatch` with `full-browser` enabled.
 
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
-
-Each `run-checks.mjs` invocation runs only its first explicit package build. Standalone checks still build when they need to, and `npm pack` still runs the package's `prepack` build.
 
 When iterating on one local spec, set `KIND_WARMUP=0` to avoid preloading unrelated fixture pages:
 
