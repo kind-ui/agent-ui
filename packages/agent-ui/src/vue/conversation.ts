@@ -1,4 +1,9 @@
-import { conversationPrimitive, type FollowController, followJumpPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  conversationPrimitive,
+  type FollowController,
+  followJumpPrimitive,
+  followMinimapPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, type FunctionalComponent, h, type Slots, type VNodeChild } from "vue";
 
@@ -36,6 +41,7 @@ export const ConversationViewport = conversation.Viewport;
 export const ConversationContent = conversation.Content;
 export const ConversationRow = conversation.Row;
 const FollowJump = createParts(followJumpPrimitive, { root: "button" }).Root;
+export const FollowMinimap = createParts(followMinimapPrimitive, { root: "div" }).Root;
 
 /** Render without children. Pass a controller to use the button outside a Conversation. */
 export const ConversationJump: FunctionalComponent<

@@ -217,13 +217,12 @@ export function createChatBranches<UI extends UIMessage = UIMessage>(
 
     snapshot() {
       const stored: StoredBranches<UI>["nodes"] = [];
-      const visit = (parentId: string | null) => {
-        for (const id of children.get(parentId) ?? []) {
-          stored.push({ id, parentId, message: nodeAt(id).message });
-          visit(id);
-        }
-      };
-      visit(null);
+      const pending = [...(children.get(null) ?? [])].reverse();
+      for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+        const { parentId, message } = nodeAt(id);
+        stored.push({ id, parentId, message });
+        for (const child of [...(children.get(id) ?? [])].reverse()) pending.push(child);
+      }
       return { head, nodes: stored };
     },
 

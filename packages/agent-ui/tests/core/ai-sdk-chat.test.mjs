@@ -7,7 +7,12 @@ import {
   fileSearchTool,
   terminalTool,
 } from "@kind-ui/agent-ui/adapters/ai-sdk";
-import { toolDisplay, toolRendererProps } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
+import {
+  chatTurnPreview,
+  createMinimapTurnStart,
+  toolDisplay,
+  toolRendererProps,
+} from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
 import { createMarkdownEngine } from "@kind-ui/agent-ui/core";
 import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -18,6 +23,50 @@ import { createMockAgent, FixtureChat, SIGN_IN_PATCH } from "../fixtures/shared/
 // What Terminal and Diff get for a step, as a layer draws them.
 const terminalProps = (renderer, step, error) => toolDisplay(renderer, { ...step, error }, {}).terminal;
 const diffFiles = (renderer, step) => toolDisplay(renderer, step, {}).files;
+
+test("turn previews preserve text after leading whitespace and clip at a code point boundary", () => {
+  const title = `${"a".repeat(99)}🙂`;
+  assert.deepEqual(
+    chatTurnPreview(
+      [
+        { role: "user", parts: [{ type: "text", text: `${" ".repeat(120)}${title}b` }] },
+        { role: "assistant", parts: [{ type: "text", text: `${" ".repeat(250)}First\nreply` }] },
+      ],
+      0,
+    ),
+    { title: `${title}…`, excerpt: "First reply" },
+  );
+});
+
+test("a turn preview carries when its message was sent", () => {
+  const messages = [
+    { role: "user", createdAt: "2026-11-14T22:14:00.000Z", parts: [{ type: "text", text: "Fix the build" }] },
+    { role: "assistant", parts: [{ type: "text", text: "Done" }] },
+    {
+      role: "user",
+      metadata: { createdAt: Date.UTC(2026, 10, 15, 9) },
+      parts: [{ type: "text", text: "Ship it" }],
+    },
+  ];
+  assert.deepEqual(chatTurnPreview(messages, 0), {
+    title: "Fix the build",
+    excerpt: "Done",
+    time: "2026-11-14T22:14:00.000Z",
+  });
+  assert.deepEqual(chatTurnPreview(messages, 2), { title: "Ship it", time: "2026-11-15T09:00:00.000Z" });
+});
+
+test("turn marks keep their classifier across reply updates and remap same-length histories", () => {
+  const turnsOf = createMinimapTurnStart();
+  const prompt = { role: "user" };
+  const answer = { role: "assistant" };
+  const first = turnsOf([prompt, answer]);
+  assert.equal(first(0), true);
+  assert.equal(turnsOf([prompt, { ...answer }]), first);
+  const shifted = turnsOf([answer, prompt]);
+  assert.equal(shifted(0), false);
+  assert.equal(shifted(1), true);
+});
 
 test("fileSearchTool groups paths and keeps snippets literal without mutating the result", () => {
   const result = [

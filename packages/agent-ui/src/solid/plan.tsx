@@ -2,11 +2,12 @@ import { planPrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@ui-sdk/solid/progress";
-import { For, omit } from "solid-js";
+import { For, omit, Show } from "solid-js";
 
 const parts = createParts(planPrimitive, {
   root: "div",
   trigger: "button",
+  header: "div",
   icon: "span",
   title: "span",
   meta: "span",
@@ -29,10 +30,16 @@ export type PlanProps = ComponentProps<typeof parts.Root>;
  * "Accepted" replaces. Any `children` replace the default parts.
  */
 export function Plan(props: PlanProps) {
-  return <parts.Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</parts.Root>;
+  return (
+    <parts.Root {...omit(props, "children")}>
+      {props.children ?? ((state) => <DefaultParts collapsible={state.collapsible} />)}
+    </parts.Root>
+  );
 }
 
 export const PlanTrigger = parts.Trigger;
+/** Holds the icon, title and meta in the trigger's place while the plan isn't `collapsible`. */
+export const PlanHeader = parts.Header;
 export const PlanIcon = parts.Icon;
 export const PlanContent = parts.Content;
 export const PlanItemIcon = parts.ItemIcon;
@@ -168,14 +175,31 @@ function DefaultItemParts() {
   );
 }
 
-function DefaultParts() {
+function Summary() {
   return (
     <>
-      <PlanTrigger>
-        <PlanIcon />
-        <PlanTitle />
-        <PlanMeta />
-      </PlanTrigger>
+      <PlanIcon />
+      <PlanTitle />
+      <PlanMeta />
+    </>
+  );
+}
+
+function DefaultParts(props: { collapsible: boolean }) {
+  return (
+    <>
+      <Show
+        when={props.collapsible}
+        fallback={
+          <PlanHeader>
+            <Summary />
+          </PlanHeader>
+        }
+      >
+        <PlanTrigger>
+          <Summary />
+        </PlanTrigger>
+      </Show>
       <PlanContent>
         <PlanList />
       </PlanContent>

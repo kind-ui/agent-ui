@@ -65,9 +65,10 @@ export const indicatorLabel = (state: IndicatorState): string =>
 
 /**
  * Everything but the name of Loader, Thinking Indicator and Typing Indicator: a polite `status` named by its
- * label, and decorative dots that flow with the `"dot-flow"` preset.
+ * label, and decorative dots that flow with the `"dot-flow"` preset, or, with `css`, with the component's
+ * stylesheet alone.
  */
-export const indicator = (defaultLabel: string) => {
+export const indicator = (defaultLabel: string, { css = false }: { css?: boolean } = {}) => {
   const presentation = (options: IndicatorOptions) => ({
     label: options.label ?? defaultLabel,
     motion: options.motion ?? "auto",
@@ -105,6 +106,7 @@ export const indicator = (defaultLabel: string) => {
       dots: slot({
         attrs: (state) => ({ "aria-hidden": "true", "data-motion": state.motion }),
         bind: (el, { store }) => {
+          if (css) return;
           let { motion } = store.get();
           let bound = true;
           // Web parts bind as they connect, before the dots inside have their `data-dot`.

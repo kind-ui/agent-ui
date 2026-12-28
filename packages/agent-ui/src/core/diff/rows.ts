@@ -1,5 +1,5 @@
 import { diffArrays, diffWordsWithSpace, parsePatch, type StructuredPatchHunk, structuredPatch } from "diff";
-import type { DiffFile } from "../../types/index.js";
+import type { DiffFile, DiffHunkInput } from "../../types/index.js";
 import type { Token } from "../code-block/code-block.js";
 
 /** A piece of a changed line: `changed` marks text its paired line doesn't have. */
@@ -39,6 +39,7 @@ export interface DiffHunk {
 
 export interface DiffRowsInput {
   patch?: string | undefined;
+  hunks?: readonly DiffHunkInput[] | undefined;
   before?: string | undefined;
   after?: string | undefined;
 }
@@ -217,9 +218,9 @@ function foldRuns(rows: readonly DiffRow[], edges = false): DiffRow[] {
   return folded;
 }
 
-const startLine = (hunk: StructuredPatchHunk) => (hunk.newLines === 0 ? hunk.oldStart : hunk.newStart);
+const startLine = (hunk: DiffHunkInput) => (hunk.newLines === 0 ? hunk.oldStart : hunk.newStart);
 
-function hunkRows(hunk: StructuredPatchHunk, index: number): Omit<DiffHunk, "offset" | "gap"> {
+function hunkRows(hunk: DiffHunkInput, index: number): Omit<DiffHunk, "offset" | "gap"> {
   const rows: DiffRow[] = [];
   let oldLine = hunk.oldStart;
   let newLine = hunk.newStart;
@@ -582,12 +583,31 @@ export function diffRows(input: DiffRowsInput, previous?: DiffRows): DiffRows {
   if (
     previous &&
     previous.input.patch === input.patch &&
+    previous.input.hunks === input.hunks &&
     previous.input.before === input.before &&
     previous.input.after === input.after
   ) {
     return previous;
   }
   if (input.patch !== undefined) return { input, ...fromPatch(input.patch, previous) };
+  if (input.hunks !== undefined) {
+    const hunks = input.hunks.map((hunk, offset) => {
+      const known = previous?.hunks[offset];
+      return known && previous?.input.hunks?.[offset] === hunk
+        ? known
+        : { offset, gap: [], ...hunkRows(hunk, offset) };
+    });
+    return {
+      input,
+      file: {},
+      binary: false,
+      approximate: false,
+      hunks,
+      end: [],
+      added: total(hunks, "added"),
+      removed: total(hunks, "removed"),
+    };
+  }
   if (input.before === undefined && input.after === undefined) {
     return { input, file: {}, binary: true, approximate: false, hunks: [], end: [], added: 0, removed: 0 };
   }
@@ -598,8 +618,8 @@ const fileCache = new WeakMap<DiffFile, DiffRows>();
 
 /** A file's rows, read once however many components show it. */
 export function fileRows(file: DiffFile, previous?: DiffRows): DiffRows {
-  const { patch, before, after } = file;
-  const rows = diffRows({ patch, before, after }, fileCache.get(file) ?? previous);
+  const { patch, hunks, before, after } = file;
+  const rows = diffRows({ patch, hunks, before, after }, fileCache.get(file) ?? previous);
   fileCache.set(file, rows);
   return rows;
 }

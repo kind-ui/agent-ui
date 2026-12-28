@@ -74,6 +74,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          # A release installs from the lockfile, never from a cache a push wrote.
+          modules: "false"
       - run: npm run audit
       # The shared @kind-ui namespace is served from kindui.dev; skipped until that hosting is approved.
       - if: vars.KINDUI_HOSTING == 'true'
@@ -213,6 +216,8 @@ jobs:
       # It is attached when the release is created, so a release never lacks it while hosting is on.
       - if: vars.KINDUI_HOSTING == 'true'
         uses: ./.github/actions/setup
+        with:
+          modules: "false"
       - if: vars.KINDUI_HOSTING == 'true'
         env:
           NEXT_PUBLIC_DOCS_ORIGIN: https://kindui.dev

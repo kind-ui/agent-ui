@@ -17,6 +17,7 @@ const allServers = [
 
 const layers = selectedLayers();
 const coldRender = process.env.KIND_COLD_RENDER === "1";
+const warmUp = !coldRender && (process.env.CI || process.env.KIND_WARMUP !== "0");
 const specsOf = (layer) => manifests[layer]?.specs ?? [];
 
 // React and Web run every spec in a wave's folder; the other layers run only the specs their manifest lists, and
@@ -144,5 +145,5 @@ export default defineConfig({
   })),
   webServer,
   // Runs once the servers answer and before any worker starts.
-  globalSetup: coldRender ? undefined : "./tests/browser/warm-up.ts",
+  globalSetup: warmUp ? "./tests/browser/warm-up.ts" : undefined,
 });

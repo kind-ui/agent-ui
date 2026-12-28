@@ -1,5 +1,7 @@
 import type { DiffDecision, DiffFile, DiffThread } from "../../types/index.js";
+import type { Translate } from "../messages.js";
 import { WORDS } from "../words.js";
+import type { DiffMessages } from "./messages.js";
 import { type DiffRows, rowsIgnoringSpace } from "./rows.js";
 import { isSpacingOnly } from "./table.js";
 
@@ -83,6 +85,8 @@ export interface DiffContentsInput {
   canKeep: boolean;
   canUndo: boolean;
   threads: readonly DiffThread[];
+  loadStates?: ReadonlyMap<string, { state: "loading" | "requested" | "error" }>;
+  t: Translate<DiffMessages>;
 }
 
 /** Everything the parts show but the lines. */
@@ -246,8 +250,10 @@ export function diffContents(input: DiffContentsInput): DiffContents {
     const fileWorking = ownValue(working, path);
     const canDecide = !streaming && (input.canKeep || input.canUndo);
     const numbers = file.lineNumbers !== false;
-    const fileAdded = rows?.added ?? 0;
-    const fileRemoved = rows?.removed ?? 0;
+    const unloaded = file.loaded === false;
+    const load = input.loadStates?.get(path)?.state;
+    const fileAdded = unloaded ? (file.additions ?? 0) : (rows?.added ?? 0);
+    const fileRemoved = unloaded ? (file.deletions ?? 0) : (rows?.removed ?? 0);
     added += fileAdded;
     removed += fileRemoved;
     if (decision) {
@@ -295,7 +301,13 @@ export function diffContents(input: DiffContentsInput): DiffContents {
       counts: file.streaming ? "" : diffCounts(fileAdded, fileRemoved),
       countsName: file.streaming ? "" : diffCountsName(fileAdded, fileRemoved),
       streaming: file.streaming === true,
-      note: noteOf(file, rows, status),
+      note: unloaded
+        ? load === "error"
+          ? input.t("loadFailed")
+          : load === "loading"
+            ? input.t("loading")
+            : input.t("notLoaded")
+        : noteOf(file, rows, status),
       changeCount: hunks.length,
       decision,
       working: decision ? undefined : fileWorking,

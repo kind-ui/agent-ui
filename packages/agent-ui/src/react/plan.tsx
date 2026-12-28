@@ -8,6 +8,7 @@ import type { ComponentProps } from "react";
 const parts = createParts(planPrimitive, {
   root: "div",
   trigger: "button",
+  header: "div",
   icon: "span",
   title: "span",
   meta: "span",
@@ -30,10 +31,16 @@ export type PlanProps = ComponentProps<typeof parts.Root>;
  * "Accepted" replaces. Any `children` replace the default parts.
  */
 export function Plan({ children, ...props }: PlanProps) {
-  return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
+  return (
+    <parts.Root {...props}>
+      {children !== undefined ? children : ({ collapsible }) => (collapsible ? DEFAULT_PARTS : CARD_PARTS)}
+    </parts.Root>
+  );
 }
 
 export const PlanTrigger = parts.Trigger;
+/** Holds the icon, title and meta in the trigger's place while the plan isn't `collapsible`. */
+export const PlanHeader = parts.Header;
 export const PlanIcon = parts.Icon;
 export const PlanContent = parts.Content;
 export const PlanItemIcon = parts.ItemIcon;
@@ -147,17 +154,34 @@ const DEFAULT_ITEM_PARTS = (
   </>
 );
 
-const DEFAULT_PARTS = (
+const SUMMARY = (
   <>
-    <PlanTrigger>
-      <PlanIcon />
-      <PlanTitle />
-      <PlanMeta />
-    </PlanTrigger>
+    <PlanIcon />
+    <PlanTitle />
+    <PlanMeta />
+  </>
+);
+
+const BODY = (
+  <>
     <PlanContent>
       <PlanList />
     </PlanContent>
     <PlanAccept />
     <PlanOutcome />
+  </>
+);
+
+const DEFAULT_PARTS = (
+  <>
+    <PlanTrigger>{SUMMARY}</PlanTrigger>
+    {BODY}
+  </>
+);
+
+const CARD_PARTS = (
+  <>
+    <PlanHeader>{SUMMARY}</PlanHeader>
+    {BODY}
   </>
 );

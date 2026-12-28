@@ -136,6 +136,7 @@ export default {
     "wave-3/reasoning-effort.spec.ts",
     "wave-3/context-meter.spec.ts",
     "wave-3/model-selector.spec.ts",
+    "wave-5/picker-palette.spec.ts",
     "wave-5/picker.spec.ts",
     "wave-5/add-menu.spec.ts",
     "wave-5/settings-menu.spec.ts",

@@ -34,6 +34,8 @@ export type SettingsBaseOptions = MenuBaseOptions & {
    * @default []
    */
   settings?: SettingsEntry<unknown>[];
+  /** A note after the rows, such as who manages these settings. */
+  note?: string;
   /** The values by setting `id`. Passing it controls them: change them in `onValuesChange`. */
   values?: SettingsValues;
   /**
@@ -58,6 +60,7 @@ export type SettingsMenuToggleRow = {
   icon: unknown;
   /** Whether the toggle is on: its value is `true`. */
   checked: boolean;
+  lockedReason: string | undefined;
 };
 
 /** A run of a choice's options under a `group` label, or under none. */
@@ -98,8 +101,7 @@ export type SettingsMenuChoiceRow = {
   more: SettingsMenuMore | undefined;
   /** Items after the options, behind a separator. */
   actions: SettingsMenuAction[];
-  /** A line after the options and actions, behind a separator, like what a model's cost means. */
-  note: string | undefined;
+  lockedReason: string | undefined;
   /** The chosen option's `value`, or `undefined` while none is. */
   value: string | undefined;
 };
@@ -107,13 +109,14 @@ export type SettingsMenuChoiceRow = {
 export type SettingsMenuRow = SettingsMenuToggleRow | SettingsMenuChoiceRow;
 
 /** What the content slot hands render functions: the rows to draw inside UI SDK's `MenuContent`. */
-export type SettingsMenuContentState = { rows: SettingsMenuRow[] };
+export type SettingsMenuContentState = { rows: SettingsMenuRow[]; notes: string[] };
 
 export type SettingsBaseState = MenuBaseState & {
   /** The host's `settings` as passed, icons included. */
   entries: SettingsEntry<unknown>[];
   /** The values by setting `id`, which the agent snapshot shows. */
   values: SettingsValues;
+  note: string;
 };
 
 export type SettingsBaseApi = MenuBaseApi & {
@@ -121,20 +124,20 @@ export type SettingsBaseApi = MenuBaseApi & {
   getValues: () => SettingsValues;
   /**
    * Changes each setting whose value differs in `values`, one change each, as the web root's `values` property does.
-   * Returns whether every change was accepted; unknown ids and values are refused.
+   * Returns whether every change was accepted; locked settings and unknown ids or values are refused.
    */
   setValues: (values: SettingsValues) => boolean;
   /** The rows an agent can change, or none while disabled. */
   getSettings: () => SettingsMenuRow[];
   /**
    * Turns a toggle on or off by its `id`, or flips it without `on`. Offered only while the menu is enabled and holds a
-   * toggle. Returns whether the change was accepted: `false` for an id that isn't a toggle, or one the owner cancelled.
+   * toggle. Returns whether the change was accepted. Throws with the reason if the row is locked.
    */
   readonly toggle: ((id: string, on?: boolean) => boolean) | undefined;
   /**
    * Chooses a choice setting's option by their `id` and `value`. Offered only while the menu is enabled and holds a
    * choice. Returns whether the change was accepted: `false` for an unknown id, an unknown or disabled value, or one
-   * the owner cancelled.
+   * the owner cancelled. Throws with the reason if the row is locked or a disabled option supplies one.
    */
   readonly setValue: ((id: string, value: string) => boolean) | undefined;
   /** The content slot's state, memoized. */
@@ -161,6 +164,7 @@ export type SettingsBaseConfig<Options extends SettingsBaseOptions> = Pick<
   toData: (options: Options) => MenuData;
   /** Builds the rows the state draws, once per instance, in place of the `settings`' own. */
   rows?: (context: Context<Options>) => (state: SettingsBaseState) => SettingsMenuRow[];
+  extraNote?: (state: SettingsBaseState) => string;
   /**
    * Commits a change of a row the component owns, by its `id`, and returns whether it was accepted; `undefined`
    * leaves it to `values`.
@@ -207,24 +211,27 @@ export const settingsChoiceRow = (
   setting: Pick<SettingsMenuChoiceRow, "id" | "label" | "options"> & {
     icon?: unknown;
     actions?: SettingsMenuAction[];
-    note?: string | undefined;
+    lockedReason?: string | undefined;
     more?: SettingsMenuMore | undefined;
   },
   value: unknown,
 ): SettingsMenuChoiceRow => {
+  const lockedReason = setting.lockedReason || undefined;
   const more = setting.more?.options.length ? setting.more : undefined;
   const options = more ? [...setting.options, ...more.options] : setting.options;
+  const readOnly = (option: SettingsOption<unknown>) =>
+    option.disabled ? option : { ...option, disabled: true };
   return {
     type: "choice",
     id: setting.id,
     label: setting.label,
     icon: setting.icon,
     options,
-    groups: settingsGroups(setting.options),
-    more,
+    groups: settingsGroups(lockedReason ? setting.options.map(readOnly) : setting.options),
+    more: lockedReason && more ? { ...more, options: more.options.map(readOnly) } : more,
     actions: setting.actions ?? NO_ACTIONS,
-    note: setting.note || undefined,
-    value: options.some((option) => option.value === value && !option.disabled)
+    lockedReason,
+    value: options.some((option) => option.value === value && (setting.lockedReason || !option.disabled))
       ? (value as string)
       : undefined,
   };
@@ -244,6 +251,7 @@ export const settingsMenuRows = (
           description: setting.description,
           icon: setting.icon,
           checked: ownValue(values, setting.id) === true,
+          lockedReason: setting.lockedReason || undefined,
         }
       : settingsChoiceRow(setting, ownValue(values, setting.id)),
   );
@@ -307,12 +315,13 @@ export const settingsBase = <Options extends SettingsBaseOptions>(config: Settin
       if (!changes.get(context)?.(id, value, cause(choice))) choice.cancel();
     },
   });
-  const own = (options: Options) => ({ entries: options.settings ?? NO_SETTINGS });
+  const own = (options: Options) => ({ entries: options.settings ?? NO_SETTINGS, note: options.note ?? "" });
 
   return {
     options: {
       ...base.options,
       settings: "value",
+      note: "string",
       values: "value",
       defaultValues: "value",
       onValuesChange: "callback",
@@ -356,7 +365,7 @@ export const settingsBase = <Options extends SettingsBaseOptions>(config: Settin
       ) => {
         owned = false;
         const row = find(id);
-        if (store.get().disabled || !row || !fits(row, value)) return false;
+        if (store.get().disabled || !row || row.lockedReason || !fits(row, value)) return false;
         if (current(row) === value) return true;
         const committed = config.commit?.(id, value, cause, context);
         owned = committed !== undefined;
@@ -375,7 +384,12 @@ export const settingsBase = <Options extends SettingsBaseOptions>(config: Settin
         const state = store.get();
         return !state.disabled && rows(state).some((row) => row.type === type);
       };
-      const contentState = memo((shown: SettingsMenuRow[]): SettingsMenuContentState => ({ rows: shown }));
+      const contentState = memo(
+        (shown: SettingsMenuRow[], note: string, extraNote: string): SettingsMenuContentState => ({
+          rows: shown,
+          notes: [note, extraNote].filter(Boolean),
+        }),
+      );
 
       return {
         controller: menu.controller,
@@ -395,6 +409,8 @@ export const settingsBase = <Options extends SettingsBaseOptions>(config: Settin
           let next = store.get().values;
           let accepted = true;
           for (const [id, value] of Object.entries(values)) {
+            const row = find(id);
+            if (row?.lockedReason && current(row) === value) continue;
             if (!change(id, value, { reason: "imperative" }, next)) accepted = false;
             // A row the component owns keeps its value out of `values`.
             else if (!owned) next = { ...next, [id]: value };
@@ -406,17 +422,24 @@ export const settingsBase = <Options extends SettingsBaseOptions>(config: Settin
           return offers("toggle")
             ? (id: string, on?: boolean) => {
                 const row = find(id);
+                if (row?.type === "toggle" && row.lockedReason) throw new Error(row.lockedReason);
                 return row?.type === "toggle" && change(id, on ?? !row.checked, { reason: "imperative" });
               }
             : undefined;
         },
         get setValue() {
           return offers("choice")
-            ? (id: string, value: string) =>
-                find(id)?.type === "choice" && change(id, value, { reason: "imperative" })
+            ? (id: string, value: string) => {
+                const row = find(id);
+                if (row?.type !== "choice") return false;
+                if (row.lockedReason) throw new Error(row.lockedReason);
+                const option = row.options.find((option) => option.value === value);
+                if (option?.disabled && option.disabledReason) throw new Error(option.disabledReason);
+                return change(id, value, { reason: "imperative" });
+              }
             : undefined;
         },
-        contentState: (state) => contentState(rows(state)),
+        contentState: (state) => contentState(rows(state), state.note, config.extraNote?.(state) ?? ""),
       };
     },
     slots: <State extends SettingsBaseState, Api extends SettingsBaseApi>(

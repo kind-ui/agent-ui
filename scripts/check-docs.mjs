@@ -65,23 +65,39 @@ async function check() {
   const pages = pagesIn(out);
   const server = await serve();
   const browser = await chromium.launch();
-  const errors = [];
-  try {
-    for (const path of pages) {
-      const page = await browser.newPage();
-      page.on("pageerror", (error) => errors.push(`${path}: ${error.message}`));
+  // Errors by page, so they print in page order however the loads interleave.
+  const errors = pages.map(() => []);
+  const open = async (index) => {
+    const path = pages[index];
+    const found = errors[index];
+    // `newPage` makes a fresh context, so pages share no storage.
+    const page = await browser.newPage();
+    try {
+      page.on("pageerror", (error) => found.push(`${path}: ${error.message}`));
       page.on("console", (message) => {
-        if (message.type() === "error") errors.push(`${path}: ${message.text()} ${message.location().url}`);
+        if (message.type() === "error") found.push(`${path}: ${message.text()} ${message.location().url}`);
       });
       const response = await page.goto(origin + basePath + path, { waitUntil: "networkidle" });
-      if (!response.ok()) errors.push(`${path}: ${response.status()}`);
+      if (!response.ok()) found.push(`${path}: ${response.status()}`);
+    } catch (error) {
+      found.push(`${path}: ${error.message}`);
+    } finally {
       await page.close();
     }
+  };
+  // Each load mostly waits out `networkidle`'s quiet half second, so a few run at once (`KIND_DOCS_JOBS`).
+  let next = 0;
+  const worker = async () => {
+    while (next < pages.length) await open(next++);
+  };
+  try {
+    await Promise.all(Array.from({ length: Number(process.env.KIND_DOCS_JOBS) || 4 }, worker));
   } finally {
     await browser.close();
     server.close();
   }
-  if (errors.length) throw new Error(errors.join("\n  "));
+  const found = errors.flat();
+  if (found.length) throw new Error(found.join("\n  "));
   console.log(`opened ${pages.length} docs pages with no errors`);
 }
 
