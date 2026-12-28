@@ -243,7 +243,7 @@ test("a turn tick previews its turn beside it on hover and keyboard focus", asyn
   const second = rail.getByRole("button", { name: "Turn 2" });
   const card = page.getByRole("tooltip");
   await second.hover();
-  await expect(card).toContainText("Turn at message 500");
+  await expect(card).toContainText("How do I keep a chat scrolled to the newest reply?");
   await expect(card.locator("time")).toHaveAttribute("datetime", "2026-11-14T22:14:00Z");
   await expect(second).toHaveAttribute("aria-describedby", /.+/);
   const [tick, box] = await Promise.all([
@@ -255,7 +255,7 @@ test("a turn tick previews its turn beside it on hover and keyboard focus", asyn
   await expect(card).toHaveCount(0);
   await second.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(card).toContainText("Turn at message 998");
+  await expect(card).toContainText("And long histories?");
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 });

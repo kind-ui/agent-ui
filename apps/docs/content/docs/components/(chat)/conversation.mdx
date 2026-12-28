@@ -123,7 +123,7 @@ Pass `marks` the indexes of messages to point out, like the ones a search matche
 
 Pass `turnMarks` a list of distinct message indexes in conversation order to add a turn rail: a short stack of ticks at the conversation's edge, centered down it, one per turn. The tick for the turn in view is wider and brighter, and ticks near the pointer widen too. A thread with more than 15 turns shows a window of ticks around the current one. Hover or focus a tick to preview its turn beside it, and press it to jump there. Tab reaches the rail once. Use Up Arrow, Down Arrow, Home, or End to move between turns, and Enter or Space to jump. Shift+Tab returns to the conversation. In Web Components, set `turnMarks` as a property and add an empty `<kind-conversation-marks>`.
 
-Set the ticks' size, spacing and colors on the conversation with `--kind-conversation-turn-tick-height`, `--kind-conversation-turn-tick-width`, `--kind-conversation-turn-tick-width-active`, `--kind-conversation-turn-gap`, `--kind-conversation-turn-tick-color` and `--kind-conversation-turn-tick-color-active`.
+Set the ticks' size, spacing and colors on the conversation with `--kind-conversation-turn-tick-height`, `--kind-conversation-turn-tick-width`, `--kind-conversation-turn-tick-width-active`, `--kind-conversation-turn-gap`, `--kind-conversation-turn-tick-color`, `--kind-conversation-turn-tick-color-active` and `--kind-conversation-turn-tick-color-focus`, the keyboard-focused tick's color.
 
 Pass `minimap` to draw the whole conversation to scale, with a mark at each turn and a window over the part in view. Set `minimapTurnStart` to identify turns by row index without changing how new turns scroll. If you omit it, the minimap uses `turnStart`.
 

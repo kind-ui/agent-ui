@@ -22,6 +22,7 @@ import {
   earlierPager,
   fixtureFollow,
   hostTurns,
+  conversationLines as lines,
   restorePositions,
   restoreRows,
   retryRecorder,
@@ -30,13 +31,6 @@ import {
 import { expose } from "../../shared/expose.js";
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
-
-const lines = [
-  "How do I keep a chat scrolled to the newest reply?",
-  "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
-  "And long histories?",
-  "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
-];
 
 const message = (serial: number, prefix = "m"): Message => ({
   id: `${prefix}${serial}`,

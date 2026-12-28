@@ -84,9 +84,17 @@ export function earlierPager(add: (count: number) => void, end: () => void, appe
   return { load, handle };
 }
 
-/** The `turns-virtual` page's turn previews: a long first line, so the card cuts it, and a fixed time. */
+/** Every layer's conversation pages cycle through these lines, a person's message then the reply to it. */
+export const conversationLines = [
+  "How do I keep a chat scrolled to the newest reply?",
+  "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
+  "And long histories?",
+  "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
+];
+
+/** The `turns-virtual` page's turn previews: the turn's own message, the start of its reply and a fixed time. */
 export const turnPreviewFixture = (index: number) => ({
-  title: `Turn at message ${index}: check why the nightly export stopped after thirty seconds again`,
-  excerpt: "The reports service slowed down, so every run timed out waiting on it.",
+  title: conversationLines[index % conversationLines.length] as string,
+  excerpt: conversationLines[(index + 1) % conversationLines.length] as string,
   time: "2026-11-14T22:14:00Z",
 });

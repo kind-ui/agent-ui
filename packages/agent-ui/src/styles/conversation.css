@@ -89,6 +89,7 @@
     --kind-conversation-turn-gap: 10px;
     --kind-conversation-turn-tick-color: var(--kind-color-muted);
     --kind-conversation-turn-tick-color-active: var(--kind-color-fg);
+    --kind-conversation-turn-tick-color-focus: var(--kind-color-focus);
     --kind-conversation-turn-rail-width: calc(var(--kind-conversation-turn-tick-width-active) + 0.5rem);
   }
 
@@ -505,7 +506,6 @@
     justify-content: flex-end;
     block-size: var(--kind-conversation-turn-gap);
     padding-inline-end: 0.25rem;
-    border-radius: var(--kind-radius-sm);
     color: var(--kind-conversation-turn-tick-color);
     cursor: pointer;
     pointer-events: auto;
@@ -531,9 +531,14 @@
         opacity var(--kind-duration-fast) var(--kind-ease-out);
     }
 
+    /* Keyboard focus marks the tick itself: thicker and in the focus color, with no outline around the hit area. */
     &:focus-visible {
-      outline: var(--kind-focus-ring);
-      outline-offset: var(--kind-focus-offset-inset);
+      outline: none;
+    }
+
+    &:focus-visible::after {
+      block-size: calc(var(--kind-conversation-turn-tick-height) + 1px);
+      background: var(--kind-conversation-turn-tick-color-focus);
     }
   }
 
