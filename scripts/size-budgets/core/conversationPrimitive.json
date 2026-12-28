@@ -1,5 +1,9 @@
 {
   "limit": 56650,
+  "coreDelta": {
+    "eager": 859,
+    "total": 856
+  },
   "coreLazy": {
     "minimap": 2200
   },
@@ -7,5 +11,5 @@
     "findable-rows": 2400,
     "minimap": 3250
   },
-  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake. Raised to 56,650 for visible-range reporting: measured 56,600 B, +550 B, for the per-frame range reader, keyed reports and the follow controller hook."
+  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake. Raised to 56,650 for visible-range reporting: measured 56,600 B, +550 B, for the per-frame range reader, keyed reports and the follow controller hook. coreDelta: visible-range reporting adds 859 B to the full ./core eager bundle (360,685 against main's 359,826) and 856 B to its total (389,984 against 389,128)."
 }
