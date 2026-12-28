@@ -86,17 +86,20 @@ test("release validation runs every stage of npm run check but the browser tests
 });
 
 test("ci uses the planner's browser matrix, never on a push to main", () => {
-  const { changes, browser } = ci.jobs;
-  assert.match(browser.strategy.matrix.include, /fromJSON\(needs\.changes\.outputs\.browser-matrix\)/);
-  assert.match(changes.outputs["browser-matrix"], /steps\.browser\.outputs\.matrix/);
-  const plan = changes.steps.find((step) => step.id === "browser");
-  assert.match(plan.run, /affected-specs\.mjs --ci/);
+  const { changes, plan, browser } = ci.jobs;
+  assert.match(browser.strategy.matrix.include, /fromJSON\(needs\.plan\.outputs\.browser-matrix\)/);
+  assert.match(plan.outputs["browser-matrix"], /steps\.browser\.outputs\.matrix/);
   assert.match(plan.if, /github\.event_name != 'push'/);
+  assert.match(plan.if, /needs\.changes\.outputs\.browser == 'true'/);
+  const planner = plan.steps.find((step) => step.id === "browser");
+  assert.match(planner.run, /affected-specs\.mjs --ci/);
   const browserTests = browser.steps.find((step) => step.run?.includes("test:browser"));
   assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
   assert.match(browserTests.env.PROJECT, /matrix\.project/);
-  const warm = changes.steps.find((step) => step.uses === "./.github/actions/playwright");
+  const warm = plan.steps.find((step) => step.uses === "./.github/actions/playwright");
   assert.match(warm.if, /steps\.browser\.outputs\.matrix != '\[\]'/);
+  // Changes installs nothing, so the jobs that need only its paths start right away.
+  assert.ok(!changes.steps.some((step) => step.uses?.startsWith("./")));
   assert.ok(ci.concurrency["cancel-in-progress"]);
 });
 
@@ -189,6 +192,7 @@ test("ci runs the full browser suite on release PRs and manual opt-in runs", () 
     );
   }
   assert.ok(check.needs.includes("full") && check.needs.includes("report"));
-  const plan = changes.steps.find((step) => step.id === "browser");
-  assert.match(plan.if, /steps\.full-browser\.outputs\.enabled != 'true'/);
+  const planner = ci.jobs.plan.steps.find((step) => step.id === "browser");
+  assert.match(planner.if, /needs\.changes\.outputs\.full-browser != 'true'/);
+  assert.ok(full.needs.includes("plan"));
 });
