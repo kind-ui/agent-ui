@@ -28,6 +28,7 @@ import {
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
@@ -112,7 +113,7 @@ function Chat({
       rowKey={(index) => all[index]?.id ?? String(index)}
       controller={controller}
       {...(turns && { turnStart: (index: number) => all[index]?.role === "user" })}
-      {...(turns && virtualize && { turnMarks: [0, 500, 998] })}
+      {...(turns && virtualize && { turnMarks: [0, 500, 998], turnPreview: turnPreviewFixture })}
       className="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>

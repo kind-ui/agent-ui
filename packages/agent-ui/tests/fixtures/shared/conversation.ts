@@ -83,3 +83,10 @@ export function earlierPager(add: (count: number) => void, end: () => void, appe
   };
   return { load, handle };
 }
+
+/** The `turns-virtual` page's turn previews: a long first line, so the card cuts it, and a fixed time. */
+export const turnPreviewFixture = (index: number) => ({
+  title: `Turn at message ${index}: check why the nightly export stopped after thirty seconds again`,
+  excerpt: "The reports service slowed down, so every run timed out waiting on it.",
+  time: "2026-11-14T22:14:00Z",
+});

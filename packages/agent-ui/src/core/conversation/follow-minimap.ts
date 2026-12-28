@@ -9,7 +9,14 @@ import { type FollowController, followBinding } from "./follow.js";
 import type { Minimap } from "./minimap.js";
 import { scrollTopOf } from "./position.js";
 
-export type TurnPreview = { title: string; excerpt?: string };
+export type TurnPreview = {
+  /** The turn's first line, cut with an ellipsis in the card. */
+  title: string;
+  /** A muted line under the title, like the start of the reply. */
+  excerpt?: string;
+  /** When the turn was sent, an ISO date-time, shown as "Yesterday, 10:14 PM" in the page's time zone. */
+  time?: string;
+};
 
 export type FollowMinimapTurn = {
   /** The row index passed to the host virtualizer. */

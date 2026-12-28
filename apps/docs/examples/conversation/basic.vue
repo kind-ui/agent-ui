@@ -36,8 +36,7 @@ const messages = [
   <Conversation
     aria-label="Conversation"
     :message-count="messages.length"
-    minimap
-    :minimap-turn-start="(index: number) => messages[index]?.role === 'user'"
+    :turn-marks="[0, 2, 4, 6]"
     :turn-preview="(index: number) => ({ title: messages[index]?.text ?? '', excerpt: messages[index + 1]?.text })"
     class="h-80 w-full max-w-xl rounded-xl border border-[var(--kind-color-border)]"
   >

@@ -12,6 +12,7 @@ import {
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
 
 const lines = [
@@ -52,7 +53,10 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
   // Serials are indexes until older messages are added above, which this page doesn't do with `turns`.
   if (turns) (conversation as KindConversationElement).turnStart = (index) => index % 2 === 0;
-  if (turns && virtualize) (conversation as KindConversationElement).turnMarks = [0, 500, 998];
+  if (turns && virtualize) {
+    (conversation as KindConversationElement).turnMarks = [0, 500, 998];
+    (conversation as KindConversationElement).turnPreview = turnPreviewFixture;
+  }
   const rows = () => [...content.querySelectorAll("kind-conversation-row")];
   let total = count;
   let older = 0;

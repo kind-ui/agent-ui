@@ -25,6 +25,7 @@ import {
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
 import { expose } from "../../shared/expose.js";
 
@@ -101,6 +102,7 @@ function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
       controller={controller}
       turnStart={props.turns ? (index) => all()[index]?.role === "user" : undefined}
       turnMarks={props.turns && props.virtualize ? [0, 500, 998] : undefined}
+      turnPreview={props.turns && props.virtualize ? turnPreviewFixture : undefined}
       class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>

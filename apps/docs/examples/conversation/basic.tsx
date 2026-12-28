@@ -37,8 +37,7 @@ export default function ConversationExample() {
     <Conversation
       aria-label="Conversation"
       messageCount={messages.length}
-      minimap
-      minimapTurnStart={(index) => messages[index]?.role === "user"}
+      turnMarks={[0, 2, 4, 6]}
       turnPreview={(index) => ({ title: messages[index]?.text ?? "", excerpt: messages[index + 1]?.text })}
       className="h-80 w-full max-w-xl rounded-xl border border-[var(--kind-color-border)]"
     >

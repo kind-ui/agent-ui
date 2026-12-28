@@ -39,7 +39,12 @@
     ConversationSkeleton,
     ConversationViewport,
   } from "../../../../src/svelte/conversation/index.js";
-  import { type ConversationStates, restoreRows, retryRecorder } from "../../shared/conversation.js";
+  import {
+    type ConversationStates,
+    restoreRows,
+    retryRecorder,
+    turnPreviewFixture,
+  } from "../../shared/conversation.js";
   import { expose } from "../../shared/expose.js";
   import Earlier from "./conversation/Earlier.svelte";
   import HostScroller from "./conversation/HostScroller.svelte";
@@ -164,6 +169,7 @@
       {controller}
       {turnStart}
       turnMarks={variant === "turns-virtual" ? [0, 500, 998] : undefined}
+      turnPreview={variant === "turns-virtual" ? turnPreviewFixture : undefined}
       class={frame}
     >
       <ConversationViewport>

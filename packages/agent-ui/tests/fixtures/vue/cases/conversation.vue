@@ -26,6 +26,7 @@ import {
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
 import { expose } from "../../shared/expose.js";
 import { useFlush } from "./flush.js";
@@ -154,7 +155,8 @@ const Chat = defineComponent({
           rowKey: (index: number) => all.value[index]?.id ?? String(index),
           controller,
           ...(props.turns && { turnStart: (index: number) => all.value[index]?.role === "user" }),
-          ...(props.turns && props.virtualize && { turnMarks: [0, 500, 998] }),
+          ...(props.turns &&
+            props.virtualize && { turnMarks: [0, 500, 998], turnPreview: turnPreviewFixture }),
           class: "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]",
         },
         () => [

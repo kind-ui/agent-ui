@@ -648,7 +648,7 @@ export function ChatConversation<UI extends UIMessage>({
       rowKey={rowKey}
       estimateRow={estimateRow}
       {...(anchorTurns && { turnStart })}
-      minimapTurnStart={minimapTurnStart}
+      {...(minimapTurnStart && { minimapTurnStart })}
       turnPreview={turnPreview ?? defaultTurnPreview}
       {...(turnMarks !== undefined && { turnMarks })}
       {...(announceActivity && { activity: { thread: chat.id, status: view.activityStatus } })}

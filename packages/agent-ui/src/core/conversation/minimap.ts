@@ -4,6 +4,9 @@ import type { FollowController, followBinding } from "./follow.js";
 import type { FollowMinimapOptions } from "./follow-minimap.js";
 import { bindTurnNavigation, type FocusKit } from "./minimap-navigation.js";
 
+// The turn rail loads this chunk for its preview card, so both share one deferred file.
+export { createTurnPreviewCard } from "./turn-preview.js";
+
 /** Turn marks closer than this, in pixels, merge into one, so a long thread's minimap stays a short gradient. */
 const STEP = 3;
 /** A turn mark's height, in pixels. */

@@ -38,6 +38,24 @@ test("turn previews preserve text after leading whitespace and clip at a code po
   );
 });
 
+test("a turn preview carries when its message was sent", () => {
+  const messages = [
+    { role: "user", createdAt: "2026-11-14T22:14:00.000Z", parts: [{ type: "text", text: "Fix the build" }] },
+    { role: "assistant", parts: [{ type: "text", text: "Done" }] },
+    {
+      role: "user",
+      metadata: { createdAt: Date.UTC(2026, 10, 15, 9) },
+      parts: [{ type: "text", text: "Ship it" }],
+    },
+  ];
+  assert.deepEqual(chatTurnPreview(messages, 0), {
+    title: "Fix the build",
+    excerpt: "Done",
+    time: "2026-11-14T22:14:00.000Z",
+  });
+  assert.deepEqual(chatTurnPreview(messages, 2), { title: "Ship it", time: "2026-11-15T09:00:00.000Z" });
+});
+
 test("turn marks keep their classifier across reply updates and remap same-length histories", () => {
   const turnsOf = createMinimapTurnStart();
   const prompt = { role: "user" };

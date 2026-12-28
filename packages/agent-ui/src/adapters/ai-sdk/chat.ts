@@ -588,16 +588,26 @@ function previewText(message: Message | undefined, limit: number): string {
 }
 
 export function chatTurnPreview(messages: readonly Message[], index: number) {
-  const title = previewText(messages[index], 100) || "Message";
+  const message = messages[index];
+  const title = previewText(message, 100) || "Message";
+  const sent = message && sentAt(message);
+  const time = sent === undefined ? {} : { time: sent };
   for (let next = index + 1; next < messages.length; next++) {
-    const message = messages[next];
-    if (message?.role === "user") break;
-    if (message?.role !== "assistant") continue;
-    const excerpt = previewText(message, 240);
-    if (excerpt) return { title, excerpt };
+    const reply = messages[next];
+    if (reply?.role === "user") break;
+    if (reply?.role !== "assistant") continue;
+    const excerpt = previewText(reply, 240);
+    if (excerpt) return { title, excerpt, ...time };
   }
-  return { title };
+  return { title, ...time };
 }
+
+/** When a message was sent, as an ISO date-time: its `createdAt`, else its `metadata.createdAt`. */
+const sentAt = (message: Message): string | undefined => {
+  if (message.createdAt) return message.createdAt;
+  const at = createdAt(message);
+  return Number.isFinite(at) ? new Date(at).toISOString() : undefined;
+};
 
 export function createMinimapTurnStart() {
   let previous: readonly Message[] = [];

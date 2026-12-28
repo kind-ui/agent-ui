@@ -104,3 +104,23 @@ test("without turns, the whole thread is one block; nothing to draw is none", ()
   );
   assert.equal(minimapLines(starts, [0], 0), "none");
 });
+
+test("the turn rail's window holds the current turn near its middle and stays inside the thread", async () => {
+  const { turnWindow, turnAt, TURN_WINDOW } = await import("../../dist/core/conversation/conversation.js");
+  assert.equal(TURN_WINDOW, 15);
+  assert.equal(turnWindow(5, 4), 0);
+  assert.equal(turnWindow(40, 0), 0);
+  assert.equal(turnWindow(40, 20), 13);
+  assert.equal(turnWindow(40, 39), 25);
+  assert.equal(turnAt([0, 4, 9], 0), 0);
+  assert.equal(turnAt([0, 4, 9], 6), 1);
+  assert.equal(turnAt([2, 4, 9], 1), 0);
+  assert.equal(turnAt([0, 4, 9], 12), 2);
+});
+
+test("a turn's time reads as a day and a time, and nothing for a value that isn't a date-time", async () => {
+  const { turnTime } = await import("../../dist/core/conversation/turn-preview.js");
+  const today = new Date().toISOString().slice(0, 10);
+  assert.match(turnTime(`${today}T10:14:00Z`, "en", "UTC"), /^Today, 10:14\sAM$/);
+  assert.equal(turnTime("soon", "en", "UTC"), "");
+});

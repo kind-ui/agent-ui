@@ -1,5 +1,6 @@
-import { bindLayer, type createRovingFocus, type definePrimitive, position } from "@ui-sdk/core";
+import type { createRovingFocus, definePrimitive } from "@ui-sdk/core";
 import type { TurnPreview } from "./follow-minimap.js";
+import { createTurnPreviewCard } from "./turn-preview.js";
 
 type Mark = {
   key: string;
@@ -40,58 +41,11 @@ export function bindTurnNavigation(
   const byButton = new Map<EventTarget, Mark>();
   const listeners = new AbortController();
   const { signal } = listeners;
-  let card: HTMLDivElement | undefined;
-  let title: HTMLElement;
-  let excerpt: HTMLSpanElement;
-  let anchor: Mark | undefined;
-  let dispose: (() => void) | undefined;
-  let hide: ReturnType<typeof setTimeout> | undefined;
+  const card = createTurnPreviewCard(track);
 
-  const close = () => {
-    clearTimeout(hide);
-    dispose?.();
-    dispose = undefined;
-    anchor?.button.removeAttribute("aria-describedby");
-    anchor = undefined;
-    card?.remove();
-    card = undefined;
-  };
+  const close = () => card.close();
   const show = (mark: Mark) => {
-    clearTimeout(hide);
-    if (anchor === mark) return;
-    close();
-    const preview = previewOf(mark.index);
-    if (!preview?.title && !preview?.excerpt) return;
-    anchor = mark;
-    card = doc.createElement("div");
-    card.id = `${focus.id}-preview`;
-    card.setAttribute("role", "tooltip");
-    card.dataset.minimapPreview = "";
-    title = doc.createElement("strong");
-    excerpt = doc.createElement("span");
-    card.append(title, excerpt);
-    writePreview(card, mark, preview);
-    track.append(card);
-    const unlayer = bindLayer(card, {
-      topLayer: true,
-      contains: (target) => mark.button.contains(target),
-      onDismiss: close,
-    });
-    const unposition = position(mark.button, card, { side: "inline-start", sideOffset: 4 });
-    dispose = () => {
-      unposition();
-      unlayer();
-    };
-  };
-  const writePreview = (card: HTMLElement, mark: Mark, preview: TurnPreview) => {
-    const text = preview.excerpt ?? "";
-    if (title.textContent !== preview.title) title.textContent = preview.title;
-    if (excerpt.textContent !== text) excerpt.textContent = text;
-    const description = text ? card.id : null;
-    if (mark.button.getAttribute("aria-describedby") !== description) {
-      if (description) mark.button.setAttribute("aria-describedby", description);
-      else mark.button.removeAttribute("aria-describedby");
-    }
+    card.show(mark.button, previewOf(mark.index));
   };
   const syncFocus = () => {
     for (const mark of marks.values()) {
@@ -102,13 +56,9 @@ export function bindTurnNavigation(
   const unsubscribe = focus.subscribe(syncFocus);
   const leave = (event: FocusEvent | PointerEvent) => {
     const next = event.relatedTarget;
-    if (next instanceof Node && (card?.contains(next) || anchor?.button.contains(next))) return;
-    clearTimeout(hide);
+    if (card.contains(next) || (next instanceof Node && card.anchor?.contains(next))) return;
     if (event.type === "focusout") close();
-    else
-      hide = setTimeout(() => {
-        if (!anchor?.button.matches(":focus-visible")) close();
-      }, 100);
+    else card.leave();
   };
   track.addEventListener(
     "pointerover",
@@ -116,7 +66,10 @@ export function bindTurnNavigation(
       if (event.pointerType === "touch" || event.buttons) return;
       const mark = event.target && byButton.get(event.target);
       if (mark) show(mark);
-      else if (event.target instanceof Node && card?.contains(event.target)) clearTimeout(hide);
+      else if (card.contains(event.target)) {
+        const held = card.anchor && byButton.get(card.anchor);
+        if (held) show(held);
+      }
     },
     { signal },
   );
@@ -152,12 +105,10 @@ export function bindTurnNavigation(
 
   return {
     isMark: (target: EventTarget | null) => target !== null && byButton.has(target),
-    isPreview: (target: EventTarget | null) => target instanceof Node && card?.contains(target),
+    isPreview: (target: EventTarget | null) => card.contains(target),
     refreshPreview() {
-      if (!card || !anchor) return;
-      const preview = previewOf(anchor.index);
-      if (preview?.title || preview?.excerpt) writePreview(card, anchor, preview);
-      else close();
+      const mark = card.anchor && byButton.get(card.anchor);
+      if (mark) card.refresh(previewOf(mark.index));
     },
     update(
       turns: readonly number[],
@@ -170,7 +121,7 @@ export function bindTurnNavigation(
       let recover: number | undefined;
       for (const [key, mark] of marks) {
         if (kept.has(key)) continue;
-        if (anchor === mark) close();
+        if (card.anchor === mark.button) close();
         if (mark.button.matches(":focus")) recover = mark.index;
         mark.unbind?.();
         mark.button.remove();
