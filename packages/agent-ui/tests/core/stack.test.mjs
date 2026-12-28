@@ -33,6 +33,16 @@ test("parseStack leaves diagnostics after the final frame out of the trace", () 
   );
 });
 
+test("parseStack keeps a last frame it can't read, like V8's async Promise.all", () => {
+  const frames = parseStack(
+    "Error: x\n    at run (/app/a.js:1:2)\n    at async Promise.all (index 0)\nAdditional details",
+  );
+  assert.deepEqual(
+    frames.map(({ raw }) => raw),
+    ["    at run (/app/a.js:1:2)", "    at async Promise.all (index 0)"],
+  );
+});
+
 test("isLibraryFrame takes the host's word first", () => {
   assert.equal(isLibraryFrame({ raw: "", file: "node_modules/x.js", library: false }), false);
   assert.equal(isLibraryFrame({ raw: "", file: "/app/a.js", library: true }), true);

@@ -1,0 +1,13 @@
+{
+  "limit": 48950,
+  "lazy": {
+    "findable-rows": 2300,
+    "sheet-presentation": 17450,
+    "virtual": 4200
+  },
+  "coreDelta": {
+    "eager": 760,
+    "total": 760
+  },
+  "notes": "Lowered 64,200 to 48,950 (command palette): Picker loads its virtual rows (the virtualizer and the rows Model Selector shares) the first time a list passes 100 rows, so the entry now has lazy budgets and counts only what loads with it; sheet-presentation and findable-rows were counted here before. Every chunk together measures 72,805: about 450 for the palette's options (dialog, host search, onSelect, shortcuts, toggles), 4,200 for the virtual chunk, and about 1,600 for the shared chunk the split makes. coreDelta: full ./core grew 782 B eager (359,819 to 360,601) and 780 B total (389,120 to 389,900) for the palette options, row shortcuts and toggles, and the virtual-row loader."
+}

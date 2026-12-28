@@ -124,7 +124,7 @@ export default async function Page() {
 
 ### Shortcut
 
-The sidebar has no shortcut by default. Pass one, like `shortcut="mod+b"`, to open and close the panel from anywhere on the page; `mod` is Command on Apple platforms and Ctrl elsewhere. The trigger lists it in `aria-keyshortcuts`, and its render function gets the keys as the platform writes them, like "⌘B", as `shortcutLabel`.
+The sidebar has no shortcut by default. Pass one, like `shortcut="mod+b"`, to open and close the panel from anywhere on the page; `mod` is Command on Apple platforms and Ctrl elsewhere. Pass [a binding to your own keymap](./shortcuts-sheet.mdx#your-apps-keymap) instead to leave the keys to your app. The trigger lists it in `aria-keyshortcuts`, and its render function gets the keys as the platform writes them, like "⌘B", as `shortcutLabel`.
 
 ## API Reference
 

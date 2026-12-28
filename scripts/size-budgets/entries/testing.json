@@ -1,0 +1,4 @@
+{
+  "limit": 900,
+  "notes": "New entry: the composer trigger helpers for end-to-end tests, kept out of ./core."
+}

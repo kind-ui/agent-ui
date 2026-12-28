@@ -1,7 +1,7 @@
 import { announce } from "@ui-sdk/core";
 import type { ToastOptions } from "@ui-sdk/core/toast";
 import type { Thread } from "../../types/index.js";
-import type { ToastQueue } from "../toaster.js";
+import { type ToastTarget, toastAdapter } from "../toaster.js";
 import { plainText, WORDS } from "../words.js";
 
 type Status = Thread["status"];
@@ -22,7 +22,7 @@ export interface ThreadActivityOptions {
   threads: readonly Thread[];
   /** The open thread, which needs no telling. */
   value: string | null;
-  toaster: ToastQueue | undefined;
+  toaster: ToastTarget | undefined;
   /** The toast's Open button, while a thread can be opened. */
   open: (thread: Thread) => { label: string; href?: string; onAction: (event?: Event) => void } | undefined;
 }
@@ -35,11 +35,12 @@ export interface ThreadActivityOptions {
 export function createThreadActivity() {
   const seen = new Map<string, Status>();
   // The threads with a toast up, and the queue it went into.
-  const raised = new Map<string, ToastQueue>();
+  const raised = new Map<string, ToastTarget>();
   const toastId = (id: string) => `kind-thread-${id}`;
   // Also from the current queue, since an earlier list on this page may have raised it.
-  const drop = (id: string, toaster: ToastQueue | undefined) => {
-    (raised.get(id) ?? toaster)?.dismiss(toastId(id));
+  const drop = (id: string, toaster: ToastTarget | undefined) => {
+    const target = raised.get(id) ?? toaster;
+    if (target) toastAdapter(target).close(toastId(id));
     raised.delete(id);
   };
 
@@ -74,9 +75,10 @@ export function createThreadActivity() {
         continue;
       }
       const waiting = change.type === "warning";
-      // UI SDK merges this over a toast with the same id, so what no longer applies is passed as `undefined`.
-      toaster(message, {
+      // An update merges over the toast that's up, so what no longer applies is passed as `undefined`.
+      const toast = {
         id: toastId(thread.id),
+        title: message,
         type: change.type,
         // Announced politely, so a failure doesn't cut off what's being read.
         priority: "polite",
@@ -84,7 +86,9 @@ export function createThreadActivity() {
         ...(waiting && { duration: Number.POSITIVE_INFINITY }),
         description: waiting && thread.summary ? plainText(thread.summary) : undefined,
         action: open(thread),
-      } as ToastOptions<string>);
+      } as ToastOptions<string> & { id: string };
+      const toasts = toastAdapter(toaster);
+      if (raised.get(thread.id) !== toaster || toasts.update(toast.id, toast) === false) toasts.add(toast);
       raised.set(thread.id, toaster);
     }
     for (const id of raised.keys()) if (!present.has(id)) drop(id, toaster);

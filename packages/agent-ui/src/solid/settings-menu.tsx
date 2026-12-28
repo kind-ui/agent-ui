@@ -61,6 +61,7 @@ function Choices(props: { row: ChoiceRow }) {
           value={option().value}
           label={option().label}
           disabled={option().disabled ?? false}
+          data-settings-reason={option().disabled && option().disabledReason ? "" : undefined}
         >
           <KindMenuItemIndicator keepMounted>
             <span data-menu-check="" aria-hidden="true" />
@@ -68,6 +69,7 @@ function Choices(props: { row: ChoiceRow }) {
           <KindMenuItemContent
             icon={option().icon}
             label={option().label}
+            description={option().disabled ? option().disabledReason : undefined}
             meta={option().meta}
             metaLabel={option().metaLabel}
           />
@@ -111,18 +113,11 @@ function Choices(props: { row: ChoiceRow }) {
       </Show>
       <For each={props.row.actions} keyed={(action) => action.value}>
         {(action) => (
-          <KindMenuItem value={action().value} label={action().label}>
+          <KindMenuItem value={action().value} label={action().label} disabled={!!props.row.lockedReason}>
             <KindMenuItemContent icon={action().icon} label={action().label} />
           </KindMenuItem>
         )}
       </For>
-      <Show when={props.row.note}>
-        <KindMenuSeparator />
-        {/* Each row's name says its cost in words, so the note is for the eye. */}
-        <span data-menu-note="" aria-hidden="true">
-          {props.row.note}
-        </span>
-      </Show>
     </>
   );
 }
@@ -133,11 +128,17 @@ function Row(props: { row: SettingsMenuRow }) {
   return (
     <Switch>
       <Match when={props.row.type === "toggle"}>
-        <KindMenuCheckboxItem value={toggle().id} label={toggle().label} checked={toggle().checked}>
+        <KindMenuCheckboxItem
+          value={toggle().id}
+          label={toggle().label}
+          checked={toggle().checked}
+          disabled={!!toggle().lockedReason}
+          data-settings-reason={toggle().lockedReason ? "" : undefined}
+        >
           <KindMenuItemContent
             icon={toggle().icon}
             label={toggle().label}
-            description={toggle().description}
+            description={toggle().lockedReason ?? toggle().description}
           />
           <MenuItemIndicator keepMounted data-menu-switch="" aria-hidden="true">
             <span data-menu-switch-thumb="" />
@@ -146,8 +147,15 @@ function Row(props: { row: SettingsMenuRow }) {
       </Match>
       <Match when>
         <KindMenuSub>
-          <KindMenuSubTrigger>
-            <KindMenuItemContent icon={choice().icon} label={choice().label} />
+          <KindMenuSubTrigger
+            disabled={!!choice().lockedReason}
+            data-settings-reason={choice().lockedReason ? "" : undefined}
+          >
+            <KindMenuItemContent
+              icon={choice().icon}
+              label={choice().label}
+              description={choice().lockedReason}
+            />
             <span data-settings-menu-value="">
               <For each={choice().options} keyed={(option) => option.value}>
                 {(option) => (
@@ -168,7 +176,7 @@ function Row(props: { row: SettingsMenuRow }) {
   );
 }
 
-export type SettingsMenuRowsProps = { rows: SettingsMenuRow[] };
+export type SettingsMenuRowsProps = { rows: SettingsMenuRow[]; notes?: string[] };
 
 /**
  * The rows: a switch for each toggle, and for each choice a submenu showing its value, holding its options under their
@@ -176,9 +184,17 @@ export type SettingsMenuRowsProps = { rows: SettingsMenuRow[] };
  */
 export function SettingsMenuRows(props: SettingsMenuRowsProps) {
   return (
-    <For each={props.rows} keyed={(row) => row.id}>
-      {(row) => <Row row={row()} />}
-    </For>
+    <>
+      <For each={props.rows} keyed={(row) => row.id}>
+        {(row) => <Row row={row()} />}
+      </For>
+      <Show when={props.notes?.length}>
+        <KindMenuSeparator />
+      </Show>
+      <For each={props.notes} keyed={false}>
+        {(note) => <span data-menu-note="">{note()}</span>}
+      </For>
+    </>
   );
 }
 
@@ -225,7 +241,7 @@ export function SettingsMenuContent(props: SettingsMenuContentProps) {
       {(state: SettingsMenuContentState) => (
         <KindMenuContent align="start" sideOffset={6} {...omit(props, "children")}>
           {childrenOr(props.children, state, () => (
-            <SettingsMenuRows rows={state.rows} />
+            <SettingsMenuRows rows={state.rows} notes={state.notes} />
           ))}
         </KindMenuContent>
       )}

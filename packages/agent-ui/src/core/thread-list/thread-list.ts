@@ -43,7 +43,7 @@ import { holdTransitions } from "../step/base.js";
 import { statusGroup, type ThreadGroupOptions, threadGroups } from "../thread-groups.js";
 import { threadMark } from "../thread-mark.js";
 import { compactTimeLabel, type RelativeTimeOptions, timeLabel, todayKey } from "../time.js";
-import type { ToastQueue } from "../toaster.js";
+import { type ToastTarget, toastAdapter } from "../toaster.js";
 import { everyMinute } from "../today.js";
 import { codeSpans, plainText, WORDS } from "../words.js";
 import { createThreadActivity } from "./activity.js";
@@ -151,11 +151,12 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
   /** Replaces the fixed groups' words ("Pinned", "Today", "Previous 7 days", "Needs you"), by key. */
   groupLabels?: ThreadGroupOptions["labels"];
   /**
-   * The queue of your Toaster (`toast`, or one from `createToaster()`). Archive then offers Undo, which calls
-   * `onUnarchive`, and a thread other than `value` that needs the person or ends its run raises a toast with Open.
-   * Without it, those changes are announced to screen readers.
+   * Where its toasts go: the queue of your Toaster (`toast`, or one from `createToaster()`), or a `ToastAdapter` over
+   * your app's own toast manager. Archive then offers Undo, which calls `onUnarchive`, and a thread other than `value`
+   * that needs the person or ends its run raises a toast with Open. Without it, those changes are announced to screen
+   * readers.
    */
-  toaster?: ToastQueue;
+  toaster?: ToastTarget;
   /**
    * Whether pointing at a row's link, or focusing it, shows a card with the full title, status, time, summary and
    * `preview`. Touch never opens it.
@@ -1258,8 +1259,10 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       if (!toaster || !onUnarchive) return;
       const toastId = `kind-thread-archived-${thread.id}`;
       const title = plainText(thread.title);
-      toaster(`${title} archived`, {
+      const toasts = toastAdapter(toaster);
+      toasts.add({
         id: toastId,
+        title: `${title} archived`,
         duration: UNDO_DURATION,
         action: {
           label: WORDS.undo,
@@ -1281,7 +1284,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         },
       });
       void archiving.catch(() => {
-        if (moves.get(thread.id) === archiving) toaster.dismiss(toastId);
+        if (moves.get(thread.id) === archiving) toasts.close(toastId);
       });
     };
 
