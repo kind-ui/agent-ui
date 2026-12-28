@@ -29,6 +29,10 @@ export type AttachmentItem = {
   progress?: number;
   /** `"upload"` marks an upload that failed, which `onRetry` can start again. */
   error?: "type" | "size" | "upload";
+  /** Set false to hide Remove on this item even when the list supports removal. */
+  removable?: boolean;
+  /** Set false to hide Retry on this item even when the list supports retrying. */
+  retryable?: boolean;
 };
 
 export const ATTACHMENT_ERRORS = {
@@ -174,8 +178,12 @@ function showVideo(el: HTMLElement) {
 
 const rowOf = (state: AttachmentsState, id: string) => state.rows.find((row) => row.item.id === id);
 
-const retryable = (state: AttachmentsState, id: string) =>
-  state.canRetry && state.items.some((item) => item.id === id && item.error === "upload");
+const removable = (item: AttachmentItem) => item.removable !== false;
+const retryable = (item: AttachmentItem) => item.error === "upload" && item.retryable !== false;
+const canRemoveItem = (state: AttachmentsState, id: string) =>
+  state.canRemove && state.items.some((item) => item.id === id && removable(item));
+const canRetryItem = (state: AttachmentsState, id: string) =>
+  state.canRetry && state.items.some((item) => item.id === id && retryable(item));
 
 export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
   name: "kind-attachments",
@@ -260,16 +268,13 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
     });
     context.onDestroy(() => void revokeGone(NO_ITEMS));
 
-    const remove = (id: string, event?: Event) =>
-      void dispatch(
-        context,
-        "onRemove",
-        id,
-        event ? { reason: "remove-press", event } : { reason: "imperative" },
-      );
+    const remove = (id: string, event?: Event) => {
+      if (!canRemoveItem(store.get(), id)) return;
+      dispatch(context, "onRemove", id, event ? { reason: "remove-press", event } : { reason: "imperative" });
+    };
 
     const retry = (id: string, event?: Event) => {
-      if (!retryable(store.get(), id) || requested.has(id)) return;
+      if (!canRetryItem(store.get(), id) || requested.has(id)) return;
       requested.set(id, uploadOf(store.get().items.find((item) => item.id === id)));
       dispatch(context, "onRetry", id, event ? { reason: "retry-press", event } : { reason: "imperative" });
     };
@@ -277,11 +282,12 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
     return {
       getItems: () => store.get().items,
       get remove() {
-        return store.get().canRemove ? remove : undefined;
+        const state = store.get();
+        return state.canRemove && state.items.some(removable) ? remove : undefined;
       },
       get retry() {
         const state = store.get();
-        return state.canRetry && state.items.some((item) => item.error === "upload") ? retry : undefined;
+        return state.canRetry && state.items.some(retryable) ? retry : undefined;
       },
       roving,
       recovery,
@@ -360,7 +366,10 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
           "data-image": item && (isImage(item) || (isVideo(item) && api.videoOf(item))) ? "" : undefined,
           "data-file-kind": item && fileKind(item.name, item.mediaType),
           "aria-keyshortcuts":
-            [state.canRemove && "Delete", retryable(state, part.props.value) && "Enter"]
+            [
+              canRemoveItem(state, part.props.value) && "Delete",
+              canRetryItem(state, part.props.value) && "Enter",
+            ]
               .filter(Boolean)
               .join(" ") || undefined,
         };
@@ -375,14 +384,15 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
         };
       },
       on: {
-        keydown: (event, { el, api, props }) => {
+        keydown: (event, { el, api, props, store }) => {
           const key = event as KeyboardEvent;
-          if ((key.key === "Delete" || key.key === "Backspace") && api.remove) {
+          const state = store.get();
+          if ((key.key === "Delete" || key.key === "Backspace") && canRemoveItem(state, props.value)) {
             key.preventDefault();
-            api.remove(props.value, key);
-          } else if (key.key === "Enter" && api.retry) {
+            api.remove?.(props.value, key);
+          } else if (key.key === "Enter" && canRetryItem(state, props.value)) {
             key.preventDefault();
-            api.retry(props.value, key);
+            api.retry?.(props.value, key);
           } else if (el) {
             api.roving.keydown(key, el);
           }
@@ -410,14 +420,17 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
     // Pointer only, like Token Input's remove part: keyboard users press Delete on the item.
     remove: slot<ItemProps>({
       props: { value: { kind: "string", from: "item" } },
-      present: (state) => state.canRemove,
+      present: (state, { props }) => {
+        const row = rowOf(state, props.value);
+        return state.canRemove && !!row && removable(row.item);
+      },
       press: ({ api, props }, event) => api.remove?.(props.value, event),
       attrs: () => ({ "aria-hidden": "true" }),
     }),
     // Pointer only too: keyboard users press Enter on the item.
     retry: slot<ItemProps>({
       props: { value: { kind: "string", from: "item" } },
-      present: (state, { props }) => retryable(state, props.value),
+      present: (state, { props }) => canRetryItem(state, props.value),
       press: ({ api, props }, event) => api.retry?.(props.value, event),
       attrs: () => ({ "aria-hidden": "true" }),
     }),

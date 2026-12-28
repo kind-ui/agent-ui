@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { layerOf } from "../layer.js";
 
 // Wave 7 spec §6: sending while a turn runs, and the Queue docked to the Composer.
 
@@ -45,6 +46,20 @@ test("while running, Stop shows alone until there's text; then Send joins it and
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");
   await expect(send(page)).toHaveCount(0);
+});
+
+test("a labelled Stop does not overlap the steering controls", async ({ page }, info) => {
+  test.skip(!["web", "react"].includes(layerOf(info)), "uses the labelled Stop fixture");
+  await open(page, "text&custom");
+  await expect(stop(page)).toHaveText("Stop this reply");
+  const actions = page.locator('[data-slot="kind-composer-send-menu"]');
+  await expect(actions).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [button, menu] = await Promise.all([stop(page).boundingBox(), actions.boundingBox()]);
+      return button && menu ? menu.x - button.x - button.width : -1;
+    })
+    .toBeGreaterThanOrEqual(0);
 });
 
 test("Enter steers, Alt+Enter queues into the docked Queue, Shift+Mod+Enter stops and sends", async ({
