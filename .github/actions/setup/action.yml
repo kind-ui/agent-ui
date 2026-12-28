@@ -1,5 +1,5 @@
 name: Setup
-description: Node from .nvmrc, the npm version in packageManager, and `npm ci`.
+description: Node from .nvmrc, the npm version in packageManager, and `npm ci`, or the node_modules it made from cache.
 inputs:
   install:
     description: Run `npm ci`.
@@ -7,23 +7,48 @@ inputs:
   cache:
     description: Package manager cache for setup-node; empty turns it off.
     default: npm
+  modules:
+    description: Restore node_modules from the last push to main with this lockfile, skipping `npm ci`.
+    default: "true"
   registry-url:
     description: Registry for publishing, passed to setup-node.
     default: ""
 runs:
   using: composite
   steps:
+    # The whole install, keyed by lockfile and Node's major version (.nvmrc), so native modules match. Restoring it takes
+    # a few seconds where `npm ci` takes about 20.
+    - id: modules
+      if: inputs.install == 'true' && inputs.modules == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+          apps/*/node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .nvmrc
         check-latest: true
-        cache: ${{ inputs.cache }}
+        # With node_modules restored, npm's download cache would go unused.
+        cache: ${{ steps.modules.outputs.cache-hit != 'true' && inputs.cache || '' }}
         registry-url: ${{ inputs.registry-url }}
     # The npm version is pinned exactly in packageManager.
     - shell: bash
       run: npm install --global "$(node -p "require('./package.json').packageManager")" # zizmor: ignore[adhoc-packages]
-    - if: inputs.install == 'true'
+    - if: inputs.install == 'true' && steps.modules.outputs.cache-hit != 'true'
       shell: bash
       env:
         SKIP_INSTALL_SIMPLE_GIT_HOOKS: "1"
       run: npm ci
+    # Only pushes to main save it: a pull request's copy would serve only its own reruns and evict the one every
+    # branch reads.
+    - if: inputs.install == 'true' && inputs.modules == 'true' && github.event_name == 'push' && steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+          apps/*/node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}

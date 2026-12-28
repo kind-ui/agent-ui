@@ -25,6 +25,8 @@ jobs:
           # changesets/action pushes with its own token header, not checkout's.
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          modules: "false"
       # Opens or updates a draft version PR while changesets are pending; it never publishes.
       # CI runs on the version PR once someone marks it ready for review.
       - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
