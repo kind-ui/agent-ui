@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { findCollisions } from "../check-registry-namespace.mjs";
-import { expand } from "../run-checks.mjs";
+import { batches, expand } from "../run-checks.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const workflowDir = ".github/workflows";
@@ -130,6 +130,14 @@ test("every job has a timeout of at most 20 minutes in ci", () => {
 test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.match(runs(ci.jobs.fast), /npm run check:fast/);
   assert.ok(expand("check:fast").includes("lint:guard"));
+});
+
+test("check:fast batches only the typechecks after the build, and only with more than one job", () => {
+  const plan = expand("check:fast");
+  assert.ok(batches(plan).every((batch) => batch.length === 1));
+  const parallel = batches(plan, 3).filter((batch) => batch.length > 1);
+  assert.deepEqual(parallel, [plan.filter((stage) => stage.startsWith("typecheck:"))]);
+  assert.equal(plan.indexOf("build"), plan.indexOf(parallel[0][0]) - 1);
 });
 
 test("ci runs the full browser suite on release PRs and manual opt-in runs", () => {
