@@ -88,6 +88,8 @@ export type QuestionOptions = {
    * locked; pass `{}` for skipped questions.
    */
   submitted?: Answers;
+  /** Files recorded with the submitted answers, keyed by question id. Only the file names are shown. */
+  submittedAttachments?: QuestionSubmittedAttachments;
   /** Who answered, like "Alex", shown in the summary beside `answeredAt`. */
   answeredBy?: string | undefined;
   /** When the questions were answered, as an ISO 8601 date-time, shown in the summary. */
@@ -144,6 +146,7 @@ export type QuestionState = {
   secretLengths: Record<string, number>;
   /** The `submitted` option. */
   submitted: Answers | undefined;
+  submittedAttachments: QuestionSubmittedAttachments | undefined;
   /** Who answered and when, from `answeredBy` and `answeredAt`: "Alex · Nov 17, 2026, 10:02 AM". */
   byline: string;
   /** The `answeredAt` option. */
@@ -241,9 +244,14 @@ export type QuestionFieldState =
   | (FieldBase & { kind: "boolean"; controller: SwitchController; defaultChecked: boolean })
   | (FieldBase & { kind: "secret"; controller: PasswordInputController; placeholder: string | undefined });
 
+export type QuestionSubmittedAttachments = Readonly<Record<string, readonly { name: string }[]>>;
+export type QuestionSummaryItem = {
+  id: string;
+  prompt: string;
+  answer: string | undefined;
+  attachments?: readonly { name: string }[];
+};
 export type QuestionPreviewState = { text: string };
-
-export type QuestionSummaryItem = { id: string; prompt: string; answer: string | undefined };
 
 export type QuestionApi = {
   /**
@@ -417,6 +425,7 @@ const presentation = (options: QuestionOptions) => {
     questionsById: byId(questions),
     stepByStep: options.stepByStep ?? false,
     submitted: options.submitted,
+    submittedAttachments: options.submittedAttachments,
     byline: bylineText({ by: options.answeredBy, at: options.answeredAt }, options.timeZone),
     answeredAt: options.answeredAt,
     disabled: options.disabled ?? false,
@@ -557,7 +566,16 @@ const previewState = (option: QuestionOption | undefined) => {
 const hasAnswers = (answers: Answers | undefined) =>
   Object.values(answers ?? noAnswers).some((answer) => isAnswered(answer));
 
-const summaryOutcome = (submitted: Answers | undefined) => (hasAnswers(submitted) ? "Answered" : "Skipped");
+const attachmentsOf = (attachments: QuestionSubmittedAttachments | undefined, id: string) =>
+  attachments && Object.hasOwn(attachments, id) ? attachments[id] : undefined;
+
+const hasSubmission = (
+  submitted: Answers | undefined,
+  attachments: QuestionSubmittedAttachments | undefined,
+  questions: readonly Question[],
+) =>
+  submitted !== undefined &&
+  (hasAnswers(submitted) || questions.some(({ id }) => attachmentsOf(attachments, id)?.length));
 
 type TextControl = Extract<Control, { kind: "text" | "input" }>;
 
@@ -668,6 +686,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     onSkip: "action",
     onCancel: "action",
     submitted: "value",
+    submittedAttachments: "value",
     answeredBy: "string",
     answeredAt: "string",
     timeZone: "string",
@@ -727,6 +746,11 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const known = new Set(store.get().questions.map((question) => question.id));
     let mounting = true;
     let reported = { key: keyOf(store.get().questions), submitted: store.get().submitted };
+    let recordedAnswer = hasSubmission(
+      store.get().submitted,
+      store.get().submittedAttachments,
+      store.get().questions,
+    );
     let stepped = store.get().stepByStep;
 
     context.onOptions((options) => {
@@ -736,6 +760,19 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       if ((key !== reported.key || stepped !== stepByStep) && store.get().step !== 0)
         change("step", 0, { reason: "reset" });
       stepped = stepByStep;
+      const hasRecordedAnswer = hasSubmission(
+        submitted,
+        options.submittedAttachments,
+        options.questions ?? noQuestions,
+      );
+      if (
+        submitted !== undefined &&
+        !mounting &&
+        (reported.submitted === undefined || recordedAnswer !== hasRecordedAnswer)
+      ) {
+        announce(hasRecordedAnswer ? "Answered" : "Skipped", { priority: "polite" });
+      }
+      recordedAnswer = hasRecordedAnswer;
       if (key === reported.key && submitted === reported.submitted) return;
       const answered = submitted !== undefined && reported.submitted === undefined;
       if (key !== reported.key) forget(options);
@@ -744,7 +781,6 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       // Spec §4.1: the lock holds until the host records the answers or replaces the questions.
       pending.release();
       store.set({ sent: false, failed: false, pressed: undefined });
-      if (answered && !mounting) announce(summaryOutcome(submitted), { priority: "polite" });
     });
 
     const dropSecrets = (keep: (id: string) => boolean) => {
@@ -960,15 +996,27 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const choiceStates = new Map<string, typeof choicesOf>();
     const textStates = new Map<string, typeof textOf>();
     const fieldStates = new Map<string, typeof fieldOf>();
-    const summary = memo((submitted: Answers | undefined, questions: Question[]) => ({
-      outcome: summaryOutcome(submitted),
-      // A skip lists nothing: every answer would read "No answer".
-      items: (hasAnswers(submitted) ? questions : noQuestions).map((question) => ({
-        id: question.id,
-        prompt: question.prompt,
-        answer: answerText(question, submitted && answerOf(submitted, question.id)),
-      })),
-    }));
+    const summary = memo(
+      (
+        submitted: Answers | undefined,
+        questions: Question[],
+        attachments: QuestionSubmittedAttachments | undefined,
+      ) => {
+        const answered = hasSubmission(submitted, attachments, questions);
+        return {
+          outcome: answered ? "Answered" : "Skipped",
+          items: (answered ? questions : noQuestions).map((question) => {
+            const files = attachmentsOf(attachments, question.id);
+            return {
+              id: question.id,
+              prompt: question.prompt,
+              answer: answerText(question, submitted && answerOf(submitted, question.id), true),
+              ...(files?.length ? { attachments: files } : {}),
+            };
+          }),
+        };
+      },
+    );
 
     return {
       select: (questionId, value) => {
@@ -1131,7 +1179,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         return build(control(question), question, isFrozen(state));
       },
       errorText: (questionId, state) => errorOf(state, questionId),
-      summaryState: (state) => summary(state.submitted, state.questions),
+      summaryState: (state) => summary(state.submitted, state.questions, state.submittedAttachments),
       previewState: (questionId, state) =>
         previewState(previewOf(questionOf(state, questionId), state.value)),
       recovery: createFocusRecovery({ fallback: () => context.element("summary") }),
@@ -1372,7 +1420,9 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       attrs: (state) => ({
         "aria-hidden": "true",
         "data-status-mark": "",
-        "data-status": hasAnswers(state.submitted) ? "complete" : "skipped",
+        "data-status": hasSubmission(state.submitted, state.submittedAttachments, state.questions)
+          ? "complete"
+          : "skipped",
         "data-motion": state.motion,
       }),
     }),

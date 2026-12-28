@@ -1,5 +1,12 @@
 import type { ToastOptions, ToastRegionOptions } from "@ui-sdk/core/toast";
+import type { Label, LabelDefinition, LabelOptions } from "./messages.js";
 import type { MotionMode } from "./motion/index.js";
+
+export type ToasterMessages = { dismiss: Label };
+export const TOASTER_MESSAGES: LabelDefinition<ToasterMessages> = {
+  name: "toaster",
+  defaults: { dismiss: "Dismiss" },
+};
 
 /** The part of a UI SDK toast queue (`toast`, or `createToaster()`) that components raise toasts into. */
 export type ToastQueue = ((message: string, options?: ToastOptions<string>) => string) & {
@@ -115,21 +122,22 @@ export function toastAdapter<Content = string>(
 export type ToasterOptions = Pick<
   ToastRegionOptions,
   "side" | "align" | "maxVisible" | "expanded" | "pendingAnnouncement"
-> & {
-  /**
-   * The toasts it shows: a queue from UI SDK's `createToaster()`, or your app's own toast manager as a `ToastSource`,
-   * whose toasts it renders and closes through it. Make either once: a new object is a new list.
-   * @default the shared `toast`
-   */
-  toaster?: ToastRegionOptions["toaster"] | ToastSource<any>;
-  /**
-   * The key that moves focus into the toasts and back, like `"F6"`. `false` or `null` leaves it to your app.
-   * @default "F6"
-   */
-  shortcut?: string | false | null;
-  /**
-   * `"reduced"` only fades, `"none"` doesn't animate, and `"auto"` follows `prefers-reduced-motion`.
-   * @default "auto"
-   */
-  motion?: MotionMode;
-};
+> &
+  LabelOptions<ToasterMessages> & {
+    /**
+     * The toasts it shows: a queue from UI SDK's `createToaster()`, or your app's own toast manager as a `ToastSource`,
+     * whose toasts it renders and closes through it. Make either once: a new object is a new list.
+     * @default the shared `toast`
+     */
+    toaster?: ToastRegionOptions["toaster"] | ToastSource<any>;
+    /**
+     * The key that moves focus into the toasts and back, like `"F6"`. `false` or `null` leaves it to your app.
+     * @default "F6"
+     */
+    shortcut?: string | false | null;
+    /**
+     * `"reduced"` only fades, `"none"` doesn't animate, and `"auto"` follows `prefers-reduced-motion`.
+     * @default "auto"
+     */
+    motion?: MotionMode;
+  };

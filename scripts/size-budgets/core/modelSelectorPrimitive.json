@@ -1,8 +1,8 @@
 {
-  "limit": 77190,
+  "limit": 77240,
   "coreDelta": {
     "eager": 1513,
     "total": 1514
   },
-  "notes": "Raised 75,750 to 77,190 (77,152 B measured) for multi-selection, localized selection counts and descriptions, and provider-scoped keys. Those changes and disabled reasons for choice components grew full ./core from 365,433 to 366,946 B eager and from 398,476 to 399,990 B total."
+  "notes": "Raised 75,750 to 77,190 (77,152 B measured) for multi-selection, localized selection counts and descriptions, and provider-scoped keys. Those changes and disabled reasons for choice components grew full ./core from 365,433 to 366,946 B eager and from 398,476 to 399,990 B total. Raised to 77,240 (measured 77,197): the shared messages module grew with this PR's plural fallback."
 }

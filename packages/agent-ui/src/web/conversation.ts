@@ -6,6 +6,7 @@ import {
   type ConversationVisibleRange,
   conversationPrimitive,
   earlierLabel,
+  elementMessages,
   type FollowController,
   type FollowMinimapOptions,
   followJumpPrimitive,
@@ -119,6 +120,7 @@ export function defineConversation(): void {
       defaults: { hasEarlier: true },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => ({
+        messages: elementMessages(el),
         ...((el as KindConversationElement).canRetry ? {} : { onRetry: undefined }),
         ...((el as KindConversationElement).canLoadEarlier ? {} : { onLoadEarlier: undefined }),
         ...((el as KindConversationElement).trackVisibleRange ? {} : { onVisibleRangeChange: undefined }),
@@ -231,6 +233,7 @@ declare global {
 
 export interface KindConversationElement
   extends UiElement<KindConversationEvents>,
+    Pick<ConversationOptions, "messages" | "labels">,
     AttributeProperties<
       typeof conversationPrimitive,
       | "api"

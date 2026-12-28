@@ -1,5 +1,6 @@
 import type { Token } from "../code-block/code-block.js";
-import { WORDS } from "../words.js";
+import type { Translate } from "../messages.js";
+import { type DiffMessages, diffEnglish } from "./messages.js";
 import {
   collapse,
   type DiffBlock,
@@ -111,6 +112,7 @@ export interface FileTable {
 }
 
 export interface TableOptions {
+  t?: Translate<DiffMessages>;
   layout: "unified" | "split";
   ignoreWhitespace: boolean;
   isExpanded: (row: string) => boolean;
@@ -156,7 +158,7 @@ export const isSpacingOnly = (rows: readonly DiffRow[]) =>
 
 /** Every row of a file's table, in order. */
 export function fileTable(path: string, rows: DiffRows, options: TableOptions): FileTable {
-  const { layout, ignoreWhitespace, isExpanded, perChange } = options;
+  const { layout, ignoreWhitespace, isExpanded, perChange, t = diffEnglish } = options;
   const { hunks } = rows;
   const entries: TableEntry[] = [];
   let columns = 0;
@@ -200,11 +202,11 @@ export function fileTable(path: string, rows: DiffRows, options: TableOptions): 
   let spacing: DiffRow[] = [];
   let spacingStart = 0;
   const unchanged = (gap: readonly DiffRow[], next: number) => {
-    const where = next === 0 ? "unchanged lines before change 1" : `unchanged lines after change ${next}`;
+    const where = next === 0 ? t("unchangedBefore") : t("unchangedAfter", { index: next });
     if (spacing.length === 0) add(gap, where);
     else {
       const run = collapse(`s${spacingStart}`, [...spacing, ...unfolded(gap)]);
-      add([run], `lines with only spacing changed, from change ${spacingStart + 1}`);
+      add([run], t("spacingFrom", { index: spacingStart + 1 }));
     }
     spacing = [];
   };
@@ -219,7 +221,7 @@ export function fileTable(path: string, rows: DiffRows, options: TableOptions): 
     unchanged(hunk.gap, index);
     if (hunks.length > 1)
       entries.push({ key: `${path}#h${index}`, kind: "change", change: index, where: "" });
-    add(changed, `unchanged lines in change ${index + 1}`, index);
+    add(changed, t("unchangedIn", { index: index + 1 }), index);
   });
   unchanged(rows.end, hunks.length);
   return { entries, columns };
@@ -231,14 +233,17 @@ export const holdsRow = ({ row, old, new: next }: TableEntry, key: string): bool
     (each) => each?.key === key || each?.before?.key === key || each?.lines?.some((line) => line.key === key),
   );
 
-const plural = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "line" : "lines"}`;
-
-const prefixOf = (row: DiffRow, undone: boolean) => {
-  const blank = row.text === "" ? " blank" : "";
-  if (row.kind === "add") return `${undone ? "Undone, added" : "Added"}:${blank}`;
-  if (row.kind === "remove") return `${undone ? "Undone, removed" : "Removed"}:${blank}`;
-  if (undone) return `${WORDS.undone}:${blank}`;
-  return blank.trim();
+const prefixOf = (row: DiffRow, undone: boolean, t: Translate<DiffMessages>) => {
+  const blank = row.text === "" ? t("blank") : "";
+  const status =
+    row.kind === "add"
+      ? t(undone ? "undoneAdded" : "added")
+      : row.kind === "remove"
+        ? t(undone ? "undoneRemoved" : "removed")
+        : undone
+          ? t("undone")
+          : "";
+  return status ? t("linePrefix", { status, blank: blank ? ` ${blank}` : "" }) : blank;
 };
 
 const EMPTY: DiffLineView = {
@@ -262,6 +267,7 @@ const EMPTY: DiffLineView = {
 const textOf = (row: DiffRow): string => (row.lines ?? []).map((line) => line.text).join("\n");
 
 export interface LineOptions {
+  t?: Translate<DiffMessages>;
   numbers: boolean;
   ignoreWhitespace: boolean;
   isUndone: (change: number) => boolean;
@@ -271,7 +277,7 @@ export interface LineOptions {
 
 /** The views of an entry's lines, by key: one for a line, `<key>|old` and `<key>|new` for a pair. */
 export function entryLines(entry: TableEntry, options: LineOptions): [key: string, view: DiffLineView][] {
-  const { numbers, ignoreWhitespace } = options;
+  const { numbers, ignoreWhitespace, t = diffEnglish } = options;
   const beside =
     entry.byPosition && entry.old && entry.new ? pairedWords(entry.old.text, entry.new.text) : undefined;
   const view = (row: DiffRow | undefined, side?: "old" | "new"): DiffLineView => {
@@ -281,7 +287,7 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
         ...EMPTY,
         kind: "collapsed",
         row: row.key,
-        show: `Show ${plural(row.lines.length)}`,
+        show: t("showLines", { count: row.lines.length }),
         where: entry.where,
         hiddenText: textOf(row),
       };
@@ -306,7 +312,7 @@ export function entryLines(entry: TableEntry, options: LineOptions): [key: strin
       newLine,
       text: row.text,
       pieces: diffPieces(row.text, row.text.length > LONG_LINE ? undefined : options.tokens(row), words),
-      prefix: prefixOf({ ...row, kind }, undone),
+      prefix: prefixOf({ ...row, kind }, undone, t),
       undone,
       anchor:
         newLine !== undefined && row.kind !== "remove"

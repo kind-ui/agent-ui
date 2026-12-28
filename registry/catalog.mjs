@@ -675,12 +675,14 @@ const localized = new Set([
   "checkpoint",
   "code-block",
   "connection-status",
+  "conversation",
   "diff",
   "guardrail-notice",
   "markdown",
   "markdown-table",
   "model-selector",
   "notice",
+  "toaster",
 ]);
 const messagesFile = (layer) =>
   layer === "web"

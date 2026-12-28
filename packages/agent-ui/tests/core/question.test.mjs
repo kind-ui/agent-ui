@@ -73,6 +73,32 @@ test("answerText reads options by label in their order, and trims text", () => {
   assert.equal(answerText(notes, " "), undefined);
 });
 
+test("resolved choices retain custom text beside known option labels", () => {
+  const { question } = setup({
+    submitted: { env: "Preview cluster", checks: ["Load test", "unit"] },
+  });
+  assert.deepEqual(
+    question.api
+      .summaryState(question.get())
+      .items.slice(0, 2)
+      .map(({ answer }) => answer),
+    ["Preview cluster", "Unit tests, Load test"],
+  );
+});
+
+test("an attachment-only resolved answer is shown under its own question", () => {
+  const { question } = setup({
+    questions: [env, { id: "notify", prompt: "Notify?", kind: "boolean" }],
+    submitted: {},
+    submittedAttachments: { env: [{ name: "deployment.txt" }] },
+  });
+  const summary = question.api.summaryState(question.get());
+  assert.equal(summary.outcome, "Answered");
+  assert.deepEqual(summary.items[0].attachments, [{ name: "deployment.txt" }]);
+  assert.equal(summary.items[1].attachments, undefined);
+  assert.equal(summary.items[1].answer, undefined);
+});
+
 test("submit is offered only once every required question has an answer", () => {
   const { question, calls } = setup();
   assert.equal(question.api.submit, undefined);

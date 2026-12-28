@@ -1,50 +1,109 @@
-import type { Label, LabelDefinition } from "../messages.js";
+import { COPY_MESSAGES } from "../clipboard.js";
+import { type Label, type LabelDefinition, translate } from "../messages.js";
+import { DIFF_WORDS } from "../words.js";
 
-/** Diff's words for files loaded on open and comment actions (`messages.diff`). */
-export type DiffMessages = {
-  /** An unloaded file's note before it opens. */
-  notLoaded: Label;
-  /** An unloaded file's note while `onLoadFile` runs. */
-  loading: Label;
-  /** An unloaded file's note after `onLoadFile` rejects. */
-  loadFailed: Label;
-  /** Announced when `onLoadFile` rejects. Gets `{path}`. */
-  loadFailedAnnouncement: Label<{ path: string }>;
-  /** A file comment's title. */
-  fileComment: Label;
-  /** The file header's Comment button. */
-  comment: Label;
-  /** Names the file header's Comment button. Gets `{path}`. */
-  commentOnFile: Label<{ path: string }>;
-  edit: Label;
-  delete: Label;
-  /** Names the text box while a comment is edited. */
-  editComment: Label;
-  /** The composer's submit button while a comment is edited. */
-  save: Label;
-  commentUpdated: Label;
-  commentDeleted: Label;
-  updateFailed: Label;
-  deleteFailed: Label;
+const defaults = {
+  ...COPY_MESSAGES,
+  ...DIFF_WORDS,
+  changes: "Changes",
+  cancel: "Cancel",
+  view: "View",
+  splitView: "Split view",
+  wrapLines: "Wrap lines",
+  ignoreWhitespace: "Ignore whitespace",
+  oldLine: "Old line",
+  newLine: "New line",
+  change: "Change",
+  code: "Code",
+  oldCode: "Old code",
+  newCode: "New code",
+  added: "Added",
+  removed: "Removed",
+  deleted: "Deleted",
+  renamed: "Renamed",
+  binaryFile: "Binary file, not shown",
+  renamedNoChanges: "Renamed, no changes",
+  noChanges: "No changes",
+  notLoaded: "Changes not loaded",
+  loading: "Loading changes…",
+  loadFailed: "Couldn't load changes. Close and reopen to retry.",
+  loadFailedAnnouncement: "Couldn't load changes for {path}",
+  renamedFrom: "from {path}",
+  undoConfirmation: "Undoes changes for you",
+  targetFile: "{action} {path}",
+  targetChange: "{action} change {index}",
+  changeTitle: "Change {index} of {count}",
+  line: "line {line}",
+  lines: "lines {start} to {end}",
+  oldLineRange: "old {range}",
+  threadLine: "Line {line}",
+  threadLines: "Lines {start} to {end}",
+  threadOldLine: "Old line {line}",
+  threadOldLines: "Old lines {start} to {end}",
+  onlySpacing: "only spacing",
+  additions: { one: "{count} addition", other: "{count} additions" },
+  deletions: { one: "{count} deletion", other: "{count} deletions" },
+  comments: { one: "{count} comment", other: "{count} comments" },
+  editingFiles: { one: "Editing {count} file", other: "Editing {count} files" },
+  filesChanged: { one: "{count} file changed", other: "{count} files changed" },
+  keptCount: "{count} kept",
+  undoneCount: "{count} undone",
+  reviewedCount: "{reviewed} of {count} reviewed",
+  undoQuestion: { one: "Undo all {count} file?", other: "Undo all {count} files?" },
+  keptFiles: { one: "Kept {count} file", other: "Kept {count} files" },
+  undidFiles: { one: "Undid {count} file", other: "Undid {count} files" },
+  keptFile: "Kept `{name}`",
+  undidFile: "Undid `{name}`",
+  keptChange: "Kept change {index} of `{name}`",
+  undidChange: "Undid change {index} of `{name}`",
+  keepAllError: "Couldn't keep all changes",
+  undoAllError: "Couldn't undo all changes",
+  keepFileError: "Couldn't keep `{name}`",
+  undoFileError: "Couldn't undo `{name}`",
+  keepChangeError: "Couldn't keep change {index}",
+  undoChangeError: "Couldn't undo change {index}",
+  unchangedBefore: "unchanged lines before change 1",
+  unchangedAfter: "unchanged lines after change {index}",
+  unchangedIn: "unchanged lines in change {index}",
+  spacingFrom: "lines with only spacing changed, from change {index}",
+  showLines: { one: "Show {count} line", other: "Show {count} lines" },
+  showContext: "{show}, {where}",
+  undoneAdded: "Undone, added",
+  undoneRemoved: "Undone, removed",
+  blank: "blank",
+  linePrefix: "{status}:{blank}",
+  reply: "Reply",
+  resolve: "Resolve",
+  reopen: "Reopen",
+  comment: "Comment",
+  commentOnFile: "Comment on {path}",
+  fileComment: "File comment",
+  file: "file",
+  edit: "Edit",
+  delete: "Delete",
+  editComment: "Edit comment",
+  save: "Save",
+  commentUpdated: "Comment updated",
+  commentDeleted: "Comment deleted",
+  updateFailed: "Couldn't update comment",
+  deleteFailed: "Couldn't delete comment",
+  sending: "Sending…",
+  commentPlaceholder: "Leave a comment",
+  commentOn: "Comment on {range}",
+  replyOn: "Reply on {range}",
+  resolved: "Resolved",
+  outdated: "Outdated",
+  resolving: "Resolving…",
+  reopening: "Reopening…",
+  resolvedRange: "Resolved {range}",
+  reopenedRange: "Reopened {range}",
+  resolveError: "Couldn't resolve",
+  reopenError: "Couldn't reopen",
+  commentAdded: "Comment added",
+  replyAdded: "Reply added",
+  commentError: "Couldn't add comment",
 };
 
-export const DIFF_MESSAGES: LabelDefinition<DiffMessages> = {
-  name: "diff",
-  defaults: {
-    notLoaded: "Changes not loaded",
-    loading: "Loading changes…",
-    loadFailed: "Couldn't load changes. Close and reopen to retry.",
-    loadFailedAnnouncement: "Couldn't load changes for {path}",
-    fileComment: "File comment",
-    comment: "Comment",
-    commentOnFile: "Comment on {path}",
-    edit: "Edit",
-    delete: "Delete",
-    editComment: "Edit comment",
-    save: "Save",
-    commentUpdated: "Comment updated",
-    commentDeleted: "Comment deleted",
-    updateFailed: "Couldn't update comment",
-    deleteFailed: "Couldn't delete comment",
-  },
-};
+export type DiffMessages = Record<keyof typeof defaults, Label>;
+export const DIFF_MESSAGES: LabelDefinition<DiffMessages> = { name: "diff", shared: ["copy"], defaults };
+export const diffEnglish = translate(DIFF_MESSAGES);

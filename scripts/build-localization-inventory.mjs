@@ -12,14 +12,17 @@ const react = join(root, "packages/agent-ui/src/react");
 const localized = new Set([
   "code-block",
   "connection-status",
+  "diff",
   "guardrail-notice",
   "markdown-table",
   "markdown-view",
   "notice",
+  "toaster",
 ]);
 // Shared modules whose words a catalog already covers.
 const coveredFiles = new Set([
   "clipboard.ts",
+  "conversation/messages.ts",
   "diff/messages.ts",
   "full-screen.ts",
   "messages.ts",
