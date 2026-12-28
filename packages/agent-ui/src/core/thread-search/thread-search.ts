@@ -8,7 +8,7 @@ import {
 } from "@ui-sdk/core";
 import { formatDate } from "@ui-sdk/core/date";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
-import { ariaKeyshortcuts, formatShortcut, registerShortcut } from "@ui-sdk/core/shortcuts";
+import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import { fuzzyScore, matchRanges } from "@ui-sdk/core/text-match";
 import type { PickerAction, PickerItem, Thread } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -21,6 +21,7 @@ import {
   type PickerValueChangeReason,
   pickerBase,
 } from "../picker/base.js";
+import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } from "../shortcut.js";
 import { threadGroups } from "../thread-groups.js";
 import { type ThreadMark, threadMark } from "../thread-mark.js";
 import { type DateGroupKey, dateGroup, dayKey, todayKey } from "../time.js";
@@ -76,8 +77,11 @@ export type ThreadSearchOptions = Omit<
      * @default "No chats found"
      */
     emptyText?: string;
-    /** Keys that open the dialog from anywhere on the page, like `"mod+k"`, shown in the trigger. None by default. */
-    shortcut?: string;
+    /**
+     * Keys that open the dialog from anywhere on the page, like `"mod+k"`, shown in the trigger, or a
+     * `ShortcutBinding` your app's keymap runs. None by default.
+     */
+    shortcut?: ShortcutOption;
     /** Today, for the date groups: an ISO date or an instant. Defaults to today in `timeZone`. */
     now?: string;
     /** A BCP 47 tag for the date groups' words. Defaults to English. */
@@ -107,6 +111,8 @@ export type ThreadSearchApi = PickerBaseApi & {
   readonly newThread: (() => boolean) | undefined;
   /** Every thread, for agents, without the "New chat" row. */
   getThreads: () => { value: string; label: string; disabled?: boolean }[];
+  /** Binds the `shortcut` while the root is in the page, and returns a function that unbinds it. The root calls it. */
+  bindKeys: () => () => void;
 };
 
 type ThreadSearchSlots = PickerBaseSlots<ThreadSearchState, ThreadSearchApi> & {
@@ -273,7 +279,7 @@ const base = pickerBase<ThreadSearchOptions>({
   },
 });
 
-const shortcutOf = (options: ThreadSearchOptions) => ({ shortcut: options.shortcut || undefined });
+const shortcutOf = (options: ThreadSearchOptions) => ({ shortcut: shortcutKeys(options.shortcut) });
 
 /**
  * The "Search chats" dialog: a button that opens a search over the threads, grouped as Thread List groups them, with
@@ -308,7 +314,7 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
     onSelect: "callback",
     onNew: "callback",
     newLabel: "string",
-    shortcut: "string",
+    shortcut: shortcutAttribute,
     now: "string",
     locale: "string",
     timeZone: "string",
@@ -324,6 +330,28 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
   controlled: ["open", "query"],
   api: (context) => {
     const api = base.api(context);
+    let shortcut: ReturnType<typeof bindShortcut> | undefined;
+    context.onOptions(() => shortcut?.refresh());
+    const bindKeys = () => {
+      const { store } = context;
+      const unbind = bindShortcut(
+        () => context.options().shortcut,
+        (event) => api.setOpen(true, event ? { reason: "shortcut", event } : { reason: "shortcut" }),
+        {
+          description: store.get().label,
+          // Checked before the key press is taken, so a disabled or open search leaves the keys to the page.
+          when: () => {
+            const { open, disabled } = store.get();
+            return !open && !disabled;
+          },
+        },
+      );
+      shortcut = unbind;
+      return () => {
+        unbind();
+        shortcut = undefined;
+      };
+    };
     const getThreads = () => {
       const { actions, canRun } = context.store.get();
       const choices = api.getChoices();
@@ -338,6 +366,7 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
         enumerable: true,
       },
       getThreads: { value: getThreads, enumerable: true },
+      bindKeys: { value: bindKeys },
     }) as ThreadSearchApi;
   },
   slots: (slot) => {
@@ -359,19 +388,7 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
           };
           show();
           const unsubscribe = store.subscribe(show);
-          // A page shortcut, which a modal pauses; the keys are read on each press.
-          const unregister = registerShortcut(
-            () => store.get().shortcut,
-            (event) => api.setOpen(true, { reason: "shortcut", event }),
-            {
-              description: store.get().label,
-              // Checked before the key press is taken, so a disabled or open search leaves the keys to the page.
-              when: () => {
-                const { open, disabled } = store.get();
-                return !open && !disabled;
-              },
-            },
-          );
+          const unregister = api.bindKeys();
           return () => {
             unsubscribe();
             unregister();

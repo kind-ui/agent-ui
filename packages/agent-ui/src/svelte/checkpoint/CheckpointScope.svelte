@@ -20,8 +20,9 @@
   ><KindRadioGroup controller={controller as Controller} {defaultValue} aria-label={label} data-agent-hidden=""
     >{#each options as option (option.value)}<!-- svelte-ignore a11y_label_has_associated_control: the label wraps UI SDK's radio, which it names. --><label
           data-checkpoint-option=""
-          ><KindRadio value={option.value}><KindRadioIndicator /></KindRadio
-          >{option.label}</label
+          ><KindRadio value={option.value} disabled={option.disabled}><KindRadioIndicator /></KindRadio
+          >{option.label}{#if option.reason}<span data-checkpoint-option-reason="">{option.reason}</span
+            >{/if}</label
         >{/each}</KindRadioGroup
   >{/snippet}
 

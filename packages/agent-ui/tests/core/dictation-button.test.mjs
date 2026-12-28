@@ -119,3 +119,49 @@ test("a bar count that isn't finite falls back to the default", () => {
     instance.destroy();
   }
 });
+
+test("with phase, the host owns recording: presses ask for a phase and the waveform follows level", () => {
+  const asked = [];
+  const options = { phase: "idle", onPhaseChange: (phase, details) => asked.push([phase, details.reason]) };
+  const instance = dictationButtonPrimitive(options);
+  const { slots } = dictationButtonPrimitive;
+  assert.equal(slots.start.present(instance.get(), instance.part("start")), true);
+  assert.equal(instance.api.start(), true);
+  assert.equal(instance.get().phase, "idle", "the host's phase stands until it changes it");
+  instance.setOptions({ ...options, phase: "listening", interim: "Hel" });
+  instance.setOptions({ ...options, phase: "listening", interim: "Hello", level: 0.4 });
+  instance.setOptions({ ...options, phase: "listening", interim: "Hello", level: 0.8 });
+  assert.deepEqual(instance.get().levels.slice(-2), [0.4, 0.8]);
+  assert.equal(instance.get().interim, "Hello");
+  assert.equal(instance.api.stop(), true);
+  instance.setOptions({ ...options, phase: "transcribing" });
+  assert.equal(instance.api.cancel(), true);
+  instance.setOptions({ ...options, phase: "error", error: "Model not downloaded" });
+  assert.equal(instance.get().error, "Model not downloaded");
+  assert.deepEqual(asked, [
+    ["listening", "imperative"],
+    ["transcribing", "imperative"],
+    ["idle", "imperative"],
+  ]);
+  instance.destroy();
+});
+
+test("a source-driven dictation reports each phase it moves through", async () => {
+  const fake = fakeSource();
+  const phases = [];
+  const instance = dictationButtonPrimitive({
+    source: fake.source,
+    onPhaseChange: (phase, details) => phases.push([phase, details.reason]),
+  });
+  instance.api.start();
+  await tick();
+  instance.api.stop();
+  fake.end();
+  await tick();
+  assert.deepEqual(phases, [
+    ["listening", "imperative"],
+    ["transcribing", "imperative"],
+    ["idle", "source-end"],
+  ]);
+  instance.destroy();
+});

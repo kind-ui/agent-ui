@@ -1,5 +1,7 @@
 import {
   type DictationApi,
+  type DictationPhase,
+  type DictationPhaseChangeReason,
   type DictationSource,
   type DictationTextReason,
   dictationButtonPrimitive,
@@ -29,14 +31,16 @@ const drawBars = (waveform: Element | null, count: number) => {
 /**
  * `<kind-dictation>` fills in its waveform, status, mic button, Cancel and Stop when it has no children, and an empty
  * `<kind-dictation-status>` with its mark and a `[data-dictation-text]` span, where the status text goes. Set `source`
- * as a property; the final text arrives as a `dictationtext` event.
+ * as a property; the final text arrives as a `dictationtext` event. To record yourself, set the `phase` attribute
+ * instead and follow `phasechange`, whose `detail.value` is the phase a press or an agent asks for; set `level` and
+ * `interim` as properties while listening.
  */
 export function defineDictation(): void {
   if (customElements.get("kind-dictation")) return;
   createParts(dictationButtonPrimitive, {
     root: {
       tag: "kind-dictation",
-      events: { onText: "dictationtext" },
+      events: { onText: "dictationtext", onPhaseChange: "phasechange" },
       defaults: { agentConfirm: true },
       render: (el, instance) => {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
@@ -68,12 +72,15 @@ export function defineDictation(): void {
 
 export type KindDictationEvents = {
   dictationtext: UiChangeEvent<string, DictationTextReason>;
+  phasechange: UiChangeEvent<DictationPhase, DictationPhaseChangeReason>;
 };
 
 export interface KindDictationElement
   extends UiElement<KindDictationEvents>,
-    AttributeProperties<typeof dictationButtonPrimitive, "source"> {
+    AttributeProperties<typeof dictationButtonPrimitive, "source" | "level" | "interim"> {
   source?: DictationSource;
+  level?: number;
+  interim?: string;
 }
 
 declare global {

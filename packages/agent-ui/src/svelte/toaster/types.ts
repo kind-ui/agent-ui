@@ -6,5 +6,5 @@ type RegionProps = ComponentProps<typeof ToastRegion>;
 
 // Not `Omit`, which would keep only the props' index signature.
 export type ToasterProps = {
-  [K in keyof RegionProps as K extends "children" ? never : K]: RegionProps[K];
+  [K in keyof RegionProps as K extends "children" | "toaster" | "shortcut" ? never : K]: RegionProps[K];
 } & ToasterOptions;

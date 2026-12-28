@@ -44,7 +44,16 @@ export interface StepGroupItem {
 /** A decision on an edit that's already applied: kept, or undone. */
 export type DiffDecision = "kept" | "undone";
 
-/** One file a run changed, for Diff. Give a unified `patch`, or `before` and `after` to diff. */
+/** A parsed unified-diff hunk. Lines retain their leading space, `+`, `-` or `\` marker. */
+export interface DiffHunkInput {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: readonly string[];
+}
+
+/** One file a run changed, for Diff. Give `patch`, `hunks`, or `before` and `after`. */
 export interface DiffFile {
   path: string;
   /** The path before a rename. */
@@ -55,6 +64,14 @@ export interface DiffFile {
   language?: string;
   /** A unified diff of this file, as `git diff` writes it. While `streaming`, only its complete changes show. */
   patch?: string;
+  /** Already-parsed hunks in file order. Pass a new array when they change. */
+  hunks?: readonly DiffHunkInput[];
+  /** Set to `false` until the host supplies the file's changes. */
+  loaded?: boolean;
+  /** The addition count to show while `loaded` is `false`. */
+  additions?: number;
+  /** The deletion count to show while `loaded` is `false`. */
+  deletions?: number;
   before?: string;
   after?: string;
   /**
@@ -73,24 +90,32 @@ export interface DiffFile {
 /** A review comment in a `DiffThread`. */
 export interface DiffComment {
   id: string;
-  /** Plain text. Text in backticks shows as code. */
+  /** Markdown source. */
   body: string;
   author?: MessageAuthor;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
-/** Review comments on a line or a range of lines of a Diff's file. */
-export interface DiffThread {
+/** A file-level thread or a thread on one side of a diff. */
+export type DiffThread = {
   id: string;
   path: string;
-  /** Which file the line numbers count in: `"old"` for removed lines, `"new"` for added and unchanged ones. */
-  side: "old" | "new";
-  /** The line it's on, or the last line of its range. */
-  line: number;
-  /** The range's first line, on the same side. */
-  startLine?: number;
   comments: DiffComment[];
   resolved?: boolean;
-}
+} & DiffCommentAnchor;
+
+/** Omit the coordinates for a comment on the file itself. */
+export type DiffCommentAnchor =
+  | { side?: never; line?: never; startLine?: never }
+  | {
+      /** `"old"` for removed lines, `"new"` for added or unchanged lines. */
+      side: "old" | "new";
+      /** The line, or the last line of a range. */
+      line: number;
+      /** The first line of a range, on the same side. */
+      startLine?: number;
+    };
 
 /** A conversation in a list of them. */
 export interface Thread {
@@ -367,6 +392,8 @@ export interface SettingsToggle<Icon = unknown> {
   label: string;
   description?: string;
   icon?: Icon;
+  /** Nonempty text that locks this setting and explains why. */
+  lockedReason?: string;
 }
 
 /** A value a choice setting can take. Options with a `group` are listed under its label, in first-seen order. */
@@ -377,6 +404,8 @@ export interface SettingsOption<Icon = unknown> {
   group?: string;
   /** Shown dimmed: it can be focused but not chosen. Defaults to `false`. */
   disabled?: boolean;
+  /** Shown under the label when disabled, if supplied. */
+  disabledReason?: string;
   /** Trailing text, like a model's cost. */
   meta?: string;
   /** What screen readers hear in place of `meta`, after the label, like ", 3 times the cost". */
@@ -390,6 +419,8 @@ export interface SettingsChoice<Icon = unknown> {
   label: string;
   icon?: Icon;
   options: SettingsOption<Icon>[];
+  /** Nonempty text that locks this setting and explains why. */
+  lockedReason?: string;
 }
 
 /** A row of a settings menu. */
@@ -410,12 +441,16 @@ export interface ApprovalModeOption {
 export interface EffortLevel {
   value: string;
   label: string;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** A context window a model can run with, like "200K" or "1M", in order from smallest to largest. */
 export interface ContextWindowOption {
   value: string;
   label: string;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** A file, selection or other context attached to the next message. */

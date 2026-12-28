@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffPrimitive } from "@kind-ui/agent-ui/core";
+import { createDiffController, diffPrimitive } from "@kind-ui/agent-ui/core";
+import { keep } from "@ui-sdk/core/renderer";
 
 const numbered = (count, edit) =>
   `${Array.from({ length: count }, (_, i) => (i + 1 === edit ? `edited ${i + 1}` : `line ${i + 1}`)).join("\n")}\n`;
@@ -51,6 +52,116 @@ test("without threads or onComment, nothing about comments is drawn", () => {
   assert.equal(state.canComment, false);
   assert.deepEqual(state.threads, {});
   assert.ok(state.tables["a.ts"].every(({ kind }) => kind === "line"));
+  instance.destroy();
+});
+
+test("file threads are not outdated and accept replies without line coordinates", async () => {
+  const drafts = [];
+  const instance = await mount({
+    threads: [{ id: "file", path: file.path, comments: [{ id: "1", body: "Check the file." }] }],
+    onComment: (draft) => drafts.push(draft),
+  });
+  const view = instance.get().threads["a.ts#t:file"];
+  assert.equal(view.title, "File comment");
+  assert.equal(view.outdated, false);
+  assert.equal(drawn(instance)[0], "[File comment]");
+  await instance.api.reply("file", "Done");
+  assert.deepEqual(drafts, [{ path: "a.ts", threadId: "file", body: "Done" }]);
+  instance.destroy();
+});
+
+test("a host editor can write and submit a file comment through the controller", async () => {
+  const drafts = [];
+  const controller = createDiffController();
+  const instance = await mount({ controller, onComment: (draft) => drafts.push(draft) });
+  keep(instance);
+  instance.api.comments.pressFile(file.path);
+  controller.writeComment("**File review**");
+  controller.submitComment();
+  assert.deepEqual(drafts, [{ path: "a.ts", body: "**File review**" }]);
+  instance.destroy();
+});
+
+test("a file comment opens after a controlled disclosure and cannot submit after it closes", async () => {
+  const drafts = [];
+  let requested;
+  const options = {
+    onComment: (draft) => drafts.push(draft),
+    onOpenChange: (open) => {
+      requested = open;
+    },
+  };
+  const instance = await mount({ ...options, open: [] });
+  instance.api.pressFileComment(file.path);
+  assert.deepEqual(requested, [file.path]);
+  assert.equal(instance.get().composer, null);
+  instance.setOptions({ ...options, files: [file], open: requested });
+  assert.equal(instance.get().composer?.label, "Comment on file");
+  instance.api.writeComment("Unsent");
+  instance.setOptions({ ...options, files: [file], open: [] });
+  instance.api.submitComment();
+  assert.deepEqual(drafts, []);
+  instance.destroy();
+});
+
+test("comment edits and deletes are delegated to the host", async () => {
+  const calls = [];
+  const review = thread("review", "new", 10);
+  review.comments[0].canEdit = true;
+  review.comments[0].canDelete = true;
+  const instance = await mount({
+    threads: [review],
+    onEditComment: (edit) => calls.push(edit),
+    onDeleteComment: (target) => calls.push(target),
+  });
+
+  test("switching edits in one thread gives a custom editor a new composer and initial value", async () => {
+    const review = thread("review", "new", 10, {
+      comments: [
+        { id: "first", body: "First", canEdit: true },
+        { id: "second", body: "Second", canEdit: true },
+      ],
+    });
+    const instance = await mount({ threads: [review], onEditComment() {} });
+    const comments = instance.api.comments;
+    comments.openEdit("a.ts#t:review/first");
+    const first = instance.get().composer?.key;
+    comments.openEdit("a.ts#t:review/second");
+    assert.notEqual(instance.get().composer?.key, first);
+    assert.equal(comments.input().defaultValue, "Second");
+    instance.destroy();
+  });
+  const key = "a.ts#t:review/review-1";
+  instance.api.comments.openEdit(key);
+  assert.equal(instance.api.comments.commentText(), "about new 10");
+  instance.api.writeComment("Updated review");
+  instance.api.submitComment();
+  await loaded();
+  instance.api.comments.deleteComment(key);
+  await loaded();
+  assert.deepEqual(calls, [
+    { path: "a.ts", threadId: "review", commentId: "review-1", body: "Updated review" },
+    { path: "a.ts", threadId: "review", commentId: "review-1" },
+  ]);
+  assert.equal(instance.get().comments[key].body, "about new 10");
+  instance.destroy();
+});
+
+test("comment words come from messages", async () => {
+  const review = thread("review", "new", 10, { side: undefined, line: undefined });
+  review.comments[0].canEdit = true;
+  const messages = {
+    diff: {
+      fileComment: "Commentaire de fichier",
+      editComment: "Modifier le commentaire",
+      save: "Enregistrer",
+    },
+  };
+  const instance = await mount({ threads: [review], messages, onEditComment() {} });
+  const key = "a.ts#t:review";
+  assert.equal(instance.get().threads[key].title, "Commentaire de fichier");
+  instance.api.comments.openEdit(`${key}/review-1`);
+  assert.equal(instance.get().composer.label, "Modifier le commentaire");
   instance.destroy();
 });
 

@@ -2,6 +2,131 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diffCounts, diffCountsName, diffPrimitive, diffRows } from "@kind-ui/agent-ui/core";
 
+function bindRoot(instance) {
+  const previous = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  try {
+    return instance.api.bindRoot({});
+  } finally {
+    if (previous) globalThis.ResizeObserver = previous;
+    else delete globalThis.ResizeObserver;
+  }
+}
+
+test("structured hunks keep host line numbers and contribute actual change counts", () => {
+  const hunks = [{ oldStart: 50, oldLines: 1, newStart: 60, newLines: 2, lines: ["-old", "+new", "+extra"] }];
+  const rows = diffRows({ hunks });
+  assert.equal(rows.added, 2);
+  assert.equal(rows.removed, 1);
+  assert.equal(rows.hunks[0].rows[0].oldLine, 50);
+  assert.equal(rows.hunks[0].rows[1].newLine, 60);
+  assert.equal(diffRows({ hunks }, rows), rows);
+});
+
+test("unloaded files contribute their counts and load only after opening", async () => {
+  const files = [
+    { path: "a.ts", loaded: false, additions: 42, deletions: 8 },
+    { path: "b.ts", loaded: false, additions: 2, deletions: 0 },
+  ];
+  const calls = [];
+  const request = Promise.withResolvers();
+  const onLoadFile = (path) => {
+    calls.push(path);
+    return request.promise;
+  };
+  const instance = diffPrimitive({ files, onLoadFile });
+  assert.equal(instance.get().summary.added, 44);
+  assert.equal(instance.get().files["a.ts"].removed, 8);
+  assert.equal(instance.get().tables["a.ts"], undefined);
+  await Promise.resolve();
+  assert.deepEqual(calls, []);
+  const unbind = bindRoot(instance);
+  instance.api.setOpen("a.ts", true);
+  await Promise.resolve();
+  assert.deepEqual(calls, ["a.ts"]);
+  assert.equal(instance.get().files["a.ts"].note, "Loading changes…");
+  instance.setOptions({ files: [{ path: "a.ts", before: "old", after: "new" }, files[1]], onLoadFile });
+  request.resolve();
+  await request.promise;
+  assert.equal(instance.get().files["a.ts"].note, "");
+  assert.equal(instance.get().files["a.ts"].added, 1);
+  assert.ok(instance.get().tables["a.ts"].length > 0);
+  unbind();
+  instance.destroy();
+});
+
+test("an unloaded file's notes come from messages and labels", async () => {
+  const files = [{ path: "a.ts", loaded: false, additions: 1, deletions: 0 }];
+  const request = Promise.withResolvers();
+  const messages = { diff: { notLoaded: "Pas chargé", loading: "Chargement…" } };
+  const instance = diffPrimitive({ files, messages, onLoadFile: () => request.promise });
+  assert.equal(instance.get().files["a.ts"].note, "Pas chargé");
+  const unbind = bindRoot(instance);
+  await Promise.resolve();
+  assert.equal(instance.get().files["a.ts"].note, "Chargement…");
+  instance.setOptions({
+    files,
+    messages,
+    labels: { loading: "Loading file" },
+    onLoadFile: () => request.promise,
+  });
+  assert.equal(instance.get().files["a.ts"].note, "Loading file");
+  unbind();
+  instance.destroy();
+});
+
+test("refreshing counts does not duplicate a pending load, and a failed load can be retried", async () => {
+  const files = [{ path: "a.ts", loaded: false, additions: 1, deletions: 1 }];
+  let calls = 0;
+  const request = Promise.withResolvers();
+  const onLoadFile = () => {
+    calls++;
+    return request.promise;
+  };
+  const instance = diffPrimitive({ files, onLoadFile });
+  await Promise.resolve();
+  assert.equal(calls, 0);
+  const unbind = bindRoot(instance);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  instance.setOptions({ files: [{ ...files[0], additions: 2 }], onLoadFile });
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  assert.equal(instance.get().summary.added, 2);
+  instance.api.setOpen("a.ts", false);
+  instance.api.setOpen("a.ts", true);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  request.reject(new Error("Request failed"));
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(instance.get().files["a.ts"].note, "Couldn't load changes. Close and reopen to retry.");
+  instance.api.setOpen("a.ts", false);
+  instance.api.setOpen("a.ts", true);
+  await Promise.resolve();
+  assert.equal(calls, 2);
+  unbind();
+  instance.destroy();
+});
+
+test("opening multiple files skips a request if an earlier callback supplied that file", async () => {
+  const files = ["a.ts", "b.ts"].map((path) => ({ path, loaded: false }));
+  const calls = [];
+  const onLoadFile = (path) => {
+    calls.push(path);
+    instance.setOptions({ files: files.map(({ path }) => ({ path, after: "loaded" })), onLoadFile });
+  };
+  const instance = diffPrimitive({ files, defaultOpen: ["a.ts", "b.ts"], onLoadFile });
+  const unbind = bindRoot(instance);
+  await Promise.resolve();
+  assert.deepEqual(calls, ["a.ts"]);
+  unbind();
+  instance.destroy();
+});
+
 // A one-file Diff's rows as the page would draw them: "-old", "+new", " same", "[changed]" words, a run's "Show 3
 // lines" and a change's title. In the split layout, "old | new".
 const drawn = (file, view, options = {}) => {

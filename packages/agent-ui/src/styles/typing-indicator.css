@@ -27,23 +27,36 @@
     gap: calc(var(--kind-dot-size) * 0.8);
   }
 
-  /* The dot-flow loop drives opacity from its dim value; held dots sit a little brighter. */
+  /* Held dots sit at 0.6. The loop is the other indicators' dot flow, in CSS; it runs only at full motion, and
+     `--kind-dot-flow: none` on any ancestor (`:root` for the whole app) holds it still. */
   [data-slot="kind-typing-indicator-dot"] {
     width: var(--kind-dot-size);
     height: var(--kind-dot-size);
     border-radius: var(--kind-radius-full);
     background-color: currentColor;
-    opacity: 0.3;
+    opacity: 0.6;
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @media (prefers-reduced-motion: no-preference) {
     [data-slot="kind-typing-indicator-dots"][data-motion="auto"] > [data-slot="kind-typing-indicator-dot"] {
-      opacity: 0.6;
+      animation: var(--kind-dot-flow, kind-dot-flow) 1.2s ease-in-out infinite both;
+
+      &:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      &:nth-child(3) {
+        animation-delay: 0.3s;
+      }
     }
   }
 
-  [data-slot="kind-typing-indicator-dots"]:is([data-motion="reduced"], [data-motion="none"])
-    > [data-slot="kind-typing-indicator-dot"] {
-    opacity: 0.6;
+  @keyframes kind-dot-flow {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 1;
+    }
   }
 }

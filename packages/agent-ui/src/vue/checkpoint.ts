@@ -221,8 +221,11 @@ export const CheckpointScope = defineComponent({
               () =>
                 state.options.map((option) =>
                   h("label", { key: option.value, "data-checkpoint-option": "" }, [
-                    h(KindRadio, { value: option.value }, () => h(KindRadioIndicator)),
+                    h(KindRadio, { value: option.value, disabled: option.disabled }, () =>
+                      h(KindRadioIndicator),
+                    ),
                     option.label,
+                    option.reason ? h("span", { "data-checkpoint-option-reason": "" }, option.reason) : null,
                   ]),
                 ),
             ),

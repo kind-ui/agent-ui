@@ -212,7 +212,7 @@ export const components = {
     title: "Diff",
     description:
       "One file's changes or a run's, with Keep and Undo for each file and change, Keep all and Undo all, and comment threads on lines.",
-    uses: ["internal-textarea"],
+    uses: ["internal-textarea", "markdown"],
   },
   "change-review": {
     group: "output",
@@ -296,7 +296,7 @@ export const components = {
     when: "a few on and off toggles and choices sit behind one composer button.",
     title: "Settings Menu",
     description:
-      "An icon button that opens a menu of settings: toggles drawn as switches, and choices in submenus showing their value.",
+      "An icon button that opens a menu of switches and choices, with lock reasons and an optional footer note.",
     uses: ["internal-menu"],
   },
   connectors: {
@@ -320,7 +320,7 @@ export const components = {
     when: "one composer button sets the model, its effort, its context window and other settings together.",
     title: "Model Control",
     description:
-      "A button showing the model and its effort, opening a settings menu with Model, Effort and Context window submenus.",
+      "A button with the model name and muted effort text, opening a settings menu with lockable Model, Effort and Context window rows.",
     uses: ["settings-menu", "internal-menu"],
   },
   "context-bar": {
@@ -674,6 +674,7 @@ const internalInfo = (name, suffix) => ({
 const localized = new Set([
   "code-block",
   "connection-status",
+  "diff",
   "guardrail-notice",
   "markdown",
   "markdown-table",

@@ -44,7 +44,13 @@ type ChoiceRow = Extract<SettingsMenuRow, { type: "choice" }>;
 const radio = (option: ChoiceRow["options"][number]) =>
   h(
     KindMenuRadioItem,
-    { key: option.value, value: option.value, label: option.label, disabled: option.disabled ?? false },
+    {
+      key: option.value,
+      value: option.value,
+      label: option.label,
+      disabled: option.disabled ?? false,
+      "data-settings-reason": option.disabled && option.disabledReason ? "" : undefined,
+    },
     () => [
       h(KindMenuItemIndicator, { keepMounted: true }, () =>
         h("span", { "data-menu-check": "", "aria-hidden": "true" }),
@@ -52,6 +58,7 @@ const radio = (option: ChoiceRow["options"][number]) =>
       h(KindMenuItemContent, {
         icon: option.icon,
         label: option.label,
+        description: option.disabled ? option.disabledReason : undefined,
         meta: option.meta,
         metaLabel: option.metaLabel,
       }),
@@ -95,41 +102,56 @@ function choices(row: ChoiceRow) {
           key: action.value,
           value: action.value,
           label: action.label,
+          disabled: !!row.lockedReason,
         },
         () => h(KindMenuItemContent, { icon: action.icon, label: action.label }),
       ),
     ),
-    // Each row's name says its cost in words, so the note is for the eye.
-    ...(row.note
-      ? [h(KindMenuSeparator), h("span", { "data-menu-note": "", "aria-hidden": "true" }, row.note)]
-      : []),
   ];
 }
 
 function rowNodes(row: SettingsMenuRow) {
   if (row.type === "toggle")
-    return h(KindMenuCheckboxItem, { value: row.id, label: row.label, checked: row.checked }, () => [
-      h(KindMenuItemContent, { icon: row.icon, label: row.label, description: row.description }),
-      h(MenuItemIndicator, { keepMounted: true, "data-menu-switch": "", "aria-hidden": "true" }, () =>
-        h("span", { "data-menu-switch-thumb": "" }),
-      ),
-    ]);
+    return h(
+      KindMenuCheckboxItem,
+      {
+        value: row.id,
+        label: row.label,
+        checked: row.checked,
+        disabled: !!row.lockedReason,
+        "data-settings-reason": row.lockedReason ? "" : undefined,
+      },
+      () => [
+        h(KindMenuItemContent, {
+          icon: row.icon,
+          label: row.label,
+          description: row.lockedReason ?? row.description,
+        }),
+        h(MenuItemIndicator, { keepMounted: true, "data-menu-switch": "", "aria-hidden": "true" }, () =>
+          h("span", { "data-menu-switch-thumb": "" }),
+        ),
+      ],
+    );
   return h(KindMenuSub, null, () => [
-    h(KindMenuSubTrigger, null, () => [
-      h(KindMenuItemContent, { icon: row.icon, label: row.label }),
-      h(
-        "span",
-        { "data-settings-menu-value": "" },
-        row.options.map((option) =>
-          h(
-            "span",
-            { key: option.value, "data-current": option.value === row.value ? "" : undefined },
-            option.label,
+    h(
+      KindMenuSubTrigger,
+      { disabled: !!row.lockedReason, "data-settings-reason": row.lockedReason ? "" : undefined },
+      () => [
+        h(KindMenuItemContent, { icon: row.icon, label: row.label, description: row.lockedReason }),
+        h(
+          "span",
+          { "data-settings-menu-value": "" },
+          row.options.map((option) =>
+            h(
+              "span",
+              { key: option.value, "data-current": option.value === row.value ? "" : undefined },
+              option.label,
+            ),
           ),
         ),
-      ),
-      h("span", { "data-menu-chevron": "" }),
-    ]),
+        h("span", { "data-menu-chevron": "" }),
+      ],
+    ),
     h(KindMenuSubContent, null, () => choices(row)),
   ]);
 }
@@ -140,9 +162,16 @@ function rowNodes(row: SettingsMenuRow) {
  */
 export const SettingsMenuRows = defineComponent({
   name: "SettingsMenuRows",
-  props: { rows: { type: Array as PropType<SettingsMenuRow[]>, required: true } },
+  props: {
+    rows: { type: Array as PropType<SettingsMenuRow[]>, required: true },
+    notes: Array as PropType<string[]>,
+  },
   setup(props) {
-    return () => props.rows.map((row) => h(Fragment, { key: row.id }, [rowNodes(row)]));
+    return () => [
+      ...props.rows.map((row) => h(Fragment, { key: row.id }, [rowNodes(row)])),
+      props.notes?.length ? h(KindMenuSeparator) : null,
+      ...(props.notes?.map((note, index) => h("span", { key: index, "data-menu-note": "" }, note)) ?? []),
+    ];
   },
 });
 
@@ -187,7 +216,9 @@ export const SettingsMenuContent = defineComponent({
             {
               render: slots.render,
               default: () =>
-                slots.default ? slots.default({ state }) : h(SettingsMenuRows, { rows: state.rows }),
+                slots.default
+                  ? slots.default({ state })
+                  : h(SettingsMenuRows, { rows: state.rows, notes: state.notes }),
             },
           ),
       });

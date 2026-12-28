@@ -3,6 +3,7 @@
 import { codeSpans, type DiffLineView, type DiffPiece, diffPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, Fragment, lazy, memo, Suspense } from "react";
+import { useMessages } from "./internal/messages.js";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -26,6 +27,8 @@ const parts = createParts(diffPrimitive, {
   list: "div",
   file: "div",
   "file-trigger": "button",
+  "file-header-actions": "div",
+  "file-comment": "button",
   "file-path": "span",
   "file-old-path": "span",
   "file-status": "span",
@@ -62,6 +65,8 @@ const parts = createParts(diffPrimitive, {
   "thread-toggle": "button",
   "thread-comments": "ul",
   comment: "li",
+  "comment-edit": "button",
+  "comment-delete": "button",
   "thread-reply": "button",
   "thread-resolve": "button",
   composer: "div",
@@ -74,6 +79,7 @@ const parts = createParts(diffPrimitive, {
 const KindTextarea = lazy(() =>
   import("./internal/textarea.js").then(({ KindTextarea }) => ({ default: KindTextarea })),
 );
+const CommentMarkdown = lazy(() => import("./markdown.js").then(({ Markdown }) => ({ default: Markdown })));
 
 // Text with its backticks as `code`.
 const withCode = (text: string) =>
@@ -89,8 +95,15 @@ export type DiffProps = ComponentProps<typeof parts.Root>;
  * Undo, opening to its lines. Any `children` replace the default parts.
  */
 export function Diff({ children, ...props }: DiffProps) {
-  return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
+  const messages = useMessages();
+  return (
+    <parts.Root {...props} messages={props.messages ?? messages}>
+      {children !== undefined ? children : DEFAULT_PARTS}
+    </parts.Root>
+  );
 }
+export const DiffCommentEdit = parts.CommentEdit;
+export const DiffCommentDelete = parts.CommentDelete;
 
 export type DiffSummaryProps = ComponentProps<typeof parts.Summary>;
 
@@ -252,6 +265,8 @@ export const DiffFile = memo(function DiffFile({ children = fileParts, ...props 
 
 /** Opens and closes the file's lines. Holds its path, status and counts. */
 export const DiffFileTrigger = parts.FileTrigger;
+export const DiffFileHeaderActions = parts.FileHeaderActions;
+export const DiffFileComment = parts.FileComment;
 
 export type DiffFilePathProps = ComponentProps<typeof parts.FilePath>;
 
@@ -569,10 +584,21 @@ export type DiffCommentProps = ComponentProps<typeof parts.Comment>;
 
 /** Its author's name and its text, unless you pass children. */
 export function DiffComment({
-  children = ({ author, body }) => (
+  children = ({ author, body, canEdit, canDelete, error }) => (
     <>
       {author && <span data-diff-comment-author="">{author}</span>}
-      <span data-diff-comment-body="">{body}</span>
+      <div data-diff-comment-body="">
+        <Suspense fallback={body}>
+          <CommentMarkdown source={body} />
+        </Suspense>
+      </div>
+      {(canEdit || canDelete) && (
+        <div data-diff-comment-actions="">
+          <DiffCommentEdit>{({ text }) => text}</DiffCommentEdit>
+          <DiffCommentDelete>{({ text }) => text}</DiffCommentDelete>
+        </div>
+      )}
+      {error && <span data-diff-error="">{error}</span>}
     </>
   ),
   ...props
@@ -716,12 +742,19 @@ const FILE_BODY = (
   </>
 );
 // A single file has no summary above it to hold the tools.
-const fileParts = ({ single }: { single: boolean }) => (
+const fileParts = ({ single, canComment }: { single: boolean; canComment: boolean }) => (
   <>
     {FILE_ROW}
+    {canComment && FILE_COMMENT}
     {single && <DiffTools />}
     {FILE_BODY}
   </>
+);
+
+const FILE_COMMENT = (
+  <DiffFileHeaderActions>
+    <DiffFileComment>{({ text }) => text}</DiffFileComment>
+  </DiffFileHeaderActions>
 );
 
 const SUMMARY_PARTS = (

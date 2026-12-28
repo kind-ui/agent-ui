@@ -7,6 +7,7 @@ import { enter } from "./motion/index.js";
 import {
   holdTransitions,
   type StepApi,
+  type StepBaseConfig,
   type StepOptions,
   type StepState,
   stepAnnouncement,
@@ -110,12 +111,15 @@ export const itemList = <
   kind,
   title: defaultTitle,
   done,
+  nextOpen,
 }: {
   kind: string;
   /** The title without a `label`. */
   title: string;
   /** The item statuses that count as done. */
   done: readonly string[];
+  /** Replaces the Step base's `nextOpen`. */
+  nextOpen?: StepBaseConfig<State, Options>["nextOpen"];
 }) => {
   const noItems: Item[] = [];
   const byId = memo((items: Item[]) => Object.fromEntries(items.map((item) => [item.id, item])));
@@ -124,6 +128,7 @@ export const itemList = <
     kind,
     status: (options) => itemsStatus(options.items ?? noItems, done),
     announcement: () => undefined,
+    ...(nextOpen ? { nextOpen } : {}),
   });
   const presentation = ({ items = noItems, label }: Options) => ({
     title: label ?? defaultTitle,

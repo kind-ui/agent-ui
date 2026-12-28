@@ -71,6 +71,10 @@ export const DiffViewport = parts.Viewport;
 export const DiffHead = parts.Head;
 /** Opens and closes the file's lines. Holds its path, status and counts. */
 export const DiffFileTrigger = parts.FileTrigger;
+export const DiffFileHeaderActions = parts.FileHeaderActions;
+export const DiffFileComment = parts.FileComment;
+export const DiffCommentEdit = parts.CommentEdit;
+export const DiffCommentDelete = parts.CommentDelete;
 /** The line's number in the old file, drawn from `data-line`, so a copy holds only code. */
 export const DiffOldNumber = parts.OldNumber;
 /** The line's number in the new file, drawn from `data-line`. */

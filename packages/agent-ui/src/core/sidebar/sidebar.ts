@@ -17,11 +17,11 @@ import {
   type ResizableStorage,
   resizableStorageKey,
 } from "@ui-sdk/core/resizable";
-import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
+import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } from "../shortcut.js";
 
 /**
  * Why the sidebar opened or closed. `"trigger-press"`: its trigger. `"handle"`: Enter, Home or End on the resize
@@ -98,8 +98,11 @@ export type SidebarOptions = {
    * @default "(max-width: 767px)"
    */
   overlayBelow?: string;
-  /** A shortcut that opens and closes the panel, like `"mod+b"`. `mod` is Command on Apple platforms. */
-  shortcut?: string;
+  /**
+   * A shortcut that opens and closes the panel, like `"mod+b"` (`mod` is Command on Apple platforms), `false` for none,
+   * or a `ShortcutBinding` your app's keymap runs.
+   */
+  shortcut?: ShortcutOption;
   /**
    * How the panel moves when its trigger, the shortcut or an `api` call opens or closes it: it slides at full
    * motion, while the page beside it changes width once, and snaps under reduced motion, and never while a person drags the handle. `"auto"` follows
@@ -285,7 +288,7 @@ const DEFAULT_OVERLAY = "(max-width: 767px)";
 const presentation = (options: SidebarOptions) => ({
   side: options.side ?? "start",
   label: options.label ?? "Sidebar",
-  shortcut: options.shortcut || undefined,
+  shortcut: shortcutKeys(options.shortcut),
   motion: options.motion ?? "auto",
   defaultSize: options.defaultSize ?? "280px",
   minSize: options.minSize ?? "220px",
@@ -335,7 +338,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     storageKey: "string",
     storage: "value",
     overlayBelow: "string",
-    shortcut: "string",
+    shortcut: shortcutAttribute,
     motion: "string",
   },
   state: (options) => ({
@@ -493,7 +496,9 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       query = context.options().overlayBelow ?? DEFAULT_OVERLAY;
       setOverlay(overlayMatches(query), binding);
     };
+    let shortcut: ReturnType<typeof bindShortcut> | undefined;
     context.onOptions((options) => {
+      shortcut?.refresh();
       if (store.get().bound && (options.overlayBelow ?? DEFAULT_OVERLAY) !== query) checkOverlay();
     });
 
@@ -567,11 +572,12 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         checkOverlay(true);
         // The query is read again whenever the viewport changes size, since UI SDK has no media query helper.
         const unbindViewport = bindViewport(el, { onChange: () => checkOverlay() });
-        const unregister = registerShortcut(
-          () => store.get().shortcut,
+        const unregister = bindShortcut(
+          () => context.options().shortcut,
           (event) => api.toggle("shortcut", event),
           { description: `Show or hide ${store.get().label.toLowerCase()}` },
         );
+        shortcut = unregister;
         const ours = (event: Event) =>
           event.target instanceof Element && event.target.closest("kind-sidebar") === el;
         const unhear = hearComposed(el, {
@@ -582,6 +588,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         return () => {
           unbindViewport();
           unregister();
+          shortcut = undefined;
           unhear();
         };
       },
