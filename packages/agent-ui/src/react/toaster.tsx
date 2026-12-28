@@ -1,7 +1,8 @@
 "use client";
 
-import { TOASTER_MESSAGES, type ToasterOptions, translate } from "@kind-ui/agent-ui/core";
+import { TOASTER_MESSAGES, type ToasterOptions, toastRegionQueue, translate } from "@kind-ui/agent-ui/core";
 import {
+  createToaster,
   Toast,
   ToastAction,
   ToastClose,
@@ -22,7 +23,8 @@ const MARKS = {
   loading: "running",
 } as const;
 
-export type ToasterProps = Omit<ComponentProps<typeof ToastRegion>, "children"> & ToasterOptions;
+export type ToasterProps = Omit<ComponentProps<typeof ToastRegion>, "children" | "toaster" | "shortcut"> &
+  ToasterOptions;
 
 // Shown only while the button's call is pending (controls.css).
 const PendingMark = ({ motion }: ToasterOptions) => (
@@ -36,11 +38,18 @@ const PendingMark = ({ motion }: ToasterOptions) => (
 );
 
 /** Where toasts show: place one near your app's root, then call `toast()` from anywhere. */
-export function Toaster({ motion = "auto", messages, labels, ...props }: ToasterProps) {
+export function Toaster({ motion = "auto", toaster, shortcut, messages, labels, ...props }: ToasterProps) {
+  const queue = toastRegionQueue(toaster, createToaster);
   const provided = useMessages();
   const dismiss = translate(TOASTER_MESSAGES, { messages: messages ?? provided, labels })("dismiss");
   return (
-    <ToastRegion data-kind-toaster="" data-motion={motion} {...props}>
+    <ToastRegion
+      data-kind-toaster=""
+      data-motion={motion}
+      {...(queue && { toaster: queue })}
+      {...(shortcut !== undefined && { shortcut: shortcut === false ? null : shortcut })}
+      {...props}
+    >
       {(toast) => (
         <Toast>
           {toast.type !== "default" && (

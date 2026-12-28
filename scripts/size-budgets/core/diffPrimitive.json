@@ -1,0 +1,15 @@
+{
+  "limit": 43380,
+  "coreLazy": {
+    "comments": 4300
+  },
+  "lazy": {
+    "findable-rows": 2400,
+    "comments": 4300
+  },
+  "coreDelta": {
+    "eager": 800,
+    "total": 880
+  },
+  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 43,380 (measured 43,335) and its comments chunk to 4,300 (measured 4,253) for moving Diff's strings into the shared catalog as messages.diff. Full ./core grew 1,676 B eager and 1,759 B total over main (measured 361,495 and 390,879 B) for the integration gaps' catalogs; 800 B eager and 880 B total of that is Diff's catalog (messages.diff) and the Toaster dismiss label."
+}

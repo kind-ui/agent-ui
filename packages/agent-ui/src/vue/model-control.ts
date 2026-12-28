@@ -45,26 +45,7 @@ export type ModelControlAction = Omit<NonNullable<ModelControlOptions["actions"]
 const triggerContent = ({ model, effort }: Pick<ModelControlTriggerState, "model" | "effort">) => [
   model.icon !== undefined ? h(KindMenuItemIcon, null, () => kindIcon(model.icon)) : null,
   h("span", { "data-model-control-model": "" }, model.label),
-  ...(effort
-    ? [
-        // Spaces around the "·", so the accessible name reads "GPT-5 · High"; the trigger's gap spaces it on screen.
-        " ",
-        h("span", { "data-model-control-separator": "" }, "·"),
-        " ",
-        // Every level's label shares one cell and only the chosen one shows, so the trigger keeps its width.
-        h(
-          "span",
-          { "data-model-control-effort": "" },
-          effort.options.map((option) =>
-            h(
-              "span",
-              { key: option.value, "data-current": option.value === effort.value ? "" : undefined },
-              option.label,
-            ),
-          ),
-        ),
-      ]
-    : []),
+  ...(effort ? [" ", h("span", { "data-model-control-effort": "" }, effort.label)] : []),
   h("span", { "data-menu-chevron": "" }),
 ];
 
@@ -117,7 +98,9 @@ export const ModelControlContent = defineComponent({
             {
               render: slots.render,
               default: () =>
-                slots.default ? slots.default({ state }) : h(SettingsMenuRows, { rows: state.rows }),
+                slots.default
+                  ? slots.default({ state })
+                  : h(SettingsMenuRows, { rows: state.rows, notes: state.notes }),
             },
           ),
       });
@@ -127,7 +110,7 @@ export const ModelControlContent = defineComponent({
 const defaultParts = () => [h(ModelControlTrigger), h(ModelControlContent)];
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+ * One button for the model and its effort that opens one menu: your toggles, then Model,
  * Effort and Context window, each a submenu showing its value, then your own choices. A default slot replaces the
  * trigger and the content, inside UI SDK Menu.
  */

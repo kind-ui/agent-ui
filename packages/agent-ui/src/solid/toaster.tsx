@@ -1,6 +1,7 @@
-import { TOASTER_MESSAGES, type ToasterOptions, translate } from "@kind-ui/agent-ui/core";
+import { TOASTER_MESSAGES, type ToasterOptions, toastRegionQueue, translate } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import {
+  createToaster,
   Toast,
   ToastAction,
   ToastClose,
@@ -21,7 +22,8 @@ const MARKS = {
   loading: "running",
 } as const;
 
-export type ToasterProps = Omit<ComponentProps<typeof ToastRegion>, "children"> & ToasterOptions;
+export type ToasterProps = Omit<ComponentProps<typeof ToastRegion>, "children" | "toaster" | "shortcut"> &
+  ToasterOptions;
 
 // Shown only while the button's call is pending (controls.css).
 const PendingMark = (props: ToasterOptions) => (
@@ -41,7 +43,9 @@ export function Toaster(props: ToasterProps) {
     <ToastRegion
       data-kind-toaster=""
       data-motion={props.motion ?? "auto"}
-      {...omit(props, "motion", "messages", "labels")}
+      {...omit(props, "motion", "messages", "labels", "toaster", "shortcut")}
+      toaster={toastRegionQueue(props.toaster, createToaster)}
+      shortcut={props.shortcut === false ? null : props.shortcut}
     >
       {(toast) => (
         <Toast>

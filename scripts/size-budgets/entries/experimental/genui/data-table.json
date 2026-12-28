@@ -1,0 +1,7 @@
+{
+  "limit": 18000,
+  "lazy": {
+    "window": 3200,
+    "findable-rows": 2400
+  }
+}

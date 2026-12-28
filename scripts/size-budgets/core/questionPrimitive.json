@@ -1,0 +1,8 @@
+{
+  "limit": 51640,
+  "coreDelta": {
+    "eager": 230,
+    "total": 230
+  },
+  "notes": "Raised 51,500 to 51,640 (measured 51,592) for showing free-text answers to choice questions and attachments in the resolved summary. Full ./core grew 1,676 B eager and 1,759 B total over main (measured 361,495 and 390,879 B) for the integration gaps' catalogs; 230 B eager and 230 B total of that is Question's resolved choice text and attachments, and the shared plural fallback."
+}

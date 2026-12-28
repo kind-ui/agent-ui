@@ -21,31 +21,26 @@ const DEFAULT_PARTS = `<kind-internal-menu><ui-menu><kind-model-control-trigger>
 // Buttons and contents this element filled in, and so draws. One someone wrote keeps its own, as React's children do.
 // Kept across instances, because UI SDK rebuilds one when the element returns to the page.
 const owned = new WeakSet<Element>();
-const drawn = new WeakMap<Element, unknown>();
+const drawnTriggers = new WeakMap<Element, { icon: unknown; hasEffort: boolean }>();
+const drawnContents = new WeakMap<Element, SettingsMenuContentState>();
 
-/** The model's icon and name, then every effort label in one cell (only the chosen one shown, so the width holds). */
 const drawTrigger = (button: Element, { model, effort }: ModelControlTriggerState) => {
   const document = button.ownerDocument;
-  const shape = drawn.get(button) as [unknown, unknown] | undefined;
-  if (!shape || shape[0] !== model.icon || shape[1] !== effort?.options) {
-    drawn.set(button, [model.icon, effort?.options]);
+  const shape = drawnTriggers.get(button);
+  const hasEffort = effort !== undefined;
+  if (!shape || shape.icon !== model.icon || shape.hasEffort !== hasEffort) {
+    drawnTriggers.set(button, { icon: model.icon, hasEffort });
     const parts: (Node | string)[] = [];
     if (model.icon !== undefined) parts.push(menuIcon(document, model.icon));
     parts.push(element(document, "span", { "data-model-control-model": "" }));
-    if (effort) {
-      const value = element(document, "span", { "data-model-control-effort": "" });
-      value.append(...effort.options.map((option) => element(document, "span", {}, option.label)));
-      // Spaces around the "·", so the accessible name reads "GPT-5 · High"; the trigger's gap spaces it on screen.
-      parts.push(" ", element(document, "span", { "data-model-control-separator": "" }, "·"), " ", value);
-    }
+    if (hasEffort) parts.push(" ", element(document, "span", { "data-model-control-effort": "" }));
     parts.push(element(document, "span", { "data-menu-chevron": "" }));
     button.replaceChildren(...parts);
   }
   const name = button.querySelector("[data-model-control-model]");
   if (name && name.textContent !== model.label) name.textContent = model.label;
-  const labels = button.querySelector("[data-model-control-effort]")?.children ?? [];
-  for (const [index, label] of [...labels].entries())
-    label.toggleAttribute("data-current", effort?.options[index]?.value === effort?.value);
+  const label = button.querySelector("[data-model-control-effort]");
+  if (effort && label && label.textContent !== effort.label) label.textContent = effort.label;
 };
 
 /** The element a Model Control's root is: its `can-run` attribute, read into the options. */
@@ -69,11 +64,14 @@ export function defineModelControl(): void {
       options: (el) => ((el as ModelControlRootElement).canRun ? {} : { onAction: undefined }),
       state: {
         open: { get: (api) => api.isOpen(), set: (api, open) => api.setOpen(!!open) },
-        model: { get: (api) => api.getModel(), set: (api, model) => api.setModel?.(String(model)) },
-        effort: { get: (api) => api.getEffort(), set: (api, effort) => api.setEffort?.(String(effort)) },
+        model: { get: (api) => api.getModel(), set: (api, model) => api.setValues({ model: String(model) }) },
+        effort: {
+          get: (api) => api.getEffort(),
+          set: (api, effort) => api.setValues({ effort: String(effort) }),
+        },
         contextWindow: {
           get: (api) => api.getContextWindow(),
-          set: (api, value) => api.setContextWindow?.(String(value)),
+          set: (api, value) => api.setValues({ "context-window": String(value) }),
         },
         values: {
           get: (api) => api.getValues(),
@@ -111,9 +109,9 @@ export function defineModelControl(): void {
           const content = el.querySelector("kind-model-control-content > ui-menu-content");
           const rows: SettingsMenuContentState = api.contentState(state);
           if (content && !content.firstChild) owned.add(content);
-          if (content && owned.has(content) && drawn.get(content) !== rows) {
-            drawn.set(content, rows);
-            drawSettingsRows(content, rows.rows);
+          if (content && owned.has(content) && drawnContents.get(content) !== rows) {
+            drawnContents.set(content, rows);
+            drawSettingsRows(content, rows);
           }
         };
         draw();
@@ -148,6 +146,7 @@ export interface KindModelControlElement
       | "contextWindows"
       | "actions"
       | "settings"
+      | "lockedRows"
       | "model"
       | "effort"
       | "contextWindow"
@@ -162,6 +161,7 @@ export interface KindModelControlElement
   models?: (Omit<NonNullable<ModelControlOptions["models"]>[number], "icon"> & { icon?: Icon })[];
   levels?: ModelControlOptions["levels"];
   contextWindows?: ModelControlOptions["contextWindows"];
+  lockedRows?: ModelControlOptions["lockedRows"];
   actions?: (Omit<NonNullable<ModelControlOptions["actions"]>[number], "icon"> & { icon?: Icon })[];
   /** More rows: toggles before Model, choices after Context window. */
   settings?: (NonNullable<ModelControlOptions["settings"]>[number] & { icon?: Icon })[];

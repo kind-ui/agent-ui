@@ -1,7 +1,8 @@
 <!-- Where toasts show: place one near your app's root, then call `toast()` from anywhere. -->
 <script lang="ts">
-  import { TOASTER_MESSAGES, translate } from "@kind-ui/agent-ui/core";
+  import { TOASTER_MESSAGES, toastRegionQueue, translate } from "@kind-ui/agent-ui/core";
   import {
+    createToaster,
     Toast,
     ToastAction,
     ToastClose,
@@ -22,7 +23,7 @@
     loading: "running",
   } as const;
 
-  let { motion = "auto", messages, labels, ...props }: ToasterProps = $props();
+  let { motion = "auto", toaster, shortcut, messages, labels, ...props }: ToasterProps = $props();
   const provided = getMessages();
   const dismiss = $derived(translate(TOASTER_MESSAGES, { messages: messages ?? provided(), labels })("dismiss"));
 </script>
@@ -35,7 +36,13 @@
     aria-hidden="true"
   ></span>{/snippet}
 
-<ToastRegion data-kind-toaster="" data-motion={motion} {...props}>
+<ToastRegion
+  data-kind-toaster=""
+  data-motion={motion}
+  toaster={toastRegionQueue(toaster, createToaster)}
+  shortcut={shortcut === false ? null : shortcut}
+  {...props}
+>
   {#snippet children(toast: ToastData<ToastContent>)}
     <Toast
       >{#if toast.type !== "default"}<span

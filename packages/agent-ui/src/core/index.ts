@@ -133,6 +133,7 @@ export {
   type ComposerSteerMode,
   type ComposerSteerState,
   type ComposerToken,
+  type ComposerTriggerDriver,
   type ComposerTriggerItem,
   type ComposerTriggerLoader,
   type ComposerTriggerMenuState,
@@ -935,7 +936,20 @@ export {
 } from "./connection-status/index.js";
 export type { ConversationMessages } from "./conversation/messages.js";
 export type { DiffMessages } from "./diff/messages.js";
-export { TOASTER_MESSAGES, type ToasterMessages, type ToasterOptions, type ToastQueue } from "./toaster.js";
+export { toastRegionQueue } from "./toast-source.js";
+export {
+  TOASTER_MESSAGES,
+  type ToastAdapter,
+  type ToasterMessages,
+  type ToasterOptions,
+  type ToastPromiseMessages,
+  type ToastQueue,
+  type ToastSource,
+  type ToastTarget,
+  type ToastUpdate,
+  toastAdapter,
+  toastPromise,
+} from "./toaster.js";
 
 // wave-6-task-8: Share Dialog
 
@@ -1029,6 +1043,13 @@ export {
 } from "./read-aloud/index.js";
 export { leftText, type ResetOptions, type ResetStyle, resetWhen } from "./reset.js";
 export { failedAfterText, retryAnnouncement, retryReason, retryText } from "./retry.js";
+export {
+  bindShortcut,
+  type ShortcutBinding,
+  type ShortcutCommand,
+  type ShortcutOption,
+  shortcutKeys,
+} from "./shortcut.js";
 export {
   type ShortcutsSheetApi,
   type ShortcutsSheetEntry,

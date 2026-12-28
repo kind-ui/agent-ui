@@ -10,6 +10,7 @@ import {
   contextWindows,
   controlHost,
   levels,
+  managedSettings,
   modelActions,
   moreModels,
   settings,
@@ -42,7 +43,7 @@ onMounted(() => expose({ kindHost: host }));
 
 <template>
   <div v-if="variant === 'cost'" class="p-6">
-    <ModelControl id="control" :models="costModels" default-model="claude-sonnet-5.5" />
+    <ModelControl id="control" :models="costModels" default-model="claude-sonnet-5.5" v-bind="managedSettings" />
   </div>
   <div v-else class="p-6">
     <ModelControl
