@@ -24,6 +24,7 @@ export {
   PlanTitle,
 };
 export const PlanTrigger = parts.Trigger;
+export const PlanHeader = parts.Header;
 export const PlanIcon = parts.Icon;
 export const PlanContent = parts.Content;
 export const PlanItemIcon = parts.ItemIcon;

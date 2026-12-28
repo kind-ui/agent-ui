@@ -59,7 +59,7 @@
   /* One loop for one wait: while the list is open and an item in it runs, the summary's mark holds still. Between
      items it spins again, so something always says the list is working. */
   :where([data-step-part="root"]:has([data-step-part="item"][data-status="running"]))
-    > :where([data-step-part="trigger"][data-open])
+    > :where([data-step-part="trigger"][data-open], [data-step-part="header"])
     > [data-step-part="icon"]::before {
     animation: none;
   }
