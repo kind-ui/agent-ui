@@ -133,6 +133,7 @@ export {
   type ComposerSteerMode,
   type ComposerSteerState,
   type ComposerToken,
+  type ComposerTriggerDriver,
   type ComposerTriggerItem,
   type ComposerTriggerLoader,
   type ComposerTriggerMenuState,
@@ -222,11 +223,15 @@ export {
   type FollowController,
   type FollowControllerOptions,
   type FollowEvent,
+  type FollowMinimapOptions,
+  type FollowMinimapTurn,
   type FollowSnapshot,
   type FollowState,
   followJumpPrimitive,
   followJumpText,
+  followMinimapPrimitive,
   nextFollowState,
+  type TurnPreview,
 } from "./conversation/index.js";
 export {
   createSpeechDictation,
@@ -238,6 +243,7 @@ export {
   type DictationApi,
   type DictationOptions,
   type DictationPhase,
+  type DictationPhaseChangeReason,
   type DictationPrimitive,
   type DictationState,
   type DictationStatusState,
@@ -524,9 +530,13 @@ export {
   type PickerState,
   type PickerTriggerState,
   type PickerValueChangeReason,
+  type PickerVirtual,
+  type PickerVirtualSection,
+  type PickerVirtualState,
   pickerBase,
   pickerPages,
   pickerPrimitive,
+  pickerVirtual,
 } from "./picker/index.js";
 export {
   type PlanApi,
@@ -932,7 +942,18 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
-export type { ToasterOptions, ToastQueue } from "./toaster.js";
+export { toastRegionQueue } from "./toast-source.js";
+export {
+  type ToastAdapter,
+  type ToasterOptions,
+  type ToastPromiseMessages,
+  type ToastQueue,
+  type ToastSource,
+  type ToastTarget,
+  type ToastUpdate,
+  toastAdapter,
+  toastPromise,
+} from "./toaster.js";
 
 // wave-6-task-8: Share Dialog
 
@@ -978,6 +999,8 @@ export {
 export { costName } from "./cost.js";
 export { type Countdown, type CountdownOptions, countdownText, createCountdown } from "./countdown.js";
 export {
+  createDiffController,
+  DIFF_MESSAGES,
   type DiffAction,
   type DiffActionDetails,
   type DiffAnchor,
@@ -986,11 +1009,15 @@ export {
   type DiffColumn,
   type DiffCommentDetails,
   type DiffCommentDraft,
+  type DiffCommentEdit,
+  type DiffCommentTarget,
   type DiffCommentView,
   type DiffComposerInputState,
   type DiffComposerView,
+  type DiffController,
   type DiffFileView,
   type DiffLineView,
+  type DiffMessages,
   type DiffOpenReason,
   type DiffOptions,
   type DiffPiece,
@@ -1026,6 +1053,13 @@ export {
 } from "./read-aloud/index.js";
 export { leftText, type ResetOptions, type ResetStyle, resetWhen } from "./reset.js";
 export { failedAfterText, retryAnnouncement, retryReason, retryText } from "./retry.js";
+export {
+  bindShortcut,
+  type ShortcutBinding,
+  type ShortcutCommand,
+  type ShortcutOption,
+  shortcutKeys,
+} from "./shortcut.js";
 export {
   type ShortcutsSheetApi,
   type ShortcutsSheetEntry,

@@ -4,8 +4,10 @@ export { type ChatChangeDecisions, decide, withDecisions } from "./changes.js";
 export {
   type ComposerSends,
   chatMarkdown,
+  chatTurnPreview,
   chatViewFor,
   composerSends,
+  createMinimapTurnStart,
   createSearchMessages,
   editNote,
   isRunning,

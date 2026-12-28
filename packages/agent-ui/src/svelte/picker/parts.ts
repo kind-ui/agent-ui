@@ -1,33 +1,37 @@
 import { type PickerRow, pickerPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
-import { type Component, getContext, type Snippet, setContext } from "svelte";
+import { getContext, type Snippet, setContext } from "svelte";
 
 export const parts = createParts(pickerPrimitive, {
   root: "div",
   trigger: "button",
+  backdrop: "div",
   content: "div",
   viewport: "div",
   command: "div",
   item: "span",
   note: "p",
+  rows: "div",
 });
 
-/** The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. */
+/**
+ * The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. With `Rows`, a
+ * long list renders only the rows near view.
+ */
 export type PickerParts = Pick<
   typeof parts,
-  "Trigger" | "Content" | "Viewport" | "Command" | "Item" | "Note"
->;
+  "Trigger" | "Backdrop" | "Content" | "Viewport" | "Command" | "Item" | "Note"
+> &
+  Partial<Pick<typeof parts, "Rows">>;
 
 /**
  * How a picker draws its parts, which its root hands the parts inside it. `icon` draws a row's icon (an image URL
- * or a snippet by default; `null` draws none), `trailing` what follows its `meta`, and `virtual` the list's rows while
- * it renders only those in view.
+ * or a snippet by default; `null` draws none), and `trailing` what follows its `meta` and shortcut.
  */
 export type PickerConfig = {
   parts: PickerParts;
   icon?: Snippet<[PickerRow]> | null;
   trailing?: Snippet<[PickerRow]>;
-  virtual?: Component;
 };
 
 const key = Symbol("kind-picker");

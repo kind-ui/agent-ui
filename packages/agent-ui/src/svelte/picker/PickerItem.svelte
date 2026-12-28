@@ -1,4 +1,4 @@
-<!-- A row's content: its icon, marked label, description, `meta`, and its check or chevron. -->
+<!-- A row's content: its icon, marked label, description, `meta`, shortcut, and its check or chevron. -->
 <script lang="ts">
   import type { PickerItemState } from "@kind-ui/agent-ui/core";
   import type { ComponentProps, Snippet } from "svelte";
@@ -31,6 +31,7 @@
       >{#if state.row.meta}<span data-picker-meta="" aria-hidden={state.row.metaLabel ? "true" : undefined}
           >{state.row.meta}</span
         >{/if}{#if state.row.meta && state.row.metaLabel}<span data-picker-meta-label="">{state.row.metaLabel}</span
+        >{/if}{#if state.shortcut}<kbd data-kind-kbd="" data-picker-shortcut="" aria-hidden="true">{state.shortcut}</kbd
         >{/if}{@render trailing?.(
         state.row,
       )}<span data-picker-mark=""></span>{/if}

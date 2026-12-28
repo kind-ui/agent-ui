@@ -1,8 +1,22 @@
-import type {
-  ConversationPosition,
-  ConversationRetryDetails,
-  ConversationStatus,
+import {
+  type ConversationPosition,
+  type ConversationRetryDetails,
+  type ConversationStatus,
+  createFollowController,
+  type FollowMinimapTurn,
 } from "@kind-ui/agent-ui/core";
+
+export const hostTurns: readonly FollowMinimapTurn[] = [
+  { index: 0, offset: 0, preview: { title: "First turn", excerpt: "Opening reply" } },
+  { index: 2, offset: 48, preview: { title: "Next turn" } },
+];
+
+export function fixtureFollow(viewport: () => HTMLElement | undefined | null) {
+  return createFollowController({
+    initialCount: 10,
+    scrollToIndex: (index, { behavior }) => viewport()?.scrollTo({ top: index * 24, behavior }),
+  });
+}
 
 export type ConversationStates = {
   set(status: ConversationStatus, count?: number, error?: string): void;
@@ -69,3 +83,18 @@ export function earlierPager(add: (count: number) => void, end: () => void, appe
   };
   return { load, handle };
 }
+
+/** Every layer's conversation pages cycle through these lines, a person's message then the reply to it. */
+export const conversationLines = [
+  "How do I keep a chat scrolled to the newest reply?",
+  "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
+  "And long histories?",
+  "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
+];
+
+/** The `turns-virtual` page's turn previews: the turn's own message, the start of its reply and a fixed time. */
+export const turnPreviewFixture = (index: number) => ({
+  title: conversationLines[index % conversationLines.length] as string,
+  excerpt: conversationLines[(index + 1) % conversationLines.length] as string,
+  time: "2026-11-14T22:14:00Z",
+});

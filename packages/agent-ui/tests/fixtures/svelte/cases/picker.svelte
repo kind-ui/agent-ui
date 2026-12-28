@@ -1,21 +1,56 @@
 <script module lang="ts">
-  export const variants = ["plain", "all", "reduced", "refusing", "sheet"];
+  export const variants = ["palette", "plain", "all", "reduced", "refusing", "sheet"];
 </script>
 
 <script lang="ts">
   import type { ChangeDetails } from "@ui-sdk/core";
-  import { Picker } from "../../../../src/svelte/picker/index.js";
+  import { registerShortcut } from "@ui-sdk/core/shortcuts";
+  import { Picker, PickerBackdrop, PickerContent } from "../../../../src/svelte/picker/index.js";
   import { expose } from "../../shared/expose.js";
+  import { paletteHost, paletteItems, paletteRecents } from "../../shared/palette.js";
   import { pickerHost, placeActions, places } from "../../shared/picker.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
 
   const { host, record } = pickerHost();
-  expose({ kindHost: host });
+  // A command palette: no trigger, opened by Mod+K, focus back to the editor as it closes.
+  const palette = paletteHost();
+  $effect(() => expose({ kindHost: variant === "palette" ? palette.host : host }));
   const refusing = $derived(variant === "refusing");
+  let paletteOpen = $state(false);
+  let wrap = $state(false);
+  $effect(() => {
+    if (variant !== "palette") return;
+    return registerShortcut(
+      "mod+k",
+      () => {
+        paletteOpen = true;
+      },
+      { description: "Command palette" },
+    );
+  });
 </script>
 
-{#if variant === "plain"}
+{#if variant === "palette"}
+  <div class="p-6">
+    <input id="editor" aria-label="Editor" /><button type="button" id="elsewhere">Elsewhere</button
+    ><Picker
+      id="palette"
+      label="Command palette"
+      placeholder="Type a command…"
+      popup="dialog"
+      items={paletteItems(wrap)}
+      emptyItems={paletteRecents}
+      bind:open={paletteOpen}
+      onSelect={(value: string, details: ChangeDetails<string>) => {
+        palette.record(value, details);
+        if (value === "wrap") wrap = !wrap;
+      }}
+    >
+      <PickerBackdrop /><PickerContent finalFocus="#editor" />
+    </Picker>
+  </div>
+{:else if variant === "plain"}
   <div class="p-6">
     <Picker
       id="picker"

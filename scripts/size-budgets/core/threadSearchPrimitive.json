@@ -1,0 +1,4 @@
+{
+  "limit": 70650,
+  "notes": "Raised 69,950 to 70,650 (command palette, measured 70,615): pickerBase's closeOnSelect, row shortcuts, checked rows and the virtual-row loader."
+}

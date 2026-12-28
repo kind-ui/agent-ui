@@ -17,6 +17,7 @@ const allServers = [
 
 const layers = selectedLayers();
 const coldRender = process.env.KIND_COLD_RENDER === "1";
+const warmUp = !coldRender && (process.env.CI || process.env.KIND_WARMUP !== "0");
 const specsOf = (layer) => manifests[layer]?.specs ?? [];
 // `parity.spec.ts` compares each layer with React's page, so a layer that runs it starts React's server too.
 const parity = layers.some((layer) => manifests[layer] && specsOf(layer).includes("parity.spec.ts"));
@@ -125,5 +126,5 @@ export default defineConfig({
   ],
   webServer,
   // Runs once the servers answer and before any worker starts.
-  globalSetup: coldRender ? undefined : "./tests/browser/warm-up.ts",
+  globalSetup: warmUp ? "./tests/browser/warm-up.ts" : undefined,
 });

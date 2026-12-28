@@ -13,7 +13,8 @@ export type StepGroupHeaderOptions = Omit<StepGroupOptions, "minItems" | "virtua
   meta?: string;
 };
 
-export type StepGroupHeaderState = StepState & ReturnType<typeof stepGroupWords> & { customMeta: boolean };
+export type StepGroupHeaderState = StepState &
+  ReturnType<typeof stepGroupWords> & { customMeta: boolean; controls: string | undefined };
 
 type Slot<Public extends object = Record<never, never>> = SlotDefinition<
   StepGroupHeaderState,
@@ -34,6 +35,8 @@ type HeaderPrimitive = ReturnType<
   typeof definePrimitive<StepGroupHeaderOptions, StepGroupHeaderState, StepApi, HeaderSlots>
 >;
 
+const controlsOf = (options: StepGroupHeaderOptions) => options.controls?.trim() || undefined;
+
 const base = stepGroupDisclosure<StepGroupHeaderState, StepApi, StepGroupHeaderOptions>("step-group-header");
 
 export const stepGroupHeaderPrimitive: HeaderPrimitive = definePrimitive<
@@ -53,6 +56,7 @@ export const stepGroupHeaderPrimitive: HeaderPrimitive = definePrimitive<
     titleStyle: "string",
     count: "number",
     meta: "string",
+    controls: "string",
   },
   state: (options) => {
     const state = base.state(options);
@@ -60,9 +64,14 @@ export const stepGroupHeaderPrimitive: HeaderPrimitive = definePrimitive<
       ...state,
       ...stepGroupWords(options, state.status, state.open, options),
       customMeta: options.meta !== undefined,
+      controls: controlsOf(options),
     };
   },
-  sync: (options) => ({ ...base.sync(options), customMeta: options.meta !== undefined }),
+  sync: (options) => ({
+    ...base.sync(options),
+    customMeta: options.meta !== undefined,
+    controls: controlsOf(options),
+  }),
   api: (context) => {
     const api = base.api(context);
     const { store } = context;
@@ -88,7 +97,7 @@ export const stepGroupHeaderPrimitive: HeaderPrimitive = definePrimitive<
         ...trigger,
         attrs: (state, part) => ({
           ...trigger.attrs?.(state, part),
-          "aria-controls": undefined,
+          "aria-controls": state.controls,
           "aria-label": state.name,
         }),
       }),
