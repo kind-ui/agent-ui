@@ -103,10 +103,13 @@ export function FeedbackTitle({ children = "Add a comment", ...props }: Feedback
 }
 
 export type FeedbackCommentTextProps = ComponentProps<typeof parts.CommentText>;
+const DEFAULT_FEEDBACK_COMMENT_TEXT_CHILDREN: FeedbackCommentTextProps["children"] = (textarea) => (
+  <KindTextarea {...textarea} rows={3} />
+);
 
 /** UI SDK's Textarea, unless you pass children, a function that gets its props, its placeholder keyed on the rating. */
 export function FeedbackCommentText({
-  children = (textarea) => <KindTextarea {...textarea} rows={3} />,
+  children = DEFAULT_FEEDBACK_COMMENT_TEXT_CHILDREN,
   ...props
 }: FeedbackCommentTextProps) {
   return <parts.CommentText {...props}>{children}</parts.CommentText>;

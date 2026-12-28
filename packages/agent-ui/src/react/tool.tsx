@@ -54,74 +54,85 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+const DEFAULT_TOOL_COMMAND_CHILDREN: ComponentProps<typeof parts.Command>["children"] = ({ command }) =>
+  command;
 
 export function ToolCommand({
-  children = ({ command }) => command,
+  children = DEFAULT_TOOL_COMMAND_CHILDREN,
   ...props
 }: ComponentProps<typeof parts.Command>) {
   return <parts.Command {...props}>{children}</parts.Command>;
 }
+const DEFAULT_TOOL_COMMAND_TOGGLE_CHILDREN: ComponentProps<typeof parts.CommandToggle>["children"] = ({
+  label,
+}) => label;
 
 export function ToolCommandToggle({
-  children = ({ label }) => label,
+  children = DEFAULT_TOOL_COMMAND_TOGGLE_CHILDREN,
   ...props
 }: ComponentProps<typeof parts.CommandToggle>) {
   return <parts.CommandToggle {...props}>{children}</parts.CommandToggle>;
 }
 
 export type ToolTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_TOOL_TITLE_CHILDREN: ToolTitleProps["children"] = ({ title }) => withCode(title);
 
 /** The `heading`, the `label`, the call's `title` or the tool's name as words, with code as `code`, unless you pass children. */
-export function ToolTitle({ children = ({ title }) => withCode(title), ...props }: ToolTitleProps) {
+export function ToolTitle({ children = DEFAULT_TOOL_TITLE_CHILDREN, ...props }: ToolTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ToolApprovalProps = ComponentProps<typeof parts.Approval>;
+const DEFAULT_TOOL_APPROVAL_CHILDREN: ToolApprovalProps["children"] = (confirmation) => (
+  <Confirmation {...confirmation} />
+);
 
 /**
  * A Confirmation for the call's approval while it has one: Deny, Always allow and Approve while `onDeny`,
  * `onAlwaysAllow` and `onApprove` are set and the request is open, then what was decided. Pass children to render it yourself.
  */
-export function ToolApproval({
-  children = (confirmation) => <Confirmation {...confirmation} />,
-  ...props
-}: ToolApprovalProps) {
+export function ToolApproval({ children = DEFAULT_TOOL_APPROVAL_CHILDREN, ...props }: ToolApprovalProps) {
   return <parts.Approval {...props}>{children}</parts.Approval>;
 }
 
 export type ToolInputProps = ComponentProps<typeof parts.Input>;
+const DEFAULT_TOOL_INPUT_CHILDREN: ToolInputProps["children"] = ({
+  label,
+  code,
+  streaming,
+  highlight,
+  hasCommand,
+  view,
+}) => (
+  <ToolInputBody view={view}>
+    <div data-tool-heading="">
+      Input
+      <span data-tool-badge="" data-kind-badge="">
+        Partial
+      </span>
+      <ToolInputCopy />
+    </div>
+    {hasCommand && (
+      <>
+        <ToolCommand />
+        <ToolCommandToggle />
+      </>
+    )}
+    <ToolCodeBlock
+      aria-label={label}
+      code={code}
+      language="json"
+      streaming={streaming}
+      {...(highlight ? { highlight } : {})}
+    />
+  </ToolInputBody>
+);
 
 /**
  * The input as code, labeled "Partial" while it streams, with its copy button, unless you pass children or
  * `ToolResults` gives its kind an input renderer. The code block is named by the tool, like "search_docs input".
  */
-export function ToolInput({
-  children = ({ label, code, streaming, highlight, hasCommand, view }) => (
-    <ToolInputBody view={view}>
-      <div data-tool-heading="">
-        Input
-        <span data-tool-badge="" data-kind-badge="">
-          Partial
-        </span>
-        <ToolInputCopy />
-      </div>
-      {hasCommand && (
-        <>
-          <ToolCommand />
-          <ToolCommandToggle />
-        </>
-      )}
-      <ToolCodeBlock
-        aria-label={label}
-        code={code}
-        language="json"
-        streaming={streaming}
-        {...(highlight ? { highlight } : {})}
-      />
-    </ToolInputBody>
-  ),
-  ...props
-}: ToolInputProps) {
+export function ToolInput({ children = DEFAULT_TOOL_INPUT_CHILDREN, ...props }: ToolInputProps) {
   return <parts.Input {...props}>{children}</parts.Input>;
 }
 
@@ -206,6 +217,40 @@ function ToolOutputBody({ result, fallback }: { result: ToolResult | undefined; 
 }
 
 export type ToolOutputProps = ComponentProps<typeof parts.Output>;
+const DEFAULT_TOOL_OUTPUT_CHILDREN: ToolOutputProps["children"] = ({
+  label,
+  kind,
+  text,
+  preliminary,
+  highlight,
+  result,
+}) => (
+  <>
+    <div data-tool-heading="">
+      Output
+      <span data-tool-badge="" data-kind-badge="">
+        Preliminary
+      </span>
+      <ToolOutputCopy />
+    </div>
+    <ToolOutputBody
+      result={result}
+      fallback={
+        kind === "markdown" ? (
+          <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
+        ) : (
+          <ToolCodeBlock
+            aria-label={label}
+            code={text}
+            language="json"
+            streaming={preliminary}
+            {...(highlight ? { highlight } : {})}
+          />
+        )
+      }
+    />
+  </>
+);
 
 /**
  * The output, once there is one: through the result renderer `ToolResults` gives its kind, else file changes for the
@@ -213,50 +258,23 @@ export type ToolOutputProps = ComponentProps<typeof parts.Output>;
  * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you pass children. The
  * code block is named by the tool, like "search_docs output".
  */
-export function ToolOutput({
-  children = ({ label, kind, text, preliminary, highlight, result }) => (
-    <>
-      <div data-tool-heading="">
-        Output
-        <span data-tool-badge="" data-kind-badge="">
-          Preliminary
-        </span>
-        <ToolOutputCopy />
-      </div>
-      <ToolOutputBody
-        result={result}
-        fallback={
-          kind === "markdown" ? (
-            <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
-          ) : (
-            <ToolCodeBlock
-              aria-label={label}
-              code={text}
-              language="json"
-              streaming={preliminary}
-              {...(highlight ? { highlight } : {})}
-            />
-          )
-        }
-      />
-    </>
-  ),
-  ...props
-}: ToolOutputProps) {
+export function ToolOutput({ children = DEFAULT_TOOL_OUTPUT_CHILDREN, ...props }: ToolOutputProps) {
   return <parts.Output {...props}>{children}</parts.Output>;
 }
 
 export type ToolMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_TOOL_META_CHILDREN: ToolMetaProps["children"] = ({ duration }) => duration;
 
 /** How long the call took, as "N s", unless you pass children. Rendered only with `durationSeconds`. */
-export function ToolMeta({ children = ({ duration }) => duration, ...props }: ToolMetaProps) {
+export function ToolMeta({ children = DEFAULT_TOOL_META_CHILDREN, ...props }: ToolMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type ToolErrorProps = ComponentProps<typeof parts.Error>;
+const DEFAULT_TOOL_ERROR_CHILDREN: ToolErrorProps["children"] = ({ message }) => message;
 
 /** The `error` message while the status is `error`, unless you pass children. */
-export function ToolError({ children = ({ message }) => message, ...props }: ToolErrorProps) {
+export function ToolError({ children = DEFAULT_TOOL_ERROR_CHILDREN, ...props }: ToolErrorProps) {
   return <parts.Error {...props}>{children}</parts.Error>;
 }
 

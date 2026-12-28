@@ -12,7 +12,7 @@
   "packageManager": "npm@11.9.0",
   "scripts": {
     "build": "npm run build -w @kind-ui/agent-ui",
-    "lint": "biome check . && node scripts/check-ui-sdk-usage.mjs",
+    "lint": "biome check . && node scripts/check-ui-sdk-usage.mjs && node scripts/check-react-compiler.mjs",
     "format": "biome check --write .",
     "lint:workflows": "uvx zizmor@1.33.1 --offline .github && uvx --from actionlint-py==1.7.12.25 actionlint",
     "typecheck": "node scripts/run-checks.mjs typecheck",

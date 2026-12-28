@@ -486,7 +486,7 @@ Differences between the plan's named APIs and the pinned UI SDK version. Tasks 2
 | Script | Runs |
 | --- | --- |
 | `npm run build` | the package `build`: `tsc -b`, then copies `src/styles/` to `dist/styles/` |
-| `npm run lint` / `npm run format` | `biome check . && node scripts/check-ui-sdk-usage.mjs` / `biome check --write .` |
+| `npm run lint` / `npm run format` | Biome, UI SDK usage and React Compiler parameter-default guards / `biome check --write .` |
 | `npm run lint:workflows` | zizmor and actionlint over `.github/`, through `uvx` (needs [uv](https://docs.astral.sh/uv/)) |
 | `npm run typecheck` | `build`, then `tsc` over the React and Web layers and fixtures (`tsconfig.checks.json`), `vue-tsc`, `svelte-check` and `tsc` over the Vue, Svelte and Solid layers, fixtures and examples (`tsconfig.{vue,svelte,solid}.json`), and consumer type tests (`tests/types/{nodenext,bundler,with-ai,no-ai}/`) |
 | `npm run test:unit` | `build`, then `node --test` over `packages/agent-ui/tests/core/` (tests import `@kind-ui/agent-ui` by name, which resolves to `dist`) |
@@ -532,6 +532,7 @@ Render layers import core only through `@kind-ui/agent-ui/core`, never a relativ
 
 - TypeScript is strict with NodeNext modules, explicit `.js` import suffixes, and named reexports only (no `export *`).
 - Primitive names are `kind-<component>`. Web Component tags are `kind-<component>` and `kind-<component>-<part>`, rendered into light DOM.
+- React function parameters never default to inline render functions: use a `DEFAULT_*` constant, or a body-local fallback when it captures props. `scripts/check-react-compiler.mjs` guards against the React Compiler's `lowerReorderableExpression` bailout through `lint` and `check:fast`.
 - Styling is Tailwind v4 utilities keyed on `data-*` attributes; data-driven values use `--kind-*` CSS variables.
 - Tests use fixtures and explicitly resolved deferred promises only: no live services, timing sleeps, or model calls.
 - Nothing publishes without a maintainer's explicit authorization: Publish waits for approval of the `npm-release` environment.

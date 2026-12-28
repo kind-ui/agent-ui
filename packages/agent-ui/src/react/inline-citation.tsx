@@ -68,10 +68,11 @@ export function InlineCitation({ children, ...props }: InlineCitationProps) {
 }
 
 export type InlineCitationTriggerProps = ComponentProps<typeof parts.Trigger>;
+const DEFAULT_INLINE_CITATION_TRIGGER_CHILDREN: InlineCitationTriggerProps["children"] = ({ label }) => label;
 
 /** The marker, which opens the card. Reads the `label` unless you pass children. */
 export function InlineCitationTrigger({
-  children = ({ label }) => label,
+  children = DEFAULT_INLINE_CITATION_TRIGGER_CHILDREN,
   ...props
 }: InlineCitationTriggerProps) {
   return <parts.Trigger {...props}>{children}</parts.Trigger>;
@@ -143,51 +144,65 @@ export function InlineCitationItem({ children, ...props }: InlineCitationItemPro
 export const InlineCitationLink = parts.Link;
 
 export type InlineCitationIconProps = ComponentProps<typeof parts.Icon>;
+const DEFAULT_INLINE_CITATION_ICON_CHILDREN: InlineCitationIconProps["children"] = ({ favicon }) => (
+  <Avatar>
+    {favicon ? <AvatarImage src={favicon} alt="" /> : null}
+    <AvatarFallback />
+  </Avatar>
+);
 
 /** A UI SDK Avatar of the source's `favicon`, showing a link glyph until it loads or without one. */
 export function InlineCitationIcon({
-  children = ({ favicon }) => (
-    <Avatar>
-      {favicon ? <AvatarImage src={favicon} alt="" /> : null}
-      <AvatarFallback />
-    </Avatar>
-  ),
+  children = DEFAULT_INLINE_CITATION_ICON_CHILDREN,
   ...props
 }: InlineCitationIconProps) {
   return <parts.Icon {...props}>{children}</parts.Icon>;
 }
 
 export type InlineCitationHostProps = ComponentProps<typeof parts.Host>;
+const DEFAULT_INLINE_CITATION_HOST_CHILDREN: InlineCitationHostProps["children"] = ({ host }) => host;
 
 /** The host name of the source's `url`, unless you pass children. Rendered only with a safe `url`. */
-export function InlineCitationHost({ children = ({ host }) => host, ...props }: InlineCitationHostProps) {
+export function InlineCitationHost({
+  children = DEFAULT_INLINE_CITATION_HOST_CHILDREN,
+  ...props
+}: InlineCitationHostProps) {
   return <parts.Host {...props}>{children}</parts.Host>;
 }
 
 export type InlineCitationSourceTitleProps = ComponentProps<typeof parts.SourceTitle>;
+const DEFAULT_INLINE_CITATION_SOURCE_TITLE_CHILDREN: InlineCitationSourceTitleProps["children"] = ({
+  title,
+}) => title;
 
 /** The source's `title`, unless you pass children. */
 export function InlineCitationSourceTitle({
-  children = ({ title }) => title,
+  children = DEFAULT_INLINE_CITATION_SOURCE_TITLE_CHILDREN,
   ...props
 }: InlineCitationSourceTitleProps) {
   return <parts.SourceTitle {...props}>{children}</parts.SourceTitle>;
 }
 
 export type InlineCitationSnippetProps = ComponentProps<typeof parts.Snippet>;
+const DEFAULT_INLINE_CITATION_SNIPPET_CHILDREN: InlineCitationSnippetProps["children"] = ({ snippet }) =>
+  snippet;
 
 /** The source's `snippet`, unless you pass children. Rendered only with a `snippet`. */
 export function InlineCitationSnippet({
-  children = ({ snippet }) => snippet,
+  children = DEFAULT_INLINE_CITATION_SNIPPET_CHILDREN,
   ...props
 }: InlineCitationSnippetProps) {
   return <parts.Snippet {...props}>{children}</parts.Snippet>;
 }
 
 export type InlineCitationIndexProps = ComponentProps<typeof parts.Index>;
+const DEFAULT_INLINE_CITATION_INDEX_CHILDREN: InlineCitationIndexProps["children"] = ({ text }) => text;
 
 /** Which source the card shows, like "1 of 3", unless you pass children. */
-export function InlineCitationIndex({ children = ({ text }) => text, ...props }: InlineCitationIndexProps) {
+export function InlineCitationIndex({
+  children = DEFAULT_INLINE_CITATION_INDEX_CHILDREN,
+  ...props
+}: InlineCitationIndexProps) {
   return <parts.Index {...props}>{children}</parts.Index>;
 }
 

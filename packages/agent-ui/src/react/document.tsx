@@ -41,34 +41,37 @@ export function Document({ children, ...props }: DocumentProps) {
 export const DocumentHeader = parts.Header;
 
 export type DocumentTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_DOCUMENT_TITLE_CHILDREN: DocumentTitleProps["children"] = ({ label }) => label;
 
 /** The `label`, unless you pass children. */
-export function DocumentTitle({ children = ({ label }) => label, ...props }: DocumentTitleProps) {
+export function DocumentTitle({ children = DEFAULT_DOCUMENT_TITLE_CHILDREN, ...props }: DocumentTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type DocumentMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_DOCUMENT_META_CHILDREN: DocumentMetaProps["children"] = ({ meta }) => meta;
 
 /** What the document is and its size, like "Markdown · 2.4 kB", unless you pass children. */
-export function DocumentMeta({ children = ({ meta }) => meta, ...props }: DocumentMetaProps) {
+export function DocumentMeta({ children = DEFAULT_DOCUMENT_META_CHILDREN, ...props }: DocumentMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type DocumentToolbarProps = ComponentProps<typeof parts.Toolbar>;
+const DEFAULT_DOCUMENT_TOOLBAR_CHILDREN: DocumentToolbarProps["children"] = ({ downloads, canDownload }) => (
+  <KindToolbar aria-label="Document actions">
+    <DocumentCopy />
+    {canDownload &&
+      (downloads.length > 1 ? (
+        downloads.map(({ id }) => <DocumentDownload key={id} value={id} />)
+      ) : (
+        <DocumentDownload {...(downloads[0] ? { value: downloads[0].id } : {})} />
+      ))}
+  </KindToolbar>
+);
 
 /** A `KindToolbar` with Copy and a Download for each of the `downloads`, unless you pass children. */
 export function DocumentToolbar({
-  children = ({ downloads, canDownload }) => (
-    <KindToolbar aria-label="Document actions">
-      <DocumentCopy />
-      {canDownload &&
-        (downloads.length > 1 ? (
-          downloads.map(({ id }) => <DocumentDownload key={id} value={id} />)
-        ) : (
-          <DocumentDownload {...(downloads[0] ? { value: downloads[0].id } : {})} />
-        ))}
-    </KindToolbar>
-  ),
+  children = DEFAULT_DOCUMENT_TOOLBAR_CHILDREN,
   ...props
 }: DocumentToolbarProps) {
   return <parts.Toolbar {...props}>{children}</parts.Toolbar>;
@@ -82,67 +85,77 @@ export function DocumentCopy({ children = COPY_BUTTON, ...props }: DocumentCopyP
 }
 
 export type DocumentDownloadProps = ComponentProps<typeof parts.Download>;
+const DEFAULT_DOCUMENT_DOWNLOAD_CHILDREN: DocumentDownloadProps["children"] = ({ label }) => (
+  <KindToolbarButton aria-label={label ? `Download ${label}` : "Download"}>
+    {label && <span data-document-download-label="">{label}</span>}
+  </KindToolbarButton>
+);
 
 /**
  * Calls `onDownload` with its `value`, a download's `id`. Wraps a `KindToolbarButton` named "Download", or showing
  * the download's `label` when there are several, unless you pass children.
  */
 export function DocumentDownload({
-  children = ({ label }) => (
-    <KindToolbarButton aria-label={label ? `Download ${label}` : "Download"}>
-      {label && <span data-document-download-label="">{label}</span>}
-    </KindToolbarButton>
-  ),
+  children = DEFAULT_DOCUMENT_DOWNLOAD_CHILDREN,
   ...props
 }: DocumentDownloadProps) {
   return <parts.Download {...props}>{children}</parts.Download>;
 }
 
 export type DocumentBodyProps = ComponentProps<typeof parts.Body>;
+const DEFAULT_DOCUMENT_BODY_CHILDREN: DocumentBodyProps["children"] = ({ streaming }) => (
+  <>
+    <KindScrollArea stickToEnd={streaming}>{SCROLL_CONTENT}</KindScrollArea>
+    <DocumentExpand />
+  </>
+);
 
 /** The preview: a `KindScrollArea` holding the content, followed by Show more, unless you pass children. */
-export function DocumentBody({
-  children = ({ streaming }) => (
-    <>
-      <KindScrollArea stickToEnd={streaming}>{SCROLL_CONTENT}</KindScrollArea>
-      <DocumentExpand />
-    </>
-  ),
-  ...props
-}: DocumentBodyProps) {
+export function DocumentBody({ children = DEFAULT_DOCUMENT_BODY_CHILDREN, ...props }: DocumentBodyProps) {
   return <parts.Body {...props}>{children}</parts.Body>;
 }
 
 export type DocumentContentProps = ComponentProps<typeof parts.Content>;
+const DEFAULT_DOCUMENT_CONTENT_CHILDREN: DocumentContentProps["children"] = ({
+  format,
+  content,
+  language,
+  highlight,
+  streaming,
+}) =>
+  format === "markdown" ? (
+    <Markdown source={content} streaming={streaming} {...(highlight ? { highlight } : {})} />
+  ) : format === "code" ? (
+    <CodeBlock
+      header={false}
+      code={content}
+      {...(language !== undefined ? { language } : {})}
+      streaming={streaming}
+      {...(highlight ? { highlight } : {})}
+    />
+  ) : (
+    <pre>{content}</pre>
+  );
 
 /**
  * The `content` as its `format` says: Markdown, a Code Block without its header, or wrapped plain text, unless you
  * pass children.
  */
 export function DocumentContent({
-  children = ({ format, content, language, highlight, streaming }) =>
-    format === "markdown" ? (
-      <Markdown source={content} streaming={streaming} {...(highlight ? { highlight } : {})} />
-    ) : format === "code" ? (
-      <CodeBlock
-        header={false}
-        code={content}
-        {...(language !== undefined ? { language } : {})}
-        streaming={streaming}
-        {...(highlight ? { highlight } : {})}
-      />
-    ) : (
-      <pre>{content}</pre>
-    ),
+  children = DEFAULT_DOCUMENT_CONTENT_CHILDREN,
   ...props
 }: DocumentContentProps) {
   return <parts.Content {...props}>{children}</parts.Content>;
 }
 
 export type DocumentExpandProps = ComponentProps<typeof parts.Expand>;
+const DEFAULT_DOCUMENT_EXPAND_CHILDREN: DocumentExpandProps["children"] = ({ label }) => label;
 
 /** "Show more", or "Show less" while expanded. Rendered only while the content overflows the preview. */
-export function DocumentExpand({ children = ({ label }) => label, ...props }: DocumentExpandProps) {
+export function DocumentExpand({
+  children = DEFAULT_DOCUMENT_EXPAND_CHILDREN,
+  ...props
+}: DocumentExpandProps) {
   return <parts.Expand {...props}>{children}</parts.Expand>;
 }
 

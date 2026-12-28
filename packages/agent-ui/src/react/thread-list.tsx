@@ -388,23 +388,21 @@ export function ThreadListDialogDelete({ children = "Delete", ...props }: Thread
 }
 
 export type ThreadListEndProps = ComponentProps<typeof parts.End>;
+const DEFAULT_THREAD_LIST_END_CHILDREN: ThreadListEndProps["children"] = ({ status }) =>
+  status === "loading" ? (
+    <>
+      <span aria-hidden="true" data-status-mark="" data-status="running" />
+      Loading more chats
+    </>
+  ) : (
+    <>
+      Couldn't load more chats
+      <ThreadListRetry />
+    </>
+  );
 
 /** After the rows while loading more: "Loading more chats", or "Couldn't load more chats" and Retry. */
-export function ThreadListEnd({
-  children = ({ status }) =>
-    status === "loading" ? (
-      <>
-        <span aria-hidden="true" data-status-mark="" data-status="running" />
-        Loading more chats
-      </>
-    ) : (
-      <>
-        Couldn't load more chats
-        <ThreadListRetry />
-      </>
-    ),
-  ...props
-}: ThreadListEndProps) {
+export function ThreadListEnd({ children = DEFAULT_THREAD_LIST_END_CHILDREN, ...props }: ThreadListEndProps) {
   return <parts.End {...props}>{children}</parts.End>;
 }
 

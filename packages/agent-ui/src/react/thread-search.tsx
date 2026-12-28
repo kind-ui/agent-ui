@@ -54,20 +54,25 @@ export type ThreadSearchListProps = PickerListProps;
 export type ThreadSearchSectionRowsProps = PickerSectionRowsProps;
 export type ThreadSearchRowItemProps = PickerRowItemProps;
 export type ThreadSearchItemProps = PickerItemProps;
+const DEFAULT_THREAD_SEARCH_SHORTCUT_CHILDREN: ThreadSearchShortcutProps["children"] = ({ text }) => text;
 
 /** The `shortcut`'s keys as this platform shows them, like `⌘K`, unless you pass children. Present only with one. */
-export function ThreadSearchShortcut({ children = ({ text }) => text, ...props }: ThreadSearchShortcutProps) {
+export function ThreadSearchShortcut({
+  children = DEFAULT_THREAD_SEARCH_SHORTCUT_CHILDREN,
+  ...props
+}: ThreadSearchShortcutProps) {
   return <parts.Shortcut {...props}>{children}</parts.Shortcut>;
 }
+const DEFAULT_THREAD_SEARCH_TRIGGER_CHILDREN: ThreadSearchTriggerProps["children"] = ({ text }) => (
+  <>
+    <span data-picker-text="">{text}</span>
+    <ThreadSearchShortcut />
+  </>
+);
 
 /** Opens the dialog. Shows a search icon, the `label` and the `shortcut`'s keys, unless you pass children. */
 export function ThreadSearchTrigger({
-  children = ({ text }) => (
-    <>
-      <span data-picker-text="">{text}</span>
-      <ThreadSearchShortcut />
-    </>
-  ),
+  children = DEFAULT_THREAD_SEARCH_TRIGGER_CHILDREN,
   ...props
 }: ThreadSearchTriggerProps) {
   return <picker.Trigger {...props}>{children}</picker.Trigger>;

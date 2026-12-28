@@ -23,10 +23,11 @@ export type ShortcutsSheetTitleProps = ComponentProps<typeof parts.Title>;
 export type ShortcutsSheetListProps = ComponentProps<typeof parts.List>;
 export type ShortcutsSheetEmptyProps = ComponentProps<typeof parts.Empty>;
 export type ShortcutsSheetCloseProps = ComponentProps<typeof parts.Close>;
+const DEFAULT_SHORTCUTS_SHEET_TRIGGER_CHILDREN: ShortcutsSheetTriggerProps["children"] = ({ label }) => label;
 
 /** Opens the sheet. Its `label`, unless you pass children. */
 export function ShortcutsSheetTrigger({
-  children = ({ label }) => label,
+  children = DEFAULT_SHORTCUTS_SHEET_TRIGGER_CHILDREN,
   ...props
 }: ShortcutsSheetTriggerProps) {
   return <parts.Trigger {...props}>{children}</parts.Trigger>;
@@ -34,9 +35,13 @@ export function ShortcutsSheetTrigger({
 
 /** Dims the page behind the sheet. */
 export const ShortcutsSheetBackdrop = parts.Backdrop;
+const DEFAULT_SHORTCUTS_SHEET_TITLE_CHILDREN: ShortcutsSheetTitleProps["children"] = ({ label }) => label;
 
 /** The sheet's title, the `label`, unless you pass children. */
-export function ShortcutsSheetTitle({ children = ({ label }) => label, ...props }: ShortcutsSheetTitleProps) {
+export function ShortcutsSheetTitle({
+  children = DEFAULT_SHORTCUTS_SHEET_TITLE_CHILDREN,
+  ...props
+}: ShortcutsSheetTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
@@ -61,9 +66,13 @@ const GROUPS = ({ groups }: { groups: ShortcutsSheetGroup[] }) =>
 export function ShortcutsSheetList({ children = GROUPS, ...props }: ShortcutsSheetListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
+const DEFAULT_SHORTCUTS_SHEET_EMPTY_CHILDREN: ShortcutsSheetEmptyProps["children"] = ({ text }) => text;
 
 /** What the sheet says when nothing is listed, the `emptyText`, unless you pass children. */
-export function ShortcutsSheetEmpty({ children = ({ text }) => text, ...props }: ShortcutsSheetEmptyProps) {
+export function ShortcutsSheetEmpty({
+  children = DEFAULT_SHORTCUTS_SHEET_EMPTY_CHILDREN,
+  ...props
+}: ShortcutsSheetEmptyProps) {
   return <parts.Empty {...props}>{children}</parts.Empty>;
 }
 

@@ -48,21 +48,25 @@ export function GeneratedImageFrame({ children = DEFAULT_FRAME, ...props }: Gene
 export const GeneratedImagePreview = parts.Preview;
 
 export type GeneratedImageProgressProps = ComponentProps<typeof parts.Progress>;
+const DEFAULT_GENERATED_IMAGE_PROGRESS_CHILDREN: GeneratedImageProgressProps["children"] = ({
+  value,
+  label,
+}) => (
+  <Progress value={value}>
+    <ProgressLabel>{label}</ProgressLabel>
+    <ProgressValue />
+    <ProgressTrack>
+      <ProgressIndicator />
+    </ProgressTrack>
+  </Progress>
+);
 
 /**
  * A UI SDK Progress, read as a quiet corner label like "Creating image · 42%" until the image loads, unless you pass
  * children.
  */
 export function GeneratedImageProgress({
-  children = ({ value, label }) => (
-    <Progress value={value}>
-      <ProgressLabel>{label}</ProgressLabel>
-      <ProgressValue />
-      <ProgressTrack>
-        <ProgressIndicator />
-      </ProgressTrack>
-    </Progress>
-  ),
+  children = DEFAULT_GENERATED_IMAGE_PROGRESS_CHILDREN,
   ...props
 }: GeneratedImageProgressProps) {
   return <parts.Progress {...props}>{children}</parts.Progress>;
@@ -72,10 +76,11 @@ export function GeneratedImageProgress({
 export const GeneratedImageImage = parts.Image;
 
 export type GeneratedImageErrorProps = ComponentProps<typeof parts.Error>;
+const DEFAULT_GENERATED_IMAGE_ERROR_CHILDREN: GeneratedImageErrorProps["children"] = ({ message }) => message;
 
 /** What went wrong, under a muted image glyph, unless you pass children. */
 export function GeneratedImageError({
-  children = ({ message }) => message,
+  children = DEFAULT_GENERATED_IMAGE_ERROR_CHILDREN,
   ...props
 }: GeneratedImageErrorProps) {
   return <parts.Error {...props}>{children}</parts.Error>;
@@ -101,9 +106,13 @@ export function GeneratedImageDialog({ children = DEFAULT_DIALOG, ...props }: Ge
 export const GeneratedImageFullImage = parts.FullImage;
 
 export type GeneratedImageTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_GENERATED_IMAGE_TITLE_CHILDREN: GeneratedImageTitleProps["children"] = ({ alt }) => alt;
 
 /** The `alt`, unless you pass children. Names the dialog. */
-export function GeneratedImageTitle({ children = ({ alt }) => alt, ...props }: GeneratedImageTitleProps) {
+export function GeneratedImageTitle({
+  children = DEFAULT_GENERATED_IMAGE_TITLE_CHILDREN,
+  ...props
+}: GeneratedImageTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 

@@ -71,15 +71,23 @@ export const PreviewFrameStage = parts.Stage;
 export const PreviewFrameView = parts.View;
 
 export type PreviewFrameAddressProps = ComponentProps<typeof parts.Address>;
+const DEFAULT_PREVIEW_FRAME_ADDRESS_CHILDREN: PreviewFrameAddressProps["children"] = ({ text }) => text;
 
 /** The page's URL, unless you pass children. Rendered only with `src`. */
-export function PreviewFrameAddress({ children = ({ text }) => text, ...props }: PreviewFrameAddressProps) {
+export function PreviewFrameAddress({
+  children = DEFAULT_PREVIEW_FRAME_ADDRESS_CHILDREN,
+  ...props
+}: PreviewFrameAddressProps) {
   return <parts.Address {...props}>{children}</parts.Address>;
 }
 
 export type PreviewFrameStatusProps = ComponentProps<typeof parts.Status>;
+const DEFAULT_PREVIEW_FRAME_STATUS_CHILDREN: PreviewFrameStatusProps["children"] = ({ text }) => text;
 
 /** Says the page is loading, didn't load or can't be shown, unless you pass children. */
-export function PreviewFrameStatus({ children = ({ text }) => text, ...props }: PreviewFrameStatusProps) {
+export function PreviewFrameStatus({
+  children = DEFAULT_PREVIEW_FRAME_STATUS_CHILDREN,
+  ...props
+}: PreviewFrameStatusProps) {
   return <parts.Status {...props}>{children}</parts.Status>;
 }

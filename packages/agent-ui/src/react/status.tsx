@@ -31,9 +31,10 @@ export function Status({ children, ...props }: StatusProps) {
 export const StatusIcon = parts.Icon;
 
 export type StatusLabelProps = ComponentProps<typeof parts.Label>;
+const DEFAULT_STATUS_LABEL_CHILDREN: StatusLabelProps["children"] = ({ label }) => label;
 
 /** The status's text: its `label`, unless you pass children. */
-export function StatusLabel({ children = ({ label }) => label, ...props }: StatusLabelProps) {
+export function StatusLabel({ children = DEFAULT_STATUS_LABEL_CHILDREN, ...props }: StatusLabelProps) {
   return <parts.Label {...props}>{children}</parts.Label>;
 }
 
