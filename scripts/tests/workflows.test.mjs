@@ -93,7 +93,7 @@ test("ci uses the planner's browser matrix, never on a push to main", () => {
   assert.match(plan.run, /affected-specs\.mjs --ci/);
   assert.match(planner.if, /github\.event_name != 'push'/);
   // Only the browser jobs wait for the planner; the others start once Changes has read the diff.
-  for (const name of ["fast", "packed", "docs"])
+  for (const name of ["fast", "packed", "registry", "docs"])
     assert.deepEqual([ci.jobs[name].needs].flat(), ["changes"], name);
   for (const job of [browser, full]) assert.ok(job.needs.includes("plan"));
   assert.ok(check.needs.includes("plan"));
@@ -138,6 +138,13 @@ test("every job has a timeout of at most 20 minutes in ci", () => {
       if (file === "ci.yml") assert.ok(job["timeout-minutes"] <= 20, `${file} ${name}`);
     }
   }
+});
+
+test("ci's Packed and Registry jobs run every stage of check:packed between them", () => {
+  const commands = runs(ci.jobs.packed) + runs(ci.jobs.registry);
+  for (const stage of expand("check:packed").filter((stage) => stage !== "build"))
+    assert.match(commands, new RegExp(`npm run ${stage.replace(":run", "")}\\b`), stage);
+  assert.match(runs(ci.jobs.registry), /check-package\.mjs --pack-only[\s\S]*check:registry-consumers/);
 });
 
 test("ci fast job runs the lint stages, and so the UI SDK guard", () => {

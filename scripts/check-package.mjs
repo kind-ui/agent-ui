@@ -142,6 +142,8 @@ function check() {
   if (missing.length) throw new Error(`tarball is missing ${missing.join(", ")}`);
   const sources = files.filter((file) => file.startsWith("src/"));
   if (sources.length) throw new Error(`tarball ships sources: ${sources.join(", ")}`);
+  // CI's Registry job needs only the tarball, and runs beside the job that checks it.
+  if (process.argv.includes("--pack-only")) return writeManifest(pkg, packed, tarball);
 
   run("npx", ["publint", "run", tarball, "--strict"]);
   // ESM only, and the stylesheet has no types to resolve.
@@ -271,6 +273,10 @@ if (!genui().prompt.includes("Facts(")) throw new Error("the server prompt has n
     rmSync(consumer, { recursive: true, force: true });
   }
 
+  writeManifest(pkg, packed, tarball);
+}
+
+function writeManifest(pkg, packed, tarball) {
   const sha256 = createHash("sha256").update(readFileSync(tarball)).digest("hex");
   const manifest = { tarball: join("artifacts/package", packed.filename), sha256, version: pkg.version };
   writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);

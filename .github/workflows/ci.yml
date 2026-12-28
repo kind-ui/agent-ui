@@ -103,9 +103,26 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - run: npm run check:package
+      - run: npm run check:size
+
+  # The rest of check:packed, beside Packed: it packs the tarball itself rather than waiting for Packed's checks.
+  registry:
+    name: Registry
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       # The registry consumer check renders each consumer in Chromium.
       - uses: ./.github/actions/playwright
-      - run: npm run check:packed
+      - run: node scripts/check-package.mjs --pack-only
+      - run: npm run build:registry
+      - run: npm run check:registry-consumers
 
   docs:
     name: Docs
@@ -249,7 +266,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [changes, plan, fast, packed, docs, browser, full, report]
+    needs: [changes, plan, fast, packed, registry, docs, browser, full, report]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

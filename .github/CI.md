@@ -9,7 +9,8 @@
 | Changes | always | ✓ | ✓ |
 | Browser plan (`affected-specs.mjs --ci`, cache priming) | Browser or Full runs; Fast, Packed and Docs don't wait for it | ✓ | – |
 | Fast (`audit`, `check:fast` with `KIND_CHECK_JOBS=3`, so its typechecks run three at a time) | anything but prose changed | ✓ | ✓ |
-| Packed (`check:packed`) | anything but prose changed | ✓ | ✓ |
+| Packed (`check:package`, `check:size`) | anything but prose changed | ✓ | ✓ |
+| Registry (packs the tarball, then `build:registry`, `check:registry-consumers`) | anything but prose changed | ✓ | ✓ |
 | Docs (`build:docs`, `check:docs`) | `apps/docs/`, Markdown, or the lockfile changed | ✓ | – |
 | Browser (Chromium, every affected layer) | sources, fixtures, browser tests, or the lockfile changed; skipped for a full run | ✓ | – |
 | Full (Chromium, every layer, 22 shards) and Full report | release PRs or a manual run with `full-browser` enabled | ✓ | – |
@@ -46,12 +47,12 @@ The baseline's largest cost was style recalculation forced by UI SDK Scroll Area
 
 To run the full suite on demand, open **Actions → CI → Run workflow**, select the branch and enable `full-browser`. A manual run without that option runs smoke.
 
-A release PR is a pull request whose diff changes the `version` in `packages/agent-ui/package.json`: `scripts/ci-changes.mjs` compares it at the base and at the merge commit and outputs `release=true`. Only a release changes that version (the Changesets version PR, or one made by hand), whatever its branch is called, and it's read from the diff, not from a label, so it adds no trigger and no run. On a release PR, CI runs every stage of `npm run check`: Fast (`check:fast`), Packed (`check:packed`), Docs (`build:docs`, `check:docs`) and, in place of Browser, the full browser suite:
+A release PR is a pull request whose diff changes the `version` in `packages/agent-ui/package.json`: `scripts/ci-changes.mjs` compares it at the base and at the merge commit and outputs `release=true`. Only a release changes that version (the Changesets version PR, or one made by hand), whatever its branch is called, and it's read from the diff, not from a label, so it adds no trigger and no run. On a release PR, CI runs every stage of `npm run check`: Fast (`check:fast`), Packed and Registry (`check:packed` between them), Docs (`build:docs`, `check:docs`) and, in place of Browser, the full browser suite:
 
 - **Full:** 22 jobs, each `npm run test:browser -- --project=<projects> --shard=<n>/<of> --reporter=blob,github` with `KIND_LAYERS` set to one layer: React (`wave-*-react`, 3 shards), React StrictMode (`wave-*-react-strict`, 3), Web (3), Vue, Svelte and Solid (`wave-*`, 3, 3 and 4) and their `root-*` projects (`parity.spec.ts` and `hydration.spec.ts`, one shard each). `fullyParallel` is on, so Playwright splits a project by test, not by file: split by file, a shard could get one heavy spec or none. It still splits by count, not time, so the root projects, whose tests take under a second, have shards of their own rather than sharing a wave's. Each shard takes about 8 to 14 minutes, setup included. Shards don't stop each other (`fail-fast: false`), and each uploads its blob report (kept 1 day) and, when it fails, its traces (7 days). The Playwright action caches the `.deb` packages `install-deps` downloads, keyed by runner image and Playwright version, since a slow Ubuntu mirror once took 12 minutes of a shard's 20.
 - **Full report:** merges every shard's blob report with `npx playwright merge-reports` and uploads the HTML report as `playwright-report` (kept 7 days), failed shards included.
 
-Check fails when any browser shard fails. A full CI run has 29 jobs (Changes, Browser plan, Fast, Packed, Docs, 22 Full shards, Full report and Check) and takes about 15 to 20 minutes. A Changesets version PR is a draft, so it runs CI once it's marked ready for review.
+Check fails when any browser shard fails. A full CI run has 30 jobs (Changes, Browser plan, Fast, Packed, Registry, Docs, 22 Full shards, Full report and Check) and takes about 15 to 20 minutes. A Changesets version PR is a draft, so it runs CI once it's marked ready for review.
 
 Stacked layers target another layer's branch, not `main`, so they don't trigger PR CI. Dispatch CI on the layer branch when you need browser results before retargeting to `main`.
 
