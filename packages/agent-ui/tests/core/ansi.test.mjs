@@ -75,6 +75,37 @@ test("output that starts over with as many lines shows the new ones", () => {
   assert.deepEqual(lines.update("two\nthree\nfour\n").map(plain), ["two", "three", "four", ""]);
 });
 
+test("dropping whole lines from the start keeps the lines after them", () => {
+  const ansi = createAnsiLines();
+  const [, , kept] = ansi.update("one\ntwo\nthree\nfour");
+  const lines = ansi.update("three\nfour more\nfive");
+  assert.deepEqual(lines.map(plain), ["three", "four more", "five"]);
+  assert.equal(lines[0], kept);
+});
+
+test("dropping lines that left a style, a carriage return or an escape open reads as a fresh parse", () => {
+  for (const [before, after] of [
+    ["\x1b[32mone\ntwo\nthree\n", "two\nthree\nfour\n"],
+    ["\x1b[32mone\n\x1b[0mtwo\nthree\n", "\x1b[0mtwo\nthree\nfour\n"],
+    ["one\r\ntwo\r", "two\rthree"],
+    ["one\ntwo\x1b[3", "two\x1b[32mgreen"],
+    ["one\ntwo\nthree", "wo\nthree\nfour"],
+  ]) {
+    const ansi = createAnsiLines();
+    ansi.update(before);
+    assert.deepEqual(ansi.update(after), createAnsiLines().update(after));
+  }
+});
+
+test("dropping some of many identical lines reads as a fresh parse", () => {
+  for (const dropped of [1, 2, 5]) {
+    const ansi = createAnsiLines();
+    ansi.update("same\n".repeat(50));
+    const next = `${"same\n".repeat(50 - dropped)}last\n`;
+    assert.deepEqual(ansi.update(next), createAnsiLines().update(next));
+  }
+});
+
 test("256-color and truecolor, decorations, ESC[m and inverse", () => {
   const [line] = createAnsiLines().update(
     "\x1b[38;5;196mx\x1b[48;2;1;2;3my\x1b[m\x1b[1;2;3;4;9mz\x1b[0;7mw\x1b[0;7;32mv\x1b[38;5;1mu",

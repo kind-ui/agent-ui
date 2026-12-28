@@ -22,8 +22,8 @@ export type AnsiLine = { readonly spans: readonly AnsiSpan[] };
 
 export type AnsiLines = {
   /**
-   * The lines of the output so far. While the output only grows, every line but the last keeps its object, and an
-   * update that changes nothing shown returns the same array.
+   * The lines of the output so far. While the output only grows, or drops whole lines from its start as it grows,
+   * every line kept but the last keeps its object. An update that changes nothing shown returns the same array.
    */
   update(output: string): readonly AnsiLine[];
   /** The output without escapes, as the lines show it, for copying. */
@@ -63,8 +63,13 @@ const UNFINISHED = /\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b\n]*\x1b?|[ -/]*)$/;
 // The parser skips an empty parameter, which terminals read as 0 (`ESC[m`, `ESC[;32m`).
 const EMPTY_PARAMETER = /(?<=[[;])(?=[;m])/g;
 const BREAK = /(\r\n|\r|\n)/;
+// Bounds the comparisons when many lines are the same.
+const MAX_DROP_TRIES = 2;
 
 const color = (value: Color | null) => (value ? palette.value(value) : undefined);
+
+const isPlain = (token: ParseToken) =>
+  token.foreground === null && token.background === null && token.decorations.size === 0;
 
 const toSpan = (token: ParseToken, text: string): AnsiSpan => {
   const span: { -readonly [Key in keyof AnsiSpan]: AnsiSpan[Key] } = { text };
@@ -96,13 +101,15 @@ const sameStyle = (a: AnsiSpan, b: AnsiSpan) =>
 /**
  * Terminal output as lines of styled spans, over `ansi-sequence-parser`. Only SGR styles are kept; every other
  * escape is dropped. A lone `\r` starts its line again, so a progress bar shows its last state. When the output
- * grows, only the new text is parsed.
+ * grows, only the new text is parsed, also when whole lines have left its start and the first one kept starts unstyled.
  */
 export const createAnsiLines = (): AnsiLines => {
   let parser = createAnsiSequenceParser();
   let output = "";
   let unfinished = "";
   let lines: AnsiLine[] = [];
+  // Whether each line ended with no style on, so the line after it reads the same without it.
+  let endsPlain: boolean[] = [];
   let current: AnsiSpan[] = [];
   // A `\r` moves back to the line's start: the line is replaced only once text follows, so `\r` then `\n`, or a
   // chunk ending after `\r`, keeps it.
@@ -129,6 +136,7 @@ export const createAnsiLines = (): AnsiLines => {
           returned = true;
         } else if (piece === "\n" || piece === "\r\n") {
           lines.push({ spans: current });
+          endsPlain.push(isPlain(token));
           current = [];
           returned = false;
         } else if (piece) {
@@ -142,16 +150,37 @@ export const createAnsiLines = (): AnsiLines => {
     }
   };
 
+  // A host that caps its scrollback drops whole lines from the start as it adds to the end.
+  const dropLines = (next: string) => {
+    const firstLine = next.slice(0, next.indexOf("\n") + 1);
+    let start = 0;
+    let tries = 0;
+    for (let count = 1; count <= lines.length && tries < MAX_DROP_TRIES; count++) {
+      start = output.indexOf("\n", start) + 1;
+      if (!endsPlain[count - 1] || !output.startsWith(firstLine, start)) continue;
+      tries++;
+      if (!next.startsWith(output.slice(start))) continue;
+      lines = lines.slice(count);
+      endsPlain = endsPlain.slice(count);
+      append(unfinished + next.slice(output.length - start));
+      return true;
+    }
+    return false;
+  };
+
   let result: readonly AnsiLine[] = [{ spans: [] }];
   return {
     update(next) {
       if (next === output) return result;
       if (next.startsWith(output)) {
         append(unfinished + next.slice(output.length));
+      } else if (dropLines(next)) {
+        result = [];
       } else {
         parser = createAnsiSequenceParser();
         unfinished = "";
         lines = [];
+        endsPlain = [];
         current = [];
         returned = false;
         result = [];
