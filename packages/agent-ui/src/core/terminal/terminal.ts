@@ -58,7 +58,7 @@ export type TerminalOptions = Omit<LazyStepOptions, "status" | "label"> &
     command?: string;
     /**
      * Everything the command printed so far, ANSI escapes included. Pass the whole output on each update: when it
-     * continues the last one, only the new text is parsed.
+     * continues the last one, only the new text is parsed. To cap a long output, drop whole lines from its start.
      * @default ""
      */
     output?: string;
