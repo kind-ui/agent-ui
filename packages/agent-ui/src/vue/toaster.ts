@@ -1,5 +1,6 @@
-import type { MotionMode, ToasterOptions } from "@kind-ui/agent-ui/core";
+import { type MotionMode, type ToasterOptions, toastRegionQueue } from "@kind-ui/agent-ui/core";
 import {
+  createToaster,
   Toast,
   ToastAction,
   ToastClose,
@@ -68,7 +69,13 @@ export const Toaster = defineComponent({
     return () =>
       h(
         ToastRegion as Component,
-        { "data-kind-toaster": "", "data-motion": props.motion, ...attrs },
+        {
+          "data-kind-toaster": "",
+          "data-motion": props.motion,
+          ...attrs,
+          toaster: toastRegionQueue(attrs.toaster as ToasterOptions["toaster"], createToaster),
+          shortcut: attrs.shortcut === false ? null : attrs.shortcut,
+        },
         { ...slots, default: (scope: { toast: ToastData }) => renderToast(scope, props.motion) },
       );
   },

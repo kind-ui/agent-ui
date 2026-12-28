@@ -1,3 +1,4 @@
 {
-  "limit": 39450
+  "limit": 39820,
+  "notes": "Raised 39,450 to 39,820: toasts through a host ToastAdapter (add, update, close, promise)."
 }

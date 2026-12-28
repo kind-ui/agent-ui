@@ -1,10 +1,10 @@
 {
-  "limit": 58850,
+  "limit": 59060,
   "coreLazy": {
     "redact": 3500
   },
   "lazy": {
     "redact": 4500
   },
-  "notes": "Raised 56,700 to 58,850 for Composer's editor handle, host attachments, custom controls, per-Composer grid diagnostics and category search."
+  "notes": "Raised 56,700 to 58,850 for Composer's editor handle, host attachments, custom controls, per-Composer grid diagnostics and category search. Raised to 59,060 (measured 59,015) for the trigger test driver and its registry."
 }

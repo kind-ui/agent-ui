@@ -15,6 +15,7 @@ export {
   type ComposerSteerDetails,
   type ComposerSteerMode,
   type ComposerSteerState,
+  type ComposerTriggerDriver,
   type ComposerTriggerMenuState,
   type ComposerValueChangeReason,
   composerPrimitive,

@@ -1,10 +1,11 @@
 {
-  "limit": 17400,
+  "limit": 17530,
   "coreLazy": {
     "overlay": 2100
   },
   "lazy": {
     "overlay": 21700,
     "sheet-presentation": 37000
-  }
+  },
+  "notes": "Raised 17,400 to 17,530: the shortcut accepts false or a host binding."
 }
