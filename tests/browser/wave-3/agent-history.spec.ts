@@ -112,6 +112,31 @@ test("a web search renders its result through Sources", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test("an input renderer replaces the input for its kind", async ({ page }) => {
+  const input = page.locator('#search [data-slot="kind-tool-input"]');
+  await expect(input).toHaveText("Searched for \u201czero downtime deploys\u201d");
+  await expect(input.locator('[data-slot="kind-code-block"]:visible')).toHaveCount(0);
+});
+
+test("a file change shows its paths and line counts, with its wire-item input left out", async ({ page }) => {
+  const edit = page.locator("#edit");
+  await expect(edit.locator('[data-slot="kind-tool-input"]')).toBeHidden();
+  await expect(edit.getByRole("button", { name: /Copy .*input/ })).toHaveCount(0);
+  const rows = edit.locator("[data-tool-file-change]");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator("[data-tool-file-path]")).toHaveText("src/auth.ts");
+  const counts = rows.nth(0).locator("[data-tool-file-counts]");
+  await expect(counts).toHaveAttribute("data-added", "+2");
+  await expect(counts).toHaveAttribute("data-removed", "\u22121");
+  await expect(rows.nth(0).locator("[data-tool-file-summary]")).toHaveText("2 lines added, 1 line removed");
+  const diff = rows.nth(0).locator('[data-slot="kind-code-block"]');
+  await expect(diff).toBeVisible();
+  await expect(diff).toHaveAttribute("aria-label", "src/auth.ts diff");
+  await expect(rows.nth(1).locator("[data-tool-file-summary]")).toHaveText("4 lines added, 2 lines removed");
+  await expect(rows.nth(1).locator('[data-slot="kind-code-block"]')).toHaveCount(0);
+  await expect(edit.locator("text=item_42")).toHaveCount(0);
+});
+
 test("the history page has no accessibility violations", async ({ page }) => {
   await expect(page.locator("#search").getByRole("link").first()).toBeVisible();
   await settled(page);

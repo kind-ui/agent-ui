@@ -2,11 +2,14 @@ import {
   codeSpans,
   type StepOpenChangeReason,
   stepDuration,
+  TOOL_FILE_CHANGE,
   type ToolApi,
+  type ToolInputView,
   type ToolOptions,
   type ToolResult,
   type ToolRetryDetails,
   type ToolState,
+  toolFileChanges,
   toolPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@ui-sdk/web";
@@ -83,9 +86,22 @@ const write = <Target extends object, Key extends keyof Target>(
 /** Draws a result of one kind. Gets the element it drew last time, to update in place or replace. */
 export type ToolResultRenderer = (result: ToolResult, current: Element | undefined) => Element;
 
+/** Draws an input of one kind. Gets the element it drew last time, to update in place or replace. */
+export type ToolInputRenderer = (input: ToolInputView, current: Element | undefined) => Element;
+
 const resultRenderers = new Map<string, ToolResultRenderer>();
-/** Every connected tool's draw, so a renderer registered or removed later reaches tools already on the page. */
-const toolDraws = new Set<() => void>();
+const inputRenderers = new Map<string, ToolInputRenderer | false>();
+/**
+ * Every connected tool and its draw, so a renderer registered or removed later reaches tools already on the page.
+ */
+const toolDraws = new Map<KindToolElement, () => void>();
+
+const redrawTools = () => {
+  for (const [tool, draw] of toolDraws) {
+    tool.reconfigure();
+    draw();
+  }
+};
 
 /**
  * Draws every Tool's output of `kind` (a Tool's `resultKind`, else its call's name) with `render`, in place of its
@@ -93,13 +109,74 @@ const toolDraws = new Set<() => void>();
  */
 export function registerToolResult(kind: string, render: ToolResultRenderer): () => void {
   resultRenderers.set(kind, render);
-  for (const draw of toolDraws) draw();
+  redrawTools();
   return () => {
     if (resultRenderers.get(kind) !== render) return;
     resultRenderers.delete(kind);
-    for (const draw of toolDraws) draw();
+    redrawTools();
   };
 }
+
+/**
+ * Draws every Tool's input of `kind` with `render`, in place of its heading and code block, or leaves it out with
+ * `false`, as React's `ToolResults` `inputs` do. Returns a function that removes it.
+ */
+export function registerToolInput(kind: string, render: ToolInputRenderer | false): () => void {
+  inputRenderers.set(kind, render);
+  redrawTools();
+  return () => {
+    if (inputRenderers.get(kind) !== render) return;
+    inputRenderers.delete(kind);
+    redrawTools();
+  };
+}
+
+/**
+ * Each changed file's path and line counts, with its diff under it when there is one, as a `ul`. Tool draws a
+ * `"file-change"` result this way unless `registerToolResult` gives that kind a renderer.
+ */
+export function renderToolFileChanges(value: unknown, current?: Element): Element {
+  defineCodeBlock();
+  const doc = current?.ownerDocument ?? document;
+  const list = current?.localName === "ul" ? current : doc.createElement("ul");
+  list.setAttribute("data-tool-file-changes", "");
+  const element = (tag: string, attribute: string, text?: string) => {
+    const node = doc.createElement(tag);
+    node.setAttribute(attribute, "");
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  list.replaceChildren(
+    ...(toolFileChanges(value) ?? []).map((row) => {
+      const item = element("li", "data-tool-file-change");
+      item.append(element("bdi", "data-tool-file-path", row.path));
+      if (row.added || row.removed) {
+        const counts = element("span", "data-tool-file-counts");
+        if (row.added) counts.setAttribute("data-added", row.added);
+        if (row.removed) counts.setAttribute("data-removed", row.removed);
+        item.append(counts);
+      }
+      if (row.summary) item.append(element("span", "data-tool-file-summary", row.summary));
+      if (row.diff) {
+        const code = doc.createElement("kind-code-block");
+        code.setAttribute("headerless", "");
+        code.ariaLabel = row.diffLabel;
+        code.language = "diff";
+        code.code = row.diff;
+        item.append(code);
+      }
+      return item;
+    }),
+  );
+  return list;
+}
+
+const drawFileChanges: ToolResultRenderer = (result, current) => renderToolFileChanges(result.value, current);
+
+const resultRenderer = (result: ToolResult | undefined) =>
+  result &&
+  (resultRenderers.get(result.kind) ??
+    (result.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value) ? drawFileChanges : undefined));
 
 const drawnResults = new WeakMap<
   Element,
@@ -108,7 +185,7 @@ const drawnResults = new WeakMap<
 
 /** Draws the output's result through its kind's renderer, and says whether it did. */
 const drawResult = (output: Element, result: ToolResult | undefined) => {
-  const render = result && resultRenderers.get(result.kind);
+  const render = resultRenderer(result);
   const drawn = drawnResults.get(output);
   if (!result || !render) {
     drawn?.element.remove();
@@ -132,6 +209,33 @@ const drawResult = (output: Element, result: ToolResult | undefined) => {
   drawnResults.set(output, { result, render, element });
   return true;
 };
+
+const drawnInputs = new WeakMap<
+  Element,
+  { view: ToolInputView; render: ToolInputRenderer; element: Element }
+>();
+
+/** Draws the input through its kind's renderer, in place of the parts this element filled in, and says whether it did. */
+const drawInput = (input: Element, view: ToolInputView | undefined) => {
+  const render = view && inputRenderers.get(view.kind);
+  const drawn = drawnInputs.get(input);
+  if (!view || !render) {
+    drawn?.element.remove();
+    drawnInputs.delete(input);
+    return false;
+  }
+  if (drawn && drawn.render === render && drawn.view === view) return true;
+  const element = render(view, drawn?.element);
+  element.setAttribute("data-tool-input-view", "");
+  if (element !== drawn?.element) {
+    if (drawn) drawn.element.replaceWith(element);
+    else input.append(element);
+  }
+  drawnInputs.set(input, { view, render, element });
+  return true;
+};
+
+const toolKind = (tool: KindToolElement) => tool.resultKind ?? tool.call?.name;
 
 const mounted = new WeakSet<Element>();
 
@@ -159,6 +263,8 @@ export function defineTool(): void {
         return {
           ...approvalOptions(tool),
           ...(!tool.canRetry && { onRetry: undefined }),
+          ...(!tool.inputHidden &&
+            inputRenderers.get(toolKind(tool) ?? "") === false && { inputHidden: true }),
           ...(mounted.has(el) && { lazy: false }),
         };
       },
@@ -210,6 +316,15 @@ export function defineTool(): void {
             el.querySelector("kind-tool-command-toggle > button"),
             state.commandExpanded ? "Show less" : "Show more",
           );
+          // Only over the input this element filled in, as results are.
+          const inputDrawn =
+            !!input && !!inputCode && owned.has(inputCode) && drawInput(input, state.inputView);
+          if (input && inputCode && owned.has(inputCode)) {
+            for (const child of input.children) {
+              if (child instanceof HTMLElement && !child.hasAttribute("data-tool-input-view"))
+                write(child, "hidden", inputDrawn);
+            }
+          }
           label(inputCode, state.inputLabel);
           if (inputCode) {
             write(inputCode, "code", state.input);
@@ -247,18 +362,23 @@ export function defineTool(): void {
             (record) =>
               !(
                 record.target instanceof Element &&
-                record.target.closest("kind-code-block, kind-markdown, [data-tool-result]")
+                record.target.closest(
+                  "kind-code-block, kind-markdown, [data-tool-result], [data-tool-input-view]",
+                )
               ) &&
               [...record.addedNodes].some(
-                (node) => node instanceof Element && !node.hasAttribute("data-tool-result"),
+                (node) =>
+                  node instanceof Element &&
+                  !node.hasAttribute("data-tool-result") &&
+                  !node.hasAttribute("data-tool-input-view"),
               ),
           );
           if (arrived) draw();
         });
         arrivals.observe(el, { childList: true, subtree: true });
-        toolDraws.add(draw);
+        toolDraws.set(el as KindToolElement, draw);
         return () => {
-          toolDraws.delete(draw);
+          if (toolDraws.get(el as KindToolElement) === draw) toolDraws.delete(el as KindToolElement);
           unsubscribe();
           arrivals.disconnect();
         };
@@ -301,6 +421,7 @@ export interface KindToolElement
   error?: ToolOptions["error"];
   highlight?: ToolOptions["highlight"];
   api: Pick<ToolApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;
+  reconfigure(): void;
 }
 
 declare global {

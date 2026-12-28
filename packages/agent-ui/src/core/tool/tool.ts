@@ -66,7 +66,21 @@ export type ToolOptions = Omit<LazyStepOptions, "status" | "label"> &
      * render their results the same way. Defaults to the call's `name`.
      */
     resultKind?: string | undefined;
+    /** Leaves the input out, for a call whose input says nothing a person reads, like a file edit's wire item. */
+    inputHidden?: boolean;
   };
+
+/** What an input renderer gets: the call's input, under the same kind as its result. */
+export type ToolInputView<Input = unknown> = {
+  /** The `resultKind`, else the call's name. */
+  kind: string;
+  /** The input's value, as the host passed it. */
+  value: Input;
+  /** The call. */
+  call: ToolCall;
+  /** Whether the input is still arriving. */
+  streaming: boolean;
+};
 
 /** What a result renderer gets: the call's output, as the host passed it. */
 export type ToolResult<Output = unknown> = {
@@ -100,6 +114,10 @@ export type ToolState = LazyStepState &
     input: string;
     /** Whether the input is still arriving, labeled "Partial". */
     inputStreaming: boolean;
+    /** The input for an input renderer, `undefined` without a call. */
+    inputView: ToolInputView | undefined;
+    /** The `inputHidden` option. */
+    inputHidden: boolean;
     /** How the output shows, or `undefined` while there is none. */
     output: "markdown" | "code" | undefined;
     /** The output as markdown or code, `0`, `false`, `""` and `null` included. */
@@ -162,6 +180,7 @@ type ToolSlots = {
     streaming: boolean;
     highlight: Highlight | undefined;
     hasCommand: boolean;
+    view: ToolInputView | undefined;
   }>;
   "input-copy": ToolSlot;
   output: ToolSlot<{
@@ -193,7 +212,22 @@ const base = lazyStepBase<ToolState, ToolApi, ToolOptions>({
 const statusOf = (options: ToolOptions) =>
   options.status ?? (options.call ? toolStatus(options.call) : "pending");
 
-// One object per output, so a render that keeps the call renders no result again.
+// One object per input and per output, so a render that keeps the call renders no input or result again.
+const inputs = new WeakMap<object, ToolInputView>();
+const inputOf = (call: ToolCall, resultKind?: string) => {
+  const kind = resultKind ?? call.name;
+  const cached = inputs.get(call.input);
+  if (cached?.kind === kind && cached.call === call) return cached;
+  const view: ToolInputView = {
+    kind,
+    value: call.input.value,
+    call,
+    streaming: call.input.state === "streaming",
+  };
+  inputs.set(call.input, view);
+  return view;
+};
+
 const results = new WeakMap<object, ToolResult>();
 const resultOf = (call: ToolCall & { output: NonNullable<ToolCall["output"]> }, resultKind?: string) => {
   const kind = resultKind ?? call.name;
@@ -228,6 +262,8 @@ const presentation = (options: ToolOptions) => {
     outputLabel: name ? `${name} output` : "Output",
     input: call?.input.value === undefined ? "" : toolCode(call.input.value),
     inputStreaming: call?.input.state === "streaming",
+    inputView: call ? inputOf(call, options.resultKind) : undefined,
+    inputHidden: options.inputHidden === true,
     output: output?.kind,
     outputText: output ? (output.kind === "markdown" ? output.text : output.code) : "",
     outputPreliminary: call?.output?.state === "preliminary",
@@ -254,6 +290,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     call: "value",
     heading: "value",
     resultKind: "string",
+    inputHidden: "boolean",
     command: "string",
     error: "value",
     highlight: "value",
@@ -312,8 +349,8 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
         fallback: () => context.element("trigger") ?? undefined,
       }),
       get copyInput() {
-        const { input } = store.get();
-        return input === "" ? undefined : () => copyInput(input);
+        const { input, inputHidden } = store.get();
+        return input === "" || inputHidden ? undefined : () => copyInput(input);
       },
       get copyOutput() {
         const { output, outputText } = store.get();
@@ -395,19 +432,22 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           streaming: boolean;
           highlight: Highlight | undefined;
           hasCommand: boolean;
+          view: ToolInputView | undefined;
         }
       >({
+        present: (state) => !state.inputHidden,
         state: (state) => ({
           label: state.inputLabel,
           code: state.input,
           streaming: state.inputStreaming,
           highlight: state.highlight,
           hasCommand: state.command !== "",
+          view: state.inputView,
         }),
         attrs: (state) => ({ "data-state": state.inputStreaming ? "streaming" : "ready" }),
       }),
       "input-copy": slot({
-        present: (state) => state.input !== "",
+        present: (state) => state.input !== "" && !state.inputHidden,
         role: "button",
         focus: "native",
         press: ({ api }) => void api.copyInput?.(),
