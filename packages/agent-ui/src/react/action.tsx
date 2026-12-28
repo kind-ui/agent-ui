@@ -30,8 +30,10 @@ export const ActionIcon = parts.Icon;
 
 export type ActionTitleProps = ComponentProps<typeof parts.Title>;
 
+const titleText: NonNullable<ActionTitleProps["children"]> = ({ title }) => title;
+
 /** The `label`, else "Action", unless you pass children. */
-export function ActionTitle({ children = ({ title }) => title, ...props }: ActionTitleProps) {
+export function ActionTitle({ children = titleText, ...props }: ActionTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
@@ -39,18 +41,21 @@ export const ActionContent = parts.Content;
 
 export type ActionQuoteProps = ComponentProps<typeof parts.Quote>;
 
+const quoteText: NonNullable<ActionQuoteProps["children"]> = ({ quote }) => quote;
+
 /** The `quote`, unless you pass children. */
-export function ActionQuote({ children = ({ quote }) => quote, ...props }: ActionQuoteProps) {
+export function ActionQuote({ children = quoteText, ...props }: ActionQuoteProps) {
   return <parts.Quote {...props}>{children}</parts.Quote>;
 }
 
 export type ActionResultProps = ComponentProps<typeof parts.Result>;
 
+const resultMarkdown: NonNullable<ActionResultProps["children"]> = ({ result, streaming }) => (
+  <Markdown source={result} streaming={streaming} />
+);
+
 /** The `result` as markdown, streaming while the action runs, unless you pass children. */
-export function ActionResult({
-  children = ({ result, streaming }) => <Markdown source={result} streaming={streaming} />,
-  ...props
-}: ActionResultProps) {
+export function ActionResult({ children = resultMarkdown, ...props }: ActionResultProps) {
   return <parts.Result {...props}>{children}</parts.Result>;
 }
 

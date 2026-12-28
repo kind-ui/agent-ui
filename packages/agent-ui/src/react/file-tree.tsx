@@ -65,18 +65,17 @@ export const FileTreeRows = memo(function FileTreeRows({ items }: FileTreeRowsPr
 
 export type FileTreeItemProps = ComponentProps<typeof parts.Item>;
 
+const itemContent: NonNullable<FileTreeItemProps["children"]> = ({ name }) => (
+  <>
+    <span data-file-tree-name="">{name}</span> <FileTreeCounts /> <FileTreeBadge />
+  </>
+);
+
 /**
  * A row's icon, name, line counts and badge, unless you pass children. Its `value` is the row's path. Spaces between
  * the parts keep their words apart in the row's accessible name.
  */
-export function FileTreeItem({
-  children = ({ name }) => (
-    <>
-      <span data-file-tree-name="">{name}</span> <FileTreeCounts /> <FileTreeBadge />
-    </>
-  ),
-  ...props
-}: FileTreeItemProps) {
+export function FileTreeItem({ children = itemContent, ...props }: FileTreeItemProps) {
   return <parts.Item {...props}>{children}</parts.Item>;
 }
 

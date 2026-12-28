@@ -50,11 +50,10 @@ export function FeedbackThumbs({ children = DEFAULT_THUMBS, ...props }: Feedback
 
 export type FeedbackThumbProps = Omit<ComponentProps<typeof Toggle>, "value">;
 
+const UP_ICON = <ToggleIcon data-feedback-icon="up" />;
+
 /** "Good response": a Toggle whose value is `"up"`. */
-export function FeedbackUp({
-  children = <ToggleIcon data-feedback-icon="up" />,
-  ...props
-}: FeedbackThumbProps) {
+export function FeedbackUp({ children = UP_ICON, ...props }: FeedbackThumbProps) {
   return (
     <Toggle value="up" aria-label="Good response" data-kind-icon-button="" data-kind-size="sm" {...props}>
       {children}
@@ -62,11 +61,10 @@ export function FeedbackUp({
   );
 }
 
+const DOWN_ICON = <ToggleIcon data-feedback-icon="down" />;
+
 /** "Bad response": a Toggle whose value is `"down"`. */
-export function FeedbackDown({
-  children = <ToggleIcon data-feedback-icon="down" />,
-  ...props
-}: FeedbackThumbProps) {
+export function FeedbackDown({ children = DOWN_ICON, ...props }: FeedbackThumbProps) {
   return (
     <Toggle value="down" aria-label="Bad response" data-kind-icon-button="" data-kind-size="sm" {...props}>
       {children}
@@ -104,11 +102,12 @@ export function FeedbackTitle({ children = "Add a comment", ...props }: Feedback
 
 export type FeedbackCommentTextProps = ComponentProps<typeof parts.CommentText>;
 
+const commentTextarea: NonNullable<FeedbackCommentTextProps["children"]> = (textarea) => (
+  <KindTextarea {...textarea} rows={3} />
+);
+
 /** UI SDK's Textarea, unless you pass children, a function that gets its props, its placeholder keyed on the rating. */
-export function FeedbackCommentText({
-  children = (textarea) => <KindTextarea {...textarea} rows={3} />,
-  ...props
-}: FeedbackCommentTextProps) {
+export function FeedbackCommentText({ children = commentTextarea, ...props }: FeedbackCommentTextProps) {
   return <parts.CommentText {...props}>{children}</parts.CommentText>;
 }
 

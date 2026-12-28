@@ -40,24 +40,27 @@ export type ShareDialogRevokeProps = ComponentProps<typeof parts.Revoke>;
 export type ShareDialogErrorProps = ComponentProps<typeof parts.Error>;
 export type ShareDialogCloseProps = ComponentProps<typeof parts.Close>;
 
+const TRIGGER: NonNullable<ShareDialogTriggerProps["children"]> = ({ label }) => label;
+
 /** Opens the dialog. Its `label`, after a share glyph, unless you pass children. */
-export function ShareDialogTrigger({ children = ({ label }) => label, ...props }: ShareDialogTriggerProps) {
+export function ShareDialogTrigger({ children = TRIGGER, ...props }: ShareDialogTriggerProps) {
   return <parts.Trigger {...props}>{children}</parts.Trigger>;
 }
 
 /** Dims the page behind the dialog. */
 export const ShareDialogBackdrop = parts.Backdrop;
 
+const TITLE: NonNullable<ShareDialogTitleProps["children"]> = ({ label }) => label;
+
 /** The dialog's title, the `dialogLabel`, unless you pass children. */
-export function ShareDialogTitle({ children = ({ label }) => label, ...props }: ShareDialogTitleProps) {
+export function ShareDialogTitle({ children = TITLE, ...props }: ShareDialogTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
+const DESCRIPTION: NonNullable<ShareDialogDescriptionProps["children"]> = ({ text }) => text;
+
 /** Who can open the chat, in words, unless you pass children. Describes the dialog. */
-export function ShareDialogDescription({
-  children = ({ text }) => text,
-  ...props
-}: ShareDialogDescriptionProps) {
+export function ShareDialogDescription({ children = DESCRIPTION, ...props }: ShareDialogDescriptionProps) {
   return <parts.Description {...props}>{children}</parts.Description>;
 }
 
@@ -105,11 +108,10 @@ export function ShareDialogCreate({ children = CREATE, ...props }: ShareDialogCr
   return <parts.Create {...props}>{children}</parts.Create>;
 }
 
+const COPY: NonNullable<ShareDialogCopyProps["children"]> = ({ copied }) => (copied ? "Copied" : "Copy link");
+
 /** Copies the `link`. "Copy link", then "Copied" for 2 s, unless you pass children. */
-export function ShareDialogCopy({
-  children = ({ copied }) => (copied ? "Copied" : "Copy link"),
-  ...props
-}: ShareDialogCopyProps) {
+export function ShareDialogCopy({ children = COPY, ...props }: ShareDialogCopyProps) {
   return <parts.Copy {...props}>{children}</parts.Copy>;
 }
 
@@ -118,8 +120,10 @@ export function ShareDialogRevoke({ children = REVOKE, ...props }: ShareDialogRe
   return <parts.Revoke {...props}>{children}</parts.Revoke>;
 }
 
+const ERROR: NonNullable<ShareDialogErrorProps["children"]> = ({ message }) => message;
+
 /** Why the last create or revoke failed, unless you pass children. */
-export function ShareDialogError({ children = ({ message }) => message, ...props }: ShareDialogErrorProps) {
+export function ShareDialogError({ children = ERROR, ...props }: ShareDialogErrorProps) {
   return <parts.Error {...props}>{children}</parts.Error>;
 }
 

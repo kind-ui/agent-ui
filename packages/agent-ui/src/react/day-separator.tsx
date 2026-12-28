@@ -15,8 +15,10 @@ export function DaySeparator({ children = DEFAULT_LABEL, ...props }: DaySeparato
 
 export type DaySeparatorLabelProps = ComponentProps<typeof parts.Label>;
 
+const dayLabel: NonNullable<DaySeparatorLabelProps["children"]> = ({ label }) => label;
+
 /** The day as a `<time datetime>`: its words, unless you pass children. */
-export function DaySeparatorLabel({ children = ({ label }) => label, ...props }: DaySeparatorLabelProps) {
+export function DaySeparatorLabel({ children = dayLabel, ...props }: DaySeparatorLabelProps) {
   return <parts.Label {...props}>{children}</parts.Label>;
 }
 

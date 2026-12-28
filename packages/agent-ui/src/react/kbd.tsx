@@ -8,7 +8,9 @@ const parts = createParts(kbdPrimitive, { root: "kbd" });
 
 export type KbdProps = ComponentProps<typeof parts.Root>;
 
+const kbdText: NonNullable<KbdProps["children"]> = ({ text }) => text;
+
 /** A key or a shortcut, like `keys="mod+k"`, as this platform writes it (`⌘K` or `Ctrl+K`), unless you pass children. */
-export function Kbd({ children = ({ text }) => text, ...props }: KbdProps) {
+export function Kbd({ children = kbdText, ...props }: KbdProps) {
   return <parts.Root {...props}>{children}</parts.Root>;
 }

@@ -85,17 +85,16 @@ export function Message(props: MessageProps) {
 
 export type MessageAvatarProps = ComponentProps<typeof message.Avatar>;
 
+const authorAvatar: NonNullable<MessageAvatarProps["children"]> = ({ name, initials, src }) =>
+  name ? (
+    <Avatar>
+      {src ? <AvatarImage src={src} alt="" /> : null}
+      <AvatarFallback>{initials}</AvatarFallback>
+    </Avatar>
+  ) : null;
+
 /** With an `author`, a UI SDK Avatar of their image, showing their initials until it loads, unless you pass children. */
-export function MessageAvatar({
-  children = ({ name, initials, src }) =>
-    name ? (
-      <Avatar>
-        {src ? <AvatarImage src={src} alt="" /> : null}
-        <AvatarFallback>{initials}</AvatarFallback>
-      </Avatar>
-    ) : null,
-  ...props
-}: MessageAvatarProps) {
+export function MessageAvatar({ children = authorAvatar, ...props }: MessageAvatarProps) {
   return <message.Avatar {...props}>{children}</message.Avatar>;
 }
 
@@ -159,19 +158,18 @@ export function MessageDeliveryText(props: Omit<ComponentProps<typeof message.De
   return <message.DeliveryText {...props}>{({ text }) => text}</message.DeliveryText>;
 }
 
+const actionLabel = ({ label }: { label: string }) => label;
+
 /** Shown while `onWithdraw` is set and the message is queued or steering. "Withdraw", unless you pass children. */
 export function MessageWithdraw({
-  children = ({ label }) => label,
+  children = actionLabel,
   ...props
 }: ComponentProps<typeof message.Withdraw>) {
   return <message.Withdraw {...props}>{children}</message.Withdraw>;
 }
 
 /** Shown while `onResend` is set and the message wasn't sent. "Retry", unless you pass children. */
-export function MessageResend({
-  children = ({ label }) => label,
-  ...props
-}: ComponentProps<typeof message.Resend>) {
+export function MessageResend({ children = actionLabel, ...props }: ComponentProps<typeof message.Resend>) {
   return <message.Resend {...props}>{children}</message.Resend>;
 }
 
@@ -204,7 +202,7 @@ export function MessageRetryingText(props: Omit<ComponentProps<typeof message.Re
 
 /** Shown while `onRetryNow` is set. "Retry now", unless you pass children. */
 export function MessageRetryNow({
-  children = ({ label }) => label,
+  children = actionLabel,
   ...props
 }: ComponentProps<typeof message.RetryNow>) {
   return <message.RetryNow {...props}>{children}</message.RetryNow>;
@@ -212,7 +210,7 @@ export function MessageRetryNow({
 
 /** Shown while `onCancelRetry` is set. "Cancel", unless you pass children. */
 export function MessageCancelRetry({
-  children = ({ label }) => label,
+  children = actionLabel,
   ...props
 }: ComponentProps<typeof message.CancelRetry>) {
   return <message.CancelRetry {...props}>{children}</message.CancelRetry>;
@@ -428,14 +426,15 @@ export function MessageMore({ children, ...props }: MessageMoreProps) {
 
 export type MessageReadAloudProps = ComponentProps<typeof message.ReadAloud>;
 
+const readAloudButton: NonNullable<MessageReadAloudProps["children"]> = ({ label }) => (
+  <KindToolbarButton aria-label={label} />
+);
+
 /**
  * Shown while there's `speech`: a toolbar button that reads the message out loud, then stops it, named "Read aloud" or
  * "Stop reading" unless you pass children.
  */
-export function MessageReadAloud({
-  children = ({ label }) => <KindToolbarButton aria-label={label} />,
-  ...props
-}: MessageReadAloudProps) {
+export function MessageReadAloud({ children = readAloudButton, ...props }: MessageReadAloudProps) {
   return <message.ReadAloud {...props}>{children}</message.ReadAloud>;
 }
 

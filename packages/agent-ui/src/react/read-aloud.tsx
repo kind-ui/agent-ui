@@ -18,18 +18,22 @@ export type ReadAloudBarProps = ComponentProps<typeof parts.Bar>;
 export type ReadAloudPauseProps = ComponentProps<typeof parts.Pause>;
 export type ReadAloudSpeedProps = ComponentProps<typeof parts.Speed>;
 
+const toggleLabel: NonNullable<ReadAloudToggleProps["children"]> = ({ label }) => label;
+const pauseLabel: NonNullable<ReadAloudPauseProps["children"]> = ({ label }) => label;
+const speedText: NonNullable<ReadAloudSpeedProps["children"]> = ({ text }) => text;
+
 /** Reads the text, or stops. "Read aloud", then "Stop reading", unless you pass children. */
-export function ReadAloudToggle({ children = ({ label }) => label, ...props }: ReadAloudToggleProps) {
+export function ReadAloudToggle({ children = toggleLabel, ...props }: ReadAloudToggleProps) {
   return <parts.Toggle {...props}>{children}</parts.Toggle>;
 }
 
 /** Pauses, or goes on. "Pause", then "Resume", unless you pass children. */
-export function ReadAloudPause({ children = ({ label }) => label, ...props }: ReadAloudPauseProps) {
+export function ReadAloudPause({ children = pauseLabel, ...props }: ReadAloudPauseProps) {
   return <parts.Pause {...props}>{children}</parts.Pause>;
 }
 
 /** Steps through the speeds. The speed, like "1.5×", unless you pass children. */
-export function ReadAloudSpeed({ children = ({ text }) => text, ...props }: ReadAloudSpeedProps) {
+export function ReadAloudSpeed({ children = speedText, ...props }: ReadAloudSpeedProps) {
   return <parts.Speed {...props}>{children}</parts.Speed>;
 }
 

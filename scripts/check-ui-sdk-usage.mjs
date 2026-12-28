@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const specPath = join(repoRoot, "docs/superpowers/specs/2026-11-14-agent-ui-design.md");
@@ -277,6 +278,34 @@ const importsFrom = (source, name, specifier) =>
  * @param {Record<string, string>} exceptions file path (relative to root) → spec exception cell
  * @returns {string[]} errors
  */
+// Lines where a parameter or destructuring default is a function or JSX.
+function inlineDefaultLines(file) {
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  const lines = [];
+  const visit = (node) => {
+    if ((ts.isBindingElement(node) || ts.isParameter(node)) && node.initializer) {
+      let value = node.initializer;
+      while (
+        ts.isParenthesizedExpression(value) ||
+        ts.isAsExpression(value) ||
+        ts.isSatisfiesExpression(value)
+      )
+        value = value.expression;
+      if (
+        ts.isArrowFunction(value) ||
+        ts.isFunctionExpression(value) ||
+        ts.isJsxElement(value) ||
+        ts.isJsxSelfClosingElement(value) ||
+        ts.isJsxFragment(value)
+      )
+        lines.push(source.getLineAndCharacterOfPosition(value.getStart()).line + 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return lines;
+}
+
 export function checkUiSdkUsage(root, exceptions) {
   const errors = [];
   const rel = (path) => relative(root, path).split(sep).join("/");
@@ -475,6 +504,16 @@ export function checkUiSdkUsage(root, exceptions) {
             errors.push(`${file}: imports ${specifier}, inside ${subpath}, which only its own entry exports`);
         }
       }
+    }
+  }
+
+  // Rule 8: the React Compiler bails out on a function or JSX default, leaving the whole component unmemoized.
+  const reactDir = join(root, "src/react");
+  for (const file of existsSync(reactDir) ? walk(reactDir).filter((path) => path.endsWith(".tsx")) : []) {
+    for (const line of inlineDefaultLines(file)) {
+      errors.push(
+        `${rel(file)}:${line}: hoist this default to a module constant (React Compiler can't compile it inline)`,
+      );
     }
   }
 

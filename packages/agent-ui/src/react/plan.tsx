@@ -48,45 +48,48 @@ export const PlanOutcomeIcon = parts.OutcomeIcon;
 
 export type PlanTitleProps = ComponentProps<typeof parts.Title>;
 
+const planTitle: NonNullable<PlanTitleProps["children"]> = ({ title }) => title;
+
 /** The `label`, else "Plan", unless you pass children. */
-export function PlanTitle({ children = ({ title }) => title, ...props }: PlanTitleProps) {
+export function PlanTitle({ children = planTitle, ...props }: PlanTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type PlanMetaProps = ComponentProps<typeof parts.Meta>;
 
+const planMeta: NonNullable<PlanMetaProps["children"]> = ({ done, total }) => `${done} of ${total}`;
+
 /** How many items are done, as "3 of 5", unless you pass children. */
-export function PlanMeta({ children = ({ done, total }) => `${done} of ${total}`, ...props }: PlanMetaProps) {
+export function PlanMeta({ children = planMeta, ...props }: PlanMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type PlanProgressProps = ComponentProps<typeof parts.Progress>;
 
+const progressBar: NonNullable<PlanProgressProps["children"]> = ({ value, label }) => (
+  <Progress value={value}>
+    <ProgressLabel>{label}</ProgressLabel>
+    <ProgressTrack>
+      <ProgressIndicator />
+    </ProgressTrack>
+  </Progress>
+);
+
 /**
  * A UI SDK Progress of the items done, labeled "3 of 5 steps", unless you pass children. Not in the default parts,
  * whose meta says the same.
  */
-export function PlanProgress({
-  children = ({ value, label }) => (
-    <Progress value={value}>
-      <ProgressLabel>{label}</ProgressLabel>
-      <ProgressTrack>
-        <ProgressIndicator />
-      </ProgressTrack>
-    </Progress>
-  ),
-  ...props
-}: PlanProgressProps) {
+export function PlanProgress({ children = progressBar, ...props }: PlanProgressProps) {
   return <parts.Progress {...props}>{children}</parts.Progress>;
 }
 
 export type PlanListProps = ComponentProps<typeof parts.List>;
 
+const itemList: NonNullable<PlanListProps["children"]> = ({ items }) =>
+  items.map((item) => <PlanItem key={item.id} value={item.id} />);
+
 /** An item for each of the `items`, unless you pass children. */
-export function PlanList({
-  children = ({ items }) => items.map((item) => <PlanItem key={item.id} value={item.id} />),
-  ...props
-}: PlanListProps) {
+export function PlanList({ children = itemList, ...props }: PlanListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
@@ -99,18 +102,19 @@ export function PlanItem({ children, ...props }: PlanItemProps) {
 
 export type PlanItemTitleProps = ComponentProps<typeof parts.ItemTitle>;
 
+const itemTitle: NonNullable<PlanItemTitleProps["children"]> = ({ title }) => title;
+
 /** The item's `title`, unless you pass children. */
-export function PlanItemTitle({ children = ({ title }) => title, ...props }: PlanItemTitleProps) {
+export function PlanItemTitle({ children = itemTitle, ...props }: PlanItemTitleProps) {
   return <parts.ItemTitle {...props}>{children}</parts.ItemTitle>;
 }
 
 export type PlanItemDescriptionProps = ComponentProps<typeof parts.ItemDescription>;
 
+const itemDescription: NonNullable<PlanItemDescriptionProps["children"]> = ({ description }) => description;
+
 /** The item's `description`, unless you pass children. Rendered only while the item has one. */
-export function PlanItemDescription({
-  children = ({ description }) => description,
-  ...props
-}: PlanItemDescriptionProps) {
+export function PlanItemDescription({ children = itemDescription, ...props }: PlanItemDescriptionProps) {
   return <parts.ItemDescription {...props}>{children}</parts.ItemDescription>;
 }
 

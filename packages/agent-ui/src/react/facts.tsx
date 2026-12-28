@@ -8,11 +8,11 @@ const parts = createParts(factsPrimitive, { root: "dl", item: "div", label: "dt"
 
 export type FactsProps = ComponentProps<typeof parts.Root>;
 
+const factsItems: NonNullable<FactsProps["children"]> = ({ items }) =>
+  items.map((_, index) => <FactsItem key={index} value={String(index)} />);
+
 /** Facts as a description list: each label beside its value. Any `children` replace the default items. */
-export function Facts({
-  children = ({ items }) => items.map((_, index) => <FactsItem key={index} value={String(index)} />),
-  ...props
-}: FactsProps) {
+export function Facts({ children = factsItems, ...props }: FactsProps) {
   return <parts.Root {...props}>{children}</parts.Root>;
 }
 
@@ -25,22 +25,28 @@ export function FactsItem({ children = DEFAULT_ITEM_PARTS, ...props }: FactsItem
 
 export type FactsLabelProps = ComponentProps<typeof parts.Label>;
 
+const labelText: NonNullable<FactsLabelProps["children"]> = ({ label }) => label;
+
 /** The fact's `label`, unless you pass children. */
-export function FactsLabel({ children = ({ label }) => label, ...props }: FactsLabelProps) {
+export function FactsLabel({ children = labelText, ...props }: FactsLabelProps) {
   return <parts.Label {...props}>{children}</parts.Label>;
 }
 
 export type FactsValueProps = ComponentProps<typeof parts.Value>;
 
+const valueText: NonNullable<FactsValueProps["children"]> = ({ value }) => value;
+
 /** The fact's `value`, unless you pass children. */
-export function FactsValue({ children = ({ value }) => value, ...props }: FactsValueProps) {
+export function FactsValue({ children = valueText, ...props }: FactsValueProps) {
   return <parts.Value {...props}>{children}</parts.Value>;
 }
 
 export type FactsHintProps = ComponentProps<typeof parts.Hint>;
 
+const hintText: NonNullable<FactsHintProps["children"]> = ({ hint }) => hint;
+
 /** The fact's `hint`, unless you pass children. Rendered only with a `hint`. */
-export function FactsHint({ children = ({ hint }) => hint, ...props }: FactsHintProps) {
+export function FactsHint({ children = hintText, ...props }: FactsHintProps) {
   return <parts.Hint {...props}>{children}</parts.Hint>;
 }
 

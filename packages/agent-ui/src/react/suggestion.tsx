@@ -91,34 +91,32 @@ export function SuggestionItem(props: SuggestionItemProps) {
 
 export type SuggestionChipProps = ComponentProps<typeof parts.Item>;
 
+const defaultChipContent: NonNullable<SuggestionChipProps["children"]> = ({ label, description }) => (
+  <>
+    <span data-suggestion-label="">{label}</span>
+    {description !== undefined && (
+      <>
+        {" "}
+        <span data-suggestion-description="">{description}</span>
+      </>
+    )}
+  </>
+);
+
 /** A suggestion's button, whose `value` is its `id`. Reads its label and description unless you pass children. */
-export function SuggestionChip({
-  children = ({ label, description }) => (
-    <>
-      <span data-suggestion-label="">{label}</span>
-      {description !== undefined && (
-        <>
-          {" "}
-          <span data-suggestion-description="">{description}</span>
-        </>
-      )}
-    </>
-  ),
-  ...props
-}: SuggestionChipProps) {
+export function SuggestionChip({ children = defaultChipContent, ...props }: SuggestionChipProps) {
   return <parts.Item {...props}>{children}</parts.Item>;
 }
 
+const DEFAULT_CONTROLS = (
+  <>
+    <SuggestionPrevious />
+    <SuggestionNext />
+  </>
+);
+
 /** Holds Previous and Next, unless you pass children, and hides them while every suggestion fits. */
-export function SuggestionControls({
-  children = (
-    <>
-      <SuggestionPrevious />
-      <SuggestionNext />
-    </>
-  ),
-  ...props
-}: ComponentProps<"div">) {
+export function SuggestionControls({ children = DEFAULT_CONTROLS, ...props }: ComponentProps<"div">) {
   return (
     <div data-suggestion-controls="" {...props}>
       {children}

@@ -38,28 +38,29 @@ export const ChainOfThoughtItemContent = parts.ItemContent;
 
 export type ChainOfThoughtTitleProps = ComponentProps<typeof parts.Title>;
 
+const titleText: NonNullable<ChainOfThoughtTitleProps["children"]> = ({ title }) => title;
+
 /** The `label`, else "N steps", unless you pass children. */
-export function ChainOfThoughtTitle({ children = ({ title }) => title, ...props }: ChainOfThoughtTitleProps) {
+export function ChainOfThoughtTitle({ children = titleText, ...props }: ChainOfThoughtTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ChainOfThoughtMetaProps = ComponentProps<typeof parts.Meta>;
 
+const durationText: NonNullable<ChainOfThoughtMetaProps["children"]> = ({ duration }) => duration;
+
 /** The `durationSeconds`, as "N s", unless you pass children. */
-export function ChainOfThoughtMeta({
-  children = ({ duration }) => duration,
-  ...props
-}: ChainOfThoughtMetaProps) {
+export function ChainOfThoughtMeta({ children = durationText, ...props }: ChainOfThoughtMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type ChainOfThoughtListProps = ComponentProps<typeof parts.List>;
 
+const stepItems: NonNullable<ChainOfThoughtListProps["children"]> = ({ steps }) =>
+  steps.map((step) => <ChainOfThoughtItem key={step.id} value={step.id} />);
+
 /** An item for each step, unless you pass children. */
-export function ChainOfThoughtList({
-  children = ({ steps }) => steps.map((step) => <ChainOfThoughtItem key={step.id} value={step.id} />),
-  ...props
-}: ChainOfThoughtListProps) {
+export function ChainOfThoughtList({ children = stepItems, ...props }: ChainOfThoughtListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
@@ -82,9 +83,11 @@ export function ChainOfThoughtItemTrigger({
 
 export type ChainOfThoughtItemTitleProps = ComponentProps<typeof parts.ItemTitle>;
 
+const itemTitleText: NonNullable<ChainOfThoughtItemTitleProps["children"]> = ({ title }) => title;
+
 /** The step's `title`, unless you pass children. */
 export function ChainOfThoughtItemTitle({
-  children = ({ title }) => title,
+  children = itemTitleText,
   ...props
 }: ChainOfThoughtItemTitleProps) {
   return <parts.ItemTitle {...props}>{children}</parts.ItemTitle>;
@@ -92,9 +95,11 @@ export function ChainOfThoughtItemTitle({
 
 export type ChainOfThoughtItemMetaProps = ComponentProps<typeof parts.ItemMeta>;
 
+const itemDurationText: NonNullable<ChainOfThoughtItemMetaProps["children"]> = ({ duration }) => duration;
+
 /** The step's `durationSeconds`, as "N s", unless you pass children. */
 export function ChainOfThoughtItemMeta({
-  children = ({ duration }) => duration,
+  children = itemDurationText,
   ...props
 }: ChainOfThoughtItemMetaProps) {
   return <parts.ItemMeta {...props}>{children}</parts.ItemMeta>;

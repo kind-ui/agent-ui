@@ -66,12 +66,14 @@ const chipContent = ({ chip }: ContextBarChipState, remove: ReactElement) => {
  */
 export const ContextBarChip = memo(function ContextBarChip({
   value,
-  children = (state) => chipContent(state, <ContextBarRemove value={value} />),
+  children,
   ...props
 }: ContextBarChipProps) {
   return (
     <parts.Chip value={value} {...props}>
-      {children}
+      {children === undefined
+        ? (state: ContextBarChipState) => chipContent(state, <ContextBarRemove value={value} />)
+        : children}
     </parts.Chip>
   );
 });
@@ -84,28 +86,31 @@ export function ContextBarList({ children = CHIPS, ...props }: ContextBarListPro
   return <parts.List {...props}>{children}</parts.List>;
 }
 
+const overflowCount: NonNullable<ContextBarOverflowProps["children"]> = ({ count }) => `+${count}`;
+
 /** The "+N" button, present while some chips don't fit, which opens the list of them. */
-export function ContextBarOverflow({
-  children = ({ count }) => `+${count}`,
-  ...props
-}: ContextBarOverflowProps) {
+export function ContextBarOverflow({ children = overflowCount, ...props }: ContextBarOverflowProps) {
   return <parts.Overflow {...props}>{children}</parts.Overflow>;
 }
 
+const titleLabel: NonNullable<ContextBarTitleProps["children"]> = ({ label }) => label;
+
 /** Names the list of the chips that don't fit: the `label`. The styles keep it for assistive technology only. */
-export function ContextBarTitle({ children = ({ label }) => label, ...props }: ContextBarTitleProps) {
+export function ContextBarTitle({ children = titleLabel, ...props }: ContextBarTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 /** One chip in the list of the rest, as `ContextBarChip` is in the bar, with a `ContextBarItemRemove`. */
 export const ContextBarItem = memo(function ContextBarItem({
   value,
-  children = (state) => chipContent(state, <ContextBarItemRemove value={value} />),
+  children,
   ...props
 }: ContextBarItemProps) {
   return (
     <parts.Item value={value} {...props}>
-      {children}
+      {children === undefined
+        ? (state: ContextBarChipState) => chipContent(state, <ContextBarItemRemove value={value} />)
+        : children}
     </parts.Item>
   );
 });

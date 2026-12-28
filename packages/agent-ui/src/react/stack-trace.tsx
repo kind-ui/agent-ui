@@ -41,63 +41,65 @@ export const StackTraceFrameOpen = parts.FrameOpen;
 
 export type StackTraceTitleProps = ComponentProps<typeof parts.Title>;
 
+const titleText: NonNullable<StackTraceTitleProps["children"]> = ({ name, summary }) =>
+  name ? (
+    <>
+      <span data-stack-trace-name="">{name}</span>: {summary}
+    </>
+  ) : (
+    summary
+  );
+
 /** The `label`, else the message's first line with the error's name set apart, unless you pass children. */
-export function StackTraceTitle({
-  children = ({ name, summary }) =>
-    name ? (
-      <>
-        <span data-stack-trace-name="">{name}</span>: {summary}
-      </>
-    ) : (
-      summary
-    ),
-  ...props
-}: StackTraceTitleProps) {
+export function StackTraceTitle({ children = titleText, ...props }: StackTraceTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type StackTraceMessageProps = ComponentProps<typeof parts.Message>;
 
+const messageText: NonNullable<StackTraceMessageProps["children"]> = ({ text }) => text;
+
 /** The message's lines after its first, unless you pass children. Rendered only while there are any. */
-export function StackTraceMessage({ children = ({ text }) => text, ...props }: StackTraceMessageProps) {
+export function StackTraceMessage({ children = messageText, ...props }: StackTraceMessageProps) {
   return <parts.Message {...props}>{children}</parts.Message>;
 }
 
 export type StackTraceListProps = ComponentProps<typeof parts.List>;
 
-/** A frame for each app frame and a group for each run of library frames, unless you pass children. */
-export function StackTraceList({
-  children = ({ rows }) =>
-    rows.map((row) =>
-      row.type === "frame" ? (
-        <StackTraceFrame key={row.index} value={String(row.index)} />
-      ) : (
-        <StackTraceGroup key={`library-${row.start}`} value={String(row.start)} />
-      ),
+const frameRows: NonNullable<StackTraceListProps["children"]> = ({ rows }) =>
+  rows.map((row) =>
+    row.type === "frame" ? (
+      <StackTraceFrame key={row.index} value={String(row.index)} />
+    ) : (
+      <StackTraceGroup key={`library-${row.start}`} value={String(row.start)} />
     ),
-  ...props
-}: StackTraceListProps) {
+  );
+
+/** A frame for each app frame and a group for each run of library frames, unless you pass children. */
+export function StackTraceList({ children = frameRows, ...props }: StackTraceListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
 export type StackTraceFrameProps = ComponentProps<typeof parts.Frame>;
 
+const frameParts: NonNullable<StackTraceFrameProps["children"]> = ({ canOpen }) =>
+  canOpen ? DEFAULT_FRAME_OPEN : DEFAULT_FRAME_TEXT;
+
 /**
  * The frame whose index is `value`. Without children, it shows the frame's function and location, inside a
  * `StackTraceFrameOpen` while `onOpenFrame` is set.
  */
-export function StackTraceFrame({
-  children = ({ canOpen }) => (canOpen ? DEFAULT_FRAME_OPEN : DEFAULT_FRAME_TEXT),
-  ...props
-}: StackTraceFrameProps) {
+export function StackTraceFrame({ children = frameParts, ...props }: StackTraceFrameProps) {
   return <parts.Frame {...props}>{children}</parts.Frame>;
 }
 
 export type StackTraceFrameFunctionProps = ComponentProps<typeof parts.FrameFunction>;
 
+const frameFunction: NonNullable<StackTraceFrameFunctionProps["children"]> = ({ fn }) => fn;
+
 /** The frame's function, unless you pass children. */
 export function StackTraceFrameFunction({
-  children = ({ fn }) => fn,
+  children = frameFunction,
   ...props
 }: StackTraceFrameFunctionProps) {
   return <parts.FrameFunction {...props}>{children}</parts.FrameFunction>;
@@ -105,9 +107,11 @@ export function StackTraceFrameFunction({
 
 export type StackTraceFrameLocationProps = ComponentProps<typeof parts.FrameLocation>;
 
+const frameLocation: NonNullable<StackTraceFrameLocationProps["children"]> = ({ location }) => location;
+
 /** The frame's file, shortened to its last two segments, with line and column, unless you pass children. */
 export function StackTraceFrameLocation({
-  children = ({ location }) => location,
+  children = frameLocation,
   ...props
 }: StackTraceFrameLocationProps) {
   return <parts.FrameLocation {...props}>{children}</parts.FrameLocation>;
@@ -125,19 +129,22 @@ export function StackTraceGroup({ children, ...props }: StackTraceGroupProps) {
 
 export type StackTraceLibraryProps = ComponentProps<typeof parts.Library>;
 
+const libraryCount: NonNullable<StackTraceLibraryProps["children"]> = ({ count }) =>
+  `${count} library ${count === 1 ? "frame" : "frames"}`;
+
 /** Shows or folds library frames. "N library frames", unless you pass children. */
-export function StackTraceLibrary({
-  children = ({ count }) => `${count} library ${count === 1 ? "frame" : "frames"}`,
-  ...props
-}: StackTraceLibraryProps) {
+export function StackTraceLibrary({ children = libraryCount, ...props }: StackTraceLibraryProps) {
   return <parts.Library {...props}>{children}</parts.Library>;
 }
 
 export type StackTraceLibraryFramesProps = ComponentProps<typeof parts.LibraryFrames>;
 
+const libraryFrames: NonNullable<StackTraceLibraryFramesProps["children"]> = ({ indexes }) =>
+  indexes.map((index) => <StackTraceFrame key={index} value={String(index)} />);
+
 /** A group's frames, which open in place, unless you pass children. */
 export function StackTraceLibraryFrames({
-  children = ({ indexes }) => indexes.map((index) => <StackTraceFrame key={index} value={String(index)} />),
+  children = libraryFrames,
   ...props
 }: StackTraceLibraryFramesProps) {
   return <parts.LibraryFrames {...props}>{children}</parts.LibraryFrames>;

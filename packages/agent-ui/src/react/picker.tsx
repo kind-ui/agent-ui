@@ -53,6 +53,8 @@ export type PickerFooterAction = Omit<NonNullable<PickerOptions["actions"]>[numb
 const iconOf = (icon: unknown) =>
   typeof icon === "string" ? <img src={icon} alt="" /> : (icon as ReactElement | undefined);
 
+const defaultRowIcon = (row: PickerRow) => iconOf(row.icon);
+
 export type PickerProps = Omit<ComponentProps<typeof parts.Root>, "children" | "items" | "actions"> & {
   items?: PickerChoice[];
   actions?: PickerFooterAction[];
@@ -100,23 +102,22 @@ export function pickerParts(
   parts: PickerParts,
   name: string,
   {
-    icon = (row: PickerRow) => iconOf(row.icon),
+    icon = defaultRowIcon,
     trailing,
   }: {
     icon?: (row: PickerRow) => ReactNode;
     trailing?: (row: PickerRow) => ReactNode;
   } = {},
 ) {
-  function Trigger({
-    children = ({ text, icon }) => (
-      <>
-        {icon !== undefined ? <span data-picker-icon="">{iconOf(icon)}</span> : null}
-        <span data-picker-text="">{text}</span>
-        <span data-picker-chevron="" />
-      </>
-    ),
-    ...props
-  }: PickerTriggerProps) {
+  const triggerContent: NonNullable<PickerTriggerProps["children"]> = ({ text, icon }) => (
+    <>
+      {icon !== undefined ? <span data-picker-icon="">{iconOf(icon)}</span> : null}
+      <span data-picker-text="">{text}</span>
+      <span data-picker-chevron="" />
+    </>
+  );
+
+  function Trigger({ children = triggerContent, ...props }: PickerTriggerProps) {
     return <parts.Trigger {...props}>{children}</parts.Trigger>;
   }
 
@@ -181,11 +182,9 @@ export function pickerParts(
       </KindCommandPage>
     ));
 
-  function SectionRows({
-    section,
-    separated = false,
-    children = (row) => <RowItem row={row} />,
-  }: PickerSectionRowsProps) {
+  const rowItem: NonNullable<PickerSectionRowsProps["children"]> = (row) => <RowItem row={row} />;
+
+  function SectionRows({ section, separated = false, children = rowItem }: PickerSectionRowsProps) {
     return (
       <>
         {separated ? <KindCommandSeparator /> : null}
@@ -248,33 +247,37 @@ export function pickerParts(
     );
   }
 
-  function Item({
-    children = ({ row, description, labelSegments, shortcut }) => (
-      <>
-        {iconOfRow(row)}
-        <span data-picker-item-text="">
-          {/* A function child replaces Command's own marks, which it draws none of when it doesn't filter. */}
-          <KindCommandItemText>{labelSegments ? () => marked(labelSegments) : row.label}</KindCommandItemText>
-          {description.length ? <span data-picker-description="">{marked(description)}</span> : null}
+  const itemContent: NonNullable<PickerItemProps["children"]> = ({
+    row,
+    description,
+    labelSegments,
+    shortcut,
+  }) => (
+    <>
+      {iconOfRow(row)}
+      <span data-picker-item-text="">
+        {/* A function child replaces Command's own marks, which it draws none of when it doesn't filter. */}
+        <KindCommandItemText>{labelSegments ? () => marked(labelSegments) : row.label}</KindCommandItemText>
+        {description.length ? <span data-picker-description="">{marked(description)}</span> : null}
+      </span>
+      {row.meta ? (
+        <span data-picker-meta="" aria-hidden={row.metaLabel ? "true" : undefined}>
+          {row.meta}
         </span>
-        {row.meta ? (
-          <span data-picker-meta="" aria-hidden={row.metaLabel ? "true" : undefined}>
-            {row.meta}
-          </span>
-        ) : null}
-        {row.meta && row.metaLabel ? <span data-picker-meta-label="">{row.metaLabel}</span> : null}
-        {shortcut ? (
-          // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a kbd isn't focusable; the option's `aria-keyshortcuts` says the keys.
-          <kbd data-kind-kbd="" data-picker-shortcut="" aria-hidden="true">
-            {shortcut}
-          </kbd>
-        ) : null}
-        {trailing?.(row)}
-        <span data-picker-mark="" />
-      </>
-    ),
-    ...props
-  }: PickerItemProps) {
+      ) : null}
+      {row.meta && row.metaLabel ? <span data-picker-meta-label="">{row.metaLabel}</span> : null}
+      {shortcut ? (
+        // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a kbd isn't focusable; the option's `aria-keyshortcuts` says the keys.
+        <kbd data-kind-kbd="" data-picker-shortcut="" aria-hidden="true">
+          {shortcut}
+        </kbd>
+      ) : null}
+      {trailing?.(row)}
+      <span data-picker-mark="" />
+    </>
+  );
+
+  function Item({ children = itemContent, ...props }: PickerItemProps) {
     return <parts.Item {...props}>{children}</parts.Item>;
   }
 
@@ -288,8 +291,10 @@ export function pickerParts(
       segment.match ? <mark key={index}>{segment.text}</mark> : segment.text,
     );
 
+  const noteText: NonNullable<ComponentProps<typeof parts.Note>["children"]> = ({ note }) => note;
+
   /** A line under the list, like what a model's cost means. Rendered only with one. */
-  function Note({ children = ({ note }) => note, ...props }: ComponentProps<typeof parts.Note>) {
+  function Note({ children = noteText, ...props }: ComponentProps<typeof parts.Note>) {
     return <parts.Note {...props}>{children}</parts.Note>;
   }
 

@@ -88,6 +88,16 @@ const withCode = (text: string) =>
     index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
   );
 
+// Defaults sit at module level: the React Compiler skips a component whose parameters default to a function or JSX.
+const stateText = ({ text }: { text: string }) => text;
+const pathText = ({ text }: { text: string }) => <bdi>{text}</bdi>;
+const pendingText = ({ text }: { text: string }) => (
+  <>
+    {PENDING}
+    {text}
+  </>
+);
+
 export type DiffProps = ComponentProps<typeof parts.Root>;
 
 /**
@@ -142,7 +152,7 @@ export const DiffHead = parts.Head;
 export type DiffSummaryTitleProps = ComponentProps<typeof parts.SummaryTitle>;
 
 /** "4 files changed", "Editing 2 files" or "All changes reviewed", unless you pass children. */
-export function DiffSummaryTitle({ children = ({ text }) => text, ...props }: DiffSummaryTitleProps) {
+export function DiffSummaryTitle({ children = stateText, ...props }: DiffSummaryTitleProps) {
   return <parts.SummaryTitle {...props}>{children}</parts.SummaryTitle>;
 }
 
@@ -167,89 +177,72 @@ export function DiffSummaryCounts({ children = counts, ...props }: DiffSummaryCo
 export type DiffSummaryProgressProps = ComponentProps<typeof parts.SummaryProgress>;
 
 /** "2 of 4 reviewed", then "3 kept, 1 undone", unless you pass children. */
-export function DiffSummaryProgress({ children = ({ text }) => text, ...props }: DiffSummaryProgressProps) {
+export function DiffSummaryProgress({ children = stateText, ...props }: DiffSummaryProgressProps) {
   return <parts.SummaryProgress {...props}>{children}</parts.SummaryProgress>;
 }
 
 export type DiffSummaryOutcomeProps = ComponentProps<typeof parts.SummaryOutcome>;
 
 /** "3 kept, 1 undone" once every change is reviewed, unless you pass children. */
-export function DiffSummaryOutcome({ children = ({ text }) => text, ...props }: DiffSummaryOutcomeProps) {
+export function DiffSummaryOutcome({ children = stateText, ...props }: DiffSummaryOutcomeProps) {
   return <parts.SummaryOutcome {...props}>{children}</parts.SummaryOutcome>;
 }
 
 export type DiffUndoAllProps = ComponentProps<typeof parts.UndoAll>;
 
 /** Asks before undoing every undecided file. "Undo all", unless you pass children. */
-export function DiffUndoAll({ children = ({ text }) => text, ...props }: DiffUndoAllProps) {
+export function DiffUndoAll({ children = stateText, ...props }: DiffUndoAllProps) {
   return <parts.UndoAll {...props}>{children}</parts.UndoAll>;
 }
 
 export type DiffKeepAllProps = ComponentProps<typeof parts.KeepAll>;
 
 /** "Keep all", unless you pass children. */
-export function DiffKeepAll({
-  children = ({ text }) => (
-    <>
-      {PENDING}
-      {text}
-    </>
-  ),
-  ...props
-}: DiffKeepAllProps) {
+export function DiffKeepAll({ children = pendingText, ...props }: DiffKeepAllProps) {
   return <parts.KeepAll {...props}>{children}</parts.KeepAll>;
 }
 
 export type DiffUndoAllQuestionProps = ComponentProps<typeof parts.UndoAllQuestion>;
 
+const undoAllQuestion: NonNullable<DiffUndoAllQuestionProps["children"]> = ({ text, warning }) => (
+  <>
+    {text} <span data-diff-warning="">{warning}</span>
+  </>
+);
+
 /** "Undo all 4 files? This can't be undone.", unless you pass children. */
-export function DiffUndoAllQuestion({
-  children = ({ text, warning }) => (
-    <>
-      {text} <span data-diff-warning="">{warning}</span>
-    </>
-  ),
-  ...props
-}: DiffUndoAllQuestionProps) {
+export function DiffUndoAllQuestion({ children = undoAllQuestion, ...props }: DiffUndoAllQuestionProps) {
   return <parts.UndoAllQuestion {...props}>{children}</parts.UndoAllQuestion>;
 }
 
 export type DiffUndoAllCancelProps = ComponentProps<typeof parts.UndoAllCancel>;
 
 /** "Cancel", unless you pass children. */
-export function DiffUndoAllCancel({ children = ({ text }) => text, ...props }: DiffUndoAllCancelProps) {
+export function DiffUndoAllCancel({ children = stateText, ...props }: DiffUndoAllCancelProps) {
   return <parts.UndoAllCancel {...props}>{children}</parts.UndoAllCancel>;
 }
 
 export type DiffUndoAllConfirmProps = ComponentProps<typeof parts.UndoAllConfirm>;
 
 /** Undoes every undecided file. "Undo all", unless you pass children. */
-export function DiffUndoAllConfirm({
-  children = ({ text }) => (
-    <>
-      {PENDING}
-      {text}
-    </>
-  ),
-  ...props
-}: DiffUndoAllConfirmProps) {
+export function DiffUndoAllConfirm({ children = pendingText, ...props }: DiffUndoAllConfirmProps) {
   return <parts.UndoAllConfirm {...props}>{children}</parts.UndoAllConfirm>;
 }
 
 export type DiffSummaryErrorProps = ComponentProps<typeof parts.SummaryError>;
 
 /** "Couldn't undo all changes", unless you pass children. */
-export function DiffSummaryError({ children = ({ text }) => text, ...props }: DiffSummaryErrorProps) {
+export function DiffSummaryError({ children = stateText, ...props }: DiffSummaryErrorProps) {
   return <parts.SummaryError {...props}>{children}</parts.SummaryError>;
 }
 
 export type DiffListProps = ComponentProps<typeof parts.List>;
 
+const fileList: NonNullable<DiffListProps["children"]> = ({ paths }) =>
+  paths.map((path) => <DiffFile key={path} value={path} />);
+
 /** A `DiffFile` for each file, unless you pass children. */
-export function DiffList({
-  children = ({ paths }) => paths.map((path) => <DiffFile key={path} value={path} />),
-  ...props
-}: DiffListProps) {
+export function DiffList({ children = fileList, ...props }: DiffListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
@@ -271,24 +264,21 @@ export const DiffFileComment = parts.FileComment;
 export type DiffFilePathProps = ComponentProps<typeof parts.FilePath>;
 
 /** The path, cut at its start when it's long so the file name stays, unless you pass children. */
-export function DiffFilePath({ children = ({ text }) => <bdi>{text}</bdi>, ...props }: DiffFilePathProps) {
+export function DiffFilePath({ children = pathText, ...props }: DiffFilePathProps) {
   return <parts.FilePath {...props}>{children}</parts.FilePath>;
 }
 
 export type DiffFileOldPathProps = ComponentProps<typeof parts.FileOldPath>;
 
 /** "from old/path.ts" for a rename, unless you pass children. */
-export function DiffFileOldPath({
-  children = ({ text }) => <bdi>{text}</bdi>,
-  ...props
-}: DiffFileOldPathProps) {
+export function DiffFileOldPath({ children = pathText, ...props }: DiffFileOldPathProps) {
   return <parts.FileOldPath {...props}>{children}</parts.FileOldPath>;
 }
 
 export type DiffFileStatusProps = ComponentProps<typeof parts.FileStatus>;
 
 /** "Added", "Deleted" or "Renamed", unless you pass children. Absent for a modified file. */
-export function DiffFileStatus({ children = ({ text }) => text, ...props }: DiffFileStatusProps) {
+export function DiffFileStatus({ children = stateText, ...props }: DiffFileStatusProps) {
   return <parts.FileStatus {...props}>{children}</parts.FileStatus>;
 }
 
@@ -302,14 +292,14 @@ export function DiffFileCounts({ children = counts, ...props }: DiffFileCountsPr
 export type DiffFileUndoProps = ComponentProps<typeof parts.FileUndo>;
 
 /** "Undo", named with the path, unless you pass children. */
-export function DiffFileUndo({ children = ({ text }) => text, ...props }: DiffFileUndoProps) {
+export function DiffFileUndo({ children = stateText, ...props }: DiffFileUndoProps) {
   return <parts.FileUndo {...props}>{children}</parts.FileUndo>;
 }
 
 export type DiffFileKeepProps = ComponentProps<typeof parts.FileKeep>;
 
 /** "Keep", named with the path, unless you pass children. */
-export function DiffFileKeep({ children = ({ text }) => text, ...props }: DiffFileKeepProps) {
+export function DiffFileKeep({ children = stateText, ...props }: DiffFileKeepProps) {
   return <parts.FileKeep {...props}>{children}</parts.FileKeep>;
 }
 
@@ -334,56 +324,57 @@ export function DiffFileOutcome({ children = outcome, ...props }: DiffFileOutcom
 
 export type DiffFileErrorProps = ComponentProps<typeof parts.FileError>;
 
+const errorText = ({ text }: { text: string }) => withCode(text);
+
 /** "Couldn't undo `auth.ts`", unless you pass children. */
-export function DiffFileError({ children = ({ text }) => withCode(text), ...props }: DiffFileErrorProps) {
+export function DiffFileError({ children = errorText, ...props }: DiffFileErrorProps) {
   return <parts.FileError {...props}>{children}</parts.FileError>;
 }
 
 export type DiffFileNoteProps = ComponentProps<typeof parts.FileNote>;
 
 /** "Binary file, not shown" or "Renamed, no changes" in place of lines, unless you pass children. */
-export function DiffFileNote({ children = ({ text }) => text, ...props }: DiffFileNoteProps) {
+export function DiffFileNote({ children = stateText, ...props }: DiffFileNoteProps) {
   return <parts.FileNote {...props}>{children}</parts.FileNote>;
 }
 
 export type DiffColumnProps = ComponentProps<typeof parts.Column>;
 
 /** A column's name for screen readers, unless you pass children. */
-export function DiffColumn({ children = ({ text }) => text, ...props }: DiffColumnProps) {
+export function DiffColumn({ children = stateText, ...props }: DiffColumnProps) {
   return <parts.Column {...props}>{children}</parts.Column>;
 }
 
 export type DiffTableProps = ComponentProps<typeof parts.Table>;
 
+const tableRows: NonNullable<DiffTableProps["children"]> = ({ rows, columns }) => (
+  <>
+    <DiffHead>
+      {columns.map(({ key }) => (
+        <DiffColumn key={key} value={key} />
+      ))}
+    </DiffHead>
+    {rows.map((row) =>
+      row.kind === "change" ? (
+        <DiffChange key={row.key} value={row.key} />
+      ) : row.kind === "thread" ? (
+        <DiffThread key={row.key} value={row.key} />
+      ) : row.kind === "composer" ? (
+        <DiffComposer key={row.key} value={row.key} />
+      ) : row.kind === "pair" ? (
+        <DiffPair key={row.key} value={row.key} />
+      ) : (
+        <DiffLine key={row.key} value={row.key} />
+      ),
+    )}
+  </>
+);
+
 /**
  * The column headers, then a `DiffChange`, `DiffLine`, `DiffPair`, `DiffThread` or `DiffComposer` for each row,
  * unless you pass children.
  */
-export function DiffTable({
-  children = ({ rows, columns }) => (
-    <>
-      <DiffHead>
-        {columns.map(({ key }) => (
-          <DiffColumn key={key} value={key} />
-        ))}
-      </DiffHead>
-      {rows.map((row) =>
-        row.kind === "change" ? (
-          <DiffChange key={row.key} value={row.key} />
-        ) : row.kind === "thread" ? (
-          <DiffThread key={row.key} value={row.key} />
-        ) : row.kind === "composer" ? (
-          <DiffComposer key={row.key} value={row.key} />
-        ) : row.kind === "pair" ? (
-          <DiffPair key={row.key} value={row.key} />
-        ) : (
-          <DiffLine key={row.key} value={row.key} />
-        ),
-      )}
-    </>
-  ),
-  ...props
-}: DiffTableProps) {
+export function DiffTable({ children = tableRows, ...props }: DiffTableProps) {
   return <parts.Table {...props}>{children}</parts.Table>;
 }
 
@@ -396,31 +387,30 @@ export const DiffChange = memo(function DiffChange({ children = CHANGE_PARTS, ..
 
 export type DiffChangeTitleProps = ComponentProps<typeof parts.ChangeTitle>;
 
+const changeTitle: NonNullable<DiffChangeTitleProps["children"]> = ({ text }) => (
+  <>
+    <span data-diff-change-text="">{text}</span>
+    <DiffChangeError />
+    <DiffChangeUndo />
+    <DiffChangeKeep />
+    <DiffChangeOutcome />
+  </>
+);
+
 /** The change's words, then its error, Undo, Keep and outcome, unless you pass children. */
-export function DiffChangeTitle({
-  children = ({ text }) => (
-    <>
-      <span data-diff-change-text="">{text}</span>
-      <DiffChangeError />
-      <DiffChangeUndo />
-      <DiffChangeKeep />
-      <DiffChangeOutcome />
-    </>
-  ),
-  ...props
-}: DiffChangeTitleProps) {
+export function DiffChangeTitle({ children = changeTitle, ...props }: DiffChangeTitleProps) {
   return <parts.ChangeTitle {...props}>{children}</parts.ChangeTitle>;
 }
 
 export type DiffChangeUndoProps = ComponentProps<typeof parts.ChangeUndo>;
 
-export function DiffChangeUndo({ children = ({ text }) => text, ...props }: DiffChangeUndoProps) {
+export function DiffChangeUndo({ children = stateText, ...props }: DiffChangeUndoProps) {
   return <parts.ChangeUndo {...props}>{children}</parts.ChangeUndo>;
 }
 
 export type DiffChangeKeepProps = ComponentProps<typeof parts.ChangeKeep>;
 
-export function DiffChangeKeep({ children = ({ text }) => text, ...props }: DiffChangeKeepProps) {
+export function DiffChangeKeep({ children = stateText, ...props }: DiffChangeKeepProps) {
   return <parts.ChangeKeep {...props}>{children}</parts.ChangeKeep>;
 }
 
@@ -432,22 +422,21 @@ export function DiffChangeOutcome({ children = outcome, ...props }: DiffChangeOu
 
 export type DiffChangeErrorProps = ComponentProps<typeof parts.ChangeError>;
 
-export function DiffChangeError({ children = ({ text }) => text, ...props }: DiffChangeErrorProps) {
+export function DiffChangeError({ children = stateText, ...props }: DiffChangeErrorProps) {
   return <parts.ChangeError {...props}>{children}</parts.ChangeError>;
 }
 
 export type DiffPairProps = ComponentProps<typeof parts.Pair>;
 
+const pairLines: NonNullable<DiffPairProps["children"]> = ({ old, new: next }) => (
+  <>
+    <DiffLine value={old} />
+    <DiffLine value={next} />
+  </>
+);
+
 /** In the split layout, an old line beside the new one, unless you pass children. Memoized. */
-export const DiffPair = memo(function DiffPair({
-  children = ({ old, new: next }) => (
-    <>
-      <DiffLine value={old} />
-      <DiffLine value={next} />
-    </>
-  ),
-  ...props
-}: DiffPairProps) {
+export const DiffPair = memo(function DiffPair({ children = pairLines, ...props }: DiffPairProps) {
   return <parts.Pair {...props}>{children}</parts.Pair>;
 });
 
@@ -502,25 +491,27 @@ const code = (line: DiffLineView | undefined) => {
 
 export type DiffCodeProps = ComponentProps<typeof parts.Code>;
 
+const lineContent = ({ line }: { line: DiffLineView | undefined }) => code(line);
+
 /**
  * The line's `DiffLineComment` and code, in `ins` or `del` with its changed words marked and hidden words for screen
  * readers, or a collapsed run's `DiffCollapsed` and `DiffCollapsedText`, unless you pass children.
  */
-export function DiffCode({ children = ({ line }) => code(line), ...props }: DiffCodeProps) {
+export function DiffCode({ children = lineContent, ...props }: DiffCodeProps) {
   return <parts.Code {...props}>{children}</parts.Code>;
 }
 
 export type DiffCollapsedProps = ComponentProps<typeof parts.Collapsed>;
 
 /** "Show 12 lines", unless you pass children. Its name says where they are. */
-export function DiffCollapsed({ children = ({ text }) => text, ...props }: DiffCollapsedProps) {
+export function DiffCollapsed({ children = stateText, ...props }: DiffCollapsedProps) {
   return <parts.Collapsed {...props}>{children}</parts.Collapsed>;
 }
 
 export type DiffCollapsedTextProps = ComponentProps<typeof parts.CollapsedText>;
 
 /** The collapsed lines, hidden until find in page matches one, unless you pass children. */
-export function DiffCollapsedText({ children = ({ text }) => text, ...props }: DiffCollapsedTextProps) {
+export function DiffCollapsedText({ children = stateText, ...props }: DiffCollapsedTextProps) {
   return <parts.CollapsedText {...props}>{children}</parts.CollapsedText>;
 }
 
@@ -536,87 +527,90 @@ export const DiffThread = memo(function DiffThread({ children = THREAD_PARTS, ..
 
 export type DiffThreadCellProps = ComponentProps<typeof parts.ThreadCell>;
 
+const threadCell: NonNullable<DiffThreadCellProps["children"]> = ({ thread }) => (
+  <>
+    <DiffThreadToggle />
+    <DiffThreadComments />
+    {thread?.error && <span data-diff-error="">{thread.error}</span>}
+    <span data-diff-thread-actions="">
+      <DiffThreadReply />
+      <DiffThreadResolve />
+    </span>
+  </>
+);
+
 /** The thread's title, comments, error, Reply and Resolve, unless you pass children. */
-export function DiffThreadCell({
-  children = ({ thread }) => (
-    <>
-      <DiffThreadToggle />
-      <DiffThreadComments />
-      {thread?.error && <span data-diff-error="">{thread.error}</span>}
-      <span data-diff-thread-actions="">
-        <DiffThreadReply />
-        <DiffThreadResolve />
-      </span>
-    </>
-  ),
-  ...props
-}: DiffThreadCellProps) {
+export function DiffThreadCell({ children = threadCell, ...props }: DiffThreadCellProps) {
   return <parts.ThreadCell {...props}>{children}</parts.ThreadCell>;
 }
 
 export type DiffThreadToggleProps = ComponentProps<typeof parts.ThreadToggle>;
 
+const threadSummary: NonNullable<DiffThreadToggleProps["children"]> = ({ title, status, count }) => (
+  <>
+    <span data-diff-thread-title="">{title}</span>
+    {status && <span data-diff-thread-status="">{status}</span>}
+    <span data-diff-thread-count="">{count}</span>
+  </>
+);
+
 /** "Line 12", its status and "2 comments", which opens and folds the thread, unless you pass children. */
-export function DiffThreadToggle({
-  children = ({ title, status, count }) => (
-    <>
-      <span data-diff-thread-title="">{title}</span>
-      {status && <span data-diff-thread-status="">{status}</span>}
-      <span data-diff-thread-count="">{count}</span>
-    </>
-  ),
-  ...props
-}: DiffThreadToggleProps) {
+export function DiffThreadToggle({ children = threadSummary, ...props }: DiffThreadToggleProps) {
   return <parts.ThreadToggle {...props}>{children}</parts.ThreadToggle>;
 }
 
 export type DiffThreadCommentsProps = ComponentProps<typeof parts.ThreadComments>;
 
+const commentList: NonNullable<DiffThreadCommentsProps["children"]> = ({ comments }) =>
+  comments.map((key) => <DiffComment key={key} value={key} />);
+
 /** A `DiffComment` for each comment, while the thread is open, unless you pass children. */
-export function DiffThreadComments({
-  children = ({ comments }) => comments.map((key) => <DiffComment key={key} value={key} />),
-  ...props
-}: DiffThreadCommentsProps) {
+export function DiffThreadComments({ children = commentList, ...props }: DiffThreadCommentsProps) {
   return <parts.ThreadComments {...props}>{children}</parts.ThreadComments>;
 }
 
 export type DiffCommentProps = ComponentProps<typeof parts.Comment>;
 
-/** Its author's name and its text, unless you pass children. */
-export function DiffComment({
-  children = ({ author, body, canEdit, canDelete, error }) => (
-    <>
-      {author && <span data-diff-comment-author="">{author}</span>}
-      <div data-diff-comment-body="">
-        <Suspense fallback={body}>
-          <CommentMarkdown source={body} />
-        </Suspense>
+const commentContent: NonNullable<DiffCommentProps["children"]> = ({
+  author,
+  body,
+  canEdit,
+  canDelete,
+  error,
+}) => (
+  <>
+    {author && <span data-diff-comment-author="">{author}</span>}
+    <div data-diff-comment-body="">
+      <Suspense fallback={body}>
+        <CommentMarkdown source={body} />
+      </Suspense>
+    </div>
+    {(canEdit || canDelete) && (
+      <div data-diff-comment-actions="">
+        <DiffCommentEdit>{stateText}</DiffCommentEdit>
+        <DiffCommentDelete>{stateText}</DiffCommentDelete>
       </div>
-      {(canEdit || canDelete) && (
-        <div data-diff-comment-actions="">
-          <DiffCommentEdit>{({ text }) => text}</DiffCommentEdit>
-          <DiffCommentDelete>{({ text }) => text}</DiffCommentDelete>
-        </div>
-      )}
-      {error && <span data-diff-error="">{error}</span>}
-    </>
-  ),
-  ...props
-}: DiffCommentProps) {
+    )}
+    {error && <span data-diff-error="">{error}</span>}
+  </>
+);
+
+/** Its author's name and its text, unless you pass children. */
+export function DiffComment({ children = commentContent, ...props }: DiffCommentProps) {
   return <parts.Comment {...props}>{children}</parts.Comment>;
 }
 
 export type DiffThreadReplyProps = ComponentProps<typeof parts.ThreadReply>;
 
 /** "Reply", unless you pass children. */
-export function DiffThreadReply({ children = ({ text }) => text, ...props }: DiffThreadReplyProps) {
+export function DiffThreadReply({ children = stateText, ...props }: DiffThreadReplyProps) {
   return <parts.ThreadReply {...props}>{children}</parts.ThreadReply>;
 }
 
 export type DiffThreadResolveProps = ComponentProps<typeof parts.ThreadResolve>;
 
 /** "Resolve" or "Reopen", unless you pass children. Present while `onResolve` is set. */
-export function DiffThreadResolve({ children = ({ text }) => text, ...props }: DiffThreadResolveProps) {
+export function DiffThreadResolve({ children = stateText, ...props }: DiffThreadResolveProps) {
   return <parts.ThreadResolve {...props}>{children}</parts.ThreadResolve>;
 }
 
@@ -629,45 +623,44 @@ export function DiffComposer({ children = COMPOSER_PARTS, ...props }: DiffCompos
 
 export type DiffComposerCellProps = ComponentProps<typeof parts.ComposerCell>;
 
+const composerCell: NonNullable<DiffComposerCellProps["children"]> = ({ composer, input }) => (
+  <>
+    {input && (
+      <Suspense fallback={<span data-diff-composer-fallback="" />}>
+        <KindTextarea
+          controller={input.controller}
+          defaultValue={input.defaultValue}
+          readOnly={input.readOnly}
+          aria-label={input.label}
+          placeholder={input.placeholder}
+          rows={3}
+        />
+      </Suspense>
+    )}
+    {composer?.error && <span data-diff-error="">{composer.error}</span>}
+    <span data-diff-composer-actions="">
+      <DiffComposerCancel />
+      <DiffComposerSubmit />
+    </span>
+  </>
+);
+
 /** The text box, its error, Cancel and Comment, unless you pass children. Mod+Enter sends, Escape closes. */
-export function DiffComposerCell({
-  children = ({ composer, input }) => (
-    <>
-      {input && (
-        <Suspense fallback={<span data-diff-composer-fallback="" />}>
-          <KindTextarea
-            controller={input.controller}
-            defaultValue={input.defaultValue}
-            readOnly={input.readOnly}
-            aria-label={input.label}
-            placeholder={input.placeholder}
-            rows={3}
-          />
-        </Suspense>
-      )}
-      {composer?.error && <span data-diff-error="">{composer.error}</span>}
-      <span data-diff-composer-actions="">
-        <DiffComposerCancel />
-        <DiffComposerSubmit />
-      </span>
-    </>
-  ),
-  ...props
-}: DiffComposerCellProps) {
+export function DiffComposerCell({ children = composerCell, ...props }: DiffComposerCellProps) {
   return <parts.ComposerCell {...props}>{children}</parts.ComposerCell>;
 }
 
 export type DiffComposerCancelProps = ComponentProps<typeof parts.ComposerCancel>;
 
 /** "Cancel", which closes the composer and drops what's written, unless you pass children. */
-export function DiffComposerCancel({ children = ({ text }) => text, ...props }: DiffComposerCancelProps) {
+export function DiffComposerCancel({ children = stateText, ...props }: DiffComposerCancelProps) {
   return <parts.ComposerCancel {...props}>{children}</parts.ComposerCancel>;
 }
 
 export type DiffComposerSubmitProps = ComponentProps<typeof parts.ComposerSubmit>;
 
 /** "Comment", "Reply" or "Sending…", unless you pass children. */
-export function DiffComposerSubmit({ children = ({ text }) => text, ...props }: DiffComposerSubmitProps) {
+export function DiffComposerSubmit({ children = stateText, ...props }: DiffComposerSubmitProps) {
   return <parts.ComposerSubmit {...props}>{children}</parts.ComposerSubmit>;
 }
 

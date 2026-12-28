@@ -48,11 +48,10 @@ export function ConversationSearchInput({ children = searchField, ...props }: Co
 
 export type ConversationSearchCountProps = ComponentProps<typeof parts.Count>;
 
+const countText: NonNullable<ConversationSearchCountProps["children"]> = ({ text }) => text;
+
 /** "3 of 12", or "0 of 0" without a match, while there's a search, unless you pass children. */
-export function ConversationSearchCount({
-  children = ({ text }) => text,
-  ...props
-}: ConversationSearchCountProps) {
+export function ConversationSearchCount({ children = countText, ...props }: ConversationSearchCountProps) {
   return <parts.Count {...props}>{children}</parts.Count>;
 }
 

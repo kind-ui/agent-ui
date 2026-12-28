@@ -26,6 +26,12 @@ test("bypassing UI SDK fails", () => {
   assert.match(errors, /styles\/widget.css: mask-size on \[data-status-mark\] belongs in status-mark.css/);
 });
 
+test("inline function and JSX defaults in React components fail", () => {
+  const errors = checkUiSdkUsage(fx("bad"), {}).join("\n");
+  assert.match(errors, /src\/react\/widget\.tsx:2: hoist this default/);
+  assert.match(errors, /src\/react\/widget\.tsx:3: hoist this default/);
+});
+
 test("each new layer's hand-written behavior fails", () => {
   const errors = checkUiSdkUsage(fx("bad"), {}).join("\n");
   assert.match(errors, /src\/vue\/widget\.ts: onKeydown belongs in the primitive/);

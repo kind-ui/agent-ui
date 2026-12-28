@@ -57,8 +57,10 @@ export const ToolFrameView = parts.View;
 
 export type ToolFrameStatusProps = ComponentProps<typeof parts.Status>;
 
+const statusText: NonNullable<ToolFrameStatusProps["children"]> = ({ text }) => text;
+
 /** Says the view is loading, didn't start or can't be shown, unless you pass children. */
-export function ToolFrameStatus({ children = ({ text }) => text, ...props }: ToolFrameStatusProps) {
+export function ToolFrameStatus({ children = statusText, ...props }: ToolFrameStatusProps) {
   return <parts.Status {...props}>{children}</parts.Status>;
 }
 
@@ -71,10 +73,11 @@ export function ToolFrameReload({ children = "Reload", ...props }: ToolFrameRelo
 
 export type ToolFrameApprovalProps = ComponentProps<typeof parts.Approval>;
 
+const approvalConfirmation: NonNullable<ToolFrameApprovalProps["children"]> = (confirmation) => (
+  <Confirmation {...confirmation} />
+);
+
 /** A Confirmation for the request the view is waiting on, then what was decided. Pass children to render it yourself. */
-export function ToolFrameApproval({
-  children = (confirmation) => <Confirmation {...confirmation} />,
-  ...props
-}: ToolFrameApprovalProps) {
+export function ToolFrameApproval({ children = approvalConfirmation, ...props }: ToolFrameApprovalProps) {
   return <parts.Approval {...props}>{children}</parts.Approval>;
 }

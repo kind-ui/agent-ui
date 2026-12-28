@@ -32,8 +32,10 @@ export const StatusIcon = parts.Icon;
 
 export type StatusLabelProps = ComponentProps<typeof parts.Label>;
 
+const statusLabel: NonNullable<StatusLabelProps["children"]> = ({ label }) => label;
+
 /** The status's text: its `label`, unless you pass children. */
-export function StatusLabel({ children = ({ label }) => label, ...props }: StatusLabelProps) {
+export function StatusLabel({ children = statusLabel, ...props }: StatusLabelProps) {
   return <parts.Label {...props}>{children}</parts.Label>;
 }
 

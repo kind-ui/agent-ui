@@ -52,8 +52,10 @@ export const QuestionBack = parts.Back;
 export const QuestionStatusIcon = parts.StatusIcon;
 export const QuestionSummaryIcon = parts.SummaryIcon;
 
+const progressText: NonNullable<ComponentProps<typeof parts.Progress>["children"]> = ({ label }) => label;
+
 export function QuestionProgress({
-  children = ({ label }) => label,
+  children = progressText,
   ...props
 }: ComponentProps<typeof parts.Progress>) {
   return <parts.Progress {...props}>{children}</parts.Progress>;
@@ -63,8 +65,10 @@ export type QuestionItemProps = ComponentProps<typeof parts.Item>;
 
 export type QuestionDescriptionProps = ComponentProps<typeof parts.Description>;
 
+const description: NonNullable<QuestionDescriptionProps["children"]> = ({ label }) => label;
+
 /** The `description` above the questions, unless you pass children. Rendered only while it's set. */
-export function QuestionDescription({ children = ({ label }) => label, ...props }: QuestionDescriptionProps) {
+export function QuestionDescription({ children = description, ...props }: QuestionDescriptionProps) {
   return <parts.Description {...props}>{children}</parts.Description>;
 }
 
@@ -78,29 +82,30 @@ export function QuestionItem({ children = DEFAULT_ITEM_PARTS, ...props }: Questi
 
 export type QuestionPromptProps = ComponentProps<typeof parts.Prompt>;
 
+const promptText: NonNullable<QuestionPromptProps["children"]> = ({ prompt, required }) => (
+  <>
+    {prompt}
+    {required ? (
+      <>
+        {" "}
+        <span data-question-required="">Required</span>
+      </>
+    ) : null}
+  </>
+);
+
 /** The question's prompt, marked "Required" when it is, unless you pass children. */
-export function QuestionPrompt({
-  children = ({ prompt, required }) => (
-    <>
-      {prompt}
-      {required ? (
-        <>
-          {" "}
-          <span data-question-required="">Required</span>
-        </>
-      ) : null}
-    </>
-  ),
-  ...props
-}: QuestionPromptProps) {
+export function QuestionPrompt({ children = promptText, ...props }: QuestionPromptProps) {
   return <parts.Prompt {...props}>{children}</parts.Prompt>;
 }
 
 export type QuestionItemDescriptionProps = ComponentProps<typeof parts.ItemDescription>;
 
+const itemDescription: NonNullable<QuestionItemDescriptionProps["children"]> = ({ label }) => label;
+
 /** The question's `description`, unless you pass children. Rendered only while it has one. */
 export function QuestionItemDescription({
-  children = ({ label }) => label,
+  children = itemDescription,
   ...props
 }: QuestionItemDescriptionProps) {
   return <parts.ItemDescription {...props}>{children}</parts.ItemDescription>;
@@ -108,86 +113,86 @@ export function QuestionItemDescription({
 
 export type QuestionItemErrorProps = ComponentProps<typeof parts.ItemError>;
 
+const itemError: NonNullable<QuestionItemErrorProps["children"]> = ({ label }) => label;
+
 /** Why the answer doesn't fit, like "Enter an email address", unless you pass children. Rendered only then. */
-export function QuestionItemError({ children = ({ label }) => label, ...props }: QuestionItemErrorProps) {
+export function QuestionItemError({ children = itemError, ...props }: QuestionItemErrorProps) {
   return <parts.ItemError {...props}>{children}</parts.ItemError>;
 }
 
 export type QuestionChoicesProps = ComponentProps<typeof parts.Choices>;
 
-/** A radio group for a single choice or a checkbox group for a multiple one, unless you pass children. */
-export function QuestionChoices({
-  children = (state) => {
-    if (!("kind" in state)) return null;
-    const options = state.options.map((option, index) => (
-      // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
-      <label key={option.value} data-question-option="">
-        {state.kind === "single" ? (
-          <KindRadio value={option.value} disabled={option.disabled ?? false}>
-            <KindRadioIndicator />
-          </KindRadio>
-        ) : (
-          <KindCheckbox value={option.value} disabled={option.disabled ?? false}>
-            <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
-          </KindCheckbox>
-        )}
-        <span data-question-option-text="">
-          <span>{option.label}</span>
-          {option.description ? <span data-question-option-description="">{option.description}</span> : null}
-          {option.disabledReason ? (
-            <span data-question-option-description="">{option.disabledReason}</span>
-          ) : null}
+const choices: NonNullable<QuestionChoicesProps["children"]> = (state) => {
+  if (!("kind" in state)) return null;
+  const options = state.options.map((option, index) => (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
+    <label key={option.value} data-question-option="">
+      {state.kind === "single" ? (
+        <KindRadio value={option.value} disabled={option.disabled ?? false}>
+          <KindRadioIndicator />
+        </KindRadio>
+      ) : (
+        <KindCheckbox value={option.value} disabled={option.disabled ?? false}>
+          <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
+        </KindCheckbox>
+      )}
+      <span data-question-option-text="">
+        <span>{option.label}</span>
+        {option.description ? <span data-question-option-description="">{option.description}</span> : null}
+        {option.disabledReason ? (
+          <span data-question-option-description="">{option.disabledReason}</span>
+        ) : null}
+      </span>
+      {index < 9 && (
+        <span aria-hidden="true" data-question-digit="">
+          {index + 1}
         </span>
-        {index < 9 && (
-          <span aria-hidden="true" data-question-digit="">
-            {index + 1}
-          </span>
-        )}
-      </label>
-    ));
-    return state.kind === "single" ? (
-      <KindRadioGroup
-        aria-labelledby={state.labelledBy}
-        data-agent-hidden={state.agentHidden}
-        controller={state.controller}
-        defaultValue={state.defaultValue}
-        readOnly={state.readOnly}
-      >
-        {options}
-      </KindRadioGroup>
-    ) : (
-      <KindCheckboxGroup
-        data-agent-hidden={state.agentHidden}
-        controller={state.controller}
-        defaultValue={state.defaultValue}
-        readOnly={state.readOnly}
-      >
-        {options}
-      </KindCheckboxGroup>
-    );
-  },
-  ...props
-}: QuestionChoicesProps) {
+      )}
+    </label>
+  ));
+  return state.kind === "single" ? (
+    <KindRadioGroup
+      aria-labelledby={state.labelledBy}
+      data-agent-hidden={state.agentHidden}
+      controller={state.controller}
+      defaultValue={state.defaultValue}
+      readOnly={state.readOnly}
+    >
+      {options}
+    </KindRadioGroup>
+  ) : (
+    <KindCheckboxGroup
+      data-agent-hidden={state.agentHidden}
+      controller={state.controller}
+      defaultValue={state.defaultValue}
+      readOnly={state.readOnly}
+    >
+      {options}
+    </KindCheckboxGroup>
+  );
+};
+
+/** A radio group for a single choice or a checkbox group for a multiple one, unless you pass children. */
+export function QuestionChoices({ children = choices, ...props }: QuestionChoicesProps) {
   return <parts.Choices {...props}>{children}</parts.Choices>;
 }
 
 export type QuestionTextProps = ComponentProps<typeof parts.Text>;
 
+const textBox: NonNullable<QuestionTextProps["children"]> = (state) =>
+  "controller" in state ? (
+    <KindTextarea
+      controller={state.controller}
+      defaultValue={state.defaultValue}
+      readOnly={state.readOnly}
+      placeholder={state.placeholder}
+      aria-label={state.label}
+      rows={3}
+    />
+  ) : null;
+
 /** A text box for a text question, unless you pass children. Enter adds a line; it never submits. */
-export function QuestionText({
-  children = (state) =>
-    "controller" in state ? (
-      <KindTextarea
-        controller={state.controller}
-        defaultValue={state.defaultValue}
-        readOnly={state.readOnly}
-        placeholder={state.placeholder}
-        aria-label={state.label}
-        rows={3}
-      />
-    ) : null,
-  ...props
-}: QuestionTextProps) {
+export function QuestionText({ children = textBox, ...props }: QuestionTextProps) {
   return <parts.Text {...props}>{children}</parts.Text>;
 }
 
@@ -284,11 +289,13 @@ export function QuestionSkip({ children = withPendingMark, ...props }: QuestionS
 
 export type QuestionStatusProps = ComponentProps<typeof parts.Status>;
 
+const statusText: NonNullable<QuestionStatusProps["children"]> = ({ label }) => label;
+
 /**
  * "Sending answers" or "Skipping" while the host has them, unless you pass children. The pressed button holds the
  * running mark, so the words stand alone.
  */
-export function QuestionStatus({ children = ({ label }) => label, ...props }: QuestionStatusProps) {
+export function QuestionStatus({ children = statusText, ...props }: QuestionStatusProps) {
   return <parts.Status {...props}>{children}</parts.Status>;
 }
 
@@ -301,58 +308,59 @@ export function QuestionError({ children = "Answers not sent. Try again.", ...pr
 
 export type QuestionNoteProps = ComponentProps<typeof parts.Note>;
 
+const noteText: NonNullable<QuestionNoteProps["children"]> = ({ label }) => label;
+
 /** The `disabledReason`, unless you pass children. Rendered in the actions row while `disabled`. */
-export function QuestionNote({ children = ({ label }) => label, ...props }: QuestionNoteProps) {
+export function QuestionNote({ children = noteText, ...props }: QuestionNoteProps) {
   return <parts.Note {...props}>{children}</parts.Note>;
 }
 
 export type QuestionPreviewProps = ComponentProps<typeof parts.Preview>;
 
+const previewText: NonNullable<QuestionPreviewProps["children"]> = ({ text }) => text;
+
 /** The chosen option's `preview` as written, unless you pass children. Rendered once a chosen option has one. */
-export function QuestionPreview({ children = ({ text }) => text, ...props }: QuestionPreviewProps) {
+export function QuestionPreview({ children = previewText, ...props }: QuestionPreviewProps) {
   return <parts.Preview {...props}>{children}</parts.Preview>;
 }
 
 export type QuestionBylineProps = ComponentProps<typeof parts.Byline>;
 
+const bylineText: NonNullable<QuestionBylineProps["children"]> = ({ text, at }) =>
+  at ? <time dateTime={at}>{text}</time> : text;
+
 /** Who answered and when, from `answeredBy` and `answeredAt`, unless you pass children. */
-export function QuestionByline({
-  children = ({ text, at }) => (at ? <time dateTime={at}>{text}</time> : text),
-  ...props
-}: QuestionBylineProps) {
+export function QuestionByline({ children = bylineText, ...props }: QuestionBylineProps) {
   return <parts.Byline {...props}>{children}</parts.Byline>;
 }
 
 export type QuestionSummaryProps = ComponentProps<typeof parts.Summary>;
 
+const summary: NonNullable<QuestionSummaryProps["children"]> = ({ outcome, items }) => (
+  <>
+    <span data-question-outcome="">
+      <QuestionSummaryIcon />
+      {outcome}
+      <QuestionByline />
+    </span>
+    {items.length > 0 ? (
+      <dl>
+        {items.map((item) => (
+          <div key={item.id}>
+            <dt>{item.prompt}</dt>
+            {(item.answer !== undefined || !item.attachments?.length) && (
+              <dd data-empty={item.answer === undefined ? "" : undefined}>{item.answer ?? "No answer"}</dd>
+            )}
+            {item.attachments?.length ? <dd>{item.attachments.map(({ name }) => name).join("\n")}</dd> : null}
+          </div>
+        ))}
+      </dl>
+    ) : null}
+  </>
+);
+
 /** "Answered" with each question and its answer, or "Skipped", then who answered and when, unless you pass children. */
-export function QuestionSummary({
-  children = ({ outcome, items }) => (
-    <>
-      <span data-question-outcome="">
-        <QuestionSummaryIcon />
-        {outcome}
-        <QuestionByline />
-      </span>
-      {items.length > 0 ? (
-        <dl>
-          {items.map((item) => (
-            <div key={item.id}>
-              <dt>{item.prompt}</dt>
-              {(item.answer !== undefined || !item.attachments?.length) && (
-                <dd data-empty={item.answer === undefined ? "" : undefined}>{item.answer ?? "No answer"}</dd>
-              )}
-              {item.attachments?.length ? (
-                <dd>{item.attachments.map(({ name }) => name).join("\n")}</dd>
-              ) : null}
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </>
-  ),
-  ...props
-}: QuestionSummaryProps) {
+export function QuestionSummary({ children = summary, ...props }: QuestionSummaryProps) {
   return <parts.Summary {...props}>{children}</parts.Summary>;
 }
 

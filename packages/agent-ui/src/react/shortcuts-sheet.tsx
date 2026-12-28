@@ -24,19 +24,20 @@ export type ShortcutsSheetListProps = ComponentProps<typeof parts.List>;
 export type ShortcutsSheetEmptyProps = ComponentProps<typeof parts.Empty>;
 export type ShortcutsSheetCloseProps = ComponentProps<typeof parts.Close>;
 
+const triggerLabel: NonNullable<ShortcutsSheetTriggerProps["children"]> = ({ label }) => label;
+
 /** Opens the sheet. Its `label`, unless you pass children. */
-export function ShortcutsSheetTrigger({
-  children = ({ label }) => label,
-  ...props
-}: ShortcutsSheetTriggerProps) {
+export function ShortcutsSheetTrigger({ children = triggerLabel, ...props }: ShortcutsSheetTriggerProps) {
   return <parts.Trigger {...props}>{children}</parts.Trigger>;
 }
 
 /** Dims the page behind the sheet. */
 export const ShortcutsSheetBackdrop = parts.Backdrop;
 
+const titleLabel: NonNullable<ShortcutsSheetTitleProps["children"]> = ({ label }) => label;
+
 /** The sheet's title, the `label`, unless you pass children. */
-export function ShortcutsSheetTitle({ children = ({ label }) => label, ...props }: ShortcutsSheetTitleProps) {
+export function ShortcutsSheetTitle({ children = titleLabel, ...props }: ShortcutsSheetTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
@@ -62,8 +63,10 @@ export function ShortcutsSheetList({ children = GROUPS, ...props }: ShortcutsShe
   return <parts.List {...props}>{children}</parts.List>;
 }
 
+const emptyLine: NonNullable<ShortcutsSheetEmptyProps["children"]> = ({ text }) => text;
+
 /** What the sheet says when nothing is listed, the `emptyText`, unless you pass children. */
-export function ShortcutsSheetEmpty({ children = ({ text }) => text, ...props }: ShortcutsSheetEmptyProps) {
+export function ShortcutsSheetEmpty({ children = emptyLine, ...props }: ShortcutsSheetEmptyProps) {
   return <parts.Empty {...props}>{children}</parts.Empty>;
 }
 

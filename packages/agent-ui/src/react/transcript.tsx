@@ -61,43 +61,47 @@ export function TranscriptSearch({ children = searchField, ...props }: Transcrip
 
 export type TranscriptCountProps = ComponentProps<typeof parts.Count>;
 
+const defaultCount: NonNullable<TranscriptCountProps["children"]> = ({ text }) => text;
+
 /** "3 matches" while there's a search, unless you pass children. */
-export function TranscriptCount({ children = ({ text }) => text, ...props }: TranscriptCountProps) {
+export function TranscriptCount({ children = defaultCount, ...props }: TranscriptCountProps) {
   return <parts.Count {...props}>{children}</parts.Count>;
 }
 
 export type TranscriptListProps = ComponentProps<typeof parts.List>;
 
+const defaultList: NonNullable<TranscriptListProps["children"]> = ({ rows }) =>
+  rows.map((row) => <TranscriptSegment key={row.key} value={row.key} />);
+
 /** A `TranscriptSegment` for each segment in view, unless you pass children. */
-export function TranscriptList({
-  children = ({ rows }) => rows.map((row) => <TranscriptSegment key={row.key} value={row.key} />),
-  ...props
-}: TranscriptListProps) {
+export function TranscriptList({ children = defaultList, ...props }: TranscriptListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
 export type TranscriptSegmentProps = ComponentProps<typeof parts.Segment>;
+
+const defaultSegment: NonNullable<TranscriptSegmentProps["children"]> = ({ canSeek }) => (
+  <>
+    <div data-transcript-header="">
+      <TranscriptSpeaker />
+      {canSeek ? (
+        <TranscriptSeek>
+          <TranscriptTime />
+        </TranscriptSeek>
+      ) : (
+        <TranscriptTime />
+      )}
+    </div>
+    <TranscriptText />
+  </>
+);
 
 /**
  * The segment whose id is `value`: its speaker, its time, and its text, unless you pass children. Memoized, so
  * segments playback doesn't reach aren't rendered again.
  */
 export const TranscriptSegment = memo(function TranscriptSegment({
-  children = ({ canSeek }) => (
-    <>
-      <div data-transcript-header="">
-        <TranscriptSpeaker />
-        {canSeek ? (
-          <TranscriptSeek>
-            <TranscriptTime />
-          </TranscriptSeek>
-        ) : (
-          <TranscriptTime />
-        )}
-      </div>
-      <TranscriptText />
-    </>
-  ),
+  children = defaultSegment,
   ...props
 }: TranscriptSegmentProps) {
   return <parts.Segment {...props}>{children}</parts.Segment>;
@@ -105,45 +109,47 @@ export const TranscriptSegment = memo(function TranscriptSegment({
 
 export type TranscriptSpeakerProps = ComponentProps<typeof parts.Speaker>;
 
+const defaultSpeaker: NonNullable<TranscriptSpeakerProps["children"]> = ({ speaker }) => marked(speaker);
+
 /** The speaker, with what the search matched marked, unless you pass children. */
-export function TranscriptSpeaker({
-  children = ({ speaker }) => marked(speaker),
-  ...props
-}: TranscriptSpeakerProps) {
+export function TranscriptSpeaker({ children = defaultSpeaker, ...props }: TranscriptSpeakerProps) {
   return <parts.Speaker {...props}>{children}</parts.Speaker>;
 }
 
 export type TranscriptTimeProps = ComponentProps<typeof parts.Time>;
 
+const defaultTime: NonNullable<TranscriptTimeProps["children"]> = ({ time }) => time;
+
 /** When the segment starts, like "1:05", unless you pass children. */
-export function TranscriptTime({ children = ({ time }) => time, ...props }: TranscriptTimeProps) {
+export function TranscriptTime({ children = defaultTime, ...props }: TranscriptTimeProps) {
   return <parts.Time {...props}>{children}</parts.Time>;
 }
 
 export type TranscriptTextProps = ComponentProps<typeof parts.Text>;
 
+const defaultText: NonNullable<TranscriptTextProps["children"]> = ({ words }) =>
+  words.map((value, index) => (
+    <Fragment key={value}>
+      {index > 0 && " "}
+      <TranscriptWord value={value} />
+    </Fragment>
+  ));
+
 /** A `TranscriptWord` for each of the segment's words, a space apart, or its whole text, unless you pass children. */
-export function TranscriptText({
-  children = ({ words }) =>
-    words.map((value, index) => (
-      <Fragment key={value}>
-        {index > 0 && " "}
-        <TranscriptWord value={value} />
-      </Fragment>
-    )),
-  ...props
-}: TranscriptTextProps) {
+export function TranscriptText({ children = defaultText, ...props }: TranscriptTextProps) {
   return <parts.Text {...props}>{children}</parts.Text>;
 }
 
 export type TranscriptWordProps = ComponentProps<typeof parts.Word>;
+
+const defaultWord: NonNullable<TranscriptWordProps["children"]> = ({ text }) => marked(text);
 
 /**
  * The word whose `value` is `"<segment id>/<index>"`, or a segment's whole text without words, with what the search
  * matched marked, unless you pass children. Memoized, so only the words playback starts and stops render again.
  */
 export const TranscriptWord = memo(function TranscriptWord({
-  children = ({ text }) => marked(text),
+  children = defaultWord,
   ...props
 }: TranscriptWordProps) {
   return <parts.Word {...props}>{children}</parts.Word>;

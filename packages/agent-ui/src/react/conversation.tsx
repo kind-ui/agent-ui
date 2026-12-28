@@ -93,11 +93,10 @@ export const ConversationErrorIcon = conversation.ErrorIcon;
 
 export type ConversationErrorTextProps = ComponentProps<typeof conversation.ErrorText>;
 
+const errorWords: NonNullable<ConversationErrorTextProps["children"]> = ({ error }) => error;
+
 /** The `error` option's words, unless you pass children. */
-export function ConversationErrorText({
-  children = ({ error }) => error,
-  ...props
-}: ConversationErrorTextProps) {
+export function ConversationErrorText({ children = errorWords, ...props }: ConversationErrorTextProps) {
   return <conversation.ErrorText {...props}>{children}</conversation.ErrorText>;
 }
 
@@ -110,11 +109,13 @@ export function ConversationRetry({ children = "Retry", ...props }: Conversation
 
 export type ConversationEarlierProps = ComponentProps<typeof conversation.Earlier>;
 
+const earlierLabel: NonNullable<ConversationEarlierProps["children"]> = ({ label }) => label;
+
 /**
  * At the top while `onLoadEarlier` is set: "Loading earlier messages" while it loads, "Beginning of conversation" once
  * `hasEarlier` is `false`, unless you pass children. Always its own height, so its words changing moves nothing.
  */
-export function ConversationEarlier({ children = ({ label }) => label, ...props }: ConversationEarlierProps) {
+export function ConversationEarlier({ children = earlierLabel, ...props }: ConversationEarlierProps) {
   return <conversation.Earlier {...props}>{children}</conversation.Earlier>;
 }
 
@@ -130,29 +131,28 @@ export function ConversationNewSince({
 
 export type ConversationMarksProps = ComponentProps<typeof conversation.Marks>;
 
+const trackMarks: NonNullable<ConversationMarksProps["children"]> = ({ marks, turns, minimap }) => (
+  <>
+    {minimap ? <ConversationMinimap /> : null}
+    {marks.map((step) => (
+      <ConversationMark key={step} value={String(step)} />
+    ))}
+    {turns.length > 0 ? (
+      <conversation.TurnRail>
+        {turns.map((index, i) => (
+          <conversation.TurnMark key={index} value={String(index)} ordinal={i + 1} />
+        ))}
+      </conversation.TurnRail>
+    ) : null}
+  </>
+);
+
 /**
  * The track beside the scrollbar that shows each message in `marks`, one `ConversationMark` per 4px step that holds
  * one, unless you pass children. Also renders the keyboard-operable shortcuts from `turnMarks`, and with `minimap`
  * the whole conversation to scale, `ConversationMinimap`.
  */
-export function ConversationMarks({
-  children = ({ marks, turns, minimap }) => (
-    <>
-      {minimap ? <ConversationMinimap /> : null}
-      {marks.map((step) => (
-        <ConversationMark key={step} value={String(step)} />
-      ))}
-      {turns.length > 0 ? (
-        <conversation.TurnRail>
-          {turns.map((index, i) => (
-            <conversation.TurnMark key={index} value={String(index)} ordinal={i + 1} />
-          ))}
-        </conversation.TurnRail>
-      ) : null}
-    </>
-  ),
-  ...props
-}: ConversationMarksProps) {
+export function ConversationMarks({ children = trackMarks, ...props }: ConversationMarksProps) {
   return <conversation.Marks {...props}>{children}</conversation.Marks>;
 }
 

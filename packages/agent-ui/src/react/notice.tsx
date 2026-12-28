@@ -54,14 +54,18 @@ export const NoticeDismiss = parts.Dismiss;
 
 export type NoticeTitleProps = ComponentProps<typeof parts.Title>;
 
+const titleLabel: NonNullable<NoticeTitleProps["children"]> = ({ label }) => label;
+
 /** The `label`, unless you pass children. Rendered only with a `label`. */
-export function NoticeTitle({ children = ({ label }) => label, ...props }: NoticeTitleProps) {
+export function NoticeTitle({ children = titleLabel, ...props }: NoticeTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type NoticeResetProps = ComponentProps<typeof parts.Reset>;
 
+const resetText: NonNullable<NoticeResetProps["children"]> = ({ text }) => text;
+
 /** When the limit resets, like "Resets Tuesday at 9:00 AM.", unless you pass children. Rendered only with `resetsAt`. */
-export function NoticeReset({ children = ({ text }) => text, ...props }: NoticeResetProps) {
+export function NoticeReset({ children = resetText, ...props }: NoticeResetProps) {
   return <parts.Reset {...props}>{children}</parts.Reset>;
 }

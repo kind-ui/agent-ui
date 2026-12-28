@@ -49,68 +49,79 @@ export const TerminalViewport = parts.Viewport;
 
 export type TerminalTitleProps = ComponentProps<typeof parts.Title>;
 
+const defaultTitle: NonNullable<TerminalTitleProps["children"]> = ({ spans }) =>
+  // biome-ignore lint/suspicious/noArrayIndexKey: the pieces never move.
+  spans.map((piece, index) =>
+    index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
+  );
+
 /** The command, or the `label`, or "Run <command>?" while the approval waits, unless you pass children. */
-export function TerminalTitle({
-  children = ({ spans }) =>
-    // biome-ignore lint/suspicious/noArrayIndexKey: the pieces never move.
-    spans.map((piece, index) =>
-      index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
-    ),
-  ...props
-}: TerminalTitleProps) {
+export function TerminalTitle({ children = defaultTitle, ...props }: TerminalTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type TerminalExitProps = ComponentProps<typeof parts.Exit>;
 
+const defaultExit: NonNullable<TerminalExitProps["children"]> = ({ text }) => text;
+
 /** "Exit N" once there's an exit code other than 0, unless you pass children. */
-export function TerminalExit({ children = ({ text }) => text, ...props }: TerminalExitProps) {
+export function TerminalExit({ children = defaultExit, ...props }: TerminalExitProps) {
   return <parts.Exit {...props}>{children}</parts.Exit>;
 }
 
 export type TerminalMetaProps = ComponentProps<typeof parts.Meta>;
 
+const defaultMeta: NonNullable<TerminalMetaProps["children"]> = ({ text }) => text;
+
 /** "Waiting for approval" while the approval waits, else the duration as "6 sec", unless you pass children. */
-export function TerminalMeta({ children = ({ text }) => text, ...props }: TerminalMetaProps) {
+export function TerminalMeta({ children = defaultMeta, ...props }: TerminalMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type TerminalApprovalProps = ComponentProps<typeof parts.Approval>;
 
+const defaultApproval: NonNullable<TerminalApprovalProps["children"]> = (confirmation) => (
+  <Confirmation {...confirmation} />
+);
+
 /**
  * A Confirmation for the command's approval while it has one: the choices whose callbacks are set while the request
  * waits, then what was decided. Pass children to render it yourself.
  */
-export function TerminalApproval({
-  children = (confirmation) => <Confirmation {...confirmation} />,
-  ...props
-}: TerminalApprovalProps) {
+export function TerminalApproval({ children = defaultApproval, ...props }: TerminalApprovalProps) {
   return <parts.Approval {...props}>{children}</parts.Approval>;
 }
 
 export type TerminalCommandProps = ComponentProps<typeof parts.Command>;
 
+const defaultCommand: NonNullable<TerminalCommandProps["children"]> = ({ command }) => command;
+
 /**
  * The command after its prompt, which the stylesheet draws, unless you pass children. Present only while a `label`
  * replaces the command as the title.
  */
-export function TerminalCommand({ children = ({ command }) => command, ...props }: TerminalCommandProps) {
+export function TerminalCommand({ children = defaultCommand, ...props }: TerminalCommandProps) {
   return <parts.Command {...props}>{children}</parts.Command>;
 }
 
 export type TerminalOutputStatusProps = ComponentProps<typeof parts.OutputStatus>;
 
-export function TerminalOutputStatus({ children = ({ text }) => text, ...props }: TerminalOutputStatusProps) {
+const defaultOutputStatus: NonNullable<TerminalOutputStatusProps["children"]> = ({ text }) => text;
+
+export function TerminalOutputStatus({
+  children = defaultOutputStatus,
+  ...props
+}: TerminalOutputStatusProps) {
   return <parts.OutputStatus {...props}>{children}</parts.OutputStatus>;
 }
 
 export type TerminalOutputProps = ComponentProps<typeof parts.Output>;
 
+const defaultLines: NonNullable<TerminalOutputProps["children"]> = ({ rows }) =>
+  rows.map((row) => <TerminalLine key={row.index} index={row.index} />);
+
 /** A `TerminalLine` for each line in view, unless you pass children. */
-export function TerminalOutput({
-  children = ({ rows }) => rows.map((row) => <TerminalLine key={row.index} index={row.index} />),
-  ...props
-}: TerminalOutputProps) {
+export function TerminalOutput({ children = defaultLines, ...props }: TerminalOutputProps) {
   return <parts.Output {...props}>{children}</parts.Output>;
 }
 
@@ -119,26 +130,28 @@ const spanStyle = (span: AnsiSpan) =>
 
 export type TerminalLineProps = ComponentProps<typeof parts.Line>;
 
+const defaultSpans: NonNullable<TerminalLineProps["children"]> = ({ spans }) =>
+  spans.map((span, index) => (
+    <span
+      key={index}
+      style={spanStyle(span)}
+      data-bold={span.bold ? "" : undefined}
+      data-dim={span.dim ? "" : undefined}
+      data-italic={span.italic ? "" : undefined}
+      data-underline={span.underline ? "" : undefined}
+      data-strike={span.strike ? "" : undefined}
+    >
+      {span.text}
+    </span>
+  ));
+
 /**
  * One line of output, its `index`th, as styled spans, unless you pass children. Memoized, so a line that moved or
  * didn't change isn't rendered again when the lines in view change.
  */
 export const TerminalLine = memo(function TerminalLine({
   value,
-  children = ({ spans }) =>
-    spans.map((span, index) => (
-      <span
-        key={index}
-        style={spanStyle(span)}
-        data-bold={span.bold ? "" : undefined}
-        data-dim={span.dim ? "" : undefined}
-        data-italic={span.italic ? "" : undefined}
-        data-underline={span.underline ? "" : undefined}
-        data-strike={span.strike ? "" : undefined}
-      >
-        {span.text}
-      </span>
-    )),
+  children = defaultSpans,
   ...props
 }: TerminalLineProps) {
   return (
