@@ -72,7 +72,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run audit
+      # After lint and the build, the type checks and tests run four at a time, one per core.
       - run: npm run check:fast
+        env:
+          KIND_CHECKS_JOBS: 4
 
   packed:
     name: Packed

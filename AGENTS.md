@@ -490,7 +490,7 @@ Differences between the plan's named APIs and the pinned UI SDK version. Tasks 2
 | `npm run dev:docs` / `build:docs` | `build`, then the docs site's dev server / static export to `apps/docs/out` |
 | `npm run changeset` / `version-packages` | add a changeset / apply pending changesets (the version PR runs it) |
 
-Composite scripts go through `scripts/run-checks.mjs`, and every stage is required. Every new check script joins `npm run check`.
+Composite scripts go through `scripts/run-checks.mjs`, and every stage is required. With `KIND_CHECKS_JOBS=<n>` (CI's Fast job sets 4) it runs each stage once and the read-only ones (type checks, `test:scripts`, `test:unit`) up to *n* at a time, printing each one's output when it ends; without it, stages run one by one as listed. Every new check script joins `npm run check`.
 
 ## Dependency audit
 
