@@ -145,6 +145,23 @@ test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.ok(expand("check:fast").includes("lint:guard"));
 });
 
+test("each check plan builds the package once before its consumers", () => {
+  for (const [target, firstConsumer] of [
+    ["check:fast", "typecheck:extra"],
+    ["check", "typecheck:extra"],
+    ["check:packed", "check:size:run"],
+    ["typecheck", "typecheck:extra"],
+    ["test:unit", "test:unit:run"],
+    ["check:size", "check:size:run"],
+    ["dev:docs", "dev:docs:run"],
+    ["build:docs", "build:docs:run"],
+  ]) {
+    const plan = expand(target);
+    assert.equal(plan.filter((stage) => stage === "build").length, 1, target);
+    assert.ok(plan.indexOf("build") < plan.indexOf(firstConsumer), target);
+  }
+});
+
 test("check:fast batches only the typechecks after the build, and only with more than one job", () => {
   const plan = expand("check:fast");
   assert.ok(batches(plan).every((batch) => batch.length === 1));
