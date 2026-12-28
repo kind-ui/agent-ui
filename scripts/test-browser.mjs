@@ -10,9 +10,6 @@ const cli = fileURLToPath(import.meta.resolve("@playwright/test/cli"));
 const reporter = fileURLToPath(new URL("./browser-count-reporter.mjs", import.meta.url));
 const limit = 250;
 const args = process.argv.slice(2);
-const separator = args.indexOf("--");
-const options = args.slice(0, separator === -1 ? args.length : separator);
-const positional = args.slice(options.length);
 const override = "KIND_BROWSER_UNGUARDED=1";
 
 let child;
@@ -65,19 +62,11 @@ async function main() {
     writeFileSync(fd, `${process.pid}\n${process.cwd()}\n`);
     // Listing ignores focus when sharding; reject .only rather than count the wrong shard.
     const guardedOptions = ["--workers=2", "--forbid-only"];
+    // Prepend --list so no user option can consume it; keep selection arguments untouched.
     const discovery = promisify(execFile)(
       process.execPath,
-      [
-        cli,
-        "test",
-        ...guardedOptions,
-        ...options,
-        "--list",
-        `--reporter=${reporter}`,
-        "--add-reporter=null",
-        ...positional,
-      ],
-      { timeout: 60_000 },
+      [cli, "test", "--list", ...guardedOptions, ...args],
+      { env: { ...process.env, PW_TEST_REPORTER: reporter }, timeout: 60_000 },
     );
     child = discovery.child;
     const { stdout, stderr } = await discovery;
