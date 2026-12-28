@@ -30,8 +30,8 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       docs: ${{ steps.changes.outputs.docs }}
+      browser: ${{ steps.changes.outputs.browser }}
       full-browser: ${{ steps.full-browser.outputs.enabled }}
-      browser-matrix: ${{ steps.browser.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,17 +47,32 @@ jobs:
       - id: full-browser
         if: (github.event_name == 'pull_request' && steps.changes.outputs.release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.full-browser)
         run: echo "enabled=true" >> "$GITHUB_OUTPUT"
-      - if: github.event_name != 'push' && steps.changes.outputs.browser == 'true'
-        uses: ./.github/actions/setup
+
+  # Its own job, so Fast, Packed and Docs start once Changes has read the diff.
+  plan:
+    name: Browser plan
+    needs: changes
+    if: github.event_name != 'push' && (needs.changes.outputs.browser == 'true' || needs.changes.outputs.full-browser == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      browser-matrix: ${{ steps.browser.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The planner diffs against the first parent, as Changes does.
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
       - id: browser
-        if: github.event_name != 'push' && steps.changes.outputs.browser == 'true' && steps.full-browser.outputs.enabled != 'true'
+        if: needs.changes.outputs.full-browser != 'true'
         env:
           SMOKE: ${{ github.event_name == 'workflow_dispatch' && '--smoke' || '' }}
         run: |
           # shellcheck disable=SC2086 # SMOKE is empty or one argument.
           node scripts/affected-specs.mjs --ci $SMOKE
       # Finish saving the caches before the shards fan out, even on a cold cache.
-      - if: steps.full-browser.outputs.enabled == 'true' || (steps.browser.outputs.matrix != '' && steps.browser.outputs.matrix != '[]')
+      - if: needs.changes.outputs.full-browser == 'true' || (steps.browser.outputs.matrix != '' && steps.browser.outputs.matrix != '[]')
         uses: ./.github/actions/playwright
 
   fast:
@@ -111,15 +126,15 @@ jobs:
 
   browser:
     name: Browser (${{ matrix.layer }} ${{ matrix.shard }}/${{ matrix.of }})
-    needs: changes
-    if: needs.changes.outputs.browser-matrix != '' && needs.changes.outputs.browser-matrix != '[]'
+    needs: [changes, plan]
+    if: needs.plan.outputs.browser-matrix != '' && needs.plan.outputs.browser-matrix != '[]'
     runs-on: ubuntu-latest
     # The plan keeps a shard near 10 minutes; this timeout is only a guard.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.browser-matrix) }}
+        include: ${{ fromJSON(needs.plan.outputs.browser-matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,7 +163,7 @@ jobs:
   # The full browser suite on release PRs and manual opt-in runs. See .github/CI.md.
   full:
     name: Full (${{ matrix.layer }} ${{ matrix.shard }}/${{ matrix.of }})
-    needs: changes
+    needs: [changes, plan]
     if: needs.changes.outputs.full-browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -234,7 +249,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [changes, fast, packed, docs, browser, full, report]
+    needs: [changes, plan, fast, packed, docs, browser, full, report]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
