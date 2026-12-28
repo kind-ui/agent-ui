@@ -62,6 +62,10 @@ Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, 
 
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
 
+For local diagnosis, `npm run test:browser` counts the selection before launching browsers, refuses more than 250 tests, and allows only one guarded run across linked worktrees. It defaults to two workers; `--workers` overrides that default. Use `npm run test:browser -- --list` to see the selection without starting fixture servers or taking the lock.
+
+Use `--grep` or a file filter instead of `test.only`, since Playwright's list mode doesn't apply focus before sharding. For an intentional exception (including UI mode), set `KIND_BROWSER_UNGUARDED=1` or call `npx playwright test` directly. Both skip all safeguards, including the worker default. CI and the cold-render command above are unchanged. If a forced termination leaves a lock, read the PID and worktree from the printed lock file and remove it only after confirming the run and its child processes have stopped.
+
 ## Rules
 
 - No `schedule` triggers, and no bots but Dependabot: no Renovate or auto-merge.

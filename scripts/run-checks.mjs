@@ -22,7 +22,7 @@ const stages = {
   "typecheck:no-ai": ["npx", "tsc", "-p", "tests/types/no-ai/tsconfig.json"],
   "test:scripts": ["node", "--test", "scripts/tests/*.test.mjs"],
   "test:unit:run": ["node", "--test", "packages/agent-ui/tests/core/*.test.mjs"],
-  "test:browser": ["npx", "playwright", "test"],
+  "test:browser": ["node", "scripts/test-browser.mjs"],
   "check:package": ["node", "scripts/check-package.mjs"],
   "check:size:run": ["node", "scripts/check-size.mjs"],
   "build:registry": ["node", "scripts/build-registry.mjs"],
