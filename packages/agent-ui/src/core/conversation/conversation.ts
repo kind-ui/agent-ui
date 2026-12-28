@@ -18,6 +18,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js";
 import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import { createPendingAction } from "../pending.js";
@@ -25,11 +26,13 @@ import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from ".
 import { isSending } from "../sending.js";
 import { followStick, newMessages, nextFollowState } from "./follow.js";
 import type { TurnPreview } from "./follow-minimap.js";
+import { CONVERSATION_MESSAGES, type ConversationMessages } from "./messages.js";
 import type { Minimap } from "./minimap.js";
 
 type TurnCard = ReturnType<typeof import("./minimap.js")["createTurnPreviewCard"]>;
 
 import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
+import { type ConversationVisibleRange, frameRange, visibleRange } from "./range.js";
 import { bindConversationSelection } from "./selection.js";
 
 export type ConversationController = {
@@ -87,7 +90,7 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 const isRunning = (status: ConversationActivity["status"]) =>
   status === "submitted" || status === "streaming";
 
-export type ConversationOptions = {
+export type ConversationOptions = LabelOptions<ConversationMessages> & {
   /** The conversation's role: `log` (default), `region`, `feed`, `group`, `none`, or `presentation`. */
   role?: ConversationRole;
   /** How the conversation's content is announced. Defaults to `polite`. */
@@ -129,6 +132,8 @@ export type ConversationOptions = {
   rowKey?: (index: number) => string;
   /** Called with the rows to render whenever they change, with `virtualize`. */
   onRowsChange?: (rows: readonly VirtualItem[]) => void;
+  /** Reports the first and last visible rows, excluding overscan, or null when none are visible. */
+  onVisibleRangeChange?: ((range: ConversationVisibleRange | null) => void) | undefined;
   /** A handle from `createConversationController()`, to scroll and read the conversation from outside it. */
   controller?: ConversationController;
   /**
@@ -215,6 +220,7 @@ export type ConversationOptions = {
 };
 
 export type ConversationState = {
+  t: Translate<ConversationMessages>;
   role: ConversationRole;
   live: NonNullable<ConversationOptions["aria-live"]>;
   /** The `messageCount` option. */
@@ -367,6 +373,7 @@ const statusOf = (options: ConversationOptions): ConversationStatus =>
   options.status && STATUSES.includes(options.status) ? options.status : "ready";
 
 const presentation = (options: ConversationOptions) => ({
+  t: translatorFor(CONVERSATION_MESSAGES, options),
   role: conversationRoles.find((role) => role === options.role) ?? "log",
   live: options["aria-live"] ?? options.ariaLive ?? "polite",
   messageCount: options.messageCount ?? 0,
@@ -419,8 +426,8 @@ const seededRows = (options: ConversationOptions): Pick<ConversationState, "rows
 const isEmpty = (state: ConversationState) => state.status === "ready" && state.messageCount === 0;
 
 /** The earlier part's words: "Loading earlier messages", "Beginning of conversation", or none. */
-export const earlierLabel = ({ loadingEarlier, hasEarlier }: ConversationState) =>
-  loadingEarlier ? "Loading earlier messages" : hasEarlier ? "" : "Beginning of conversation";
+export const earlierLabel = ({ loadingEarlier, hasEarlier, t }: ConversationState) =>
+  loadingEarlier ? t("loadingEarlier") : hasEarlier ? "" : t("beginningOfConversation");
 
 const showsEarlier = (state: ConversationState) =>
   state.canLoadEarlier && state.status === "ready" && state.messageCount > 0;
@@ -490,6 +497,8 @@ const outsideRows = <Props extends object>() => selects<ConversationState, Conve
 export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   name: "kind-conversation",
   options: {
+    messages: "value",
+    labels: "value",
     role: "string",
     "aria-live": "string",
     ariaLive: "string",
@@ -500,6 +509,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     estimateRow: "value",
     rowKey: "value",
     onRowsChange: "callback",
+    onVisibleRangeChange: "callback",
     controller: "value",
     motion: "string",
     status: "string",
@@ -613,6 +623,50 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       return pad ?? 0;
     };
 
+    let orderedRows: number[] | undefined;
+    const range = frameRange(
+      () => {
+        const viewport = context.element("viewport");
+        if (!viewport?.isConnected || status !== "ready") return null;
+        const top = viewport.getBoundingClientRect().top + viewport.clientTop;
+        const bottom = top + viewport.clientHeight;
+        if (top === bottom) return null;
+        if (store.get().virtualize) {
+          let first: number | undefined;
+          let last: number | undefined;
+          for (const { index } of store.get().rows) {
+            const rect = rowElements.get(index)?.getBoundingClientRect();
+            if (!rect || rect.top >= bottom || rect.bottom <= top || !rect.height) continue;
+            first ??= index;
+            last = index;
+          }
+          return first !== undefined && last !== undefined ? visibleRange(first, last, keyOf) : null;
+        }
+        orderedRows ??= [...rowElements.keys()].sort((a, b) => a - b);
+        const indices = orderedRows;
+        const boundary = (edge: number, side: "top" | "bottom") => {
+          let low = 0;
+          let high = indices.length;
+          while (low < high) {
+            const middle = (low + high) >>> 1;
+            const index = indices[middle];
+            const rect = index === undefined ? undefined : rowElements.get(index)?.getBoundingClientRect();
+            if (rect && (side === "top" ? rect.top < edge : rect.bottom <= edge)) low = middle + 1;
+            else high = middle;
+          }
+          return low;
+        };
+        const first = boundary(top, "bottom");
+        const last = boundary(bottom, "top") - 1;
+        const firstIndex = indices[first];
+        const lastIndex = indices[last];
+        return first <= last && firstIndex !== undefined && lastIndex !== undefined
+          ? visibleRange(firstIndex, lastIndex, keyOf)
+          : null;
+      },
+      () => context.options().onVisibleRangeChange,
+    );
+
     const virtual = createVirtualizer({
       count: () => context.options().messageCount ?? 0,
       estimate: (index) => estimateOf(context.options())(index),
@@ -634,6 +688,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       const changed = reserve !== undefined && reserve !== store.get().reserve;
       store.set({ rows, size: virtual.size(), ...(changed && { reserve }) });
       context.options().onRowsChange?.(rows);
+      range.schedule();
       if (reserve !== undefined) settleTurn(reserve, changed);
     });
 
@@ -809,6 +864,22 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     let content: HTMLElement | undefined;
     let observer: MutationObserver | undefined;
     let resize: ResizeObserver | undefined;
+    let rangeResize: ResizeObserver | undefined;
+    const watchRange = () => {
+      const viewport = context.element("viewport");
+      if (!viewport || !context.options().onVisibleRangeChange) {
+        rangeResize?.disconnect();
+        rangeResize = undefined;
+        range.reset();
+        return;
+      }
+      if (!rangeResize) {
+        rangeResize = new ResizeObserver(range.schedule);
+        rangeResize.observe(viewport);
+        if (content && !store.get().virtualize) rangeResize.observe(content);
+      }
+      range.schedule();
+    };
     const notify = () => {
       for (const listener of [...listeners]) listener();
     };
@@ -964,6 +1035,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       // Messages that arrive while loading, or with the load, are history: they don't play the entrance.
       if (next !== "ready" || loaded) newestEntered = Math.max(newestEntered, count - 1);
       if (waiting && count > 0 && next === "ready") restore(waiting);
+      watchRange();
     });
 
     const focusFallback = () => {
@@ -1262,13 +1334,20 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       bindMotion: motion.bind,
       bindPosition: () => {
         if (savedAway(context.options())) restore(saved(context.options()));
-        return save;
+        watchRange();
+        return () => {
+          save();
+          rangeResize?.disconnect();
+          rangeResize = undefined;
+          range.reset();
+        };
       },
       noteScroll: () => {
         // Read only for `positionKey`, a selection or the minimap, so a conversation that has none reads no layout as
         // it scrolls; the minimap reads once a frame.
         const viewport = context.element("viewport");
         if (!viewport) return;
+        range.schedule();
         minimap?.view();
         noteTurn();
         if (resumeAfterSelection && !scrolledDuringSelection && scrollTopOf(viewport) < selectionTop - 1)
@@ -1294,6 +1373,8 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       recovery,
       bindRow: (el, index) => {
         rowElements.set(index, el);
+        orderedRows = undefined;
+        if (context.element("viewport")) range.schedule();
         if (anchor !== undefined && index >= anchor) {
           if (!store.get().virtualize) turnRows?.observe(el);
           fitTurn();
@@ -1309,12 +1390,16 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         });
         return () => {
           if (rowElements.get(index) === el) rowElements.delete(index);
+          orderedRows = undefined;
+          if (context.element("viewport")) range.schedule();
           turnRows?.unobserve(el);
           notify();
         };
       },
       bindContent: (el) => {
         content = el;
+        if (!store.get().virtualize) rangeResize?.observe(el);
+        range.schedule();
         watch();
         if (resize && !store.get().virtualize) resize.observe(el);
         // A restore waits for the rows' height to be in the page. It settles in the next frame: scrolling from inside
@@ -1322,6 +1407,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         let frame = 0;
         const sized = store.get().virtualize
           ? new ResizeObserver(() => {
+              range.schedule();
               if (!restoring || frame) return;
               frame = requestAnimationFrame(() => {
                 frame = 0;
@@ -1333,6 +1419,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         return () => {
           cancelAnimationFrame(frame);
           sized?.disconnect();
+          rangeResize?.unobserve(el);
           trackControl();
           content = undefined;
           watch();

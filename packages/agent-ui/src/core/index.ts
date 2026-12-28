@@ -216,6 +216,7 @@ export {
   type ConversationRetryDetails,
   type ConversationState,
   type ConversationStatus,
+  type ConversationVisibleRange,
   conversationPrimitive,
   createConversationController,
   createFollowController,
@@ -571,6 +572,7 @@ export {
   type QuestionPrimitive,
   type QuestionState,
   type QuestionStepChangeReason,
+  type QuestionSubmittedAttachments,
   type QuestionSummaryItem,
   type QuestionTextState,
   type QuestionValueChangeReason,
@@ -954,9 +956,12 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
+export type { ConversationMessages } from "./conversation/messages.js";
 export { toastRegionQueue } from "./toast-source.js";
 export {
+  TOASTER_MESSAGES,
   type ToastAdapter,
+  type ToasterMessages,
   type ToasterOptions,
   type ToastPromiseMessages,
   type ToastQueue,

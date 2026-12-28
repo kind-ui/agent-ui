@@ -765,7 +765,7 @@ export function DiffComposerCell(props: DiffComposerCellProps) {
                     defaultValue={input().defaultValue}
                     readonly={input().readOnly}
                     aria-label={input().label}
-                    placeholder="Leave a comment"
+                    placeholder={input().placeholder}
                     rows={3}
                   />
                 </Loading>

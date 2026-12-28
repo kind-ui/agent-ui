@@ -403,7 +403,7 @@ export const DiffComposerCell = withDefault(
           defaultValue: input.defaultValue,
           readOnly: input.readOnly,
           "aria-label": input.label,
-          placeholder: "Leave a comment",
+          placeholder: input.placeholder,
           rows: 3,
         }),
       state.composer?.error ? h("span", { "data-diff-error": "" }, state.composer.error) : null,

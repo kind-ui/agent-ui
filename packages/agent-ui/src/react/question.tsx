@@ -339,7 +339,12 @@ export function QuestionSummary({
           {items.map((item) => (
             <div key={item.id}>
               <dt>{item.prompt}</dt>
-              <dd data-empty={item.answer === undefined ? "" : undefined}>{item.answer ?? "No answer"}</dd>
+              {(item.answer !== undefined || !item.attachments?.length) && (
+                <dd data-empty={item.answer === undefined ? "" : undefined}>{item.answer ?? "No answer"}</dd>
+              )}
+              {item.attachments?.length ? (
+                <dd>{item.attachments.map(({ name }) => name).join("\n")}</dd>
+              ) : null}
             </div>
           ))}
         </dl>
