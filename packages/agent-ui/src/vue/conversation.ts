@@ -8,7 +8,16 @@ import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, type FunctionalComponent, h, type Slots, type VNodeChild } from "vue";
 import { withMessages } from "./internal/messages.js";
 
-const conversation = createParts(conversationPrimitive, {
+// Vue emits callbacks even without a listener. Keep range measurement opt-in.
+const primitive = Object.defineProperty(
+  Object.assign((options: never) => conversationPrimitive(options), conversationPrimitive, {
+    options: { ...conversationPrimitive.options, onVisibleRangeChange: "action" },
+  }),
+  "name",
+  { value: conversationPrimitive.name },
+) as typeof conversationPrimitive;
+
+const conversation = createParts(primitive, {
   root: "div",
   viewport: "div",
   content: "div",

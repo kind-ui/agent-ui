@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const runner = fileURLToPath(new URL("../test-browser.mjs", import.meta.url));
 const playwright = import.meta.resolve("@playwright/test");
+// A git hook sets GIT_DIR and friends, which would point these git calls at the repository running the hook.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "kind-browser-test-"));
@@ -15,7 +17,7 @@ function fixture(t) {
   const cwd = join(directory, "repo");
   mkdirSync(cwd);
   const git = (...args) => {
-    const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+    const result = spawnSync("git", args, { cwd, encoding: "utf8", env });
     assert.equal(result.status, 0, result.stderr);
   };
   git("init", "-q");
@@ -43,11 +45,11 @@ test("overlap", () => {
     cwd,
     directory,
     git,
-    run: (args, env = {}) =>
+    run: (args, extra = {}) =>
       spawnSync(process.execPath, [runner, ...args], {
         cwd,
         encoding: "utf8",
-        env: { ...process.env, CI: "", KIND_BROWSER_UNGUARDED: "", ...env },
+        env: { ...env, CI: "", KIND_BROWSER_UNGUARDED: "", ...extra },
         timeout: 60_000,
       }),
   };

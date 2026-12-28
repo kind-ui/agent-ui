@@ -6,6 +6,7 @@
     "chat-10",
     "chat-500",
     "virtual",
+    "navigation",
     "turns",
     "turns-virtual",
     "remount",
@@ -22,6 +23,7 @@
   import {
     type ConversationState,
     type ConversationStatus,
+    type ConversationVisibleRange,
     createConversationController,
   } from "@kind-ui/agent-ui/core";
   import { flushSync } from "svelte";
@@ -69,6 +71,7 @@
     "chat-10": 10,
     "chat-500": 500,
     virtual: 1000,
+    navigation: 1000,
     turns: 32,
     "turns-virtual": 1000,
     remount: 31,
@@ -77,7 +80,7 @@
   const frame = "m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]";
 
   let count = $derived(counts[variant] ?? 0);
-  let virtualize = $derived(variant === "virtual" || variant === "turns-virtual");
+  let virtualize = $derived(["virtual", "turns-virtual", "navigation"].includes(variant));
   let turnStart = $derived(
     variant.startsWith("turns") ? (index: number) => all[index]?.role === "user" : undefined,
   );
@@ -86,6 +89,7 @@
   let shown = $state(true);
   let appended: number | undefined;
   let older = 0;
+  let range: ConversationVisibleRange | null = null;
 
   let view: { status: ConversationStatus; count: number; error?: string } = $derived({
     status: initials[variant] ?? "ready",
@@ -121,6 +125,7 @@
       stream: (chunk: string) =>
         (all = all.map((m, i) => (i === all.length - 1 ? { ...m, text: m.text + chunk } : m))),
       remove: (n = 1) => (all = all.slice(0, -n)),
+      visibleRange: () => range,
     },
     kindRemount: () =>
       flushSync(() => {
@@ -165,6 +170,7 @@
       {virtualize}
       rowKey={(index: number) => all[index]?.id ?? String(index)}
       {controller}
+      onVisibleRangeChange={variant === "navigation" ? (value) => { range = value; } : undefined}
       {turnStart}
       turnMarks={variant === "turns-virtual" ? [0, 500, 998] : undefined}
       turnPreview={variant === "turns-virtual" ? turnPreviewFixture : undefined}

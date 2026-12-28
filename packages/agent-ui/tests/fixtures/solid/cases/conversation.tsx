@@ -1,4 +1,8 @@
-import { type ConversationStatus, createConversationController } from "@kind-ui/agent-ui/core";
+import {
+  type ConversationStatus,
+  type ConversationVisibleRange,
+  createConversationController,
+} from "@kind-ui/agent-ui/core";
 import { createMemo, createSignal, For, flush, onCleanup, onSettled, Show } from "solid-js";
 import {
   Conversation,
@@ -62,9 +66,10 @@ function Row(props: { message: Message; index: number }) {
   );
 }
 
-function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
+function Chat(props: { count: number; virtualize?: boolean; turns?: boolean; navigation?: boolean }) {
   const [all, setAll] = createSignal(messages(0, props.count));
   const controller = createConversationController();
+  let range: ConversationVisibleRange | null = null;
   onSettled(() => {
     let appended = props.count;
     let older = 0;
@@ -84,6 +89,7 @@ function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
         stream: (chunk: string) =>
           setAll((list) => list.map((m, i) => (i === list.length - 1 ? { ...m, text: m.text + chunk } : m))),
         remove: (n = 1) => setAll((list) => list.slice(0, -n)),
+        visibleRange: () => range,
       },
     });
   });
@@ -94,6 +100,13 @@ function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
       virtualize={props.virtualize ?? false}
       rowKey={(index) => all()[index]?.id ?? String(index)}
       controller={controller}
+      onVisibleRangeChange={
+        props.navigation
+          ? (value) => {
+              range = value;
+            }
+          : undefined
+      }
       turnStart={props.turns ? (index) => all()[index]?.role === "user" : undefined}
       turnMarks={props.turns && props.virtualize ? [0, 500, 998] : undefined}
       turnPreview={props.turns && props.virtualize ? turnPreviewFixture : undefined}
@@ -348,6 +361,7 @@ export const cases = {
   "chat-10": () => <Chat count={10} />,
   "chat-500": () => <Chat count={500} />,
   virtual: () => <Chat count={1000} virtualize />,
+  navigation: () => <Chat count={1000} virtualize navigation />,
   turns: () => <Chat count={32} turns />,
   "turns-virtual": () => <Chat count={1000} virtualize turns />,
   remount: () => <Remount />,

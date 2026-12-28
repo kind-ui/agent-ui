@@ -3,6 +3,7 @@ import {
   type ConversationOptions,
   type ConversationRetryDetails,
   type ConversationState,
+  type ConversationVisibleRange,
   conversationPrimitive,
   earlierLabel,
   elementMessages,
@@ -114,7 +115,7 @@ export function defineConversation(): void {
   createParts(conversationPrimitive, {
     root: {
       tag: "kind-conversation",
-      kinds: { canRetry: "boolean", canLoadEarlier: "boolean" },
+      kinds: { canRetry: "boolean", canLoadEarlier: "boolean", trackVisibleRange: "boolean" },
       // A `false` property otherwise reads as a missing attribute.
       defaults: { hasEarlier: true },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
@@ -122,6 +123,7 @@ export function defineConversation(): void {
         messages: elementMessages(el),
         ...((el as KindConversationElement).canRetry ? {} : { onRetry: undefined }),
         ...((el as KindConversationElement).canLoadEarlier ? {} : { onLoadEarlier: undefined }),
+        ...((el as KindConversationElement).trackVisibleRange ? {} : { onVisibleRangeChange: undefined }),
       }),
       api: [
         "scrollToEnd",
@@ -217,6 +219,7 @@ export function defineConversation(): void {
 
 export type KindConversationEvents = {
   rowschange: CustomEvent<{ value: ReturnType<ConversationApi["getRows"]> }>;
+  visiblerangechange: CustomEvent<{ value: ConversationVisibleRange | null }>;
   retry: CustomEvent<ConversationRetryDetails & Pick<UiActionDetail, "waitUntil">>;
   loadearlier: CustomEvent<Pick<UiActionDetail, "waitUntil">>;
 };
@@ -260,6 +263,7 @@ export interface KindConversationElement
     | "keepRow"
   >;
   controller?: ConversationOptions["controller"];
+  trackVisibleRange?: boolean;
   focusFallback?: ConversationOptions["focusFallback"];
   marks?: ConversationOptions["marks"];
   activity?: ConversationOptions["activity"];
