@@ -18,6 +18,7 @@ const parts = createParts(terminalPrimitive, {
   command: "div",
   copy: "button",
   resize: "div",
+  "output-status": "div",
   viewport: "div",
   output: "div",
   line: "div",
@@ -97,6 +98,12 @@ export function TerminalCommand({ children = ({ command }) => command, ...props 
   return <parts.Command {...props}>{children}</parts.Command>;
 }
 
+export type TerminalOutputStatusProps = ComponentProps<typeof parts.OutputStatus>;
+
+export function TerminalOutputStatus({ children = ({ text }) => text, ...props }: TerminalOutputStatusProps) {
+  return <parts.OutputStatus {...props}>{children}</parts.OutputStatus>;
+}
+
 export type TerminalOutputProps = ComponentProps<typeof parts.Output>;
 
 /** A `TerminalLine` for each line in view, unless you pass children. */
@@ -170,6 +177,7 @@ const defaultParts = (resizable: boolean) => (
           <TerminalCommand />
           <TerminalCopy />
         </div>
+        <TerminalOutputStatus />
         {resizable ? (
           <parts.Resize>
             {({ defaultSize, onLayoutCommit }) => (

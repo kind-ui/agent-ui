@@ -3,7 +3,6 @@ import {
   announce,
   createController,
   createFocusRecovery,
-  createStickToBottom,
   createVirtualizer,
   css,
   type FocusRecovery,
@@ -21,7 +20,7 @@ import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js"
 import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import { createPendingAction } from "../pending.js";
 import { isSending } from "../sending.js";
-import { nextFollowState } from "./follow.js";
+import { followStick, newMessages, nextFollowState } from "./follow.js";
 import type { Minimap } from "./minimap.js";
 import { type ConversationPosition, firstInView, indexOfKey, scrollTopOf, scrollViewTo } from "./position.js";
 import { bindConversationSelection } from "./selection.js";
@@ -331,8 +330,6 @@ export type ConversationPrimitive = ReturnType<
   >
 >;
 
-const newMessages = (count: number) => `${count} new message${count === 1 ? "" : "s"}`;
-
 const statusOf = (options: ConversationOptions): ConversationStatus =>
   options.status && STATUSES.includes(options.status) ? options.status : "ready";
 
@@ -499,6 +496,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
     let status = store.get().status;
 
     const apply = (next: typeof follow) => {
+      if (next === follow) return;
       const wasFollowing = follow.following;
       const announced = !next.following && next.newCount > follow.newCount;
       follow = next;
@@ -509,13 +507,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       });
       if (announced) announce(newMessages(next.newCount), { priority: "polite" });
     };
-
-    const stick = createStickToBottom({
-      initial: follow.following,
-      onChange: ({ following }) => {
-        if (following !== follow.following) apply(nextFollowState(follow, { type: "following", following }));
-      },
-    });
+    const stick = followStick(follow.following, () => follow, apply);
 
     const keyOf = (index: number) => context.options().rowKey?.(index) ?? String(index);
     // Rendered wherever the view is, with `virtualize`: the row holding focus, the host's kept row, a row being

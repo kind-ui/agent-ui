@@ -1,6 +1,6 @@
 import type { StepGroupItem, StepStatus } from "../../types/index.js";
 import { durationLabel } from "../time.js";
-import { WORDS } from "../words.js";
+import { plainText, WORDS } from "../words.js";
 
 /** How one kind of step reads: `{ live: "Reading", done: "Read", one: "file", many: "files" }`. */
 export type StepGroupKind = { live: string; done: string; one: string; many: string };
@@ -88,6 +88,7 @@ export function stepGroupLive(
 export type StepGroupTitleInput = {
   status: StepStatus;
   items: readonly StepGroupItem[];
+  count?: number | undefined;
   kinds?: StepGroupKinds | undefined;
   maxClauses?: number | undefined;
   current?: string | undefined;
@@ -113,6 +114,7 @@ const timed = (status: StepStatus, items: readonly StepGroupItem[], titleStyle?:
 export function stepGroupTitle({
   status,
   items,
+  count = items.length,
   kinds,
   maxClauses,
   current,
@@ -129,12 +131,13 @@ export function stepGroupTitle({
   const live =
     running && (status !== "awaiting-input" || done.length === 0) && stepGroupLive(items, kinds, current);
   if (live) return live;
-  return done.length === 0 ? steps(items.length) : stepGroupSentence(done, kinds, maxClauses);
+  return done.length === 0 ? steps(count) : stepGroupSentence(done, kinds, maxClauses);
 }
 
 export type StepGroupMetaInput = {
   status: StepStatus;
   items: readonly StepGroupItem[];
+  count?: number | undefined;
   open: boolean;
   durationSeconds?: number | undefined;
   titleStyle?: StepGroupTitleStyle | undefined;
@@ -147,6 +150,7 @@ export type StepGroupMetaInput = {
 export function stepGroupMeta({
   status,
   items,
+  count: total = items.length,
   open,
   durationSeconds,
   titleStyle,
@@ -161,14 +165,36 @@ export function stepGroupMeta({
     return open && waiting > 0 ? `${waiting} ${WORDS.waitingCount}` : WORDS.waiting;
   }
   if (status === "running" || items.some((item) => item.status === "running")) {
-    return join(failures, items.length ? `${count(isFinished)} of ${items.length}` : "");
+    return join(failures, items.length ? `${count(isFinished)} of ${total}` : "");
   }
   // The title says how long, so the meta counts the steps.
-  if (timed(status, items, titleStyle)) return join(failures, steps(items.length));
+  if (timed(status, items, titleStyle)) return join(failures, steps(total));
   if (status === "error")
     return failures ? join(failures, duration) : join(duration && `${WORDS.failedAfter} ${duration}`);
   if (status === "cancelled") return duration ? `${WORDS.stoppedAfter} ${duration}` : "";
   return status === "complete" ? duration : "";
+}
+
+type WordsOptions = Omit<StepGroupTitleInput, "status" | "items" | "count"> & {
+  items?: readonly StepGroupItem[];
+  label?: string;
+};
+
+export function stepGroupWords(
+  options: WordsOptions,
+  status: StepStatus,
+  open: boolean,
+  { count, meta: override }: { count?: number; meta?: string } = {},
+) {
+  const { label, items = [], kinds, maxClauses, current, titleStyle, durationSeconds } = options;
+  const input = { status, items, open, count, kinds, maxClauses, current, titleStyle, durationSeconds };
+  const title = label ?? stepGroupTitle(input);
+  const meta = override ?? stepGroupMeta(input);
+  return {
+    title,
+    meta,
+    name: meta ? `${plainText(title)}, ${meta.split(" · ").join(", ")}` : plainText(title),
+  };
 }
 
 /** "3 agents finished, 1 failed": steps that finished together, read as one sentence. */

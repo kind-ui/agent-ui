@@ -56,6 +56,8 @@ Only the dialog's **Restore** calls `onRestore`, with `details.source` saying ho
 
 Pass `restoreText` to give the person's words back once a restore that brings back the conversation resolves, like the message the checkpoint sits above. It goes into the [Composer](../(composer)/composer.mdx) beside the checkpoint, or the first one in the conversation around it, at the end of any draft, with focus in the editor, ready to edit and send again.
 
+If your app owns the scroller, pass its [follow controller](../(chat)/conversation.mdx#use-your-own-scroller) as `followController`. A successful conversation restore pins the view to the latest message. Code-only restores and failed restores leave the view alone. On Web Components, set `followController` as a property.
+
 ### What to Restore
 
 Pass `scopes` to let the person choose: `"both"` reads **Code and conversation**, `"code"` **Code only** and `"conversation"` **Conversation only**, in the order you list them, starting on `defaultScope`. Pass `changes` and `laterMessages`, and the dialog's description says what the choice loses: "Undoes changes to 3 files (+12 −40) and removes 4 later messages." With `unrestorableMessages`, it adds "Code from 2 messages can't be restored." while the restore brings code back. `onRestore` gets the chosen scope as `details.scope`.

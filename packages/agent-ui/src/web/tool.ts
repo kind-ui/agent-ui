@@ -23,7 +23,9 @@ import {
 } from "./confirmation.js";
 import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
-const DEFAULT_PARTS = `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-content><kind-tool-input></kind-tool-input><kind-tool-output></kind-tool-output><kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry></kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+const BODY = `<kind-tool-input></kind-tool-input><kind-tool-output></kind-tool-output><kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry>`;
+const defaultParts = (deferred: boolean) =>
+  `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-content>${deferred ? `<template>${BODY}</template>` : BODY}</kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 const INPUT_PARTS = `<div data-tool-heading>Input<span data-tool-badge data-kind-badge>Partial</span><kind-tool-input-copy><button></button></kind-tool-input-copy></div><kind-code-block headerless language="json"></kind-code-block>`;
 const COMMAND_PARTS = `<kind-tool-command><pre></pre></kind-tool-command><kind-tool-command-toggle><button></button></kind-tool-command-toggle>`;
 const OUTPUT_PARTS = `<div data-tool-heading>Output<span data-tool-badge data-kind-badge>Preliminary</span><kind-tool-output-copy><button></button></kind-tool-output-copy></div><kind-code-block headerless language="json"></kind-code-block><kind-markdown></kind-markdown>`;
@@ -131,6 +133,8 @@ const drawResult = (output: Element, result: ToolResult | undefined) => {
   return true;
 };
 
+const mounted = new WeakSet<Element>();
+
 /**
  * `<kind-tool>` fills in its trigger and content when it has no children, and an empty `<kind-tool-input>` or
  * `<kind-tool-output>` with its heading, copy button and code block. Set `call` and `heading` as properties. It writes its title
@@ -152,7 +156,11 @@ export function defineTool(): void {
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
         const tool = el as KindToolElement;
-        return { ...approvalOptions(tool), ...(!tool.canRetry && { onRetry: undefined }) };
+        return {
+          ...approvalOptions(tool),
+          ...(!tool.canRetry && { onRetry: undefined }),
+          ...(mounted.has(el) && { lazy: false }),
+        };
       },
       state: {
         open: {
@@ -162,10 +170,18 @@ export function defineTool(): void {
       },
       api: ["isOpen", "setOpen", "expand", "collapse", "toggle"],
       render: (el, instance) => {
-        if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
+        const { contentMounted } = instance.get();
+        const lazyContent = contentMounted !== undefined || mounted.has(el);
+        if (!el.firstElementChild) el.innerHTML = defaultParts(contentMounted === false);
         const api = instance.api as ToolApi;
         const draw = () => {
           const state = instance.get() as ToolState;
+          if (lazyContent && state.contentMounted !== false) {
+            mounted.add(el);
+            for (const template of el.querySelectorAll<HTMLTemplateElement>("kind-tool-content > template")) {
+              if (template.closest("kind-tool") === el) template.replaceWith(template.content);
+            }
+          }
           const { highlight } = state;
           fillTitle(el.querySelector("kind-tool-title"), state.title);
           fill(el.querySelector("kind-tool-meta"), stepDuration(state.durationSeconds));

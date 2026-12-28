@@ -1,12 +1,12 @@
 {
   "notes": {
-    "imports conversationPrimitive": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame.",
+    "imports conversationPrimitive": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake.",
     "imports diffPrimitive": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame.",
-    "imports toolPrimitive": "Raised 15,900 to 16,400 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 16,400 to 16,700 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
+    "imports toolPrimitive": "Raised 15,900 to 16,400 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 16,580 when #327's host-owned work rows met #330's motion scope: measured 16,556 B, +156 B over 16,400, for mounting the content on first open. Raised 16,580 to 16,850 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
     "imports actionPrimitive": "Raised 12,450 to 13,050 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 13,050 to 13,200 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
     "imports testResultsPrimitive": "Raised 17,150 to 17,700 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 17,700 to 17,850 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
     "imports stackTracePrimitive": "Raised 19,100 to 19,650 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 19,650 to 19,800 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
-    "imports terminalPrimitive": "Raised 26,250 to 26,800 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 26,800 to 26,950 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
+    "imports terminalPrimitive": "Raised 26,250 to 26,800 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 27,240 when #327's host-owned work rows met #330's motion scope: measured 27,216 B, +416 B over 26,800, for lazy mounting and separate loading, error and truncated output states on top of the motion scope. Raised 27,240 to 27,400 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
     "imports stepBase": "Raised 8,400 to 9,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 9,000 to 9,150 (Agent history items: the untitled root's aria-label fallback).",
     "imports documentPrimitive": "Raised 8,500 to 8,550. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
     "imports messagePrimitive": "Raised 52,800 to 52,850. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring. Raised 52,850 to 52,900 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
@@ -16,9 +16,10 @@
     "imports codeBlockPrimitive": "Raised 11,800 to 12,700. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
     "imports previewFramePrimitive": "Raised 11,550 to 12,000. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
     "imports toolFramePrimitive": "Raised 14,000 to 14,450. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring.",
-    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash. Raised to 353,900 for localization: the shared messages module, its exports and six components' catalogs. Raised to 354,000 for Markdown link validation, stack frame filtering and native Copy semantics. Raised to 354,700 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 354,700 to 356,450 (Agent history items: the resolved, read-only and compact states, Question steps and previews, Subagent open, progress and attention, and the Tool result registry).",
-    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash. Raised to 383,200 for localization and 383,300 for the same changes as ./core. Raised to 384,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 384,000 to 385,750 (Agent history items: the resolved, read-only and compact states, Question steps and previews, Subagent open, progress and attention, and the Tool result registry).",
-    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta. Raised 20,800 to 21,450 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 21,450 to 21,600 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
+    "./core": "Raised 349,550 to 350,050 (Wave 16 timeline): Conversation's minimap option, slot and loader, Checkpoint's rewind text and Step Group's titleStyle, all loaded up front. Raised to 352,100 for Composer's held sends and draft stash. Raised to 353,900 for localization: the shared messages module, its exports and six components' catalogs. Raised to 354,000 for Markdown link validation, stack frame filtering and native Copy semantics. Raised to 354,700 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 356,500 when #327's host-owned work rows met #330's motion scope: measured 356,475 B, +1,775 B over 354,700, for host following and Jump, the Step Group header, lazy panels and Terminal output states. Raised 356,500 to 358,250 (Agent history items: the resolved, read-only and compact states, Question steps and previews, Subagent open, progress and attention, and the Tool result registry).",
+    "total ./core": "Raised 376,550 to 379,200 (Wave 16 timeline): mostly the lazy minimap chunk (drawing, store subscription, jump), plus the ./core raise. Raised to 381,250 for Composer's held sends and draft stash. Raised to 383,200 for localization and 383,300 for the same changes as ./core. Raised to 384,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 385,800 when #327's host-owned work rows met #330's motion scope: measured 385,779 B, +1,779 B over 384,000, as ./core. Raised 385,800 to 387,550 (Agent history items: the resolved, read-only and compact states, Question steps and previews, Subagent open, progress and attention, and the Tool result registry).",
+    "imports checkpointPrimitive": "Raised 43,600 to 43,675 when #327's host-owned work rows met #330's motion scope: measured 43,651 B, +51 B, for pinning the host viewport on restore without affecting a replacement conversation.",
+    "imports stepGroupPrimitive": "Raised 20,650 to 20,800 (Wave 16 timeline): titleStyle \"time\", the \"Worked for 2 min\" title with \"14 steps\" in the meta. Raised 20,800 to 21,450 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 21,450 to 21,650 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards.",
     "imports statusPrimitive": "Raised 7,200 to 7,250 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
     "imports threadListPrimitive": "Raised 39,450 to 39,500 (Agent history items: the step base's untitled aria-label fallback and shared notice and byline code it bundles).",
@@ -26,7 +27,7 @@
     "imports questionPrimitive": "Raised 51,500 to 53,050 (Agent history items: disabled, resolved state, byline, per-option previews and the controlled step)."
   },
   ".": 245,
-  "./core": 356450,
+  "./core": 358250,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -74,7 +75,7 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 385750
+    "./core": 387550
   },
   "imports": {
     "stepBase": 9150,
@@ -86,7 +87,7 @@
     "documentPrimitive": 8550,
     "generatedImagePrimitive": 47400,
     "fileTreePrimitive": 43850,
-    "terminalPrimitive": 26950,
+    "terminalPrimitive": 27400,
     "stackTracePrimitive": 19800,
     "testResultsPrimitive": 17850,
     "transcriptPrimitive": 23950,
@@ -110,12 +111,12 @@
     "conversationSearchPrimitive": 75650,
     "threadSearchPrimitive": 69950,
     "confirmationPrimitive": 47350,
-    "toolPrimitive": 16700,
-    "stepGroupPrimitive": 21600,
+    "toolPrimitive": 16850,
+    "stepGroupPrimitive": 21650,
     "diffPrimitive": 42600,
     "changeReviewPrimitive": 18450,
-    "checkpointPrimitive": 43600,
-    "conversationPrimitive": 56000,
+    "checkpointPrimitive": 43675,
+    "conversationPrimitive": 56050,
     "markdownViewPrimitive": 64750,
     "markdownTablePrimitive": 10950,
     "codeBlockPrimitive": 12700,

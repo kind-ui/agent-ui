@@ -1,5 +1,9 @@
-import { type ConversationStatus, createConversationController } from "@kind-ui/agent-ui/core";
-import { memo, useEffect, useState } from "react";
+import {
+  type ConversationStatus,
+  createConversationController,
+  createFollowController,
+} from "@kind-ui/agent-ui/core";
+import { memo, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   Conversation,
@@ -290,7 +294,35 @@ function States({ initial, canRetry = true }: { initial: ConversationStatus; can
   );
 }
 
+function HostScroller() {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [count, setCount] = useState(10);
+  const [connected, setConnected] = useState(true);
+  const [follow] = useState(() => createFollowController({ initialCount: 10 }));
+  useEffect(() => {
+    if (connected && viewport.current) return follow.connect(viewport.current);
+  }, [connected, follow]);
+  useEffect(() => follow.update(count), [count, follow]);
+  return (
+    <>
+      <div ref={viewport} data-host-scroller className="h-32 overflow-auto" tabIndex={-1}>
+        {Array.from({ length: count }, (_, index) => (
+          <p key={index}>Message {index + 1}</p>
+        ))}
+      </div>
+      <ConversationJump controller={follow} />
+      <button type="button" onClick={() => setCount((value) => value + 1)}>
+        Append
+      </button>
+      <button type="button" onClick={() => setConnected(false)}>
+        Disconnect
+      </button>
+    </>
+  );
+}
+
 export const cases = {
+  "host-scroller": () => <HostScroller />,
   chat: () => <Chat count={31} />,
   empty: () => <Chat count={0} />,
   "chat-10": () => <Chat count={10} />,

@@ -4,6 +4,7 @@ import { Terminal } from "../../../../src/react/terminal.js";
 import { confirmationHost } from "../../shared/confirmation.js";
 import {
   approvalTerminals,
+  fetchedTerminal,
   installRun,
   manyLines,
   resizableTerminal,
@@ -90,6 +91,7 @@ export const cases = {
   approval: () => <Approvals />,
   all: () => <Terminals rows={all} />,
   owned: () => <Terminals rows={owned} />,
+  fetched: () => <Terminals rows={[fetchedTerminal]} />,
   resizable: () => <Terminals rows={[resizableTerminal]} />,
   "stream-10": () => <Terminals rows={[{ id: "stream", command: "npm run build", output: manyLines(10) }]} />,
   "stream-1000": () => (

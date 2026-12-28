@@ -2,6 +2,7 @@ import type { ComponentProps } from "svelte";
 import ConversationEarlier from "./ConversationEarlier.svelte";
 import ConversationError from "./ConversationError.svelte";
 import ConversationErrorText from "./ConversationErrorText.svelte";
+import ConversationJump from "./ConversationJump.svelte";
 import ConversationLoading from "./ConversationLoading.svelte";
 import ConversationMarks from "./ConversationMarks.svelte";
 import ConversationNewSince from "./ConversationNewSince.svelte";
@@ -18,8 +19,6 @@ export const ConversationViewport = parts.Viewport;
  */
 export const ConversationContent = parts.Content;
 export const ConversationRow = parts.Row;
-/** Its text is the new-message count, written by the primitive; render it without children. */
-export const ConversationJump = parts.Jump;
 export const ConversationEmpty = parts.Empty;
 export const ConversationEmptyTitle = parts.EmptyTitle;
 export const ConversationEmptyDescription = parts.EmptyDescription;
@@ -35,6 +34,7 @@ export {
   ConversationEarlier,
   ConversationError,
   ConversationErrorText,
+  ConversationJump,
   ConversationLoading,
   ConversationMarks,
   ConversationNewSince,

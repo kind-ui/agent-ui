@@ -11,5 +11,14 @@ export {
   createConversationController,
   earlierLabel,
 } from "./conversation.js";
-export { type FollowEvent, type FollowState, nextFollowState } from "./follow.js";
+export {
+  createFollowController,
+  type FollowController,
+  type FollowControllerOptions,
+  type FollowEvent,
+  type FollowSnapshot,
+  type FollowState,
+  nextFollowState,
+} from "./follow.js";
+export { followJumpPrimitive, followJumpText } from "./jump.js";
 export type { ConversationPosition } from "./position.js";

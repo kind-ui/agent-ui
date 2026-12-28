@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { StepList, StepListItem } from "../../../../src/react/step.js";
 import {
   StepGroup,
+  StepGroupHeader,
   StepGroupRows,
   StepGroupViewport,
   StepGroupRow as VirtualRow,
@@ -158,9 +159,22 @@ function LargeGroup() {
 }
 
 export const cases = {
+  header: () => <HostRows />,
   all: () => <Frames />,
   live: () => <Live />,
   titles: () => <Titles />,
   large: () => <LargeGroup />,
   command: () => <Tool id="command" call={titled.bare} command={longCommand} defaultOpen />,
 };
+
+function HostRows() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <StepGroupHeader count={1} meta="Ready for review" open={open} onOpenChange={setOpen} />
+      <ul id="host-work" hidden={!open}>
+        <li>Checked the build</li>
+      </ul>
+    </>
+  );
+}

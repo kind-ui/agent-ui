@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["list", "reduced", "none", "disclosure"];
+  export const variants = ["list", "reduced", "none", "disclosure", "lazy"];
 </script>
 
 <script lang="ts">
@@ -100,13 +100,13 @@
     </Step>
   </div>
 {:else}
-  <Step motion={variant === "reduced" ? "reduced" : "none"} {status}>
+  <Step motion={variant === "reduced" ? "reduced" : "none"} {status} lazy={variant === "lazy"}>
     <StepTrigger>
       <StepIcon
-      /><StepTitle>{variant === "reduced" ? "Reduced" : "Instant"}</StepTitle>
+      /><StepTitle>{variant === "lazy" ? "Deferred details" : variant === "reduced" ? "Reduced" : "Instant"}</StepTitle>
     </StepTrigger
     ><StepContent>
-      <p>Step details.</p>
+      {#if variant === "lazy"}<input aria-label="Note" />{:else}<p>Step details.</p>{/if}
     </StepContent>
   </Step>
 {/if}

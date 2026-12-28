@@ -43,11 +43,12 @@ export function isRelease(before, after) {
 }
 
 export function classify(files) {
-  if (files.some((file) => ci.some((pattern) => pattern.test(file)))) return { ...all };
+  const browserFiles = files.filter((file) => !/\.mdx?$/.test(file));
+  if (browserFiles.some((file) => ci.some((pattern) => pattern.test(file)))) return { ...all };
   const matches = (patterns) => files.some((file) => patterns.some((pattern) => pattern.test(file)));
   return {
     code: files.some((file) => !prose.some((pattern) => pattern.test(file))),
-    browser: matches(browser),
+    browser: browserFiles.some((file) => browser.some((pattern) => pattern.test(file))),
     docs: matches(docs),
   };
 }

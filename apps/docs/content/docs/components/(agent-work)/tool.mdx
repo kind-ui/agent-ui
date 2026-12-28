@@ -112,6 +112,8 @@ When the status is `error`, the content shows `error.message`, or "The tool fail
 
 A tool opens while it runs or waits for approval, closes into its header when it completes, and stays open when it fails. Once someone opens or closes it, it stays as they left it. Screen readers hear the title and its outcome, like "Search docs complete", when it needs input, completes, fails or is cancelled, and "Search docs denied" when its approval is denied. The confirmation announces the decision itself, like "Approved", and "Decision not sent" when it fails.
 
+Pass `lazy` to mount `ToolContent` on the first open, then keep it mounted on later closes. `ToolApproval` stays outside the panel and isn't deferred. `<kind-tool lazy>` defers its built-in content; for your own Web Components markup, put the deferred children in a native `<template>` inside `<kind-tool-content>`, as with [Step](./step.mdx#mounting-content-on-first-open).
+
 ### Motion
 
 The content grows open and shut. Under `prefers-reduced-motion`, or with `motion="reduced"`, it fades over 120 ms instead and the title holds still, and with `motion="none"` it changes at once.
