@@ -30,3 +30,9 @@ export {
   type PickerState,
   pickerPrimitive,
 } from "./picker.js";
+export {
+  type PickerVirtual,
+  type PickerVirtualState,
+  pickerVirtual,
+  type VirtualSection as PickerVirtualSection,
+} from "./virtual.js";

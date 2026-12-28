@@ -13,6 +13,7 @@ export type PickerFooterAction = Omit<NonNullable<PickerOptions["actions"]>[numb
 };
 
 export { default as Picker } from "./Picker.svelte";
+export { default as PickerBackdrop } from "./PickerBackdrop.svelte";
 export { default as PickerContent } from "./PickerContent.svelte";
 export { default as PickerItem } from "./PickerItem.svelte";
 export { default as PickerList } from "./PickerList.svelte";

@@ -10,15 +10,20 @@ import {
   type PickerPage,
   type PickerRow,
   type PickerValueChangeReason,
+  type PickerVirtualSection,
   pickerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { OptionsOf, Primitive } from "@ui-sdk/core";
+import type { CommandQueryChangeReason } from "@ui-sdk/core/command";
 import { createParts, type PartOptions, type RootOptions, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineInternalCommand } from "./internal/command.js";
 
-const defaultParts = (tag: string) =>
-  `<${tag}-trigger><button></button></${tag}-trigger><${tag}-content hidden><${tag}-command><kind-internal-command><ui-command><ui-command-input><input data-agent-hidden></ui-command-input><ui-command-empty></ui-command-empty><ui-command-list></ui-command-list></ui-command></kind-internal-command></${tag}-command><${tag}-note></${tag}-note></${tag}-content>`;
+const commandParts =
+  "<kind-internal-command><ui-command><ui-command-input><input data-agent-hidden></ui-command-input><ui-command-empty></ui-command-empty><ui-command-list></ui-command-list></ui-command></kind-internal-command>";
+
+const defaultParts = (tag: string, backdrop = false) =>
+  `<${tag}-trigger><button></button></${tag}-trigger>${backdrop ? `<${tag}-backdrop hidden></${tag}-backdrop>` : ""}<${tag}-content hidden><${tag}-command>${commandParts}</${tag}-command><${tag}-note></${tag}-note></${tag}-content>`;
 
 type PickerIcon = string | Element;
 
@@ -31,6 +36,8 @@ const instances = new WeakMap<Element, { get: () => unknown }>();
 const viewports = new WeakMap<Element, Element>();
 // What each part was last drawn from, so a redraw for another part's change leaves it alone.
 const drawn = new WeakMap<Element, unknown>();
+// The rows in view each virtualized list was last drawn from.
+const windows = new WeakMap<Element, unknown>();
 
 export const write = <Target extends object, Key extends keyof Target>(
   target: Target | null,
@@ -121,6 +128,23 @@ const drawItem = (
   }
   const text = part.querySelector("[data-picker-item-text]");
   if (text) drawLabel(text, state, virtual);
+  // The option's `aria-keyshortcuts` says it. Its keys show once the row binds, after its other content.
+  let shortcut = part.querySelector(":scope > [data-picker-shortcut]");
+  if (!state.shortcut) shortcut?.remove();
+  else {
+    if (!shortcut) {
+      shortcut = element(document, "kbd", {
+        "data-kind-kbd": "",
+        "data-picker-shortcut": "",
+        "aria-hidden": "true",
+      });
+      const before =
+        [...part.querySelectorAll(":scope > [data-picker-meta-label], :scope > [data-picker-meta]")].at(-1) ??
+        text;
+      before?.after(shortcut);
+    }
+    if (shortcut.textContent !== state.shortcut) shortcut.textContent = state.shortcut;
+  }
   let description = text?.querySelector("[data-picker-description]");
   if (!state.description.length) description?.remove();
   else {
@@ -240,6 +264,98 @@ const drawList = (list: Element, pages: PickerPage[], itemTag: string) => {
   for (const page of pageEls.values()) page.remove();
 };
 
+const setIfChanged = (el: Element, name: string, value: string) => {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+};
+
+/**
+ * Only the rows near view, in the `rows` part the list scrolls, which is as tall as every row, each placed where it sits
+ * in the whole list. Drawn before Command reads `items`: `ui-command` draws every item itself while its list has no
+ * rows of its own.
+ */
+const drawVirtual = (
+  part: Element,
+  tag: string,
+  commandState: PickerCommandState,
+  state: PickerBaseState,
+  api: PickerBaseApi,
+) => {
+  const command = part.querySelector("ui-command");
+  const list = command?.querySelector<HTMLElement>("ui-command-list");
+  if (!command || !list) return;
+  let rows = list.querySelector(`:scope > ${tag}-rows`);
+  if (!commandState.virtual) {
+    if (!rows) return;
+    write(command as Element & { items?: unknown }, "items", undefined);
+    rows.remove();
+    return;
+  }
+  if (!rows) {
+    rows = element(part.ownerDocument, `${tag}-rows`);
+    list.replaceChildren(rows);
+  }
+  const shown = api.virtualState(state);
+  if (windows.get(rows) === shown) return;
+  windows.set(rows, shown);
+  drawWindow(rows, shown.sections, `${tag}-item`);
+};
+
+const drawWindow = (list: Element, sections: PickerVirtualSection[], itemTag: string) => {
+  const document = list.ownerDocument;
+  const shownRows = new Set(sections.flatMap((section) => section.rows.map(({ row }) => row.option.value)));
+  const shownGroups = new Set(sections.map((section) => section.key));
+  // Rows that left go first, so the ones that stay aren't moved past them.
+  const items = new Map<string, Element>();
+  for (const item of list.querySelectorAll("ui-command-item")) {
+    const value = item.getAttribute("value") ?? "";
+    if (shownRows.has(value)) items.set(value, item);
+    else item.remove();
+  }
+  const groups = new Map<string, Element>();
+  for (const group of list.querySelectorAll(":scope > ui-command-group")) {
+    const key = group.getAttribute("data-section") ?? "";
+    if (shownGroups.has(key)) groups.set(key, group);
+    else group.remove();
+  }
+  if (!sections.some((section) => section.separatorStart !== undefined))
+    list.querySelector(":scope > ui-command-separator")?.remove();
+  let previous: Element | null = null;
+  const next = () => (previous ? previous.nextElementSibling : list.firstElementChild);
+  for (const section of sections) {
+    let separator = list.querySelector<HTMLElement>(`:scope > ui-command-separator`);
+    if (section.separatorStart !== undefined) {
+      separator ??= element(document, "ui-command-separator") as HTMLElement;
+      separator.style.top = `${section.separatorStart}px`;
+      place(list, separator, next());
+      previous = separator;
+    }
+    let group = groups.get(section.key);
+    group ??= element(document, "ui-command-group", { "data-section": section.key });
+    write(group as HTMLElement, "ariaLabel", section.label ?? null);
+    place(list, group, next());
+    previous = group;
+    let label = group.querySelector<HTMLElement>(":scope > [data-picker-virtual-label]");
+    if (section.labelStart === undefined) label?.remove();
+    else {
+      label ??= element(document, "span", {
+        "data-picker-virtual-label": "",
+        "aria-hidden": "true",
+      }) as HTMLElement;
+      if (label.textContent !== section.label) label.textContent = section.label ?? "";
+      label.style.top = `${section.labelStart}px`;
+      place(group, label, group.firstElementChild);
+    }
+    let last: Element | null = label && section.labelStart !== undefined ? label : null;
+    for (const { row, start, position } of section.rows) {
+      const item = drawRow(document, items, row, itemTag) as HTMLElement;
+      setIfChanged(item, "index", String(position));
+      item.style.top = `${start}px`;
+      place(group, item, last ? last.nextElementSibling : group.firstElementChild);
+      last = item;
+    }
+  }
+};
+
 /** How a component that spreads `pickerBase` differs from Picker on Web Components. */
 export type PickerElementsConfig<P extends Primitive> = {
   /** The parts an empty root fills itself with: Picker's trigger and popover by default. */
@@ -258,13 +374,8 @@ export type PickerElementsConfig<P extends Primitive> = {
   trailing?: IconNodes;
   /** More parts, as `createParts` takes them. */
   parts?: Record<string, string | PartOptions<P>>;
-  /** Draws a virtualized list's rows, on every draw, before Command takes its props. */
-  list?: (
-    command: Element,
-    commandState: PickerCommandState,
-    state: PickerBaseState,
-    api: PickerBaseApi,
-  ) => void;
+  /** Options whose `false` must reach the primitive, which otherwise reads as a missing attribute. */
+  defaults?: RootOptions<P>["defaults"];
   /** Draws the component's own parts on every draw, after the rows fill in. */
   draw?: (el: Element, state: PickerBaseState, api: PickerBaseApi) => void;
   /** More of the component's options, read as `createParts` reads them. */
@@ -286,7 +397,7 @@ export function pickerElements<P extends Primitive>(
   events: Record<string, string>,
   config: PickerElementsConfig<P>,
 ): { root: RootOptions<P> } & Record<
-  "trigger" | "content" | "viewport" | "command" | "item" | "note",
+  "trigger" | "backdrop" | "content" | "viewport" | "command" | "item" | "note" | "rows",
   string | PartOptions<P>
 > {
   const can = config.can ?? { canRun: "onAction" };
@@ -296,6 +407,7 @@ export function pickerElements<P extends Primitive>(
     ...config.parts,
     root: {
       tag,
+      ...(config.defaults && { defaults: config.defaults }),
       kinds: Object.fromEntries(Object.keys(can).map((key) => [key, "boolean"])),
       // An explicit undefined suppresses the event callback that UI SDK injects for a missing key.
       options: (el) =>
@@ -347,22 +459,28 @@ export function pickerElements<P extends Primitive>(
           el.innerHTML = config.template ?? defaultParts(tag);
           for (const part of el.querySelectorAll(`${tag}-trigger > button, ${tag}-command`)) owned.add(part);
           const content = el.querySelector(`${tag}-content`);
-          // Focus moves to the search field as the list opens.
-          content?.setAttribute("initial-focus", PICKER_SEARCH);
           content?.setAttribute("side-offset", "6");
           content?.setAttribute("align", "start");
         }
         const api = instance.api as PickerBaseApi;
         const draw = () => {
           const state = instance.get() as PickerBaseState;
+          // A content written empty, or with an empty command (a palette with no trigger), gets the search and list.
+          for (const content of el.querySelectorAll(`${tag}-content`)) {
+            if (!content.firstElementChild) content.append(element(el.ownerDocument, `${tag}-command`));
+            // Focus moves to the search field as the list opens.
+            if (!content.hasAttribute("initial-focus")) content.setAttribute("initial-focus", PICKER_SEARCH);
+          }
+          for (const command of el.querySelectorAll(`${tag}-content > ${tag}-command:empty`)) {
+            command.innerHTML = commandParts;
+            owned.add(command);
+          }
           const button = el.querySelector(`${tag}-trigger > button`);
           if (button && owned.has(button)) drawTriggerOf(button, state, api);
           const command = el.querySelector(`${tag}-command`);
           const commandState: PickerCommandState = api.commandState(state);
-          const virtual = config.list ? commandState.virtual : undefined;
-          // A virtualized list's rows are the component's, drawn before Command reads `items`: `ui-command` draws every
-          // item itself while its list has no rows of its own.
-          if (command && owned.has(command)) config.list?.(command, commandState, state, api);
+          const virtual = commandState.virtual;
+          if (command && owned.has(command)) drawVirtual(command, tag, commandState, state, api);
           if (command && owned.has(command) && drawn.get(command) !== commandState) {
             drawn.set(command, commandState);
             const root = command.querySelector<Element & Record<string, unknown>>("ui-command");
@@ -408,18 +526,21 @@ export function pickerElements<P extends Primitive>(
       },
     },
     trigger: { tag: `${tag}-trigger`, target: wrappedButton, display: "contents" },
+    backdrop: `${tag}-backdrop`,
     content: `${tag}-content`,
     viewport: `${tag}-viewport`,
     command: { tag: `${tag}-command`, display: "contents" },
     item: `${tag}-item`,
     note: `${tag}-note`,
+    rows: `${tag}-rows`,
   };
 }
 
 /**
  * `<kind-picker label="Work in">` fills in its trigger and list when it has no children. Set `items`, `actions` and
  * `value` as properties; choosing an item fires `pickerchange` with its `value` as `detail.value`, and with `can-run`,
- * an action fires `pickeraction` with its `id`.
+ * an action fires `pickeraction` with its `id`. With `can-select`, a row runs as a command instead, firing
+ * `pickerselect`, and typing fires `pickerquerychange`, for a command palette (`popup="dialog"`).
  */
 export function definePicker(): void {
   if (customElements.get("kind-picker")) return;
@@ -428,8 +549,19 @@ export function definePicker(): void {
     pickerPrimitive,
     pickerElements<typeof pickerPrimitive>(
       "kind-picker",
-      { onValueChange: "pickerchange", onAction: "pickeraction" },
-      { api: ["isOpen", "setOpen", "getValue"] },
+      // The inner Command fires `querychange` of its own.
+      {
+        onValueChange: "pickerchange",
+        onAction: "pickeraction",
+        onSelect: "pickerselect",
+        onQueryChange: "pickerquerychange",
+      },
+      {
+        api: ["isOpen", "setOpen", "getValue"],
+        template: defaultParts("kind-picker", true),
+        can: { canRun: "onAction", canSelect: "onSelect" },
+        defaults: { filter: true, closeOnSelect: true },
+      },
     ),
   );
 }
@@ -437,6 +569,8 @@ export function definePicker(): void {
 export type KindPickerEvents = {
   pickerchange: UiChangeEvent<string, PickerValueChangeReason>;
   pickeraction: UiChangeEvent<string, PickerValueChangeReason>;
+  pickerselect: UiChangeEvent<string, PickerValueChangeReason>;
+  pickerquerychange: UiChangeEvent<string, CommandQueryChangeReason>;
   openchange: UiChangeEvent<boolean, PickerOpenChangeReason>;
 };
 
@@ -449,7 +583,7 @@ export interface KindPickerElement
   extends UiElement<KindPickerEvents>,
     AttributeProperties<
       typeof pickerPrimitive,
-      "api" | "items" | "actions" | "value" | "defaultValue" | "open"
+      "api" | "items" | "actions" | "emptyItems" | "value" | "defaultValue" | "open"
     > {
   /**
    * An item's `icon` is an image URL, or an element (such as an `svg`) copied into its row and the trigger. A copy
@@ -457,12 +591,16 @@ export interface KindPickerElement
    */
   items?: Item[];
   actions?: (Omit<NonNullable<PickerOptions["actions"]>[number], "icon"> & { icon?: PickerIcon })[];
+  /** The rows shown while the search is empty, like recent commands. */
+  emptyItems?: Item[];
   get value(): string | null;
   set value(value: string);
   defaultValue?: string | null;
   open: boolean;
   /** Whether a person can run the `actions`, which fires `pickeraction`. */
   canRun: boolean;
+  /** Whether a row runs as a command, which fires `pickerselect`, rather than becoming the value. */
+  canSelect: boolean;
   api: Pick<PickerApi, "isOpen" | "setOpen" | "getValue">;
 }
 
@@ -470,10 +608,12 @@ declare global {
   interface HTMLElementTagNameMap {
     "kind-picker": KindPickerElement;
     "kind-picker-trigger": HTMLElement;
+    "kind-picker-backdrop": HTMLElement;
     "kind-picker-content": HTMLElement;
     "kind-picker-viewport": HTMLElement;
     "kind-picker-command": HTMLElement;
     "kind-picker-item": HTMLElement;
     "kind-picker-note": HTMLElement;
+    "kind-picker-rows": HTMLElement;
   }
 }

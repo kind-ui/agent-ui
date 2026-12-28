@@ -1,13 +1,16 @@
 <!-- Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as. -->
 <script lang="ts">
-  import type { ModelSelectorVirtualSection } from "@kind-ui/agent-ui/core";
+  import type { PickerVirtualSection } from "@kind-ui/agent-ui/core";
   import { KindCommandGroup, KindCommandSeparator } from "../internal/command/index.js";
-  import PickerRowItem from "../picker/PickerRowItem.svelte";
-  import { parts } from "./parts.js";
+  import PickerRowItem from "./PickerRowItem.svelte";
+  import { pickerConfig } from "./parts.js";
+
+  const { parts } = pickerConfig();
 </script>
 
+{#if parts.Rows}
   <parts.Rows>
-    {#snippet children(state: { sections: ModelSelectorVirtualSection[] })}
+    {#snippet children(state: { sections: PickerVirtualSection[] })}
       {#each state.sections as section (section.key)}
         {#if section.separatorStart !== undefined}<KindCommandSeparator
             style={`top: ${section.separatorStart}px`}
@@ -23,3 +26,4 @@
       {/each}
     {/snippet}
   </parts.Rows>
+{/if}
