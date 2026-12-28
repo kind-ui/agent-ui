@@ -27,7 +27,7 @@ function steer(root: HTMLElement, params: URLSearchParams) {
               </kind-composer-input>
               <div data-controls></div>
               <kind-composer-submit><button></button></kind-composer-submit>
-              <kind-composer-stop><button></button></kind-composer-stop>
+              <kind-composer-stop><button>${params.has("custom") ? "Stop this reply" : ""}</button></kind-composer-stop>
               <kind-composer-send-menu></kind-composer-send-menu>
             </ui-file-input-dropzone>
           </ui-file-input>

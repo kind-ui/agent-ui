@@ -1,4 +1,9 @@
-import type { ComposerDraft, MotionMode } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ComposerDraft,
+  createComposerController,
+  type MotionMode,
+} from "@kind-ui/agent-ui/core";
 import { createSignal, flush, onSettled, Show } from "solid-js";
 import { Attachments } from "../../../../src/solid/attachments.js";
 import {
@@ -39,11 +44,18 @@ function Full(props: FullProps) {
   const [mounted, setMounted] = createSignal(true);
   const [running, setRunning] = createSignal(() => props.params.has("engine"));
   const [draft, setDraft] = createSignal<ComposerDraft>({ text: "", tokens: [], attachments: [] });
+  const [hostItems, setHostItems] = createSignal<AttachmentItem[]>([]);
+  const controller = createComposerController();
   const [draftKey, setDraftKey] = createSignal(() => props.params.get("draftKey") ?? "chat-1");
   const { upload } = uploadOptions(props.params);
   let frame: HTMLDivElement | undefined;
   onSettled(() => {
     expose({
+      composerEditor: controller,
+      setHostItems: (items: AttachmentItem[]) => {
+        setHostItems(items);
+        flush();
+      },
       unmountComposer: () => {
         setMounted(false);
         flush();
@@ -68,6 +80,7 @@ function Full(props: FullProps) {
       <Show when={mounted()}>
         <Composer
           aria-label="Message"
+          controller={controller}
           mentions={fixtureMentions(props.params)}
           commands={fixtureCommands(props.params)}
           history={history}
@@ -100,14 +113,25 @@ function Full(props: FullProps) {
           <Show when={props.params.has("engine")}>
             <Queue motion={(props.params.get("motion") as MotionMode | null) ?? undefined} />
           </Show>
-          <ComposerAttachments />
+          <ComposerAttachments
+            items={hostItems()}
+            onRemove={(id) => setHostItems((items) => items.filter((item) => item.id !== id))}
+            onRetry={(id) =>
+              setHostItems((items) =>
+                items.map((item) => (item.id === id ? { id, name: item.name, progress: 0 } : item)),
+              )
+            }
+          />
           <ComposerInput aria-label="Prompt" placeholder="Ask anything. Type @ to mention, / for commands">
             <ComposerTriggerMenu />
           </ComposerInput>
           <ComposerAttach />
           <ComposerRestored />
-          <ComposerSubmit />
-          <ComposerStop />
+          <ComposerSubmit>{props.params.has("custom") ? "Send prompt" : undefined}</ComposerSubmit>
+          <ComposerStop>{props.params.has("custom") ? "Stop reply" : undefined}</ComposerStop>
+          <Show when={props.params.has("custom")}>
+            <span data-unplaced>Unplaced control</span>
+          </Show>
           <Show when={props.params.has("engine")}>
             <div style={{ "grid-area": "restored" }}>
               <ComposerStash>Stash draft</ComposerStash>

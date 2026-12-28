@@ -4,6 +4,7 @@ export const variants = ["shell", "full", "mod-enter", "attachments"] as const;
 
 <script setup lang="ts">
 import type { AttachmentItem, ComposerDraft, MotionMode } from "@kind-ui/agent-ui/core";
+import { createComposerController } from "@kind-ui/agent-ui/core";
 import { computed, onMounted, shallowRef } from "vue";
 import { Attachments } from "../../../../src/vue/attachments.js";
 import {
@@ -46,6 +47,16 @@ const running = shallowRef(engine.value);
 const draft = shallowRef<ComposerDraft>({ text: "", tokens: [], attachments: [] });
 const draftKey = shallowRef(props.params.get("draftKey") ?? "chat-1");
 const items = shallowRef<AttachmentItem[]>(attachmentItems());
+const controller = createComposerController();
+const hostItems = shallowRef<AttachmentItem[]>();
+const removeHostItem = (id: string) => {
+  hostItems.value = hostItems.value?.filter((item) => item.id !== id);
+};
+const retryHostItem = (id: string) => {
+  hostItems.value = hostItems.value?.map((item) =>
+    item.id === id ? { id, name: item.name, progress: 0 } : item,
+  );
+};
 
 const options = computed(() => ({
   ...drafts,
@@ -71,6 +82,10 @@ const remove = (id: string) => {
 onMounted(() => {
   if (full)
     expose({
+      composerEditor: controller,
+      setHostItems: (items: AttachmentItem[]) => {
+        hostItems.value = items;
+      },
       unmountComposer: () => {
         mounted.value = false;
       },
@@ -102,6 +117,7 @@ onMounted(() => {
     <div v-if="mounted" class="mx-auto max-w-xl p-6">
       <Composer
         aria-label="Message"
+        :controller="controller"
         :mentions="fixtureMentions(params)"
         :commands="fixtureCommands(params)"
         :history="history"
@@ -116,7 +132,7 @@ onMounted(() => {
         @value-change="onValueChange"
       >
         <Queue v-if="engine" :motion="motion" />
-        <ComposerAttachments />
+        <ComposerAttachments :items="hostItems" @remove="removeHostItem" @retry="retryHostItem" />
         <ComposerInput
           aria-label="Prompt"
           placeholder="Ask anything. Type @ to mention, / for commands"
@@ -126,8 +142,9 @@ onMounted(() => {
         </ComposerInput>
         <ComposerAttach />
         <ComposerRestored />
-        <ComposerSubmit />
-        <ComposerStop />
+        <ComposerSubmit>{{ params.has("custom") ? "Send prompt" : "" }}</ComposerSubmit>
+        <ComposerStop>{{ params.has("custom") ? "Stop reply" : "" }}</ComposerStop>
+        <span v-if="params.has('custom')" data-unplaced>Unplaced control</span>
         <template v-if="engine">
           <div style="grid-area: restored">
             <ComposerStash>Stash draft</ComposerStash>

@@ -1,6 +1,8 @@
 export {
   type ComposerApi,
+  type ComposerAttachmentsProps,
   type ComposerAttachmentsState,
+  type ComposerController,
   type ComposerInputState,
   type ComposerKeys,
   type ComposerOptions,
@@ -16,6 +18,7 @@ export {
   type ComposerTriggerMenuState,
   type ComposerValueChangeReason,
   composerPrimitive,
+  createComposerController,
 } from "./composer.js";
 export {
   type ComposerAttachment,

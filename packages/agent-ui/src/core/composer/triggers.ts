@@ -1,3 +1,4 @@
+import { matchRanges } from "@ui-sdk/core/text-match";
 import type {
   TriggerArgument,
   TriggerDefinition,
@@ -125,6 +126,10 @@ export function composerTriggers(
     triggers.push({
       char: "@",
       type: "mention",
+      filter: (item, query) =>
+        matchRanges(item.label, query, "contains").length > 0 ||
+        ("arguments" in item &&
+          !mentions.some((mention) => matchRanges(mention.label, query, "startsWith").length)),
       items: sections(
         keep("@", entries),
         mentions.map((mention) => mention.group),
