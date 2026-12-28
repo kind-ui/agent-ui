@@ -114,7 +114,7 @@ export type StepBaseConfig<State extends StepState = StepState, Options extends 
    */
   announcement?: (status: StepStatus, title: string, state: State) => string | undefined;
   /** Replaces `nextOpen`: whether the step is open after a status change. */
-  nextOpen?: (input: NextOpenInput) => boolean;
+  nextOpen?: (input: NextOpenInput, options: Options) => boolean;
 };
 
 const OUTCOMES: Partial<Record<StepStatus, string>> = {
@@ -356,13 +356,10 @@ export const stepBase = <
         const status = statusOf(options);
         if (status === prevStatus) return;
         const { open, userToggled } = context.store.get();
-        const next = openAfter({
-          status,
-          prevStatus,
-          open,
-          userToggled,
-          autoOpen: options.autoOpen ?? "running",
-        });
+        const next = openAfter(
+          { status, prevStatus, open, userToggled, autoOpen: options.autoOpen ?? "running" },
+          options,
+        );
         prevStatus = status;
         if (next !== open) setOpen(next, { reason: "auto" });
         const title = options.label ?? context.element("title")?.textContent?.trim();

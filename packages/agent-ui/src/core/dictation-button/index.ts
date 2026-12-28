@@ -2,6 +2,7 @@ export {
   type DictationApi,
   type DictationOptions,
   type DictationPhase,
+  type DictationPhaseChangeReason,
   type DictationPrimitive,
   type DictationState,
   type DictationStatusState,

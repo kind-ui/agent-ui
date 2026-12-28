@@ -166,10 +166,13 @@ export function CheckpointScope(props: CheckpointScopeProps) {
                 {(option) => (
                   // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio, which it names.
                   <label data-checkpoint-option="">
-                    <KindRadio value={option().value}>
+                    <KindRadio value={option().value} disabled={option().disabled}>
                       <KindRadioIndicator />
                     </KindRadio>
                     {option().label}
+                    <Show when={option().reason}>
+                      <span data-checkpoint-option-reason="">{option().reason}</span>
+                    </Show>
                   </label>
                 )}
               </For>

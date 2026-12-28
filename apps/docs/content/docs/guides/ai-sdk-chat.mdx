@@ -146,7 +146,9 @@ The versions live in the page's memory. To keep them across reloads, make them w
 
 ## Find Your Way Through a Long Chat
 
-`minimap` draws the chat beside its scrollbar, each turn marked and the part in view shown, and a press or a drag on it moves there. `group={{ titleStyle: "time" }}` titles each turn's folded work by how long it took, like "Worked for 2 min · 14 steps", which opens to show every step.
+`minimap` draws the chat beside its scrollbar. Hover or focus a turn mark to see the message that started it and the beginning of the reply. Press the mark or press Enter to jump. Pass `turnPreview(index)` to replace the preview or return `null` to omit it. The marks still work when `anchorTurns` is off.
+
+`group={{ titleStyle: "time" }}` titles each turn's folded work by how long it took, like "Worked for 2 min · 14 steps", which opens to show every step.
 
 `rewind` puts a checkpoint above each message the person sent, quiet until it's hovered or focused, and always shown on a touch screen. Its **Restore** asks first, then calls `actions.rewind(messageId)`: the chat goes back to before that message, which goes back into the composer to edit and send again. With versions on, what was rewound stays a version once they send. It's offered while no turn runs.
 

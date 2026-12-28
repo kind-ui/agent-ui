@@ -3,16 +3,12 @@ import {
   type BaseSlotProps,
   type ChangeDetails,
   createChange,
-  createVirtualizer,
-  css,
   type PrimitiveContext,
   type SlotDefinition,
   type ValueStorage,
 } from "@ui-sdk/core";
-import type { CommandValueChangeDetails } from "@ui-sdk/core/command";
 import { createSegmentedControlController } from "@ui-sdk/core/segmented-control";
 import { ariaKeyshortcuts, formatShortcut, matchesShortcut } from "@ui-sdk/core/shortcuts";
-import { matchRanges, matchSegments } from "@ui-sdk/core/text-match";
 import type { ModelOption, PickerItem } from "../../types/index.js";
 import { costNoteOf, costName as defaultCostName } from "../cost.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -23,11 +19,11 @@ import {
   type PickerBaseSlots,
   type PickerBaseState,
   type PickerCommandState,
-  type PickerItemState,
   type PickerValueChangeReason,
   pickerBase,
 } from "../picker/base.js";
-import { keyKind, keyValue, type PickerSection, pickerLeaves } from "../picker/pages.js";
+import { keyKind, keyValue, pickerLeaves } from "../picker/pages.js";
+import { pickerVirtual } from "../picker/virtual.js";
 import {
   defaultLabels,
   MAX_RECENTS,
@@ -49,16 +45,6 @@ import {
   railItems,
   railShown,
 } from "./state.js";
-import {
-  entryHeight,
-  firstItems,
-  ROW_HEIGHT,
-  rankedSections,
-  VIRTUAL_THRESHOLD,
-  type VirtualSection,
-  virtualEntries,
-  virtualSections,
-} from "./virtual.js";
 
 /** `"item-press"`: a person chose a model in the list. `"imperative"`: an `api` call, like an agent's `setValue`. */
 export type ModelSelectorValueChangeReason = PickerValueChangeReason;
@@ -152,10 +138,6 @@ export type ModelSelectorApi = PickerBaseApi & {
   readTab: () => void;
   /** Hands a row's pin its state, by its row key. */
   pinState: (state: ModelSelectorState, key: string) => ModelSelectorPinState;
-  /** Hands the `rows` part the virtualized rows in view, and the height of them all. */
-  virtualState: (state: ModelSelectorState) => { sections: VirtualSection[]; size: number };
-  /** Renders only the rows near view in the list around `el`. Returns a cleanup. */
-  bindRows: (el: HTMLElement) => () => void;
   /** Restores and saves the lists, and names the shortcut, while the root is in the page. Returns a cleanup. */
   bindLists: () => () => void;
 };
@@ -170,7 +152,6 @@ type Slot<Props extends object, Public extends object = Record<never, never>> = 
 type ModelSelectorSlots = PickerBaseSlots<ModelSelectorState, ModelSelectorApi> & {
   rail: Slot<BaseSlotProps, ModelSelectorRailState>;
   pin: Slot<BaseSlotProps & { value?: string }, ModelSelectorPinState>;
-  rows: Slot<BaseSlotProps, { sections: VirtualSection[]; size: number }>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -287,6 +268,7 @@ const base = pickerBase<ModelSelectorOptions>({
   placeholder: "Search models…",
   emptyText: "No models found",
   sharedTrigger: true,
+  virtual: pickerVirtual,
   toItems: (options) =>
     toItems(
       options.models ?? noModels,
@@ -339,7 +321,7 @@ const modelSelectorApi = (
   const picker = base.api(
     context as unknown as PrimitiveContext<ModelSelectorOptions, PickerBaseState, string>,
   );
-  const { commandState: listState, itemState: rowState } = picker;
+  const { commandState: listState } = picker;
   const command = () => listState(store.get()).props.controller;
   const rail = createSegmentedControlController();
 
@@ -421,45 +403,6 @@ const modelSelectorApi = (
     }),
   );
 
-  const isLarge = memo((items: PickerItem<unknown>[]) => pickerLeaves(items).length > VIRTUAL_THRESHOLD);
-  const isVirtual = (state: ModelSelectorState) => !state.paged && isLarge(state.items);
-
-  const onValueChange = (value: string | null, { reason }: CommandValueChangeDetails) => {
-    if (reason === "item-hover" || value === null) return;
-    // Command can report the highlight before the rows ranked for the new search are listed.
-    queueMicrotask(() => {
-      const lines = entries();
-      const index = lines.findIndex((line) => line.key === value);
-      if (index < 0) return;
-      // The label above a section's first row comes into view with it.
-      if (lines[index - 1]?.kind === "label") virtualizer.scrollToIndex(index - 1);
-      virtualizer.scrollToIndex(index);
-    });
-  };
-
-  // Command filters, ranks and highlights every row while only the ones near view render. It takes the rows in the
-  // list's order, not the search's, so its highlight never lands on a row from the previous search.
-  const data = memo((sections: PickerSection[]) =>
-    sections.map(({ label, rows }) => {
-      const items = rows.map(({ option: { value, label, keywords, disabled } }) => ({
-        value,
-        label,
-        keywords,
-        disabled,
-      }));
-      return { type: "group" as const, label: label ?? "", items };
-    }),
-  );
-  const ranked = memo((all: PickerCommandState, query: string): PickerCommandState => {
-    const sections = all.pages[0]?.sections ?? [];
-    return {
-      ...all,
-      virtual: {
-        pages: [{ page: undefined, sections: rankedSections(sections, query.trim()) }],
-        props: { ...all.props, items: data(sections), onValueChange } as PickerCommandState["props"],
-      },
-    };
-  });
   // Command shows its empty text only while it lists nothing, and footer actions are listed, so they need a status line.
   const decorated = memo(
     (
@@ -474,8 +417,7 @@ const modelSelectorApi = (
     }),
   );
   const commandState = (state: ModelSelectorState): PickerCommandState => {
-    const all = listState(state);
-    const listed = isVirtual(state) ? ranked(all, state.query) : all;
+    const listed = listState(state);
     const emptyFavorites =
       state.providerRail && state.tab === "favorites" && !searching(state) && !pinnedModels(state).length
         ? state.labels.noFavorites
@@ -485,36 +427,6 @@ const modelSelectorApi = (
       ? decorated(listed, keyshortcuts, emptyFavorites, state.canRun)
       : listed;
   };
-
-  const lines = memo((sections: PickerSection[]) => virtualEntries(sections));
-  const entries = () => {
-    const state = store.get();
-    return isVirtual(state) ? lines(commandState(state).virtual?.pages[0]?.sections ?? []) : [];
-  };
-  let rowHeight = ROW_HEIGHT;
-  let boundRows = 0;
-  const virtualizer = createVirtualizer({
-    count: () => entries().length,
-    estimate: (index) => entryHeight(entries()[index], rowHeight),
-    // The list's padding comes before the first row.
-    scrollMargin: 4,
-    key: (index) => entries()[index]?.key ?? String(index),
-    // The highlighted row stays in the page, so the search field's `aria-activedescendant` names it.
-    keep: () => {
-      const value = command().getValue();
-      const index = entries().findIndex((line) => line.key === value);
-      return index < 0 ? [] : [index];
-    },
-  });
-  const windowState = memo((all: ReturnType<typeof entries>, items: ModelSelectorState["virtualItems"]) => {
-    // Before the virtualizer publishes, and while its items are from a longer list.
-    let shown = items.filter(({ index }) => index < all.length);
-    if (!shown.length) shown = firstItems(all, rowHeight);
-    const size = boundRows
-      ? virtualizer.size()
-      : all.reduce((sum, entry) => sum + entryHeight(entry, rowHeight), 0);
-    return { sections: virtualSections(all, shown), size };
-  });
 
   // Each row's pin keeps its state, so a part only renders again when its own changes.
   const pinMemo = () =>
@@ -527,8 +439,6 @@ const modelSelectorApi = (
     );
   // By list of items, so the rows of a catalog that was replaced aren't held.
   const pinStates = new WeakMap<PickerItem<unknown>[], Map<string, ReturnType<typeof pinMemo>>>();
-
-  const marked = new WeakMap<PickerItemState, { query: string; state: PickerItemState }>();
 
   let storage: ModelSelectorStore | undefined;
   let saved: ModelSelectorLists | undefined;
@@ -641,51 +551,6 @@ const modelSelectorApi = (
         }
         return memoized(state.favorites.includes(keyValue(key)), state.labels, state.shortcutLabel);
       },
-      // The same on Web Components, where `ui-command` reports the highlight as an event.
-      composedEvents: {
-        ...picker.composedEvents,
-        valuechange: (detail: unknown, event: Event) => {
-          if ((event.target as Element).localName !== "ui-command") return;
-          const { value, ...details } = detail as { value: string | null } & CommandValueChangeDetails;
-          onValueChange(value, details);
-        },
-      },
-      itemState: (state: ModelSelectorState, key: string) => {
-        const item = rowState(state, key);
-        const query = state.query.trim();
-        // Command doesn't mark the virtualized rows, which it doesn't render.
-        if (!item || !query || !boundRows) return item;
-        const last = marked.get(item);
-        if (last?.query === query) return last.state;
-        const { label } = item.row;
-        const next = { ...item, labelSegments: matchSegments(label, matchRanges(label, query, "fuzzy")) };
-        marked.set(item, { query, state: next });
-        return next;
-      },
-      virtualState: (state: ModelSelectorState) => windowState(entries(), state.virtualItems),
-      bindRows: (el: HTMLElement) => {
-        const list = el.parentElement as HTMLElement;
-        const row = getComputedStyle(list).getPropertyValue("--kind-picker-row-height");
-        rowHeight = Number.parseFloat(row) || ROW_HEIGHT;
-        const publish = () => store.set({ virtualItems: virtualizer.items() });
-        const disconnect = virtualizer.connect(list);
-        boundRows++;
-        const stopPublishing = virtualizer.subscribe(publish);
-        let listed = entries();
-        const relist = store.subscribe(() => {
-          if (entries() === listed) return;
-          listed = entries();
-          virtualizer.refresh();
-          publish();
-        });
-        publish();
-        return () => {
-          boundRows--;
-          relist();
-          stopPublishing();
-          disconnect();
-        };
-      },
       bindLists: () => {
         bound = true;
         store.set({ shortcutLabel: formatShortcut("mod+d") });
@@ -738,7 +603,6 @@ export const modelSelectorPrimitive: ModelSelectorPrimitive = definePrimitive<
       shownRecents: options.recents ?? options.defaultRecents ?? noIds,
       tab: "all",
       shortcutLabel: "",
-      virtualItems: [],
     };
     state.tab = openingTab(state);
     return state;
@@ -777,15 +641,6 @@ export const modelSelectorPrimitive: ModelSelectorPrimitive = definePrimitive<
             api.togglePin(keyValue(props.value ?? ""), event);
           },
         },
-      }),
-      rows: slot<BaseSlotProps, { sections: VirtualSection[]; size: number }>({
-        state: (state, { api }) => api.virtualState(state),
-        attrs: (state, { api }) => ({
-          "data-picker-part": "rows",
-          // As tall as every row, so the list scrolls as far as they all would.
-          style: css({ "--kind-model-selector-rows": `${api.virtualState(state).size}px` }),
-        }),
-        bind: (el, { api }) => api.bindRows(el),
       }),
     };
   },

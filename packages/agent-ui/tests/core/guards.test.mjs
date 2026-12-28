@@ -23,8 +23,6 @@ test("hasOutput treats falsy values as output", () => {
   assert.equal(hasOutput({ ...call, output: undefined }), false);
 });
 
-test("isStepPart narrows step parts", () => assert.equal(isStepPart({ type: "step", id: "s", step }), true));
-
 test("part guards match exactly one part type", () => {
   const parts = [
     { type: "text", id: "1", text: "", state: "done" },

@@ -6,6 +6,7 @@ import { type Component, defineComponent, h, type Slot, type VNodeChild } from "
 const parts = createParts(planPrimitive, {
   root: "div",
   trigger: "button",
+  header: "div",
   icon: "span",
   title: "span",
   meta: "span",
@@ -36,6 +37,8 @@ const withDefault = <State, Part extends Component = Component>(
   }) as unknown as Part;
 
 export const PlanTrigger = parts.Trigger;
+/** Holds the icon, title and meta in the trigger's place while the plan isn't `collapsible`. */
+export const PlanHeader = parts.Header;
 export const PlanIcon = parts.Icon;
 export const PlanContent = parts.Content;
 export const PlanItemIcon = parts.ItemIcon;
@@ -110,8 +113,10 @@ export const PlanAccept = withDefault(parts.Accept, "PlanAccept", () => [
 /** "Accepted" with a complete mark, in Accept's place once the plan is accepted, unless you fill the slot. */
 export const PlanOutcome = withDefault(parts.Outcome, "PlanOutcome", () => [h(PlanOutcomeIcon), "Accepted"]);
 
-const defaultParts = () => [
-  h(PlanTrigger, null, () => [h(PlanIcon), h(PlanTitle), h(PlanMeta)]),
+const summary = () => [h(PlanIcon), h(PlanTitle), h(PlanMeta)];
+
+const defaultParts = ({ state }: { state: { collapsible: boolean } }) => [
+  h(state.collapsible ? PlanTrigger : PlanHeader, null, summary),
   h(PlanContent, null, () => h(PlanList)),
   h(PlanAccept),
   h(PlanOutcome),
@@ -121,4 +126,4 @@ const defaultParts = () => [
  * The steps an agent plans to take, with how many are done and, while `onAccept` is set, an Accept button that
  * "Accepted" replaces. A default slot replaces the default parts.
  */
-export const Plan = withDefault(parts.Root, "Plan", defaultParts);
+export const Plan = withDefault<{ collapsible: boolean }>(parts.Root, "Plan", defaultParts);

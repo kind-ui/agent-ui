@@ -21,7 +21,7 @@ Use a plan when an agent lays out its steps before it starts, and to follow them
 
 ```text
 Plan
-├── PlanTrigger
+├── PlanTrigger (or PlanHeader)
 │   ├── PlanIcon
 │   ├── PlanTitle
 │   └── PlanMeta
@@ -53,6 +53,8 @@ Pass `onAccept` to show **Accept plan**. Return a promise to keep the button pen
 ### Opening and Closing
 
 The plan opens and closes like a [Step](./step.mdx): it opens while it runs or waits for input and closes when it completes, until someone opens or closes it. Pass `open` with `onOpenChange` to control it.
+
+Pass `collapsible={false}` for a plan that always shows its steps, like a proposed plan that reads as a card. `PlanHeader` takes the trigger's place, holding the same icon, title and meta with nothing to press, and the plan refuses to close: `setOpen(false)`, `collapse` and `toggle` return `false`.
 
 ### Keyboard
 

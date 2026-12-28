@@ -1,6 +1,8 @@
 import type { MotionMode } from "@kind-ui/agent-ui/core";
-import { useEffect } from "react";
-import { Picker } from "../../../../src/react/picker.js";
+import { registerShortcut } from "@ui-sdk/core/shortcuts";
+import { useEffect, useState } from "react";
+import { Picker, PickerBackdrop, PickerContent } from "../../../../src/react/picker.js";
+import { paletteHost, paletteItems, paletteRecents } from "../../shared/palette.js";
 import { pickerHost, placeActions, places } from "../../shared/picker.js";
 
 const { host, record } = pickerHost();
@@ -60,7 +62,44 @@ function Plain() {
   );
 }
 
+/** A command palette: no trigger, opened by Mod+K, focus back to the editor as it closes. */
+function Palette() {
+  const [{ host, record }] = useState(paletteHost);
+  const [open, setOpen] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  useEffect(() => {
+    Object.assign(window, { kindHost: host });
+    return registerShortcut("mod+k", () => setOpen(true), { description: "Command palette" });
+  }, [host]);
+  return (
+    <div className="p-6">
+      <input id="editor" aria-label="Editor" />
+      <button type="button" id="elsewhere">
+        Elsewhere
+      </button>
+      <Picker
+        id="palette"
+        label="Command palette"
+        placeholder="Type a command…"
+        popup="dialog"
+        items={paletteItems(wrap)}
+        emptyItems={paletteRecents}
+        open={open}
+        onOpenChange={setOpen}
+        onSelect={(value, details) => {
+          record(value, details);
+          if (value === "wrap") setWrap(!wrap);
+        }}
+      >
+        <PickerBackdrop />
+        <PickerContent finalFocus="#editor" />
+      </Picker>
+    </div>
+  );
+}
+
 export const cases = {
+  palette: () => <Palette />,
   plain: () => <Plain />,
   all: () => <Page />,
   reduced: () => <Page motion="reduced" />,

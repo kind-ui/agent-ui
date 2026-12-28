@@ -92,6 +92,27 @@ const recorded: DictationSource = {
 
 It reports no levels, so its waveform stays flat; yield `{ level }` from Web Audio for one that moves.
 
+### Recording Yourself
+
+When your app records and transcribes on its own, like with its own speech service, pass `phase` instead of a `source`: `"idle"`, `"listening"`, `"transcribing"` or `"error"`. Dictation then shows that phase, and its buttons only ask for another through `onPhaseChange`: the mic button asks for `"listening"`, Stop for `"transcribing"` and Cancel for `"idle"`, with the reason `start-press`, `stop-press`, `cancel-press`, or `imperative` from the api, like an agent's. While listening, pass the microphone's loudness as `level` (0 to 1) and each new value joins the waveform; pass the words heard so far as `interim`. With `"error"`, pass the reason as `error`. Dictation calls no `onText` here, so put the text where it goes yourself.
+
+```tsx
+const [phase, setPhase] = useState<DictationPhase>("idle");
+
+<Dictation
+  phase={phase}
+  level={level}
+  onPhaseChange={(next) => {
+    if (next === "listening") recorder.start();
+    if (next === "transcribing") recorder.stop().then(insertText).finally(() => setPhase("idle"));
+    if (next === "idle") recorder.cancel();
+    setPhase(next);
+  }}
+/>;
+```
+
+With a `source`, `onPhaseChange` reports each change too, with `source-end` when the source finishes and `source-error` when it fails.
+
 ### Inserting the Text
 
 Place Dictation as a direct child of a `Composer`, beside `ComposerInput`, and it adds its final text to the end of the draft, after a space, with no code of your own. The composer reports the change to `onValueChange` with the reason `dictation` and the source of the press that stopped it, and a disabled composer takes nothing. The composer's api does the same through `appendText(text, source?)`.

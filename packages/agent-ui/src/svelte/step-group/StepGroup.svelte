@@ -1,6 +1,6 @@
 <!--
-  One line that names a turn's work and opens to the host's own steps. Its `children` are the steps; to arrange
-  the parts yourself, use `StepGroupRoot`.
+  One line that names a turn's work and opens to its content. Its `children` are that content, the host's own steps
+  or anything else; to arrange the parts yourself, use `StepGroupRoot`.
 -->
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
@@ -10,7 +10,7 @@
 
   type RootProps = ComponentProps<typeof parts.Root>;
   type Props = { [K in keyof RootProps as K extends "children" ? never : K]: RootProps[K] } & {
-    /** The steps, like a `StepList` of `Tool`s, `Terminal`s or `Subagent`s. */
+    /** The group's content: the steps, like a `StepList` of `Tool`s, `Terminal`s or `Subagent`s, or anything else. */
     children?: Snippet;
   };
 

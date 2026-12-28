@@ -20,25 +20,21 @@ import {
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
+  FollowMinimap,
 } from "../../../../src/react/conversation.js";
 import { request } from "../../shared/confirmation.js";
 import {
   type ConversationRestore,
   type ConversationStates,
   earlierPager,
+  conversationLines as lines,
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
-
-const lines = [
-  "How do I keep a chat scrolled to the newest reply?",
-  "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
-  "And long histories?",
-  "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
-];
 
 const message = (serial: number, prefix = "m"): Message => ({
   id: `${prefix}${serial}`,
@@ -113,7 +109,7 @@ function Chat({
       rowKey={(index) => all[index]?.id ?? String(index)}
       controller={controller}
       {...(turns && { turnStart: (index: number) => all[index]?.role === "user" })}
-      {...(turns && virtualize && { turnMarks: [0, 500, 998] })}
+      {...(turns && virtualize && { turnMarks: [0, 500, 998], turnPreview: turnPreviewFixture })}
       className="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -320,7 +316,12 @@ function HostScroller() {
   const viewport = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(10);
   const [connected, setConnected] = useState(true);
-  const [follow] = useState(() => createFollowController({ initialCount: 10 }));
+  const [follow] = useState(() =>
+    createFollowController({
+      initialCount: 10,
+      scrollToIndex: (index, { behavior }) => viewport.current?.scrollTo({ top: index * 24, behavior }),
+    }),
+  );
   useEffect(() => {
     if (connected && viewport.current) return follow.connect(viewport.current);
   }, [connected, follow]);
@@ -329,10 +330,20 @@ function HostScroller() {
     <>
       <div ref={viewport} data-host-scroller className="h-32 overflow-auto" tabIndex={-1}>
         {Array.from({ length: count }, (_, index) => (
-          <p key={index}>Message {index + 1}</p>
+          <p key={index} className="h-6">
+            Message {index + 1}
+          </p>
         ))}
       </div>
       <ConversationJump controller={follow} />
+      <FollowMinimap
+        className="h-32"
+        followController={follow}
+        turns={[
+          { index: 0, offset: 0, preview: { title: "First turn", excerpt: "Opening reply" } },
+          { index: 2, offset: 48, preview: { title: "Next turn" } },
+        ]}
+      />
       <button type="button" onClick={() => setCount((value) => value + 1)}>
         Append
       </button>

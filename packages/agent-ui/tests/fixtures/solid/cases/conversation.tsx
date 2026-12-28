@@ -1,5 +1,5 @@
 import { type ConversationStatus, createConversationController } from "@kind-ui/agent-ui/core";
-import { createMemo, createSignal, For, flush, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, flush, onCleanup, onSettled, Show } from "solid-js";
 import {
   Conversation,
   ConversationContent,
@@ -14,25 +14,23 @@ import {
   ConversationRow,
   ConversationSkeleton,
   ConversationViewport,
+  FollowMinimap,
 } from "../../../../src/solid/conversation.js";
 import {
   type ConversationRestore,
   type ConversationStates,
   earlierPager,
+  fixtureFollow,
+  hostTurns,
+  conversationLines as lines,
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
 import { expose } from "../../shared/expose.js";
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
-
-const lines = [
-  "How do I keep a chat scrolled to the newest reply?",
-  "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
-  "And long histories?",
-  "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
-];
 
 const message = (serial: number, prefix = "m"): Message => ({
   id: `${prefix}${serial}`,
@@ -98,6 +96,7 @@ function Chat(props: { count: number; virtualize?: boolean; turns?: boolean }) {
       controller={controller}
       turnStart={props.turns ? (index) => all()[index]?.role === "user" : undefined}
       turnMarks={props.turns && props.virtualize ? [0, 500, 998] : undefined}
+      turnPreview={props.turns && props.virtualize ? turnPreviewFixture : undefined}
       class="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
     >
       <ConversationViewport>
@@ -321,7 +320,29 @@ function States(props: {
   );
 }
 
+function HostScroller() {
+  let viewport: HTMLDivElement | undefined;
+  const follow = fixtureFollow(() => viewport);
+  let disconnect: (() => void) | undefined;
+  onSettled(() => {
+    if (viewport) disconnect = follow.connect(viewport);
+  });
+  onCleanup(() => disconnect?.());
+  return (
+    <>
+      <div ref={viewport} data-host-scroller class="h-32 overflow-auto">
+        <For each={Array.from({ length: 10 }, (_, index) => index + 1)}>
+          {(number) => <p class="h-6">Message {number}</p>}
+        </For>
+      </div>
+      <ConversationJump controller={follow} />
+      <FollowMinimap class="h-32" followController={follow} turns={hostTurns} />
+    </>
+  );
+}
+
 export const cases = {
+  "host-scroller": () => <HostScroller />,
   chat: () => <Chat count={31} />,
   empty: () => <Chat count={0} />,
   "chat-10": () => <Chat count={10} />,

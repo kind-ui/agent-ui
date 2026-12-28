@@ -184,3 +184,25 @@ A control shows a 2px ring, `--kind-focus-ring`, only when the keyboard focused 
   outline: 2px solid currentColor;
 }
 ```
+
+## Fitting into Your App Shell
+
+Most components draw no frame of their own, so they sit in your layout as text and rows do: Conversation, Message, the Step-based components like Tool, Plan and Step Group, the menus' triggers and the indicators. A few paint their own surface, a background or a hairline with rounded corners, because they read as one object:
+
+| Component | Surface |
+| --- | --- |
+| [Composer](./components/(composer)/composer.mdx) | A raised slab with a shadow |
+| [Diff](./components/(code-and-diff)/diff.mdx), [Change Review](./components/(code-and-diff)/change-review.mdx) | A card with a hairline |
+| [Code Block](./components/(code-and-diff)/code-block.mdx) | The code surface |
+| [Notice](./components/(feedback-and-notices)/notice.mdx), [Guardrail Notice](./components/(feedback-and-notices)/guardrail-notice.mdx) | A raised card with a hairline |
+| [Document](./components/(media)/document.mdx), [Transcript](./components/(media)/transcript.mdx), [Preview Frame](./components/(media)/preview-frame.mdx), [Tool Frame](./components/(media)/tool-frame.mdx) | A hairline with rounded corners |
+| [Generated Image](./components/(media)/generated-image.mdx) | A filled frame while the image loads |
+
+Popups, menus and dialogs paint their own too, in the top layer. Don't wrap these in a card, panel or bordered box of your own, or the page shows two frames, one inside the other, like two composers. When your shell already draws the frame, put the component in it bare, or drop the component's surface with a class on its root: a class wins over the component's styles, which sit in `@layer components`.
+
+```css
+.composer-in-panel {
+  background: none;
+  box-shadow: none;
+}
+```

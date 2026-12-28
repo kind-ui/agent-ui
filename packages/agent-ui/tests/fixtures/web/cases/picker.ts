@@ -1,5 +1,7 @@
 import type { MotionMode } from "@kind-ui/agent-ui/core";
+import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import { definePicker } from "../../../../src/web/picker.js";
+import { paletteHost, paletteItems, paletteRecents } from "../../shared/palette.js";
 import { pickerHost, placeActions, places } from "../../shared/picker.js";
 
 const { host, record } = pickerHost();
@@ -58,7 +60,50 @@ const plain = (root: HTMLElement) => {
   root.append(wrapper);
 };
 
+/** A command palette: no trigger, opened by Mod+K, focus back to the editor as it closes. */
+const palette = (root: HTMLElement) => {
+  definePicker();
+  const { host: paletteRecord, record: recordSelect } = paletteHost();
+  const wrapper = Object.assign(document.createElement("div"), { className: "p-6" });
+  const editor = Object.assign(document.createElement("input"), { id: "editor" });
+  editor.setAttribute("aria-label", "Editor");
+  const elsewhere = Object.assign(document.createElement("button"), {
+    type: "button",
+    id: "elsewhere",
+    textContent: "Elsewhere",
+  });
+  const picker = document.createElement("kind-picker");
+  picker.innerHTML =
+    '<kind-picker-backdrop hidden></kind-picker-backdrop><kind-picker-content hidden final-focus="#editor"></kind-picker-content>';
+  picker.id = "palette";
+  picker.label = "Command palette";
+  picker.placeholder = "Type a command…";
+  picker.popup = "dialog";
+  picker.canSelect = true;
+  let wrap = false;
+  picker.items = paletteItems(wrap);
+  picker.emptyItems = paletteRecents;
+  picker.addEventListener("pickerselect", (event) => {
+    recordSelect(event.detail.value, event.detail);
+    if (event.detail.value === "wrap") {
+      wrap = !wrap;
+      picker.items = paletteItems(wrap);
+    }
+  });
+  wrapper.append(editor, elsewhere, picker);
+  root.append(wrapper);
+  registerShortcut(
+    "mod+k",
+    () => {
+      picker.open = true;
+    },
+    { description: "Command palette" },
+  );
+  Object.assign(window, { kindHost: paletteRecord });
+};
+
 export const cases = {
+  palette,
   plain,
   all: page(),
   reduced: page({ motion: "reduced" }),

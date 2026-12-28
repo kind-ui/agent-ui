@@ -591,6 +591,23 @@ test.describe("inline comments", () => {
     await expect.poll(() => announced(page)).toContain("Comment added");
   });
 
+  test("a file header comment submits without a line and renders Markdown", async ({ page }) => {
+    const trigger = page.getByRole("button", { name: `Comment on ${SIGN_IN}`, exact: true });
+    await trigger.click();
+    const box = page.getByRole("textbox", { name: "Comment on file" });
+    await expect(box).toBeFocused();
+    await box.fill("Check the **whole file**.");
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    expect(await comments(page, (handle) => handle.calls)).toEqual([
+      { path: SIGN_IN, body: "Check the **whole file**.", reason: "comment-press", source: "mouse" },
+    ]);
+    await comments(page, (handle) => handle.resolve());
+    await expect(
+      page.locator('[data-slot="kind-diff-comment"] strong', { hasText: "whole file" }),
+    ).toBeVisible();
+    await expect(trigger).toBeFocused();
+  });
+
   test("Shift+Enter on a line takes the lines from the one before, from the keyboard", async ({ page }) => {
     await page.getByRole("button", { name: "Comment on line 18" }).focus();
     await page.keyboard.press("Enter");

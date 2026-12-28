@@ -565,6 +565,69 @@ export function messageText(message: Pick<Message, "parts" | "status">): string 
   return message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 }
 
+function previewText(message: Message | undefined, limit: number): string {
+  for (const part of message?.parts ?? []) {
+    if (part.type !== "text") continue;
+    let text = "";
+    let length = 0;
+    for (const [word] of part.text.matchAll(/\S+/g)) {
+      if (text) {
+        if (length + 1 >= limit) return `${text}…`;
+        text += " ";
+        length++;
+      }
+      for (const char of word) {
+        if (length === limit) return `${text}…`;
+        text += char;
+        length++;
+      }
+    }
+    if (text) return text;
+  }
+  return "";
+}
+
+export function chatTurnPreview(messages: readonly Message[], index: number) {
+  const message = messages[index];
+  const title = previewText(message, 100) || "Message";
+  const sent = message && sentAt(message);
+  const time = sent === undefined ? {} : { time: sent };
+  for (let next = index + 1; next < messages.length; next++) {
+    const reply = messages[next];
+    if (reply?.role === "user") break;
+    if (reply?.role !== "assistant") continue;
+    const excerpt = previewText(reply, 240);
+    if (excerpt) return { title, excerpt, ...time };
+  }
+  return { title, ...time };
+}
+
+/** When a message was sent, as an ISO date-time: its `createdAt`, else its `metadata.createdAt`. */
+const sentAt = (message: Message): string | undefined => {
+  if (message.createdAt) return message.createdAt;
+  const at = createdAt(message);
+  return Number.isFinite(at) ? new Date(at).toISOString() : undefined;
+};
+
+export function createMinimapTurnStart() {
+  let previous: readonly Message[] = [];
+  let turnStart = (_index: number) => false;
+  return (messages: readonly Message[]) => {
+    if (
+      messages !== previous &&
+      (messages.length !== previous.length ||
+        messages.some((message, index) => {
+          const before = previous[index];
+          return message !== before && (message.role === "user" || before?.role === "user");
+        }))
+    ) {
+      turnStart = (index) => messages[index]?.role === "user";
+    }
+    previous = messages;
+    return turnStart;
+  };
+}
+
 /** What Conversation Search reads of each message: its id and its Markdown text. */
 export type SearchMessage = { id: string; text: string };
 

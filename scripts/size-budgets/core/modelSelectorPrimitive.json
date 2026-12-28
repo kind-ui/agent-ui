@@ -1,3 +1,4 @@
 {
-  "limit": 75200
+  "limit": 75750,
+  "notes": "Raised 75,200 to 75,750 (command palette, measured 75,707): pickerBase's closeOnSelect, row shortcuts, checked rows, backdrop slot and virtual-row loader."
 }

@@ -133,6 +133,7 @@ export default {
     "wave-1/budgets.spec.ts",
     "wave-1/timing-budgets.spec.ts",
 
+    "wave-5/picker-palette.spec.ts",
     "wave-5/picker.spec.ts",
     "wave-5/settings-menu.spec.ts",
     "wave-5/connectors.spec.ts",

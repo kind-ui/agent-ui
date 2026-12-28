@@ -61,7 +61,7 @@
   [data-slot="kind-conversation"]:where(
     :has(> [data-slot="kind-conversation-marks"] > [data-slot="kind-conversation-turn-rail"]:not([hidden]))
   ) {
-    padding-inline-end: calc(var(--kind-conversation-turn-target, 24px) + 0.625rem);
+    padding-inline-end: calc(var(--kind-conversation-turn-rail-width) + 0.625rem);
   }
 
   [data-slot="kind-conversation"]:where(
@@ -77,15 +77,22 @@
   ) {
     padding-inline-end: calc(
       var(--kind-conversation-minimap-width) +
-      var(--kind-conversation-turn-target, 24px) +
+      var(--kind-conversation-turn-rail-width) +
       0.625rem
     );
   }
 
-  @media (pointer: coarse) {
-    [data-slot="kind-conversation"] {
-      --kind-conversation-turn-target: 44px;
-    }
+  /* The turn rail's ticks: short lines, muted at rest, that widen and brighten for the current turn and around the
+     pointer. */
+  :where([data-slot="kind-conversation"]) {
+    --kind-conversation-turn-tick-height: 2px;
+    --kind-conversation-turn-tick-width: 16px;
+    --kind-conversation-turn-tick-width-active: 24px;
+    --kind-conversation-turn-gap: 10px;
+    --kind-conversation-turn-tick-color: var(--kind-color-muted);
+    --kind-conversation-turn-tick-color-active: var(--kind-color-fg);
+    --kind-conversation-turn-tick-color-focus: var(--kind-color-focus);
+    --kind-conversation-turn-rail-width: calc(var(--kind-conversation-turn-tick-width-active) + 0.5rem);
   }
 
   /* The edges fade with the scroll position, through a scroll timeline: no script, and no fade
@@ -365,9 +372,7 @@
     background-color: color-mix(in oklab, var(--kind-color-warning) 75%, var(--kind-color-fg));
   }
 
-  /* The whole conversation to scale: one gradient of turn marks and answer blocks, which core writes once a frame, and
-     the view's window over it. A pointer aid: the turn rail and search reach the same places from the keyboard. */
-  [data-slot="kind-conversation"] {
+  :where([data-slot="kind-conversation"], [data-slot="kind-follow-minimap"]) {
     --kind-conversation-minimap-width: 1rem;
     --kind-conversation-minimap-fill: color-mix(in oklab, var(--kind-color-muted) 35%, transparent);
     --kind-conversation-minimap-turn: var(--kind-color-muted);
@@ -377,6 +382,16 @@
     position: absolute;
     inset-block: 0;
     inset-inline-end: 100%;
+  }
+
+  [data-slot="kind-follow-minimap"] {
+    display: block;
+    position: relative;
+    align-self: stretch;
+    flex-shrink: 0;
+  }
+
+  :where([data-slot="kind-conversation-minimap"], [data-slot="kind-follow-minimap"]) {
     inline-size: var(--kind-conversation-minimap-width);
     background: var(--kind-conversation-minimap-lines, none) center / 0.5rem 100% no-repeat;
     pointer-events: auto;
@@ -389,24 +404,94 @@
       position: absolute;
       inset-inline: 0;
       top: calc(var(--kind-conversation-window-top, 0) * 100%);
-      height: calc(var(--kind-conversation-window-size, 1) * 100%);
+      height: calc(var(--kind-conversation-window-size, 0) * 100%);
       border-radius: var(--kind-radius-sm);
       background: var(--kind-color-current);
       box-shadow: inset 0 0 0 1px var(--kind-color-muted);
+      pointer-events: none;
     }
   }
 
+  [data-minimap-mark] {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: clamp(0px, calc(var(--kind-minimap-mark) - 2px), calc(100% - 5px));
+    block-size: 5px;
+    border-radius: var(--kind-radius-sm);
+    background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      z-index: 1;
+      background: var(--kind-color-muted);
+    }
+
+    &:focus-visible {
+      z-index: 2;
+      background: var(--kind-color-surface);
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset-inset);
+    }
+  }
+
+  /* A turn's preview, beside its tick or minimap mark: its first line, an excerpt and when it was sent. It shows at
+     once, with no fade. */
+  [data-turn-preview] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    display: grid;
+    gap: 0.125rem;
+    padding: 0.5rem 0.75rem;
+    inline-size: max-content;
+    max-inline-size: min(18rem, calc(100vw - 2rem));
+    border: 1px solid var(--kind-color-border);
+    border-radius: var(--kind-radius-md);
+    background: var(--kind-color-raised);
+    color: var(--kind-color-fg);
+    box-shadow: var(--kind-shadow-popover);
+    forced-color-adjust: auto;
+    pointer-events: none;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
+    text-align: start;
+
+    & > [data-turn-preview-title] {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--kind-text-sm);
+      line-height: var(--kind-text-sm-leading);
+      letter-spacing: var(--kind-text-sm-tracking);
+      font-weight: var(--kind-font-weight-medium);
+    }
+
+    & > [data-turn-preview-excerpt] {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      color: var(--kind-color-muted);
+    }
+
+    & > [data-turn-preview-time] {
+      color: var(--kind-color-muted);
+    }
+  }
+
+  /* No column: a short stack of ticks at the conversation's edge, centered down it. A long thread shows a window of
+     them around the current turn, written by the primitive. */
   [data-slot="kind-conversation-turn-rail"]:not([hidden]) {
     position: absolute;
     inset-block: 0;
     inset-inline-end: 100%;
+    inline-size: var(--kind-conversation-turn-rail-width);
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: none;
-    pointer-events: auto;
-    padding: 2px;
+    justify-content: center;
+    pointer-events: none;
   }
 
   :where([data-slot="kind-conversation-marks"]:has(> [data-slot="kind-conversation-minimap"]:not([hidden])))
@@ -415,30 +500,86 @@
   }
 
   [data-slot="kind-conversation-turn-mark"] {
-    flex: 1 0 var(--kind-conversation-turn-target, 24px);
-    display: grid;
-    place-items: center;
-    inline-size: var(--kind-conversation-turn-target, 24px);
-    border-radius: var(--kind-radius-sm);
-    color: var(--kind-color-muted);
+    --kind-turn-tick: 0;
+    --kind-turn-tick-opacity: 0.45;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    block-size: var(--kind-conversation-turn-gap);
+    padding-inline-end: 0.25rem;
+    color: var(--kind-conversation-turn-tick-color);
     cursor: pointer;
+    pointer-events: auto;
     touch-action: manipulation;
+
+    &[hidden] {
+      display: none;
+    }
 
     &::after {
       content: "";
-      inline-size: 8px;
-      block-size: 2px;
+      inline-size: calc(
+        var(--kind-conversation-turn-tick-width) +
+        (var(--kind-conversation-turn-tick-width-active) - var(--kind-conversation-turn-tick-width)) *
+        var(--kind-turn-tick)
+      );
+      block-size: var(--kind-conversation-turn-tick-height);
       border-radius: var(--kind-radius-full);
       background: currentColor;
+      opacity: var(--kind-turn-tick-opacity);
+      transition:
+        inline-size var(--kind-duration-fast) var(--kind-ease-out),
+        opacity var(--kind-duration-fast) var(--kind-ease-out);
     }
 
-    &:hover {
-      background: var(--kind-color-hover);
-    }
-
+    /* Keyboard focus marks the tick itself: thicker and in the focus color, with no outline around the hit area. */
     &:focus-visible {
-      outline: var(--kind-focus-ring);
-      outline-offset: var(--kind-focus-offset-inset);
+      outline: none;
+    }
+
+    &:focus-visible::after {
+      block-size: calc(var(--kind-conversation-turn-tick-height) + 1px);
+      background: var(--kind-conversation-turn-tick-color-focus);
+    }
+  }
+
+  /* Proximity: the pointer's tick is widest and brightest, and its neighbors step down. */
+  [data-slot="kind-conversation-turn-mark"]:where(:has(+ * + :hover), :hover + * + *) {
+    --kind-turn-tick: 0.25;
+    --kind-turn-tick-opacity: 0.6;
+  }
+
+  [data-slot="kind-conversation-turn-mark"]:where(:has(+ :hover), :hover + *) {
+    --kind-turn-tick: 0.55;
+    --kind-turn-tick-opacity: 0.75;
+  }
+
+  [data-slot="kind-conversation-turn-mark"]:where([data-current]) {
+    --kind-turn-tick: 0.6;
+    --kind-turn-tick-opacity: 1;
+    color: var(--kind-conversation-turn-tick-color-active);
+  }
+
+  [data-slot="kind-conversation-turn-mark"]:where(:hover, :focus-visible) {
+    --kind-turn-tick: 1;
+    --kind-turn-tick-opacity: 1;
+    color: var(--kind-conversation-turn-tick-color-active);
+  }
+
+  /* The window's end ticks fade when more turns lie past them. */
+  [data-slot="kind-conversation-turn-mark"]:where([data-edge]:not(:hover, :focus-visible)) {
+    --kind-turn-tick-opacity: 0.2;
+  }
+
+  :where([data-slot="kind-conversation-turn-rail"]):where([data-motion="reduced"], [data-motion="none"])
+    > [data-slot="kind-conversation-turn-mark"]::after {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="kind-conversation-turn-mark"]::after {
+      transition: none;
     }
   }
 
@@ -448,12 +589,16 @@
       background: ButtonText;
     }
 
+    [data-slot="kind-conversation-turn-mark"]:is([data-current], :hover, :focus-visible)::after {
+      background: Highlight;
+    }
+
     [data-slot="kind-conversation-mark"] {
       forced-color-adjust: none;
       background-color: Highlight;
     }
 
-    [data-slot="kind-conversation-minimap"] {
+    :where([data-slot="kind-conversation-minimap"], [data-slot="kind-follow-minimap"]) {
       forced-color-adjust: none;
       --kind-conversation-minimap-fill: GrayText;
       --kind-conversation-minimap-turn: CanvasText;
@@ -461,6 +606,10 @@
       &::after {
         background: none;
         box-shadow: inset 0 0 0 1px Highlight;
+      }
+
+      [data-minimap-mark]:focus-visible {
+        outline-color: Highlight;
       }
     }
   }
