@@ -116,7 +116,7 @@ export type ConversationOptions = {
   /** Called with the rows to render whenever they change, with `virtualize`. */
   onRowsChange?: (rows: readonly VirtualItem[]) => void;
   /** Reports the first and last visible rows, excluding overscan, or null when none are visible. */
-  onVisibleRangeChange?: (range: ConversationVisibleRange | null) => void;
+  onVisibleRangeChange?: ((range: ConversationVisibleRange | null) => void) | undefined;
   /** A handle from `createConversationController()`, to scroll and read the conversation from outside it. */
   controller?: ConversationController;
   /**
