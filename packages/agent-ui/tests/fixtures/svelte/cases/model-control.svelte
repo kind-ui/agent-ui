@@ -12,6 +12,7 @@
     contextWindows,
     controlHost,
     levels,
+    managedSettings,
     modelActions,
     moreModels,
     settings,
@@ -26,7 +27,7 @@
 
 {#if variant === "cost"}
   <div class="p-6">
-    <ModelControl id="control" models={costModels} defaultModel="claude-sonnet-5.5" />
+    <ModelControl id="control" models={costModels} defaultModel="claude-sonnet-5.5" {...managedSettings} />
   </div>
 {:else}
   <div class="p-6">
