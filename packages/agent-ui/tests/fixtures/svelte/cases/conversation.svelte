@@ -93,6 +93,9 @@
   });
   const retry = retryRecorder();
   let canRetry = $derived(variant !== "error-plain");
+  let overrides = $derived(params.has("overrides"));
+  let fallback = $derived(params.has("fallback"));
+  let composer = $state<HTMLButtonElement>();
 
   const states: ConversationStates = {
     set: (status, count = 0, error) => (view = { status, count, ...(error !== undefined && { error }) }),
@@ -186,15 +189,19 @@
     </Conversation>
   {/if}
 {:else}
+  {#if fallback}<button type="button" bind:this={composer}>Composer</button>{/if}
   <Conversation
     aria-label="Conversation"
+    role={overrides ? "region" : undefined}
+    aria-live={overrides ? "off" : undefined}
+    focusFallback={fallback ? () => composer : undefined}
     messageCount={view.count}
     status={view.status}
     error={view.error}
     onRetry={canRetry ? retry.onRetry : undefined}
     class="m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]"
   >
-    <ConversationViewport>
+    <ConversationViewport tabindex={overrides ? -1 : undefined}>
       <ConversationContent>
         {#each messages(0, view.count) as m, i (m.id)}{@render row(m, i)}{/each}<ConversationSkeleton
                 /><ConversationLoading

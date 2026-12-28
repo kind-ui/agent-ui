@@ -1,7 +1,7 @@
 /* Markdown Table (spec §7), shared by every render layer, and the frame Data Table draws its table in. */
 @layer components {
   :is([data-slot="kind-markdown-table"], [data-slot="kind-data-table"]) {
-    /* Opaque, so Copy's fade over the header row's end hides the text under it. */
+    /* Opaque for Data Table's Copy overlay. */
     --kind-markdown-table-head-fill: color-mix(in oklab, var(--kind-color-fg) 4%, var(--kind-color-surface));
     --kind-markdown-table-head-height: 2.25rem;
 
@@ -23,9 +23,18 @@
     }
   }
 
-  /* No frame: a soft header band and hairlines between rows. Copy shows over the band's end on hover or focus
-     (always on touch screens), fading the cell text under it. */
-  :is([data-slot="kind-markdown-table-header"], [data-slot="kind-data-table-header"]) {
+  [data-slot="kind-markdown-table-header"] {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    min-height: var(--kind-markdown-table-head-height);
+    padding-inline: 0.25rem;
+    opacity: 0;
+    transition: opacity var(--kind-duration-fast) var(--kind-ease-in-out);
+  }
+
+  [data-slot="kind-data-table-header"] {
     position: absolute;
     z-index: 1;
     top: 0;
@@ -91,7 +100,6 @@
   /* The formats menu's chevron, beside Copy: the two read as one control. */
   [data-slot="kind-markdown-table-formats"] {
     --kind-menu-trigger-icon: var(--kind-menu-icon-chevron);
-    margin-inline-start: -4px;
 
     & [data-menu-trigger-icon] {
       width: 14px;
@@ -101,17 +109,20 @@
   }
 
   /* On touch each hit area grows away from the other, so a tap on Copy never opens the menu. */
-  [data-slot="kind-markdown-table-header"] {
-    --kind-hit-area-anchor: 100%;
-
-    &:where(:dir(rtl)) {
-      --kind-hit-area-anchor: 0%;
-    }
-  }
   @media (pointer: coarse) {
+    [data-slot="kind-markdown-table-header"] {
+      --kind-hit-area-anchor: 100%;
+
+      min-height: max(var(--kind-markdown-table-head-height), var(--kind-hit-area));
+      padding-inline-end: max(0.25rem, calc(var(--kind-hit-area) - var(--kind-control-height-sm)));
+
+      &:where(:dir(rtl)) {
+        --kind-hit-area-anchor: 0%;
+      }
+    }
+
     [data-slot="kind-markdown-table-formats"] {
       --kind-hit-area-anchor: 0%;
-      margin-inline-start: 0;
 
       &:where(:dir(rtl)) {
         --kind-hit-area-anchor: 100%;
@@ -121,7 +132,7 @@
 
   /* Forced colors replace a background, which is all a mask draws. */
   @media (forced-colors: active) {
-    :is([data-slot="kind-markdown-table-header"], [data-slot="kind-data-table-header"]) {
+    [data-slot="kind-data-table-header"] {
       background-color: Canvas;
     }
     :is([data-slot="kind-markdown-table-copy"], [data-slot="kind-data-table-copy"])::after {
@@ -202,13 +213,6 @@
     }
     & :where([data-align="center"]) {
       text-align: center;
-    }
-  }
-
-  /* Always shown on touch, so the last heading ends before them. */
-  @media (hover: none) {
-    [data-slot="kind-markdown-table-table"] :where(thead th:last-child) {
-      padding-inline-end: 4.25rem;
     }
   }
 }

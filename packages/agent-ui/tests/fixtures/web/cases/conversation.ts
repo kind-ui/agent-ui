@@ -253,12 +253,15 @@ function restore(root: HTMLElement, count: number) {
   });
 }
 
-function states(root: HTMLElement, initial: ConversationStatus, canRetry = true) {
+function states(root: HTMLElement, initial: ConversationStatus, canRetry = true, params?: URLSearchParams) {
   defineConversation();
+  const overrides = params?.has("overrides");
+  const fallback = params?.has("fallback");
   root.innerHTML = `
-    <kind-conversation aria-label="Conversation" message-count="0" status="${initial}"${canRetry ? " can-retry" : ""}
+    ${fallback ? '<button type="button">Composer</button>' : ""}
+    <kind-conversation aria-label="Conversation" message-count="0" status="${initial}"${canRetry ? " can-retry" : ""}${overrides ? ' role="region" aria-live="off"' : ""}
       class="m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]">
-      <kind-conversation-viewport>
+      <kind-conversation-viewport${overrides ? ' tabindex="-1"' : ""}>
         <kind-conversation-content>
           <kind-conversation-skeleton hidden></kind-conversation-skeleton>
           <kind-conversation-loading hidden></kind-conversation-loading>
@@ -272,6 +275,7 @@ function states(root: HTMLElement, initial: ConversationStatus, canRetry = true)
       <kind-conversation-jump><button hidden></button></kind-conversation-jump>
     </kind-conversation>`;
   const conversation = root.querySelector("kind-conversation") as KindConversationElement;
+  if (fallback) conversation.focusFallback = root.querySelector("button") ?? undefined;
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
   const retry = retryRecorder();
   conversation.addEventListener("retry", (event) =>
@@ -351,7 +355,7 @@ export const cases = {
   restore: (root: HTMLElement, params: URLSearchParams) => restore(root, restoreRows(params)),
   earlier: (root: HTMLElement) => earlier(root),
   loading: (root: HTMLElement) => states(root, "loading"),
-  error: (root: HTMLElement) => states(root, "error"),
+  error: (root: HTMLElement, params: URLSearchParams) => states(root, "error", true, params),
   "error-plain": (root: HTMLElement) => states(root, "error", false),
   welcome: (root: HTMLElement) => states(root, "ready"),
 };
