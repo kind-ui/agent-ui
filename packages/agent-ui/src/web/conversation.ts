@@ -235,6 +235,7 @@ export interface KindConversationElement
       | "turnStart"
       | "activity"
       | "turnMarks"
+      | "focusFallback"
     > {
   api: Pick<
     ConversationApi,
@@ -250,6 +251,7 @@ export interface KindConversationElement
     | "keepRow"
   >;
   controller?: ConversationOptions["controller"];
+  focusFallback?: ConversationOptions["focusFallback"];
   marks?: ConversationOptions["marks"];
   activity?: ConversationOptions["activity"];
   turnMarks?: ConversationOptions["turnMarks"];

@@ -1,5 +1,6 @@
 {
   "notes": {
+    "integration-regressions": "Viewport overrides, Conversation focus recovery and deferred resize updates measured 358,957 B eager and 388,256 B total. Affected primitive measurements: Conversation 56,457 B; Terminal 27,324 B; Transcript 23,955 B; Tool 16,590 B; Diff 42,601 B.",
     "imports conversationPrimitive": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake.",
     "imports diffPrimitive": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame.",
     "imports toolPrimitive": "Raised 15,900 to 16,400 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 16,580 when #327's host-owned work rows met #330's motion scope: measured 16,556 B, +156 B over 16,400, for mounting the content on first open.",
@@ -26,7 +27,7 @@
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 358440,
+  "./core": 359000,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -74,7 +75,7 @@
     "./core diffPrimitive comments": 4200
   },
   "total": {
-    "./core": 387740
+    "./core": 388300
   },
   "imports": {
     "stepBase": 9000,
@@ -86,10 +87,10 @@
     "documentPrimitive": 8550,
     "generatedImagePrimitive": 47400,
     "fileTreePrimitive": 43850,
-    "terminalPrimitive": 27240,
+    "terminalPrimitive": 27370,
     "stackTracePrimitive": 19650,
     "testResultsPrimitive": 17700,
-    "transcriptPrimitive": 23950,
+    "transcriptPrimitive": 24000,
     "selectionPrimitive": 16300,
     "actionPrimitive": 13050,
     "menuBase": 4050,
@@ -110,12 +111,12 @@
     "conversationSearchPrimitive": 75650,
     "threadSearchPrimitive": 69950,
     "confirmationPrimitive": 46000,
-    "toolPrimitive": 16580,
+    "toolPrimitive": 16640,
     "stepGroupPrimitive": 21450,
-    "diffPrimitive": 42600,
+    "diffPrimitive": 42650,
     "changeReviewPrimitive": 18450,
     "checkpointPrimitive": 43675,
-    "conversationPrimitive": 56050,
+    "conversationPrimitive": 56500,
     "markdownViewPrimitive": 64750,
     "markdownTablePrimitive": 10950,
     "codeBlockPrimitive": 12700,

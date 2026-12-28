@@ -474,6 +474,70 @@ const skeleton = (page: Page) => page.locator('[data-slot="kind-conversation-ske
 const retryButton = (page: Page) => page.getByRole("button", { name: "Retry" });
 const box = (locator: Locator) => locator.evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
 
+test("explicit host attributes override conversation defaults", async ({ page }) => {
+  await page.goto("/?c=conversation&case=error&overrides");
+  await expect(viewport(page)).toHaveAttribute("tabindex", "-1");
+  const root = page.locator('[data-slot="kind-conversation"]');
+  await expect(root).toHaveRole("region");
+  await expect(root).toHaveAttribute("aria-live", "off");
+});
+
+test("recovering keyboard focus to the viewport does not outline the conversation", async ({ page }) => {
+  await openState(page, "error");
+  await page.keyboard.press("Tab");
+  await expect(viewport(page)).toBeFocused();
+  const root = page.locator('[data-slot="kind-conversation"]');
+  await expect(root).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Tab");
+  await expect(retryButton(page)).toBeFocused();
+  await states(page, "set", "loading");
+  await expect(viewport(page)).toBeFocused();
+  await expect(root).toHaveCSS("outline-style", "none");
+});
+
+test("recovering focus uses the host target when one is supplied", async ({ page }) => {
+  await page.goto("/?c=conversation&case=error&fallback");
+  await retryButton(page).focus();
+  await states(page, "set", "loading");
+  await expect(page.getByRole("button", { name: "Composer" })).toBeFocused();
+});
+
+test("removing a focused control from a retained row uses the host target", async ({ page }) => {
+  await page.goto("/?c=conversation&case=error&fallback");
+  await retryButton(page).waitFor();
+  await states(page, "set", "ready", 1);
+  const row = page.locator('[data-slot="kind-conversation-row"]');
+  await row.evaluate((el) => {
+    const wrapper = document.createElement("div");
+    wrapper.tabIndex = 0;
+    wrapper.dataset.focusWrapper = "";
+    const button = document.createElement("button");
+    button.textContent = "Inline control";
+    wrapper.append(button);
+    el.append(wrapper);
+  });
+  const control = page.getByRole("button", { name: "Inline control" });
+  await row.locator("[data-focus-wrapper]").focus();
+  await control.focus();
+  await expect(control).toBeFocused();
+  await control.evaluate((el) => el.remove());
+  await expect(page.getByRole("button", { name: "Composer" })).toBeFocused();
+  await expect(row).toBeVisible();
+});
+
+test("removing a decided confirmation keeps focus in the conversation without outlining it", async ({
+  page,
+}, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "Inline confirmation fixture");
+  await page.goto("/?c=conversation&case=approval");
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await approve.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(viewport(page)).toBeFocused();
+  await expect(page.locator('[data-slot="kind-conversation"]')).toHaveCSS("outline-style", "none");
+});
+
 test("loading swaps the skeleton for the rows without moving the viewport or replaying entrances", async ({
   page,
 }) => {

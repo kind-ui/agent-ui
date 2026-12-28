@@ -8,6 +8,7 @@ import {
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepStatus } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 
 /** One subagent in the host's run history. */
 export interface SubagentPanelItem {
@@ -55,7 +56,7 @@ type RowProps = BaseSlotProps & { value: string };
 type VisibleItems = { items: readonly SubagentPanelItem[] };
 type Slots = {
   root: Slot;
-  viewport: Slot;
+  viewport: Slot<ScrollViewportProps & BaseSlotProps>;
   list: Slot<BaseSlotProps, VisibleItems>;
   row: Slot<RowProps>;
   empty: Slot;
@@ -142,10 +143,11 @@ export const subagentPanelPrimitive: ReturnType<
   },
   slots: (slot) => ({
     root: slot({}),
-    viewport: slot({
+    viewport: slot<ScrollViewportProps>({
+      props: scrollViewportProps,
       role: "region",
       focus: "tab-stop",
-      attrs: (state) => ({ tabindex: "0", "aria-label": state.label }),
+      attrs: (state, { props }) => ({ tabindex: scrollTabIndex(props), "aria-label": state.label }),
       bind: (el, { api }) => api.connect(el),
     }),
     list: slot<BaseSlotProps, VisibleItems>({

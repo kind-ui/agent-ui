@@ -24,6 +24,7 @@ import type { Highlight, Token } from "../code-block/code-block.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
 import type { MotionMode } from "../motion/index.js";
+import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 import { bindStepPanel } from "../step/base.js";
 import { plainText, WORDS } from "../words.js";
 import type {
@@ -325,7 +326,7 @@ type DiffSlots = {
   "file-error": DiffSlot<FromFile, Text>;
   "file-content": DiffSlot<FromFile>;
   "file-note": DiffSlot<FromFile, Text>;
-  viewport: DiffSlot<FromFile>;
+  viewport: DiffSlot<FromFile & ScrollViewportProps>;
   table: DiffSlot<FromFile, { rows: readonly DiffTableRow[]; columns: readonly DiffColumn[] }>;
   head: DiffSlot<FromFile>;
   column: DiffSlot<{ value?: string } & BaseSlotProps, Text>;
@@ -1673,13 +1674,13 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state, { key }) => ({ text: state.files[key]?.note ?? "" }),
     }),
     // A Tab stop, so the keyboard can scroll a long file, as Conversation's viewport does.
-    viewport: slot<FromFile>({
-      props: fromFile,
+    viewport: slot<FromFile & ScrollViewportProps>({
+      props: { ...fromFile, ...scrollViewportProps },
       selects: ownFile,
       focus: "tab-stop",
       present: (state, { key }) => (state.files[key]?.note ?? "") === "",
-      attrs: (state, { key }) => ({
-        tabindex: "0",
+      attrs: (state, { key, props }) => ({
+        tabindex: scrollTabIndex(props),
         "aria-label": key,
         "data-line-numbers": state.files[key]?.lineNumbers === false ? undefined : "",
         style: css({ "--kind-diff-digits": String(state.files[key]?.digits ?? 1) }),

@@ -51,7 +51,9 @@
   }
 
   /* The viewport's edge fade would mask its own ring, so the root draws it. */
-  [data-slot="kind-conversation"]:has(> [data-slot="kind-conversation-viewport"]:focus-visible) {
+  [data-slot="kind-conversation"]:has(
+    > [data-slot="kind-conversation-viewport"]:focus-visible:where(:not([data-focus-recovered]))
+  ) {
     outline: var(--kind-focus-ring);
     outline-offset: var(--kind-focus-offset-inset);
   }
