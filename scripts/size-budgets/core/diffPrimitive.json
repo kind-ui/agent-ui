@@ -1,0 +1,11 @@
+{
+  "limit": 42600,
+  "coreLazy": {
+    "comments": 4200
+  },
+  "lazy": {
+    "findable-rows": 2400,
+    "comments": 4200
+  },
+  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame."
+}

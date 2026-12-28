@@ -1,18 +1,14 @@
 #!/usr/bin/env node
 // Fails when a public entry, bundled with its dependencies, minified and gzipped, grows past its limit in
-// size-budget.json, or when an app importing one export of `./core` (`imports`) does: those prove the entry
-// tree-shakes, so one component doesn't bring in every other, or when a client entry bundles zod or Lit. An entry
-// with a `lazy` budget for one of its dynamic chunks (`"./experimental/genui regex"`) counts only what loads with
-// it, and each such chunk, with what it alone brings, against its own; any other entry counts every chunk.
-// An entry with a `total` budget also counts every output chunk once. Reads the built dist.
-import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+// scripts/size-budgets, or when a single export of `./core` stops fitting its tree-shaking budget.
+// With lazy budgets, the entry limit counts only eager chunks, and `total` counts all output chunks once.
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build } from "vite";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const budget = JSON.parse(readFileSync(join(root, "size-budget.json"), "utf8"));
 const pkg = JSON.parse(readFileSync(join(root, "packages/agent-ui/package.json"), "utf8"));
 
 // A module that exists only in the build, so the entry resolves the package as an app beside it would.
@@ -26,6 +22,62 @@ const ACP_ENTRIES = new Set(["./experimental/acp", "./experimental/acp/chat"]);
 
 const gzipped = (chunks) =>
   chunks.reduce((total, chunk) => total + gzipSync(chunk.code ?? chunk.source).length, 0);
+
+function readBudgets(dir, fields) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile() && file.name.endsWith(".json"))
+    .map((file) => {
+      const path = join(file.parentPath, file.name);
+      const budget = JSON.parse(readFileSync(path, "utf8"));
+      for (const field of Object.keys(budget))
+        if (!fields.includes(field)) throw new Error(`${path}: unknown budget field ${field}`);
+      for (const [name, limit] of [
+        ["limit", budget.limit],
+        ...(Object.hasOwn(budget, "total") ? [["total", budget.total]] : []),
+        ...Object.entries(budget.lazy ?? {}),
+        ...Object.entries(budget.coreLazy ?? {}),
+      ]) {
+        if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error(`${path}: invalid limit for ${name}`);
+      }
+      return [relative(dir, path).slice(0, -5).split(sep).join("/"), budget];
+    });
+}
+
+export function loadBudgets(dir) {
+  const entries = Object.fromEntries(
+    readBudgets(join(dir, "entries"), ["limit", "total", "lazy", "notes"]).map(([name, budget]) => [
+      name === "index" ? "." : `./${name}`,
+      budget,
+    ]),
+  );
+  const imports = Object.fromEntries(
+    readBudgets(join(dir, "core"), ["limit", "lazy", "coreDelta", "coreLazy", "notes"]),
+  );
+  const core = entries["./core"];
+  if (!core?.total) throw new Error("entries/core.json must set both the eager and total baselines");
+  core.lazy ??= {};
+  // Standalone bundles duplicate dependencies; their sizes are not additive.
+  // Only reviewed changes measured in the full ./core bundle adjust its baselines.
+  for (const [name, budget] of Object.entries(imports)) {
+    if (budget.coreDelta !== undefined) {
+      const { eager = 0, total = 0, ...other } = budget.coreDelta;
+      if (Object.keys(other).length || !Number.isSafeInteger(eager) || !Number.isSafeInteger(total))
+        throw new Error(`${name}: coreDelta must contain eager and/or total byte adjustments`);
+      if (typeof budget.notes !== "string" || !budget.notes.trim())
+        throw new Error(`${name}: coreDelta requires notes`);
+      core.limit += eager;
+      core.total += total;
+    }
+    for (const [chunk, limit] of Object.entries(budget.coreLazy ?? {})) {
+      if (Object.hasOwn(core.lazy, chunk))
+        throw new Error(`${name}: duplicate ./core lazy budget for ${chunk}`);
+      core.lazy[chunk] = limit;
+    }
+  }
+  if (core.limit <= 0 || core.total < core.limit || !Number.isSafeInteger(core.total))
+    throw new Error("Invalid derived ./core eager or total budget");
+  return { entries, imports };
+}
 
 /**
  * Splits a build's output into what loads with the entry (its chunk and every chunk it imports statically) and
@@ -58,30 +110,27 @@ function checkSize(name, size, limit, report = console.log) {
   return passes;
 }
 
-export function checkEntryBudget(entry, output, budget, report = console.log, limit = budget[entry]) {
-  const lazyBudgets = Object.keys(budget.lazy ?? {}).filter(
-    (name) => name.startsWith(`${entry} `) && !name.slice(entry.length + 1).includes(" "),
-  );
-  const { eager, lazy } = lazyBudgets.length ? splitChunks(output) : { eager: output, lazy: new Map() };
+export function checkEntryBudget(entry, output, { limit, lazy: limits = {}, total }, report = console.log) {
+  const { eager, lazy } = Object.keys(limits).length
+    ? splitChunks(output)
+    : { eager: output, lazy: new Map() };
   const eagerSize = gzipped(eager);
   let passes = checkSize(entry, eagerSize, limit, report);
   for (const [name, chunks] of lazy) {
     const key = `${entry} ${name}`;
-    const lazyLimit = budget.lazy[key];
+    const lazyLimit = Object.hasOwn(limits, name) ? limits[name] : undefined;
     if (lazyLimit === undefined) {
-      report(`missing: ${key} has no limit in size-budget.json's lazy`);
+      report(`missing: ${key} has no lazy limit in scripts/size-budgets`);
       passes = false;
     } else passes = checkSize(key, gzipped(chunks), lazyLimit, report) && passes;
   }
-  for (const key of lazyBudgets.filter((key) => !lazy.has(key.slice(entry.length + 1)))) {
-    report(`unused: ${key} names no lazy chunk of ${entry}`);
+  for (const name of Object.keys(limits).filter((name) => !lazy.has(name))) {
+    report(`unused: ${entry} ${name} names no lazy chunk of ${entry}`);
     passes = false;
   }
-  const totalLimit = budget.total?.[entry];
-  if (totalLimit !== undefined)
+  if (total !== undefined)
     passes =
-      checkSize(`${entry} total`, eager === output ? eagerSize : gzipped(output), totalLimit, report) &&
-      passes;
+      checkSize(`${entry} total`, eager === output ? eagerSize : gzipped(output), total, report) && passes;
   return passes;
 }
 
@@ -109,16 +158,21 @@ async function bundle(code) {
 }
 
 async function main() {
+  const { entries, imports } = loadBudgets(join(root, "scripts/size-budgets"));
+  const exported = Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"));
   let over = false;
-  for (const entry of Object.keys(pkg.exports).filter((entry) => !entry.endsWith(".css"))) {
-    const limit = budget[entry];
-    if (limit === undefined) {
-      console.log(`missing: ${entry} has no limit in size-budget.json`);
+  for (const entry of Object.keys(entries).filter((entry) => !exported.includes(entry))) {
+    console.log(`unused: ${entry} has a budget but is not a package export`);
+    over = true;
+  }
+  for (const entry of exported) {
+    if (!entries[entry]) {
+      console.log(`missing: ${entry} has no limit in scripts/size-budgets/entries`);
       over = true;
       continue;
     }
     const { output, modules } = await bundle(`export * from "${pkg.name + entry.slice(1)}";`);
-    if (!checkEntryBudget(entry, output, budget)) over = true;
+    if (!checkEntryBudget(entry, output, entries[entry])) over = true;
     const serverOnly = SERVER_ENTRIES.has(entry)
       ? []
       : modules.filter((id) => SERVER_ONLY.test(id) && !(ACP_ENTRIES.has(entry) && id.includes("/zod/")));
@@ -131,9 +185,9 @@ async function main() {
       console.log(`unexpected ACP SDK dependency: ${entry}`);
     }
   }
-  for (const [name, limit] of Object.entries(budget.imports)) {
+  for (const [name, budget] of Object.entries(imports)) {
     const { output } = await bundle(`export { ${name} } from "${pkg.name}/core";`);
-    if (!checkEntryBudget(`./core ${name}`, output, budget, console.log, limit)) over = true;
+    if (!checkEntryBudget(`./core ${name}`, output, budget)) over = true;
   }
   if (over) process.exit(1);
 }

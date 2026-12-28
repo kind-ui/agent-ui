@@ -1,0 +1,11 @@
+{
+  "limit": 56050,
+  "coreLazy": {
+    "minimap": 2200
+  },
+  "lazy": {
+    "findable-rows": 2400,
+    "minimap": 3250
+  },
+  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake."
+}
