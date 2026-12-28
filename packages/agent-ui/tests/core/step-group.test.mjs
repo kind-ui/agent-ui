@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   aggregateStatus,
   stepGroupFinished,
+  stepGroupHeaderPrimitive,
   stepGroupMeta,
   stepGroupPrimitive,
   stepGroupSentence,
@@ -16,6 +17,59 @@ const kinds = {
   agent: { live: "Running", done: "Ran", one: "agent", many: "agents" },
 };
 const item = (id, status, kind, target) => ({ id, status, kind, target });
+
+test("a standalone header names host rows without claiming an internal panel", async () => {
+  const { slots } = stepGroupHeaderPrimitive;
+  const header = stepGroupHeaderPrimitive({ count: 1, meta: "Ready for review" });
+  const attrs = () => slots.trigger.attrs(header.get(), header.part("trigger"));
+  try {
+    assert.equal(attrs()["aria-label"], "1 step, Ready for review");
+    assert.equal(attrs()["aria-controls"], undefined);
+    assert.equal(attrs()["aria-expanded"], "false");
+    assert.equal(slots.content, undefined);
+    assert.equal(slots.viewport, undefined);
+    header.api.expand();
+    assert.equal(attrs()["aria-expanded"], "true");
+    header.setOptions({ count: 2, meta: "" });
+    await Promise.resolve();
+    assert.equal(attrs()["aria-label"], "2 steps");
+    assert.equal(slots.meta.present(header.get()), false);
+  } finally {
+    header.destroy();
+  }
+});
+
+test("a header given controls names the host's rows", () => {
+  const { slots } = stepGroupHeaderPrimitive;
+  const header = stepGroupHeaderPrimitive({ count: 2, controls: " row-a row-b " });
+  const trigger = header.part("trigger");
+  try {
+    assert.equal(slots.trigger.attrs(header.get(), trigger)["aria-controls"], "row-a row-b");
+    header.setOptions({ count: 2 });
+    assert.equal(slots.trigger.attrs(header.get(), trigger)["aria-controls"], undefined);
+  } finally {
+    header.destroy();
+  }
+});
+
+test("the header requests controlled changes without opening until the host accepts", () => {
+  const calls = [];
+  const options = {
+    open: false,
+    autoOpen: "never",
+    onOpenChange: (open, { reason }) => calls.push([open, reason]),
+  };
+  const header = stepGroupHeaderPrimitive(options);
+  try {
+    header.api.toggle();
+    assert.deepEqual(calls, [[true, "trigger-press"]]);
+    assert.equal(header.api.isOpen(), false);
+    header.setOptions({ ...options, open: true });
+    assert.equal(header.api.isOpen(), true);
+  } finally {
+    header.destroy();
+  }
+});
 
 test("opt-in work groups seed a bounded first window and keep the total height", () => {
   const items = Array.from({ length: 500 }, (_, index) => item(`tool-${index}`, "complete"));

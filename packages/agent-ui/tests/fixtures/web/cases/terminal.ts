@@ -3,6 +3,7 @@ import { defineTerminal } from "../../../../src/web/terminal.js";
 import { confirmationHost } from "../../shared/confirmation.js";
 import {
   approvalTerminals,
+  fetchedTerminal,
   installRun,
   manyLines,
   resizableTerminal,
@@ -107,6 +108,7 @@ export const cases = {
   approval: approvals,
   all: terminals(all),
   owned: terminals(owned),
+  fetched: terminals([fetchedTerminal]),
   "stream-10": terminals([{ id: "stream", command: "npm run build", output: manyLines(10) }]),
   resizable: terminals([resizableTerminal]),
   "stream-1000": terminals([{ id: "stream", command: "npm run build", output: manyLines(1000) }]),

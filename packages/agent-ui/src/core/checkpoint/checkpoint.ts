@@ -14,6 +14,7 @@ import {
 import { createRadioGroupController, type RadioGroupController } from "@ui-sdk/core/radio";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
+import { type FollowController, followBinding } from "../conversation/follow.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
@@ -50,6 +51,8 @@ export type CheckpointOptions = {
    * pressed it, and `details.scope` what to restore.
    */
   onRestore?: ((details: CheckpointRestoreDetails) => unknown) | undefined;
+  /** Pins the host's viewport after a successful conversation or combined restore. */
+  followController?: FollowController;
   /**
    * What a restore can bring back. With more than one, the dialog asks which, in this order.
    * @default ["both"]
@@ -350,6 +353,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     label: "string",
     description: "string",
     onRestore: "action",
+    followController: "value",
     scopes: "value",
     defaultScope: "string",
     unavailableScopes: "value",
@@ -528,7 +532,9 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
         if (!onRestore || !controller.isOpen()) return;
         const details = { source: actionSource(event, "confirm-press"), scope: store.get().scope };
         // Read now, while the checkpoint is in the page: the host may remove it as the restore resolves.
-        const { restoreText } = context.options();
+        const { restoreText, followController } = context.options();
+        const binding = followController?.[followBinding];
+        const followRevision = binding?.revision;
         const insert =
           restoreText && details.scope !== "code" ? textTargetNearby(context.element("root")) : undefined;
         store.set({ failed: false });
@@ -548,6 +554,8 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
             // focus. A host that removed the checkpoint as it restored ("stale") still gets the text back, but only
             // once the restore succeeded.
             if (outcome === "done") controller.close({ reason: "action", returnValue: "confirm" });
+            if (restored && details.scope !== "code" && followRevision === binding?.revision)
+              followController?.pin();
             if (restored && restoreText) insert?.(restoreText, details.source, "queue-edit");
           });
       },

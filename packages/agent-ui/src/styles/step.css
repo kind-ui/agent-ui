@@ -105,12 +105,14 @@
     color: var(--kind-color-muted);
   }
 
-  [data-step-part="meta"]:where([data-timing]:not([data-elapsed], [data-stalled])) {
+  [data-step-part="meta"]:where(
+    [data-timing]:not([data-elapsed], [data-stalled], [data-step-group-custom-meta])
+  ) {
     min-inline-size: 19ch;
     text-align: end;
   }
 
-  [data-step-part="meta"]:where([data-elapsed]:not([data-stalled])) {
+  [data-step-part="meta"]:where([data-elapsed]:not([data-stalled], [data-step-group-custom-meta])) {
     display: inline-grid;
     justify-items: end;
     font-size: 0;
@@ -129,7 +131,7 @@
   /* Stalled: "No update for 2 min" takes the meta's place, in warning words, while the mark keeps running. The meta's
      own words collapse but stay in the trigger's name, followed by the generated words. */
   /* `line-height: 0` keeps the collapsed words' strut from making the meta taller and lifting the generated words. */
-  [data-step-part="meta"]:where([data-stalled]) {
+  [data-step-part="meta"]:where([data-stalled]:not([data-step-group-custom-meta])) {
     font-size: 0;
     line-height: 0;
 

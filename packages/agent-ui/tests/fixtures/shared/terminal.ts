@@ -16,6 +16,15 @@ export const testRun = [
 
 export const installRun = `added 214 packages in 3s\n\n${ESC}[32m48${ESC}[0m packages are looking for funding\n  run \`npm fund\` for details`;
 
+export const fetchedTerminal = {
+  id: "fetched",
+  command: "npm test",
+  exitCode: 0,
+  lazy: true,
+  motion: "none",
+  outputStatus: "loading",
+} satisfies TerminalOptions & { id: string };
+
 export const manyLines = (count: number) =>
   Array.from(
     { length: count },

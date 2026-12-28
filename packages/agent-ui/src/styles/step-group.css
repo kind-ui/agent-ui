@@ -1,7 +1,7 @@
 /* Step Group (Wave 7 spec §5): a Step row that names a turn's work, over the host's own rows on the Step guide line.
    Complete rows inside are quiet: their mark is a dot (status-mark.css) and their title muted. */
 @layer components {
-  [data-slot="kind-step-group"] {
+  :is([data-slot="kind-step-group"], [data-slot="kind-step-group-header"], kind-step-group-header-trigger) {
     /* The title wraps to two lines, then truncates; the mark, meta and chevron stay on its first line. */
     & > [data-step-part="trigger"] {
       align-items: flex-start;
@@ -26,6 +26,12 @@
       font-size: var(--kind-text-sm);
       line-height: var(--kind-text-md-leading);
     }
+  }
+
+  [data-step-group-custom-meta] {
+    max-inline-size: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* The host's rows sit on the guide line, their marks under the title's. The rows' own triggers pad their marks by

@@ -214,9 +214,15 @@ export {
   type ConversationStatus,
   conversationPrimitive,
   createConversationController,
+  createFollowController,
   earlierLabel,
+  type FollowController,
+  type FollowControllerOptions,
   type FollowEvent,
+  type FollowSnapshot,
   type FollowState,
+  followJumpPrimitive,
+  followJumpText,
   nextFollowState,
 } from "./conversation/index.js";
 export {
@@ -730,6 +736,7 @@ export {
   type TerminalApprovalState,
   type TerminalCopyReason,
   type TerminalOptions,
+  type TerminalOutputStatus,
   type TerminalPrimitive,
   type TerminalResizeReason,
   type TerminalResizeState,
@@ -1037,6 +1044,11 @@ export {
   stalledText,
   watchStalled,
 } from "./stalled.js";
+export {
+  type StepGroupHeaderOptions,
+  type StepGroupHeaderState,
+  stepGroupHeaderPrimitive,
+} from "./step-group/header.js";
 export {
   type StepGroupApi,
   type StepGroupKind,

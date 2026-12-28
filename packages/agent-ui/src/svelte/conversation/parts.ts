@@ -1,5 +1,7 @@
-import { conversationPrimitive } from "@kind-ui/agent-ui/core";
+import { conversationPrimitive, followJumpPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
+
+export const FollowJump = createParts(followJumpPrimitive, { root: "button" }).Root;
 
 export const parts = createParts(conversationPrimitive, {
   root: "div",

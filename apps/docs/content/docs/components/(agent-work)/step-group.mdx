@@ -72,9 +72,36 @@ A group opens while it runs, and by itself whenever a step waits for a person, e
 
 With fewer than `minItems` items (3 by default), there's no group line: the rows show flat, since grouping two rows hides more than it saves.
 
-### Rows Rendered Elsewhere
+### Rows in Your Own List
 
-When your rows live outside the group, like in a list your app already virtualizes, point the group at them. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them beside the group's content, and the group won't fold while focus or a selection is in either. Show or hide the rows from `open` and `onOpenChange`. The content still opens and closes with the group, holding only what you pass as children, so you can leave it empty for a header alone or put something beside the rows in it, like a link to the full log.
+Use `StepGroupHeader` from the same install when your list already renders the rows, for example in your own virtualizer. Pass `count` for the total and `meta` to replace the summary. You can still pass `items` for status and title generation.
+
+```tsx
+import { StepGroupHeader } from "@/components/ui/step-group";
+import { useState } from "react";
+
+function Work() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <StepGroupHeader count={2} meta="Ready for review" open={open} onOpenChange={setOpen} />
+      <ul hidden={!open}>
+        <li>Checked the build</li>
+        <li>Reviewed the changes</li>
+      </ul>
+    </>
+  );
+}
+```
+
+The header always renders a button, even for one row. Enter and Space toggle it, and `aria-expanded` follows `open`. The header has no panel or viewport; pass `controls` with your rows' element IDs and its `aria-controls` names them. Your list decides how to show and hide its rows, where focus goes when they close, and whether to fold them after the work finishes.
+
+On Web Components, call `defineStepGroupHeader()` from the Step Group file and use `<kind-step-group-header count="2" meta="Ready for review"></kind-step-group-header>` (`controls` is an attribute). Listen for `openchange` on the header and read `event.detail.value` to update your rows. Set the header's `open` property to change it from your own code.
+
+### Content Beside Your Rows
+
+When the group should keep content of its own beside rows your list renders, like a link to the full log, use `StepGroup` instead of the header. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them beside the group's content, and the group won't fold while focus or a selection is in either. Show or hide the rows from `open` and `onOpenChange`. The content opens and closes with the group and holds only what you pass as children.
 
 ```tsx
 <StepGroup items={items} controls="turn-4-rows" open={open} onOpenChange={setOpen}>
@@ -117,6 +144,10 @@ Virtualized rows appear without an entrance, so scrolling a row back into view d
 ## API Reference
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/step-group/step-group.ts" name="StepGroupOptions" />
+
+### Header Options
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/step-group/header.ts" name="StepGroupHeaderOptions" />
 
 <FrameworkNames name="step-group" />
 

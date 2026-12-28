@@ -14,6 +14,7 @@
   import TerminalJump from "./TerminalJump.svelte";
   import TerminalMeta from "./TerminalMeta.svelte";
   import TerminalOutput from "./TerminalOutput.svelte";
+  import TerminalOutputStatus from "./TerminalOutputStatus.svelte";
   import TerminalTitle from "./TerminalTitle.svelte";
 
   let { children, open = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
@@ -46,7 +47,7 @@
   ><TerminalApproval /><parts.Content
     ><div data-terminal-screen="" data-kind-code=""
       ><div data-terminal-header=""><TerminalCommand /><parts.Copy /></div
-      >{@render output()}<TerminalJump /></div
+      ><TerminalOutputStatus />{@render output()}<TerminalJump /></div
     ></parts.Content
   >{/snippet}
 

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { isWebElements } from "../layer.js";
 
 // Wave 7 spec §5: one line that names a turn's work and opens to the host's own rows.
 
@@ -32,6 +33,39 @@ const live = (page: Page, run: (handle: Handle) => void) =>
 
 const trigger = (page: Page, id: string) =>
   page.locator(`#${id} > [data-step-part="trigger"], #${id} > * > [data-step-part="trigger"]`).first();
+
+test("a standalone header toggles the host's sibling rows from the keyboard", async ({ page }) => {
+  await page.goto("/?c=step-group&case=header");
+  const header = page.locator("[data-slot=kind-step-group-header]");
+  const button = header.getByRole("button", { name: "1 step, Ready for review", exact: true });
+  const rows = page.locator("#host-work");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(button).not.toHaveAttribute("aria-controls");
+  await expect(header.locator("#host-work, [data-step-part=content]")).toHaveCount(0);
+  await expect(rows).toBeHidden();
+  await button.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(rows).toBeVisible();
+  await button.press("Space");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(button).toBeFocused();
+  await expect(rows).toBeHidden();
+});
+
+test("an authored Web header trigger replaces the generated trigger", async ({ page }, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Web Components generate their trigger when it is missing.");
+  await page.goto("/?c=step-group&case=header");
+  const header = page.locator("kind-step-group-header");
+  await expect(header.getByRole("button")).toHaveCount(1);
+  await header.evaluate((el) =>
+    el.insertAdjacentHTML(
+      "beforeend",
+      "<kind-step-group-header-trigger><button>Review work</button></kind-step-group-header-trigger>",
+    ),
+  );
+  await expect(header.locator("button")).toHaveCount(1);
+  await expect(header.locator("button")).toHaveText("Review work");
+});
 
 test("a long tool command expands and collapses from the keyboard", async ({ page }) => {
   await page.goto("/?c=step-group&case=command");

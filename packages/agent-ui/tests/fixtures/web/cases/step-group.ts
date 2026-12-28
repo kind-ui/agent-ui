@@ -1,6 +1,6 @@
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { defineStepList } from "../../../../src/web/step.js";
-import { defineStepGroup } from "../../../../src/web/step-group.js";
+import { defineStepGroup, defineStepGroupHeader } from "../../../../src/web/step-group.js";
 import { defineSubagent } from "../../../../src/web/subagent.js";
 import { defineTool } from "../../../../src/web/tool.js";
 import {
@@ -64,6 +64,20 @@ const page = (root: HTMLElement, className: string) => {
 };
 
 export const cases = {
+  header: (root: HTMLElement) => {
+    defineStepGroupHeader();
+    const header = document.createElement("kind-step-group-header");
+    header.count = 1;
+    header.meta = "Ready for review";
+    const rows = document.createElement("ul");
+    rows.id = "host-work";
+    rows.hidden = true;
+    rows.innerHTML = "<li>Checked the build</li>";
+    header.addEventListener("openchange", ({ detail }) => {
+      rows.hidden = !detail.value;
+    });
+    root.append(header, rows);
+  },
   large: (root: HTMLElement) => {
     define();
     const el = document.createElement("kind-step-group");

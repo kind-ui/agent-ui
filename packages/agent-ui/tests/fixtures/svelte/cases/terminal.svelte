@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["approval", "all", "owned", "resizable", "stream-10", "stream-1000"];
+  export const variants = ["approval", "all", "owned", "fetched", "resizable", "stream-10", "stream-1000"];
 </script>
 
 <script lang="ts">
@@ -7,7 +7,14 @@
   import { Terminal } from "../../../../src/svelte/terminal/index.js";
   import { expose } from "../../shared/expose.js";
   import { confirmationHost } from "../../shared/confirmation.js";
-  import { approvalTerminals, installRun, manyLines, resizableTerminal, testRun } from "../../shared/terminal.js";
+  import {
+    approvalTerminals,
+    fetchedTerminal,
+    installRun,
+    manyLines,
+    resizableTerminal,
+    testRun,
+  } from "../../shared/terminal.js";
 
   type Row = TerminalOptions & { id: string; keepClipboard?: boolean };
 
@@ -33,6 +40,7 @@
 
   const first = (): Row[] => {
     if (variant === "owned") return owned;
+    if (variant === "fetched") return [fetchedTerminal];
     if (variant === "resizable") return [resizableTerminal];
     if (variant.startsWith("stream-")) {
       return [{ id: "stream", command: "npm run build", output: manyLines(Number(variant.slice(7))) }];

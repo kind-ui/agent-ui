@@ -74,17 +74,19 @@ function Steps() {
   );
 }
 
-function Single(props: { motion: "reduced" | "none"; title: string }) {
+function Single(props: { motion: "reduced" | "none"; title: string; lazy?: boolean }) {
   const [status, setStatus] = createSignal<StepStatus>("pending");
   onSettled(() => expose({ kindStep: { setStatus } }));
   return (
-    <Step motion={props.motion} status={status()}>
+    <Step motion={props.motion} status={status()} lazy={props.lazy}>
       <StepTrigger>
         <StepIcon />
         <StepTitle>{props.title}</StepTitle>
       </StepTrigger>
       <StepContent>
-        <p>Step details.</p>
+        <Show when={props.lazy} fallback={<p>Step details.</p>}>
+          <input aria-label="Note" />
+        </Show>
       </StepContent>
     </Step>
   );
@@ -121,4 +123,5 @@ export const cases = {
   disclosure: (params: URLSearchParams) => <Disclosure params={params} />,
   reduced: () => <Single motion="reduced" title="Reduced" />,
   none: () => <Single motion="none" title="Instant" />,
+  lazy: () => <Single motion="none" title="Deferred details" lazy />,
 };
