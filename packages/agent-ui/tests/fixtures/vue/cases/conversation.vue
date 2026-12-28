@@ -329,9 +329,12 @@ const States = defineComponent({
   props: {
     initial: { type: String as PropType<ConversationStatus>, required: true },
     canRetry: { type: Boolean, default: true },
+    overrides: Boolean,
+    fallback: Boolean,
   },
   setup(props) {
     const view = shallowRef<View>({ status: props.initial, count: 0 });
+    const composer = shallowRef<HTMLButtonElement>();
     const retry = retryRecorder();
     onMounted(() => {
       const states: ConversationStates = {
@@ -344,11 +347,14 @@ const States = defineComponent({
       };
       expose({ kindConversationStates: states });
     });
-    return () =>
+    return () => [
+      props.fallback ? h("button", { type: "button", ref: composer }, "Composer") : null,
       h(
         Conversation,
         {
           "aria-label": "Conversation",
+          ...(props.overrides && { role: "region", "aria-live": "off" }),
+          ...(props.fallback && { focusFallback: () => composer.value }),
           messageCount: view.value.count,
           status: view.value.status,
           ...(view.value.error !== undefined && { error: view.value.error }),
@@ -357,7 +363,7 @@ const States = defineComponent({
             "m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]",
         },
         () => [
-          h(ConversationViewport, null, () =>
+          h(ConversationViewport, props.overrides ? { tabindex: "-1" } : null, () =>
             h(ConversationContent, null, () => [
               ...messages(0, view.value.count).map((m, i) => h(Row, { key: m.id, message: m, index: i })),
               h(ConversationSkeleton),
@@ -375,7 +381,8 @@ const States = defineComponent({
           ),
           h(ConversationJump),
         ],
-      );
+      ),
+    ];
   },
 });
 </script>
@@ -398,7 +405,7 @@ defineProps<{ variant: string; params: URLSearchParams }>();
   <Restore v-else-if="variant === 'restore'" :count="restoreRows(params)" />
   <Earlier v-else-if="variant === 'earlier'" />
   <States v-else-if="variant === 'loading'" initial="loading" />
-  <States v-else-if="variant === 'error'" initial="error" />
+  <States v-else-if="variant === 'error'" initial="error" :overrides="params.has('overrides')" :fallback="params.has('fallback')" />
   <States v-else-if="variant === 'error-plain'" initial="error" :can-retry="false" />
   <States v-else-if="variant === 'welcome'" initial="ready" />
 </template>

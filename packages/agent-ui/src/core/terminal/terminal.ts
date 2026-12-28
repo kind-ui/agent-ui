@@ -29,6 +29,7 @@ import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
 import { resolveMotion } from "../motion/presets.js";
+import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 import { type StepApi, stepAnnouncement } from "../step/base.js";
 import { type LazyStepOptions, type LazyStepState, lazyStepBase } from "../step/lazy.js";
 import { durationLabel } from "../time.js";
@@ -195,7 +196,7 @@ type TerminalSlots = {
   copy: TerminalSlot;
   resize: TerminalSlot<BaseSlotProps, TerminalResizeState>;
   "output-status": TerminalSlot<BaseSlotProps, { text: string }>;
-  viewport: TerminalSlot;
+  viewport: TerminalSlot<ScrollViewportProps & BaseSlotProps>;
   output: TerminalSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
   line: TerminalSlot<LineProps & BaseSlotProps, { spans: readonly AnsiSpan[] }>;
   jump: TerminalSlot;
@@ -552,13 +553,23 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
           const unbind = api.bindResize(el);
           const recover = api.recovery.bind(el, part);
           const panel = el.querySelector("[data-terminal-resize-panel]");
+          let frame = 0;
+          let height: number | undefined;
           const observer = new ResizeObserver(([entry]) => {
-            const height = entry?.borderBoxSize[0]?.blockSize;
-            if (height) el.style.setProperty("--kind-terminal-output-height", `${height}px`);
+            height = entry?.borderBoxSize[0]?.blockSize;
+            if (!height || frame) return;
+            frame = requestAnimationFrame(() => {
+              frame = 0;
+              if (!height) return;
+              const size = `${height}px`;
+              if (el.style.getPropertyValue("--kind-terminal-output-height") !== size)
+                el.style.setProperty("--kind-terminal-output-height", size);
+            });
           });
           if (panel) observer.observe(panel, { box: "border-box" });
           return () => {
             observer.disconnect();
+            cancelAnimationFrame(frame);
             recover();
             unbind();
           };
@@ -571,14 +582,15 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         state: (state) => ({ text: state.outputMessage }),
         attrs: (state) => ({ "data-output-status": state.outputStatus, "aria-live": "off" }),
       }),
-      viewport: slot({
+      viewport: slot<ScrollViewportProps>({
+        props: scrollViewportProps,
         selects: outsideOutput,
         present: showsOutput,
         role: "log",
         // A tab stop, so the keyboard can scroll it, as UI SDK Scroll Area's viewport is.
         focus: "tab-stop",
-        attrs: (state) => ({
-          tabindex: "0",
+        attrs: (state, { props }) => ({
+          tabindex: scrollTabIndex(props),
           "aria-label": state.title ? `${state.title} output` : "Output",
           // The run's outcome is announced; its lines aren't.
           "aria-live": "off",

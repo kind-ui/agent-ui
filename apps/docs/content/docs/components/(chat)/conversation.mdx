@@ -58,7 +58,9 @@ Pass `turnStart` to say which messages start a turn, like the person's: `turnSta
 
 While the reader is away from the end, `ConversationJump` shows **Jump to latest**, or the count, like **3 new messages**, once messages arrive. Pressing it scrolls to the end and follows again. The button writes its own text, so render it without children.
 
-The conversation tells screen readers the new-message count politely as it grows. The viewport is a single Tab stop, so the keyboard can scroll the log even when nothing in it is focusable.
+The conversation tells screen readers the new-message count politely as it grows. The viewport is a Tab stop by default, so the keyboard can scroll the log even when nothing in it is focusable. Set its `tabindex` (`tabIndex` in React) to `-1` if your app already provides another keyboard path to the log.
+
+When a focused row or control leaves, focus returns to the viewport without drawing its focus ring. Set `focusFallback` to a focusable element or a function that returns one to send focus somewhere else, such as the composer. In Web Components, set `focusFallback` as a property.
 
 ### Use Your Own Scroller
 

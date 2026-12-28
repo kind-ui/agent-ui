@@ -272,7 +272,13 @@ function Remount() {
   );
 }
 
-function States(props: { initial: ConversationStatus; canRetry?: boolean }) {
+function States(props: {
+  initial: ConversationStatus;
+  canRetry?: boolean;
+  overrides?: boolean;
+  fallback?: boolean;
+}) {
+  let composer: HTMLButtonElement | undefined;
   const [view, setView] = createSignal<{ status: ConversationStatus; count: number; error?: string }>({
     status: props.initial,
     count: 0,
@@ -288,32 +294,42 @@ function States(props: { initial: ConversationStatus; canRetry?: boolean }) {
     expose({ kindConversationStates: states });
   });
   return (
-    <Conversation
-      aria-label="Conversation"
-      messageCount={view().count}
-      status={view().status}
-      error={view().error}
-      onRetry={props.canRetry === false ? undefined : retry.onRetry}
-      class="m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]"
-    >
-      <ConversationViewport>
-        <ConversationContent>
-          <For each={messages(0, view().count)} keyed={(m) => m.id}>
-            {(m, i) => <Row message={m()} index={i()} />}
-          </For>
-          <ConversationSkeleton />
-          <ConversationLoading />
-          <ConversationError />
-          <ConversationEmpty>
-            <ConversationEmptyTitle>What can I help with?</ConversationEmptyTitle>
-            <ConversationEmptyDescription>
-              Ask about your code, your docs or your last deploy.
-            </ConversationEmptyDescription>
-          </ConversationEmpty>
-        </ConversationContent>
-      </ConversationViewport>
-      <ConversationJump />
-    </Conversation>
+    <>
+      <Show when={props.fallback}>
+        <button type="button" ref={composer}>
+          Composer
+        </button>
+      </Show>
+      <Conversation
+        aria-label="Conversation"
+        role={props.overrides ? "region" : undefined}
+        aria-live={props.overrides ? "off" : undefined}
+        focusFallback={props.fallback ? () => composer : undefined}
+        messageCount={view().count}
+        status={view().status}
+        error={view().error}
+        onRetry={props.canRetry === false ? undefined : retry.onRetry}
+        class="m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]"
+      >
+        <ConversationViewport tabIndex={props.overrides ? -1 : undefined}>
+          <ConversationContent>
+            <For each={messages(0, view().count)} keyed={(m) => m.id}>
+              {(m, i) => <Row message={m()} index={i()} />}
+            </For>
+            <ConversationSkeleton />
+            <ConversationLoading />
+            <ConversationError />
+            <ConversationEmpty>
+              <ConversationEmptyTitle>What can I help with?</ConversationEmptyTitle>
+              <ConversationEmptyDescription>
+                Ask about your code, your docs or your last deploy.
+              </ConversationEmptyDescription>
+            </ConversationEmpty>
+          </ConversationContent>
+        </ConversationViewport>
+        <ConversationJump />
+      </Conversation>
+    </>
   );
 }
 
@@ -352,7 +368,9 @@ export const cases = {
   restore: (params: URLSearchParams) => <Restore count={restoreRows(params)} />,
   earlier: () => <Earlier />,
   loading: () => <States initial="loading" />,
-  error: () => <States initial="error" />,
+  error: (params: URLSearchParams) => (
+    <States initial="error" overrides={params.has("overrides")} fallback={params.has("fallback")} />
+  ),
   "error-plain": () => <States initial="error" canRetry={false} />,
   welcome: () => <States initial="ready" />,
 };
