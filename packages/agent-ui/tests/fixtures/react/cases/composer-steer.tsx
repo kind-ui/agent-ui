@@ -65,7 +65,7 @@ function Steer({ params }: { params: URLSearchParams }) {
           <ModelControl models={models} levels={levels} defaultModel="opus" defaultEffort="high" />
         </div>
         <ComposerSubmit />
-        <ComposerStop />
+        <ComposerStop>{params.has("custom") ? "Stop this reply" : undefined}</ComposerStop>
         <ComposerSendMenu />
       </Composer>
     </div>

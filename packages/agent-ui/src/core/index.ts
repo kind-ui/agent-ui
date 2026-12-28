@@ -113,9 +113,11 @@ export { type ComposedHandler, hearComposed } from "./composed-events.js";
 export {
   type ComposerApi,
   type ComposerAttachment,
+  type ComposerAttachmentsProps,
   type ComposerAttachmentsState,
   type ComposerCommand,
   type ComposerCommandArgument,
+  type ComposerController,
   type ComposerDraft,
   type ComposerInputState,
   type ComposerKeys,
@@ -138,6 +140,7 @@ export {
   type ComposerTriggerSection,
   type ComposerValueChangeReason,
   composerPrimitive,
+  createComposerController,
   draftAfterSettle,
   isSubmittable,
 } from "./composer/index.js";

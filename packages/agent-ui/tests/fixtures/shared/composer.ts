@@ -29,7 +29,7 @@ export const mentions: (ComposerTriggerItem | ComposerMentionCategory)[] = [
     label: "Files",
     group: "Context",
     items: [
-      { value: "file:src/app.ts", label: "src/app.ts" },
+      { value: "files", label: "src/app.ts" },
       { value: "file:README.md", label: "README.md" },
     ],
   },
