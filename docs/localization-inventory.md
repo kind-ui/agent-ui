@@ -5,7 +5,7 @@ and the React render files that read as words a person sees or hears. Vue, Svelt
 same words as React. The scan is a heuristic, so a few entries are identifiers or developer messages; check each one when
 its component moves to a catalog.
 
-## Localized (36 strings)
+## Localized (49 strings)
 
 These read their words from a messages catalog. The keys are listed on the Localization docs page.
 
@@ -33,6 +33,22 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Reconnecting"
 - "Resuming"
 - "Retry"
+
+### diff catalog
+
+- "Changes not loaded"
+- "Comment"
+- "Comment deleted"
+- "Comment updated"
+- "Couldn't delete comment"
+- "Couldn't load changes. Close and reopen to retry."
+- "Couldn't update comment"
+- "Delete"
+- "Edit"
+- "Edit comment"
+- "File comment"
+- "Loading changes…"
+- "Save"
 
 ### full-screen
 

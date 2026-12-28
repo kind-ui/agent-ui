@@ -400,15 +400,14 @@ export function createCommentHost(get: () => DiffThread[], set: (threads: DiffTh
   const add = ({ threadId, body, path, side, line, startLine }: DiffCommentDraft) => {
     const id = `c${handle.calls.length + 10}`;
     const threads = get();
+    const base = { id: `t${id}`, path, comments: [{ id, body }] };
+    const entry: DiffThread = side === undefined ? base : { ...base, side, line, startLine };
     set(
       threadId
         ? threads.map((thread) =>
             thread.id === threadId ? { ...thread, comments: [...thread.comments, { id, body }] } : thread,
           )
-        : [
-            ...threads,
-            { id: `t${id}`, path, side, line, ...(startLine && { startLine }), comments: [{ id, body }] },
-          ],
+        : [...threads, entry],
     );
   };
   return {
