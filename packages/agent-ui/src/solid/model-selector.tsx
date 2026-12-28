@@ -2,6 +2,7 @@ import {
   type ModelSelectorOptions,
   type ModelSelectorPinState,
   type ModelSelectorRailState,
+  type ModelSelectorSelection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -9,6 +10,7 @@ import { createParts } from "@ui-sdk/solid/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/solid/segmented-control";
 import { For, omit, Show } from "solid-js";
 import { iconElement } from "./internal/kind-class.js";
+import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
   type PickerFooterAction,
@@ -34,6 +36,7 @@ const parts = createParts(modelSelectorPrimitive, {
   pin: "span",
   rows: "div",
 });
+const Root = withMessages(parts.Root);
 
 // Model Selector's state adds to Picker's, which its parts only read.
 const picker = pickerParts(parts as unknown as PickerParts, {
@@ -54,13 +57,14 @@ export type ModelSelectorModel = Omit<NonNullable<ModelSelectorOptions["models"]
 
 export type ModelSelectorProps = Omit<
   ComponentProps<typeof parts.Root>,
-  "children" | "models" | "actions"
-> & {
-  models?: ModelSelectorModel[];
-  /** Footer rows after the models, like "More models". */
-  actions?: PickerFooterAction[];
-  children?: JSX.Element;
-};
+  "children" | "models" | "actions" | keyof ModelSelectorSelection
+> &
+  ModelSelectorSelection & {
+    models?: ModelSelectorModel[];
+    /** Footer rows after the models, like "More models". */
+    actions?: PickerFooterAction[];
+    children?: JSX.Element;
+  };
 
 /**
  * A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
@@ -69,14 +73,14 @@ export type ModelSelectorProps = Omit<
  */
 export function ModelSelector(props: ModelSelectorProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <Root {...omit(props, "children")}>
       {props.children ?? (
         <>
           <ModelSelectorTrigger />
           <ModelSelectorContent />
         </>
       )}
-    </parts.Root>
+    </Root>
   );
 }
 
@@ -115,6 +119,7 @@ export const ModelSelectorSectionRows = picker.SectionRows;
 export const ModelSelectorRowItem = picker.RowItem;
 /** A row's content: the model's icon, its marked name, its description, its pin, and a check when chosen. */
 export const ModelSelectorItem = picker.Item;
+export const ModelSelectorNote = picker.Note;
 
 const railIcon = (item: ModelSelectorRailState["items"][number]) => {
   if (item.kind !== "group") return null;

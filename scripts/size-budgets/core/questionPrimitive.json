@@ -1,6 +1,6 @@
 {
-  "limit": 53050,
-  "notes": "Raised 51,500 to 53,050 (measured 53,025) for agent history items: disabled, resolved state, byline, per-option previews and the controlled step. coreDelta: full ./core measured 361,576 B eager and 390,876 B total, +1,716 and +1,716 over the baselines, for all of agent history items (Confirmation, Question, Notice, Subagent, Tool and the step base), recorded here once. coreDelta raised 1,750 to 1,810 after #360 landed, measured with it (full ./core measured 367,911 B eager and 400,956 B total).",
+  "limit": 53350,
+  "notes": "Raised to 51,650 (51,649 B measured) to reject disabled options and surface their reasons. Raised 51,650 to 53,350 (measured 53,311) for agent history items: disabled, resolved state, byline, per-option previews and the controlled step. coreDelta: full ./core measured 369,395 B eager and 402,434 B total, +1,773 and +1,769 over the baselines, for all of agent history items (Confirmation, Question, Notice, Subagent, Tool and the step base), recorded here once.",
   "coreDelta": {
     "eager": 1810,
     "total": 1810

@@ -11,6 +11,7 @@ import {
   KindAlertDialogTitle,
   KindAlertDialogTrigger,
 } from "./internal/alert-dialog.js";
+import { withMessages } from "./internal/messages.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
 import { KindTooltip, KindTooltipContent, KindTooltipTrigger } from "./internal/tooltip.js";
 
@@ -19,6 +20,7 @@ const parts = createParts(checkpointPrimitive, {
   label: "span",
   description: "span",
   line: "span",
+  "disabled-reason": "span",
   restore: "div",
   restored: "span",
   scope: "div",
@@ -27,6 +29,7 @@ const parts = createParts(checkpointPrimitive, {
   cancel: "button",
   confirm: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type CheckpointProps = ComponentProps<typeof parts.Root>;
 
@@ -35,7 +38,7 @@ export type CheckpointProps = ComponentProps<typeof parts.Root>;
  * `onRestore`. Any `children` replace the default parts.
  */
 export function Checkpoint({ children = DEFAULT_PARTS, ...props }: CheckpointProps) {
-  return <parts.Root {...props}>{children}</parts.Root>;
+  return <Root {...props}>{children}</Root>;
 }
 
 export const CheckpointLine = parts.Line;
@@ -57,18 +60,28 @@ export function CheckpointDescription({
   return <parts.Description {...props}>{children}</parts.Description>;
 }
 
+export type CheckpointDisabledReasonProps = ComponentProps<typeof parts.DisabledReason>;
+
+export function CheckpointDisabledReason({
+  children = ({ text }) => text,
+  ...props
+}: CheckpointDisabledReasonProps) {
+  return <parts.DisabledReason {...props}>{children}</parts.DisabledReason>;
+}
+
 export type CheckpointRestoreProps = ComponentProps<typeof parts.Restore>;
 
 /**
  * Restore and its dialog, unless you pass children: a function that gets the Alert Dialog's props. Rendered only
- * while `onRestore` is set and the checkpoint isn't `restored`.
+ * while `onRestore` or `disabledReason` is set and the checkpoint isn't `restored`.
  */
 export function CheckpointRestore({
-  children = ({ controller, dismissible, ...dialog }) => (
+  children = ({ controller, dismissible, disabled, disabledReason, ...dialog }) => (
     <KindAlertDialog controller={controller} dismissible={dismissible}>
       <KindTooltip type="label">
         <KindTooltipTrigger
-          render={<KindAlertDialogTrigger />}
+          render={<KindAlertDialogTrigger disabled={disabled} focusableWhenDisabled />}
+          aria-description={disabledReason || undefined}
           data-checkpoint-trigger=""
           data-kind-icon-button=""
         />
@@ -82,7 +95,10 @@ export function CheckpointRestore({
   return <parts.Restore {...props}>{children}</parts.Restore>;
 }
 
-export type CheckpointDialogProps = Omit<CheckpointDialogState, "controller" | "dismissible" | "busy"> & {
+export type CheckpointDialogProps = Omit<
+  CheckpointDialogState,
+  "controller" | "dismissible" | "busy" | "disabled" | "disabledReason"
+> & {
   busy?: boolean;
   children?: ReactNode;
 };
@@ -246,6 +262,7 @@ const DEFAULT_PARTS = (
     <CheckpointLabel />
     <CheckpointDescription />
     <CheckpointLine />
+    <CheckpointDisabledReason />
     <CheckpointRestore />
     <CheckpointRestored />
   </>

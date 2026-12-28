@@ -1,4 +1,5 @@
 import type { ModelOption } from "@kind-ui/agent-ui";
+import { modelSelectorKey } from "@kind-ui/agent-ui/core";
 import { logos } from "./model-logos.js";
 
 export const models: ModelOption[] = [
@@ -8,6 +9,13 @@ export const models: ModelOption[] = [
   { id: "opus-4", name: "Opus 4", group: "Anthropic", disabled: true },
   { id: "gemini-pro", name: "Gemini 2.5 Pro with a very long name", group: "Google" },
 ];
+
+export const scopedModels = [
+  { provider: "cloud", id: "shared", name: "Cloud model", capabilities: "Vision" },
+  { provider: "local", id: "shared", name: "Local model" },
+  { provider: "cloud", id: "restricted", name: "Restricted", disabledReason: "Requires a paid plan" },
+];
+export const cloudModel = modelSelectorKey({ provider: "cloud", id: "shared" });
 
 /** An image URL for a logo, as a host that serves its icons as files passes them. */
 export const logoUrl = (markup: string) => `data:image/svg+xml,${encodeURIComponent(markup)}`;
@@ -40,8 +48,8 @@ export const levels = [
 ];
 
 export function selectionHost() {
-  const changes: { component: string; value: string | null; reason: string }[] = [];
-  const record = (component: string) => (value: string | null, details: { reason: string }) =>
+  const changes: { component: string; value: string | string[] | null; reason: string }[] = [];
+  const record = (component: string) => (value: string | string[] | null, details: { reason: string }) =>
     changes.push({ component, value, reason: details.reason });
   return { host: { changes }, record };
 }

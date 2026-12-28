@@ -12,6 +12,7 @@ export const variants = [
   "sections",
   "large",
   "large-rail",
+  "multiple",
 ] as const;
 </script>
 
@@ -29,12 +30,14 @@ import { ReasoningEffort } from "../../../../src/vue/reasoning-effort.js";
 import { expose } from "../../shared/expose.js";
 import { controls } from "../../shared/full-composer.js";
 import {
+  cloudModel,
   costModels,
   iconModels,
   levels,
   manyModels,
   modelActions,
   models,
+  scopedModels,
   selectionHost,
 } from "../../shared/model-selector.js";
 
@@ -82,7 +85,8 @@ onMounted(() => expose({ kindHost: host }));
 </script>
 
 <template>
-  <div v-if="pinned" class="p-6">
+  <ModelSelector v-if="variant === 'multiple'" id="model" :models="scopedModels" :multiple="true" :default-value="[cloudModel]" motion="none" />
+  <div v-else-if="pinned" class="p-6">
     <ModelSelector
       id="model"
       :models="logoModels"

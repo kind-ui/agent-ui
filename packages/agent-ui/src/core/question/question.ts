@@ -20,7 +20,7 @@ import type { Answers, Question, QuestionOption } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { bylineText } from "../byline.js";
 import { definePrimitive } from "../define-primitive.js";
-import { memo } from "../memo.js";
+import { cached, memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import {
@@ -29,6 +29,7 @@ import {
   answerText,
   applyAnswer,
   isAnswered,
+  isChoiceDisabled,
   isTyped,
   missingAnswers,
 } from "./answers.js";
@@ -183,6 +184,8 @@ export type QuestionChoicesState =
       controller: RadioGroupController;
       defaultValue: string | null;
       readOnly: boolean;
+      /** Keep the group out of the agent snapshot when its controller could bypass a disabled choice. */
+      agentHidden: "" | undefined;
       /** The id of the question's prompt, which names the radio group through `aria-labelledby`. */
       labelledBy: string;
     }
@@ -192,6 +195,7 @@ export type QuestionChoicesState =
       controller: CheckboxGroupController;
       defaultValue: string[];
       readOnly: boolean;
+      agentHidden: "" | undefined;
     };
 
 /** What a text answer's render function gets: pass all but `label` to the Textarea, and name it with `label`. */
@@ -381,6 +385,23 @@ const noAnswers: Answers = {};
 const byId = memo((questions: Question[]) =>
   Object.fromEntries(questions.map((question) => [question.id, question])),
 );
+const availableQuestions = new WeakMap<Question[], Question[]>();
+const needsDisabled = (option: QuestionOption) => !option.disabled && isChoiceDisabled(option);
+const withChoiceAvailability = (questions: Question[]) =>
+  cached(availableQuestions, questions, (questions) => {
+    let resolved: Question[] | undefined;
+    for (const [index, question] of questions.entries()) {
+      if (!question.options?.some(needsDisabled)) continue;
+      resolved ??= [...questions];
+      resolved[index] = {
+        ...question,
+        options: question.options.map((option) =>
+          needsDisabled(option) ? { ...option, disabled: true } : option,
+        ),
+      };
+    }
+    return resolved ?? questions;
+  });
 // Ids are host data, so one like `toString` must not find `Object`'s own.
 const questionOf = (state: QuestionState, id: string): Question | undefined =>
   Object.hasOwn(state.questionsById, id) ? state.questionsById[id] : undefined;
@@ -388,7 +409,7 @@ const keyOf = (questions: readonly Question[]) => questions.map((question) => qu
 
 // Reads `options` by name rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
 const presentation = (options: QuestionOptions) => {
-  const questions = options.questions ?? noQuestions;
+  const questions = withChoiceAvailability(options.questions ?? noQuestions);
   return {
     label: options.label ?? "Questions",
     description: options.description || undefined,
@@ -547,19 +568,29 @@ const choicesOf = (
   options: QuestionOption[],
   labelledBy: string,
   readOnly: boolean,
-): QuestionChoicesState | undefined =>
-  current.kind === "single"
+): QuestionChoicesState | undefined => {
+  const agentHidden = options.some((option) => option.disabled) ? "" : undefined;
+  return current.kind === "single"
     ? {
         kind: "single",
         options,
         controller: current.controller,
         defaultValue: current.initial,
         readOnly,
+        agentHidden,
         labelledBy,
       }
     : current.kind === "multiple"
-      ? { kind: "multiple", options, controller: current.controller, defaultValue: current.initial, readOnly }
+      ? {
+          kind: "multiple",
+          options,
+          controller: current.controller,
+          defaultValue: current.initial,
+          readOnly,
+          agentHidden,
+        }
       : undefined;
+};
 
 const textOf = (
   current: TextControl,
@@ -1015,7 +1046,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
           return;
         const question = editable(questionId, ["single", "multiple"]);
         const option = question?.options?.[Number(event.key) - 1];
-        if (!question || !option) return;
+        if (!question || !option || isChoiceDisabled(option)) return;
         event.preventDefault();
         if (!event.repeat) choose(question, option.value, { reason: "input-change", event });
       },
@@ -1039,6 +1070,21 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         const answer =
           current.kind === "text" ? (event.target as HTMLTextAreaElement).value : shownOf(current);
         if (answer === undefined) return;
+        if (current.kind === "single" || current.kind === "multiple") {
+          const state = store.get();
+          const previous = answerOf(state.value, questionId);
+          const changedDisabled = questionOf(state, questionId)?.options?.some(({ value, disabled }) => {
+            if (!disabled) return false;
+            if (Array.isArray(answer)) {
+              return answer.includes(value) !== (Array.isArray(previous) && previous.includes(value));
+            }
+            return answer === value && previous !== value;
+          });
+          if (changedDisabled) {
+            syncAnswers();
+            return;
+          }
+        }
         // A change the owner cancels is written back, and so is one a controlling owner didn't take by the next
         // frame: the groups and text boxes hold their own value.
         if (!write(questionId, answer, { reason: "input-change", event })) syncAnswers();

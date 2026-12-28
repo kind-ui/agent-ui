@@ -2,11 +2,13 @@ import {
   type ModelSelectorOptions,
   type ModelSelectorPinState,
   type ModelSelectorRailState,
+  type ModelSelectorSelection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/vue/segmented-control";
 import { defineComponent, h, type VNode } from "vue";
+import { useMessages, withProvided } from "./internal/messages.js";
 import { type PickerParts, pickerParts } from "./picker.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
@@ -105,6 +107,18 @@ export const ModelSelectorPin = defineComponent({
   },
 }) as unknown as typeof parts.Pin;
 
+type ModelSelectorRoot = InstanceType<typeof parts.Root>;
+type SelectionUpdate<Value> = (value: NonNullable<Value>) => void;
+type VueSelection<Selection extends ModelSelectorSelection> = Selection extends ModelSelectorSelection
+  ? Selection & {
+      modelValue?: Selection["value"];
+      "onUpdate:modelValue"?: SelectionUpdate<Selection["value"]>;
+      "onUpdate:value"?: SelectionUpdate<Selection["value"]>;
+    }
+  : never;
+type ModelSelectorProps = Omit<ModelSelectorRoot["$props"], keyof VueSelection<ModelSelectorSelection>> &
+  VueSelection<ModelSelectorSelection>;
+
 /**
  * A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
  * footer `actions`. Models can be pinned and the recent ones remembered, and `providerRail` adds a rail that narrows the
@@ -114,9 +128,15 @@ export const ModelSelector = defineComponent({
   name: "ModelSelector",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
-    return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? Default });
+    const messages = useMessages();
+    return () =>
+      h(parts.Root, withProvided(attrs, messages), { ...slots, default: slots.default ?? Default });
   },
-}) as unknown as typeof parts.Root;
+}) as unknown as new (
+  props: ModelSelectorProps,
+) => Omit<ModelSelectorRoot, "$props"> & {
+  $props: ModelSelectorProps;
+};
 
 /** Opens the list. Shows the chosen model's icon and name, or the `label` while none is chosen, unless you pass a slot. */
 export const ModelSelectorTrigger = picker.Trigger;
@@ -142,3 +162,4 @@ export const ModelSelectorSectionRows = picker.SectionRows;
 export const ModelSelectorRowItem = picker.RowItem;
 /** A row's content: the model's icon, its marked name, its description, its pin, and a check when chosen. */
 export const ModelSelectorItem = picker.Item;
+export const ModelSelectorNote = picker.Note;

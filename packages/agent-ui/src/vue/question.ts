@@ -129,12 +129,17 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
       state.options.map((option, index) =>
         h("label", { key: option.value, "data-question-option": "" }, [
           state.kind === "single"
-            ? h(KindRadio, { value: option.value }, () => h(KindRadioIndicator))
-            : h(KindCheckbox, { value: option.value }, () => h(KindCheckboxIndicator, null, check)),
+            ? h(KindRadio, { value: option.value, disabled: option.disabled }, () => h(KindRadioIndicator))
+            : h(KindCheckbox, { value: option.value, disabled: option.disabled }, () =>
+                h(KindCheckboxIndicator, null, check),
+              ),
           h("span", { "data-question-option-text": "" }, [
             h("span", option.label),
             option.description
               ? h("span", { "data-question-option-description": "" }, option.description)
+              : null,
+            option.disabledReason
+              ? h("span", { "data-question-option-description": "" }, option.disabledReason)
               : null,
           ]),
           index < 9 ? h("span", { "aria-hidden": "true", "data-question-digit": "" }, index + 1) : null,
@@ -145,6 +150,7 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
           KindRadioGroup,
           {
             "aria-labelledby": state.labelledBy,
+            "data-agent-hidden": state.agentHidden,
             controller: state.controller,
             defaultValue: state.defaultValue,
             readOnly: state.readOnly,
@@ -153,7 +159,12 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
         )
       : h(
           KindCheckboxGroup,
-          { controller: state.controller, defaultValue: state.defaultValue, readOnly: state.readOnly },
+          {
+            "data-agent-hidden": state.agentHidden,
+            controller: state.controller,
+            defaultValue: state.defaultValue,
+            readOnly: state.readOnly,
+          },
           options,
         );
   },

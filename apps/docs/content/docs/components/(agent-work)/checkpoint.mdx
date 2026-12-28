@@ -25,6 +25,7 @@ Checkpoint
 ├── CheckpointLabel
 ├── CheckpointDescription
 ├── CheckpointLine
+├── CheckpointDisabledReason
 ├── CheckpointRestore
 │   └── CheckpointDialog
 │       ├── CheckpointScope
@@ -57,6 +58,14 @@ Only the dialog's **Restore** calls `onRestore`, with `details.source` saying ho
 Pass `restoreText` to give the person's words back once a restore that brings back the conversation resolves, like the message the checkpoint sits above. It goes into the [Composer](../(composer)/composer.mdx) beside the checkpoint, or the first one in the conversation around it, at the end of any draft, with focus in the editor, ready to edit and send again.
 
 If your app owns the scroller, pass its [follow controller](../(chat)/conversation.mdx#use-your-own-scroller) as `followController`. A successful conversation restore pins the view to the latest message. Code-only restores and failed restores leave the view alone. On Web Components, set `followController` as a property.
+
+### When Restore Is Unavailable
+
+Pass `disabledReason`, such as `"The saved snapshot has expired."`, to disable **Restore checkpoint** and show the reason beside it. The button stays in the Tab order so a person can hear the reason. If the dialog is already open, it closes without asking for a restore. Remove the reason to allow Restore again. A restored checkpoint still shows its outcome instead of the button and reason.
+
+An empty or whitespace-only reason still blocks Restore and shows **Restore unavailable**. To translate that fallback, use `restoreUnavailable` in [Translate Component Words](../../guides/localization.mdx#checkpoint).
+
+If you arrange the parts yourself, include `CheckpointDisabledReason` beside `CheckpointRestore`.
 
 ### What to Restore
 
@@ -95,7 +104,7 @@ Once the host has restored the checkpoint, pass `restored`. "Restored" takes the
 
 ### The Dialog's State
 
-Pass `open` and `onOpenChange` to control the dialog, or `defaultOpen` to start with it open. `onOpenChange` gets UI SDK's reason, like `trigger-press`, `escape-key`, `close-press` or `action` after a restore.
+Pass `open` and `onOpenChange` to control the dialog, or `defaultOpen` to start with it open. A `disabledReason` keeps the dialog closed even when `open` is `true`. `onOpenChange` gets UI SDK's reason, like `trigger-press`, `escape-key`, `close-press` or `action` after a restore.
 
 ### Motion
 
@@ -109,10 +118,10 @@ The dialog rises and fades in, its backdrop and the tooltip fade, and "Restored"
 
 ### Agent
 
-An agent connected with `createAgent` finds the checkpoint by its label and reads whether its dialog is open. Its `restore` opens the dialog, the same as a press, and is offered while **Restore checkpoint** shows and the dialog is closed. While the dialog is open, `setScope` chooses a scope by value (offered when there's a choice) and `compare` calls `onCompare`. It never calls `onRestore`: only the dialog's **Restore** does, and an agent pressing that always needs a person to confirm, unless the host's `allow` lets it through. While `agentConfirm` is on, `restore` and every other action on the checkpoint need a person too.
+An agent connected with `createAgent` finds the checkpoint by its label and reads whether its dialog is open. Its `restore` opens the dialog, the same as a press, and is offered only while **Restore checkpoint** is enabled and the dialog is closed. While the dialog is open, `setScope` chooses a scope by value (offered when there's a choice) and `compare` calls `onCompare`. It never calls `onRestore`: only the dialog's **Restore** does, and an agent pressing that always needs a person to confirm, unless the host's `allow` lets it through. While `agentConfirm` is on, `restore` and every other action on the checkpoint need a person too.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/checkpoint/checkpoint.ts" name="CheckpointAgentActions" type='Pick<CheckpointApi, "restore" | "setScope" | "compare">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-checkpoint>`, props are kebab-case attributes, so `confirmTitle` is `confirm-title`, and `open` is a property too. `scopes` and `changes` are properties. Restore needs the `can-restore` attribute, and the dialog's Restore fires `restore` with the scope in `event.detail.value.scope`: call `event.detail.waitUntil(promise)` to keep the dialog open. Compare needs `can-compare` and fires `compare`. The element fills in its parts when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-checkpoint>`, props are kebab-case attributes, so `disabledReason` is `disabled-reason`, and `open` is a property too. `scopes` and `changes` are properties. Enabling Restore needs the `can-restore` attribute, and the dialog's Restore fires `restore` with the scope in `event.detail.value.scope`: call `event.detail.waitUntil(promise)` to keep the dialog open. Compare needs `can-compare` and fires `compare`. The element fills in its parts when it has no children.
 </Caption>

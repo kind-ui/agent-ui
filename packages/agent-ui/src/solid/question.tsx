@@ -169,14 +169,14 @@ export function QuestionChoices(props: QuestionChoicesProps) {
                   <Show
                     when={state.kind === "single"}
                     fallback={
-                      <KindCheckbox value={option().value}>
+                      <KindCheckbox value={option().value} disabled={option().disabled}>
                         <KindCheckboxIndicator>
                           <Check />
                         </KindCheckboxIndicator>
                       </KindCheckbox>
                     }
                   >
-                    <KindRadio value={option().value}>
+                    <KindRadio value={option().value} disabled={option().disabled}>
                       <KindRadioIndicator />
                     </KindRadio>
                   </Show>
@@ -184,6 +184,9 @@ export function QuestionChoices(props: QuestionChoicesProps) {
                     <span>{option().label}</span>
                     <Show when={option().description}>
                       <span data-question-option-description="">{option().description}</span>
+                    </Show>
+                    <Show when={option().disabledReason}>
+                      <span data-question-option-description="">{option().disabledReason}</span>
                     </Show>
                   </span>
                   <Show when={index() < 9}>
@@ -200,6 +203,7 @@ export function QuestionChoices(props: QuestionChoicesProps) {
               <Match when={state.kind === "single"}>
                 <KindRadioGroup
                   aria-labelledby={(state as Single).labelledBy}
+                  data-agent-hidden={state.agentHidden}
                   controller={(state as Single).controller}
                   defaultValue={(state as Single).defaultValue}
                   readOnly={(state as Single).readOnly}
@@ -209,6 +213,7 @@ export function QuestionChoices(props: QuestionChoicesProps) {
               </Match>
               <Match when={state.kind === "multiple"}>
                 <KindCheckboxGroup
+                  data-agent-hidden={state.agentHidden}
                   controller={(state as Multiple).controller}
                   defaultValue={(state as Multiple).defaultValue}
                   readOnly={(state as Multiple).readOnly}

@@ -17,6 +17,8 @@ export type PickerOption = {
   page: string | undefined;
   /** Whether it's the chosen item while the picker shows a check, or whether its toggle is on. */
   "aria-checked": "true" | "false" | undefined;
+  /** Committed choice in multiple mode, distinct from Command's highlighted option. */
+  "aria-description"?: string;
   /** Its `shortcut` for assistive technology, once the platform is known. */
   "aria-keyshortcuts": string | undefined;
 };
@@ -83,15 +85,26 @@ const option = (value: string, label: string, rest: Partial<PickerOption> = {}):
   ...rest,
 });
 
+export type SelectionDescriptions = { selected: string; notSelected: string };
+
+export const defaultSelectionDescriptions: SelectionDescriptions = {
+  selected: "Selected",
+  notSelected: "Not selected",
+};
+
 type RowOptions = {
-  chosen: string | null;
+  chosen: string | string[] | null;
   check: boolean;
   keyshortcuts: ((keys: string) => string) | undefined;
+  descriptions: SelectionDescriptions;
 };
 
 const ariaChecked = (on: boolean) => (on ? "true" : "false");
 
-const itemRow = (item: PickerItem<unknown>, { chosen, check, keyshortcuts }: RowOptions): PickerRow => {
+const itemRow = (
+  item: PickerItem<unknown>,
+  { chosen, check, keyshortcuts, descriptions }: RowOptions,
+): PickerRow => {
   const opens = item.items !== undefined;
   const keywords = [...(item.keywords ?? []), ...(item.description ? [item.description] : [])];
   return {
@@ -110,11 +123,16 @@ const itemRow = (item: PickerItem<unknown>, { chosen, check, keyshortcuts }: Row
       keywords: keywords.length ? keywords : undefined,
       disabled: item.disabled ?? false,
       page: opens ? itemKey(item.value) : undefined,
+      ...(check &&
+        !opens &&
+        Array.isArray(chosen) && {
+          "aria-description": chosen.includes(item.value) ? descriptions.selected : descriptions.notSelected,
+        }),
       "aria-checked": opens
         ? undefined
         : item.checked !== undefined
           ? ariaChecked(item.checked)
-          : check
+          : check && !Array.isArray(chosen)
             ? ariaChecked(item.value === chosen)
             : undefined,
       "aria-keyshortcuts": item.shortcut && keyshortcuts ? keyshortcuts(item.shortcut) : undefined,
@@ -168,15 +186,17 @@ export function pickerPages(
     chosen,
     check,
     backLabel,
+    descriptions = defaultSelectionDescriptions,
     keyshortcuts,
   }: {
-    chosen: string | null;
+    chosen: string | string[] | null;
     check: boolean;
     backLabel: string;
+    descriptions?: SelectionDescriptions | undefined;
     keyshortcuts?: ((keys: string) => string) | undefined;
   },
 ): PickerPage[] {
-  const rowOptions: RowOptions = { chosen, check, keyshortcuts };
+  const rowOptions: RowOptions = { chosen, check, keyshortcuts, descriptions };
   const pages: PickerPage[] = [];
   const visit = (level: PickerItem<unknown>[], page: string | undefined) => {
     const sections: PickerSection[] = [];

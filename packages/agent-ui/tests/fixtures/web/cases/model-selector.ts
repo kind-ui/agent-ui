@@ -5,12 +5,14 @@ import { defineModelSelector } from "../../../../src/web/model-selector.js";
 import { defineReasoningEffort } from "../../../../src/web/reasoning-effort.js";
 import { controls } from "../../shared/full-composer.js";
 import {
+  cloudModel,
   costModels,
   iconModels,
   levels,
   manyModels,
   modelActions,
   models,
+  scopedModels,
   selectionHost,
 } from "../../shared/model-selector.js";
 
@@ -183,6 +185,16 @@ const large = (rail: boolean) => (root: HTMLElement, params: URLSearchParams) =>
 };
 
 export const cases = {
+  multiple: (root: HTMLElement) => {
+    defineModelSelector();
+    const selector = document.createElement("kind-model-selector");
+    selector.id = "model";
+    selector.models = scopedModels;
+    selector.multiple = true;
+    selector.defaultValue = [cloudModel];
+    selector.motion = "none";
+    root.append(selector);
+  },
   pinned: pinned(true),
   sections: pinned(false),
   large: large(false),
