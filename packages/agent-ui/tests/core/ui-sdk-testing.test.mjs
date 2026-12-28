@@ -116,6 +116,7 @@ const cases = {
     keys: { row: ["0", "1"], mark: ["1"], "turn-mark": ["0"], "new-since": ["1"] },
   },
   followJump: { options: {} },
+  followMinimap: { options: {} },
   previewFrame: {
     options: { src: "https://preview.example.dev/" },
     keys: { viewport: ["desktop", "tablet", "mobile"] },
