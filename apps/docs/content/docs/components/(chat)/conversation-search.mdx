@@ -80,7 +80,7 @@ In the field, Enter goes to the next match and Shift+Enter to the previous one. 
 
 ### Shortcut
 
-The search registers no keys of its own by default. Pass `shortcut` to open it with a key, through UI SDK's shortcuts; pressing it while the bar is open moves focus back to the field:
+The search registers no keys of its own by default. Pass `shortcut` to open it with a key, through UI SDK's shortcuts; pressing it while the bar is open moves focus back to the field. Pass [a binding to your own keymap](../(navigation-and-threads)/shortcuts-sheet.mdx#your-apps-keymap) instead to leave the keys to your app:
 
 ```tsx
 <ConversationSearch shortcut="mod+f" messages={messages} conversation={controller} onMarksChange={setMarks} />

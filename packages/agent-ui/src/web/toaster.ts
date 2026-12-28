@@ -1,4 +1,5 @@
-import type { toast } from "@ui-sdk/web/toast";
+import { type ToastSource, toastRegionQueue } from "@kind-ui/agent-ui/core";
+import { createToaster, type toast } from "@ui-sdk/web/toast";
 import "@ui-sdk/web/toast";
 
 export { createToaster, toast } from "@ui-sdk/web/toast";
@@ -98,9 +99,9 @@ const renderToast = (item: ToastItem, el: HTMLElement, motion: string) => {
 };
 
 /**
- * `<kind-toaster side="top">` shows the toasts of `toast()`, or of a `createToaster()` queue set as its `toaster`
- * property. Attributes are the region's own (`side`, `align`, `max-visible`, `expanded`, `shortcut`,
- * `pending-announcement`), plus `label` (its name) and `motion`.
+ * `<kind-toaster side="top">` shows the toasts of `toast()`, or of a `createToaster()` queue or a `ToastSource` set
+ * as its `toaster` property. Attributes are the region's own (`side`, `align`, `max-visible`, `expanded`, `shortcut`,
+ * where `shortcut=""` leaves the key to your app, `pending-announcement`), plus `label` (its name) and `motion`.
  */
 export function defineToaster(): void {
   if (customElements.get("kind-toaster")) return;
@@ -109,15 +110,15 @@ export function defineToaster(): void {
     class extends HTMLElement implements KindToasterElement {
       static observedAttributes = ATTRIBUTES;
       #region: Region | undefined;
-      #toaster: ToastQueue | undefined;
+      #toaster: ToastQueue | ToastSource<unknown> | undefined;
 
-      get toaster(): ToastQueue | undefined {
+      get toaster(): ToastQueue | ToastSource<unknown> | undefined {
         return this.#toaster;
       }
 
-      set toaster(queue: ToastQueue | undefined) {
+      set toaster(queue: ToastQueue | ToastSource<unknown> | undefined) {
         this.#toaster = queue;
-        if (this.#region) this.#region.toaster = queue;
+        if (this.#region) this.#region.toaster = toastRegionQueue(queue, createToaster);
       }
 
       connectedCallback(): void {
@@ -137,7 +138,7 @@ export function defineToaster(): void {
         for (const name of ATTRIBUTES) this.#forward(name);
         region.innerHTML = TEMPLATE;
         region.renderToast = (item, el) => renderToast(item, el, region.dataset.motion ?? "auto");
-        if (this.#toaster) region.toaster = this.#toaster;
+        if (this.#toaster) region.toaster = toastRegionQueue(this.#toaster, createToaster);
         this.append(region);
       }
 
@@ -159,8 +160,8 @@ export function defineToaster(): void {
 }
 
 export interface KindToasterElement extends HTMLElement {
-  /** The queue it shows. Defaults to the shared `toast`. */
-  toaster: ToastQueue | undefined;
+  /** The queue it shows, or your app's own toast manager as a `ToastSource`. Defaults to the shared `toast`. */
+  toaster: ToastQueue | ToastSource<unknown> | undefined;
 }
 
 declare global {
