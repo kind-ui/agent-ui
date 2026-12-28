@@ -3,6 +3,7 @@ import {
   contextWindows,
   controlHost,
   levels,
+  managedSettings,
   modelActions,
   moreModels,
   settings,
@@ -55,6 +56,7 @@ const cost = (root: HTMLElement) => {
   control.id = "control";
   control.models = costModels;
   control.defaultModel = "claude-sonnet-5.5";
+  Object.assign(control, managedSettings);
   wrapper.append(control);
   root.append(wrapper);
 };

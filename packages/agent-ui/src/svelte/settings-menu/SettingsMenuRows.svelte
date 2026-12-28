@@ -23,7 +23,7 @@
   type ChoiceRow = Extract<SettingsMenuRow, { type: "choice" }>;
   type Icon = import("svelte").ComponentProps<typeof KindMenuItemContent>["icon"];
 
-  let { rows }: { rows: SettingsMenuRow[] } = $props();
+  let { rows, notes }: { rows: SettingsMenuRow[]; notes?: string[] } = $props();
 
   // The primitive owns each value: a Svelte component keeps a change to a prop that isn't bound, so each is bound
   // to a setter that keeps nothing, and the new value arrives with the rows.
@@ -58,23 +58,21 @@
       >
     </KindMenuSub>
   {/if}{#if row.actions.length}<KindMenuSeparator />{/if}{#each row.actions as action (action.value)}
-    <KindMenuItem value={action.value} label={action.label}>
+    <KindMenuItem value={action.value} label={action.label} disabled={!!row.lockedReason}>
       <KindMenuItemContent icon={action.icon as Icon} label={action.label} />
     </KindMenuItem>
-  {/each}{#if row.note}<KindMenuSeparator
-    /><!-- Each row's name says its cost in words, so the note is for the eye. --><span
-      data-menu-note=""
-      aria-hidden="true">{row.note}</span
-    >{/if}
+  {/each}
 {/snippet}
 
 {#snippet radios(options: ChoiceRow["groups"][number]["options"])}
   {#each options as option (option.value)}
-    <KindMenuRadioItem value={option.value} label={option.label} disabled={option.disabled ?? false}>
+    <KindMenuRadioItem value={option.value} label={option.label} disabled={option.disabled ?? false}
+      data-settings-reason={option.disabled && option.disabledReason ? "" : undefined}>
       <KindMenuItemIndicator keepMounted><span data-menu-check="" aria-hidden="true"></span></KindMenuItemIndicator
       ><KindMenuItemContent
         icon={option.icon as Icon}
         label={option.label}
+        description={option.disabled ? option.disabledReason : undefined}
         meta={option.meta}
         metaLabel={option.metaLabel}
       />
@@ -84,14 +82,15 @@
 
 {#each rows as row (row.id)}
   {#if row.type === "toggle"}
-    <KindMenuCheckboxItem value={row.id} label={row.label} bind:checked={() => row.checked, keep}>
-      <KindMenuItemContent icon={row.icon as Icon} label={row.label} description={row.description}
+    <KindMenuCheckboxItem value={row.id} label={row.label} bind:checked={() => row.checked, keep}
+      disabled={!!row.lockedReason} data-settings-reason={row.lockedReason ? "" : undefined}>
+      <KindMenuItemContent icon={row.icon as Icon} label={row.label} description={row.lockedReason ?? row.description}
       /><MenuItemIndicator keepMounted data-menu-switch="" aria-hidden="true"><span data-menu-switch-thumb=""></span></MenuItemIndicator>
     </KindMenuCheckboxItem>
   {:else}
     <KindMenuSub>
-      <KindMenuSubTrigger>
-        <KindMenuItemContent icon={row.icon as Icon} label={row.label}
+      <KindMenuSubTrigger disabled={!!row.lockedReason} data-settings-reason={row.lockedReason ? "" : undefined}>
+        <KindMenuItemContent icon={row.icon as Icon} label={row.label} description={row.lockedReason}
         /><span data-settings-menu-value=""
           >{#each row.options as option (option.value)}<span data-current={option.value === row.value ? "" : undefined}
               >{option.label}</span
@@ -101,4 +100,4 @@
       ><KindMenuSubContent>{@render choices(row)}</KindMenuSubContent>
     </KindMenuSub>
   {/if}
-{/each}
+{/each}{#if notes?.length}<KindMenuSeparator />{#each notes as note}<span data-menu-note="">{note}</span>{/each}{/if}

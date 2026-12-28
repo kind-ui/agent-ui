@@ -1,0 +1,15 @@
+{
+  "limit": 44500,
+  "coreDelta": {
+    "eager": 1412,
+    "total": 2164
+  },
+  "coreLazy": {
+    "comments": 4951
+  },
+  "lazy": {
+    "findable-rows": 2400,
+    "comments": 4951
+  },
+  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 44,500 (measured 44,453) for unloaded files, structured hunks, the file header actions slot, comment actions and the diff messages catalog. The comments chunk, in ./core and standalone, raised 4,200 to 4,951 (measured 4,922) for file comments, edits, deletes and controller-driven drafts. coreDelta: the same changes add 1,412 B eager (359,819 to 361,231) and 2,164 B total (389,120 to 391,284) to the full ./core bundle."
+}
