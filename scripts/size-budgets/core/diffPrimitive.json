@@ -1,5 +1,5 @@
 {
-  "limit": 42600,
+  "limit": 42650,
   "coreLazy": {
     "comments": 4200
   },
@@ -7,5 +7,5 @@
     "findable-rows": 2400,
     "comments": 4200
   },
-  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame."
+  "notes": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 42,600 to 42,650 for the integration regressions (#360): measured 42,601 B, for deferring resize-driven state writes to the next frame."
 }

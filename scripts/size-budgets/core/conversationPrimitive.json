@@ -1,5 +1,9 @@
 {
-  "limit": 56050,
+  "limit": 56500,
+  "coreDelta": {
+    "eager": 622,
+    "total": 623
+  },
   "coreLazy": {
     "minimap": 2200
   },
@@ -7,5 +11,5 @@
     "findable-rows": 2400,
     "minimap": 3250
   },
-  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake."
+  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake. Raised 56,050 to 56,500 for the integration regressions (#360): measured 56,457 B, for the focusFallback option, quiet programmatic focus recovery and host attributes winning over the viewport's. ./core grew 622 B eager (359,826 to 360,448) and 623 B total (389,128 to 389,751) for these five components together, recorded here as coreDelta."
 }
