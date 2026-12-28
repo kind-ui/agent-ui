@@ -3,6 +3,7 @@
 import { codeSpans, type DiffLineView, type DiffPiece, diffPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, Fragment, lazy, memo, Suspense } from "react";
+import { useMessages } from "./internal/messages.js";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -88,8 +89,13 @@ export type DiffProps = ComponentProps<typeof parts.Root>;
  * One file's changes, or a run's: a summary with Keep all and Undo all, then each file's row with its own Keep and
  * Undo, opening to its lines. Any `children` replace the default parts.
  */
-export function Diff({ children, ...props }: DiffProps) {
-  return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
+export function Diff({ children, messages, ...props }: DiffProps) {
+  const provided = useMessages();
+  return (
+    <parts.Root {...props} messages={messages ?? provided}>
+      {children !== undefined ? children : DEFAULT_PARTS}
+    </parts.Root>
+  );
 }
 
 export type DiffSummaryProps = ComponentProps<typeof parts.Summary>;
@@ -614,7 +620,7 @@ export function DiffComposerCell({
             defaultValue={input.defaultValue}
             readOnly={input.readOnly}
             aria-label={input.label}
-            placeholder="Leave a comment"
+            placeholder={input.placeholder}
             rows={3}
           />
         </Suspense>

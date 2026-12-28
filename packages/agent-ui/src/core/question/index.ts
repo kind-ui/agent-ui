@@ -7,6 +7,7 @@ export {
   type QuestionOptions,
   type QuestionPrimitive,
   type QuestionState,
+  type QuestionSubmittedAttachments,
   type QuestionSummaryItem,
   type QuestionTextState,
   type QuestionValueChangeReason,

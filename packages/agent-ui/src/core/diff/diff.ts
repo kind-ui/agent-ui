@@ -23,9 +23,10 @@ import { createCopy } from "../clipboard.js";
 import type { Highlight, Token } from "../code-block/code-block.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { bindStepPanel } from "../step/base.js";
-import { plainText, WORDS } from "../words.js";
+import { plainText } from "../words.js";
 import type {
   Comments,
   DiffCommentDetails,
@@ -36,6 +37,7 @@ import type {
   DiffResolveTarget,
   DiffThreadView,
 } from "./comments.js";
+import { DIFF_MESSAGES, type DiffMessages } from "./messages.js";
 import { type DiffRow, type DiffRows, fileRows, LONG_LINE, tokenLines, unfolded } from "./rows.js";
 import {
   type DiffLineView,
@@ -78,7 +80,7 @@ export type DiffOpenReason = "trigger-press" | "find-in-page" | "imperative";
 /** What changed the view. */
 export type DiffViewReason = "view-press" | "imperative";
 
-export type DiffOptions = {
+export type DiffOptions = LabelOptions<DiffMessages> & {
   /** One file, or a run's changes. With several, a summary with Keep all and Undo all sits above them. */
   files?: DiffFile[];
   /**
@@ -144,6 +146,7 @@ export type DiffOptions = {
 };
 
 export type DiffState = {
+  t: Translate<DiffMessages>;
   /** The region's name. */
   label: string;
   /** Whether there's one file, whose row is the header, and no summary. */
@@ -365,13 +368,13 @@ type FromLine = { value?: string } & BaseSlotProps;
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type DiffPrimitive = ReturnType<typeof definePrimitive<DiffOptions, DiffState, DiffApi, DiffSlots>>;
 
-const COLUMNS: Record<string, string> = {
-  old: "Old line",
-  new: "New line",
-  sign: "Change",
-  code: "Code",
-  "old-code": "Old code",
-  "new-code": "New code",
+const COLUMNS: Partial<Record<string, keyof DiffMessages>> = {
+  old: "oldLine",
+  new: "newLine",
+  sign: "change",
+  code: "code",
+  "old-code": "oldCode",
+  "new-code": "newCode",
 };
 const LAYOUT_COLUMNS = {
   unified: ["old", "new", "sign", "code"],
@@ -417,11 +420,12 @@ const firstItems = (entries: readonly TableEntry[]): VirtualItem[] => {
 const rowCount = ({ hunks, end }: DiffRows) =>
   hunks.reduce((count, hunk) => count + hunk.gap.length + hunk.rows.length + 1, end.length);
 
-const flags = (options: DiffOptions) => ({
+const flags = (options: DiffOptions, t = translatorFor(DIFF_MESSAGES, options)) => ({
+  t,
   canKeep: options.onKeep !== undefined,
   canUndo: options.onUndo !== undefined,
-  keepLabel: options.keepLabel ?? WORDS.keep,
-  undoLabel: options.undoLabel ?? WORDS.undo,
+  keepLabel: options.keepLabel ?? t("keep"),
+  undoLabel: options.undoLabel ?? t("undo"),
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
 });
@@ -433,8 +437,8 @@ const continues = (before: DiffRows, after: DiffRows) =>
 
 const uniquePaths = (files: readonly DiffFile[]) => [...new Set(files.map((file) => file.path))];
 
-const labelOf = (options: DiffOptions, paths: readonly string[]) =>
-  options.label ?? (paths.length === 1 ? (paths[0] as string) : "Changes");
+const labelOf = (options: DiffOptions, paths: readonly string[], t: Translate<DiffMessages>) =>
+  options.label ?? (paths.length === 1 ? (paths[0] as string) : t("changes"));
 
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
@@ -529,6 +533,8 @@ const placeAttrs = (state: DiffState, key: string) => {
 export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffState, DiffApi, DiffSlots>({
   name: "kind-diff",
   options: {
+    messages: "value",
+    labels: "value",
     files: "value",
     label: "string",
     onKeep: "action",
@@ -550,11 +556,13 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     onResolve: "action",
   },
   state: (options) => {
+    const t = translatorFor(DIFF_MESSAGES, options);
     const files = options.files ?? [];
     const paths = uniquePaths(files);
     const view = diffView(options.view ?? options.defaultView ?? {});
     const parsed = new Map(files.map((file) => [file.path, fileRows(file)]));
     const contents = diffContents({
+      t,
       files,
       parsed,
       ignoreWhitespace: view.ignoreWhitespace,
@@ -566,13 +574,13 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       threads: options.threads ?? [],
     });
     return {
-      ...flags(options),
+      ...flags(options, t),
       ...contents,
       lines: {},
       tables: {},
       windows: {},
       places: {},
-      label: labelOf(options, paths),
+      label: labelOf(options, paths, t),
       single: paths.length === 1,
       open: options.open ?? options.defaultOpen ?? (paths.length === 1 ? paths : []),
       closing: [],
@@ -601,14 +609,16 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
   controlled: ["open", "view"],
   api: (context) => {
     const { store } = context;
+    const translate = () => translatorFor(DIFF_MESSAGES, context.options());
     const change = createChange(context);
-    const copy = createCopy(context);
+    const copy = createCopy(context, "copied", (word) => translate()(word));
     let parsed: ReadonlyMap<string, DiffRows> = new Map();
     const expanded = new Set<string>();
     // Moves on whenever a run opens, so a file's rows are laid out again.
     let expansions = 0;
     let working: Record<string, DiffAction> = {};
-    let errors: Record<string, string> = {};
+    let errors: Record<string, DiffAction> = {};
+    let allError: DiffAction | undefined;
     let destroyed = false;
     // Each locked target, with the file it was locked for and the call that locked it.
     const locks = new Map<string, { action: DiffAction; file: DiffFile; call: number; all: boolean }>();
@@ -622,8 +632,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     /** Everything in state but the rows. */
     const contents = (): Partial<DiffState> => {
       const options = context.options();
+      const t = translate();
       const state = store.get();
       const next = diffContents({
+        t,
         files: options.files ?? [],
         parsed,
         ignoreWhitespace: state.view.ignoreWhitespace,
@@ -641,7 +653,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         changes: keepSame(state.changes, next.changes),
         summary: keepSame({ s: state.summary }, { s: next.summary }).s as DiffSummaryView,
         streaming: next.streaming,
-        label: labelOf(options, paths),
+        allError: diffError(allError, undefined, undefined, t),
+        label: labelOf(options, paths, t),
         single: paths.length === 1,
         pending: isPending(),
         // Only once comments load, so no comment part shows before its code is in.
@@ -650,7 +663,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       };
     };
 
-    const tables = new Map<string, { source: DiffRows; id: string; table: FileTable }>();
+    const tables = new Map<
+      string,
+      { source: DiffRows; id: string; t: Translate<DiffMessages>; table: FileTable }
+    >();
     const tableOf = (path: string): FileTable => {
       const { perChange = true } = context.options();
       const state = store.get();
@@ -662,15 +678,17 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       // Runs that hold a thread's line show it.
       const runs = comments?.runs(path, source) ?? NO_RUNS;
       const id = [layout, ignoreWhitespace, needsHeaders, expansions, ...runs].join(" ");
+      const t = translate();
       const known = tables.get(path);
-      if (known?.source === source && known.id === id) return known.table;
+      if (known?.source === source && known.id === id && known.t === t) return known.table;
       const table = fileTable(path, source, {
+        t,
         layout,
         ignoreWhitespace,
         isExpanded: (row) => expanded.has(`${path}#${row}`) || runs.has(row),
         perChange: needsHeaders,
       });
-      tables.set(path, { source, id, table });
+      tables.set(path, { source, id, t, table });
       return table;
     };
     /** A file's rows, with its threads and the composer among them once comments load. */
@@ -701,6 +719,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
 
     /** Puts the rows in view, and their lines, in state, with `more` in the same write. */
     const show = (more: Partial<DiffState> = {}) => {
+      const t = translate();
       const state = store.get();
       const canComment = more.canComment ?? state.canComment;
       const files = context.options().files ?? [];
@@ -745,6 +764,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const selected = new Set(range && entries.slice(range.start, range.end + 1).map(({ key }) => key));
         for (const entry of inView) {
           for (const [key, view] of entryLines(entry, {
+            t,
             numbers: file.lineNumbers !== false,
             ignoreWhitespace: state.view.ignoreWhitespace,
             isUndone: (index) => changeDecision(file, parsed.get(path), index) === "undone",
@@ -798,6 +818,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       void import("./comments.js").then(({ createComments }) => {
         if (destroyed) return;
         comments = createComments({
+          translate,
           entries: entriesOf,
           show: () => show(),
           reveal: (path, index) => virtuals.get(path)?.scrollToIndex(index),
@@ -886,11 +907,13 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
             each.action,
             each.path,
             each.key === each.path ? undefined : Number(each.key.slice(each.key.lastIndexOf("#") + 1)),
+            0,
+            translate(),
           ),
         );
       if (allWorking && ![...locks.values()].some((lock) => lock.all)) {
         const count = done.filter((each) => each.all).length;
-        if (count > 0) words.push(diffAnnouncement(allWorking, undefined, undefined, count));
+        if (count > 0) words.push(diffAnnouncement(allWorking, undefined, undefined, count, translate()));
         store.set({ allWorking: null, confirming: false });
       }
       if (words.length > 0) announce(plainText(words.join(". ")), { priority: "polite" });
@@ -928,9 +951,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       }
       working = { ...working };
       errors = { ...errors };
-      store.set({
-        ...(path === undefined && { allWorking: action, allError: "" }),
-      });
+      if (path === undefined) {
+        allError = undefined;
+        store.set({ allWorking: action, allError: "" });
+      }
       store.set(contents());
       const reason: DiffActionDetails["reason"] = shortcut
         ? "shortcut"
@@ -953,10 +977,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         }
         if (failed && changed) {
           working = { ...working };
-          const message = diffError(action, path, index);
+          const message = diffError(action, path, index, translate());
           if (path === undefined) {
-            store.set({ allWorking: null, allError: message, confirming: false });
-          } else errors = { ...errors, [targetKey(path, index)]: message };
+            allError = action;
+            store.set({ allWorking: null, confirming: false });
+          } else errors = { ...errors, [targetKey(path, index)]: action };
           announce(plainText(message), { priority: "polite" });
         }
         releaseSettled();
@@ -987,17 +1012,21 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       both.new.version++;
     };
     // The same array while the layout stays, or a part that draws from it would draw again each time it's read.
-    const headers = new Map<string, { layout: "unified" | "split"; columns: readonly DiffColumn[] }>();
+    const headers = new Map<
+      string,
+      { layout: "unified" | "split"; t: Translate<DiffMessages>; columns: readonly DiffColumn[] }
+    >();
     const columns = (path: string) => {
       const layout = layoutOf(store.get());
+      const t = translate();
       const known = headers.get(path);
-      if (known?.layout === layout) return known.columns;
+      if (known?.layout === layout && known.t === t) return known.columns;
       // Keyed by path too, since a part's key is unique in the component.
       const next = LAYOUT_COLUMNS[layout].map((column) => ({
         key: `${path}#${column}`,
-        name: COLUMNS[column] as string,
+        name: t(COLUMNS[column] ?? "code"),
       }));
-      headers.set(path, { layout, columns: next });
+      headers.set(path, { layout, t, columns: next });
       return next;
     };
     const forget = (path: string) => {
@@ -1164,6 +1193,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       setConfirming: (confirming) => {
         const state = store.get();
         if (state.allWorking || state.confirming === confirming) return;
+        allError = undefined;
         store.set({ confirming, allError: "" });
       },
       list,
@@ -1327,7 +1357,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         "data-wrap": state.view.wrap || layoutOf(state) === "split" ? "" : undefined,
         "data-motion": state.motion,
         // UI SDK marks a whole component, so every Diff action asks the person while Undo is offered.
-        "data-agent-confirm": state.agentConfirm && state.canUndo ? "Undoes changes for you" : undefined,
+        "data-agent-confirm": state.agentConfirm && state.canUndo ? state.t("undoConfirmation") : undefined,
       }),
       bind: (el, { api }) => api.bindRoot(el),
     }),
@@ -1386,7 +1416,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       press: ({ api, store }) => {
         if (!store.get().allWorking) api.setConfirming(true);
       },
-      state: () => ({ text: WORDS.undoAll }),
+      state: (state) => ({ text: state.t("undoAll") }),
       attrs: (state) => buttonAttrs("ghost", state.allWorking !== null),
       bind: (el, part) => part.api.recovery.bind(el, part),
     }),
@@ -1396,7 +1426,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       present: (state) => state.canKeep && !state.confirming && state.summary.undecided > 0,
       press: ({ api }, event) => api.keep?.(undefined, undefined, event),
-      state: () => ({ text: WORDS.keepAll }),
+      state: (state) => ({ text: state.t("keepAll") }),
       attrs: (state) => ({
         ...buttonAttrs("secondary", state.allWorking !== null),
         "data-pending": state.allWorking === "keep" ? "" : undefined,
@@ -1406,7 +1436,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     "undo-all-question": slot<BaseSlotProps, { text: string; warning: string }>({
       selects: outside,
       present: (state) => state.confirming,
-      state: (state) => ({ text: state.summary.question, warning: WORDS.cantBeUndone }),
+      state: (state) => ({ text: state.summary.question, warning: state.t("cantBeUndone") }),
     }),
     "undo-all-cancel": slot<BaseSlotProps, Text>({
       selects: outside,
@@ -1414,7 +1444,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       present: (state) => state.confirming,
       press: ({ api }) => api.setConfirming(false),
-      state: () => ({ text: "Cancel" }),
+      state: (state) => ({ text: state.t("cancel") }),
       attrs: (state) => buttonAttrs("ghost", state.allWorking !== null),
       on: {
         keydown: (event, { api }) => {
@@ -1432,7 +1462,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       present: (state) => state.confirming,
       press: ({ api }, event) => api.undo?.(undefined, undefined, event),
-      state: () => ({ text: WORDS.undoAll }),
+      state: (state) => ({ text: state.t("undoAll") }),
       attrs: (state) => ({
         ...buttonAttrs("danger", state.allWorking !== null),
         "data-pending": state.allWorking === "undo" ? "" : undefined,
@@ -1457,7 +1487,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       selects: selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, ...unreadSummary }),
       role: "group",
       present: (state) => !state.single || (state.paths[0] && state.files[state.paths[0]]?.note) === "",
-      attrs: () => ({ "aria-label": "View" }),
+      attrs: (state) => ({ "aria-label": state.t("view") }),
     }),
     "split-toggle": slot({
       selects: ofView,
@@ -1466,7 +1496,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       present: (state) => state.wide,
       press: ({ api, store }, event) =>
         api.setView({ layout: store.get().view.layout === "split" ? "unified" : "split" }, event),
-      attrs: (state) => toggleAttrs("Split view", "split", state.view.layout === "split"),
+      attrs: (state) => toggleAttrs(state.t("splitView"), "split", state.view.layout === "split"),
       bind: (el, part) => part.api.toggleRecovery.bind(el, part),
     }),
     // The split layout always wraps, so it has nothing to turn off there.
@@ -1476,7 +1506,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       present: (state) => layoutOf(state) === "unified",
       press: ({ api, store }, event) => api.setView({ wrap: !store.get().view.wrap }, event),
-      attrs: (state) => toggleAttrs("Wrap lines", "wrap", state.view.wrap),
+      attrs: (state) => toggleAttrs(state.t("wrapLines"), "wrap", state.view.wrap),
       bind: (el, part) => part.api.toggleRecovery.bind(el, part),
     }),
     "whitespace-toggle": slot({
@@ -1485,7 +1515,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       press: ({ api, store }, event) =>
         api.setView({ ignoreWhitespace: !store.get().view.ignoreWhitespace }, event),
-      attrs: (state) => toggleAttrs("Ignore whitespace", "whitespace", state.view.ignoreWhitespace),
+      attrs: (state) => toggleAttrs(state.t("ignoreWhitespace"), "whitespace", state.view.ignoreWhitespace),
     }),
     list: slot<BaseSlotProps, { paths: readonly string[] }>({
       selects: selects<DiffState, DiffApi, BaseSlotProps>({
@@ -1563,7 +1593,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       props: fromFile,
       selects: ownFile,
       present: (state, { key }) => state.files[key]?.oldPath !== undefined,
-      state: (state, { key }) => ({ text: `from ${state.files[key]?.oldPath ?? ""}` }),
+      state: (state, { key }) => ({
+        text: state.t("renamedFrom", { path: state.files[key]?.oldPath ?? "" }),
+      }),
     }),
     "file-status": slot<FromFile, Text>({
       props: fromFile,
@@ -1608,7 +1640,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state) => ({ text: state.undoLabel }),
       attrs: (state, { key }) => ({
         ...buttonAttrs("ghost"),
-        "aria-label": `${state.undoLabel} ${key}`,
+        "aria-label": state.t("targetFile", { action: state.undoLabel, path: key }),
         "aria-keyshortcuts": "U",
         "data-diff-icon": "undo",
       }),
@@ -1624,7 +1656,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state) => ({ text: state.keepLabel }),
       attrs: (state, { key }) => ({
         ...buttonAttrs("ghost"),
-        "aria-label": `${state.keepLabel} ${key}`,
+        "aria-label": state.t("targetFile", { action: state.keepLabel, path: key }),
         "aria-keyshortcuts": "K",
         "data-diff-icon": "keep",
       }),
@@ -1715,7 +1747,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       props: { value: "string" },
       selects: outside,
       role: "columnheader",
-      state: (_, { key }) => ({ text: COLUMNS[key.slice(key.lastIndexOf("#") + 1)] ?? "" }),
+      state: (state, { key }) => {
+        const column = COLUMNS[key.slice(key.lastIndexOf("#") + 1)];
+        return { text: column ? state.t(column) : "" };
+      },
     }),
     change: slot<FromLine>({
       props: { value: "string" },
@@ -1760,7 +1795,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state) => ({ text: state.undoLabel }),
       attrs: (state, { key }) => ({
         ...buttonAttrs("ghost"),
-        "aria-label": `${state.undoLabel} change ${(state.changes[key]?.index ?? 0) + 1}`,
+        "aria-label": state.t("targetChange", {
+          action: state.undoLabel,
+          index: (state.changes[key]?.index ?? 0) + 1,
+        }),
         "aria-keyshortcuts": "U",
         "data-diff-icon": "undo",
       }),
@@ -1779,7 +1817,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state) => ({ text: state.keepLabel }),
       attrs: (state, { key }) => ({
         ...buttonAttrs("ghost"),
-        "aria-label": `${state.keepLabel} change ${(state.changes[key]?.index ?? 0) + 1}`,
+        "aria-label": state.t("targetChange", {
+          action: state.keepLabel,
+          index: (state.changes[key]?.index ?? 0) + 1,
+        }),
         "aria-keyshortcuts": "K",
         "data-diff-icon": "keep",
       }),
@@ -1891,7 +1932,10 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       state: (state, { key }) => ({ text: state.lines[key]?.show ?? "" }),
       attrs: (state, { key }) => {
         const line = state.lines[key];
-        return { type: "button", "aria-label": line ? `${line.show}, ${line.where}` : undefined };
+        return {
+          type: "button",
+          "aria-label": line ? state.t("showContext", { show: line.show, where: line.where }) : undefined,
+        };
       },
       bind: (el, part) => part.api.runRecovery.bind(el, part),
     }),
@@ -1919,7 +1963,14 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const anchor = line?.anchor;
         return {
           type: "button",
-          "aria-label": anchor && `Comment on ${anchor.side === "old" ? "old line" : "line"} ${anchor.line}`,
+          "aria-label":
+            anchor &&
+            state.t("commentOn", {
+              range:
+                anchor.side === "old"
+                  ? state.t("oldLineRange", { range: state.t("line", { line: anchor.line }) })
+                  : state.t("line", { line: anchor.line }),
+            }),
           "aria-pressed": line?.selected ? "true" : "false",
           tabindex: part.api.comments?.lineFocus.roving.tabIndex(state, part),
         };
@@ -2008,7 +2059,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       present: (state, { key }) =>
         state.canComment && state.threads[key]?.collapsed === false && state.composer?.thread !== key,
       press: ({ api, key }) => api.comments?.openReply(key),
-      state: () => ({ text: "Reply" }),
+      state: (state) => ({ text: state.t("reply") }),
       attrs: () => buttonAttrs("ghost"),
     }),
     "thread-resolve": slot<FromLine, Text>({
@@ -2018,7 +2069,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       present: (state, { key }) => state.canResolve && state.threads[key]?.collapsed === false,
       press: ({ api, key }, event) => api.comments?.resolveThread(key, event),
-      state: (state, { key }) => ({ text: state.threads[key]?.resolved ? "Reopen" : "Resolve" }),
+      state: (state, { key }) => ({ text: state.t(state.threads[key]?.resolved ? "reopen" : "resolve") }),
       attrs: (state, { key }) => buttonAttrs("ghost", state.threads[key]?.working === true),
       bind: (el, part) => part.api.comments?.threadRecovery.bind(el, part),
     }),
@@ -2077,7 +2128,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       role: "button",
       focus: "native",
       press: ({ api }) => api.comments?.cancelComment(),
-      state: () => ({ text: "Cancel" }),
+      state: (state) => ({ text: state.t("cancel") }),
       attrs: () => buttonAttrs("ghost"),
     }),
     "composer-submit": slot<FromLine, Text>({
@@ -2087,7 +2138,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       press: ({ api }, event) => api.comments?.submitComment(event),
       state: (state) => ({
-        text: state.composer?.working ? "Sending…" : state.composer?.thread ? "Reply" : "Comment",
+        text: state.t(state.composer?.working ? "sending" : state.composer?.thread ? "reply" : "comment"),
       }),
       attrs: (state) => ({
         ...buttonAttrs("primary", !state.composer || state.composer.empty || state.composer.working),

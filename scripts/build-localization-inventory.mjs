@@ -12,13 +12,21 @@ const react = join(root, "packages/agent-ui/src/react");
 const localized = new Set([
   "code-block",
   "connection-status",
+  "diff",
   "guardrail-notice",
   "markdown-table",
   "markdown-view",
   "notice",
+  "toaster",
 ]);
 // Shared modules whose words a catalog already covers.
-const coveredFiles = new Set(["clipboard.ts", "full-screen.ts", "messages.ts", "notice/words.ts"]);
+const coveredFiles = new Set([
+  "clipboard.ts",
+  "conversation/messages.ts",
+  "full-screen.ts",
+  "messages.ts",
+  "notice/words.ts",
+]);
 
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>

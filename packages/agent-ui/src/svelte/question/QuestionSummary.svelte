@@ -14,7 +14,7 @@
       {#each items as item (item.id)}
         <div>
           <dt>{item.prompt}</dt
-          ><dd data-empty={item.answer === undefined ? "" : undefined}>{item.answer ?? "No answer"}</dd>
+          >{#if item.answer !== undefined || !item.attachments?.length}<dd data-empty={item.answer === undefined ? "" : undefined}>{item.answer ?? "No answer"}</dd>{/if}{#if item.attachments?.length}<dd>{item.attachments.map(({ name }) => name).join("\n")}</dd>{/if}
         </div>
       {/each}
     </dl>

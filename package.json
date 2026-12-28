@@ -20,6 +20,7 @@
     "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
     "test:browser": "node scripts/run-checks.mjs test:browser",
     "check:package": "node scripts/run-checks.mjs check:package",
+    "pack:local": "node scripts/pack-local.mjs",
     "check:size": "node scripts/run-checks.mjs check:size",
     "build:skill": "node scripts/build-skill.mjs",
     "build:genui-basic": "node scripts/build-genui-basic.mjs",

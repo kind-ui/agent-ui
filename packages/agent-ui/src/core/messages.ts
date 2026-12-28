@@ -1,11 +1,14 @@
 import type { CopyMessages } from "./clipboard.js";
 import type { CodeBlockMessages } from "./code-block/messages.js";
 import type { ConnectionStatusMessages } from "./connection-status/messages.js";
+import type { ConversationMessages } from "./conversation/messages.js";
+import type { DiffMessages } from "./diff/messages.js";
 import type { FullScreenMessages } from "./full-screen.js";
 import type { GuardrailNoticeMessages } from "./guardrail-notice/messages.js";
 import type { MarkdownTableMessages } from "./markdown-table/messages.js";
 import type { MarkdownMessages } from "./markdown-view/messages.js";
 import type { NoticeMessages } from "./notice/messages.js";
+import type { ToasterMessages } from "./toaster.js";
 
 /** Values a message fills in for its `{name}` placeholders. Numbers are formatted for the messages' `locale`. */
 export type LabelParams = Record<string, string | number>;
@@ -31,7 +34,7 @@ export type Labels<Catalog> = { [Key in keyof Catalog]?: Catalog[Key] };
  * the Localization guide.
  */
 export interface MessageCatalogs {
-  /** Copy buttons' announcements, for Code Block, Markdown Table and Notice. */
+  /** Copy announcements shared by Code Block, Markdown Table, Notice and Diff. */
   copy: CopyMessages;
   /** Full screen and zoom controls, for Code Block. */
   fullScreen: FullScreenMessages;
@@ -39,9 +42,12 @@ export interface MessageCatalogs {
   notice: NoticeMessages;
   codeBlock: CodeBlockMessages;
   connectionStatus: ConnectionStatusMessages;
+  conversation: ConversationMessages;
+  diff: DiffMessages;
   guardrailNotice: GuardrailNoticeMessages;
   markdown: MarkdownMessages;
   markdownTable: MarkdownTableMessages;
+  toaster: ToasterMessages;
 }
 
 /**
@@ -98,12 +104,16 @@ const cachedIntl = <Value>(cache: Map<string, Value>, locale: string, make: (loc
 
 /** Fills in a message's placeholders, choosing a plural form by `params.count`. */
 export function formatLabel(message: Label, params: LabelParams = {}, locale = "en"): string {
+  return renderLabel(message, params, locale, locale);
+}
+
+function renderLabel(message: Label, params: LabelParams, locale: string, pluralLocale: string): string {
   if (typeof message === "function") return message(params);
   let text: string;
   if (typeof message === "string") text = message;
   else {
     const count = Number(params.count);
-    const rule = cachedIntl(pluralRules, locale, (tag) => new Intl.PluralRules(tag)).select(
+    const rule = cachedIntl(pluralRules, pluralLocale, (tag) => new Intl.PluralRules(tag)).select(
       Number.isFinite(count) ? count : 0,
     );
     text = message[rule] ?? message.other;
@@ -162,10 +172,10 @@ export function translate<Catalog>(
       definition.shared?.reduce<Label | undefined>(
         (found, name) => found ?? lookup(messages?.[name], key),
         undefined,
-      ) ??
-      lookup(definition.defaults, key) ??
-      key;
-    return formatLabel(message, params, locale);
+      );
+    return message === undefined
+      ? renderLabel(lookup(definition.defaults, key) ?? key, params ?? {}, locale, "en")
+      : formatLabel(message, params, locale);
   }) as Translate<Catalog>;
 }
 
@@ -263,11 +273,17 @@ export function provideMessages(root: Node, messages: Messages | undefined): voi
   else provided.delete(root);
   const scope = root instanceof Document ? root.documentElement : root;
   if (!(scope instanceof Element || scope instanceof DocumentFragment)) return;
-  const elements =
-    scope instanceof Element ? [scope, ...scope.querySelectorAll("*")] : [...scope.querySelectorAll("*")];
-  for (const element of elements) {
-    if (element.localName.startsWith("kind-")) (element as { reconfigure?: () => void }).reconfigure?.();
-  }
+  const update = (container: Element | DocumentFragment) => {
+    const elements =
+      container instanceof Element
+        ? [container, ...container.querySelectorAll("*")]
+        : container.querySelectorAll("*");
+    for (const element of elements) {
+      if (element.localName.startsWith("kind-")) (element as { reconfigure?: () => void }).reconfigure?.();
+      if (element.shadowRoot) update(element.shadowRoot);
+    }
+  };
+  update(scope);
 }
 
 /** A Web Component root's `messages`: its own property, else what `provideMessages` gave above it. */

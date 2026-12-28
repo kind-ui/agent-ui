@@ -1,5 +1,6 @@
 import type { DiffDecision, DiffFile, DiffThread } from "../../types/index.js";
-import { WORDS } from "../words.js";
+import type { Translate } from "../messages.js";
+import { type DiffMessages, diffEnglish } from "./messages.js";
 import { type DiffRows, rowsIgnoringSpace } from "./rows.js";
 import { isSpacingOnly } from "./table.js";
 
@@ -74,11 +75,12 @@ export interface DiffSummaryView {
 }
 
 export interface DiffContentsInput {
+  t?: Translate<DiffMessages>;
   files: readonly DiffFile[];
   parsed: ReadonlyMap<string, DiffRows>;
   ignoreWhitespace: boolean;
   working: Readonly<Record<string, DiffAction>>;
-  errors: Readonly<Record<string, string>>;
+  errors: Readonly<Record<string, DiffAction>>;
   perChange: boolean;
   canKeep: boolean;
   canUndo: boolean;
@@ -94,17 +96,7 @@ export interface DiffContents {
   streaming: boolean;
 }
 
-const STATUS_TEXT: Record<DiffFileView["status"], string> = {
-  added: "Added",
-  modified: "",
-  deleted: "Deleted",
-  renamed: "Renamed",
-};
-
 const MINUS = "\u2212";
-
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
 /** "+4 −2", with the zero side left out. */
 export const diffCounts = (added: number, removed: number): string =>
@@ -116,8 +108,8 @@ export const diffCounts = (added: number, removed: number): string =>
     .join(" ");
 
 /** "4 additions, 2 deletions", with the zero side left out. */
-export const diffCountsName = (added: number, removed: number): string =>
-  [added > 0 && plural(added, "addition"), removed > 0 && plural(removed, "deletion")]
+export const diffCountsName = (added: number, removed: number, t = diffEnglish): string =>
+  [added > 0 && t("additions", { count: added }), removed > 0 && t("deletions", { count: removed })]
     .filter(Boolean)
     .join(", ");
 
@@ -129,23 +121,43 @@ export const targetKey = (path: string, change?: number): string =>
   change === undefined ? path : `${path}#${change}`;
 
 /** "Kept `auth.ts`", "Undid change 2 of `auth.ts`", "Undid 4 files". */
-export const diffAnnouncement = (action: DiffAction, path?: string, change?: number, count = 0): string => {
-  const verb = action === "keep" ? WORDS.kept : "Undid";
-  if (path === undefined) return `${verb} ${plural(count, "file")}`;
-  const name = `\`${fileName(path)}\``;
-  return change === undefined ? `${verb} ${name}` : `${verb} change ${change + 1} of ${name}`;
+export const diffAnnouncement = (
+  action: DiffAction,
+  path?: string,
+  change?: number,
+  count = 0,
+  t = diffEnglish,
+): string => {
+  const keep = action === "keep";
+  if (path === undefined) return t(keep ? "keptFiles" : "undidFiles", { count });
+  const name = fileName(path);
+  return change === undefined
+    ? t(keep ? "keptFile" : "undidFile", { name })
+    : t(keep ? "keptChange" : "undidChange", { name, index: change + 1 });
 };
 
 /** "Couldn't undo `auth.ts`", "Couldn't keep change 2", "Couldn't undo all changes". */
-export const diffError = (action: DiffAction, path?: string, change?: number): string => {
-  const verb = `Couldn't ${action}`;
-  if (path === undefined) return `${verb} all changes`;
-  return change === undefined ? `${verb} \`${fileName(path)}\`` : `${verb} change ${change + 1}`;
+export const diffError = (
+  action: DiffAction | undefined,
+  path?: string,
+  change?: number,
+  t = diffEnglish,
+): string => {
+  if (!action) return "";
+  const keep = action === "keep";
+  if (path === undefined) return t(keep ? "keepAllError" : "undoAllError");
+  return change === undefined
+    ? t(keep ? "keepFileError" : "undoFileError", { name: fileName(path) })
+    : t(keep ? "keepChangeError" : "undoChangeError", { index: change + 1 });
 };
 
-const outcomeText = (decision: DiffDecision | undefined, working: DiffAction | undefined) => {
-  if (decision) return decision === "kept" ? WORDS.kept : WORDS.undone;
-  if (working) return working === "keep" ? WORDS.keeping : WORDS.undoing;
+const outcomeText = (
+  decision: DiffDecision | undefined,
+  working: DiffAction | undefined,
+  t: Translate<DiffMessages>,
+) => {
+  if (decision) return t(decision);
+  if (working) return t(working === "keep" ? "keeping" : "undoing");
   return "";
 };
 
@@ -171,10 +183,15 @@ export const fileDecision = (file: DiffFile, rows: DiffRows | undefined): DiffDe
 export const ownValue = <Value>(record: Readonly<Record<string, Value>>, key: string): Value | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
-const noteOf = (file: DiffFile, rows: DiffRows | undefined, status: DiffFileView["status"]) => {
+const noteOf = (
+  file: DiffFile,
+  rows: DiffRows | undefined,
+  status: DiffFileView["status"],
+  t: Translate<DiffMessages>,
+) => {
   if (!rows || rows.hunks.length > 0 || file.streaming) return "";
-  if (rows.binary) return "Binary file, not shown";
-  return status === "renamed" ? "Renamed, no changes" : "No changes";
+  if (rows.binary) return t("binaryFile");
+  return t(status === "renamed" ? "renamedNoChanges" : "noChanges");
 };
 
 const shallowSame = (a: unknown, b: unknown): boolean => {
@@ -219,7 +236,7 @@ const digitsOf = ({ hunks, end }: DiffRows) => {
 };
 
 export function diffContents(input: DiffContentsInput): DiffContents {
-  const { files: list, parsed, working, errors, perChange } = input;
+  const { files: list, parsed, working, errors, perChange, t = diffEnglish } = input;
   const streaming = list.some((file) => file.streaming);
   const files: Record<string, DiffFileView> = {};
   const changes: Record<string, DiffChangeView> = {};
@@ -262,9 +279,9 @@ export function diffContents(input: DiffContentsInput): DiffContents {
         const changeOwn = file.decision ? undefined : changeDecision(file, rows, index);
         const shownWorking = file.decision || changeOwn ? undefined : changeWorking;
         const title = [
-          `Change ${index + 1} of ${hunks.length}`,
-          numbers && `line ${hunk.line}`,
-          input.ignoreWhitespace && isSpacingOnly(rowsIgnoringSpace(hunk)) && "only spacing",
+          t("changeTitle", { index: index + 1, count: hunks.length }),
+          numbers && t("line", { line: hunk.line }),
+          input.ignoreWhitespace && isSpacingOnly(rowsIgnoringSpace(hunk)) && t("onlySpacing"),
         ];
         changes[`${path}#h${index}`] = {
           path,
@@ -272,8 +289,8 @@ export function diffContents(input: DiffContentsInput): DiffContents {
           title: title.filter(Boolean).join(" · "),
           decision: changeOwn,
           working: shownWorking,
-          outcome: outcomeText(changeOwn, shownWorking),
-          error: errors[targetKey(path, index)] ?? "",
+          outcome: outcomeText(changeOwn, shownWorking, t),
+          error: diffError(ownValue(errors, targetKey(path, index)), path, index, t),
           actionable:
             canDecide &&
             perChange &&
@@ -289,22 +306,22 @@ export function diffContents(input: DiffContentsInput): DiffContents {
       path,
       oldPath: oldPath && oldPath !== path ? oldPath : undefined,
       status,
-      statusText: STATUS_TEXT[status],
+      statusText: status === "modified" ? "" : t(status),
       added: fileAdded,
       removed: fileRemoved,
       counts: file.streaming ? "" : diffCounts(fileAdded, fileRemoved),
-      countsName: file.streaming ? "" : diffCountsName(fileAdded, fileRemoved),
+      countsName: file.streaming ? "" : diffCountsName(fileAdded, fileRemoved, t),
       streaming: file.streaming === true,
-      note: noteOf(file, rows, status),
+      note: noteOf(file, rows, status, t),
       changeCount: hunks.length,
       decision,
       working: decision ? undefined : fileWorking,
-      outcome: outcomeText(decision, decision ? undefined : fileWorking),
-      error: ownValue(errors, path) ?? "",
+      outcome: outcomeText(decision, decision ? undefined : fileWorking, t),
+      error: diffError(ownValue(errors, path), path, undefined, t),
       actionable: canDecide && !decision && !fileWorking,
       lineNumbers: numbers,
       digits: rows ? digitsOf(rows) : 1,
-      comments: commentCounts.has(path) ? plural(commentCounts.get(path) as number, "comment") : "",
+      comments: commentCounts.has(path) ? t("comments", { count: commentCounts.get(path) ?? 0 }) : "",
     };
   }
 
@@ -318,22 +335,24 @@ export function diffContents(input: DiffContentsInput): DiffContents {
     streaming,
     summary: {
       title: streaming
-        ? `Editing ${plural(count, "file")}`
+        ? t("editingFiles", { count })
         : allReviewed
-          ? WORDS.allReviewed
-          : `${plural(count, "file")} changed`,
+          ? t("allReviewed")
+          : t("filesChanged", { count }),
       added,
       removed,
       counts: streaming || allReviewed ? "" : diffCounts(added, removed),
-      countsName: streaming || allReviewed ? "" : diffCountsName(added, removed),
+      countsName: streaming || allReviewed ? "" : diffCountsName(added, removed, t),
       progress: allReviewed
-        ? [kept > 0 && `${kept} kept`, undone > 0 && `${undone} undone`].filter(Boolean).join(", ")
+        ? [kept > 0 && t("keptCount", { count: kept }), undone > 0 && t("undoneCount", { count: undone })]
+            .filter(Boolean)
+            .join(", ")
         : reviewed > 0
-          ? `${reviewed} of ${count} reviewed`
+          ? t("reviewedCount", { reviewed, count })
           : "",
       allReviewed,
       undecided,
-      question: `${WORDS.undoAll} ${plural(undecided, "file")}?`,
+      question: t("undoQuestion", { count: undecided }),
     },
   };
 }

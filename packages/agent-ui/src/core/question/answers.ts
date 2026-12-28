@@ -41,8 +41,11 @@ export const applyAnswer = (question: Question, answers: Answers, value: string)
  * The answer in words: the chosen options' labels in their order, joined with commas, "Yes" or "No", "Provided" for a
  * secret, or the trimmed text.
  */
-export const answerText = (question: Question, answer: Answer): string | undefined => {
-  if (question.kind === "boolean") return answer === "true" ? "Yes" : "No";
+export const answerText = (question: Question, answer: Answer, resolved = false): string | undefined => {
+  if (question.kind === "boolean") {
+    if (resolved && answer !== "true" && answer !== "false") return undefined;
+    return answer === "true" ? "Yes" : "No";
+  }
   if (!isAnswered(answer)) return undefined;
   if (question.kind === "secret") return "Provided";
   if (isTyped(question)) return String(answer).trim();
@@ -50,6 +53,14 @@ export const answerText = (question: Question, answer: Answer): string | undefin
   const labels = (question.options ?? [])
     .filter((option) => chosen.includes(option.value))
     .map((option) => option.label);
+  if (resolved) {
+    for (const value of chosen) {
+      const text = value?.trim();
+      if (text && !question.options?.some((option) => option.value === value)) {
+        labels.push(text);
+      }
+    }
+  }
   return labels.length > 0 ? labels.join(", ") : undefined;
 };
 

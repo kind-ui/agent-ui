@@ -1,5 +1,6 @@
 <!-- Where toasts show: place one near your app's root, then call `toast()` from anywhere. -->
 <script lang="ts">
+  import { TOASTER_MESSAGES, translate } from "@kind-ui/agent-ui/core";
   import {
     Toast,
     ToastAction,
@@ -10,6 +11,7 @@
     ToastRegion,
     ToastTitle,
   } from "@ui-sdk/svelte/toast";
+  import { getMessages } from "../internal/messages.js";
   import type { ToasterProps } from "./types.js";
 
   const MARKS = {
@@ -20,7 +22,9 @@
     loading: "running",
   } as const;
 
-  let { motion = "auto", ...props }: ToasterProps = $props();
+  let { motion = "auto", messages, labels, ...props }: ToasterProps = $props();
+  const provided = getMessages();
+  const dismiss = $derived(translate(TOASTER_MESSAGES, { messages: messages ?? provided(), labels })("dismiss"));
 </script>
 
 {#snippet content(label: ToastContent)}{#if typeof label === "function"}{@render label()}{:else}{label}{/if}<span
@@ -46,7 +50,7 @@
         >{/if}{#if toast.cancel}<ToastClose action={toast.cancel.onCancel} data-kind-button="" data-kind-size="sm"
           >{@render content(toast.cancel.label)}</ToastClose
         >{/if}{#if toast.dismissible !== false}<ToastClose
-          aria-label="Dismiss"
+          aria-label={dismiss}
           data-toast-dismiss=""
           data-kind-icon-button=""
           data-kind-size="sm"

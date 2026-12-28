@@ -138,7 +138,9 @@ Pass `onSkip` to show **Skip**, which calls it with the answers so far. Pass `on
 
 ### Recorded Answers
 
-Once the host has the answers, pass them back as `submitted`. The summary takes the form's place: "Answered" with each question and its answer, or "Skipped" when `submitted` holds none. Until `submitted` is set, a form whose call resolved stays locked. Screen readers hear "Answered" or "Skipped", and if **Submit** had focus, focus moves to the summary.
+Once the host has the answers, pass them back as `submitted`. The summary takes the form's place: "Answered" with the recorded answers, or "Skipped" when there are no answers or files. Until `submitted` is set, a form whose call resolved stays locked. Screen readers hear "Answered" or "Skipped", and if **Submit** had focus, focus moves to the summary.
+
+Recorded choice answers use the matching option labels and show other values as text. Pass `submittedAttachments` with file names keyed by question ID to show files under the answers they belong to. For an answer with only files, pass `submitted={{}}` alongside `submittedAttachments`: the summary shows "Answered" and lists the files.
 
 A new set of questions unlocks the form, and a late result for the old ones changes nothing.
 
@@ -159,5 +161,5 @@ An agent connected with `createAgent` finds the question by its label and reads 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/question/question.ts" name="QuestionAgentActions" type='Pick<QuestionApi, "select" | "setText" | "submit" | "skip" | "cancel">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-question>`, `questions`, `value`, `defaultValue` and `submitted` are properties, and other props are kebab-case attributes, so `submitLabel` is `submit-label`. Submit, Skip and Escape need the `can-submit`, `can-skip` and `can-cancel` attributes and fire `questionsubmit`, `skip` and `questioncancel` with the answers as `detail.value`: call `event.detail.waitUntil(promise)` to keep the form locked. The element fills in its form when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-question>`, `questions`, `value`, `defaultValue`, `submitted` and `submittedAttachments` are properties, and other props are kebab-case attributes, so `submitLabel` is `submit-label`. Submit, Skip and Escape need the `can-submit`, `can-skip` and `can-cancel` attributes and fire `questionsubmit`, `skip` and `questioncancel` with the answers as `detail.value`: call `event.detail.waitUntil(promise)` to keep the form locked. The element fills in its form when it has no children.
 </Caption>

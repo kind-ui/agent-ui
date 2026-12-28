@@ -1,4 +1,4 @@
-import type { MotionMode, ToasterOptions } from "@kind-ui/agent-ui/core";
+import { type MotionMode, TOASTER_MESSAGES, type ToasterOptions, translate } from "@kind-ui/agent-ui/core";
 import {
   Toast,
   ToastAction,
@@ -9,6 +9,7 @@ import {
   ToastTitle,
 } from "@ui-sdk/vue/toast";
 import { type Component, defineComponent, h, type PropType } from "vue";
+import { useMessages } from "./internal/messages.js";
 
 export { createToaster, toast } from "@ui-sdk/vue/toast";
 
@@ -31,7 +32,7 @@ const mark = (status: string, motion: MotionMode, attrs: Record<string, string>)
     "aria-hidden": "true",
   });
 
-const renderToast = ({ toast }: { toast: ToastData }, motion: MotionMode) =>
+const renderToast = ({ toast }: { toast: ToastData }, motion: MotionMode, dismiss: string) =>
   h(Toast, null, () => [
     toast.type !== "default" ? mark(MARKS[toast.type], motion, { "data-toast-icon": "" }) : null,
     h("div", { "data-toast-text": "" }, [h(ToastTitle), h(ToastDescription)]),
@@ -51,7 +52,7 @@ const renderToast = ({ toast }: { toast: ToastData }, motion: MotionMode) =>
       : null,
     toast.dismissible !== false
       ? h(ToastClose, {
-          "aria-label": "Dismiss",
+          "aria-label": dismiss,
           "data-toast-dismiss": "",
           "data-kind-icon-button": "",
           "data-kind-size": "sm",
@@ -63,13 +64,29 @@ const renderToast = ({ toast }: { toast: ToastData }, motion: MotionMode) =>
 export const Toaster = defineComponent({
   name: "Toaster",
   inheritAttrs: false,
-  props: { motion: { type: String as PropType<MotionMode>, default: "auto" } },
+  props: {
+    motion: { type: String as PropType<MotionMode>, default: "auto" },
+    messages: Object as PropType<ToasterOptions["messages"]>,
+    labels: Object as PropType<ToasterOptions["labels"]>,
+  },
   setup(props, { attrs, slots }) {
+    const provided = useMessages();
     return () =>
       h(
         ToastRegion as Component,
         { "data-kind-toaster": "", "data-motion": props.motion, ...attrs },
-        { ...slots, default: (scope: { toast: ToastData }) => renderToast(scope, props.motion) },
+        {
+          ...slots,
+          default: (scope: { toast: ToastData }) =>
+            renderToast(
+              scope,
+              props.motion,
+              translate(TOASTER_MESSAGES, {
+                messages: props.messages ?? provided?.value,
+                labels: props.labels,
+              })("dismiss"),
+            ),
+        },
       );
   },
 }) as unknown as new () => { $props: ToasterProps };

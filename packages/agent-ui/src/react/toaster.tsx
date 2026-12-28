@@ -1,6 +1,6 @@
 "use client";
 
-import type { ToasterOptions } from "@kind-ui/agent-ui/core";
+import { TOASTER_MESSAGES, type ToasterOptions, translate } from "@kind-ui/agent-ui/core";
 import {
   Toast,
   ToastAction,
@@ -10,6 +10,7 @@ import {
   ToastTitle,
 } from "@ui-sdk/react/toast";
 import type { ComponentProps } from "react";
+import { useMessages } from "./internal/messages.js";
 
 export { createToaster, toast } from "@ui-sdk/react/toast";
 
@@ -35,7 +36,9 @@ const PendingMark = ({ motion }: ToasterOptions) => (
 );
 
 /** Where toasts show: place one near your app's root, then call `toast()` from anywhere. */
-export function Toaster({ motion = "auto", ...props }: ToasterProps) {
+export function Toaster({ motion = "auto", messages, labels, ...props }: ToasterProps) {
+  const provided = useMessages();
+  const dismiss = translate(TOASTER_MESSAGES, { messages: messages ?? provided, labels })("dismiss");
   return (
     <ToastRegion data-kind-toaster="" data-motion={motion} {...props}>
       {(toast) => (
@@ -71,7 +74,7 @@ export function Toaster({ motion = "auto", ...props }: ToasterProps) {
           )}
           {toast.dismissible !== false && (
             <ToastClose
-              aria-label="Dismiss"
+              aria-label={dismiss}
               data-toast-dismiss=""
               data-kind-icon-button=""
               data-kind-size="sm"

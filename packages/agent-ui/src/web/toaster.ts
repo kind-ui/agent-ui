@@ -1,3 +1,4 @@
+import { elementMessages, TOASTER_MESSAGES, type ToasterOptions, translate } from "@kind-ui/agent-ui/core";
 import type { toast } from "@ui-sdk/web/toast";
 import "@ui-sdk/web/toast";
 
@@ -17,7 +18,7 @@ const TEMPLATE =
   '<div data-toast-text=""><ui-toast-title></ui-toast-title><ui-toast-description></ui-toast-description></div>' +
   '<ui-toast-action><button data-kind-button="secondary" data-kind-size="sm"></button></ui-toast-action>' +
   '<ui-toast-close><button data-kind-button="" data-kind-size="sm"></button></ui-toast-close>' +
-  '<ui-toast-close><button aria-label="Dismiss" data-toast-dismiss="" data-kind-icon-button="" data-kind-size="sm"></button></ui-toast-close>' +
+  '<ui-toast-close><button data-toast-dismiss="" data-kind-icon-button="" data-kind-size="sm"></button></ui-toast-close>' +
   "</ui-toast></template>";
 
 const ATTRIBUTES = [
@@ -110,6 +111,39 @@ export function defineToaster(): void {
       static observedAttributes = ATTRIBUTES;
       #region: Region | undefined;
       #toaster: ToastQueue | undefined;
+      #messages: ToasterOptions["messages"];
+      #labels: ToasterOptions["labels"];
+
+      get messages() {
+        return this.#messages;
+      }
+
+      set messages(messages: ToasterOptions["messages"]) {
+        this.#messages = messages;
+        this.reconfigure();
+      }
+
+      get labels() {
+        return this.#labels;
+      }
+
+      set labels(labels: ToasterOptions["labels"]) {
+        this.#labels = labels;
+        this.reconfigure();
+      }
+
+      #dismissLabel() {
+        return translate(TOASTER_MESSAGES, { messages: elementMessages(this), labels: this.labels })(
+          "dismiss",
+        );
+      }
+
+      reconfigure(): void {
+        const dismiss = this.#dismissLabel();
+        for (const button of this.#region?.querySelectorAll("[data-toast-dismiss]") ?? []) {
+          button.ariaLabel = dismiss;
+        }
+      }
 
       get toaster(): ToastQueue | undefined {
         return this.#toaster;
@@ -121,6 +155,18 @@ export function defineToaster(): void {
       }
 
       connectedCallback(): void {
+        for (const key of ["messages", "labels"] as const) {
+          if (!Object.hasOwn(this, key)) continue;
+          if (key === "messages") {
+            const value = this.messages;
+            delete (this as Partial<KindToasterElement>).messages;
+            this.messages = value;
+          } else {
+            const value = this.labels;
+            delete (this as Partial<KindToasterElement>).labels;
+            this.labels = value;
+          }
+        }
         // A `toaster` set before the element was defined sits on it as a plain property.
         if (Object.hasOwn(this, "toaster")) {
           const queue = this.toaster;
@@ -128,7 +174,10 @@ export function defineToaster(): void {
           this.toaster = queue;
         }
         this.classList.add("contents");
-        if (this.#region) return;
+        if (this.#region) {
+          this.reconfigure();
+          return;
+        }
         // A cloned or restored page's copy of the region, which would show each toast twice.
         this.querySelector(":scope > ui-toast-region")?.remove();
         const region = document.createElement("ui-toast-region") as Region;
@@ -136,7 +185,13 @@ export function defineToaster(): void {
         this.#region = region;
         for (const name of ATTRIBUTES) this.#forward(name);
         region.innerHTML = TEMPLATE;
-        region.renderToast = (item, el) => renderToast(item, el, region.dataset.motion ?? "auto");
+        const dismiss = region.querySelector("template")?.content.querySelector("[data-toast-dismiss]");
+        if (dismiss) dismiss.ariaLabel = this.#dismissLabel();
+        region.renderToast = (item, el) => {
+          renderToast(item, el, region.dataset.motion ?? "auto");
+          const button = el.querySelector("[data-toast-dismiss]");
+          if (button) button.ariaLabel = this.#dismissLabel();
+        };
         if (this.#toaster) region.toaster = this.#toaster;
         this.append(region);
       }
@@ -158,7 +213,7 @@ export function defineToaster(): void {
   );
 }
 
-export interface KindToasterElement extends HTMLElement {
+export interface KindToasterElement extends HTMLElement, Pick<ToasterOptions, "messages" | "labels"> {
   /** The queue it shows. Defaults to the shared `toast`. */
   toaster: ToastQueue | undefined;
 }

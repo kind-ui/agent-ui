@@ -221,15 +221,20 @@ const drawSummary = (list: Element | null, items: ReturnType<QuestionApi["summar
   list.replaceChildren(
     ...items.map((item) => {
       const row = element(document, "div");
-      row.append(
-        element(document, "dt", {}, item.prompt),
-        element(
-          document,
-          "dd",
-          item.answer === undefined ? { "data-empty": "" } : {},
-          item.answer ?? "No answer",
-        ),
-      );
+      row.append(element(document, "dt", {}, item.prompt));
+      if (item.answer !== undefined || !item.attachments?.length) {
+        row.append(
+          element(
+            document,
+            "dd",
+            item.answer === undefined ? { "data-empty": "" } : {},
+            item.answer ?? "No answer",
+          ),
+        );
+      }
+      if (item.attachments?.length) {
+        row.append(element(document, "dd", {}, item.attachments.map(({ name }) => name).join("\n")));
+      }
       return row;
     }),
   );
@@ -453,6 +458,7 @@ export interface KindQuestionElement
   value: NonNullable<QuestionOptions["value"]>;
   defaultValue?: QuestionOptions["defaultValue"];
   submitted?: QuestionOptions["submitted"];
+  submittedAttachments?: QuestionOptions["submittedAttachments"];
   api: Pick<QuestionApi, "getValue" | "setValue" | "select" | "setText">;
 }
 

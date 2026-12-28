@@ -2,6 +2,7 @@ import { codeSpans, type DiffLineView, type DiffPiece, diffPrimitive } from "@ki
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, Loading, lazy, Match, omit, Show, Switch } from "solid-js";
+import { useMessages } from "./internal/messages.js";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -83,7 +84,12 @@ export type DiffProps = ComponentProps<typeof parts.Root>;
  * Undo, opening to its lines. Any `children` replace the default parts.
  */
 export function Diff(props: DiffProps) {
-  return <parts.Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</parts.Root>;
+  const messages = useMessages();
+  return (
+    <parts.Root {...omit(props, "children", "messages")} messages={props.messages ?? messages()}>
+      {props.children ?? <DefaultParts />}
+    </parts.Root>
+  );
 }
 
 export type DiffSummaryProps = ComponentProps<typeof parts.Summary>;
@@ -740,7 +746,7 @@ export function DiffComposerCell(props: DiffComposerCellProps) {
                     defaultValue={input().defaultValue}
                     readonly={input().readOnly}
                     aria-label={input().label}
-                    placeholder="Leave a comment"
+                    placeholder={input().placeholder}
                     rows={3}
                   />
                 </Loading>

@@ -674,10 +674,13 @@ const internalInfo = (name, suffix) => ({
 const localized = new Set([
   "code-block",
   "connection-status",
+  "conversation",
+  "diff",
   "guardrail-notice",
   "markdown",
   "markdown-table",
   "notice",
+  "toaster",
 ]);
 const messagesFile = (layer) =>
   layer === "web"

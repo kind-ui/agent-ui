@@ -5,7 +5,7 @@ and the React render files that read as words a person sees or hears. Vue, Svelt
 same words as React. The scan is a heuristic, so a few entries are identifiers or developer messages; check each one when
 its component moves to a catalog.
 
-## Localized (36 strings)
+## Localized (89 strings)
 
 These read their words from a messages catalog. The keys are listed on the Localization docs page.
 
@@ -33,6 +33,61 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Reconnecting"
 - "Resuming"
 - "Retry"
+
+### diff
+
+- "Added"
+- "All changes reviewed"
+- "Binary file, not shown"
+- "Cancel"
+- "Change"
+- "Changes"
+- "Code"
+- "Comment"
+- "Comment added"
+- "Control+Enter Meta+Enter"
+- "Couldn't add comment"
+- "Couldn't keep all changes"
+- "Couldn't reopen"
+- "Couldn't resolve"
+- "Couldn't undo all changes"
+- "Deleted"
+- "Enter"
+- "Escape"
+- "Ignore whitespace"
+- "Keep"
+- "Keep all"
+- "Keeping…"
+- "Kept"
+- "Leave a comment"
+- "New code"
+- "New line"
+- "No changes"
+- "Old code"
+- "Old line"
+- "Outdated"
+- "Removed"
+- "Renamed"
+- "Renamed, no changes"
+- "Reopen"
+- "Reopening…"
+- "Reply"
+- "Reply added"
+- "Resolve"
+- "Resolved"
+- "Resolving…"
+- "Sending…"
+- "Split view"
+- "This can't be undone."
+- "Undo"
+- "Undo all"
+- "Undoes changes for you"
+- "Undoing…"
+- "Undone"
+- "Undone, added"
+- "Undone, removed"
+- "View"
+- "Wrap lines"
 
 ### full-screen
 
@@ -69,7 +124,11 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Success"
 - "Warning"
 
-## Not yet localized (710 strings)
+### toaster
+
+- "Dismiss"
+
+## Not yet localized (663 strings)
 
 ### acp-chat
 
@@ -291,61 +350,6 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Speech service unreachable"
 - "Stop"
 - "Transcribing"
-
-### diff
-
-- "Added"
-- "Binary file, not shown"
-- "Cancel"
-- "Change"
-- "Change {…} of {…}"
-- "Changes"
-- "Code"
-- "Comment"
-- "Comment added"
-- "Comment on"
-- "Comment on {…} {…}"
-- "Control+Enter Meta+Enter"
-- "Couldn't add comment"
-- "Couldn't reopen"
-- "Couldn't resolve"
-- "Couldn't {…}"
-- "Deleted"
-- "Editing {…}"
-- "Enter"
-- "Escape"
-- "Ignore whitespace"
-- "New code"
-- "New line"
-- "No changes"
-- "Old code"
-- "Old line"
-- "Outdated"
-- "Removed"
-- "Renamed"
-- "Renamed, no changes"
-- "Reopen"
-- "Reopened"
-- "Reopening…"
-- "Reply"
-- "Reply added"
-- "Reply on"
-- "Resolve"
-- "Resolved"
-- "Resolving…"
-- "Sending…"
-- "Show {…}"
-- "Split view"
-- "Undid"
-- "Undoes changes for you"
-- "Undone, added"
-- "Undone, removed"
-- "View"
-- "Wrap lines"
-
-### diff (React default children)
-
-- "Leave a comment"
 
 ### document
 
@@ -803,7 +807,10 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 - "Copy output"
 - "Exit {…}"
+- "Loading output…"
 - "Output"
+- "Output couldn’t be loaded."
+- "Output truncated."
 - "Run"
 - "Run `{…}`?"
 - "Run this command?"
@@ -905,10 +912,6 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Older"
 - "Previous 30 days"
 - "Previous 7 days"
-
-### toaster (React default children)
-
-- "Dismiss"
 
 ### tool
 

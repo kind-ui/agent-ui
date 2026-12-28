@@ -1,5 +1,6 @@
 {
   "notes": {
+    "integration localization and resolved answers": "Measured 359,583 B eager and 388,963 B total for core after adding the catalogs and resolved Question attachments. Diff measured 43,335 B and its lazy comments 4,253 B; Change Review bundles Diff and measured 19,917 B. Conversation measured 56,679 B with its history catalog, Markdown Table 10,959 B with the shared plural fallback, and Question 51,592 B with recorded files and choice text.",
     "imports conversationPrimitive": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake.",
     "imports diffPrimitive": "Raised 42,500 to 42,600 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame.",
     "imports toolPrimitive": "Raised 15,900 to 16,400 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 16,580 when #327's host-owned work rows met #330's motion scope: measured 16,556 B, +156 B over 16,400, for mounting the content on first open.",
@@ -24,7 +25,7 @@
     "./adapters/ai-sdk/internal": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
   },
   ".": 245,
-  "./core": 357950,
+  "./core": 359610,
   "./experimental/acp": 47000,
   "./experimental/acp/chat": 50000,
   "./experimental/genui": 20569,
@@ -67,12 +68,12 @@
     "./experimental/genui/surface icons": 2870,
     "./experimental/genui/data-table window": 3200,
     "./experimental/genui/data-table findable-rows": 2400,
-    "./core comments": 4200,
+    "./core comments": 4280,
     "./core diffPrimitive findable-rows": 2400,
-    "./core diffPrimitive comments": 4200
+    "./core diffPrimitive comments": 4280
   },
   "total": {
-    "./core": 387250
+    "./core": 388990
   },
   "imports": {
     "stepBase": 9000,
@@ -110,16 +111,16 @@
     "confirmationPrimitive": 46000,
     "toolPrimitive": 16580,
     "stepGroupPrimitive": 21450,
-    "diffPrimitive": 42600,
-    "changeReviewPrimitive": 18450,
+    "diffPrimitive": 43360,
+    "changeReviewPrimitive": 19945,
     "checkpointPrimitive": 43675,
-    "conversationPrimitive": 56050,
+    "conversationPrimitive": 56705,
     "markdownViewPrimitive": 64750,
-    "markdownTablePrimitive": 10950,
+    "markdownTablePrimitive": 10985,
     "codeBlockPrimitive": 12700,
     "previewFramePrimitive": 12000,
     "toolFramePrimitive": 14450,
-    "questionPrimitive": 51500,
+    "questionPrimitive": 51620,
     "connectorsPrimitive": 9300,
     "kbdPrimitive": 5600,
     "shortcutsSheetPrimitive": 48550,

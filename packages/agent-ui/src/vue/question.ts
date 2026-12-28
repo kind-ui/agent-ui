@@ -273,11 +273,14 @@ export const QuestionSummary = withDefault<{ outcome: string; items: QuestionSum
           state.items.map((item) =>
             h("div", { key: item.id }, [
               h("dt", item.prompt),
-              h(
-                "dd",
-                { "data-empty": item.answer === undefined ? "" : undefined },
-                item.answer ?? "No answer",
-              ),
+              item.answer !== undefined || !item.attachments?.length
+                ? h(
+                    "dd",
+                    { "data-empty": item.answer === undefined ? "" : undefined },
+                    item.answer ?? "No answer",
+                  )
+                : null,
+              item.attachments?.length ? h("dd", item.attachments.map(({ name }) => name).join("\n")) : null,
             ]),
           ),
         )

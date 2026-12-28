@@ -1,3 +1,16 @@
+export const DIFF_WORDS = {
+  keep: "Keep",
+  undo: "Undo",
+  keepAll: "Keep all",
+  undoAll: "Undo all",
+  kept: "Kept",
+  undone: "Undone",
+  keeping: "Keeping…",
+  undoing: "Undoing…",
+  allReviewed: "All changes reviewed",
+  cantBeUndone: "This can't be undone.",
+} as const;
+
 /**
  * Every default string of the shared vocabulary (Wave 7 spec §2), in one table, so components and docs can't drift.
  * `scripts/tests/words.test.mjs` fails when a source file writes one of these strings itself.
@@ -58,16 +71,7 @@ export const WORDS = {
   finished: "finished",
   otherStep: "other step",
   otherSteps: "other steps",
-  keep: "Keep",
-  undo: "Undo",
-  keepAll: "Keep all",
-  undoAll: "Undo all",
-  kept: "Kept",
-  undone: "Undone",
-  keeping: "Keeping…",
-  undoing: "Undoing…",
-  allReviewed: "All changes reviewed",
-  cantBeUndone: "This can't be undone.",
+  ...DIFF_WORDS,
   percentFull: "% full",
   fillingUp: "Filling up",
   almostFull: "Almost full",

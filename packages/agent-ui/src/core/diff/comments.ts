@@ -3,8 +3,10 @@ import type { createInputController, InputController } from "@ui-sdk/core/input"
 import type { DiffThread } from "../../types/index.js";
 import type { actionSource } from "../action-source.js";
 import type { createListFocus } from "../list-focus.js";
+import type { Translate } from "../messages.js";
 import type { plainText } from "../words.js";
 import type { DiffOptions, DiffState } from "./diff.js";
+import type { DiffMessages } from "./messages.js";
 import type { DiffRows } from "./rows.js";
 import type { DiffAnchor, TableEntry } from "./table.js";
 
@@ -79,10 +81,12 @@ export type DiffComposerInputState = {
   defaultValue: string;
   /** Names the Textarea: "Comment on lines 8 to 10". */
   label: string;
+  placeholder: string;
   readOnly: boolean;
 };
 
 export interface CommentsHost {
+  translate: () => Translate<DiffMessages>;
   context: PrimitiveContext<DiffOptions, DiffState, string>;
   /** A file's rows, threads and composer placed. */
   entries: (path: string) => readonly TableEntry[];
@@ -113,11 +117,6 @@ export function* entryAnchors(entry: TableEntry): Generator<DiffAnchor> {
 
 type Target = { path: string; thread?: string };
 
-const lineName = ({ side, start, end }: Omit<DiffSelection, "path">) => {
-  const lines = start === end ? `line ${end}` : `lines ${start} to ${end}`;
-  return side === "old" ? `old ${lines}` : lines;
-};
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const rangeOf = (thread: DiffThread): Omit<DiffSelection, "path"> => ({
   side: thread.side,
   start: thread.startLine ?? thread.line,
@@ -125,7 +124,6 @@ const rangeOf = (thread: DiffThread): Omit<DiffSelection, "path"> => ({
 });
 const threadKey = (thread: DiffThread) => `${thread.path}#t:${thread.id}`;
 const pathOf = (key: string) => key.slice(0, key.lastIndexOf("#"));
-const plural = (count: number) => `${count} ${count === 1 ? "comment" : "comments"}`;
 // Estimates until the rows are measured.
 const heightOf = (thread: DiffThread, collapsed: boolean) =>
   collapsed ? 36 : 84 + 52 * thread.comments.length;
@@ -147,6 +145,11 @@ const findLine = (entries: readonly TableEntry[], side: string, line: number) =>
 
 /** Everything about comments, loaded once a Diff takes `threads` or `onComment`. */
 export function createComments(host: CommentsHost) {
+  const lineName = ({ side, start, end }: Omit<DiffSelection, "path">) => {
+    const t = host.translate();
+    const range = start === end ? t("line", { line: end }) : t("lines", { start, end });
+    return side === "old" ? t("oldLineRange", { range }) : range;
+  };
   const controller = host.createInputController();
   let composerElement: HTMLElement | undefined;
   let focusFrame = 0;
@@ -179,7 +182,7 @@ export function createComments(host: CommentsHost) {
   const resolvedBefore = new Map<string, boolean>();
   // Each thread a resolve or reopen is waiting on, with what it asked for.
   const locks = new Map<string, boolean>();
-  const errors = new Map<string, string>();
+  const errors = new Map<string, "resolveError" | "reopenError">();
   const outdated = new Map<string, ReadonlySet<string>>();
   let target: Target | null = null;
   let selection: DiffSelection | null = null;
@@ -190,7 +193,7 @@ export function createComments(host: CommentsHost) {
   const sendingDrafts = new Set<string>();
   // Comments, resolves and reopens the host hasn't settled.
   let sending = 0;
-  let error = "";
+  let failed = false;
   let returnTo: string | undefined;
   // Moves on whenever a thread or the composer moves, opens or folds, so the files' rows are placed again.
   let version = 0;
@@ -245,7 +248,7 @@ export function createComments(host: CommentsHost) {
     }
     returnTo = from;
     working = sendingDrafts.has(draftId() ?? "");
-    error = "";
+    failed = false;
     changed();
   };
 
@@ -312,10 +315,10 @@ export function createComments(host: CommentsHost) {
         if (host.destroyed()) return;
         if (locks.get(key) !== resolved) return host.show();
         locks.delete(key);
-        const message = resolved ? "Couldn't resolve" : "Couldn't reopen";
-        errors.set(key, message);
+        const error = resolved ? "resolveError" : "reopenError";
+        errors.set(key, error);
         host.show();
-        host.announce(message, { priority: "polite" });
+        host.announce(host.translate()(error), { priority: "polite" });
       },
     );
     return sent;
@@ -378,7 +381,7 @@ export function createComments(host: CommentsHost) {
     if (target && !target.thread) selection = null;
     target = null;
     text = "";
-    error = "";
+    failed = false;
     changed();
   };
 
@@ -414,9 +417,14 @@ export function createComments(host: CommentsHost) {
     input: (): DiffComposerInputState => {
       const composer = host.context.store.get().composer;
       const label = composer?.label ?? "";
+      const placeholder = host.translate()("commentPlaceholder");
       const readOnly = composer?.working === true;
-      if (shownInput?.label !== label || shownInput.readOnly !== readOnly) {
-        shownInput = { controller, defaultValue: text, label, readOnly };
+      if (
+        shownInput?.label !== label ||
+        shownInput.readOnly !== readOnly ||
+        shownInput.placeholder !== placeholder
+      ) {
+        shownInput = { controller, defaultValue: text, label, placeholder, readOnly };
       }
       return shownInput;
     },
@@ -428,7 +436,12 @@ export function createComments(host: CommentsHost) {
         const thread = byKey(key);
         if (thread && (thread.resolved === true) !== resolved) continue;
         locks.delete(key);
-        if (thread) words.push(`${resolved ? "Resolved" : "Reopened"} ${lineName(rangeOf(thread))}`);
+        if (thread)
+          words.push(
+            host.translate()(resolved ? "resolvedRange" : "reopenedRange", {
+              range: lineName(rangeOf(thread)),
+            }),
+          );
       }
       for (const thread of threads()) {
         const key = threadKey(thread);
@@ -523,25 +536,32 @@ export function createComments(host: CommentsHost) {
         const stale = outdated.get(thread.path)?.has(key) === true;
         const status =
           resolving === true
-            ? "Resolving…"
+            ? host.translate()("resolving")
             : resolving === false
-              ? "Reopening…"
+              ? host.translate()("reopening")
               : resolved
-                ? "Resolved"
+                ? host.translate()("resolved")
                 : stale
-                  ? "Outdated"
+                  ? host.translate()("outdated")
                   : "";
+        const error = errors.get(key);
+        const { side, start, end } = rangeOf(thread);
+        const t = host.translate();
+        const title =
+          start === end
+            ? t(side === "old" ? "threadOldLine" : "threadLine", { line: end })
+            : t(side === "old" ? "threadOldLines" : "threadLines", { start, end });
         views[key] = {
           id: thread.id,
           path: thread.path,
-          title: capitalized(lineName(rangeOf(thread))),
+          title,
           status,
-          count: plural(thread.comments.length),
+          count: host.translate()("comments", { count: thread.comments.length }),
           resolved,
           outdated: stale,
           collapsed: isCollapsed(thread),
           working: resolving !== undefined,
-          error: errors.get(key) ?? "",
+          error: error ? host.translate()(error) : "",
           comments: thread.comments.map((comment) => `${key}/${comment.id}`),
         };
         for (const comment of thread.comments) {
@@ -556,10 +576,10 @@ export function createComments(host: CommentsHost) {
               key,
               path: target.path,
               thread: target.thread,
-              label: `${target.thread ? "Reply on" : "Comment on"} ${lineName(lines)}`,
+              label: host.translate()(target.thread ? "replyOn" : "commentOn", { range: lineName(lines) }),
               empty: text.trim() === "",
               working,
-              error,
+              error: failed ? host.translate()("commentError") : "",
             }
           : null;
       return { threads: views, comments, composer };
@@ -618,7 +638,7 @@ export function createComments(host: CommentsHost) {
       const sent = target;
       const id = draftId();
       working = true;
-      error = "";
+      failed = false;
       if (id) sendingDrafts.add(id);
       host.show();
       const reason = shortcut ? "shortcut" : event ? "comment-press" : "imperative";
@@ -633,15 +653,15 @@ export function createComments(host: CommentsHost) {
           working = false;
           text = "";
           changed();
-          host.announce(thread ? "Reply added" : "Comment added", { priority: "polite" });
+          host.announce(host.translate()(thread ? "replyAdded" : "commentAdded"), { priority: "polite" });
         },
         () => {
           if (id) sendingDrafts.delete(id);
           if (host.destroyed() || (target !== sent && draftId() !== id)) return;
           working = false;
-          error = "Couldn't add comment";
+          failed = true;
           host.show();
-          host.announce(error, { priority: "polite" });
+          host.announce(host.translate()("commentError"), { priority: "polite" });
         },
       );
     },

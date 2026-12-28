@@ -556,6 +556,7 @@ export {
   type QuestionOptions,
   type QuestionPrimitive,
   type QuestionState,
+  type QuestionSubmittedAttachments,
   type QuestionSummaryItem,
   type QuestionTextState,
   type QuestionValueChangeReason,
@@ -932,7 +933,9 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
-export type { ToasterOptions, ToastQueue } from "./toaster.js";
+export type { ConversationMessages } from "./conversation/messages.js";
+export type { DiffMessages } from "./diff/messages.js";
+export { TOASTER_MESSAGES, type ToasterMessages, type ToasterOptions, type ToastQueue } from "./toaster.js";
 
 // wave-6-task-8: Share Dialog
 

@@ -3,6 +3,7 @@
 import { conversationPrimitive, type FollowController, followJumpPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, memo } from "react";
+import { withMessages } from "./internal/messages.js";
 
 const conversation = createParts(conversationPrimitive, {
   root: "div",
@@ -29,7 +30,7 @@ const conversation = createParts(conversationPrimitive, {
 });
 
 /** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
-export const Conversation = conversation.Root;
+export const Conversation = withMessages(conversation.Root);
 export const ConversationViewport = conversation.Viewport;
 /**
  * With `virtualize`, render rows from its state, keyed by index so each measurement stays with its row:

@@ -346,6 +346,11 @@ npm run dev:docs     # docs site with every example
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before you open a pull request. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
+To install an unpublished build in a local integration app, run `npm run pack:local` and install the printed
+tarball path with `npm install <tarball-path>`. The tarball goes into `artifacts/local-pack/` and has a
+`-local.<hash>` prerelease version derived from its packed contents, so dependency caches can distinguish
+different builds. This does not change the source version or the release workflow.
+
 ## License
 
 [MIT](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

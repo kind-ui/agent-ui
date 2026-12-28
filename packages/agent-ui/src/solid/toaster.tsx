@@ -1,4 +1,4 @@
-import type { ToasterOptions } from "@kind-ui/agent-ui/core";
+import { TOASTER_MESSAGES, type ToasterOptions, translate } from "@kind-ui/agent-ui/core";
 import type { ComponentProps } from "@solidjs/web";
 import {
   Toast,
@@ -9,6 +9,7 @@ import {
   ToastTitle,
 } from "@ui-sdk/solid/toast";
 import { omit, Show } from "solid-js";
+import { useMessages } from "./internal/messages.js";
 
 export { createToaster, toast } from "@ui-sdk/solid/toast";
 
@@ -35,8 +36,13 @@ const PendingMark = (props: ToasterOptions) => (
 
 /** Where toasts show: place one near your app's root, then call `toast()` from anywhere. */
 export function Toaster(props: ToasterProps) {
+  const provided = useMessages();
   return (
-    <ToastRegion data-kind-toaster="" data-motion={props.motion ?? "auto"} {...omit(props, "motion")}>
+    <ToastRegion
+      data-kind-toaster=""
+      data-motion={props.motion ?? "auto"}
+      {...omit(props, "motion", "messages", "labels")}
+    >
       {(toast) => (
         <Toast>
           <Show when={toast.type !== "default"}>
@@ -70,7 +76,10 @@ export function Toaster(props: ToasterProps) {
           </Show>
           <Show when={toast.dismissible !== false}>
             <ToastClose
-              aria-label="Dismiss"
+              aria-label={translate(TOASTER_MESSAGES, {
+                messages: props.messages ?? provided(),
+                labels: props.labels,
+              })("dismiss")}
               data-toast-dismiss=""
               data-kind-icon-button=""
               data-kind-size="sm"

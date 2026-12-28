@@ -11,6 +11,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineAsyncComponent, defineComponent, h } from "vue";
+import { useMessages, withProvided } from "./internal/messages.js";
 
 const parts = createParts(diffPrimitive, {
   root: "div",
@@ -385,7 +386,7 @@ export const DiffComposerCell = withDefault(
           defaultValue: input.defaultValue,
           readOnly: input.readOnly,
           "aria-label": input.label,
-          placeholder: "Leave a comment",
+          placeholder: input.placeholder,
           rows: 3,
         }),
       state.composer?.error ? h("span", { "data-diff-error": "" }, state.composer.error) : null,
@@ -507,6 +508,8 @@ export const Diff = defineComponent({
   name: "Diff",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
-    return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? defaultParts });
+    const messages = useMessages();
+    return () =>
+      h(parts.Root, withProvided(attrs, messages), { ...slots, default: slots.default ?? defaultParts });
   },
 }) as unknown as typeof parts.Root;
