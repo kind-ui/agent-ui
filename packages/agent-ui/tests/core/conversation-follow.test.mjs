@@ -4,6 +4,85 @@ import * as core from "@kind-ui/agent-ui/core";
 
 const { nextFollowState } = core;
 
+test("observe mode follows the viewport without writing its scroll position", () => {
+  let writes = 0;
+  const viewport = Object.assign(new EventTarget(), {
+    children: [],
+    ownerDocument: {},
+    style: {
+      getPropertyValue: () => "",
+      getPropertyPriority: () => "",
+      setProperty: () => {},
+      removeProperty: () => {},
+    },
+    getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+    scrollHeight: 500,
+    clientHeight: 100,
+  });
+  let top = 400;
+  Object.defineProperty(viewport, "scrollTop", {
+    get: () => top,
+    set: () => writes++,
+  });
+  const jumps = [];
+  const follow = core.createFollowController({
+    follow: "observe",
+    initialCount: 5,
+    scrollToIndex: (index) => jumps.push(index),
+  });
+  const disconnect = follow.connect(viewport);
+  assert.equal(follow.get().following, true);
+  top = 100;
+  viewport.dispatchEvent(new Event("scroll"));
+  follow.update(6);
+  assert.deepEqual(follow.get(), { atBottom: false, following: false, unread: 1 });
+  follow.jump();
+  assert.deepEqual(follow.get(), { atBottom: false, following: true, unread: 0 });
+  top = 400;
+  viewport.dispatchEvent(new Event("scroll"));
+  assert.deepEqual(follow.get(), { atBottom: true, following: true, unread: 0 });
+  follow.jump();
+  follow.pin();
+  assert.deepEqual(jumps, [5, 5, 5]);
+  viewport.scrollHeight = 600;
+  follow.refresh();
+  assert.deepEqual(follow.get(), { atBottom: false, following: false, unread: 0 });
+  follow.update(7);
+  assert.equal(follow.get().unread, 1);
+  disconnect();
+  assert.equal(writes, 0);
+});
+
+test("reset changes the list count without disconnecting or clearing host measurements", async () => {
+  const { followBinding } = await import("../../dist/core/conversation/follow.js");
+  const viewport = Object.assign(new EventTarget(), {
+    ownerDocument: {},
+    scrollTop: 0,
+    scrollHeight: 500,
+    clientHeight: 100,
+  });
+  const measurements = new Map([[2, 120]]);
+  const follow = core.createFollowController({
+    follow: "observe",
+    initialCount: 10,
+    getItemOffset: (index) => measurements.get(index),
+  });
+  const disconnect = follow.connect(viewport);
+  follow.update(12);
+  viewport.scrollTop = 400;
+  follow.reset({ count: 30 });
+  assert.equal(follow.get().unread, 0);
+  assert.equal(follow.get().following, true);
+  assert.equal(follow[followBinding].viewport, viewport);
+  assert.equal(follow[followBinding].getItemOffset(2), 120);
+  viewport.scrollTop = 0;
+  follow.reset({ count: 30 });
+  assert.equal(follow.get().following, false);
+  follow.update(31);
+  assert.equal(follow.get().unread, 1);
+  disconnect();
+});
+
 test("a host reports appended history separately from prepends and resets", () => {
   const follow = core.createFollowController({ initial: false, initialCount: 10 });
   const unread = [];

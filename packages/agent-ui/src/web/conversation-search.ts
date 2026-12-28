@@ -72,6 +72,7 @@ export type KindConversationSearchEvents = {
   querychange: UiChangeEvent<string, ConversationSearchQueryChangeReason>;
   openchange: UiChangeEvent<boolean, ConversationSearchOpenChangeReason>;
   markschange: CustomEvent<{ value: readonly number[] }>;
+  navigate: UiChangeEvent<number, "imperative">;
 };
 
 export interface KindConversationSearchElement

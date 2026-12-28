@@ -35,6 +35,8 @@ export type FollowSnapshot = {
 };
 
 export type FollowControllerOptions = {
+  /** Disable automatic scrolling, or observe the viewport without controlling it. @default true */
+  follow?: false | "observe";
   /** Start following when the viewport connects. @default true */
   initial?: boolean;
   /** How many items are already in the list. @default 0 */
@@ -47,6 +49,10 @@ export type FollowControllerOptions = {
   rowKey?: (index: number) => string;
   /** The first and last actually visible indices, inclusive, without overscan. */
   getVisibleRange?: () => readonly [first: number, last: number] | null;
+  /** A host virtualizer's measured item offset, in pixels. */
+  getItemOffset?: (index: number) => number | undefined;
+  /** A host virtualizer's measured item size, in pixels. */
+  getItemSize?: (index: number) => number | undefined;
   /** Reports changed visible endpoints at most once per animation frame. */
   onVisibleRangeChange?: (range: ConversationVisibleRange | null) => void;
 };
@@ -58,6 +64,9 @@ export type FollowController = {
     viewport?: HTMLElement;
     revision: number;
     scrollToIndex?: NonNullable<FollowControllerOptions["scrollToIndex"]>;
+    getItemOffset?: NonNullable<FollowControllerOptions["getItemOffset"]>;
+    getItemSize?: NonNullable<FollowControllerOptions["getItemSize"]>;
+    count: () => number;
     subscribe: (listener: () => void) => () => void;
   };
   /** Binds the host's viewport until the returned cleanup runs. */
@@ -66,6 +75,8 @@ export type FollowController = {
   subscribe: (listener: () => void) => () => void;
   /** Reports the next count. Use `prepend` for older history or `reset` when changing lists. */
   update: (count: number, change?: "append" | "prepend" | "reset") => void;
+  /** Switches lists without disconnecting the viewport. */
+  reset: (data: { count: number }) => void;
   /** Reports a host layout or measurement change after its scroll extent has been committed. */
   refresh: () => void;
   /** Goes to the newest item and resumes following. */
@@ -97,20 +108,30 @@ export function followStick(
 
 /** Follow a host-owned viewport without mounting a Conversation. */
 export function createFollowController({
+  follow,
   initial = true,
   initialCount = 0,
   threshold,
   scrollToIndex,
   rowKey = String,
   getVisibleRange,
+  getItemOffset,
+  getItemSize,
   onVisibleRangeChange,
 }: FollowControllerOptions = {}): FollowController {
-  let state: FollowState = { following: initial, newCount: 0, count: initialCount };
-  let snapshot: FollowSnapshot = { atBottom: true, following: initial, unread: 0 };
+  let state: FollowState = {
+    following: follow === false ? false : initial,
+    newCount: 0,
+    count: initialCount,
+  };
+  let snapshot: FollowSnapshot = { atBottom: true, following: state.following, unread: 0 };
   const viewportListeners = new Set<() => void>();
   const binding: NonNullable<FollowController[typeof followBinding]> = {
     revision: 0,
     ...(scrollToIndex && { scrollToIndex }),
+    ...(getItemOffset && { getItemOffset }),
+    ...(getItemSize && { getItemSize }),
+    count: () => state.count,
     subscribe(listener) {
       viewportListeners.add(listener);
       return () => viewportListeners.delete(listener);
@@ -127,7 +148,11 @@ export function createFollowController({
     () => (getVisibleRange ? onVisibleRangeChange : undefined),
   );
   const refresh = () => {
-    if (binding.viewport) range.schedule();
+    if (binding.viewport) {
+      if (follow !== undefined) observeViewport();
+      range.schedule();
+    }
+    for (const listener of viewportListeners) listener();
   };
   const listeners = new Set<() => void>();
   const publish = (atBottom = snapshot.atBottom) => {
@@ -136,6 +161,12 @@ export function createFollowController({
       return;
     snapshot = { following, unread, atBottom };
     for (const listener of listeners) listener();
+  };
+  const observeViewport = () => {
+    if (!binding.viewport) return;
+    const atBottom = atEnd(binding.viewport);
+    if (follow === "observe") state = nextFollowState(state, { type: "following", following: atBottom });
+    publish(atBottom);
   };
   const stick = followStick(
     initial,
@@ -148,6 +179,13 @@ export function createFollowController({
   );
   const jump = (behavior: ScrollBehavior = "instant") => {
     if (state.count > 0) scrollToIndex?.(state.count - 1, { behavior });
+    if (follow !== undefined) {
+      if (follow === "observe" && scrollToIndex && state.count > 0) {
+        state = nextFollowState(state, { type: "following", following: true });
+        publish();
+      }
+      return;
+    }
     jumping = true;
     stick.scrollToBottom({ behavior });
     jumping = false;
@@ -163,8 +201,15 @@ export function createFollowController({
         change === "reset"
           ? { ...state, count, newCount: 0 }
           : nextFollowState(state, { type: change === "prepend" ? "prepend" : "count", count });
-      publish();
+      const atBottom =
+        change === "reset" && follow !== undefined && binding.viewport ? atEnd(binding.viewport) : undefined;
+      if (follow === "observe" && atBottom !== undefined)
+        state = nextFollowState(state, { type: "following", following: atBottom });
+      publish(atBottom);
       refresh();
+    },
+    reset({ count }) {
+      controller.update(count, "reset");
     },
     refresh,
     subscribe(listener) {
@@ -173,6 +218,31 @@ export function createFollowController({
     },
     connect(element) {
       disconnect?.();
+      if (follow !== undefined) {
+        binding.viewport = element;
+        const observe = () => {
+          observeViewport();
+          range.schedule();
+        };
+        const unbindScroll = bindScroll(element, observe);
+        const Observer = element.ownerDocument.defaultView?.ResizeObserver;
+        const resize = Observer ? new Observer(observe) : undefined;
+        resize?.observe(element);
+        refresh();
+        const cleanup = () => {
+          unbindScroll();
+          resize?.disconnect();
+          range.reset();
+          delete binding.viewport;
+          for (const listener of viewportListeners) listener();
+        };
+        disconnect = cleanup;
+        return () => {
+          if (disconnect !== cleanup) return;
+          disconnect = undefined;
+          cleanup();
+        };
+      }
       const property = "overflow-anchor";
       const overflowAnchor = element.style.getPropertyValue(property);
       const priority = element.style.getPropertyPriority(property);
@@ -206,7 +276,13 @@ export function createFollowController({
     },
     jump,
     pin: () => jump("instant"),
-    release: stick.release,
+    release: () => {
+      if (follow === undefined) stick.release();
+      else {
+        state = nextFollowState(state, { type: "following", following: false });
+        publish();
+      }
+    },
   };
   return controller;
 }

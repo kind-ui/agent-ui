@@ -197,11 +197,14 @@ test("examples import only the frameworks, the package, ui components and other 
     const url = new URL(file, examples);
     const source = readFileSync(url, "utf8");
     for (const [, specifier] of source.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)) {
-      const allowed = specifier.startsWith(".")
-        ? new URL(specifier, url).href.startsWith(examples.href)
-        : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte|workflow\/client)|@kind-ui\/agent-ui(?:\/(?:core|experimental\/genui\/data-table|adapters\/ai-sdk(?:\/usage)?|markdown\/(?:math|mermaid)|highlight\/shiki|styles\.css))?|@ui-sdk\/core\/shortcuts|@\/components\/ui\/.+)$/.test(
-            specifier,
-          );
+      const allowed =
+        file === "conversation/host-virtualized.tsx" && specifier === "@tanstack/react-virtual"
+          ? true
+          : specifier.startsWith(".")
+            ? new URL(specifier, url).href.startsWith(examples.href)
+            : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte|workflow\/client)|@kind-ui\/agent-ui(?:\/(?:core|experimental\/genui\/data-table|adapters\/ai-sdk(?:\/usage)?|markdown\/(?:math|mermaid)|highlight\/shiki|styles\.css))?|@ui-sdk\/core\/shortcuts|@\/components\/ui\/.+)$/.test(
+                specifier,
+              );
       assert.ok(allowed, `${file}: ${specifier}`);
     }
   }

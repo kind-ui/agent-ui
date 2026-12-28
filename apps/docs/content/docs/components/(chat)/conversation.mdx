@@ -6,6 +6,7 @@ description: Hold a chat's messages in a log that follows new content and offers
 import ConversationExample from "../../../../examples/conversation/basic";
 import ConversationEmptyExample from "../../../../examples/conversation/empty";
 import ConversationStatesExample from "../../../../examples/conversation/states";
+import HostVirtualizedConversation from "../../../../examples/conversation/host-virtualized";
 
 Use a conversation to scroll the messages of a chat. It keeps the newest message in view while the reader is at the end, and lets go as soon as they scroll away.
 
@@ -74,6 +75,18 @@ While connected, the follower keeps the visible row in place when content grows 
 
 For visibility, pass `getVisibleRange`, returning the first and last visible indices (not overscan), and `onVisibleRangeChange`. Pass `rowKey` to report stable keys instead of stringified indices. Call `follow.refresh()` after a host layout change that doesn't fire a viewport scroll or resize.
 
+When your virtualizer owns scroll anchoring, pass `follow: "observe"`. The controller reports whether the reader is at the end but never adjusts the scroller itself. Your virtualizer remains responsible for following new content. `follow: false` disables following. A jump still calls the host's `scrollToIndex`, if supplied.
+
+On a thread switch, call `follow.reset({ count })` after changing the host's data. It clears the unread count without disconnecting the viewport or resetting your virtualizer's measurements.
+
+<Example caption="Scroll the virtualized list or press a turn mark to jump to that question.">
+  <HostVirtualizedConversation />
+
+  <ExampleCode example="conversation/host-virtualized" />
+</Example>
+
+This example uses TanStack Virtual for the rows. The controller and minimap don't require a particular virtualizer.
+
 ### Loading and Errors
 
 Pass `status` to say whether the messages are there yet. While it's `"loading"`, `ConversationSkeleton` shows three placeholder rows shaped like what loads (a question's bubble, an answer's lines of text, then another bubble), hidden from screen readers, and `ConversationLoading` tells them "Loading conversation" instead. Put both in the content and render your rows only once the messages arrive.
@@ -139,7 +152,9 @@ In Web Components, set `minimap` and add an empty `<kind-conversation-marks>`, w
 
 ### Minimap for Your Own Scroller
 
-Place `FollowMinimap` beside the viewport and give it the same height. In a flex row, let the viewport take the remaining width with `flex: 1` and `min-inline-size: 0`. Pass the connected `followController`, configured with your virtualizer's `scrollToIndex`, and the turns in conversation order. Each `offset` is the row's start in pixels from the top of the scrollable content. A turn jump leaves follow mode and calls your virtualizer with that turn's `index`.
+Place `FollowMinimap` beside the viewport and give it the same height. In a flex row, let the viewport take the remaining width with `flex: 1` and `min-inline-size: 0`. Pass the connected `followController`, configured with your virtualizer's `scrollToIndex`, and the turns in conversation order. A turn jump leaves follow mode and calls your virtualizer with that turn's `index`.
+
+An optional `offset` is the row's start in pixels from the top of the scrollable content. Otherwise, the controller's `getItemOffset(index)` supplies it, or the minimap uses the index over the row count. The index-based fallback keeps marks in place when offscreen estimates change. When both `getItemOffset` and `getItemSize` return values for the last row, its end gives the scroll extent; otherwise the viewport's scroll height does. Call `follow.refresh()` when the host commits changed measurements.
 
 ```tsx
 <FollowMinimap
@@ -151,7 +166,48 @@ Place `FollowMinimap` beside the viewport and give it the same height. In a flex
 />
 ```
 
-For Web Components, call `defineConversation()` and set `followController` and `turns` on a `<kind-follow-minimap>` element. Neither version needs a Conversation root.
+The same controller and turn data work in every layer; neither the minimap nor the jump button needs a Conversation root:
+
+<Tabs groupId="framework" persist items={["React", "Vue", "Svelte", "Solid", "Web Components"]}>
+  <Tab value="React">
+    ```tsx
+    <FollowMinimap followController={follow} turns={turns} />
+    <ConversationJump controller={follow} />
+    ```
+  </Tab>
+  <Tab value="Vue">
+    ```vue
+    <FollowMinimap :follow-controller="follow" :turns="turns" />
+    <ConversationJump :controller="follow" />
+    ```
+  </Tab>
+  <Tab value="Svelte">
+    ```svelte
+    <FollowMinimap followController={follow} {turns} />
+    <ConversationJump controller={follow} />
+    ```
+  </Tab>
+  <Tab value="Solid">
+    ```tsx
+    <FollowMinimap followController={follow} turns={turns} />
+    <ConversationJump controller={follow} />
+    ```
+  </Tab>
+  <Tab value="Web Components">
+    ```html
+    <kind-follow-minimap></kind-follow-minimap>
+    <kind-follow-jump><button hidden></button></kind-follow-jump>
+    ```
+
+    ```js
+    defineConversation();
+    const minimap = document.querySelector("kind-follow-minimap");
+    minimap.followController = follow;
+    minimap.turns = turns;
+    document.querySelector("kind-follow-jump").followController = follow;
+    ```
+  </Tab>
+</Tabs>
 
 ### Long Conversations
 

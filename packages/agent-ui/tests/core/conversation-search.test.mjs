@@ -1,6 +1,59 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findMatches, searchText } from "@kind-ui/agent-ui/core";
+import { conversationSearchPrimitive, findMatches, searchText } from "@kind-ui/agent-ui/core";
+import { checkServer } from "@ui-sdk/core/testing";
+
+test("host search results enable navigation without local messages", () => {
+  const html = checkServer(
+    conversationSearchPrimitive,
+    { defaultOpen: true, defaultQuery: "needle", count: 2, current: 0, onNavigate: () => {} },
+    "<root><count></count><previous></previous><next></next></root>",
+  );
+  assert.doesNotMatch(html, /aria-disabled="true"/);
+  assert.doesNotMatch(html, /data-none/);
+  const busy = checkServer(
+    conversationSearchPrimitive,
+    { defaultOpen: true, defaultQuery: "needle", count: 0, status: "busy" },
+    "<root><count></count><next></next></root>",
+  );
+  assert.match(busy, /aria-disabled="true"/);
+  assert.doesNotMatch(busy, /data-none/);
+});
+
+test("host results control count, navigation and search status", () => {
+  const navigated = [];
+  const options = {
+    defaultOpen: true,
+    defaultQuery: "needle",
+    count: 3,
+    current: 2,
+    onNavigate: (index) => navigated.push(index),
+  };
+  const search = conversationSearchPrimitive(options);
+  assert.equal(search.api.countText(search.get()), "3 of 3");
+  search.api.next();
+  search.api.previous();
+  assert.deepEqual(navigated, [0, 1]);
+  search.setOptions({ ...options, status: "busy" });
+  assert.equal(search.api.countText(search.get()), "Searching");
+  assert.equal(search.api.next, undefined);
+  search.setOptions({ ...options, status: "error" });
+  assert.equal(search.api.countText(search.get()), "Search failed");
+  search.setOptions({ ...options, count: 0, current: -1 });
+  assert.equal(search.api.countText(search.get()), "0 of 0");
+  assert.equal(search.api.previous, undefined);
+  search.destroy();
+});
+
+test("switching between local and host results replaces stale matches", () => {
+  const options = { defaultOpen: true, defaultQuery: "needle", messages: [{ id: "1", text: "needle" }] };
+  const search = conversationSearchPrimitive(options);
+  search.setOptions({ ...options, count: 4, current: 1 });
+  assert.equal(search.api.countText(search.get()), "2 of 4");
+  search.setOptions(options);
+  assert.equal(search.api.countText(search.get()), "1 of 1");
+  search.destroy();
+});
 
 test("searchText reads Markdown as the text it renders", () => {
   assert.equal(searchText("**bold** [link](x)"), "bold link");

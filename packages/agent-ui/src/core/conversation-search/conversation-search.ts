@@ -4,6 +4,7 @@ import {
   type ChangeDetails,
   createChange,
   createFocusRecovery,
+  dispatch,
   type FocusRecovery,
   isComposing,
   type PrimitiveContext,
@@ -35,6 +36,14 @@ export type ConversationSearchOptions = {
    * @default []
    */
   messages?: ConversationSearchMessage[];
+  /** Number of matches supplied by the host. Supplying this switches off local searching. */
+  count?: number;
+  /** Zero-based index of the host's current match, or -1. */
+  current?: number;
+  /** Status of the host's search. @default "idle" */
+  status?: "idle" | "busy" | "error";
+  /** Asks the host to navigate to a zero-based match index. */
+  onNavigate?: (index: number) => void;
   /** The Conversation's controller, from `createConversationController()`, to scroll to a match and paint it. */
   conversation?: ConversationController;
   /** The search. Passing it controls it: change it in `onQueryChange`. */
@@ -88,6 +97,8 @@ export type ConversationSearchState = {
   matches: readonly ConversationSearchMatch[];
   /** The index in `matches` of the current match, or -1. */
   current: number;
+  hostCount: number | undefined;
+  hostStatus: "idle" | "busy" | "error";
   /** The indexes of the messages that hold a match, in order. */
   marks: readonly number[];
   /** Whether the search has run. It first runs as the bar binds, since folding text reads the user's language. */
@@ -192,8 +203,21 @@ const countText = ({
   matches,
   current,
   counted,
-}: Pick<ConversationSearchState, "query" | "matches" | "current" | "counted">) =>
-  !counted || !query.trim() ? "" : `${current + 1} of ${matches.length}`;
+  hostCount,
+  hostStatus,
+}: Pick<
+  ConversationSearchState,
+  "query" | "matches" | "current" | "counted" | "hostCount" | "hostStatus"
+>) =>
+  !query.trim()
+    ? ""
+    : hostCount !== undefined && hostStatus !== "idle"
+      ? hostStatus === "busy"
+        ? "Searching"
+        : "Search failed"
+      : !counted
+        ? ""
+        : `${current + 1} of ${hostCount ?? matches.length}`;
 
 const sameNumbers = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
@@ -222,7 +246,9 @@ function pickCurrent(
   return matches.findIndex((match) => match.index === last.index);
 }
 
-const withoutMatches = (state: ConversationSearchState) => state.matches.length === 0;
+const withoutMatches = (state: ConversationSearchState) =>
+  (state.hostCount ?? state.matches.length) === 0 ||
+  (state.hostCount !== undefined && state.hostStatus !== "idle");
 
 export const conversationSearchPrimitive: ConversationSearchPrimitive = definePrimitive<
   ConversationSearchOptions,
@@ -233,6 +259,10 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
   name: "kind-conversation-search",
   options: {
     messages: "value",
+    count: "number",
+    current: "number",
+    status: "string",
+    onNavigate: "callback",
     conversation: "value",
     query: "string",
     defaultQuery: "string",
@@ -251,14 +281,19 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     open: options.open ?? options.defaultOpen ?? false,
     query: options.query ?? options.defaultQuery ?? "",
     matches: NO_MATCHES,
-    current: -1,
+    current: options.current ?? -1,
+    hostCount: options.count,
+    hostStatus: options.status ?? "idle",
     marks: NO_MARKS,
-    counted: false,
+    counted: options.count !== undefined,
   }),
   sync: (options) => ({
     ...presentation(options),
     ...(options.query === undefined ? {} : { query: options.query }),
     ...(options.open === undefined ? {} : { open: options.open }),
+    hostCount: options.count,
+    hostStatus: options.status ?? "idle",
+    ...(options.count === undefined ? {} : { current: options.current ?? -1, counted: true }),
   }),
   controlled: ["query", "open"],
   api: (context) => {
@@ -270,6 +305,7 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     const controller = createInputController();
     const paintedBy = {};
     let messages = context.options().messages ?? NO_MESSAGES;
+    let hostResults = context.options().count !== undefined;
     let conversation = context.options().conversation;
     let unobserve: (() => void) | undefined;
     let opener: Element | null = null;
@@ -423,6 +459,12 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
 
     const refresh = (queryChanged: boolean, scroll = queryChanged) => {
       const state = store.get();
+      if (state.hostCount !== undefined) {
+        store.set({ matches: NO_MATCHES, marks: NO_MARKS, counted: true });
+        if (state.marks.length > 0) reportMarks();
+        schedulePaint();
+        return;
+      }
       const matches = search();
       const current = pickCurrent(matches, state.matches[state.current], queryChanged);
       const marks = [...new Set(matches.map((match) => match.index))];
@@ -435,7 +477,14 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
     };
 
     const move = (by: 1 | -1) => {
-      const { matches, current } = store.get();
+      const { matches, current, hostCount, hostStatus } = store.get();
+      if (hostCount !== undefined) {
+        if (hostCount > 0 && hostStatus === "idle") {
+          const index = current < 0 ? (by === 1 ? 0 : hostCount - 1) : (current + by + hostCount) % hostCount;
+          dispatch(context, "onNavigate", index, { reason: "imperative" });
+        }
+        return;
+      }
       if (matches.length === 0) return;
       store.set({ current: (current + by + matches.length) % matches.length });
       scrollToCurrent();
@@ -496,7 +545,15 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         announceTimer = setTimeout(() => {
           const text = countText(store.get());
           if (!text || destroyed || !store.get().open) return;
-          announce(store.get().matches.length > 0 ? text : "No results", { priority: "polite" });
+          const current = store.get();
+          announce(
+            current.hostCount !== undefined && current.hostStatus !== "idle"
+              ? text
+              : withoutMatches(current)
+                ? "No results"
+                : text,
+            { priority: "polite" },
+          );
         }, ANNOUNCE_DELAY);
       }
     });
@@ -520,6 +577,9 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
 
     context.onOptions((options) => {
       const nextMessages = options.messages ?? NO_MESSAGES;
+      const nextHostResults = options.count !== undefined;
+      const changedMode = nextHostResults !== hostResults;
+      hostResults = nextHostResults;
       if (options.conversation !== conversation) {
         stopObserving();
         clearMatches(paintedBy);
@@ -533,9 +593,16 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         extensions = options.extensions;
         reads = new Map();
       }
-      if (nextMessages !== messages || reread) {
+      if (nextMessages !== messages || reread || changedMode) {
         messages = nextMessages;
-        refresh(false);
+        if (changedMode) {
+          store.set({
+            hostCount: options.count,
+            hostStatus: options.status ?? "idle",
+            ...(nextHostResults ? { current: options.current ?? -1 } : {}),
+          });
+        }
+        refresh(false, false);
       }
       ensureShortcut();
     });
@@ -573,10 +640,10 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
         return text === store.get().query || change("query", text, { reason: "imperative" });
       },
       get next() {
-        return store.get().matches.length > 0 ? next : undefined;
+        return !withoutMatches(store.get()) ? next : undefined;
       },
       get previous() {
-        return store.get().matches.length > 0 ? previous : undefined;
+        return !withoutMatches(store.get()) ? previous : undefined;
       },
       get close() {
         return store.get().open ? () => void setOpen(false, "imperative") : undefined;
@@ -668,7 +735,10 @@ export const conversationSearchPrimitive: ConversationSearchPrimitive = definePr
       attrs: (state, part) => ({
         id: `${part.id}-count`,
         "data-empty": state.query.trim() ? undefined : "",
-        "data-none": state.counted && state.query.trim() && withoutMatches(state) ? "" : undefined,
+        "data-none":
+          state.counted && state.query.trim() && state.hostStatus !== "busy" && withoutMatches(state)
+            ? ""
+            : undefined,
       }),
     }),
     previous: slot({

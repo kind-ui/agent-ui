@@ -11,7 +11,7 @@
     position: absolute;
     inset-block-start: 0.5rem;
     inset-inline-end: 1rem;
-    z-index: 1;
+    z-index: var(--kind-conversation-search-z-index, 1);
     /* On a narrow conversation the field gives up width, so the bar stays inside it. */
     max-inline-size: calc(100% - 2rem);
     display: inline-flex;

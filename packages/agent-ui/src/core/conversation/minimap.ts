@@ -1,7 +1,7 @@
 import { bindDrag, dragThreshold, type VirtualItem } from "@ui-sdk/core";
 import type { ConversationOptions, ConversationState } from "./conversation.js";
 import type { FollowController, followBinding } from "./follow.js";
-import type { FollowMinimapOptions } from "./follow-minimap.js";
+import type { FollowMinimapOptions, FollowMinimapTurn } from "./follow-minimap.js";
 import { bindTurnNavigation, type FocusKit } from "./minimap-navigation.js";
 
 // The turn rail loads this chunk for its preview card, so both share one deferred file.
@@ -221,6 +221,22 @@ const noElements = new Map<number, HTMLElement>();
 
 type FollowBinding = NonNullable<FollowController[typeof followBinding]>;
 
+export function followTurnStarts(
+  turns: readonly FollowMinimapTurn[],
+  count: number,
+  total: number,
+  offset?: (index: number) => number | undefined,
+): Float64Array {
+  const starts = new Float64Array(turns.length + 1);
+  let previous = 0;
+  for (const [ordinal, turn] of turns.entries()) {
+    const position = turn.offset ?? offset?.(turn.index) ?? (count > 0 ? (turn.index / count) * total : 0);
+    starts[ordinal] = previous = Math.min(total, Math.max(previous, position));
+  }
+  starts[turns.length] = total;
+  return starts;
+}
+
 /** Takes the controller's binding and scroll reader from its caller, so this chunk imports nothing loaded up front. */
 export function createFollowMinimap(
   options: () => FollowMinimapOptions,
@@ -237,7 +253,17 @@ export function createFollowMinimap(
     count: () => turns().length,
     key: (index) => String(options().turns?.[index]?.index ?? index),
     estimate: () => 0,
-    starts: () => Float64Array.from([...turns().map(({ offset }) => offset), viewport()?.scrollHeight ?? 0]),
+    starts: () => {
+      const current = binding();
+      const count = current?.count() ?? 0;
+      const lastOffset = count > 0 ? current?.getItemOffset?.(count - 1) : undefined;
+      const lastSize = count > 0 ? current?.getItemSize?.(count - 1) : undefined;
+      const total =
+        lastOffset !== undefined && lastSize !== undefined
+          ? lastOffset + lastSize
+          : (viewport()?.scrollHeight ?? 0);
+      return followTurnStarts(turns(), count, total, current?.getItemOffset);
+    },
     turnStart: () => allTurns,
     preview: () => (index) => options().turns?.[index]?.preview ?? null,
     rows: () => noRows,
@@ -267,17 +293,13 @@ export function createFollowMinimap(
       let observed: HTMLElement | undefined;
       let unsubscribe: (() => void) | undefined;
       const resize = new ResizeObserver(minimap.lines);
-      const mutations = new MutationObserver(minimap.lines);
       const observe = () => {
         observed?.removeEventListener("scroll", minimap.view);
         resize.disconnect();
-        mutations.disconnect();
         observed = viewport();
         if (observed) {
           observed.addEventListener("scroll", minimap.view, { passive: true });
           resize.observe(observed);
-          if (observed.firstElementChild) resize.observe(observed.firstElementChild);
-          mutations.observe(observed, { childList: true, characterData: true, subtree: true });
         }
         minimap.lines();
       };
@@ -286,7 +308,10 @@ export function createFollowMinimap(
         if (next === current && observed === viewport()) return;
         unsubscribe?.();
         current = next;
-        unsubscribe = next?.subscribe(observe);
+        unsubscribe = next?.subscribe(() => {
+          if (observed !== viewport()) observe();
+          else minimap.lines();
+        });
         observe();
       };
       refresh();
@@ -295,7 +320,6 @@ export function createFollowMinimap(
         unsubscribe?.();
         observed?.removeEventListener("scroll", minimap.view);
         resize.disconnect();
-        mutations.disconnect();
         unbind();
       };
     },
@@ -436,12 +460,9 @@ const drawMinimap = (source: MinimapSource): Minimap => {
       // Unvirtualized, the lines are the rows' measured places, which move as the content grows.
       const content = source.content();
       if (content && !source.virtualize()) resize?.observe(content);
-      const mutations = content ? new MutationObserver(schedule) : undefined;
-      if (content) mutations?.observe(content, { childList: true, characterData: true, subtree: true });
       schedule();
       return () => {
         resize?.disconnect();
-        mutations?.disconnect();
         navigation?.destroy();
         navigation = undefined;
         stop?.();
