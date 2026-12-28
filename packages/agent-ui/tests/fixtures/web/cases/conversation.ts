@@ -9,17 +9,12 @@ import {
   type ConversationRestore,
   type ConversationStates,
   earlierPager,
+  conversationLines as lines,
   restorePositions,
   restoreRows,
   retryRecorder,
+  turnPreviewFixture,
 } from "../../shared/conversation.js";
-
-const lines = [
-  "How do I keep a chat scrolled to the newest reply?",
-  "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
-  "And long histories?",
-  "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
-];
 
 const bubble = "ms-auto w-fit max-w-[80%] rounded-2xl bg-[var(--kind-color-hover)] px-3.5 py-2";
 
@@ -50,7 +45,10 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
   // Serials are indexes until older messages are added above, which this page doesn't do with `turns`.
   if (turns) (conversation as KindConversationElement).turnStart = (index) => index % 2 === 0;
-  if (turns && virtualize) (conversation as KindConversationElement).turnMarks = [0, 500, 998];
+  if (turns && virtualize) {
+    (conversation as KindConversationElement).turnMarks = [0, 500, 998];
+    (conversation as KindConversationElement).turnPreview = turnPreviewFixture;
+  }
   const rows = () => [...content.querySelectorAll("kind-conversation-row")];
   let total = count;
   let older = 0;
@@ -306,22 +304,34 @@ function hostScroller(root: HTMLElement) {
   defineConversation();
   root.innerHTML = `<div data-host-scroller class="h-32 overflow-auto" tabindex="-1"></div>
     <kind-follow-jump><button hidden></button></kind-follow-jump>
+    <kind-follow-minimap class="h-32"></kind-follow-minimap>
     <button type="button" data-append>Append</button>
     <button type="button" data-disconnect>Disconnect</button>`;
   const scroller = root.querySelector<HTMLElement>("[data-host-scroller]");
   const jump = root.querySelector("kind-follow-jump");
+  const minimap = root.querySelector("kind-follow-minimap");
   const append = root.querySelector("[data-append]");
   const detach = root.querySelector("[data-disconnect]");
-  if (!scroller || !jump || !append || !detach) throw new Error("Missing host scroller fixture parts");
-  const follow = createFollowController({ initialCount: 10 });
+  if (!scroller || !jump || !minimap || !append || !detach)
+    throw new Error("Missing host scroller fixture parts");
+  const follow = createFollowController({
+    initialCount: 10,
+    scrollToIndex: (index, { behavior }) => scroller.scrollTo({ top: index * 24, behavior }),
+  });
   const add = () => {
     const message = document.createElement("p");
+    message.className = "h-6";
     message.textContent = `Message ${scroller.children.length + 1}`;
     scroller.append(message);
   };
   for (let index = 0; index < 10; index++) add();
   const disconnect = follow.connect(scroller);
   jump.followController = follow;
+  minimap.followController = follow;
+  minimap.turns = [
+    { index: 0, offset: 0, preview: { title: "First turn", excerpt: "Opening reply" } },
+    { index: 2, offset: 48, preview: { title: "Next turn" } },
+  ];
   append.addEventListener("click", () => {
     add();
     follow.update(scroller.children.length);

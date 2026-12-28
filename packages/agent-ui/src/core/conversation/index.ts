@@ -20,6 +20,12 @@ export {
   type FollowState,
   nextFollowState,
 } from "./follow.js";
+export {
+  type FollowMinimapOptions,
+  type FollowMinimapTurn,
+  followMinimapPrimitive,
+  type TurnPreview,
+} from "./follow-minimap.js";
 export { followJumpPrimitive, followJumpText } from "./jump.js";
 export type { ConversationPosition } from "./position.js";
 export type { ConversationVisibleRange } from "./range.js";

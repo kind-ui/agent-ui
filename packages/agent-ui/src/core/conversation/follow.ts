@@ -41,7 +41,7 @@ export type FollowControllerOptions = {
   initialCount?: number;
   /** How far from the end still counts as at the bottom, in pixels. @default 24 */
   threshold?: number;
-  /** Lets a host virtualizer bring the last item into view on an explicit jump. */
+  /** Lets a host virtualizer bring an item into view from Jump or the minimap. */
   scrollToIndex?: (index: number, options: { behavior: ScrollBehavior }) => void;
   /** Stable key at an index. Without this, keys are stringified indices. */
   rowKey?: (index: number) => string;
@@ -54,7 +54,12 @@ export type FollowControllerOptions = {
 export const followBinding = Symbol();
 
 export type FollowController = {
-  [followBinding]?: { viewport?: HTMLElement; revision: number };
+  [followBinding]?: {
+    viewport?: HTMLElement;
+    revision: number;
+    scrollToIndex?: NonNullable<FollowControllerOptions["scrollToIndex"]>;
+    subscribe: (listener: () => void) => () => void;
+  };
   /** Binds the host's viewport until the returned cleanup runs. */
   connect: (element: HTMLElement) => () => void;
   get: () => FollowSnapshot;
@@ -102,7 +107,15 @@ export function createFollowController({
 }: FollowControllerOptions = {}): FollowController {
   let state: FollowState = { following: initial, newCount: 0, count: initialCount };
   let snapshot: FollowSnapshot = { atBottom: true, following: initial, unread: 0 };
-  const binding: { viewport?: HTMLElement; revision: number } = { revision: 0 };
+  const viewportListeners = new Set<() => void>();
+  const binding: NonNullable<FollowController[typeof followBinding]> = {
+    revision: 0,
+    ...(scrollToIndex && { scrollToIndex }),
+    subscribe(listener) {
+      viewportListeners.add(listener);
+      return () => viewportListeners.delete(listener);
+    },
+  };
   const atEnd = (element: HTMLElement) =>
     element.scrollHeight - element.clientHeight - scrollTopOf(element) <= (threshold ?? 24);
   let jumping = false;
@@ -177,12 +190,14 @@ export function createFollowController({
         range.reset();
         unbind();
         delete binding.viewport;
+        for (const listener of viewportListeners) listener();
         if (element.style.getPropertyValue(property) !== "none") return;
         if (overflowAnchor) element.style.setProperty(property, overflowAnchor, priority);
         else element.style.removeProperty(property);
       };
       disconnect = cleanup;
       publish(atEnd(element));
+      for (const listener of viewportListeners) listener();
       return () => {
         if (disconnect !== cleanup) return;
         disconnect = undefined;

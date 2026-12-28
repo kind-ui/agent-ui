@@ -1,4 +1,4 @@
 {
-  "limit": 11600,
-  "notes": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards."
+  "limit": 11980,
+  "notes": "Raised 11,550 to 11,600 (Wave 16 timeline): ChatGroup passing titleStyle through, and the rewind guards. Raised to 11,980 (measured 11,937) for turn previews: the default preview's title, reply excerpt and send time."
 }

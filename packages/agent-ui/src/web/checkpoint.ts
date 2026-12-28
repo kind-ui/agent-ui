@@ -58,8 +58,15 @@ const drawScope = (part: Element | null, scope: CheckpointScopeState) => {
     row.setAttribute("data-checkpoint-option", "");
     const radio = document.createElement("ui-radio");
     radio.setAttribute("value", option.value);
+    radio.toggleAttribute("disabled", option.disabled);
     radio.append(document.createElement("ui-radio-indicator"));
     row.append(radio, option.label);
+    if (option.reason) {
+      const reason = document.createElement("span");
+      reason.setAttribute("data-checkpoint-option-reason", "");
+      reason.textContent = option.reason;
+      row.append(reason);
+    }
     group.append(row);
   }
   const wrapper = document.createElement("kind-internal-radio");

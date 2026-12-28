@@ -1,5 +1,6 @@
 <script module lang="ts">
   export const variants = [
+    "host-scroller",
     "chat",
     "empty",
     "chat-10",
@@ -40,21 +41,22 @@
     ConversationSkeleton,
     ConversationViewport,
   } from "../../../../src/svelte/conversation/index.js";
-  import { type ConversationStates, restoreRows, retryRecorder } from "../../shared/conversation.js";
+  import {
+    type ConversationStates,
+    restoreRows,
+    retryRecorder,
+    conversationLines as lines,
+    turnPreviewFixture,
+  } from "../../shared/conversation.js";
   import { expose } from "../../shared/expose.js";
   import Earlier from "./conversation/Earlier.svelte";
+  import HostScroller from "./conversation/HostScroller.svelte";
   import Restore from "./conversation/Restore.svelte";
 
   type Message = { id: string; role: "user" | "assistant"; text: string };
 
   let { variant, params }: { variant: string; params: URLSearchParams } = $props();
 
-  const lines = [
-    "How do I keep a chat scrolled to the newest reply?",
-    "Follow the end while the reader is at the bottom, and let go the moment they scroll up. A jump control brings them back, with a count of what arrived while they were away.",
-    "And long histories?",
-    "Render only the rows in view and measure each one as it mounts, so the scrollbar stays steady.",
-  ];
   const message = (serial: number, prefix = "m"): Message => ({
     id: `${prefix}${serial}`,
     role: serial % 2 === 0 ? "user" : "assistant",
@@ -151,7 +153,9 @@
   <ConversationRow value={message.id} {index}>{@render bubble(message)}</ConversationRow>
 {/snippet}
 
-{#if variant === "restore"}
+{#if variant === "host-scroller"}
+  <HostScroller />
+{:else if variant === "restore"}
   <Restore count={restoreRows(params)} />
 {:else if variant === "earlier"}
   <Earlier />
@@ -166,6 +170,7 @@
       onVisibleRangeChange={variant === "navigation" ? (value) => { range = value; } : undefined}
       {turnStart}
       turnMarks={variant === "turns-virtual" ? [0, 500, 998] : undefined}
+      turnPreview={variant === "turns-virtual" ? turnPreviewFixture : undefined}
       class={frame}
     >
       <ConversationViewport>

@@ -216,6 +216,54 @@ test("the turn rail moves focus without scrolling the conversation until a mark 
   await expect(second).toBeFocused();
 });
 
+test("the turn rail is a short stack of ticks centered at the edge, marking the turn in view", async ({
+  page,
+}) => {
+  await open(page, "turns-virtual");
+  await atEnd(page);
+  const rail = page.getByRole("group", { name: "Conversation turns" });
+  const ticks = rail.getByRole("button");
+  await expect(ticks.nth(2)).toHaveAttribute("aria-current", "true");
+  const [box, view] = await Promise.all([
+    rail.evaluate((el) => {
+      const ticks = [...el.querySelectorAll("button")].map((tick) => tick.getBoundingClientRect());
+      return { top: ticks[0]?.top ?? 0, bottom: ticks.at(-1)?.bottom ?? 0 };
+    }),
+    page
+      .locator('[data-slot="kind-conversation-marks"]')
+      .evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+  ]);
+  expect(box.bottom - box.top).toBeLessThan(60);
+  expect(Math.abs((box.top + box.bottom) / 2 - (view.top + view.bottom) / 2)).toBeLessThan(4);
+  await ticks.nth(1).click();
+  await expect(page.locator('[data-message="m500"]')).toBeInViewport();
+  await expect(ticks.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(ticks.nth(2)).not.toHaveAttribute("aria-current");
+});
+
+test("a turn tick previews its turn beside it on hover and keyboard focus", async ({ page }) => {
+  await open(page, "turns-virtual");
+  const rail = page.getByRole("group", { name: "Conversation turns" });
+  const second = rail.getByRole("button", { name: "Turn 2" });
+  const card = page.getByRole("tooltip");
+  await second.hover();
+  await expect(card).toContainText("How do I keep a chat scrolled to the newest reply?");
+  await expect(card.locator("time")).toHaveAttribute("datetime", "2026-11-14T22:14:00Z");
+  await expect(second).toHaveAttribute("aria-describedby", /.+/);
+  const [tick, box] = await Promise.all([
+    second.evaluate((el) => el.getBoundingClientRect().left),
+    card.evaluate((el) => el.getBoundingClientRect().right),
+  ]);
+  expect(box).toBeLessThanOrEqual(tick);
+  await page.mouse.move(0, 0);
+  await expect(card).toHaveCount(0);
+  await second.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(card).toContainText("And long histories?");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+});
+
 test("scrolling up shows the jump control with the new-message count and announces it", async ({ page }) => {
   await open(page);
   await atEnd(page);

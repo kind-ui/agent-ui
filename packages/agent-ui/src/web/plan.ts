@@ -11,7 +11,10 @@ import type { AttributeProperties, UiChangeEvent, UiElement, UiPartElement } fro
 
 type PlanItem = PlanState["items"][number];
 
-const DEFAULT_PARTS = `<kind-plan-trigger><button><kind-plan-icon></kind-plan-icon><kind-plan-title></kind-plan-title><kind-plan-meta></kind-plan-meta></button></kind-plan-trigger><kind-plan-content><kind-plan-list></kind-plan-list></kind-plan-content><kind-plan-accept><button><span data-kind-pending-mark data-status-mark data-status="running" aria-hidden="true"></span>Accept plan</button></kind-plan-accept><kind-plan-outcome><kind-plan-outcome-icon></kind-plan-outcome-icon>Accepted</kind-plan-outcome>`;
+const SUMMARY = `<kind-plan-icon></kind-plan-icon><kind-plan-title></kind-plan-title><kind-plan-meta></kind-plan-meta>`;
+const TRIGGER = `<kind-plan-trigger><button>${SUMMARY}</button></kind-plan-trigger>`;
+const HEADER = `<kind-plan-header>${SUMMARY}</kind-plan-header>`;
+const DEFAULT_PARTS = `${TRIGGER}<kind-plan-content><kind-plan-list></kind-plan-list></kind-plan-content><kind-plan-accept><button><span data-kind-pending-mark data-status-mark data-status="running" aria-hidden="true"></span>Accept plan</button></kind-plan-accept><kind-plan-outcome><kind-plan-outcome-icon></kind-plan-outcome-icon>Accepted</kind-plan-outcome>`;
 const PROGRESS_PARTS = `<ui-progress><ui-progress-label></ui-progress-label><ui-progress-track><ui-progress-indicator></ui-progress-indicator></ui-progress-track></ui-progress>`;
 const ITEM_PARTS = `<kind-plan-item-icon></kind-plan-item-icon><kind-plan-item-title></kind-plan-item-title><kind-plan-item-description></kind-plan-item-description>`;
 
@@ -33,6 +36,17 @@ function move(list: Movable, item: Element, before: Element | null): void {
   if (list.moveBefore && item.isConnected) list.moveBefore(item, before);
   else list.insertBefore(item, before);
 }
+
+// Swaps the trigger it wrote for the header, or back, as `collapsible` changes, so only one holds the title.
+const drawSummary = (el: Element, collapsible: boolean) => {
+  const head = el.querySelector(":scope > kind-plan-trigger, :scope > kind-plan-header");
+  if (!head || !owned.has(head) || (head.localName === "kind-plan-trigger") === collapsible) return;
+  const template = el.ownerDocument.createElement("template");
+  template.innerHTML = collapsible ? TRIGGER : HEADER;
+  const next = template.content.firstElementChild as Element;
+  owned.add(next);
+  head.replaceWith(next);
+};
 
 /**
  * Adds an item for each one the list lacks, in order, removes the items it added for ones that left or that a
@@ -84,7 +98,7 @@ const drawProgress = (part: Element | null, { done, total, percent }: PlanState[
 };
 
 /**
- * `<kind-plan label="…">` fills in its trigger, content, Accept button and "Accepted" when it has no children, and
+ * `<kind-plan label="…">` fills in its trigger (a `kind-plan-header` while `collapsible` is false), content, Accept button and "Accepted" when it has no children, and
  * an empty `kind-plan-progress` you write with a UI SDK Progress. Set `items` as a property: its list gets a
  * `kind-plan-item` for each item it lacks, in order, and every item's empty parts get the item's mark, title and
  * description. Write a `<kind-plan-item value="…">` to render an item yourself. The `can-accept` attribute
@@ -98,7 +112,7 @@ export function definePlan(): void {
       kinds: { canAccept: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => ((el as KindPlanElement).canAccept ? {} : { onAccept: undefined }),
-      defaults: { agentConfirm: true },
+      defaults: { agentConfirm: true, collapsible: true },
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -112,9 +126,14 @@ export function definePlan(): void {
       },
       api: ["isOpen", "setOpen", "expand", "collapse", "toggle", "getItems"],
       render: (el, instance) => {
-        if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
+        if (!el.firstElementChild) {
+          el.innerHTML = DEFAULT_PARTS;
+          const head = el.querySelector(":scope > kind-plan-trigger");
+          if (head) owned.add(head);
+        }
         const draw = () => {
-          const { title, progress, items } = instance.get() as PlanState;
+          const { title, progress, items, collapsible } = instance.get() as PlanState;
+          drawSummary(el, collapsible);
           fill(el.querySelector("kind-plan-title"), title);
           fill(el.querySelector("kind-plan-meta"), `${progress.done} of ${progress.total}`);
           drawProgress(el.querySelector("kind-plan-progress"), progress);
@@ -138,6 +157,7 @@ export function definePlan(): void {
       },
     },
     trigger: { tag: "kind-plan-trigger", target: wrappedButton, display: "contents" },
+    header: "kind-plan-header",
     icon: "kind-plan-icon",
     title: "kind-plan-title",
     meta: "kind-plan-meta",
@@ -173,6 +193,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "kind-plan": KindPlanElement;
     "kind-plan-trigger": HTMLElement;
+    "kind-plan-header": HTMLElement;
     "kind-plan-icon": HTMLElement;
     "kind-plan-title": HTMLElement;
     "kind-plan-meta": HTMLElement;

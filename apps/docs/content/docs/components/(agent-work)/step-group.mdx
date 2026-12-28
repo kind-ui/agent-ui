@@ -30,7 +30,7 @@ StepGroup
     └── StepGroupChildren
 ```
 
-`StepGroup` renders these parts and puts its children, your rows, in `StepGroupChildren`. The trigger is a native button named by the title and the meta, like "Read auth.ts and ran npm test, 1 failed, 41 sec". `StepGroupIcon` is the group's status mark. To arrange the parts yourself, render them inside `StepGroupRoot`.
+`StepGroup` renders these parts and puts its children in `StepGroupChildren`. They're the group's content: usually your rows, but anything that should show when the group opens, like a summary or a link to a full log, goes there too. The trigger is a native button named by the title and the meta, like "Read auth.ts and ran npm test, 1 failed, 41 sec". `StepGroupIcon` is the group's status mark. To arrange the parts yourself, render them inside `StepGroupRoot`.
 
 ## Usage
 
@@ -95,9 +95,20 @@ function Work() {
 }
 ```
 
-The header always renders a button, even for one row. Enter and Space toggle it, and `aria-expanded` follows `open`. The header has no panel, viewport or `aria-controls`. Your list decides how to show and hide its rows, where focus goes when they close, and whether to fold them after the work finishes.
+The header always renders a button, even for one row. Enter and Space toggle it, and `aria-expanded` follows `open`. The header has no panel or viewport; pass `controls` with your rows' element IDs and its `aria-controls` names them. Your list decides how to show and hide its rows, where focus goes when they close, and whether to fold them after the work finishes.
 
-On Web Components, call `defineStepGroupHeader()` from the Step Group file and use `<kind-step-group-header count="2" meta="Ready for review"></kind-step-group-header>`. Listen for `openchange` on the header and read `event.detail.value` to update your rows. Set the header's `open` property to change it from your own code.
+On Web Components, call `defineStepGroupHeader()` from the Step Group file and use `<kind-step-group-header count="2" meta="Ready for review"></kind-step-group-header>` (`controls` is an attribute). Listen for `openchange` on the header and read `event.detail.value` to update your rows. Set the header's `open` property to change it from your own code.
+
+### Content Beside Your Rows
+
+When the group should keep content of its own beside rows your list renders, like a link to the full log, use `StepGroup` instead of the header. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them beside the group's content, and the group won't fold while focus or a selection is in either. Show or hide the rows from `open` and `onOpenChange`. The content opens and closes with the group and holds only what you pass as children.
+
+```tsx
+<StepGroup items={items} controls="turn-4-rows" open={open} onOpenChange={setOpen}>
+  <a href={logUrl}>Open the full log</a>
+</StepGroup>
+{open ? <div id="turn-4-rows">{renderRows(items)}</div> : null}
+```
 
 ### Large Groups
 

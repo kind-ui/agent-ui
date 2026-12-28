@@ -35,3 +35,21 @@ test("the host's accepted wins, and leaving it out again falls back to the call"
   plan.setOptions(options);
   assert.equal(plan.get().accepted, false);
 });
+
+test("a plan that isn't collapsible always shows its items under a plain header", () => {
+  const { slots } = planPrimitive;
+  const plan = planPrimitive({ items: items("a", "b"), collapsible: false, defaultOpen: false });
+  const state = plan.get();
+  assert.equal(state.open, true);
+  assert.equal(slots.trigger.present(state, plan.part("trigger")), false);
+  assert.equal(slots.header.present(state, plan.part("header")), true);
+  assert.equal(slots.content.attrs(state, plan.part("content")).hidden, undefined);
+  assert.equal(plan.api.collapse(), false);
+  assert.equal(plan.api.toggle(), false);
+  assert.equal(plan.get().open, true);
+  plan.setOptions({ items: items("a", "b") });
+  assert.equal(slots.trigger.present(plan.get(), plan.part("trigger")), true);
+  assert.equal(slots.header.present(plan.get(), plan.part("header")), false);
+  assert.equal(plan.api.collapse(), true);
+  plan.destroy();
+});

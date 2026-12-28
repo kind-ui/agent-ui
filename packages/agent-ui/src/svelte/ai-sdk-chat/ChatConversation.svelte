@@ -16,6 +16,8 @@
   import { branchesOf } from "@kind-ui/agent-ui/adapters/ai-sdk/branches";
   import {
     chatMarkdown,
+    chatTurnPreview,
+    createMinimapTurnStart,
     chatViewFor,
     createNewSince,
     createSearchMessages,
@@ -80,6 +82,7 @@
     search = true,
     positionKey,
     anchorTurns = true,
+    turnPreview,
     rewind = false,
     announceActivity = false,
     lastSeenAt,
@@ -123,6 +126,9 @@
   const estimateRow = (index: number) =>
     rowEstimate(view.messages[index], group !== false);
   const turnStart = (index: number) => view.messages[index]?.role === "user";
+  const turnsOf = createMinimapTurnStart();
+  const minimapTurnStart = $derived(props.minimap ? turnsOf(view.messages) : undefined);
+  const defaultTurnPreview = (index: number) => chatTurnPreview(view.messages, index);
   // The rows in view with their messages: a row whose message is gone leaves with it, rather than reading the message
   // as it goes, while the virtualizer still counts it.
   const inView = (rows: Pick<ConversationState, "rows">["rows"]) =>
@@ -182,6 +188,8 @@
   {rowKey}
   {estimateRow}
   turnStart={anchorTurns ? turnStart : undefined}
+  {minimapTurnStart}
+  turnPreview={turnPreview ?? defaultTurnPreview}
   activity={announceActivity ? {
     thread: chat.id,
     status: view.activityStatus,

@@ -27,7 +27,7 @@ CI is the browser gate. `node scripts/affected-specs.mjs --ci` (in the Browser p
 - **Smoke:** for unknown reach (a lockfile, browser config, CI workflow, or unreadable diff), a default manual run, or an affected plan that exceeds the cap. Each wave group runs one case each for Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat, and each root group runs one parity and one hydration case per component: nine jobs in all. Browser plan lists any affected specs that smoke replaced.
 - **None:** docs-only and Markdown-only diffs, or tooling and other files no browser spec reaches. These path filters run inside Changes so the required `Check` still reports on docs PRs.
 
-Ordinary PRs cap browser work at ten jobs: six wave groups plus three shorter root groups, with room for an extra shard when all nine groups are affected. The 150-test wave split targets about 10 minutes including setup; the 20-minute timeout is a guard, not a runtime estimate. If any wave group exceeds 300 tests or the matrix needs more than ten jobs, run smoke instead of the full suite. Browser plan primes the npm and Chromium caches before shards start, including on a cache miss. Shards restore those caches rather than downloading Chromium independently; system packages are cached by runner image and Playwright version.
+Ordinary PRs cap browser work at ten jobs: six wave groups plus three shorter root groups, with room for an extra shard when all nine groups are affected. The 150-test wave split targets about 10 minutes including setup; the 20-minute timeout is a guard, not a runtime estimate. If any wave group exceeds 300 tests or the matrix needs more than ten jobs, run smoke instead of the full suite. Browser plan primes the npm and Chromium caches before shards start, including on a cache miss. Every job's setup restores `node_modules` saved by the last push to `main` with the same lockfile and `.nvmrc`, and runs `npm ci` only without one; pull requests never save it, and release and version jobs never read it. Shards restore those caches rather than downloading Chromium independently; system packages are cached by runner image and Playwright version.
 
 #### Cold-render budget
 
@@ -66,6 +66,14 @@ Stacked layers target another layer's branch, not `main`, so they don't trigger 
 Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, Svelte and Solid wherever those specs are listed. Leave `KIND_LAYERS` unset to include all five. Skip local browser tests if the change reaches no browser spec. Run the full suite only in CI, on a release PR or via `workflow_dispatch` with `full-browser` enabled.
 
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
+
+When iterating on one local spec, set `KIND_WARMUP=0` to avoid preloading unrelated fixture pages:
+
+```sh
+KIND_WARMUP=0 KIND_LAYERS=solid npm run test:browser -- tests/browser/wave-1/indicators.spec.ts --project=wave-1-solid
+```
+
+The first test then pays for its own cold fixture load. If it times out loading the page, rerun with warm-up enabled. CI always retains warm-up on standard browser runs.
 
 ## Rules
 

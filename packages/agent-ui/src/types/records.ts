@@ -44,7 +44,16 @@ export interface StepGroupItem {
 /** A decision on an edit that's already applied: kept, or undone. */
 export type DiffDecision = "kept" | "undone";
 
-/** One file a run changed, for Diff. Give a unified `patch`, or `before` and `after` to diff. */
+/** A parsed unified-diff hunk. Lines retain their leading space, `+`, `-` or `\` marker. */
+export interface DiffHunkInput {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: readonly string[];
+}
+
+/** One file a run changed, for Diff. Give `patch`, `hunks`, or `before` and `after`. */
 export interface DiffFile {
   path: string;
   /** The path before a rename. */
@@ -55,6 +64,14 @@ export interface DiffFile {
   language?: string;
   /** A unified diff of this file, as `git diff` writes it. While `streaming`, only its complete changes show. */
   patch?: string;
+  /** Already-parsed hunks in file order. Pass a new array when they change. */
+  hunks?: readonly DiffHunkInput[];
+  /** Set to `false` until the host supplies the file's changes. */
+  loaded?: boolean;
+  /** The addition count to show while `loaded` is `false`. */
+  additions?: number;
+  /** The deletion count to show while `loaded` is `false`. */
+  deletions?: number;
   before?: string;
   after?: string;
   /**
@@ -73,24 +90,32 @@ export interface DiffFile {
 /** A review comment in a `DiffThread`. */
 export interface DiffComment {
   id: string;
-  /** Plain text. Text in backticks shows as code. */
+  /** Markdown source. */
   body: string;
   author?: MessageAuthor;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
-/** Review comments on a line or a range of lines of a Diff's file. */
-export interface DiffThread {
+/** A file-level thread or a thread on one side of a diff. */
+export type DiffThread = {
   id: string;
   path: string;
-  /** Which file the line numbers count in: `"old"` for removed lines, `"new"` for added and unchanged ones. */
-  side: "old" | "new";
-  /** The line it's on, or the last line of its range. */
-  line: number;
-  /** The range's first line, on the same side. */
-  startLine?: number;
   comments: DiffComment[];
   resolved?: boolean;
-}
+} & DiffCommentAnchor;
+
+/** Omit the coordinates for a comment on the file itself. */
+export type DiffCommentAnchor =
+  | { side?: never; line?: never; startLine?: never }
+  | {
+      /** `"old"` for removed lines, `"new"` for added or unchanged lines. */
+      side: "old" | "new";
+      /** The line, or the last line of a range. */
+      line: number;
+      /** The first line of a range, on the same side. */
+      startLine?: number;
+    };
 
 /** A conversation in a list of them. */
 export interface Thread {
@@ -319,6 +344,15 @@ export interface PickerItem<Icon = unknown> {
   group?: string;
   disabled?: boolean;
   items?: PickerItem<Icon>[];
+  /**
+   * A keyboard shortcut shown at the row's end, in UI SDK's shortcut syntax, like `"mod+shift+p"`. It's only shown:
+   * the host registers the key.
+   */
+  shortcut?: string;
+  /** Whether a toggle the row runs is on, shown with a check whatever is chosen. Leave it out for other rows. */
+  checked?: boolean;
+  /** Whether choosing it closes the list, over the picker's own `closeOnSelect`. */
+  closeOnSelect?: boolean;
 }
 
 /** A footer row of a picker, like "More models". */
@@ -327,6 +361,10 @@ export interface PickerAction<Icon = unknown> {
   label: string;
   description?: string;
   icon?: Icon;
+  /** A keyboard shortcut shown at the row's end, in UI SDK's shortcut syntax. The host registers the key. */
+  shortcut?: string;
+  /** Whether running it closes the list, over the picker's own `closeOnSelect`. */
+  closeOnSelect?: boolean;
 }
 
 /** A tool an MCP server offers, on or off for the agent. */

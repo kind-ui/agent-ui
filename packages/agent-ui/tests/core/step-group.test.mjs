@@ -39,6 +39,27 @@ test("a standalone header names host rows without claiming an internal panel", a
   }
 });
 
+test("a header given controls names the host's rows", () => {
+  const { slots } = stepGroupHeaderPrimitive;
+  const header = stepGroupHeaderPrimitive({ count: 2, controls: " row-a row-b " });
+  const trigger = header.part("trigger");
+  try {
+    assert.equal(slots.trigger.attrs(header.get(), trigger)["aria-controls"], "row-a row-b");
+    header.setOptions({ count: 2 });
+    assert.equal(slots.trigger.attrs(header.get(), trigger)["aria-controls"], undefined);
+  } finally {
+    header.destroy();
+  }
+});
+
+test("the header declares every Step Group option it inherits", () => {
+  const dropped = new Set(["minItems", "virtualize", "onRowsChange"]);
+  const missing = Object.keys(stepGroupPrimitive.options).filter(
+    (key) => !dropped.has(key) && !(key in stepGroupHeaderPrimitive.options),
+  );
+  assert.deepEqual(missing, []);
+});
+
 test("the header requests controlled changes without opening until the host accepts", () => {
   const calls = [];
   const options = {
@@ -239,4 +260,18 @@ test("steps finishing together read as one sentence", () => {
     stepGroupFinished([item("a", "complete", "read"), item("b", "cancelled", "run")], kinds),
     "2 steps finished, 1 stopped",
   );
+});
+
+test("with controls, the trigger controls the group's own content and the host's rows", () => {
+  const items = [item("a", "running"), item("b", "pending"), item("c", "pending")];
+  const group = stepGroupPrimitive({ items, controls: " row-a row-b " });
+  const { slots } = stepGroupPrimitive;
+  const trigger = group.part("trigger");
+  const content = group.part("content");
+  assert.equal(slots.content.present?.(group.get(), content) ?? true, true);
+  const id = slots.content.attrs(group.get(), content).id;
+  assert.equal(slots.trigger.attrs(group.get(), trigger)["aria-controls"], `${id} row-a row-b`);
+  group.setOptions({ items });
+  assert.equal(slots.trigger.attrs(group.get(), trigger)["aria-controls"], id);
+  group.destroy();
 });

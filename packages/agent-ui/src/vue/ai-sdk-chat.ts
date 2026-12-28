@@ -33,8 +33,10 @@ import {
   type ChatChangeDecisions,
   chatGroup,
   chatMarkdown,
+  chatTurnPreview,
   chatViewFor,
   composerSends,
+  createMinimapTurnStart,
   createNewSince,
   createSearchMessages,
   decide,
@@ -66,6 +68,7 @@ import {
   type AttachmentItem,
   type CheckpointScope,
   type ConversationController,
+  type ConversationOptions,
   type ConversationPosition,
   createConversationController,
   createSpeechSynthesis,
@@ -435,6 +438,7 @@ export interface ChatConversationProps<UI extends UIMessage = UIMessage> {
    * @default true
    */
   anchorTurns?: boolean;
+  turnPreview?: ConversationOptions["turnPreview"];
   /**
    * A minimap of the chat beside the scrollbar: a line per message, each turn marked, and the part in view. Pressing
    * or dragging on it moves there.
@@ -925,12 +929,15 @@ export const ChatConversation = defineComponent(
     };
     const estimateRow = (index: number) => rowEstimate(messages.value[index], grouped());
     const turnStart = (index: number) => messages.value[index]?.role === "user";
+    const defaultTurnPreview = (index: number) => chatTurnPreview(messages.value, index);
     // Listed by name, so a bare `rewind` attribute is `""`.
     const later = (message: ChatViewMessage, index: number) =>
       props.rewind !== undefined && props.rewind !== false && message.role === "user" && message.revisable
         ? Math.max(0, messages.value.length - 1 - index)
         : undefined;
     const minimap = () => props.minimap !== undefined && props.minimap !== false;
+    const turnsOf = createMinimapTurnStart();
+    const minimapTurnStart = computed(() => (minimap() ? turnsOf(messages.value) : undefined));
     const newSinceOf = createNewSince();
     const newSince = () => newSinceOf(messages.value, { id: props.lastSeenId, at: props.lastSeenAt });
     // Reads the newest messages when called, so the rows keep one function.
@@ -1064,6 +1071,8 @@ export const ChatConversation = defineComponent(
           estimateRow,
           // Listed by name, so a bare `anchor-turns` attribute is `""`.
           ...(props.anchorTurns !== false && { turnStart }),
+          minimapTurnStart: minimapTurnStart.value,
+          turnPreview: props.turnPreview ?? defaultTurnPreview,
           turnMarks: props.turnMarks,
           minimap: minimap(),
           activity: props.announceActivity
@@ -1092,6 +1101,7 @@ export const ChatConversation = defineComponent(
       "search",
       "positionKey",
       "anchorTurns",
+      "turnPreview",
       "minimap",
       "rewind",
       "announceActivity",

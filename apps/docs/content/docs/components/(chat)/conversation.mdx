@@ -9,7 +9,7 @@ import ConversationStatesExample from "../../../../examples/conversation/states"
 
 Use a conversation to scroll the messages of a chat. It keeps the newest message in view while the reader is at the end, and lets go as soon as they scroll away.
 
-<Example caption="Scroll up to read earlier messages, then press Jump to latest to return to the end and follow again.">
+<Example caption="Hover or focus a tick in the turn rail to preview its turn. Press a tick to jump there, or Jump to latest to return to the end.">
   <ConversationExample />
 
   <ExampleCode example="conversation/basic" />
@@ -125,9 +125,31 @@ Pass `marks` the indexes of messages to point out, like the ones a search matche
 </Conversation>
 ```
 
-Pass `turnMarks` a list of distinct message indexes in conversation order to add a jump rail for turns. Tab reaches the rail once. Use Up Arrow, Down Arrow, Home, or End to move between turns, and Enter or Space to jump. Shift+Tab returns to the conversation. In Web Components, set `turnMarks` as a property and add an empty `<kind-conversation-marks>`.
+Pass `turnMarks` a list of distinct message indexes in conversation order to add a turn rail: a short stack of ticks at the conversation's edge, centered down it, one per turn. The tick for the turn in view is wider and brighter, and ticks near the pointer widen too. A thread with more than 15 turns shows a window of ticks around the current one. Hover or focus a tick to preview its turn beside it, and press it to jump there. Tab reaches the rail once. Use Up Arrow, Down Arrow, Home, or End to move between turns, and Enter or Space to jump. Shift+Tab returns to the conversation. In Web Components, set `turnMarks` as a property and add an empty `<kind-conversation-marks>`.
 
-Pass `minimap` to draw the whole conversation to scale in the same place: a short line where each turn starts, a block for its answer, and a window over the part in view. Pressing or dragging on it moves there. It's one background and two custom properties written once a frame, so a thread of any length adds no elements and scrolling renders nothing. Turns come from `turnStart`; without it the minimap is one block with the window over it. It's a pointer aid, hidden from screen readers: the turn rail and search are the keyboard's way around. In Web Components, set `minimap` and add an empty `<kind-conversation-marks>`, which gets its `<kind-conversation-minimap>`.
+Set the ticks' size, spacing and colors on the conversation with `--kind-conversation-turn-tick-height`, `--kind-conversation-turn-tick-width`, `--kind-conversation-turn-tick-width-active`, `--kind-conversation-turn-gap`, `--kind-conversation-turn-tick-color`, `--kind-conversation-turn-tick-color-active` and `--kind-conversation-turn-tick-color-focus`, the keyboard-focused tick's color.
+
+Pass `minimap` to draw the whole conversation to scale, with a mark at each turn and a window over the part in view. Set `minimapTurnStart` to identify turns by row index without changing how new turns scroll. If you omit it, the minimap uses `turnStart`.
+
+Pass `turnPreview(index)` to give each turn a `{ title, excerpt, time }`, where `index` is the turn's message index and `time` an ISO date-time, shown as "Yesterday, 10:14 PM" in the page's language and time zone. The rail's ticks and the minimap's marks show it. Hover or focus a mark to read it. Tab enters the minimap once. Use Up Arrow, Down Arrow, Home, or End to move between marks, and Enter or Space to jump. Press Escape to close a preview without moving focus. Press or drag the track to move through the conversation.
+
+In Web Components, set `minimap` and add an empty `<kind-conversation-marks>`, which gets its `<kind-conversation-minimap>`. Set `minimapTurnStart` and `turnPreview` as properties.
+
+### Minimap for Your Own Scroller
+
+Place `FollowMinimap` beside the viewport and give it the same height. In a flex row, let the viewport take the remaining width with `flex: 1` and `min-inline-size: 0`. Pass the connected `followController`, configured with your virtualizer's `scrollToIndex`, and the turns in conversation order. Each `offset` is the row's start in pixels from the top of the scrollable content. A turn jump leaves follow mode and calls your virtualizer with that turn's `index`.
+
+```tsx
+<FollowMinimap
+  followController={follow}
+  turns={[
+    { index: 0, offset: 0, preview: { title: "Check the export", excerpt: "I found the timeout." } },
+    { index: 8, offset: 640, preview: { title: "Retry the failed pages" } },
+  ]}
+/>
+```
+
+For Web Components, call `defineConversation()` and set `followController` and `turns` on a `<kind-follow-minimap>` element. Neither version needs a Conversation root.
 
 ### Long Conversations
 
