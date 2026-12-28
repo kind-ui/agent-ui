@@ -54,6 +54,12 @@ The design system is the "System" section of `docs/design-principles.md`: tokens
 - **Before you push:** run `npm run check:fast`, `unslop` and `expert-review`. For changes that reach browser tests, run the targeted specs across React, Web, Vue, Svelte and Solid wherever the specs are listed. The full suite runs only in [CI on release PRs or on demand](.github/CI.md#full-browser-suite).
 - **Browser verification:** a PR reports what was checked in a real browser: keyboard, focus, reduced motion (`prefers-reduced-motion` and the `motion` option), and light and dark. Component PRs include light and dark screenshots, taken with nothing focused unless they show focus. Axe passing does not establish animation quality; check motion by eye and say what was not checked.
 
+### Bundle size budgets
+
+`npm run check:size` measures minified gzip bytes. In `scripts/size-budgets/`, `entries/<subpath>.json` budgets a package entry (`entries/index.json` for `.`), and `core/<export>.json` budgets a standalone `./core` export. `limit` counts the whole bundle unless the file sets `lazy` limits, in which case it counts only the eager chunks. A `coreLazy` limit in a component file budgets a lazy chunk in the **full** `./core` bundle, not in the standalone export.
+
+If an overage is intentional, record the measured size and reason in the affected file's `notes` and keep the new cap within 50 B of the measurement. For intentional growth in the full `./core` bundle, compare its eager and total sizes with the base branch's measurements and add the corresponding byte differences to that component's cumulative `coreDelta.eager` and `coreDelta.total`. Add a standalone budget for the export if it doesn't have one. Leave the aggregate baselines in `entries/core.json` alone: the checker adds each component's explicit adjustments to them and checks the actual eager and total sizes against the resulting caps. Standalone and lazy caps don't contribute to the aggregate caps. Don't raise unrelated budgets.
+
 ### Streaming UX acceptance checklist
 
 Every component that shows streamed content passes these before its PR is ready:
@@ -81,7 +87,7 @@ Wave 6 Tasks 2 to 11 branch from Task 1 and land in any order (plan D21), so the
 | `THIRD_PARTY_NOTICES.md` | one line per task naming the Lucide glyphs it adds |
 | `AGENTS.md` | the task's "UI SDK API notes" bullet |
 
-Find yours with `git grep -n "wave-6-task-<n>:"`. Keep your marker line and the blank line under it, add your lines after that blank line, and end them with one blank line, so two tasks' lines never touch and git merges them cleanly. Biome's `organizeImports` sorts exports only between comments that a blank line separates, so exports under a marker stay there, sorted among themselves. Never edit or move another task's marker. JSON files (`size-budget.json`, `apps/docs/content/docs/components/meta.json`) can't hold markers: a task that lands after another rebases and keeps both, as it does for entries appended to a section of `.agents/experts/*/decisions.md`. Tasks 2 to 11 leave each `decisions.md`'s `Last reviewed:` line alone, since all of them would change it, and name the reviewed commit in their PR; Task 12 moves it. Remove the markers once Tasks 2 to 11 have landed.
+Find yours with `git grep -n "wave-6-task-<n>:"`. Keep your marker line and the blank line under it, add your lines after that blank line, and end them with one blank line, so two tasks' lines never touch and git merges them cleanly. Biome's `organizeImports` sorts exports only between comments that a blank line separates, so exports under a marker stay there, sorted among themselves. Never edit or move another task's marker. `apps/docs/content/docs/components/meta.json` can't hold markers: a task that lands after another rebases and keeps both, as it does for entries appended to a section of `.agents/experts/*/decisions.md`. Tasks 2 to 11 leave each `decisions.md`'s `Last reviewed:` line alone, since all of them would change it, and name the reviewed commit in their PR; Task 12 moves it. Remove the markers once Tasks 2 to 11 have landed.
 
 ## Generative UI shared-file markers
 
@@ -96,7 +102,7 @@ Generative UI lands lane by lane: G1 the processor, G2 the React and Web surface
 | `THIRD_PARTY_NOTICES.md` | material the lane copies (`g1`, `g2`, `g4a`, `g4b`, `g5`, `g6`) and the Lucide glyphs it adds (`g2`, `g4a`, `g4b`) |
 | `AGENTS.md` | the lane's "UI SDK API notes" bullet (every lane) |
 
-Find yours with `git grep -n "genui-<lane>:"`, and follow the Wave 6 rules above: add your lines after your marker and the blank line under it, end them with one blank line, and never edit or move another lane's marker. A file one lane edits at a time has no marker: each layer's manifest belongs to its G3 session, and G2, which creates the generative UI registry items and block maps, adds `g4a` and `g4b` markers to them. JSON files (`size-budget.json`, `packages/agent-ui/package.json`) can't hold markers: a lane that lands after another rebases and keeps both. Remove the markers once G7 has landed.
+Find yours with `git grep -n "genui-<lane>:"`, and follow the Wave 6 rules above: add your lines after your marker and the blank line under it, end them with one blank line, and never edit or move another lane's marker. A file one lane edits at a time has no marker: each layer's manifest belongs to its G3 session, and G2, which creates the generative UI registry items and block maps, adds `g4a` and `g4b` markers to them. `packages/agent-ui/package.json` can't hold markers: a lane that lands after another rebases and keeps both. Remove the markers once G7 has landed.
 
 ## Framework layers: shared interfaces
 

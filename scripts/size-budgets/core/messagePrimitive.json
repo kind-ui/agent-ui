@@ -1,0 +1,4 @@
+{
+  "limit": 52850,
+  "notes": "Raised 52,800 to 52,850. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring."
+}

@@ -6,3 +6,5 @@
 4. Add a changeset (`npm run changeset`) for user-facing changes.
 
 Hand-written focus, keyboard, scroll, or ARIA code is allowed only for the exceptions in spec §2. A new exception needs a spec change first.
+
+If your change affects bundle size, run `npm run check:size`. Investigate any overage before raising a cap. For intentional growth, edit the affected file under [`scripts/size-budgets/`](scripts/size-budgets), keep the cap within 50 B of the measured size, and write the measurement and reason in that file's `notes`. See [Bundle size budgets](AGENTS.md#bundle-size-budgets) for `./core` aggregate changes.
