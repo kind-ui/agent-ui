@@ -70,6 +70,8 @@ Last reviewed: 6b28b677
 
 - Sidebar's api is `isExpanded`/`setExpanded`, not `isOpen`/`setOpen`, and its `open` state is true only for the modal drawer: UI SDK's agent bridge treats `setOpen` with `open: false` as a closed popup (it opens it to look for a button, then closes it, collapsing an expanded panel) and `open: true` as a popup over the page. So the bridge adds no generic `press` to a Sidebar; agents use `open`/`close`.
 
+- Conversation Search's `rangesOf` searches short slices after each match, so a long message costs linear time. Its ranges differ from one search over the rest of the text only after U+10795, U+107A2 or U+107A5, which UI SDK's folding shortens from two UTF-16 units to one, shifting every later index in that search. The old offsets were already wrong there, so they aren't reproduced.
+
 ## Known and open (don't report again, check whether fixed)
 
 - `startOpening` (`step/base.ts`) works around UI SDK `animateIn` holding `data-starting-style` for a frame and a timeout; ask UI SDK for an option to start at once, then drop it (E1 review).

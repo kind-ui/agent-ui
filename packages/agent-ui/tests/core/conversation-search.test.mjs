@@ -48,5 +48,7 @@ test("findMatches finds matches wherever they fall in a long message", () => {
     // 𐐀 and 𐐨 are one letter in two cases, each a surrogate pair.
     assert.deepEqual(starts(`𐐀x${"-".repeat(gap)}𐐨X`, "𐐀x"), [0, 3 + gap]);
     assert.deepEqual(starts(`e${"𐐀".repeat(gap)}É`, "e"), [0, 1 + 2 * gap]);
+    assert.deepEqual(starts(`\udc00${"-".repeat(gap)}𐐀\udc00`, "\udc00"), [0, gap + 3]);
+    assert.deepEqual(starts(`\udc00x${"-".repeat(gap)}𐐀x`, "\udc00x"), [0]);
   }
 });
