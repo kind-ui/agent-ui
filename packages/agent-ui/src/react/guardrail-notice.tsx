@@ -54,40 +54,49 @@ export const GuardrailNoticeActions = parts.Actions;
 export const GuardrailNoticeDismiss = parts.Dismiss;
 
 export type GuardrailNoticeTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_GUARDRAIL_NOTICE_TITLE_CHILDREN: GuardrailNoticeTitleProps["children"] = ({ label }) => label;
 
 /** The `label`, else "Response blocked" or "Response filtered", unless you pass children. */
 export function GuardrailNoticeTitle({
-  children = ({ label }) => label,
+  children = DEFAULT_GUARDRAIL_NOTICE_TITLE_CHILDREN,
   ...props
 }: GuardrailNoticeTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type GuardrailNoticeReasonProps = ComponentProps<typeof parts.Reason>;
+const DEFAULT_GUARDRAIL_NOTICE_REASON_CHILDREN: GuardrailNoticeReasonProps["children"] = ({ reason }) =>
+  reason;
 
 /** The `reason`, unless you pass children. Rendered only with a `reason`. */
 export function GuardrailNoticeReason({
-  children = ({ reason }) => reason,
+  children = DEFAULT_GUARDRAIL_NOTICE_REASON_CHILDREN,
   ...props
 }: GuardrailNoticeReasonProps) {
   return <parts.Reason {...props}>{children}</parts.Reason>;
 }
 
 export type GuardrailNoticeDetailTriggerProps = ComponentProps<typeof parts.DetailTrigger>;
+const DEFAULT_GUARDRAIL_NOTICE_DETAIL_TRIGGER_CHILDREN: GuardrailNoticeDetailTriggerProps["children"] = ({
+  label,
+}) => label;
 
 /** Shows and hides the detail. Reads "Why?" unless you pass children. Rendered only with a `detail`. */
 export function GuardrailNoticeDetailTrigger({
-  children = ({ label }) => label,
+  children = DEFAULT_GUARDRAIL_NOTICE_DETAIL_TRIGGER_CHILDREN,
   ...props
 }: GuardrailNoticeDetailTriggerProps) {
   return <parts.DetailTrigger {...props}>{children}</parts.DetailTrigger>;
 }
 
 export type GuardrailNoticeDetailProps = ComponentProps<typeof parts.Detail>;
+const DEFAULT_GUARDRAIL_NOTICE_DETAIL_CHILDREN: GuardrailNoticeDetailProps["children"] = ({ detail }) => (
+  <p>{detail}</p>
+);
 
 /** The `detail`, unless you pass children. Rendered only with a `detail`; find in page reaches it while hidden. */
 export function GuardrailNoticeDetail({
-  children = ({ detail }) => <p>{detail}</p>,
+  children = DEFAULT_GUARDRAIL_NOTICE_DETAIL_CHILDREN,
   ...props
 }: GuardrailNoticeDetailProps) {
   return <parts.Detail {...props}>{children}</parts.Detail>;

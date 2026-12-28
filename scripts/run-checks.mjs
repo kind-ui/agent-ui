@@ -11,6 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stages = {
   "lint:biome": ["npx", "biome", "check", "."],
   "lint:guard": ["node", "scripts/check-ui-sdk-usage.mjs"],
+  "lint:react-compiler": ["node", "scripts/check-react-compiler.mjs"],
   build: ["npm", "run", "build", "-w", "@kind-ui/agent-ui"],
   "typecheck:extra": ["npx", "tsc", "-p", "tsconfig.checks.json"],
   "typecheck:renderers": ["npx", "tsc", "-p", "tsconfig.renderers.json"],
@@ -35,7 +36,7 @@ const stages = {
 };
 
 const groups = {
-  lint: ["lint:biome", "lint:guard"],
+  lint: ["lint:biome", "lint:guard", "lint:react-compiler"],
   typecheck: [
     "build",
     "typecheck:extra",

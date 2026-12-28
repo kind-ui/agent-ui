@@ -35,17 +35,22 @@ export const ConnectionStatusRoot = Root;
 export const ConnectionStatusMark = parts.Mark;
 
 export type ConnectionStatusTextProps = ComponentProps<typeof parts.Text>;
+const DEFAULT_CONNECTION_STATUS_TEXT_CHILDREN: ConnectionStatusTextProps["children"] = ({ text }) => text;
 
 /** The state's words, or the countdown while reconnecting, unless you pass children. */
-export function ConnectionStatusText({ children = ({ text }) => text, ...props }: ConnectionStatusTextProps) {
+export function ConnectionStatusText({
+  children = DEFAULT_CONNECTION_STATUS_TEXT_CHILDREN,
+  ...props
+}: ConnectionStatusTextProps) {
   return <parts.Text {...props}>{children}</parts.Text>;
 }
 
 export type ConnectionStatusRetryProps = ComponentProps<typeof parts.Retry>;
+const DEFAULT_CONNECTION_STATUS_RETRY_CHILDREN: ConnectionStatusRetryProps["children"] = ({ label }) => label;
 
 /** "Retry", unless you pass children. Rendered only with `onRetry`. */
 export function ConnectionStatusRetry({
-  children = ({ label }) => label,
+  children = DEFAULT_CONNECTION_STATUS_RETRY_CHILDREN,
   ...props
 }: ConnectionStatusRetryProps) {
   return <parts.Retry {...props}>{children}</parts.Retry>;

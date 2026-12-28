@@ -70,16 +70,21 @@ const withCode = (text: string) =>
   );
 
 export type StepGroupTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_STEP_GROUP_TITLE_CHILDREN: StepGroupTitleProps["children"] = ({ title }) => withCode(title);
 
 /** The work in words, with code as `code`, unless you pass children. */
-export function StepGroupTitle({ children = ({ title }) => withCode(title), ...props }: StepGroupTitleProps) {
+export function StepGroupTitle({
+  children = DEFAULT_STEP_GROUP_TITLE_CHILDREN,
+  ...props
+}: StepGroupTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type StepGroupMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_STEP_GROUP_META_CHILDREN: StepGroupMetaProps["children"] = ({ meta }) => meta;
 
 /** "3 of 5", "1 waiting", "1 failed · 41 sec" or the duration, unless you pass children. */
-export function StepGroupMeta({ children = ({ meta }) => meta, ...props }: StepGroupMetaProps) {
+export function StepGroupMeta({ children = DEFAULT_STEP_GROUP_META_CHILDREN, ...props }: StepGroupMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 

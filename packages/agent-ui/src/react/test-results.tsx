@@ -52,16 +52,24 @@ export const TestResultsIcon = parts.Icon;
 export const TestResultsContent = parts.Content;
 
 export type TestResultsTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_TEST_RESULTS_TITLE_CHILDREN: TestResultsTitleProps["children"] = ({ title }) => title;
 
 /** The `label`, else "Tests", unless you pass children. */
-export function TestResultsTitle({ children = ({ title }) => title, ...props }: TestResultsTitleProps) {
+export function TestResultsTitle({
+  children = DEFAULT_TEST_RESULTS_TITLE_CHILDREN,
+  ...props
+}: TestResultsTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type TestResultsMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_TEST_RESULTS_META_CHILDREN: TestResultsMetaProps["children"] = ({ duration }) => duration;
 
 /** The run's duration, unless you pass children. */
-export function TestResultsMeta({ children = ({ duration }) => duration, ...props }: TestResultsMetaProps) {
+export function TestResultsMeta({
+  children = DEFAULT_TEST_RESULTS_META_CHILDREN,
+  ...props
+}: TestResultsMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
@@ -73,12 +81,16 @@ export function TestResultsFilter({ children = COUNTS, ...props }: TestResultsFi
 }
 
 export type TestResultsCountProps = ComponentProps<typeof parts.Count>;
+const DEFAULT_TEST_RESULTS_COUNT_CHILDREN: TestResultsCountProps["children"] = ({ text }) => text;
 
 /**
  * A toggle button for the tests with its `value` (`"pass"`, `"fail"` or `"skip"`): pressing it shows only those, and
  * pressing it again shows every test. "3 passed", unless you pass children.
  */
-export function TestResultsCount({ children = ({ text }) => text, ...props }: TestResultsCountProps) {
+export function TestResultsCount({
+  children = DEFAULT_TEST_RESULTS_COUNT_CHILDREN,
+  ...props
+}: TestResultsCountProps) {
   return <parts.Count {...props}>{children}</parts.Count>;
 }
 
@@ -91,14 +103,15 @@ const COUNTS = (
 );
 
 export type TestResultsTreeProps = ComponentProps<typeof parts.Tree>;
+const DEFAULT_TEST_RESULTS_TREE_CHILDREN: TestResultsTreeProps["children"] = (tree) => (
+  <KindTree {...tree}>
+    <TestResultsRows items={tree.items} />
+  </KindTree>
+);
 
 /** The suites and tests as a UI SDK Tree, with a row for each, unless you pass children. */
 export function TestResultsTree({
-  children = (tree) => (
-    <KindTree {...tree}>
-      <TestResultsRows items={tree.items} />
-    </KindTree>
-  ),
+  children = DEFAULT_TEST_RESULTS_TREE_CHILDREN,
   ...props
 }: TestResultsTreeProps) {
   return <parts.Tree {...props}>{children}</parts.Tree>;
@@ -135,17 +148,18 @@ const TestResultsRow = memo(function TestResultsRow({ item }: { item: TreeItemDa
 });
 
 export type TestResultsItemProps = ComponentProps<typeof parts.Item>;
+const DEFAULT_TEST_RESULTS_ITEM_CHILDREN: TestResultsItemProps["children"] = ({ name }) => (
+  <>
+    <span data-test-results-name="">{name}</span> <TestResultsItemStatus />
+  </>
+);
 
 /**
  * A row's name and its status mark, unless you pass children. Its `value` is the suite's id or the test's
  * `suiteId/testId`. The duration is drawn after them.
  */
 export function TestResultsItem({
-  children = ({ name }) => (
-    <>
-      <span data-test-results-name="">{name}</span> <TestResultsItemStatus />
-    </>
-  ),
+  children = DEFAULT_TEST_RESULTS_ITEM_CHILDREN,
   ...props
 }: TestResultsItemProps) {
   return <parts.Item {...props}>{children}</parts.Item>;
@@ -159,26 +173,35 @@ export function TestResultsItemStatus(props: TestResultsItemStatusProps) {
 }
 
 export type TestResultsFailureProps = ComponentProps<typeof parts.Failure>;
+const DEFAULT_TEST_RESULTS_FAILURE_CHILDREN: TestResultsFailureProps["children"] = ({
+  message,
+  stack,
+  motion,
+}) => (
+  <StackTrace
+    {...(message ? { message } : {})}
+    {...(stack !== undefined ? { stack } : {})}
+    autoOpen="never"
+    motion={motion}
+  />
+);
 
 /** A failed test's message and stack trace, as a Stack Trace, unless you pass children. Its `value` is the test's. */
 export function TestResultsFailure({
-  children = ({ message, stack, motion }) => (
-    <StackTrace
-      {...(message ? { message } : {})}
-      {...(stack !== undefined ? { stack } : {})}
-      autoOpen="never"
-      motion={motion}
-    />
-  ),
+  children = DEFAULT_TEST_RESULTS_FAILURE_CHILDREN,
   ...props
 }: TestResultsFailureProps) {
   return <parts.Failure {...props}>{children}</parts.Failure>;
 }
 
 export type TestResultsEmptyProps = ComponentProps<typeof parts.Empty>;
+const DEFAULT_TEST_RESULTS_EMPTY_CHILDREN: TestResultsEmptyProps["children"] = ({ text }) => text;
 
 /** What shows when the filter lets no test through, like "No failed tests", unless you pass children. */
-export function TestResultsEmpty({ children = ({ text }) => text, ...props }: TestResultsEmptyProps) {
+export function TestResultsEmpty({
+  children = DEFAULT_TEST_RESULTS_EMPTY_CHILDREN,
+  ...props
+}: TestResultsEmptyProps) {
   return <parts.Empty {...props}>{children}</parts.Empty>;
 }
 

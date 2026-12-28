@@ -47,10 +47,12 @@ export function ConversationSearchInput({ children = searchField, ...props }: Co
 }
 
 export type ConversationSearchCountProps = ComponentProps<typeof parts.Count>;
+const DEFAULT_CONVERSATION_SEARCH_COUNT_CHILDREN: ConversationSearchCountProps["children"] = ({ text }) =>
+  text;
 
 /** "3 of 12", or "0 of 0" without a match, while there's a search, unless you pass children. */
 export function ConversationSearchCount({
-  children = ({ text }) => text,
+  children = DEFAULT_CONVERSATION_SEARCH_COUNT_CHILDREN,
   ...props
 }: ConversationSearchCountProps) {
   return <parts.Count {...props}>{children}</parts.Count>;

@@ -37,35 +37,48 @@ export function ChangeReviewHeader({ children = HEADER_PARTS, ...props }: Change
 }
 
 export type ChangeReviewTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_CHANGE_REVIEW_TITLE_CHILDREN: ChangeReviewTitleProps["children"] = ({ text }) => text;
 
 /** "3 files changed", unless you pass children. */
-export function ChangeReviewTitle({ children = ({ text }) => text, ...props }: ChangeReviewTitleProps) {
+export function ChangeReviewTitle({
+  children = DEFAULT_CHANGE_REVIEW_TITLE_CHILDREN,
+  ...props
+}: ChangeReviewTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ChangeReviewCountsProps = ComponentProps<typeof parts.Counts>;
+const DEFAULT_CHANGE_REVIEW_COUNTS_CHILDREN: ChangeReviewCountsProps["children"] = ({
+  added,
+  removed,
+  name,
+}) => (
+  <>
+    <span aria-hidden="true">
+      {added && <span data-diff-added="">{added}</span>}
+      {added && removed && " "}
+      {removed && <span data-diff-removed="">{removed}</span>}
+    </span>
+    <span data-diff-hidden="">{name}</span>
+  </>
+);
 
 /** "+12 −3", read as "12 additions, 3 deletions", unless you pass children. */
 export function ChangeReviewCounts({
-  children = ({ added, removed, name }) => (
-    <>
-      <span aria-hidden="true">
-        {added && <span data-diff-added="">{added}</span>}
-        {added && removed && " "}
-        {removed && <span data-diff-removed="">{removed}</span>}
-      </span>
-      <span data-diff-hidden="">{name}</span>
-    </>
-  ),
+  children = DEFAULT_CHANGE_REVIEW_COUNTS_CHILDREN,
   ...props
 }: ChangeReviewCountsProps) {
   return <parts.Counts {...props}>{children}</parts.Counts>;
 }
 
 export type ChangeReviewTriggerProps = ComponentProps<typeof parts.Trigger>;
+const DEFAULT_CHANGE_REVIEW_TRIGGER_CHILDREN: ChangeReviewTriggerProps["children"] = ({ text }) => text;
 
 /** Review, which shows or folds the files, unless you pass children. */
-export function ChangeReviewTrigger({ children = ({ text }) => text, ...props }: ChangeReviewTriggerProps) {
+export function ChangeReviewTrigger({
+  children = DEFAULT_CHANGE_REVIEW_TRIGGER_CHILDREN,
+  ...props
+}: ChangeReviewTriggerProps) {
   return <parts.Trigger {...props}>{children}</parts.Trigger>;
 }
 
@@ -77,32 +90,36 @@ export function ChangeReviewBody({ children = BODY_PARTS, ...props }: ChangeRevi
 }
 
 export type ChangeReviewListProps = ComponentProps<typeof parts.List>;
+const DEFAULT_CHANGE_REVIEW_LIST_CHILDREN: ChangeReviewListProps["children"] = (tree) => (
+  <FileTree {...tree} />
+);
 
 /** The changed files as a File Tree, unless you pass children. Pressing a file, or Enter on it, selects it. */
 export function ChangeReviewList({
-  children = (tree) => <FileTree {...tree} />,
+  children = DEFAULT_CHANGE_REVIEW_LIST_CHILDREN,
   ...props
 }: ChangeReviewListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
 export type ChangeReviewDiffProps = ComponentProps<typeof parts.Diff>;
+const DEFAULT_CHANGE_REVIEW_DIFF_CHILDREN: ChangeReviewDiffProps["children"] = ({ current, ...diff }) => (
+  <Diff {...diff}>
+    <DiffSummary />
+    {current !== null && (
+      <ChangeReviewFile key={current} value={current}>
+        <DiffList>{() => <DiffFile value={current} />}</DiffList>
+      </ChangeReviewFile>
+    )}
+  </Diff>
+);
 
 /**
  * A Diff of every file that renders only the selected one, under its summary, unless you pass children. Keep all
  * and Undo all act on every file, shown or not.
  */
 export function ChangeReviewDiff({
-  children = ({ current, ...diff }) => (
-    <Diff {...diff}>
-      <DiffSummary />
-      {current !== null && (
-        <ChangeReviewFile key={current} value={current}>
-          <DiffList>{() => <DiffFile value={current} />}</DiffList>
-        </ChangeReviewFile>
-      )}
-    </Diff>
-  ),
+  children = DEFAULT_CHANGE_REVIEW_DIFF_CHILDREN,
   ...props
 }: ChangeReviewDiffProps) {
   return <parts.Diff {...props}>{children}</parts.Diff>;

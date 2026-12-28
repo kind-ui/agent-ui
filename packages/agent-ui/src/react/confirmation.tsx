@@ -48,53 +48,65 @@ export const withCode = (text: string) =>
   );
 
 export type ConfirmationTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_CONFIRMATION_TITLE_CHILDREN: ConfirmationTitleProps["children"] = ({ label }) =>
+  withCode(label);
 
 /** The `label`, unless you pass children. Rendered only while `label` is set, and hidden inside a Tool. */
 export function ConfirmationTitle({
-  children = ({ label }) => withCode(label),
+  children = DEFAULT_CONFIRMATION_TITLE_CHILDREN,
   ...props
 }: ConfirmationTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ConfirmationMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_CONFIRMATION_META_CHILDREN: ConfirmationMetaProps["children"] = ({ text }) => text;
 
 /** "Sending decision", else the deadline ("Decide in 4 min", then "Expired"), unless you pass children. */
-export function ConfirmationMeta({ children = ({ text }) => text, ...props }: ConfirmationMetaProps) {
+export function ConfirmationMeta({
+  children = DEFAULT_CONFIRMATION_META_CHILDREN,
+  ...props
+}: ConfirmationMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type ConfirmationRiskProps = ComponentProps<typeof parts.Risk>;
+const DEFAULT_CONFIRMATION_RISK_CHILDREN: ConfirmationRiskProps["children"] = ({ text }) => (
+  <>
+    <ConfirmationRiskIcon />
+    <span>{withCode(text)}</span>
+  </>
+);
 
 /** The `riskText` after a warning mark, unless you pass children. Rendered only while `riskText` is set. */
 export function ConfirmationRisk({
-  children = ({ text }) => (
-    <>
-      <ConfirmationRiskIcon />
-      <span>{withCode(text)}</span>
-    </>
-  ),
+  children = DEFAULT_CONFIRMATION_RISK_CHILDREN,
   ...props
 }: ConfirmationRiskProps) {
   return <parts.Risk {...props}>{children}</parts.Risk>;
 }
 
 export type ConfirmationReasonProps = ComponentProps<typeof parts.Reason>;
+const DEFAULT_CONFIRMATION_REASON_CHILDREN: ConfirmationReasonProps["children"] = ({
+  controller,
+  readOnly,
+  label,
+}) => (
+  <KindTextarea
+    controller={controller}
+    readOnly={readOnly}
+    aria-label={label}
+    placeholder="Add a reason (optional)"
+    rows={2}
+  />
+);
 
 /**
  * A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option once a person's Deny
  * opens it, or once a person presses a decision option that asks for feedback.
  */
 export function ConfirmationReason({
-  children = ({ controller, readOnly, label }) => (
-    <KindTextarea
-      controller={controller}
-      readOnly={readOnly}
-      aria-label={label}
-      placeholder="Add a reason (optional)"
-      rows={2}
-    />
-  ),
+  children = DEFAULT_CONFIRMATION_REASON_CHILDREN,
   ...props
 }: ConfirmationReasonProps) {
   return <parts.Reason {...props}>{children}</parts.Reason>;
@@ -148,47 +160,56 @@ export function ConfirmationError({ children = WORDS.notSentRetry, ...props }: C
 }
 
 export type ConfirmationDetailProps = ComponentProps<typeof parts.Detail>;
+const DEFAULT_CONFIRMATION_DETAIL_CHILDREN: ConfirmationDetailProps["children"] = ({ text }) =>
+  withCode(text);
 
 /** The `alwaysDetail`, unless you pass children. Rendered under the choices while Always allow shows. */
 export function ConfirmationDetail({
-  children = ({ text }) => withCode(text),
+  children = DEFAULT_CONFIRMATION_DETAIL_CHILDREN,
   ...props
 }: ConfirmationDetailProps) {
   return <parts.Detail {...props}>{children}</parts.Detail>;
 }
 
 export type ConfirmationNoteProps = ComponentProps<typeof parts.Note>;
+const DEFAULT_CONFIRMATION_NOTE_CHILDREN: ConfirmationNoteProps["children"] = ({ text }) => text;
 
 /** The `disabledReason`, unless you pass children. Rendered under the choices while `disabled`. */
-export function ConfirmationNote({ children = ({ text }) => text, ...props }: ConfirmationNoteProps) {
+export function ConfirmationNote({
+  children = DEFAULT_CONFIRMATION_NOTE_CHILDREN,
+  ...props
+}: ConfirmationNoteProps) {
   return <parts.Note {...props}>{children}</parts.Note>;
 }
 
 export type ConfirmationBylineProps = ComponentProps<typeof parts.Byline>;
+const DEFAULT_CONFIRMATION_BYLINE_CHILDREN: ConfirmationBylineProps["children"] = ({ text, at }) =>
+  at ? <time dateTime={at}>{text}</time> : text;
 
 /** Who decided and when, from the decision's `by` and `at`, unless you pass children. */
 export function ConfirmationByline({
-  children = ({ text, at }) => (at ? <time dateTime={at}>{text}</time> : text),
+  children = DEFAULT_CONFIRMATION_BYLINE_CHILDREN,
   ...props
 }: ConfirmationBylineProps) {
   return <parts.Byline {...props}>{children}</parts.Byline>;
 }
 
 export type ConfirmationOutcomeProps = ComponentProps<typeof parts.Outcome>;
+const DEFAULT_CONFIRMATION_OUTCOME_CHILDREN: ConfirmationOutcomeProps["children"] = ({ label, reason }) => (
+  <>
+    <ConfirmationOutcomeIcon />
+    <span data-confirmation-label="">{withCode(label)}</span>{" "}
+    {reason ? <span data-confirmation-reason="">{reason}</span> : null}
+    <ConfirmationByline />
+  </>
+);
 
 /**
  * Where the request stands, like "Approved", with the denial's reason and who decided and when, unless you pass
  * children.
  */
 export function ConfirmationOutcome({
-  children = ({ label, reason }) => (
-    <>
-      <ConfirmationOutcomeIcon />
-      <span data-confirmation-label="">{withCode(label)}</span>{" "}
-      {reason ? <span data-confirmation-reason="">{reason}</span> : null}
-      <ConfirmationByline />
-    </>
-  ),
+  children = DEFAULT_CONFIRMATION_OUTCOME_CHILDREN,
   ...props
 }: ConfirmationOutcomeProps) {
   return <parts.Outcome {...props}>{children}</parts.Outcome>;

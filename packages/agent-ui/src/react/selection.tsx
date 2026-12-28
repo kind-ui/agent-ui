@@ -35,31 +35,30 @@ export const SelectionRoot = parts.Root;
 export const SelectionContent = parts.Content;
 
 export type SelectionToolbarProps = ComponentProps<typeof parts.Toolbar>;
+const DEFAULT_SELECTION_TOOLBAR_CHILDREN: SelectionToolbarProps["children"] = ({ label, actions }) => (
+  <KindToolbar aria-label={label}>
+    {actions.map((action) => (
+      <SelectionItem key={action.id} value={action.id} />
+    ))}
+  </KindToolbar>
+);
 
 /** Shown above the selection, with one `SelectionItem` per action unless you pass children. */
 export function SelectionToolbar({
-  children = ({ label, actions }) => (
-    <KindToolbar aria-label={label}>
-      {actions.map((action) => (
-        <SelectionItem key={action.id} value={action.id} />
-      ))}
-    </KindToolbar>
-  ),
+  children = DEFAULT_SELECTION_TOOLBAR_CHILDREN,
   ...props
 }: SelectionToolbarProps) {
   return <parts.Toolbar {...props}>{children}</parts.Toolbar>;
 }
 
 export type SelectionItemProps = ComponentProps<typeof parts.Item>;
+const DEFAULT_SELECTION_ITEM_CHILDREN: SelectionItemProps["children"] = ({ label, description, canRun }) => (
+  <KindToolbarButton disabled={!canRun} title={description}>
+    {label}
+  </KindToolbarButton>
+);
 
 /** An action, whose `value` is its `id`. Wrap a `KindToolbarButton`, or leave it empty for one with the action's label. */
-export function SelectionItem({
-  children = ({ label, description, canRun }) => (
-    <KindToolbarButton disabled={!canRun} title={description}>
-      {label}
-    </KindToolbarButton>
-  ),
-  ...props
-}: SelectionItemProps) {
+export function SelectionItem({ children = DEFAULT_SELECTION_ITEM_CHILDREN, ...props }: SelectionItemProps) {
   return <parts.Item {...props}>{children}</parts.Item>;
 }

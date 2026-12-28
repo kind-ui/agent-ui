@@ -90,20 +90,21 @@ export function SuggestionItem(props: SuggestionItemProps) {
 }
 
 export type SuggestionChipProps = ComponentProps<typeof parts.Item>;
+const DEFAULT_SUGGESTION_CHIP_CHILDREN: SuggestionChipProps["children"] = ({ label, description }) => (
+  <>
+    <span data-suggestion-label="">{label}</span>
+    {description !== undefined && (
+      <>
+        {" "}
+        <span data-suggestion-description="">{description}</span>
+      </>
+    )}
+  </>
+);
 
 /** A suggestion's button, whose `value` is its `id`. Reads its label and description unless you pass children. */
 export function SuggestionChip({
-  children = ({ label, description }) => (
-    <>
-      <span data-suggestion-label="">{label}</span>
-      {description !== undefined && (
-        <>
-          {" "}
-          <span data-suggestion-description="">{description}</span>
-        </>
-      )}
-    </>
-  ),
+  children = DEFAULT_SUGGESTION_CHIP_CHILDREN,
   ...props
 }: SuggestionChipProps) {
   return <parts.Item {...props}>{children}</parts.Item>;

@@ -60,90 +60,105 @@ export function TranscriptSearch({ children = searchField, ...props }: Transcrip
 }
 
 export type TranscriptCountProps = ComponentProps<typeof parts.Count>;
+const DEFAULT_TRANSCRIPT_COUNT_CHILDREN: TranscriptCountProps["children"] = ({ text }) => text;
 
 /** "3 matches" while there's a search, unless you pass children. */
-export function TranscriptCount({ children = ({ text }) => text, ...props }: TranscriptCountProps) {
+export function TranscriptCount({
+  children = DEFAULT_TRANSCRIPT_COUNT_CHILDREN,
+  ...props
+}: TranscriptCountProps) {
   return <parts.Count {...props}>{children}</parts.Count>;
 }
 
 export type TranscriptListProps = ComponentProps<typeof parts.List>;
+const DEFAULT_TRANSCRIPT_LIST_CHILDREN: TranscriptListProps["children"] = ({ rows }) =>
+  rows.map((row) => <TranscriptSegment key={row.key} value={row.key} />);
 
 /** A `TranscriptSegment` for each segment in view, unless you pass children. */
 export function TranscriptList({
-  children = ({ rows }) => rows.map((row) => <TranscriptSegment key={row.key} value={row.key} />),
+  children = DEFAULT_TRANSCRIPT_LIST_CHILDREN,
   ...props
 }: TranscriptListProps) {
   return <parts.List {...props}>{children}</parts.List>;
 }
 
 export type TranscriptSegmentProps = ComponentProps<typeof parts.Segment>;
+const DEFAULT_TRANSCRIPT_SEGMENT_CHILDREN: TranscriptSegmentProps["children"] = ({ canSeek }) => (
+  <>
+    <div data-transcript-header="">
+      <TranscriptSpeaker />
+      {canSeek ? (
+        <TranscriptSeek>
+          <TranscriptTime />
+        </TranscriptSeek>
+      ) : (
+        <TranscriptTime />
+      )}
+    </div>
+    <TranscriptText />
+  </>
+);
 
 /**
  * The segment whose id is `value`: its speaker, its time, and its text, unless you pass children. Memoized, so
  * segments playback doesn't reach aren't rendered again.
  */
 export const TranscriptSegment = memo(function TranscriptSegment({
-  children = ({ canSeek }) => (
-    <>
-      <div data-transcript-header="">
-        <TranscriptSpeaker />
-        {canSeek ? (
-          <TranscriptSeek>
-            <TranscriptTime />
-          </TranscriptSeek>
-        ) : (
-          <TranscriptTime />
-        )}
-      </div>
-      <TranscriptText />
-    </>
-  ),
+  children = DEFAULT_TRANSCRIPT_SEGMENT_CHILDREN,
   ...props
 }: TranscriptSegmentProps) {
   return <parts.Segment {...props}>{children}</parts.Segment>;
 });
 
 export type TranscriptSpeakerProps = ComponentProps<typeof parts.Speaker>;
+const DEFAULT_TRANSCRIPT_SPEAKER_CHILDREN: TranscriptSpeakerProps["children"] = ({ speaker }) =>
+  marked(speaker);
 
 /** The speaker, with what the search matched marked, unless you pass children. */
 export function TranscriptSpeaker({
-  children = ({ speaker }) => marked(speaker),
+  children = DEFAULT_TRANSCRIPT_SPEAKER_CHILDREN,
   ...props
 }: TranscriptSpeakerProps) {
   return <parts.Speaker {...props}>{children}</parts.Speaker>;
 }
 
 export type TranscriptTimeProps = ComponentProps<typeof parts.Time>;
+const DEFAULT_TRANSCRIPT_TIME_CHILDREN: TranscriptTimeProps["children"] = ({ time }) => time;
 
 /** When the segment starts, like "1:05", unless you pass children. */
-export function TranscriptTime({ children = ({ time }) => time, ...props }: TranscriptTimeProps) {
+export function TranscriptTime({
+  children = DEFAULT_TRANSCRIPT_TIME_CHILDREN,
+  ...props
+}: TranscriptTimeProps) {
   return <parts.Time {...props}>{children}</parts.Time>;
 }
 
 export type TranscriptTextProps = ComponentProps<typeof parts.Text>;
+const DEFAULT_TRANSCRIPT_TEXT_CHILDREN: TranscriptTextProps["children"] = ({ words }) =>
+  words.map((value, index) => (
+    <Fragment key={value}>
+      {index > 0 && " "}
+      <TranscriptWord value={value} />
+    </Fragment>
+  ));
 
 /** A `TranscriptWord` for each of the segment's words, a space apart, or its whole text, unless you pass children. */
 export function TranscriptText({
-  children = ({ words }) =>
-    words.map((value, index) => (
-      <Fragment key={value}>
-        {index > 0 && " "}
-        <TranscriptWord value={value} />
-      </Fragment>
-    )),
+  children = DEFAULT_TRANSCRIPT_TEXT_CHILDREN,
   ...props
 }: TranscriptTextProps) {
   return <parts.Text {...props}>{children}</parts.Text>;
 }
 
 export type TranscriptWordProps = ComponentProps<typeof parts.Word>;
+const DEFAULT_TRANSCRIPT_WORD_CHILDREN: TranscriptWordProps["children"] = ({ text }) => marked(text);
 
 /**
  * The word whose `value` is `"<segment id>/<index>"`, or a segment's whole text without words, with what the search
  * matched marked, unless you pass children. Memoized, so only the words playback starts and stops render again.
  */
 export const TranscriptWord = memo(function TranscriptWord({
-  children = ({ text }) => marked(text),
+  children = DEFAULT_TRANSCRIPT_WORD_CHILDREN,
   ...props
 }: TranscriptWordProps) {
   return <parts.Word {...props}>{children}</parts.Word>;

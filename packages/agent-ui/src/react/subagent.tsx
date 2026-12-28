@@ -58,33 +58,36 @@ export const SubagentContent = parts.Content;
 export const SubagentChildren = parts.Children;
 
 export type SubagentAvatarProps = ComponentProps<typeof parts.Avatar>;
+const DEFAULT_SUBAGENT_AVATAR_CHILDREN: SubagentAvatarProps["children"] = ({ src }) => (
+  <Avatar>
+    <AvatarImage src={src} alt="" />
+  </Avatar>
+);
 
 /** A UI SDK Avatar of `avatarSrc`, unless you pass children. Rendered only with an `avatarSrc`. */
 export function SubagentAvatar({
-  children = ({ src }) => (
-    <Avatar>
-      <AvatarImage src={src} alt="" />
-    </Avatar>
-  ),
+  children = DEFAULT_SUBAGENT_AVATAR_CHILDREN,
   ...props
 }: SubagentAvatarProps) {
   return <parts.Avatar {...props}>{children}</parts.Avatar>;
 }
 
 export type SubagentTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_SUBAGENT_TITLE_CHILDREN: SubagentTitleProps["children"] = ({ title }) => title;
 
 /** The `label`, else the `agentName`, unless you pass children. */
-export function SubagentTitle({ children = ({ title }) => title, ...props }: SubagentTitleProps) {
+export function SubagentTitle({ children = DEFAULT_SUBAGENT_TITLE_CHILDREN, ...props }: SubagentTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type SubagentMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_SUBAGENT_META_CHILDREN: SubagentMetaProps["children"] = ({ label }) => label;
 
 /**
  * The status in words, like "Working" or "Done in 12 s", or what needs attention, then the `model`, unless you
  * pass children.
  */
-export function SubagentMeta({ children = ({ label }) => label, ...props }: SubagentMetaProps) {
+export function SubagentMeta({ children = DEFAULT_SUBAGENT_META_CHILDREN, ...props }: SubagentMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
@@ -103,9 +106,13 @@ export function SubagentOpen({ children = "Open", ...props }: SubagentOpenProps)
 }
 
 export type SubagentProgressProps = ComponentProps<typeof parts.Progress>;
+const DEFAULT_SUBAGENT_PROGRESS_CHILDREN: SubagentProgressProps["children"] = ({ progress }) => progress;
 
 /** The latest `progress`, unless you pass children. Rendered until the subagent completes. */
-export function SubagentProgress({ children = ({ progress }) => progress, ...props }: SubagentProgressProps) {
+export function SubagentProgress({
+  children = DEFAULT_SUBAGENT_PROGRESS_CHILDREN,
+  ...props
+}: SubagentProgressProps) {
   return <parts.Progress {...props}>{children}</parts.Progress>;
 }
 
@@ -117,10 +124,12 @@ export function SubagentCancel({ children = DEFAULT_CANCEL, ...props }: Subagent
 }
 
 export type SubagentResultProps = ComponentProps<typeof parts.Result>;
+const DEFAULT_SUBAGENT_RESULT_CHILDREN: SubagentResultProps["children"] = ({ result }) =>
+  result ? <Markdown source={result} /> : null;
 
 /** The `result` as markdown, unless you pass children. Rendered only once the status is `complete`. */
 export function SubagentResult({
-  children = ({ result }) => (result ? <Markdown source={result} /> : null),
+  children = DEFAULT_SUBAGENT_RESULT_CHILDREN,
   ...props
 }: SubagentResultProps) {
   return <parts.Result {...props}>{children}</parts.Result>;

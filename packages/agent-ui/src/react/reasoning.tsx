@@ -33,24 +33,34 @@ export const ReasoningTrigger = parts.Trigger;
 export const ReasoningIcon = parts.Icon;
 
 export type ReasoningTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_REASONING_TITLE_CHILDREN: ReasoningTitleProps["children"] = ({ title }) => title;
 
 /** "Thinking", "Thought for N s" or the `label`, unless you pass children. */
-export function ReasoningTitle({ children = ({ title }) => title, ...props }: ReasoningTitleProps) {
+export function ReasoningTitle({
+  children = DEFAULT_REASONING_TITLE_CHILDREN,
+  ...props
+}: ReasoningTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ReasoningContentProps = ComponentProps<typeof parts.Content>;
+const DEFAULT_REASONING_CONTENT_CHILDREN: ReasoningContentProps["children"] = ({
+  text,
+  streaming,
+  extensions,
+  components,
+}) => (
+  <Markdown
+    source={text}
+    streaming={streaming}
+    {...(extensions ? { extensions } : {})}
+    components={components as MarkdownComponents}
+  />
+);
 
 /** The `text` as markdown, streaming while the step runs, unless you pass children. */
 export function ReasoningContent({
-  children = ({ text, streaming, extensions, components }) => (
-    <Markdown
-      source={text}
-      streaming={streaming}
-      {...(extensions ? { extensions } : {})}
-      components={components as MarkdownComponents}
-    />
-  ),
+  children = DEFAULT_REASONING_CONTENT_CHILDREN,
   ...props
 }: ReasoningContentProps) {
   return <parts.Content {...props}>{children}</parts.Content>;

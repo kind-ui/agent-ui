@@ -37,27 +37,35 @@ export const ChainOfThoughtItemIcon = parts.ItemIcon;
 export const ChainOfThoughtItemContent = parts.ItemContent;
 
 export type ChainOfThoughtTitleProps = ComponentProps<typeof parts.Title>;
+const DEFAULT_CHAIN_OF_THOUGHT_TITLE_CHILDREN: ChainOfThoughtTitleProps["children"] = ({ title }) => title;
 
 /** The `label`, else "N steps", unless you pass children. */
-export function ChainOfThoughtTitle({ children = ({ title }) => title, ...props }: ChainOfThoughtTitleProps) {
+export function ChainOfThoughtTitle({
+  children = DEFAULT_CHAIN_OF_THOUGHT_TITLE_CHILDREN,
+  ...props
+}: ChainOfThoughtTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }
 
 export type ChainOfThoughtMetaProps = ComponentProps<typeof parts.Meta>;
+const DEFAULT_CHAIN_OF_THOUGHT_META_CHILDREN: ChainOfThoughtMetaProps["children"] = ({ duration }) =>
+  duration;
 
 /** The `durationSeconds`, as "N s", unless you pass children. */
 export function ChainOfThoughtMeta({
-  children = ({ duration }) => duration,
+  children = DEFAULT_CHAIN_OF_THOUGHT_META_CHILDREN,
   ...props
 }: ChainOfThoughtMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
 }
 
 export type ChainOfThoughtListProps = ComponentProps<typeof parts.List>;
+const DEFAULT_CHAIN_OF_THOUGHT_LIST_CHILDREN: ChainOfThoughtListProps["children"] = ({ steps }) =>
+  steps.map((step) => <ChainOfThoughtItem key={step.id} value={step.id} />);
 
 /** An item for each step, unless you pass children. */
 export function ChainOfThoughtList({
-  children = ({ steps }) => steps.map((step) => <ChainOfThoughtItem key={step.id} value={step.id} />),
+  children = DEFAULT_CHAIN_OF_THOUGHT_LIST_CHILDREN,
   ...props
 }: ChainOfThoughtListProps) {
   return <parts.List {...props}>{children}</parts.List>;
@@ -81,20 +89,24 @@ export function ChainOfThoughtItemTrigger({
 }
 
 export type ChainOfThoughtItemTitleProps = ComponentProps<typeof parts.ItemTitle>;
+const DEFAULT_CHAIN_OF_THOUGHT_ITEM_TITLE_CHILDREN: ChainOfThoughtItemTitleProps["children"] = ({ title }) =>
+  title;
 
 /** The step's `title`, unless you pass children. */
 export function ChainOfThoughtItemTitle({
-  children = ({ title }) => title,
+  children = DEFAULT_CHAIN_OF_THOUGHT_ITEM_TITLE_CHILDREN,
   ...props
 }: ChainOfThoughtItemTitleProps) {
   return <parts.ItemTitle {...props}>{children}</parts.ItemTitle>;
 }
 
 export type ChainOfThoughtItemMetaProps = ComponentProps<typeof parts.ItemMeta>;
+const DEFAULT_CHAIN_OF_THOUGHT_ITEM_META_CHILDREN: ChainOfThoughtItemMetaProps["children"] = ({ duration }) =>
+  duration;
 
 /** The step's `durationSeconds`, as "N s", unless you pass children. */
 export function ChainOfThoughtItemMeta({
-  children = ({ duration }) => duration,
+  children = DEFAULT_CHAIN_OF_THOUGHT_ITEM_META_CHILDREN,
   ...props
 }: ChainOfThoughtItemMetaProps) {
   return <parts.ItemMeta {...props}>{children}</parts.ItemMeta>;
