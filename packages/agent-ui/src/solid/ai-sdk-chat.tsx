@@ -73,6 +73,7 @@ import {
   type FeedbackRating,
   type MarkdownExtension,
   type MessageActionsVisibility,
+  type ShortcutOption,
   type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
@@ -541,8 +542,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 
 /** Conversation Search's keys and name in `ChatConversation`. */
 export type ChatSearch = {
-  /** @default "mod+f" */
-  shortcut?: string;
+  /**
+   * Keys that open the search, `false` for none, or a `ShortcutBinding` your app's keymap runs.
+   * @default "mod+f"
+   */
+  shortcut?: ShortcutOption;
   /** @default "Search in conversation" */
   label?: string;
 };

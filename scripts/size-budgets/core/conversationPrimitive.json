@@ -1,0 +1,11 @@
+{
+  "limit": 57720,
+  "coreLazy": {
+    "minimap": 5190
+  },
+  "lazy": {
+    "findable-rows": 2400,
+    "minimap": 13560
+  },
+  "notes": "Raised 55,550 to 56,000 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 56,050 when #327's host-owned work rows met #330's motion scope: measured 56,022 B, +22 B over 56,000, for the shared follow transition and stick binding; the standalone controller and Jump tree-shake. Raised to 57,720 (measured 57,672) for turn navigation: keyboard minimap turns and their preview loader, and the turn rail as a centered tick cluster with its current turn, window and preview triggers. The minimap chunk grew to 5,190 beside the full core entry (measured 5,143) and 13,560 beside Conversation alone (measured 13,515): turn buttons and the preview card the minimap and the turn rail share (UI SDK roving focus, layer binding, placement and Intl time formatting), which stay deferred."
+}

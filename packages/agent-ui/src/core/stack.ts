@@ -7,25 +7,26 @@ const FRAME = /^\s*(?:at\s|[^@]*@\S)/;
 
 /**
  * Stack frames from a stack trace's text in V8, SpiderMonkey or JavaScriptCore's format, over `stacktrace-parser`.
- * Text before and after the frames is left out; unread lines between frames keep only `raw`.
+ * Text before and after the frames is left out; unread lines between frames, and unread frame-shaped lines after them
+ * (V8's `at async Promise.all (index 0)`), keep only `raw`.
  */
 export const parseStack = (text: string): StackFrame[] => {
   const frames: StackFrame[] = [];
   let lastFrame = 0;
   for (const raw of text.split(/\r?\n/)) {
     if (!raw.trim()) continue;
-    const [parsed] = FRAME.test(raw) ? parse(raw) : [];
-    if (!parsed) {
-      if (frames.length > 0) frames.push({ raw });
-      continue;
-    }
+    const shaped = FRAME.test(raw);
+    const [parsed] = shaped ? parse(raw) : [];
+    if (!parsed && frames.length === 0) continue;
     const frame: StackFrame = { raw };
-    if (parsed.methodName !== UNKNOWN_FUNCTION) frame.fn = parsed.methodName;
-    if (parsed.file) frame.file = parsed.file;
-    if (parsed.lineNumber !== null) frame.line = parsed.lineNumber;
-    if (parsed.column !== null) frame.column = parsed.column;
+    if (parsed) {
+      if (parsed.methodName !== UNKNOWN_FUNCTION) frame.fn = parsed.methodName;
+      if (parsed.file) frame.file = parsed.file;
+      if (parsed.lineNumber !== null) frame.line = parsed.lineNumber;
+      if (parsed.column !== null) frame.column = parsed.column;
+    }
     frames.push(frame);
-    lastFrame = frames.length;
+    if (shaped) lastFrame = frames.length;
   }
   frames.length = lastFrame;
   return frames;

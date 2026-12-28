@@ -60,6 +60,10 @@ Pressing a toggle flips it, and choosing an option sets its choice. Either way t
 
 The Settings Menu doesn't act on its values. In the example above, they're kept in state for the app to read when it sends the prompt.
 
+### Managed Settings
+
+Give a toggle or choice a `lockedReason`, like `"Required by your organization"`, to show why it can't be changed. A locked row keeps its current value and can still take focus so someone can read the reason. A locked choice doesn't open its submenu. If the submenu was already open when the lock arrived, its options become read-only. Pass `note` to put a message about the whole menu after the rows.
+
 ### Opening
 
 Pass `open` and `onOpenChange` to control whether the menu is open, or `defaultOpen` to start open. `onOpenChange` gets UI SDK Menu's reason, like `trigger-press` or `escape-key`. Set `disabled` to keep the button from opening the menu; it also closes an open one.
@@ -80,7 +84,7 @@ The menu opens as a popover below the button. With `presentation="auto"`, the de
 
 ### Agent
 
-An agent connected with `createAgent` finds the settings menu by its label and reads `open` and `values`. It lists every setting by `id` and label. `toggle` takes a toggle's `id` and turns it on or off, or flips it without `on`. `setValue` takes a choice's `id` and one of its option values. Both refuse an unknown `id` or value, or a setting of the other type, and each is offered only while the menu is enabled and holds a setting of its type. They change values whether the menu is open or closed and leave it as it was. `open` is offered while the menu is closed and enabled, and `close` while it's open. None needs a person to confirm.
+An agent connected with `createAgent` finds the settings menu by its label and reads `open` and `values`. It lists every setting by `id` and label. `toggle` takes a toggle's `id` and turns it on or off, or flips it without `on`. `setValue` takes a choice's `id` and one of its option values. Both refuse an unknown `id` or value, or a setting of the other type, and each is offered only while the menu is enabled and holds a setting of its type. An attempt to change a locked row fails with its `lockedReason`. They change values whether the menu is open or closed and leave it as it was. `open` is offered while the menu is closed and enabled, and `close` while it's open. None needs a person to confirm.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/settings-menu/settings-menu.ts" name="SettingsMenuAgentActions" type='Pick<SettingsMenuApi, "open" | "close" | "toggle" | "setValue">' />
 

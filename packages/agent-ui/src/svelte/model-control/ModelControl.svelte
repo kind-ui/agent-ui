@@ -1,5 +1,5 @@
 <!--
-  One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+  One button for the model and its effort that opens one menu: your toggles, then Model,
   Effort and Context window, each a submenu showing its value, then your own choices. Any `children` replace the
   trigger and the content, inside UI SDK Menu.
 -->

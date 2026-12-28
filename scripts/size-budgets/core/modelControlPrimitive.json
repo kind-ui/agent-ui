@@ -1,0 +1,4 @@
+{
+  "limit": 18275,
+  "notes": "18,270 B measured with shared footer state, built-in locks, disabled level reasons and a display-only effort label."
+}

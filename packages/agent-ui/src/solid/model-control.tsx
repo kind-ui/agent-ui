@@ -8,7 +8,7 @@ import {
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
-import { createMemo, For, omit, Show } from "solid-js";
+import { createMemo, omit, Show } from "solid-js";
 import {
   childrenOr,
   KindMenu,
@@ -42,7 +42,7 @@ export type ModelControlProps = Omit<
 };
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: your toggles, then Model,
+ * One button for the model and its effort that opens one menu: your toggles, then Model,
  * Effort and Context window, each a submenu showing its value, then your own choices. Any `children` replace the
  * trigger and the content, inside UI SDK Menu.
  */
@@ -67,18 +67,8 @@ function TriggerContent(props: { state: ModelControlTriggerState }) {
       <Show when={props.state.effort}>
         {(effort) => (
           <>
-            {/* Spaces around the "·", so the accessible name reads "GPT-5 · High"; the trigger's gap spaces it on screen. */}{" "}
-            <span data-model-control-separator="">·</span>{" "}
-            {/* Every level's label shares one cell and only the chosen one shows, so the trigger keeps its width. */}
-            <span data-model-control-effort="">
-              <For each={effort().options} keyed={(option) => option.value}>
-                {(option) => (
-                  <span data-current={option().value === effort().value ? "" : undefined}>
-                    {option().label}
-                  </span>
-                )}
-              </For>
-            </span>
+            {" "}
+            <span data-model-control-effort="">{effort().label}</span>
           </>
         )}
       </Show>
@@ -120,7 +110,7 @@ export function ModelControlContent(props: ModelControlContentProps) {
       {(state: SettingsMenuContentState) => (
         <KindMenuContent align="start" sideOffset={6} {...omit(props, "children")}>
           {childrenOr(props.children, state, () => (
-            <SettingsMenuRows rows={state.rows} />
+            <SettingsMenuRows rows={state.rows} notes={state.notes} />
           ))}
         </KindMenuContent>
       )}

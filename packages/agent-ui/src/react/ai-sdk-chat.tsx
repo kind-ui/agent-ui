@@ -76,6 +76,7 @@ import {
   type FeedbackRating,
   type MarkdownExtension,
   type MessageActionsVisibility,
+  type ShortcutOption,
   type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
@@ -481,8 +482,11 @@ export type ChatConversationProps<UI extends UIMessage = UIMessage> = Omit<
 
 /** Conversation Search's keys and name in `ChatConversation`. */
 export type ChatSearch = {
-  /** @default "mod+f" */
-  shortcut?: string;
+  /**
+   * Keys that open the search, `false` for none, or a `ShortcutBinding` your app's keymap runs.
+   * @default "mod+f"
+   */
+  shortcut?: ShortcutOption;
   /** @default "Search in conversation" */
   label?: string;
 };
@@ -582,14 +586,19 @@ export function ChatConversation<UI extends UIMessage>({
   const controller = hostController ?? ownController;
   const [searchMessages] = useState(createSearchMessages);
   const [marks, setMarks] = useState<readonly number[]>([]);
-  const shortcut =
-    search === false ? undefined : ((search === true ? undefined : search.shortcut) ?? "mod+f");
+  const option = typeof search === "object" ? (search.shortcut ?? "mod+f") : "mod+f";
+  const binding = typeof option === "object" ? option : undefined;
+  // A binding written inline is a new object each render; keep it while what it holds stands.
+  const shortcut = useMemo<ShortcutOption>(
+    () => binding ?? option,
+    [binding ? "binding" : option, binding?.keys, binding?.register],
+  );
   const label = typeof search === "object" ? search.label : undefined;
-  const found = shortcut ? searchMessages(messages) : undefined;
+  const found = search === false ? undefined : searchMessages(messages);
   // The same element while the search's messages stand, so a streamed chunk renders no part of it.
   const searchBar = useMemo(
     () =>
-      found && shortcut ? (
+      found ? (
         <ConversationSearch
           messages={found}
           conversation={controller}

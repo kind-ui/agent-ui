@@ -1,0 +1,4 @@
+{
+  "limit": 27240,
+  "notes": "Raised 26,250 to 26,800 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised to 27,240 when #327's host-owned work rows met #330's motion scope: measured 27,216 B, +416 B over 26,800, for lazy mounting and separate loading, error and truncated output states on top of the motion scope."
+}
