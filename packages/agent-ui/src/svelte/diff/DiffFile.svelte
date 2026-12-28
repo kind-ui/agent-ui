@@ -17,11 +17,13 @@
   let { children, ...props }: ComponentProps<typeof parts.File> = $props();
 </script>
 
+{#snippet label({ text }: { text: string })}{text}{/snippet}
+
 <!-- A single file has no summary above it to hold the tools. -->
-{#snippet fallback({ single }: { single: boolean })}<parts.FileTrigger
+{#snippet fallback({ single, canComment }: { single: boolean; canComment: boolean })}<parts.FileTrigger
     ><span data-diff-name=""><DiffFilePath /><DiffFileOldPath /></span><DiffFileStatus /><DiffFileCounts
     /><parts.FileMark /></parts.FileTrigger
-  >{#if single}<DiffTools />{/if}<parts.FileActions><DiffFileError /><DiffFileUndo /><DiffFileKeep /><DiffFileOutcome /></parts.FileActions
+  >{#if canComment}<parts.FileHeaderActions><parts.FileComment children={label} /></parts.FileHeaderActions>{/if}{#if single}<DiffTools />{/if}<parts.FileActions><DiffFileError /><DiffFileUndo /><DiffFileKeep /><DiffFileOutcome /></parts.FileActions
   ><parts.FileContent
     ><DiffFileNote /><parts.Viewport><DiffTable /></parts.Viewport></parts.FileContent
   >{/snippet}

@@ -1,4 +1,4 @@
-import { createFocusRecovery, type SlotDefinition } from "@ui-sdk/core";
+import { createFocusRecovery, hiddenAttrs, openAttrs, type SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { PlanItem } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -12,6 +12,8 @@ import {
   ownItem,
 } from "../item-list.js";
 import { createPendingAction } from "../pending.js";
+import { nextOpen } from "../step/auto-open.js";
+import { bindStepPanel } from "../step/base.js";
 
 export type PlanOptions = ItemListOptions<PlanItem> & {
   /**
@@ -24,6 +26,12 @@ export type PlanOptions = ItemListOptions<PlanItem> & {
    * call to `onAccept` resolves.
    */
   accepted?: boolean;
+  /**
+   * Whether a person can fold the plan. With `false`, the items always show under a plain header with no button, as
+   * for a proposed plan that reads as a card.
+   * @default true
+   */
+  collapsible?: boolean;
   /**
    * Whether an agent needs a person to approve its actions on the plan. UI SDK marks a whole component, so
    * `expand` and `collapse` ask too.
@@ -41,6 +49,8 @@ export type PlanState = ItemListState<PlanItem> & {
   accepted: boolean;
   /** The `agentConfirm` option. */
   agentConfirm: boolean;
+  /** The `collapsible` option. */
+  collapsible: boolean;
 };
 
 export type PlanApi = ItemListApi<PlanItem, PlanState> & {
@@ -62,8 +72,9 @@ type Slot<
 type ItemSlot<Public extends object = Record<never, never>> = Slot<ItemPartProps & BaseSlotProps, Public>;
 
 type PlanSlots = {
-  root: Slot;
+  root: Slot<BaseSlotProps, { collapsible: boolean }>;
   trigger: Slot;
+  header: Slot;
   icon: Slot;
   title: Slot<BaseSlotProps, { title: string }>;
   meta: Slot<BaseSlotProps, { done: number; total: number }>;
@@ -86,11 +97,14 @@ const list = itemList<PlanItem, PlanState, PlanApi, PlanOptions>({
   kind: "plan",
   title: "Plan",
   done: ["complete", "skipped"],
+  // A plan that can't fold stays open whatever its status.
+  nextOpen: (input, options) => options.collapsible === false || nextOpen(input),
 });
 
 const presentation = (options: PlanOptions) => ({
   canAccept: options.onAccept !== undefined,
   agentConfirm: options.agentConfirm ?? true,
+  collapsible: options.collapsible ?? true,
 });
 
 // A plan is the same plan while its item ids are, so an accept of an earlier one doesn't count for it.
@@ -99,9 +113,16 @@ const planKey = (options: PlanOptions) => (options.items ?? []).map((item) => it
 export const planPrimitive: PlanPrimitive = definePrimitive<PlanOptions, PlanState, PlanApi, PlanSlots>({
   name: "kind-plan",
   ...list,
-  options: { ...list.options, onAccept: "action", accepted: "boolean", agentConfirm: "boolean" },
+  options: {
+    ...list.options,
+    onAccept: "action",
+    accepted: "boolean",
+    collapsible: "boolean",
+    agentConfirm: "boolean",
+  },
   state: (options) => ({
     ...list.state(options),
+    ...(options.collapsible === false ? { open: true } : {}),
     ...presentation(options),
     accepted: options.accepted ?? false,
     pending: false,
@@ -134,8 +155,14 @@ export const planPrimitive: PlanPrimitive = definePrimitive<PlanOptions, PlanSta
         if (outcome === "done") setAccepted(true);
       });
     };
+    const steps = list.api(context);
+    // A plan that can't fold refuses to close, from a person, an agent or the host's code.
+    const holds = (open: boolean) => !open && !store.get().collapsible;
     return {
-      ...list.api(context),
+      ...steps,
+      setOpen: (open, cause) => !holds(open) && steps.setOpen(open, cause),
+      toggle: (event) => !holds(!store.get().open) && steps.toggle(event),
+      collapse: () => !holds(false) && steps.collapse(),
       isAccepted: () => store.get().accepted,
       setAccepted,
       acceptRecovery: createFocusRecovery({
@@ -148,11 +175,36 @@ export const planPrimitive: PlanPrimitive = definePrimitive<PlanOptions, PlanSta
     };
   },
   slots: (slot) => {
-    const { root, ...slots } = list.slots(slot);
+    const { root, trigger, content, ...slots } = list.slots(slot);
     return {
       ...slots,
-      root: slot({
+      trigger: slot({ ...trigger, present: (state) => state.collapsible }),
+      // Takes the trigger's place in a plan that can't fold, holding the same icon, title and meta.
+      header: slot({
+        present: (state) => !state.collapsible,
+        attrs: (state) => ({ "data-step-part": "header", "data-status": state.status }),
+      }),
+      content: slot({
+        ...content,
+        attrs: (state, part) => ({
+          ...content.attrs?.(state, part),
+          ...(state.collapsible ? {} : { ...openAttrs(true), ...hiddenAttrs(true, true) }),
+        }),
+        bind: (el, { api, store }) =>
+          bindStepPanel(el, {
+            isOpen: () => store.get().open || !store.get().collapsible,
+            isExiting: () => store.get().exiting,
+            motion: () => store.get().motion,
+            reveal: (event) => api.setOpen(true, { reason: "find-in-page", event }),
+            trigger: api.trigger,
+            subscribe: store.subscribe,
+            exited: () => store.set({ exiting: false }),
+          }),
+      }),
+      root: slot<BaseSlotProps, { collapsible: boolean }>({
         ...root,
+        // Default parts put the icon, title and meta in the trigger, or in the header when the plan can't fold.
+        state: (state) => ({ collapsible: state.collapsible }),
         attrs: (state, part) => ({
           ...root.attrs?.(state, part),
           "aria-busy": state.pending ? "true" : undefined,

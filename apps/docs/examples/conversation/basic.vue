@@ -3,6 +3,7 @@ import {
   Conversation,
   ConversationContent,
   ConversationJump,
+  ConversationMarks,
   ConversationRow,
   ConversationViewport,
 } from "@/components/ui/vue/conversation";
@@ -35,6 +36,8 @@ const messages = [
   <Conversation
     aria-label="Conversation"
     :message-count="messages.length"
+    :turn-marks="[0, 2, 4, 6]"
+    :turn-preview="(index: number) => ({ title: messages[index]?.text ?? '', excerpt: messages[index + 1]?.text })"
     class="h-80 w-full max-w-xl rounded-xl border border-[var(--kind-color-border)]"
   >
     <ConversationViewport>
@@ -53,5 +56,6 @@ const messages = [
       </ConversationContent>
     </ConversationViewport>
     <ConversationJump />
+    <ConversationMarks />
   </Conversation>
 </template>

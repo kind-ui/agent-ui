@@ -81,6 +81,25 @@ test("turning on reduced motion after mount stills the dots at one opacity", asy
   expect(new Set(opacities)).toEqual(new Set(["0.6"]));
 });
 
+test("typing dots loop in CSS, which --kind-dot-flow: none turns off", async ({ page }) => {
+  await open(page);
+  const typing = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-slot="kind-typing-indicator-dot"]')].flatMap((dot) =>
+        dot.getAnimations().map((animation) => animation.constructor.name),
+      ),
+    );
+  expect(await typing()).toEqual(["CSSAnimation", "CSSAnimation", "CSSAnimation"]);
+  await page.evaluate(() => document.documentElement.style.setProperty("--kind-dot-flow", "none"));
+  await expect.poll(typing).toEqual([]);
+  const opacities = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-slot="kind-typing-indicator-dot"]')].map(
+      (dot) => getComputedStyle(dot).opacity,
+    ),
+  );
+  expect(new Set(opacities)).toEqual(new Set(["0.6"]));
+});
+
 test("appended text fades in; a reset replaces it without fading", async ({ page }) => {
   await open(page);
   await settled(page);

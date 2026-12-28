@@ -50,6 +50,8 @@ Diff
         │   ├── DiffFileStatus
         │   ├── DiffFileCounts
         │   └── DiffFileMark
+        ├── DiffFileHeaderActions
+        │   └── DiffFileComment
         ├── DiffFileActions
         │   ├── DiffFileError
         │   ├── DiffFileUndo
@@ -95,6 +97,18 @@ Diff
 Pass `files`, one `DiffFile` each. Give each a unified `patch`, as `git diff` writes it, or `before` and `after`, which the diff compares itself. A patch's headers fill in the file's `status` and a rename's `oldPath`; you can pass them yourself too. A file row says Added, Deleted or Renamed (a modified file says nothing), and a rename shows "from" its old path. Counts read like `+4 −2`, leaving out a side that's zero. Long paths lose their start, so the file name stays. Set a file's `lineNumbers` to `false` when its numbers aren't the file's, like an edit of a few lines: the number columns go.
 
 Runs of more than 6 unchanged lines keep 3 on each side and fold into **Show N lines**, which opens them in place. Find in page opens them too. A binary file says "Binary file, not shown", and a rename without changes says "Renamed, no changes".
+
+If your host already parsed a patch, pass `hunks` instead. Each `DiffHunkInput` has `oldStart`, `oldLines`, `newStart`, `newLines` and `lines`. Keep each line's patch prefix, including the space on context lines. Diff keeps the supplied line numbers.
+
+### Load Files on Open
+
+For a large changeset, pass `{ path, loaded: false, additions, deletions }` for each file whose content you haven't fetched. Its counts still contribute to the summary. When an unloaded file opens, `onLoadFile(path)` runs in the browser. Replace the stub in `files` with the loaded file (omit `loaded` or set it to `true`); don't return the file from the callback.
+
+Return a promise to show **Loading changes…** while the request runs. If it rejects, the file shows an error and can be retried by closing and reopening it. In Web Components, set `can-load-file`, handle `loadfile` with the path in `event.detail.value`, and use `event.detail.waitUntil(promise)` to track loading.
+
+### File Header Actions
+
+In a composed `DiffFile`, put host buttons inside `DiffFileHeaderActions`, next to `DiffFileTrigger`, not inside it. The part gives its render function the file's `path`. Use it for actions like opening the file in an editor or marking it viewed. The Web Component part is `kind-diff-file-header-actions`.
 
 ### Split, Wrap and Whitespace
 
@@ -166,9 +180,17 @@ Pass `threads` to show review comments under the lines they're on, and `onCommen
 
 A thread is `{ id, path, side, line, startLine?, comments, resolved? }`: `side` is `"new"` for a line of the new file and `"old"` for one only in the old file, like a removed line, and `line` is its number there, or the range's last line with `startLine` its first. Each comment is `{ id, body, author? }`, with `author` a `MessageAuthor`. Lines with threads never fold into **Show N lines**.
 
+Omit `side`, `line` and `startLine` for a file-level thread. It appears above the patch, and **Comment** in the file header starts one. A line range stays on one side, even in unified view, because the old and new files have separate line numbers. Comment bodies render as Markdown.
+
 With `onComment` set, each line gets a comment button over its sign, drawn while you hover the line or focus the button; on a touch screen, tap the sign. Pressing it opens a composer under the line; with Shift, the composer opens on the lines from the one pressed before, which stay tinted. **Comment** calls `onComment` with the draft, `{ path, side, line, startLine?, body }`, or with `threadId` for a reply, and `details`, whose `reason` is `"comment-press"`, `"shortcut"` or `"imperative"`. Return a promise: the composer shows **Sending…** until it settles, then closes once it resolves, so add the comment to `threads` then. If it rejects, the composer says "Couldn't add comment" and keeps what was written.
 
 Pass `onResolve` to offer **Resolve** and **Reopen** on each thread. It gets `{ threadId, resolved }` and stays locked until you change the thread's `resolved`. A resolved thread folds to its title, "Line 3 · Resolved · 2 comments", which opens it again. A thread whose line isn't in the diff any more, after the file changed, says "Outdated" and moves to the top of its file.
+
+Set `canEdit` or `canDelete` on a comment and provide `onEditComment` or `onDeleteComment` to show the matching action. Both callbacks receive `{ path, threadId, commentId }`, with `body` added for edits. Update `threads` after saving the edit or deleting the comment. In Web Components, opt in with `can-edit-comment` or `can-delete-comment` and listen for `editcomment` or `deletecomment`.
+
+To use your own editor, replace the children of `DiffComposerCell` and pass a `createDiffController()` from `@kind-ui/agent-ui/core` to Diff as `controller`. The cell's render state gives you `input.defaultValue` for an existing draft or edit. Use `controller.writeComment(body)` to update the draft, then `controller.submitComment()` to submit it, or keep `DiffComposerSubmit` to submit from a button. Web Components expose both methods on `element.api`.
+
+The words for unloaded files and for editing and deleting comments come from `messages.diff`, or from Diff's own `labels`; see [Localization](../../guides/localization.mdx#diff).
 
 Without `threads` and `onComment`, the diff loads none of the comment code. With them, that code loads in the browser, so server-rendered markup shows no threads until it has.
 
