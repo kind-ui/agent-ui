@@ -6,10 +6,8 @@ import {
   type ModelSelectorRailState,
   type ModelSelectorState,
   type ModelSelectorValueChangeReason,
-  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
   PICKER_SEARCH,
-  type PickerCommandState,
   type PickerOpenChangeReason,
   type PickerOptions,
 } from "@kind-ui/agent-ui/core";
@@ -17,7 +15,7 @@ import { createParts } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import "@ui-sdk/web/segmented-control";
 import { defineInternalCommand } from "./internal/command.js";
-import { drawRow, element, pickerElements, place, write } from "./picker.js";
+import { element, pickerElements, place, write } from "./picker.js";
 
 type ModelIcon = string | Element;
 
@@ -28,7 +26,6 @@ const ownedPins = new WeakSet<Element>();
 // Uncontrolled pins and recents, which a new instance takes as its defaults when the element returns to the page.
 const kept = new WeakMap<Element, Pick<ModelSelectorOptions, "defaultFavorites" | "defaultRecents">>();
 
-const windows = new WeakMap<Element, unknown>();
 // What each rail item's glyph was drawn from.
 const glyphs = new WeakMap<Element, unknown>();
 
@@ -110,92 +107,6 @@ const drawTabs = (control: Element, tabs: ModelSelectorRailState["items"]) => {
   for (const item of items.values()) item.remove();
 };
 
-/**
- * Only the rows near view, in the `rows` part the list scrolls, which is as tall as every row, each placed where it sits
- * in the whole list.
- */
-const drawVirtual = (
-  part: Element,
-  commandState: PickerCommandState,
-  state: ModelSelectorState,
-  api: ModelSelectorApi,
-) => {
-  const command = part.querySelector("ui-command");
-  const list = command?.querySelector<HTMLElement>("ui-command-list");
-  if (!command || !list) return;
-  let rows = list.querySelector(":scope > kind-model-selector-rows");
-  if (!commandState.virtual) {
-    if (!rows) return;
-    write(command as Element & { items?: unknown }, "items", undefined);
-    rows.remove();
-    return;
-  }
-  if (!rows) {
-    rows = element(part.ownerDocument, "kind-model-selector-rows");
-    list.replaceChildren(rows);
-  }
-  const shown = api.virtualState(state);
-  if (windows.get(rows) === shown) return;
-  windows.set(rows, shown);
-  drawWindow(rows, shown.sections);
-};
-
-const drawWindow = (list: Element, sections: ModelSelectorVirtualSection[]) => {
-  const document = list.ownerDocument;
-  const shownRows = new Set(sections.flatMap((section) => section.rows.map(({ row }) => row.option.value)));
-  const shownGroups = new Set(sections.map((section) => section.key));
-  // Rows that left go first, so the ones that stay aren't moved past them.
-  const items = new Map<string, Element>();
-  for (const item of list.querySelectorAll("ui-command-item")) {
-    const value = item.getAttribute("value") ?? "";
-    if (shownRows.has(value)) items.set(value, item);
-    else item.remove();
-  }
-  const groups = new Map<string, Element>();
-  for (const group of list.querySelectorAll(":scope > ui-command-group")) {
-    const key = group.getAttribute("data-section") ?? "";
-    if (shownGroups.has(key)) groups.set(key, group);
-    else group.remove();
-  }
-  if (!sections.some((section) => section.separatorStart !== undefined))
-    list.querySelector(":scope > ui-command-separator")?.remove();
-  let previous: Element | null = null;
-  const next = () => (previous ? previous.nextElementSibling : list.firstElementChild);
-  for (const section of sections) {
-    let separator = list.querySelector<HTMLElement>(`:scope > ui-command-separator`);
-    if (section.separatorStart !== undefined) {
-      separator ??= element(document, "ui-command-separator") as HTMLElement;
-      separator.style.top = `${section.separatorStart}px`;
-      place(list, separator, next());
-      previous = separator;
-    }
-    let group = groups.get(section.key);
-    group ??= element(document, "ui-command-group", { "data-section": section.key });
-    write(group as HTMLElement, "ariaLabel", section.label ?? null);
-    place(list, group, next());
-    previous = group;
-    let label = group.querySelector<HTMLElement>(":scope > [data-picker-virtual-label]");
-    if (section.labelStart === undefined) label?.remove();
-    else {
-      label ??= element(document, "span", {
-        "data-picker-virtual-label": "",
-        "aria-hidden": "true",
-      }) as HTMLElement;
-      if (label.textContent !== section.label) label.textContent = section.label ?? "";
-      label.style.top = `${section.labelStart}px`;
-      place(group, label, group.firstElementChild);
-    }
-    let last: Element | null = label && section.labelStart !== undefined ? label : null;
-    for (const { row, start, position } of section.rows) {
-      const item = drawRow(document, items, row, "kind-model-selector-item") as HTMLElement;
-      setIfChanged(item, "index", String(position));
-      item.style.top = `${start}px`;
-      place(group, item, last ? last.nextElementSibling : group.firstElementChild);
-      last = item;
-    }
-  }
-};
-
 /** Each model row's pin, before its check, while models can be pinned. */
 const drawPins = (el: Element, state: ModelSelectorState, api: ModelSelectorApi) => {
   const document = el.ownerDocument;
@@ -253,10 +164,8 @@ export function defineModelSelector(): void {
         parts: {
           rail: { tag: "kind-model-selector-rail" },
           pin: "kind-model-selector-pin",
-          rows: "kind-model-selector-rows",
         },
-        list: (command, commandState, state, api) =>
-          drawVirtual(command, commandState, state as ModelSelectorState, api as ModelSelectorApi),
+        defaults: { closeOnSelect: true },
         draw: (el, state, api) => {
           drawRail(el, state as ModelSelectorState, api as ModelSelectorApi);
           drawPins(el, state as ModelSelectorState, api as ModelSelectorApi);
@@ -305,6 +214,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "kind-model-selector": KindModelSelectorElement;
     "kind-model-selector-trigger": HTMLElement;
+    "kind-model-selector-backdrop": HTMLElement;
     "kind-model-selector-content": HTMLElement;
     "kind-model-selector-viewport": HTMLElement;
     "kind-model-selector-command": HTMLElement;

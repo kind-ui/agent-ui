@@ -3,13 +3,11 @@
 import {
   type ModelSelectorOptions,
   type ModelSelectorSelection,
-  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { type ComponentProps, Fragment, memo, type ReactElement, type ReactNode } from "react";
-import { KindCommandGroup, KindCommandSeparator } from "./internal/command.js";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
@@ -26,6 +24,7 @@ import {
 const parts = createParts(modelSelectorPrimitive, {
   root: "div",
   trigger: "button",
+  backdrop: "div",
   content: "div",
   viewport: "div",
   command: "div",
@@ -41,7 +40,6 @@ const Root = withMessages(parts.Root);
 const picker = pickerParts(parts as unknown as PickerParts, "ModelSelector", {
   trailing: (row) =>
     row.kind === "item" && !row.opens ? <ModelSelectorPin value={row.option.value} /> : null,
-  virtual: ModelSelectorVirtualRows,
 });
 
 /** A model, whose `icon` is an image URL or an element such as an inline `svg`. */
@@ -145,38 +143,6 @@ export function ModelSelectorPin(props: ModelSelectorPinProps) {
           </>
         ))}
     </parts.Pin>
-  );
-}
-
-// A row that stays in view keeps its place and row, so a scroll renders only the rows that come in.
-const VirtualRow = memo(({ row, start, position }: ModelSelectorVirtualSection["rows"][number]) => (
-  <picker.RowItem row={row} index={position} style={{ top: start }} />
-));
-
-// Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
-function ModelSelectorVirtualRows() {
-  return (
-    <parts.Rows>
-      {({ sections }) =>
-        sections.map((section) => (
-          <Fragment key={section.key}>
-            {section.separatorStart !== undefined ? (
-              <KindCommandSeparator style={{ top: section.separatorStart }} />
-            ) : null}
-            <KindCommandGroup aria-label={section.label}>
-              {section.labelStart !== undefined ? (
-                <span data-picker-virtual-label="" aria-hidden="true" style={{ top: section.labelStart }}>
-                  {section.label}
-                </span>
-              ) : null}
-              {section.rows.map((line) => (
-                <VirtualRow key={line.row.option.value} {...line} />
-              ))}
-            </KindCommandGroup>
-          </Fragment>
-        ))
-      }
-    </parts.Rows>
   );
 }
 

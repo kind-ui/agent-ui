@@ -1,4 +1,4 @@
-import type { ValueStorage, VirtualItem } from "@ui-sdk/core";
+import type { ValueStorage } from "@ui-sdk/core";
 import type { SegmentedControlController } from "@ui-sdk/core/segmented-control";
 import type { PickerBaseState } from "../picker/base.js";
 import { type ModelSelectorLabels, type ModelSelectorLists, modelsOf } from "./lists.js";
@@ -24,8 +24,6 @@ export type ModelSelectorState = PickerBaseState<string | string[]> &
     labels: ModelSelectorLabels;
     /** Mod+D as this platform writes it, `""` until the root binds. */
     shortcutLabel: string;
-    /** The virtualized lines in view. */
-    virtualItems: VirtualItem[];
   };
 
 export type ModelSelectorRailItem = {

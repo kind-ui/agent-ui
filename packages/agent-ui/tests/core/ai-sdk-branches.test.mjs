@@ -158,6 +158,24 @@ test("branches: snapshot then restore gives the same versions", () => {
   assert.equal(again.record(path).branches, again.get().branches);
 });
 
+test("branches: a long chat snapshots and restores with its versions", () => {
+  const branches = createChatBranches();
+  const chat = Array.from({ length: 20_000 }, (_, index) => message(`m${index}`));
+  branches.record(chat);
+  branches.record([...chat.slice(0, 1), message("other"), message("after")]);
+
+  const stored = branches.snapshot();
+  assert.equal(stored.nodes.length, 20_002);
+  assert.deepEqual(
+    stored.nodes.slice(-2).map(({ id, parentId }) => [id, parentId]),
+    [
+      ["other", "m0"],
+      ["after", "other"],
+    ],
+  );
+  assert.deepEqual(createChatBranches(stored).snapshot(), stored);
+});
+
 test("branches: restore refuses a child before its parent, keeping the versions", () => {
   const branches = createChatBranches();
   branches.record(messages("u1"));

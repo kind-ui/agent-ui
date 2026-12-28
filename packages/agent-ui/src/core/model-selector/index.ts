@@ -1,3 +1,4 @@
+export type { VirtualSection as ModelSelectorVirtualSection } from "../picker/virtual.js";
 export type { ModelSelectorLabels } from "./lists.js";
 export {
   type ModelSelectorApi,
@@ -16,4 +17,3 @@ export type {
   ModelSelectorRailState,
   ModelSelectorState,
 } from "./state.js";
-export type { VirtualSection as ModelSelectorVirtualSection } from "./virtual.js";

@@ -29,7 +29,7 @@ All 69 components, grouped by the job they do. The item is the React name: add `
 | `model-selector` | Model Selector | A person picks one or more models from a searchable list grouped by provider. |
 | `reasoning-effort` | Reasoning Effort | A person picks how hard the model thinks, from a few levels. |
 | `context-meter` | Context Meter | You show how full the context window is, what fills it, and how much of the plan's usage limits is left. |
-| `picker` | Picker | A person chooses from a long, searchable list that doesn't fit a menu. |
+| `picker` | Picker | A person chooses from a long, searchable list that doesn't fit a menu, or runs commands from a command palette. |
 | `add-menu` | Add Menu | A plus button adds files, folders, tools or anything else to the prompt. |
 | `settings-menu` | Settings Menu | A few on and off toggles and choices sit behind one composer button. |
 | `connectors` | Connectors | People turn MCP servers' tools on or off for the agent and see which servers need sign-in or failed. |

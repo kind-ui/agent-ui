@@ -3,14 +3,12 @@ import {
   type ModelSelectorPinState,
   type ModelSelectorRailState,
   type ModelSelectorSelection,
-  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/solid/segmented-control";
 import { For, omit, Show } from "solid-js";
-import { KindCommandGroup, KindCommandSeparator } from "./internal/command.js";
 import { iconElement } from "./internal/kind-class.js";
 import { withMessages } from "./internal/messages.js";
 import {
@@ -28,6 +26,7 @@ import {
 const parts = createParts(modelSelectorPrimitive, {
   root: "div",
   trigger: "button",
+  backdrop: "div",
   content: "div",
   viewport: "div",
   command: "div",
@@ -46,8 +45,6 @@ const picker = pickerParts(parts as unknown as PickerParts, {
       <ModelSelectorPin value={row.option.value} />
     </Show>
   ),
-  // Above 100 models the default rows are virtualized; rows of your own render in full.
-  virtual: () => <VirtualRows />,
 });
 
 /**
@@ -174,44 +171,5 @@ export function ModelSelectorPin(props: ModelSelectorPinProps) {
           </>
         ))}
     </parts.Pin>
-  );
-}
-
-// Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
-function VirtualRows() {
-  return (
-    <parts.Rows>
-      {(state: { sections: ModelSelectorVirtualSection[] }) => (
-        <For each={state.sections} keyed={(section) => section.key}>
-          {(section) => (
-            <>
-              <Show when={section().separatorStart !== undefined}>
-                <KindCommandSeparator style={{ top: `${section().separatorStart}px` }} />
-              </Show>
-              <KindCommandGroup aria-label={section().label}>
-                <Show when={section().labelStart !== undefined}>
-                  <span
-                    data-picker-virtual-label=""
-                    aria-hidden="true"
-                    style={{ top: `${section().labelStart}px` }}
-                  >
-                    {section().label}
-                  </span>
-                </Show>
-                <For each={section().rows} keyed={(line) => line.row.option.value}>
-                  {(line) => (
-                    <picker.RowItem
-                      row={line().row}
-                      index={line().position}
-                      style={{ top: `${line().start}px` }}
-                    />
-                  )}
-                </For>
-              </KindCommandGroup>
-            </>
-          )}
-        </For>
-      )}
-    </parts.Rows>
   );
 }

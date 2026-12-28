@@ -3,13 +3,11 @@ import {
   type ModelSelectorPinState,
   type ModelSelectorRailState,
   type ModelSelectorSelection,
-  type ModelSelectorVirtualSection,
   modelSelectorPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/vue/segmented-control";
-import { defineComponent, Fragment, h, type VNode } from "vue";
-import { KindCommandGroup, KindCommandSeparator } from "./internal/command.js";
+import { defineComponent, h, type VNode } from "vue";
 import { useMessages, withProvided } from "./internal/messages.js";
 import { type PickerParts, pickerParts } from "./picker.js";
 
@@ -26,6 +24,7 @@ const primitive = Object.defineProperty(
 const parts = createParts(primitive, {
   root: "div",
   trigger: "button",
+  backdrop: "div",
   content: "div",
   viewport: "div",
   command: "div",
@@ -36,50 +35,10 @@ const parts = createParts(primitive, {
   rows: "div",
 });
 
-// Only the rows near view render, each placed where it sits in the whole list, which the `rows` part is as tall as.
-const VirtualRows = defineComponent({
-  name: "ModelSelectorVirtualRows",
-  setup() {
-    return () =>
-      h(parts.Rows, null, {
-        default: ({ state }: { state: { sections: ModelSelectorVirtualSection[] } }) =>
-          state.sections.map((section) =>
-            h(Fragment, { key: section.key }, [
-              section.separatorStart !== undefined
-                ? h(KindCommandSeparator, { style: { top: `${section.separatorStart}px` } })
-                : null,
-              h(KindCommandGroup, { "aria-label": section.label }, () => [
-                section.labelStart !== undefined
-                  ? h(
-                      "span",
-                      {
-                        "data-picker-virtual-label": "",
-                        "aria-hidden": "true",
-                        style: { top: `${section.labelStart}px` },
-                      },
-                      section.label,
-                    )
-                  : null,
-                ...section.rows.map(({ row, start, position }) =>
-                  h(picker.RowItem, {
-                    key: row.option.value,
-                    row,
-                    index: position,
-                    style: { top: `${start}px` },
-                  }),
-                ),
-              ]),
-            ]),
-          ),
-      });
-  },
-});
-
 // Model Selector's state adds to Picker's, which its parts only read.
 const picker = pickerParts(parts as unknown as PickerParts, "ModelSelector", {
   trailing: (row) =>
     row.kind === "item" && !row.opens ? h(ModelSelectorPin, { value: row.option.value }) : null,
-  virtual: VirtualRows,
 });
 
 /** A model, whose `icon` is an image URL or a node such as an inline `svg`. */
@@ -148,11 +107,6 @@ export const ModelSelectorPin = defineComponent({
   },
 }) as unknown as typeof parts.Pin;
 
-/**
- * A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
- * footer `actions`. Models can be pinned and the recent ones remembered, and `providerRail` adds a rail that narrows the
- * list by provider. A default slot replaces the trigger and the list.
- */
 type ModelSelectorRoot = InstanceType<typeof parts.Root>;
 type SelectionUpdate<Value> = (value: NonNullable<Value>) => void;
 type VueSelection<Selection extends ModelSelectorSelection> = Selection extends ModelSelectorSelection
@@ -165,6 +119,11 @@ type VueSelection<Selection extends ModelSelectorSelection> = Selection extends 
 type ModelSelectorProps = Omit<ModelSelectorRoot["$props"], keyof VueSelection<ModelSelectorSelection>> &
   VueSelection<ModelSelectorSelection>;
 
+/**
+ * A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
+ * footer `actions`. Models can be pinned and the recent ones remembered, and `providerRail` adds a rail that narrows the
+ * list by provider. A default slot replaces the trigger and the list.
+ */
 export const ModelSelector = defineComponent({
   name: "ModelSelector",
   inheritAttrs: false,

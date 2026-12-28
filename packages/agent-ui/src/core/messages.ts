@@ -2,6 +2,7 @@ import type { CheckpointMessages } from "./checkpoint/messages.js";
 import type { CopyMessages } from "./clipboard.js";
 import type { CodeBlockMessages } from "./code-block/messages.js";
 import type { ConnectionStatusMessages } from "./connection-status/messages.js";
+import type { DiffMessages } from "./diff/messages.js";
 import type { FullScreenMessages } from "./full-screen.js";
 import type { GuardrailNoticeMessages } from "./guardrail-notice/messages.js";
 import type { MarkdownTableMessages } from "./markdown-table/messages.js";
@@ -42,6 +43,7 @@ export interface MessageCatalogs {
   checkpoint: CheckpointMessages;
   codeBlock: CodeBlockMessages;
   connectionStatus: ConnectionStatusMessages;
+  diff: DiffMessages;
   guardrailNotice: GuardrailNoticeMessages;
   markdown: MarkdownMessages;
   markdownTable: MarkdownTableMessages;

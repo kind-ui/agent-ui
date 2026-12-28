@@ -6,6 +6,7 @@ export const parts = withMessages(
   createParts(modelSelectorPrimitive, {
     root: "div",
     trigger: "button",
+    backdrop: "div",
     content: "div",
     viewport: "div",
     command: "div",

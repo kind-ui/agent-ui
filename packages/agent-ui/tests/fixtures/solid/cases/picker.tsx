@@ -1,7 +1,9 @@
 import type { MotionMode } from "@kind-ui/agent-ui/core";
-import { onSettled } from "solid-js";
-import { Picker } from "../../../../src/solid/picker.js";
+import { registerShortcut } from "@ui-sdk/core/shortcuts";
+import { createSignal, onSettled } from "solid-js";
+import { Picker, PickerBackdrop, PickerContent } from "../../../../src/solid/picker.js";
 import { expose } from "../../shared/expose.js";
+import { paletteHost, paletteItems, paletteRecents } from "../../shared/palette.js";
 import { pickerHost, placeActions, places } from "../../shared/picker.js";
 
 const { host, record } = pickerHost();
@@ -51,7 +53,44 @@ function Plain() {
   );
 }
 
+/** A command palette: no trigger, opened by Mod+K, focus back to the editor as it closes. */
+function Palette() {
+  const palette = paletteHost();
+  const [open, setOpen] = createSignal(false);
+  const [wrap, setWrap] = createSignal(false);
+  onSettled(() => {
+    expose({ kindHost: palette.host });
+    return registerShortcut("mod+k", () => setOpen(true), { description: "Command palette" });
+  });
+  return (
+    <div class="p-6">
+      <input id="editor" aria-label="Editor" />
+      <button type="button" id="elsewhere">
+        Elsewhere
+      </button>
+      <Picker
+        id="palette"
+        label="Command palette"
+        placeholder="Type a command…"
+        popup="dialog"
+        items={paletteItems(wrap())}
+        emptyItems={paletteRecents}
+        open={open()}
+        onOpenChange={setOpen}
+        onSelect={(value, details) => {
+          palette.record(value, details);
+          if (value === "wrap") setWrap(!wrap());
+        }}
+      >
+        <PickerBackdrop />
+        <PickerContent finalFocus="#editor" />
+      </Picker>
+    </div>
+  );
+}
+
 export const cases = {
+  palette: () => <Palette />,
   plain: () => <Plain />,
   all: () => <Page />,
   reduced: () => <Page motion="reduced" />,

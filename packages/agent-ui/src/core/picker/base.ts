@@ -2,19 +2,23 @@ import {
   type ChangeDetails,
   createChange,
   createPopup,
+  css,
   dispatch,
   type PopupContentProps,
   type PopupContentState,
+  type PopupPartState,
   type PopupState,
   type PopupTriggerProps,
   type PopupTriggerState,
   type PrimitiveContext,
+  popupBackdrop,
   popupContent,
   popupState,
   popupTrigger,
   popupViewport,
   type SlotDefinition,
   type SlotFactory,
+  type VirtualItem,
 } from "@ui-sdk/core";
 import type { AsyncOptionsStatus } from "@ui-sdk/core/async-options";
 import {
@@ -27,6 +31,7 @@ import {
 import { type DialogOpenChangeReason, dialogPreset } from "@ui-sdk/core/dialog";
 import { type PopoverOpenChangeReason, popoverPreset } from "@ui-sdk/core/popover";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import { type MatchSegment, matchRanges, matchSegments } from "@ui-sdk/core/text-match";
 import type { PickerAction, PickerItem } from "../../types/index.js";
 import { type ComposedHandler, hearComposed } from "../composed-events.js";
@@ -41,8 +46,10 @@ import {
   type PickerRow,
   pickerLeaves,
   pickerPages,
+  pickerVirtualizes,
   type SelectionDescriptions,
 } from "./pages.js";
+import type { PickerVirtualState, pickerVirtual } from "./virtual.js";
 
 /** `"item-press"`: a person chose a row. `"imperative"`: an `api` call, like an agent's `setValue` or `run`. */
 export type PickerValueChangeReason = "item-press" | "imperative";
@@ -131,6 +138,12 @@ export type PickerBaseOptions<Value extends PickerValue = string> = {
    * @default "auto"
    */
   motion?: MotionMode;
+  /**
+   * Whether choosing a row or running an action closes the list. An item's or action's own `closeOnSelect` wins, so a
+   * toggle can keep the list open while other rows close it.
+   * @default true
+   */
+  closeOnSelect?: boolean;
 };
 
 /** The options a picker whose config sets `search` reads: a search the host can follow, control or run itself. */
@@ -210,6 +223,14 @@ export type PickerBaseState<Value extends PickerValue = string> = PopupState & {
   query: string;
   /** The open pages, by the `value` of the item that opened each, from the first. Empty on the first page. */
   pages: string[];
+  /** Whether choosing a row or running an action closes the list, unless the row says otherwise. */
+  closeOnSelect: boolean;
+  /** Whether the list is a modal dialog over the page, read as the picker mounts. */
+  dialog: boolean;
+  /** Whether a row has bound, so its `shortcut` can be written as this platform shows it. */
+  shortcuts: boolean;
+  /** The rows near view in a virtualized list. */
+  virtualItems: VirtualItem[];
 };
 
 /** What the trigger shows: the chosen item's label and icon, or the `label` while none is chosen. */
@@ -264,10 +285,12 @@ export type PickerItemState = {
   description: MatchSegment[];
   /** The label, split likewise, where Command can't mark it itself, as in a virtualized list. */
   labelSegments?: MatchSegment[];
-  /** Whether it's the chosen item. */
+  /** Whether it shows a check: the chosen item, or an item whose `checked` is on. */
   chosen: boolean;
   /** Whether the picker marks the chosen item. */
   check: boolean;
+  /** The item's `shortcut` as this platform shows it, like `⌘⇧P`. Empty until a row binds, so a server renders none. */
+  shortcut: string;
 };
 
 type Popup = ReturnType<typeof createPopup<PickerBaseOptions, PickerBaseState, typeof popoverPreset>>;
@@ -311,6 +334,10 @@ export type PickerBaseApi<Value extends PickerValue = string> = Omit<Popup, "ope
   itemState: (state: PickerBaseState<Value>, key: string) => PickerItemState | undefined;
   /** UI SDK Command's events on Web Components, heard by the command slot through `hearComposed`. */
   composedEvents: Record<string, ComposedHandler>;
+  /** Hands the `rows` part the virtualized rows in view, and the height of them all. */
+  virtualState: (state: PickerBaseState<Value>) => PickerVirtualState;
+  /** Renders only the rows near view in the list around `el`. Returns a cleanup. */
+  bindRows: (el: HTMLElement) => () => void;
 };
 
 type Slot<
@@ -323,11 +350,13 @@ type Slot<
 export type PickerBaseSlots<State extends PickerBaseState<PickerValue>, Api> = {
   root: Slot<State, Api>;
   trigger: Slot<State, Api, PopupTriggerProps & BaseSlotProps, PickerTriggerState>;
+  backdrop: Slot<State, Api, BaseSlotProps, PopupPartState>;
   content: Slot<State, Api, PopupContentProps & BaseSlotProps, PopupContentState>;
   viewport: Slot<State, Api>;
   command: Slot<State, Api, BaseSlotProps, PickerCommandState>;
   item: Slot<State, Api, BaseSlotProps & { value?: string }, PickerItemState>;
   note: Slot<State, Api, BaseSlotProps, { note: string }>;
+  rows: Slot<State, Api, BaseSlotProps, PickerVirtualState>;
 };
 
 export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
@@ -355,10 +384,11 @@ export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
    */
   check?: boolean;
   /**
-   * `"dialog"` opens the list in a modal dialog over the page, a sheet on small touch screens.
+   * `"dialog"` opens the list in a modal dialog over the page, a sheet on small touch screens. A function reads it from
+   * the options as the picker mounts.
    * @default "popover"
    */
-  popup?: "popover" | "dialog";
+  popup?: "popover" | "dialog" | ((options: Options) => "popover" | "dialog" | undefined);
   /**
    * Whether the trigger is the shared `data-kind-trigger`, rather than a button the component's stylesheet draws.
    * @default false
@@ -366,10 +396,10 @@ export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
   sharedTrigger?: boolean;
   /**
    * Choosing a row calls the `onSelect` option (`PickerSelectOptions`) and closes the list instead of choosing it, so
-   * nothing is chosen and no row shows a check.
+   * nothing is chosen and no row shows a check. `"option"` does so only while `onSelect` is set, and chooses otherwise.
    * @default false
    */
-  select?: boolean;
+  select?: boolean | "option";
   /**
    * Reads `query`, `defaultQuery`, `onQueryChange`, `filter`, `status`, `loadingText` and `errorText`
    * (`PickerSearchOptions`) from the options.
@@ -402,6 +432,13 @@ export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
     value: string,
     event?: Event,
   ) => void;
+  /**
+   * Renders only the rows near view once the list is long and has no pages: pass `pickerVirtual`, which a picker
+   * without it doesn't bundle.
+   */
+  virtual?: typeof pickerVirtual;
+  /** Loads `pickerVirtual` the first time the list is long and has no pages, in place of `virtual`. */
+  loadVirtual?: () => Promise<typeof pickerVirtual>;
   /** The footer rows and what running one calls, in place of the `actions` and `onAction` options. */
   actions?: {
     /** The footer rows, read whenever the options change. */
@@ -416,6 +453,7 @@ export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
 };
 
 const noActions: PickerAction<unknown>[] = [];
+const noWindow: PickerVirtualState = { sections: [], size: 0 };
 
 /** Where focus goes as the list opens: the search field, not a control before it, like Model Selector's rail. */
 export const PICKER_SEARCH = 'input:not([type="radio"])';
@@ -434,7 +472,9 @@ export const pickerBase = <
 ) => {
   const select = config.select ?? false;
   const match = config.rank ? "contains" : "fuzzy";
-  const check = !select && (config.check ?? true);
+  const check = select !== true && (config.check ?? true);
+  // Whether choosing a row calls `onSelect` instead of choosing it.
+  const selecting = (state: PickerBaseState<Value>) => select === true || state.canSelect;
   const searchOf = (options: Options) => options as Options & PickerSearchOptions;
   const statusText = (options: Options): string | undefined => {
     if (!config.search) return undefined;
@@ -461,7 +501,7 @@ export const pickerBase = <
       emptyText: options.emptyText ?? config.emptyText ?? "No matches",
       backLabel: options.backLabel ?? "Back",
       canRun: config.actions ? actions.length > 0 : typeof options.onAction === "function",
-      canSelect: select && typeof (options as PickerSelectOptions).onSelect === "function",
+      canSelect: select !== false && typeof (options as PickerSelectOptions).onSelect === "function",
       filter: !config.search || searchOf(options).filter !== false,
       status: statusOf(options),
       statusText: statusText(options),
@@ -469,6 +509,7 @@ export const pickerBase = <
       motion: options.motion ?? "auto",
       note: config.note?.(options) ?? "",
       ...(config.selectionText && { selectionText: config.selectionText(options) }),
+      closeOnSelect: options.closeOnSelect ?? true,
     };
   };
   const leafOf = (state: PickerBaseState<Value>, value: string | null) =>
@@ -491,24 +532,29 @@ export const pickerBase = <
       presentation: "string",
       disabled: "boolean",
       motion: "string",
+      closeOnSelect: "boolean",
     } as const,
     state: (options: Options): PickerBaseState<Value> => ({
       ...popupState(options),
       ...presentation(options),
-      value: select
-        ? null
-        : config.initialValue
-          ? config.initialValue(options)
-          : (options.value ?? options.defaultValue ?? null),
+      value:
+        select === true
+          ? null
+          : config.initialValue
+            ? config.initialValue(options)
+            : (options.value ?? options.defaultValue ?? null),
       query: config.search ? (searchOf(options).query ?? searchOf(options).defaultQuery ?? "") : "",
       pages: [],
+      dialog: (typeof config.popup === "function" ? config.popup(options) : config.popup) === "dialog",
+      shortcuts: false,
+      virtualItems: [],
     }),
     sync: (options: Options): Partial<PickerBaseState<Value>> => {
       const query = config.search ? searchOf(options).query : undefined;
       return {
         ...presentation(options),
         ...(options.open === undefined ? {} : { open: options.open }),
-        ...(select || options.value === undefined
+        ...(select === true || options.value === undefined
           ? {}
           : { value: config.initialValue ? config.initialValue(options) : options.value }),
         ...(query === undefined ? {} : { query }),
@@ -526,7 +572,7 @@ export const pickerBase = <
       const popup = createPopup<PickerBaseOptions<Value>, PickerBaseState<Value>, typeof popoverPreset>(
         { ...typed, options: () => withAutoPresentation(typed.options()) },
         // Both presets give the same api; only how the list presents differs.
-        { preset: (config.popup === "dialog" ? dialogPreset : popoverPreset) as typeof popoverPreset },
+        { preset: (store.get().dialog ? dialogPreset : popoverPreset) as typeof popoverPreset },
       );
       const change = createChange(typed);
       const changeValue = config.nextValue
@@ -587,6 +633,8 @@ export const pickerBase = <
 
       const close = (event: Event | undefined) =>
         popup.setOpen(false, event ? { reason: "item-press", event } : { reason: "item-press" });
+      // A row's own `closeOnSelect` wins over the picker's.
+      const closes = (own: boolean | undefined) => own ?? store.get().closeOnSelect;
 
       const setValue = (value: string, event?: Event) => {
         const state = store.get();
@@ -617,14 +665,15 @@ export const pickerBase = <
         const canceled = config.actions
           ? config.actions.run(context, id, details)
           : dispatch(context, "onAction", id, details);
-        if (!canceled && event) close(event);
+        if (!canceled && event && closes(state.actions.find((action) => action.id === id)?.closeOnSelect))
+          close(event);
         return !canceled;
       };
 
       const choose = (value: string, event?: Event) => {
         const state = store.get();
         const item = leafOf(state, value);
-        if (!state.canSelect || !item || item.disabled || state.disabled) return false;
+        if (!selecting(state) || !state.canSelect || !item || item.disabled || state.disabled) return false;
         return !dispatch(
           context,
           "onSelect",
@@ -640,11 +689,10 @@ export const pickerBase = <
         else if (kind === "action") run(value, event);
         // A row with `items` opens its page, which Command does.
         // A choice the owner refuses keeps the list open, as a canceled action does.
-        else if (
-          (select ? choose(value, event) : setValue(value, event)) &&
-          !Array.isArray(store.get().value)
-        )
-          close(event);
+        else if (selecting(store.get()) ? choose(value, event) : setValue(value, event)) {
+          const state = store.get();
+          if (!Array.isArray(state.value) && closes(leafOf(state, value)?.closeOnSelect)) close(event);
+        }
       };
       const onQueryChange = (query: string, details?: ChangeDetails<CommandQueryChangeReason>) => {
         if (!config.search) return store.set({ query });
@@ -668,8 +716,17 @@ export const pickerBase = <
           actions: PickerAction<unknown>[],
           value: Value | null,
           backLabel: string,
+          checks: boolean,
+          shortcuts: boolean,
           descriptions: SelectionDescriptions | undefined,
-        ) => pickerPages(items, actions, { chosen: value, check, backLabel, descriptions }),
+        ) =>
+          pickerPages(items, actions, {
+            chosen: value,
+            check: checks,
+            backLabel,
+            keyshortcuts: shortcuts ? ariaKeyshortcuts : undefined,
+            descriptions,
+          }),
       );
       const rows = memo((all: PickerPage[]) => {
         const byKey = new Map<string, PickerRow>();
@@ -694,7 +751,15 @@ export const pickerBase = <
         const descriptions = Array.isArray(state.value)
           ? translatedDescriptions(state.selectionText)
           : undefined;
-        return pages(items, actions, state.value, state.backLabel, descriptions);
+        return pages(
+          items,
+          actions,
+          state.value,
+          state.backLabel,
+          check && !selecting(state),
+          state.shortcuts,
+          descriptions,
+        );
       };
 
       const commandState = memo(
@@ -730,25 +795,34 @@ export const pickerBase = <
       const items = new WeakMap<PickerRow, { marks: string; state: PickerItemState }>();
       // A row's last state by key, for its part while it leaves, like when the search clears as the list closes.
       const shown = new Map<string, PickerItemState>();
-      const itemState = (row: PickerRow, query: string, value: Value | null): PickerItemState => {
+      const itemState = (
+        row: PickerRow,
+        query: string,
+        value: Value | null,
+        checks: boolean,
+        shortcuts: boolean,
+      ): PickerItemState => {
         const description =
           row.description && query && !matchRanges(row.label, query, match).length
             ? matchSegments(row.description, matchRanges(row.description, query, match))
             : row.description
               ? [{ text: row.description, match: false }]
               : [];
-        const marks = JSON.stringify(description);
+        const shortcut = shortcuts && row.shortcut ? formatShortcut(row.shortcut) : "";
+        const marks = JSON.stringify([description, shortcut]);
         const last = items.get(row);
         if (last?.marks === marks) return last.state;
         const state = {
           row,
           description,
           chosen:
-            check &&
-            row.kind === "item" &&
-            !row.opens &&
-            (Array.isArray(value) ? value.includes(row.value) : row.value === value),
-          check,
+            row.checked ??
+            (checks &&
+              row.kind === "item" &&
+              !row.opens &&
+              (Array.isArray(value) ? value.includes(row.value) : row.value === value)),
+          check: checks,
+          shortcut,
         };
         items.set(row, { marks, state });
         return state;
@@ -764,8 +838,48 @@ export const pickerBase = <
           ? (selectionText?.("selectionCount", { count: value.length }) ?? `${value.length} selected`)
           : undefined;
 
+      const listed = (state: PickerBaseState<Value>) => commandStateOf(state);
+      let virtual = config.virtual?.(store, controller, listed);
+      const { loadVirtual } = config;
+      if (loadVirtual) {
+        const large = memo(pickerVirtualizes);
+        let stop: (() => void) | undefined;
+        const load = () => {
+          if (!large(store.get().items)) return false;
+          stop?.();
+          void loadVirtual().then((create) => {
+            virtual = create(store, controller, listed);
+            // A new array, so every part reads the list again, now with its virtual rows.
+            store.set({ virtualItems: [] });
+          });
+          return true;
+        };
+        if (!load()) {
+          stop = store.subscribe(() => {
+            load();
+          });
+        }
+      }
+      const commandStateOf = (state: PickerBaseState<Value>) =>
+        commandState(
+          pagesOf(state),
+          state.label,
+          state.placeholder,
+          state.emptyText,
+          state.filter,
+          state.status,
+          // A ranked footer always shows, so Command's own empty text never does.
+          state.statusText === "" && state.canRun && !rowsOf(state).matched
+            ? state.emptyText
+            : state.statusText,
+          openQuery,
+        );
+
       // Command fires each on `ui-command`, which carries the new value in `detail.value`.
       const composedEvents: Record<string, ComposedHandler> = {
+        ...(config.virtual || loadVirtual
+          ? { valuechange: (detail, event) => virtual?.composedEvents.valuechange?.(detail, event) }
+          : {}),
         action: (detail, event) => {
           if ((event.target as Element).localName !== "ui-command") return;
           const { value, ...details } = detail as { value: string } & CommandActionDetails;
@@ -804,7 +918,8 @@ export const pickerBase = <
         },
         getValue: () => copyValue(store.get().value),
         get setValue() {
-          return select || store.get().disabled ? undefined : (value: string) => setValue(value);
+          const state = store.get();
+          return selecting(state) || state.disabled ? undefined : (value: string) => setValue(value);
         },
         get select() {
           const { canSelect, disabled } = store.get();
@@ -840,33 +955,25 @@ export const pickerBase = <
           return item ? `${state.label}, ${item.label}` : state.label;
         },
         commandState: (state) =>
-          commandState(
-            pagesOf(state),
-            state.label,
-            state.placeholder,
-            state.emptyText,
-            state.filter,
-            state.status,
-            // A ranked footer always shows, so Command's own empty text never does.
-            state.statusText === "" && state.canRun && !rowsOf(state).matched
-              ? state.emptyText
-              : state.statusText,
-            openQuery,
-          ),
+          virtual ? virtual.decorate(commandStateOf(state), state) : commandStateOf(state),
         itemState: (state, key) => {
           const row = rows(pagesOf(state)).get(key);
           if (!row) return shown.get(key);
-          const next = itemState(row, state.query, state.value);
+          const made = itemState(row, state.query, state.value, check && !selecting(state), state.shortcuts);
+          const next = virtual ? virtual.itemState(made, state) : made;
           shown.set(key, next);
           return next;
         },
         composedEvents,
+        virtualState: (state) => virtual?.virtualState(state) ?? noWindow,
+        bindRows: (el) => virtual?.bindRows(el) ?? (() => {}),
       };
     },
     slots: <State extends PickerBaseState<Value>, Api extends PickerBaseApi<Value>>(
       slot: SlotFactory<State, Api>,
     ): PickerBaseSlots<State, Api> => {
       const trigger = popupTrigger(slot);
+      const backdrop = popupBackdrop(slot);
       const content = popupContent(slot);
       return {
         root: slot({
@@ -894,6 +1001,12 @@ export const pickerBase = <
             "data-picker-part": "trigger",
           }),
         }),
+        // The scrim behind a dialog, present only while the list is one.
+        backdrop: slot<BaseSlotProps, PopupPartState>({
+          ...backdrop,
+          present: (state, part) => state.dialog && (backdrop.present?.(state, part) ?? true),
+          attrs: (state, part) => ({ ...backdrop.attrs?.(state, part), "data-kind-scrim": "" }),
+        }),
         content: slot<PopupContentProps & BaseSlotProps, PopupContentState>({
           ...content,
           attrs: (state, part) => ({
@@ -901,7 +1014,7 @@ export const pickerBase = <
             "data-kind-popup": "",
             "data-picker-part": "content",
             "data-motion": state.motion,
-            "data-kind-dialog": config.popup === "dialog" ? "" : undefined,
+            "data-kind-dialog": state.dialog ? "" : undefined,
           }),
         }),
         // The full-screen element the content sits in while it presents as a sheet: render it around the content then.
@@ -923,11 +1036,25 @@ export const pickerBase = <
               "data-opens": item?.row.opens ? "" : undefined,
             };
           },
+          // Shortcuts read the platform, so a server renders none and rows show them once one binds.
+          bind: (_el, { store }) => {
+            if (!store.get().shortcuts) store.set({ shortcuts: true } as Partial<State>);
+          },
         }),
         note: slot<BaseSlotProps, { note: string }>({
           present: (state) => state.note !== "",
           state: (state) => ({ note: state.note }),
           attrs: () => ({ "data-picker-part": "note" }),
+        }),
+        // The rows near view of a long list, which the render layers draw in place of Command's: see `virtual`.
+        rows: slot<BaseSlotProps, PickerVirtualState>({
+          state: (state, { api }) => api.virtualState(state),
+          attrs: (state, { api }) => ({
+            "data-picker-part": "rows",
+            // As tall as every row, so the list scrolls as far as they all would.
+            style: css({ "--kind-picker-rows": `${api.virtualState(state).size}px` }),
+          }),
+          bind: (el, { api }) => api.bindRows(el),
         }),
       };
     },

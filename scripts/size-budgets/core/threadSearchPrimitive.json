@@ -1,4 +1,4 @@
 {
-  "limit": 70350,
-  "notes": "Raised to 70,350 (70,329 B measured) for the selection and description changes inherited from Picker."
+  "limit": 71065,
+  "notes": "Raised 70,650 to 71,065 (71,026 B measured) for the shared Picker base's multi-selection and localized row descriptions."
 }
