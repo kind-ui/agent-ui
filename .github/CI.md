@@ -14,6 +14,10 @@
 | Full (Chromium, every layer, 22 shards) and Full report | release PRs or a manual run with `full-browser` enabled | ✓ | – |
 | Check | always: the one required status, where a skipped job passes | ✓ | ✓ |
 
+### Bundle size
+
+Packed runs `npm run check:size`. It checks minified gzip sizes for each package entry, selected standalone `./core` exports, and budgeted lazy chunks. It also checks the actual eager and total sizes of the full `./core` bundle. Those two caps use fixed baselines plus the explicit adjustments in the affected component files under `scripts/size-budgets/core/`. A standalone or lazy cap increase does not automatically raise either aggregate cap. For intentional overages, follow the [budget update workflow](../AGENTS.md#bundle-size-budgets).
+
 ### Browser
 
 CI is the browser gate. `node scripts/affected-specs.mjs --ci` (in the Changes job) picks one of:

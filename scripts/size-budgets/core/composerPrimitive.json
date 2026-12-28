@@ -1,0 +1,10 @@
+{
+  "limit": 58850,
+  "coreLazy": {
+    "redact": 3500
+  },
+  "lazy": {
+    "redact": 4500
+  },
+  "notes": "Raised 56,700 to 58,850 for Composer's editor handle, host attachments, custom controls, per-Composer grid diagnostics and category search."
+}

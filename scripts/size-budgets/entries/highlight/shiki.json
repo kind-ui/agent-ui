@@ -1,0 +1,6 @@
+{
+  "limit": 180,
+  "lazy": {
+    "shiki-engine": 73500
+  }
+}

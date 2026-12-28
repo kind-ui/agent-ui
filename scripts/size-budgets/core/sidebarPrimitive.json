@@ -1,0 +1,10 @@
+{
+  "limit": 17400,
+  "coreLazy": {
+    "overlay": 2100
+  },
+  "lazy": {
+    "overlay": 21700,
+    "sheet-presentation": 37000
+  }
+}
