@@ -52,6 +52,14 @@ test("a header given controls names the host's rows", () => {
   }
 });
 
+test("the header declares every Step Group option it inherits", () => {
+  const dropped = new Set(["minItems", "virtualize", "onRowsChange"]);
+  const missing = Object.keys(stepGroupPrimitive.options).filter(
+    (key) => !dropped.has(key) && !(key in stepGroupHeaderPrimitive.options),
+  );
+  assert.deepEqual(missing, []);
+});
+
 test("the header requests controlled changes without opening until the host accepts", () => {
   const calls = [];
   const options = {
