@@ -1,5 +1,6 @@
 import {
   type ConversationStatus,
+  type ConversationVisibleRange,
   createConversationController,
   createFollowController,
 } from "@kind-ui/agent-ui/core";
@@ -69,13 +70,16 @@ function Chat({
   count,
   virtualize = false,
   turns = false,
+  navigation = false,
 }: {
   count: number;
   virtualize?: boolean;
   turns?: boolean;
+  navigation?: boolean;
 }) {
   const [all, setAll] = useState(() => messages(0, count));
   const [controller] = useState(createConversationController);
+  const range = useRef<ConversationVisibleRange | null>(null);
   useEffect(() => {
     let appended = count;
     let older = 0;
@@ -95,6 +99,7 @@ function Chat({
         stream: (chunk: string) =>
           setAll((list) => list.map((m, i) => (i === list.length - 1 ? { ...m, text: m.text + chunk } : m))),
         remove: (n = 1) => setAll((list) => list.slice(0, -n)),
+        visibleRange: () => range.current,
       },
     });
   }, [count, controller]);
@@ -108,6 +113,11 @@ function Chat({
       virtualize={virtualize}
       rowKey={(index) => all[index]?.id ?? String(index)}
       controller={controller}
+      {...(navigation && {
+        onVisibleRangeChange: (value) => {
+          range.current = value;
+        },
+      })}
       {...(turns && { turnStart: (index: number) => all[index]?.role === "user" })}
       {...(turns && virtualize && { turnMarks: [0, 500, 998], turnPreview: turnPreviewFixture })}
       className="m-4 h-[28rem] w-[32rem] rounded-xl border border-[var(--kind-color-border)]"
@@ -381,6 +391,7 @@ export const cases = {
   "chat-10": () => <Chat count={10} />,
   "chat-500": () => <Chat count={500} />,
   virtual: () => <Chat count={1000} virtualize />,
+  navigation: () => <Chat count={1000} virtualize navigation />,
   turns: () => <Chat count={32} turns />,
   "turns-virtual": () => <Chat count={1000} virtualize turns />,
   remount: () => <Remount />,

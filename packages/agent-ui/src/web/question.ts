@@ -2,6 +2,7 @@ import {
   type QuestionApi,
   type QuestionOptions,
   type QuestionState,
+  type QuestionStepChangeReason,
   type QuestionValueChangeReason,
   questionPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -27,7 +28,7 @@ import { defineInternalTextarea } from "./internal/textarea.js";
 type Question = NonNullable<QuestionOptions["questions"]>[number];
 
 const PENDING_MARK = `<span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>`;
-const DEFAULT_PARTS = `<kind-question-actions><kind-question-back><button>Back</button></kind-question-back><kind-question-submit><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-submit><kind-question-skip><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-skip><kind-question-status><span data-question-label></span></kind-question-status><kind-question-error>Answers not sent. Try again.</kind-question-error></kind-question-actions><kind-question-summary><span data-question-outcome><kind-question-summary-icon></kind-question-summary-icon><span data-question-label></span></span><dl></dl></kind-question-summary>`;
+const DEFAULT_PARTS = `<kind-question-actions><kind-question-back><button>Back</button></kind-question-back><kind-question-submit><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-submit><kind-question-skip><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-skip><kind-question-status><span data-question-label></span></kind-question-status><kind-question-error>Answers not sent. Try again.</kind-question-error><kind-question-note></kind-question-note></kind-question-actions><kind-question-summary><span data-question-outcome><kind-question-summary-icon></kind-question-summary-icon><span data-question-label></span><kind-question-byline><time></time></kind-question-byline></span><dl></dl></kind-question-summary>`;
 const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 
 // Parts this element wrote text into, and questions it added. A part someone wrote text into keeps it, and a question
@@ -162,7 +163,7 @@ const questionParts = (
   wrapper.append(group);
   const choices = element(document, "kind-question-choices");
   choices.append(wrapper);
-  return [prompt, hint, choices, error];
+  return [prompt, hint, choices, element(document, "kind-question-preview"), error];
 };
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
@@ -385,6 +386,7 @@ export function defineQuestion(): void {
                 write(group, "ariaLabel", prompt.textContent?.trim() ?? "");
               }
             }
+            fill(item.querySelector("kind-question-preview"), api.previewState(id, state).text);
             fill(item.querySelector("kind-question-item-description"), question.description ?? "");
             fill(item.querySelector("kind-question-item-error"), api.errorText(id, state) ?? "");
             const field = api.fieldState(id, state);
@@ -417,6 +419,11 @@ export function defineQuestion(): void {
                 ? "Dismissing"
                 : "Sending answers",
           );
+          fill(form.querySelector("kind-question-note"), state.disabledReason ?? "");
+          const time = form.querySelector<HTMLTimeElement>("kind-question-byline time");
+          fill(time ?? form.querySelector("kind-question-byline"), state.byline);
+          if (state.answeredAt) write(time, "dateTime", state.answeredAt);
+          else time?.removeAttribute("datetime");
           const summary = api.summaryState(state);
           fill(
             form.querySelector("kind-question-summary [data-question-outcome] [data-question-label]"),
@@ -461,6 +468,9 @@ export function defineQuestion(): void {
     error: "kind-question-error",
     summary: "kind-question-summary",
     "summary-icon": "kind-question-summary-icon",
+    byline: "kind-question-byline",
+    note: "kind-question-note",
+    preview: "kind-question-preview",
   });
 }
 
@@ -473,6 +483,7 @@ export type KindQuestionEvents = {
   skip: AnswersEvent;
   questioncancel: AnswersEvent;
   valuechange: UiChangeEvent<NonNullable<QuestionOptions["value"]>, QuestionValueChangeReason>;
+  stepchange: UiChangeEvent<number, QuestionStepChangeReason>;
 };
 
 export interface KindQuestionElement
@@ -512,5 +523,8 @@ declare global {
     "kind-question-error": HTMLElement;
     "kind-question-summary": HTMLElement;
     "kind-question-summary-icon": HTMLElement;
+    "kind-question-byline": HTMLElement;
+    "kind-question-note": HTMLElement;
+    "kind-question-preview": HTMLElement;
   }
 }

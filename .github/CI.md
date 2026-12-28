@@ -15,6 +15,8 @@
 | Full (Chromium, every layer, 22 shards) and Full report | release PRs or a manual run with `full-browser` enabled | ✓ | – |
 | Check | always: the one required status, where a skipped job passes | ✓ | ✓ |
 
+Each `run-checks.mjs` invocation runs only its first explicit package build. Standalone checks still build when they need to, and `npm pack` still runs the package's `prepack` build.
+
 ### Bundle size
 
 Packed runs `npm run check:size`. It checks minified gzip sizes for each package entry, selected standalone `./core` exports, and budgeted lazy chunks. It also checks the actual eager and total sizes of the full `./core` bundle. Those two caps use fixed baselines plus the explicit adjustments in the affected component files under `scripts/size-budgets/core/`. A standalone or lazy cap increase does not automatically raise either aggregate cap. For intentional overages, follow the [budget update workflow](../AGENTS.md#bundle-size-budgets).
@@ -64,6 +66,8 @@ Stacked layers target another layer's branch, not `main`, so they don't trigger 
 ### Before pushing
 
 Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, Svelte and Solid wherever those specs are listed. Leave `KIND_LAYERS` unset to include all five. Skip local browser tests if the change reaches no browser spec. Run the full suite only in CI, on a release PR or via `workflow_dispatch` with `full-browser` enabled.
+
+CI passes its `--project` glob as `KIND_FIXTURE_PROJECT` so only the selected projects' fixture servers start. Root parity also starts React's development server. Root hydration warms every SSR fixture; wave jobs warm client pages and only the SSR pages listed in `tests/browser/warm-up.ts`. Add any new wave fixture that navigates to `?ssr` there. Without the CI setting, local runs still warm every configured server and SSR page; the cold-render benchmark skips warm-up.
 
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
 

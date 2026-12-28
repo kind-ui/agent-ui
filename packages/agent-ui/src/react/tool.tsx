@@ -1,8 +1,8 @@
 "use client";
 
-import { toolPrimitive } from "@kind-ui/agent-ui/core";
+import { type ToolResult, toolPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
-import type { ComponentProps } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useMemo } from "react";
 import { toolCodeBlock as ToolCodeBlock } from "./code-block.js";
 import { Confirmation, withCode } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
@@ -111,14 +111,41 @@ export function ToolInput({
   return <parts.Input {...props}>{children}</parts.Input>;
 }
 
+/**
+ * Renders a call's result in place of its output code, like a web search's results as Sources. It's called during
+ * render, so return elements rather than calling hooks.
+ */
+export type ToolResultRenderer = (result: ToolResult) => ReactNode;
+
+const ToolResultContext = createContext<Readonly<Record<string, ToolResultRenderer>>>({});
+
+export type ToolResultsProps = {
+  /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
+  renderers: Readonly<Record<string, ToolResultRenderer>>;
+  children?: ReactNode;
+};
+
+/** Gives every Tool inside it a renderer for its result kind, beside any renderers around it. */
+export function ToolResults({ renderers, children }: ToolResultsProps) {
+  const outer = useContext(ToolResultContext);
+  const merged = useMemo(() => ({ ...outer, ...renderers }), [outer, renderers]);
+  return <ToolResultContext.Provider value={merged}>{children}</ToolResultContext.Provider>;
+}
+
+function ToolOutputBody({ result, fallback }: { result: ToolResult | undefined; fallback: ReactNode }) {
+  const renderers = useContext(ToolResultContext);
+  return result && Object.hasOwn(renderers, result.kind) ? renderers[result.kind]?.(result) : fallback;
+}
+
 export type ToolOutputProps = ComponentProps<typeof parts.Output>;
 
 /**
- * The output, once there is one: text as markdown, any other value as code. Labeled "Preliminary" until it's final,
- * with its copy button, unless you pass children. The code block is named by the tool, like "search_docs output".
+ * The output, once there is one: through the result renderer `ToolResults` gives its kind, else text as markdown and
+ * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you pass children. The
+ * code block is named by the tool, like "search_docs output".
  */
 export function ToolOutput({
-  children = ({ label, kind, text, preliminary, highlight }) => (
+  children = ({ label, kind, text, preliminary, highlight, result }) => (
     <>
       <div data-tool-heading="">
         Output
@@ -127,17 +154,22 @@ export function ToolOutput({
         </span>
         <ToolOutputCopy />
       </div>
-      {kind === "markdown" ? (
-        <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
-      ) : (
-        <ToolCodeBlock
-          aria-label={label}
-          code={text}
-          language="json"
-          streaming={preliminary}
-          {...(highlight ? { highlight } : {})}
-        />
-      )}
+      <ToolOutputBody
+        result={result}
+        fallback={
+          kind === "markdown" ? (
+            <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
+          ) : (
+            <ToolCodeBlock
+              aria-label={label}
+              code={text}
+              language="json"
+              streaming={preliminary}
+              {...(highlight ? { highlight } : {})}
+            />
+          )
+        }
+      />
     </>
   ),
   ...props

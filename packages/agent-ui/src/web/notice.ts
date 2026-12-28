@@ -56,7 +56,7 @@ export function defineNotice(): void {
         };
         const draw = () => {
           const state = instance.get();
-          fill(el.querySelector(":scope > kind-notice-title"), state.label);
+          fill(el.querySelector(":scope > kind-notice-title"), state.compact ? "" : state.label);
           fill(el.querySelector(":scope > kind-notice-copy > button"), state.t("copyError"));
           fill(el.querySelector(":scope > kind-notice-reset"), (instance.api as NoticeApi).resetText(state));
         };

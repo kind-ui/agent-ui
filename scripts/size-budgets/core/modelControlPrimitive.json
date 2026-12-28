@@ -1,4 +1,4 @@
 {
-  "limit": 18275,
-  "notes": "18,270 B measured with shared footer state, built-in locks, disabled level reasons and a display-only effort label."
+  "limit": 18300,
+  "notes": "18,270 B measured with shared footer state, built-in locks, disabled level reasons and a display-only effort label. Raised 18,275 to 18,300 (measured 18,283) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles."
 }

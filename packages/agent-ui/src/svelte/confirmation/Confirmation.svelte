@@ -11,6 +11,7 @@
   import ConfirmationDetail from "./ConfirmationDetail.svelte";
   import ConfirmationError from "./ConfirmationError.svelte";
   import ConfirmationMeta from "./ConfirmationMeta.svelte";
+  import ConfirmationNote from "./ConfirmationNote.svelte";
   import ConfirmationOption from "./ConfirmationOption.svelte";
   import ConfirmationOutcome from "./ConfirmationOutcome.svelte";
   import ConfirmationReason from "./ConfirmationReason.svelte";
@@ -34,5 +35,6 @@
           />{#each state.decisionOptions as option (option.id)}<ConfirmationOption value={option.id}
           />{/each}<ConfirmationError />{/snippet}</parts.Choices
       ><ConfirmationDetail
+      /><ConfirmationNote
       /><ConfirmationOutcome
     />{/if}{/snippet}</parts.Root>

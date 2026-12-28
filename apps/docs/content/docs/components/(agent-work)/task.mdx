@@ -43,6 +43,10 @@ Pass the steps as `items`, each with an `id`, a `status` of `pending`, `running`
 
 Without a `status` of its own, the task's status is what the items add up to: `error` once one fails, `complete` once all are complete, `running` once one runs or is complete, and `pending` before that. Pass `status` to set it yourself, like `awaiting-input` while the agent waits for an answer.
 
+### Without a Title
+
+If you compose the items without `TaskTrigger`, as a plain list inside a row that has its own title, the task is named by its `label`, so screen readers still hear what the list is.
+
 ### Opening and Closing
 
 The task opens and closes like a [Step](./step.mdx): it opens while it runs or waits for input, closes when it completes, and stays open when it fails, until someone opens or closes it. Pass `open` with `onOpenChange` to control it, or `autoOpen="never"` to keep it closed until someone opens it.

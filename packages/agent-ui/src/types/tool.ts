@@ -22,9 +22,18 @@ export interface Approval {
   state: "requested" | "submitting" | "submit-failed" | "responded" | "auto" | "expired" | "cancelled";
   /**
    * The recorded decision. `always` says it was Always allow, and `scope` where it reaches, like "in this project",
-   * in the words the outcome shows.
+   * in the words the outcome shows. `optionId` names the decision option chosen, when the request offered its own.
+   * `by` says who decided, like "Alex" or "Policy", and `at` when, as an ISO 8601 date-time.
    */
-  decision?: { approved: boolean; reason?: string; always?: boolean; scope?: string };
+  decision?: {
+    approved: boolean;
+    reason?: string;
+    always?: boolean;
+    scope?: string;
+    optionId?: string;
+    by?: string;
+    at?: string;
+  };
   /** ISO 8601: when the request expires. Shows "Decide in 4 min"; past it, "Expired" until the host resolves it. */
   expiresAt?: string;
   /** Why the request asks a person, like "Writes outside the project", from the policy that asked. */

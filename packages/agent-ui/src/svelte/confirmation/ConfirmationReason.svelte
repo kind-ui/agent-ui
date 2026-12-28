@@ -1,6 +1,6 @@
 <!--
-  A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option, once a person's Deny
-  opens it.
+  A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option once a person's Deny
+  opens it, or once a person presses a decision option that asks for feedback.
 -->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
@@ -14,7 +14,7 @@
   >{#snippet children(state)}{#if content}{@render content(state)}{:else}<KindTextarea
         controller={state.controller}
         readOnly={state.readOnly}
-        aria-label="Reason for denying"
+        aria-label={state.label}
         placeholder="Add a reason (optional)"
         rows={2}
     />{/if}{/snippet}</parts.Reason>

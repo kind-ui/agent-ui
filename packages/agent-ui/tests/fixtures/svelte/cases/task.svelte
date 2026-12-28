@@ -1,10 +1,10 @@
 <script module lang="ts">
-  export const variants = ["all", "reduced"];
+  export const variants = ["all", "reduced", "untitled"];
 </script>
 
 <script lang="ts">
   import type { TaskOptions } from "@kind-ui/agent-ui/core";
-  import { Task } from "../../../../src/svelte/task/index.js";
+  import { Task, TaskContent, TaskList } from "../../../../src/svelte/task/index.js";
   import { expose } from "../../shared/expose.js";
 
   type Item = NonNullable<TaskOptions["items"]>[number];
@@ -28,5 +28,11 @@
 </script>
 
 <div class="flex w-[28rem] flex-col gap-4 p-6">
-  <Task id="task" label="Migrating the users table" {items} motion={variant === "reduced" ? "reduced" : undefined} />
+  {#if variant === "untitled"}
+    <Task id="task" label="Migrating the users table" {items}
+      ><TaskContent><TaskList /></TaskContent></Task
+    >
+  {:else}
+    <Task id="task" label="Migrating the users table" {items} motion={variant === "reduced" ? "reduced" : undefined} />
+  {/if}
 </div>

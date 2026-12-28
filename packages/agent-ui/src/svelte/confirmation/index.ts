@@ -2,11 +2,13 @@ import type { ComponentProps } from "svelte";
 import Confirmation from "./Confirmation.svelte";
 import ConfirmationAlways from "./ConfirmationAlways.svelte";
 import ConfirmationApprove from "./ConfirmationApprove.svelte";
+import ConfirmationByline from "./ConfirmationByline.svelte";
 import ConfirmationCancel from "./ConfirmationCancel.svelte";
 import ConfirmationDeny from "./ConfirmationDeny.svelte";
 import ConfirmationDetail from "./ConfirmationDetail.svelte";
 import ConfirmationError from "./ConfirmationError.svelte";
 import ConfirmationMeta from "./ConfirmationMeta.svelte";
+import ConfirmationNote from "./ConfirmationNote.svelte";
 import ConfirmationOption from "./ConfirmationOption.svelte";
 import ConfirmationOutcome from "./ConfirmationOutcome.svelte";
 import ConfirmationReason from "./ConfirmationReason.svelte";
@@ -18,11 +20,13 @@ export {
   Confirmation,
   ConfirmationAlways,
   ConfirmationApprove,
+  ConfirmationByline,
   ConfirmationCancel,
   ConfirmationDeny,
   ConfirmationDetail,
   ConfirmationError,
   ConfirmationMeta,
+  ConfirmationNote,
   ConfirmationOption,
   ConfirmationOutcome,
   ConfirmationReason,
@@ -45,4 +49,6 @@ export type ConfirmationCancelProps = ComponentProps<typeof ConfirmationCancel>;
 export type ConfirmationErrorProps = ComponentProps<typeof ConfirmationError>;
 export type ConfirmationDetailProps = ComponentProps<typeof ConfirmationDetail>;
 export type ConfirmationOutcomeProps = ComponentProps<typeof ConfirmationOutcome>;
+export type ConfirmationNoteProps = ComponentProps<typeof ConfirmationNote>;
+export type ConfirmationBylineProps = ComponentProps<typeof ConfirmationByline>;
 export type ConfirmationOptionProps = ComponentProps<typeof ConfirmationOption>;

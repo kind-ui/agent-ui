@@ -122,3 +122,20 @@ test("Retry is offered on a failed call with `onRetry`, and locked while its pro
   tool.setOptions({ call: call({ outcome: "error" }) });
   assert.equal(tool.api.retry, undefined);
 });
+
+test("the result is the output's value under its kind: the resultKind, else the call's name", () => {
+  const output = { state: "preliminary", value: [] };
+  const tool = toolPrimitive({ call: call({ output }) });
+  assert.deepEqual(
+    {
+      kind: tool.get().result.kind,
+      value: tool.get().result.value,
+      preliminary: tool.get().result.preliminary,
+    },
+    { kind: "search_docs", value: output.value, preliminary: true },
+  );
+  tool.setOptions({ call: call({ output }), resultKind: "web-search" });
+  assert.equal(tool.get().result.kind, "web-search");
+  tool.setOptions({ call: call() });
+  assert.equal(tool.get().result, undefined);
+});

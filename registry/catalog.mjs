@@ -343,7 +343,7 @@ export const components = {
     group: "chat",
     when: "you show a scrolling list of messages that follows new content as it streams.",
     title: "Conversation",
-    description: "A message log that follows new content and offers a jump to the latest.",
+    description: "A message log that follows new content, jumps to the latest, and reports visible rows.",
     uses: [],
   },
   message: {

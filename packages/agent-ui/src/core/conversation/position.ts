@@ -1,5 +1,4 @@
-// Spec §2 exception "Conversation position restore": the one place the conversation reads or writes its viewport's
-// scroll position. Remove `scrollViewTo` once UI SDK's `scrollToIndex` takes an offset within the row.
+// Spec §2 exception "Conversation position restore".
 
 /** Where the reader is in a conversation, to bring them back with `restore`. */
 export type ConversationPosition = {
@@ -30,7 +29,12 @@ export const indexOfKey = (key: string, count: number, keyOf: (index: number) =>
 
 export const scrollTopOf = (el: HTMLElement) => el.scrollTop;
 
-/** The exception's one write: puts a restored row's saved offset back, after `scrollToIndex` brought the row in. */
+/** Puts a saved offset back after its row has rendered. */
 export const scrollViewTo = (el: HTMLElement, top: number) => {
   el.scrollTop = top;
 };
+
+export function bindScroll(el: HTMLElement, listener: () => void) {
+  el.addEventListener("scroll", listener, { passive: true });
+  return () => el.removeEventListener("scroll", listener);
+}
