@@ -40,11 +40,13 @@ export function extend(
     return undefined;
   }
 
+  // A definition changes references in the rows or items before it.
+  if (block.type !== "code" && (text.includes("]:") || previous.text.includes("]:"))) return undefined;
+
   let head = "";
   if (block.type === "table") head = firstLines(text, 2);
-  else if (block.type === "code" && block.open) head = firstLines(text, 1);
-  // A definition in one item changes references in the others.
-  else if (block.type !== "list" || text.includes("]:")) return undefined;
+  else if (block.type === "code" && block.open && /^ {0,3}[`~]/.test(text)) head = firstLines(text, 1);
+  else if (block.type !== "list") return undefined;
   else if (markerAt(text, tail) !== markerAt(previous.text, tail)) return undefined;
 
   const parsed = parse(head + text.slice(tail));

@@ -300,6 +300,28 @@ test("a streamed table, list or fence matches a full parse at every length", () 
   }
 });
 
+test("a definition or an indented fence marker matches a full parse at every step", () => {
+  const table = "| x |\n| - |\n| [a] |\n| b |\n";
+  for (const steps of [
+    [table, `${table}\n[a]: https://c.d`],
+    ["    ```\n    a", "    ```\n    ab"],
+    ["\t~~~\n\ta", "\t~~~\n\tab"],
+    ["- [a]\n- [a]: https://e.com/", "- [a]\n- zzz"],
+  ]) {
+    const engine = createMarkdownEngine();
+    const last = steps.at(-1);
+    for (const [source, streaming] of [...steps.map((step) => [step, true]), [last, false]]) {
+      assert.deepEqual(
+        engine.set(source, streaming).map((block) => block.node),
+        createMarkdownEngine()
+          .set(source, streaming)
+          .map((block) => block.node),
+        JSON.stringify([source, streaming]),
+      );
+    }
+  }
+});
+
 test("a longer table, list or fence doesn't make a chunk read more", () => {
   for (const [head, line] of [
     ["| a | b |\n| - | - |\n", "| one | two |\n"],
