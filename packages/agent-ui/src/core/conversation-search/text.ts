@@ -75,8 +75,7 @@ export function searchBlocks(markdown: string, engine: MarkdownEngine): { text: 
 const NEXT_MATCH_WITHIN = 64;
 
 /** Whether `index` falls inside a surrogate pair, whose halves don't fold on their own. */
-const splitsPair = (text: string, index: number): boolean =>
-  (text.codePointAt(index - 1) ?? 0) > 0xffff;
+const splitsPair = (text: string, index: number): boolean => (text.codePointAt(index - 1) ?? 0) > 0xffff;
 
 /** Every place `query` appears in `text`, in order, with case and accents folded as UI SDK's `matchRanges` folds them. */
 export function rangesOf(text: string, query: string): { start: number; end: number }[] {

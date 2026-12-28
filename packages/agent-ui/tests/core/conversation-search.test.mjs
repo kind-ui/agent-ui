@@ -32,3 +32,21 @@ test("findMatches matches nothing for a blank query or across a break", () => {
   assert.deepEqual(findMatches(["anything"], "  "), []);
   assert.deepEqual(findMatches(["foo\nbar"], "foo bar"), []);
 });
+
+test("findMatches finds matches wherever they fall in a long message", () => {
+  const starts = (text, query) => findMatches([text], query).map(({ start }) => start);
+
+  assert.deepEqual(starts("aaaaa", "aa"), [0, 2], "adjacent, without overlapping");
+  const query = "émigré ".repeat(30).trim();
+  assert.deepEqual(starts(`${query}, ${"-".repeat(500)}${query.toUpperCase()}`, query), [
+    0,
+    query.length + 502,
+  ]);
+  for (let gap = 0; gap < 300; gap += 1) {
+    const second = 6 + gap;
+    assert.deepEqual(starts(`needle${"-".repeat(gap)}NEEDLE`, "needle"), [0, second]);
+    // 𐐀 and 𐐨 are one letter in two cases, each a surrogate pair.
+    assert.deepEqual(starts(`𐐀x${"-".repeat(gap)}𐐨X`, "𐐀x"), [0, 3 + gap]);
+    assert.deepEqual(starts(`e${"𐐀".repeat(gap)}É`, "e"), [0, 1 + 2 * gap]);
+  }
+});

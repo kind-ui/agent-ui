@@ -1,3 +1,5 @@
 {
-  "limit": 75650
+  "limit": 75650,
+  "coreDelta": { "eager": 50, "total": 50 },
+  "notes": "coreDelta: full ./core measures 365,540 B eager and 398,584 total, 16 and 14 over its limits, with `rangesOf` searching short slices after a match."
 }
