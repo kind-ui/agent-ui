@@ -7,6 +7,7 @@
 | Job | Runs when | Pull request | Push to `main` |
 | --- | --- | --- | --- |
 | Changes | always | ✓ | ✓ |
+| Browser plan (`affected-specs.mjs --ci`, cache priming) | Browser or Full runs; Fast, Packed and Docs don't wait for it | ✓ | – |
 | Fast (`audit`, `check:fast` with `KIND_CHECK_JOBS=3`, so its typechecks run three at a time) | anything but prose changed | ✓ | ✓ |
 | Packed (`check:packed`) | anything but prose changed | ✓ | ✓ |
 | Docs (`build:docs`, `check:docs`) | `apps/docs/`, Markdown, or the lockfile changed | ✓ | – |
@@ -16,13 +17,13 @@
 
 ### Browser
 
-CI is the browser gate. `node scripts/affected-specs.mjs --ci` (in the Changes job) picks one of:
+CI is the browser gate. `node scripts/affected-specs.mjs --ci` (in the Browser plan job) picks one of:
 
 - **Affected:** the specs the diff reaches, in React, React StrictMode, Web, Vue, Svelte and Solid wherever their Playwright projects list the spec. Each wave group gets one shard up to 150 tests or two up to 300. When affected, `parity.spec.ts` and `hydration.spec.ts` run in separate root jobs for Vue, Svelte and Solid.
-- **Smoke:** for unknown reach (a lockfile, browser config, CI workflow, or unreadable diff), a default manual run, or an affected plan that exceeds the cap. Each wave group runs one case each for Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat, and each root group runs one parity and one hydration case per component: nine jobs in all. Changes lists any affected specs that smoke replaced.
+- **Smoke:** for unknown reach (a lockfile, browser config, CI workflow, or unreadable diff), a default manual run, or an affected plan that exceeds the cap. Each wave group runs one case each for Composer, Conversation, Message, Tool, Confirmation and AI SDK Chat, and each root group runs one parity and one hydration case per component: nine jobs in all. Browser plan lists any affected specs that smoke replaced.
 - **None:** docs-only and Markdown-only diffs, or tooling and other files no browser spec reaches. These path filters run inside Changes so the required `Check` still reports on docs PRs.
 
-Ordinary PRs cap browser work at ten jobs: six wave groups plus three shorter root groups, with room for an extra shard when all nine groups are affected. The 150-test wave split targets about 10 minutes including setup; the 20-minute timeout is a guard, not a runtime estimate. If any wave group exceeds 300 tests or the matrix needs more than ten jobs, run smoke instead of the full suite. Changes primes the npm and Chromium caches before shards start, including on a cache miss. Shards restore those caches rather than downloading Chromium independently; system packages are cached by runner image and Playwright version.
+Ordinary PRs cap browser work at ten jobs: six wave groups plus three shorter root groups, with room for an extra shard when all nine groups are affected. The 150-test wave split targets about 10 minutes including setup; the 20-minute timeout is a guard, not a runtime estimate. If any wave group exceeds 300 tests or the matrix needs more than ten jobs, run smoke instead of the full suite. Browser plan primes the npm and Chromium caches before shards start, including on a cache miss. Shards restore those caches rather than downloading Chromium independently; system packages are cached by runner image and Playwright version.
 
 #### Cold-render budget
 
@@ -50,7 +51,7 @@ A release PR is a pull request whose diff changes the `version` in `packages/age
 - **Full:** 22 jobs, each `npm run test:browser -- --project=<projects> --shard=<n>/<of> --reporter=blob,github` with `KIND_LAYERS` set to one layer: React (`wave-*-react`, 3 shards), React StrictMode (`wave-*-react-strict`, 3), Web (3), Vue, Svelte and Solid (`wave-*`, 3, 3 and 4) and their `root-*` projects (`parity.spec.ts` and `hydration.spec.ts`, one shard each). `fullyParallel` is on, so Playwright splits a project by test, not by file: split by file, a shard could get one heavy spec or none. It still splits by count, not time, so the root projects, whose tests take under a second, have shards of their own rather than sharing a wave's. Each shard takes about 8 to 14 minutes, setup included. Shards don't stop each other (`fail-fast: false`), and each uploads its blob report (kept 1 day) and, when it fails, its traces (7 days). The Playwright action caches the `.deb` packages `install-deps` downloads, keyed by runner image and Playwright version, since a slow Ubuntu mirror once took 12 minutes of a shard's 20.
 - **Full report:** merges every shard's blob report with `npx playwright merge-reports` and uploads the HTML report as `playwright-report` (kept 7 days), failed shards included.
 
-Check fails when any browser shard fails. A full CI run has 28 jobs (Changes, Fast, Packed, Docs, 22 Full shards, Full report and Check) and takes about 15 to 20 minutes. A Changesets version PR is a draft, so it runs CI once it's marked ready for review.
+Check fails when any browser shard fails. A full CI run has 29 jobs (Changes, Browser plan, Fast, Packed, Docs, 22 Full shards, Full report and Check) and takes about 15 to 20 minutes. A Changesets version PR is a draft, so it runs CI once it's marked ready for review.
 
 Stacked layers target another layer's branch, not `main`, so they don't trigger PR CI. Dispatch CI on the layer branch when you need browser results before retargeting to `main`.
 
