@@ -396,24 +396,30 @@ async function check() {
       if (layer === "react" || layer === "web") await checkInstalledTypes(dir, log, path);
       return { errors: [] };
     });
+  // Every consumer searches the same served registry.json, so the first one to get here searches for all of them.
+  let listing;
+  const search = async (dir, log) => {
+    const searchFile = join(dir, "search.json");
+    const searchOutput = openSync(searchFile, "w");
+    try {
+      await run(
+        "npx",
+        ["--yes", SHADCN, "search", NAMESPACE, "--limit", String(catalog.items.length), "--json"],
+        dir,
+        log,
+        searchOutput,
+      );
+    } finally {
+      closeSync(searchOutput);
+    }
+    return JSON.parse(readFileSync(searchFile, "utf8")).items.map((item) => item.name);
+  };
   const plain = (layer) =>
     consumer(layer, async (dir, log) => {
       const items = await install(layer, dir, log);
       const errors = checkInstall(layer, dir, items);
-      const searchFile = join(dir, "search.json");
-      const searchOutput = openSync(searchFile, "w");
-      try {
-        await run(
-          "npx",
-          ["--yes", SHADCN, "search", NAMESPACE, "--limit", String(catalog.items.length), "--json"],
-          dir,
-          log,
-          searchOutput,
-        );
-      } finally {
-        closeSync(searchOutput);
-      }
-      const listed = JSON.parse(readFileSync(searchFile, "utf8")).items.map((item) => item.name);
+      listing ??= search(dir, log);
+      const listed = await listing;
       for (const name of items)
         if (!listed.includes(name)) errors.push(`${layer}: shadcn search does not list ${name}`);
       await run("npx", ["vite", "build"], dir, log);
