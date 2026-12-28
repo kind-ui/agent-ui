@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   approvalLabel,
   humanizeToolName,
+  toolFileChanges,
   toolPrimitive,
   toolStatus,
   toolValue,
@@ -138,4 +139,56 @@ test("the result is the output's value under its kind: the resultKind, else the 
   assert.equal(tool.get().result.kind, "web-search");
   tool.setOptions({ call: call() });
   assert.equal(tool.get().result, undefined);
+});
+
+test("the input is handed to an input renderer under the same kind as the result", () => {
+  const tool = toolPrimitive({ call: call({ input: { state: "streaming", value: { query: "st" } } }) });
+  const view = tool.get().inputView;
+  assert.deepEqual(
+    { kind: view.kind, value: view.value, streaming: view.streaming },
+    { kind: "search_docs", value: { query: "st" }, streaming: true },
+  );
+  tool.setOptions({ call: call(), resultKind: "web-search" });
+  assert.equal(tool.get().inputView.kind, "web-search");
+  assert.equal(tool.get().inputView.streaming, false);
+  tool.destroy();
+});
+
+test("inputHidden leaves the input and its copy out", () => {
+  const tool = toolPrimitive({ call: call() });
+  assert.equal(typeof tool.api.copyInput, "function");
+  tool.setOptions({ call: call(), inputHidden: true });
+  assert.equal(tool.get().inputHidden, true);
+  assert.equal(tool.api.copyInput, undefined, "a hidden input can't be copied");
+  tool.destroy();
+});
+
+test("file changes read one change or a list, counting lines from the diff when the counts are missing", () => {
+  const diff = "--- a/auth.ts\n+++ b/auth.ts\n@@ -1,2 +1,3 @@\n-old\n+new\n+more\n same";
+  assert.deepEqual(toolFileChanges({ path: "auth.ts", diff }), [
+    {
+      path: "auth.ts",
+      added: "+2",
+      removed: "\u22121",
+      summary: "2 lines added, 1 line removed",
+      diff,
+      diffLabel: "auth.ts diff",
+    },
+  ]);
+  const [rename, write] = toolFileChanges([
+    { path: "old.ts", added: 0, removed: 0 },
+    { path: "new.ts", added: 12 },
+  ]);
+  assert.deepEqual([rename.added, rename.removed, rename.summary], ["", "", ""]);
+  assert.deepEqual([write.added, write.removed, write.summary], ["+12", "", "12 lines added"]);
+  assert.equal(toolFileChanges(undefined), undefined);
+  assert.equal(toolFileChanges([]), undefined);
+  assert.equal(
+    toolFileChanges({ id: "item_1", nodeId: "n" }),
+    undefined,
+    "a value without a path isn't a change",
+  );
+  assert.equal(toolFileChanges([{ path: "a.ts" }, { added: 1 }]), undefined);
+  const value = [{ path: "a.ts", added: 1 }];
+  assert.equal(toolFileChanges(value), toolFileChanges(value), "the same value gives the same rows");
 });

@@ -1,6 +1,12 @@
 "use client";
 
-import { type ToolResult, toolPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  TOOL_FILE_CHANGE,
+  type ToolInputView,
+  type ToolResult,
+  toolFileChanges,
+  toolPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, createContext, type ReactNode, useContext, useMemo } from "react";
 import { toolCodeBlock as ToolCodeBlock } from "./code-block.js";
@@ -32,7 +38,15 @@ export type ToolProps = ComponentProps<typeof parts.Root>;
  * replace the default parts.
  */
 export function Tool({ children, ...props }: ToolProps) {
-  return <parts.Root {...props}>{children !== undefined ? children : DEFAULT_PARTS}</parts.Root>;
+  const { inputs } = useContext(ToolResultContext);
+  const kind = props.resultKind ?? props.call?.name;
+  const inputHidden =
+    props.inputHidden ?? (kind !== undefined && Object.hasOwn(inputs, kind) && inputs[kind] === false);
+  return (
+    <parts.Root {...props} inputHidden={inputHidden}>
+      {children !== undefined ? children : DEFAULT_PARTS}
+    </parts.Root>
+  );
 }
 
 export const ToolTrigger = parts.Trigger;
@@ -78,12 +92,12 @@ export function ToolApproval({
 export type ToolInputProps = ComponentProps<typeof parts.Input>;
 
 /**
- * The input as code, labeled "Partial" while it streams, with its copy button, unless you pass children. The code
- * block is named by the tool, like "search_docs input".
+ * The input as code, labeled "Partial" while it streams, with its copy button, unless you pass children or
+ * `ToolResults` gives its kind an input renderer. The code block is named by the tool, like "search_docs input".
  */
 export function ToolInput({
-  children = ({ label, code, streaming, highlight, hasCommand }) => (
-    <>
+  children = ({ label, code, streaming, highlight, hasCommand, view }) => (
+    <ToolInputBody view={view}>
       <div data-tool-heading="">
         Input
         <span data-tool-badge="" data-kind-badge="">
@@ -104,7 +118,7 @@ export function ToolInput({
         streaming={streaming}
         {...(highlight ? { highlight } : {})}
       />
-    </>
+    </ToolInputBody>
   ),
   ...props
 }: ToolInputProps) {
@@ -117,30 +131,85 @@ export function ToolInput({
  */
 export type ToolResultRenderer = (result: ToolResult) => ReactNode;
 
-const ToolResultContext = createContext<Readonly<Record<string, ToolResultRenderer>>>({});
+/** Renders a call's input in place of its input code, like a search's query in words. Called during render. */
+export type ToolInputRenderer = (input: ToolInputView) => ReactNode;
+
+type ToolRenderers = {
+  results: Readonly<Record<string, ToolResultRenderer>>;
+  inputs: Readonly<Record<string, ToolInputRenderer | false>>;
+};
+
+const ToolResultContext = createContext<ToolRenderers>({ results: {}, inputs: {} });
 
 export type ToolResultsProps = {
   /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
-  renderers: Readonly<Record<string, ToolResultRenderer>>;
+  renderers?: Readonly<Record<string, ToolResultRenderer>>;
+  /** Input renderers by the same kind, or `false` to leave that kind's input out. */
+  inputs?: Readonly<Record<string, ToolInputRenderer | false>>;
   children?: ReactNode;
 };
 
-/** Gives every Tool inside it a renderer for its result kind, beside any renderers around it. */
-export function ToolResults({ renderers, children }: ToolResultsProps) {
+/** Gives every Tool inside it a renderer for its result and input kind, beside any renderers around it. */
+export function ToolResults({ renderers, inputs, children }: ToolResultsProps) {
   const outer = useContext(ToolResultContext);
-  const merged = useMemo(() => ({ ...outer, ...renderers }), [outer, renderers]);
+  const merged = useMemo(
+    () => ({ results: { ...outer.results, ...renderers }, inputs: { ...outer.inputs, ...inputs } }),
+    [outer, renderers, inputs],
+  );
   return <ToolResultContext.Provider value={merged}>{children}</ToolResultContext.Provider>;
 }
 
+function ToolInputBody({ view, children }: { view: ToolInputView | undefined; children: ReactNode }) {
+  const { inputs } = useContext(ToolResultContext);
+  const render = view && Object.hasOwn(inputs, view.kind) ? inputs[view.kind] : undefined;
+  return render ? render(view as ToolInputView) : children;
+}
+
+export type ToolFileChangesProps = {
+  /** A `ToolFileChange` or a list of them. Anything else renders nothing. */
+  value: unknown;
+};
+
+/**
+ * Each changed file's path and line counts, with its diff under it when there is one. Tool draws a `"file-change"`
+ * result this way unless `ToolResults` gives that kind a renderer.
+ */
+export function ToolFileChanges({ value }: ToolFileChangesProps) {
+  const rows = toolFileChanges(value);
+  if (!rows) return null;
+  return (
+    <ul data-tool-file-changes="">
+      {rows.map((row, index) => (
+        <li key={`${index}:${row.path}`} data-tool-file-change="">
+          <bdi data-tool-file-path="">{row.path}</bdi>
+          {(row.added || row.removed) && (
+            <span
+              data-tool-file-counts=""
+              data-added={row.added || undefined}
+              data-removed={row.removed || undefined}
+            />
+          )}
+          {row.summary && <span data-tool-file-summary="">{row.summary}</span>}
+          {row.diff && <ToolCodeBlock aria-label={row.diffLabel} code={row.diff} language="diff" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ToolOutputBody({ result, fallback }: { result: ToolResult | undefined; fallback: ReactNode }) {
-  const renderers = useContext(ToolResultContext);
-  return result && Object.hasOwn(renderers, result.kind) ? renderers[result.kind]?.(result) : fallback;
+  const { results } = useContext(ToolResultContext);
+  if (result && Object.hasOwn(results, result.kind)) return results[result.kind]?.(result);
+  if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
+    return <ToolFileChanges value={result.value} />;
+  return fallback;
 }
 
 export type ToolOutputProps = ComponentProps<typeof parts.Output>;
 
 /**
- * The output, once there is one: through the result renderer `ToolResults` gives its kind, else text as markdown and
+ * The output, once there is one: through the result renderer `ToolResults` gives its kind, else file changes for the
+ * `"file-change"` kind, else text as markdown and
  * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you pass children. The
  * code block is named by the tool, like "search_docs output".
  */

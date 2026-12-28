@@ -6,12 +6,21 @@
     gap: 2px;
   }
 
-  /* The indent under a title and the guide line under the mark follow the mark's size: the trigger's 6px padding,
-     the mark and the 8px gap; the guide is centered on the mark. */
+  /* The indent under a title and the guide line under the mark follow the mark's size: the trigger's padding, the
+     mark and the gap; the guide is centered on the mark. */
   :where([data-step-part="root"], [data-slot="kind-queue"]) {
     --kind-step-guide-width: 1.5px;
-    --kind-step-indent: calc(6px + var(--kind-status-mark-size, 16px) + 8px);
-    --kind-step-guide: calc(6px + var(--kind-status-mark-size, 16px) / 2 - var(--kind-step-guide-width) / 2);
+    --kind-step-mark: var(--kind-status-mark-size, 16px);
+    --kind-step-indent: calc(
+      var(--kind-step-row-padding-inline) +
+      var(--kind-step-mark) +
+      var(--kind-step-row-gap)
+    );
+    --kind-step-guide: calc(
+      var(--kind-step-row-padding-inline) +
+      (var(--kind-step-mark) - var(--kind-step-guide-width)) /
+      2
+    );
   }
 
   [data-step-part="root"] {
@@ -23,13 +32,15 @@
     color: var(--kind-color-fg);
   }
 
-  [data-step-part="trigger"] {
+  /* A host's own row looks like a work row with `data-kind-step-row`, its title and meta with
+     `data-kind-step-row-title` and `data-kind-step-row-meta`, and its mark with `data-status-mark`. */
+  :is([data-step-part="trigger"], [data-kind-step-row]) {
     display: flex;
     width: 100%;
     align-items: center;
-    gap: 8px;
+    gap: var(--kind-step-row-gap);
     border-radius: var(--kind-radius-md);
-    padding: 4px 6px;
+    padding: var(--kind-step-row-padding-block) var(--kind-step-row-padding-inline);
     text-align: left;
     color: var(--kind-color-muted);
     transition:
@@ -63,21 +74,30 @@
         opacity var(--kind-duration-fast) var(--kind-ease-in-out);
     }
     /* The chevron says the row opens; it steps forward on hover and while open. */
-    &:is(:hover, :focus-visible, [data-open])::after {
+    &:is(:hover, :focus-visible, [data-open], [aria-expanded="true"])::after {
       opacity: 1;
     }
-    &[data-open]::after {
+    &:is([data-open], [aria-expanded="true"])::after {
       transform: translateY(-2px) rotate(45deg);
     }
     &:dir(rtl)::after {
       transform: translateX(1px) rotate(135deg);
     }
-    &:dir(rtl)[data-open]::after {
+    &:dir(rtl):is([data-open], [aria-expanded="true"])::after {
       transform: translateY(-2px) rotate(45deg);
     }
   }
 
-  [data-step-part="title"] {
+  /* A host's row has a chevron only when it opens, and lights up on hover only when it's pressed. */
+  [data-kind-step-row]:not([aria-expanded])::after {
+    content: none;
+  }
+  [data-kind-step-row]:not(button, a[href], [aria-expanded]):is(:hover, :active) {
+    color: var(--kind-color-muted);
+    background-color: transparent;
+  }
+
+  :is([data-step-part="title"], [data-kind-step-row-title]) {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -98,7 +118,7 @@
     }
   }
 
-  [data-step-part="meta"] {
+  :is([data-step-part="meta"], [data-kind-step-row-meta]) {
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
     font-size: var(--kind-text-xs);

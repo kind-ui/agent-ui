@@ -82,6 +82,38 @@ Some calls have results with their own shape, like a web search's pages or a fil
 
 In Vue a renderer returns a VNode, in Svelte it's a snippet that takes the result, and in Solid it returns JSX. On Web Components, call `registerToolResult(kind, render)`, which returns a function that removes it: `render(result, current)` returns the element to show, and gets the one it returned last so it can update it in place.
 
+Give `ToolResults` `inputs` to do the same for inputs. An input renderer gets the input's `value`, its `kind`, the `call` and whether it's `streaming`, and replaces the heading and code. Pass `false` for a kind to leave its input out, as for a file edit whose input is an id that says nothing to a person; its copy button goes with it. Pass `inputHidden` to leave one Tool's input out.
+
+```tsx
+<ToolResults
+  inputs={{ web_search: ({ value }) => <p>Searched for “{value.query}”</p>, "file-change": false }}
+>
+  <Tool call={call} />
+</ToolResults>
+```
+
+On Web Components, call `registerToolInput(kind, render)`, or `registerToolInput(kind, false)`, which returns a function that removes it, like `registerToolResult`.
+
+### File Changes
+
+A Tool whose kind is `"file-change"` shows each changed file's path with its added and removed line counts, and its diff under it when there is one. The output is one `{ path, added?, removed?, diff? }` or a list of them. Counts come from the diff when you don't pass them. Screen readers hear "2 lines added, 1 line removed" rather than the signs. Any other output shows as before, and a renderer you give the kind replaces it. `ToolFileChanges` draws the same list wherever you want it; on Web Components it's `renderToolFileChanges(value)`.
+
+```tsx
+<Tool call={call} resultKind="file-change" />
+```
+
+### Rows of Your Own
+
+A row you draw yourself, like an agent's own kind of step, lines up with Tool's rows when it takes their look. Put `data-kind-step-row` on the row, `data-kind-step-row-title` on its title, `data-kind-step-row-meta` on what's after it, and `data-status-mark` with `data-status` on its mark. A row with `aria-expanded` gets the chevron. `--kind-step-row-gap`, `--kind-step-row-padding-block` and `--kind-step-row-padding-inline` set the spacing of every row, yours and the library's.
+
+```html
+<button data-kind-step-row aria-expanded="false">
+  <span data-status-mark data-status="complete" aria-hidden="true"></span>
+  <span data-kind-step-row-title>Indexed 42 files</span>
+  <span data-kind-step-row-meta>3 sec</span>
+</button>
+```
+
 ### Long Commands
 
 Pass `command` to show the command above the input code. It wraps and stops after four lines. When there's more, **Show more** reveals the full command and **Show less** collapses it again. If you write your own input parts, place `ToolCommand` before `ToolCommandToggle`.

@@ -1,5 +1,5 @@
 import type { Approval, Question, Source, ToolCall } from "@kind-ui/agent-ui";
-import type { ConfirmationDecisionOption } from "@kind-ui/agent-ui/core";
+import type { ConfirmationDecisionOption, ToolFileChange } from "@kind-ui/agent-ui/core";
 
 // Past agent work a thread renders again: every interactive item in its settled form, beside the live ones that
 // can't be answered. Every layer's `history` case renders these.
@@ -65,6 +65,29 @@ export const webSearch: ToolCall<{ query: string }, Source[]> = {
   input: { state: "ready", value: { query: "zero downtime deploys" } },
   output: { state: "available", value: webResults },
 };
+
+/** A file edit whose input is the host's wire item: drawn as file changes, with its input left out. */
+export const fileEdit: ToolCall<Record<string, string>, ToolFileChange[]> = {
+  toolCallId: "edit",
+  name: "apply_edit",
+  title: "Edit files",
+  dynamic: false,
+  input: { state: "ready", value: { id: "item_42", threadId: "thread_7", runId: "run_3", nodeId: "node_9" } },
+  output: {
+    state: "available",
+    value: [
+      {
+        path: "src/auth.ts",
+        diff: "@@ -1,2 +1,3 @@\n-const ttl = 60;\n+const ttl = 300;\n+const skew = 5;\n export { ttl };",
+      },
+      { path: "src/session.ts", added: 4, removed: 2 },
+    ],
+  },
+};
+
+/** The words an input renderer draws for a web search. */
+export const searchedFor = (input: { value: unknown }) =>
+  `Searched for \u201c${(input.value as { query?: string } | undefined)?.query ?? ""}\u201d`;
 
 /** What the host heard: each Open press and each step change. */
 export const historyHost = () => {

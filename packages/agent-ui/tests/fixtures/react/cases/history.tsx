@@ -6,15 +6,22 @@ import { Notice } from "../../../../src/react/notice.js";
 import { Question } from "../../../../src/react/question.js";
 import { Sources } from "../../../../src/react/sources.js";
 import { Subagent } from "../../../../src/react/subagent.js";
-import { Tool, type ToolResultRenderer, ToolResults } from "../../../../src/react/tool.js";
+import {
+  Tool,
+  type ToolInputRenderer,
+  type ToolResultRenderer,
+  ToolResults,
+} from "../../../../src/react/tool.js";
 import {
   answeredQuestions,
   DECIDED_AT,
   decided,
+  fileEdit,
   historyHost,
   pending,
   planOptions,
   revised,
+  searchedFor,
   stepQuestions,
   webSearch,
 } from "../../shared/history.js";
@@ -23,6 +30,11 @@ const { host, open } = historyHost();
 
 const renderers: Record<string, ToolResultRenderer> = {
   web_search: ({ value }) => <Sources sources={value as Source[]} defaultOpen />,
+};
+
+const inputs: Record<string, ToolInputRenderer | false> = {
+  web_search: (input) => <p data-search-query="">{searchedFor(input)}</p>,
+  "file-change": false,
 };
 
 function History() {
@@ -117,8 +129,9 @@ function History() {
         attention="Waiting for approval"
         onOpen={open}
       />
-      <ToolResults renderers={renderers}>
+      <ToolResults renderers={renderers} inputs={inputs}>
         <Tool id="search" call={webSearch} status="complete" defaultOpen />
+        <Tool id="edit" call={fileEdit} resultKind="file-change" status="complete" defaultOpen />
       </ToolResults>
     </div>
   );

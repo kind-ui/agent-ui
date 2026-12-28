@@ -1,19 +1,30 @@
-<!-- Gives every Tool inside it a renderer for its result kind, beside any renderers around it. -->
+<!-- Gives every Tool inside it a renderer for its result and input kind, beside any renderers around it. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { provideToolResultRenderers, type ToolResultRenderer, toolResultRenderers } from "./results.js";
+  import {
+    provideToolResultRenderers,
+    type ToolInputRenderer,
+    type ToolResultRenderer,
+    toolResultRenderers,
+  } from "./results.js";
 
   let {
     renderers,
+    inputs,
     children,
   }: {
     /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
-    renderers: Readonly<Record<string, ToolResultRenderer>>;
+    renderers?: Readonly<Record<string, ToolResultRenderer>>;
+    /** Input renderers by the same kind, or `false` to leave that kind's input out. */
+    inputs?: Readonly<Record<string, ToolInputRenderer | false>>;
     children?: Snippet;
   } = $props();
 
   const outer = toolResultRenderers();
-  const merged = $derived({ ...outer(), ...renderers });
+  const merged = $derived({
+    results: { ...outer().results, ...renderers },
+    inputs: { ...outer().inputs, ...inputs },
+  });
   provideToolResultRenderers(() => merged);
 </script>
 
