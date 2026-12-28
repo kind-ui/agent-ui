@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Installs every registry item into clean Vite consumers, then builds and renders them (spec §10 "Registry consumers").
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -13,6 +13,7 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -120,12 +121,12 @@ export function checkRegistryIntegrity(dir) {
   return errors;
 }
 
-// Async, so the server keeps answering while the command runs. `stdout` takes a file descriptor because the
-// shadcn CLI exits before a pipe drains, cutting long output short.
-function run(command, args, cwd, stdout = "inherit") {
-  console.log(`$ ${command} ${args.join(" ")}`);
+// Async, so the server keeps answering while the command runs. Output goes to the consumer's `log` file descriptor,
+// not a pipe, because the shadcn CLI exits before a pipe drains, cutting long output short.
+function run(command, args, cwd, log, stdout = log) {
+  writeSync(log, `$ ${command} ${args.join(" ")}\n`);
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ["ignore", stdout, "inherit"] });
+    const child = spawn(command, args, { cwd, stdio: ["ignore", stdout, log] });
     child.on("error", reject);
     child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${command} ${args[0]} failed`))));
   });
@@ -181,7 +182,7 @@ function serve(tarball) {
   });
 }
 
-async function install(layer, dir, path) {
+async function install(layer, dir, log, path) {
   const { entry, main = entry, plugin, jsx = { jsx: "react-jsx" }, devDependencies } = consumers[layer];
   const json = (file, value) => writeFileSync(join(dir, file), `${JSON.stringify(value, null, 2)}\n`);
   json("package.json", {
@@ -241,7 +242,7 @@ async function install(layer, dir, path) {
     }
   }
 
-  await run("npm", ["install", "--no-audit", "--no-fund"], dir);
+  await run("npm", ["install", "--no-audit", "--no-fund"], dir, log);
   const items = visibleItems(layer);
   await run(
     "npx",
@@ -254,11 +255,12 @@ async function install(layer, dir, path) {
       ...(path ? ["--path", path] : []),
     ],
     dir,
+    log,
   );
   return items;
 }
 
-async function checkInstalledTypes(dir, path) {
+async function checkInstalledTypes(dir, log, path) {
   writeFileSync(
     join(dir, "tsconfig.registry.json"),
     JSON.stringify({
@@ -273,7 +275,7 @@ async function checkInstalledTypes(dir, path) {
       include: [`${path}/**/*`],
     }),
   );
-  await run("npx", ["tsc", "-p", "tsconfig.registry.json"], dir);
+  await run("npx", ["tsc", "-p", "tsconfig.registry.json"], dir, log);
 }
 
 function checkInstall(layer, dir, items) {
@@ -368,49 +370,64 @@ async function check() {
   let browser;
   const dirs = [];
   const evidence = { shadcn: SHADCN, tarball: manifest.tarball, sha256: manifest.sha256, consumers: {} };
-  try {
-    const errors = [];
-    for (const layer of layers.filter((layer) => layer !== "svelte")) {
-      const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-custom-${layer}-`));
-      dirs.push(dir);
-      mkdirSync(join(dir, "src"));
-      const path = "src/chat-kit";
-      await install(layer, dir, path);
-      await run("npx", ["vite", "build"], dir);
-      if (layer === "react" || layer === "web") await checkInstalledTypes(dir, path);
+  const consumer = (name, work) => async () => {
+    // Outside the workspace, so nothing resolves from the repository's own node_modules.
+    const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-${name}-`));
+    dirs.push(dir);
+    mkdirSync(join(dir, "src"));
+    // Beside the project, not in it, where Tailwind would read it for class names.
+    const logFile = `${dir}.log`;
+    const log = openSync(logFile, "w");
+    try {
+      return await work(dir, log);
+    } catch (error) {
+      throw new Error(`${name}: ${error.message}`);
+    } finally {
+      closeSync(log);
+      console.log(`> consumer ${name}\n${readFileSync(logFile, "utf8")}`);
+      rmSync(logFile, { force: true });
     }
-    if (!compileOnly) browser = await chromium.launch();
-    for (const layer of layers) {
-      // Outside the workspace, so nothing resolves from the repository's own node_modules.
-      const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-${layer}-`));
-      dirs.push(dir);
-      mkdirSync(join(dir, "src"));
-      const items = await install(layer, dir);
-      errors.push(...checkInstall(layer, dir, items));
+  };
+  const custom = (layer) =>
+    consumer(`custom-${layer}`, async (dir, log) => {
+      const path = "src/chat-kit";
+      await install(layer, dir, log, path);
+      await run("npx", ["vite", "build"], dir, log);
+      if (layer === "react" || layer === "web") await checkInstalledTypes(dir, log, path);
+      return { errors: [] };
+    });
+  const plain = (layer) =>
+    consumer(layer, async (dir, log) => {
+      const items = await install(layer, dir, log);
+      const errors = checkInstall(layer, dir, items);
       const searchFile = join(dir, "search.json");
       const searchOutput = openSync(searchFile, "w");
-      await run(
-        "npx",
-        ["--yes", SHADCN, "search", NAMESPACE, "--limit", String(catalog.items.length), "--json"],
-        dir,
-        searchOutput,
-      );
-      closeSync(searchOutput);
+      try {
+        await run(
+          "npx",
+          ["--yes", SHADCN, "search", NAMESPACE, "--limit", String(catalog.items.length), "--json"],
+          dir,
+          log,
+          searchOutput,
+        );
+      } finally {
+        closeSync(searchOutput);
+      }
       const listed = JSON.parse(readFileSync(searchFile, "utf8")).items.map((item) => item.name);
       for (const name of items)
         if (!listed.includes(name)) errors.push(`${layer}: shadcn search does not list ${name}`);
-      await run("npx", ["vite", "build"], dir);
+      await run("npx", ["vite", "build"], dir, log);
       if (consumers[layer].turbopack) {
         cpSync(join(root, "registry/consumers/turbopack"), dir, { recursive: true });
-        await run("npx", ["next", "build"], dir);
+        await run("npx", ["next", "build"], dir, log);
       }
-      if (!browser) continue;
+      if (!browser) return { errors };
       server.sites[layer] = join(dir, "dist");
       const { rendered, problems } = await render(browser, layer, items);
       errors.push(...problems.map((problem) => `${layer}: ${problem}`));
       for (const [name, ok] of Object.entries(rendered))
         if (!ok) errors.push(`${layer}: ${name} did not render`);
-      evidence.consumers[layer] = {
+      const record = {
         installed: Object.fromEntries(
           [pkg.name, "@ui-sdk/core", `@ui-sdk/${layer}`].map((name) => [
             name,
@@ -419,6 +436,23 @@ async function check() {
         ),
         rendered: Object.keys(rendered).filter((name) => rendered[name]),
       };
+      return { errors, layer, record };
+    });
+  try {
+    // Installed once before the consumers run it side by side, so no two `npx --yes` calls install it at once.
+    if (spawnSync("npx", ["--yes", SHADCN, "--version"], { cwd: root, stdio: "ignore" }).status !== 0)
+      throw new Error(`${SHADCN} failed to install`);
+    if (!compileOnly) browser = await chromium.launch();
+    const tasks = [...layers.filter((layer) => layer !== "svelte").map(custom), ...layers.map(plain)];
+    // Each consumer has its own folder; `KIND_CONSUMER_JOBS` sets how many run at once (1 runs them in order).
+    const results = await pool(tasks, Number(process.env.KIND_CONSUMER_JOBS) || 3);
+    const errors = [];
+    for (const result of results) {
+      if (result.error) errors.push(result.error.message);
+      else {
+        errors.push(...result.value.errors);
+        if (result.value.record) evidence.consumers[result.value.layer] = result.value.record;
+      }
     }
     // Only a run over every layer writes the evidence, so a filtered run never replaces it with less.
     const complete = !compileOnly && !process.env.KIND_LAYERS?.trim();
@@ -435,6 +469,23 @@ async function check() {
     server.close();
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Runs `tasks` at most `limit` at a time and settles every one, keeping their order in the results. */
+async function pool(tasks, limit) {
+  const results = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const index = next++;
+      results[index] = await tasks[index]().then(
+        (value) => ({ value }),
+        (error) => ({ error }),
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

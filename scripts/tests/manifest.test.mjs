@@ -34,6 +34,7 @@ test("package manifest follows spec §3", () => {
     "./markdown/math",
     "./markdown/mermaid",
     "./styles.css",
+    "./testing",
   ]);
   for (const [n, r] of Object.entries(pkg.dependencies)) assert.match(r, /^\d+\.\d+\.\d+(-[\w.]+)?$/, n);
   for (const layer of ["react", "web", "vue", "svelte", "solid"])
