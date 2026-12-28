@@ -1,8 +1,8 @@
 {
   "limit": 76540,
   "coreDelta": {
-    "eager": 1468,
-    "total": 1467
+    "eager": 1399,
+    "total": 1401
   },
-  "notes": "Raised to 76,540 (76,509 B measured) for multi-selection, localized selection counts and descriptions, and provider-scoped keys. Those changes and disabled reasons for choice components grew full ./core from 359,826 to 361,294 B eager and from 389,128 to 390,595 B total."
+  "notes": "Raised to 76,540 (76,509 B measured) for multi-selection, localized selection counts and descriptions, and provider-scoped keys. Those changes and disabled reasons for choice components grew full ./core from 360,872 to 362,271 B eager and from 390,171 to 391,572 B total."
 }

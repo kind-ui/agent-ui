@@ -93,8 +93,8 @@ export const StepGroupMeta = withDefault<{ meta: string }>(
 );
 
 /**
- * One line that names a turn's work and opens to the host's own steps. Its default slot holds the steps; to arrange
- * the parts yourself, use `StepGroupRoot`.
+ * One line that names a turn's work and opens to its content. Its default slot is that content, the host's own steps
+ * or anything else; to arrange the parts yourself, use `StepGroupRoot`.
  */
 export const StepGroup = defineComponent({
   name: "StepGroup",

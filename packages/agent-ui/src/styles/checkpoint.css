@@ -121,10 +121,26 @@
 
   :where([data-slot="kind-checkpoint"]) [data-checkpoint-option] {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    column-gap: 10px;
     min-height: 32px;
     cursor: pointer;
+
+    &:has([data-disabled]) {
+      cursor: default;
+      color: var(--kind-color-muted);
+    }
+  }
+
+  /* Why a scope can't be restored, under its label: a flex item, so its words join the radio's name after a space. */
+  :where([data-slot="kind-checkpoint"]) [data-checkpoint-option-reason] {
+    flex-basis: 100%;
+    padding-inline-start: calc(1rem + 10px);
+    padding-block-end: 4px;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    letter-spacing: var(--kind-text-xs-tracking);
   }
 
   /* The loss sentence reads as the dialog's message; the note under it, quieter. */

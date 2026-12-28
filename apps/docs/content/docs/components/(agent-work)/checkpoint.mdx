@@ -77,6 +77,8 @@ Pass `scopes` to let the person choose: `"both"` reads **Code and conversation**
   <ExampleCode example="checkpoint/scope" />
 </Example>
 
+When this checkpoint can't bring back a scope you offer, like a code snapshot that expired, pass `unavailableScopes` with the reason: `{ both: "The code snapshot expired." }`. That radio is disabled with its reason under its label, which screen readers hear in its name, and the dialog starts on the first scope that can be restored.
+
 At 390 px the dialog docks to the bottom of the screen, and its radios stack.
 
 ### Compare

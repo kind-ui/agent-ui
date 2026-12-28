@@ -134,3 +134,27 @@ test("a blank disabled reason uses the catalog, while a specific host reason win
   checkpoint.setOptions({ ...host, disabledReason: "Instantané expiré", messages });
   assert.equal(checkpoint.get().disabledReason, "Instantané expiré");
 });
+
+test("an unavailable scope stays listed with its reason, and the choice skips it", () => {
+  const unavailableScopes = { both: "The code snapshot expired." };
+  const checkpoint = checkpointPrimitive({
+    onRestore: () => {},
+    scopes: ["both", "conversation"],
+    unavailableScopes,
+  });
+  assert.equal(checkpoint.get().scope, "conversation");
+  const { options } = checkpoint.api.scopeState(checkpoint.get());
+  assert.deepEqual(options, [
+    { value: "both", label: "Code and conversation", disabled: true, reason: "The code snapshot expired." },
+    { value: "conversation", label: "Conversation only", disabled: false, reason: "" },
+  ]);
+  checkpoint.setOptions({
+    onRestore: () => {},
+    scopes: ["both", "conversation"],
+    unavailableScopes,
+    open: true,
+  });
+  assert.equal(checkpoint.api.setScope("both"), false);
+  assert.equal(checkpoint.get().scope, "conversation");
+  checkpoint.destroy();
+});

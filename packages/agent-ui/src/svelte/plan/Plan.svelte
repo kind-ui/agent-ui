@@ -15,11 +15,21 @@
 </script>
 
 <parts.Root {...props} bind:open
-  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<parts.Trigger
+  >{#snippet children(state)}{#if content}{@render content(state)}{:else if state.collapsible}<parts.Trigger
         ><parts.Icon
         /><PlanTitle
         /><PlanMeta
       /></parts.Trigger
+      ><parts.Content
+        ><PlanList
+      /></parts.Content
+      ><PlanAccept
+      /><PlanOutcome
+    />{:else}<parts.Header
+        ><parts.Icon
+        /><PlanTitle
+        /><PlanMeta
+      /></parts.Header
       ><parts.Content
         ><PlanList
       /></parts.Content

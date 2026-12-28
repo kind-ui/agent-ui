@@ -67,6 +67,11 @@ export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
    * @default the first of `scopes`
    */
   defaultScope?: CheckpointScope;
+  /**
+   * Scopes this checkpoint offers but can't restore, each with why, like `{ both: "The code snapshot expired." }`.
+   * The dialog shows them disabled with their reason and never chooses one.
+   */
+  unavailableScopes?: Partial<Record<CheckpointScope, string>>;
   /** What restoring the code undoes, for the dialog's loss sentence and the outcome: `{ files, additions, deletions }`. */
   changes?: CheckpointChanges;
   /** How many messages came after the checkpoint, which restoring the conversation removes. */
@@ -133,6 +138,8 @@ export type CheckpointState = {
   confirmTitle: string;
   /** The `scopes` the host offers, else `["both"]`. */
   scopes: readonly CheckpointScope[];
+  /** The `unavailableScopes`, kept to the offered scopes with a reason. */
+  unavailable: Readonly<Partial<Record<CheckpointScope, string>>>;
   /** The scope the dialog has chosen. */
   scope: CheckpointScope;
   /** Whether `onCompare` is set. */
@@ -186,7 +193,7 @@ export type CheckpointScopeState = {
   /** Pass it to the Radio group: the scope when it mounts. */
   defaultValue: CheckpointScope;
   /** The radios, in order. */
-  options: readonly { value: CheckpointScope; label: string }[];
+  options: readonly { value: CheckpointScope; label: string; disabled: boolean; reason: string }[];
   /** "Restore", the Radio group's name and its visible label. */
   label: string;
 };
@@ -297,6 +304,23 @@ const words = (options: CheckpointOptions, scope: CheckpointScope) => {
 };
 
 // Reads `options` rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
+// One object per set of reasons, so a host's new object with the same reasons changes no state.
+const unavailableSets = new Map<string, Readonly<Partial<Record<CheckpointScope, string>>>>();
+const unavailableOf = (options: CheckpointOptions) => {
+  const scopes = scopeList(options.scopes);
+  const entries = Object.entries(options.unavailableScopes ?? {}).filter(
+    (entry): entry is [CheckpointScope, string] =>
+      scopes.includes(entry[0] as CheckpointScope) && typeof entry[1] === "string" && entry[1] !== "",
+  );
+  const key = JSON.stringify(entries);
+  let set = unavailableSets.get(key);
+  if (!set) {
+    set = Object.freeze(Object.fromEntries(entries));
+    unavailableSets.set(key, set);
+  }
+  return set;
+};
+
 const presentation = (options: CheckpointOptions) => ({
   label: options.label ?? "Checkpoint",
   showsLabel: Boolean(options.label),
@@ -312,15 +336,19 @@ const presentation = (options: CheckpointOptions) => ({
   restored: options.restored ?? false,
   confirmTitle: options.confirmTitle ?? "Restore to this point?",
   scopes: scopeList(options.scopes),
+  unavailable: unavailableOf(options),
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
 });
 
+const canChoose = (options: CheckpointOptions, scope: CheckpointScope) =>
+  scopeList(options.scopes).includes(scope) && !Object.hasOwn(unavailableOf(options), scope);
+
+// The default scope, else the first the host offers that can be restored, else the first it offers.
 const initialScope = (options: CheckpointOptions): CheckpointScope => {
   const scopes = scopeList(options.scopes);
-  return options.defaultScope && scopes.includes(options.defaultScope)
-    ? options.defaultScope
-    : (scopes[0] ?? "both");
+  if (options.defaultScope && canChoose(options, options.defaultScope)) return options.defaultScope;
+  return scopes.find((scope) => canChoose(options, scope)) ?? scopes[0] ?? "both";
 };
 
 const canOpen = ({ canRestore, restored, disabledReason }: ReturnType<typeof presentation>) =>
@@ -349,6 +377,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     labels: "value",
     scopes: "value",
     defaultScope: "string",
+    unavailableScopes: "value",
     changes: "value",
     laterMessages: "number",
     restoreText: "string",
@@ -430,7 +459,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
 
     // The scope and the words that follow it. A scope the host stops offering falls back to the first it offers.
     const choose = (next: CheckpointScope, options = context.options()) => {
-      const scope = scopeList(options.scopes).includes(next) ? next : initialScope(options);
+      const scope = canChoose(options, next) ? next : initialScope(options);
       store.set({ scope, ...words(options, scope) });
       // Writes the scope into the radios, which hold their own value.
       if (scopes.getValue() !== undefined && scopes.getValue() !== scope) scopes.setValue(scope);
@@ -471,10 +500,19 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     );
     // Built once per list of scopes: the Radio group reads `defaultValue` only as it mounts.
     const scopeState = memo(
-      (list: readonly CheckpointScope[], scope: CheckpointScope): CheckpointScopeState => ({
+      (
+        list: readonly CheckpointScope[],
+        scope: CheckpointScope,
+        unavailable: CheckpointState["unavailable"],
+      ): CheckpointScopeState => ({
         controller: scopes,
         defaultValue: scope,
-        options: list.map((value) => ({ value, label: SCOPE_LABELS[value] })),
+        options: list.map((value) => ({
+          value,
+          label: SCOPE_LABELS[value],
+          disabled: Object.hasOwn(unavailable, value),
+          reason: unavailable[value] ?? "",
+        })),
         label: "Restore",
       }),
     );
@@ -511,7 +549,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
           scopeKey = state.scopes;
           mountedScope = state.scope;
         }
-        return scopeState(state.scopes, mountedScope);
+        return scopeState(state.scopes, mountedScope, state.unavailable);
       },
       isOpen: () => store.get().open,
       setOpen,
