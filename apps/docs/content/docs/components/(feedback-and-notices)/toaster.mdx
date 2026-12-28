@@ -58,6 +58,26 @@ A promise from `onAction` keeps the toast open and the button pending, and a rej
 
 Pass `createToaster()` as `toaster` to show a queue of its own, apart from the shared `toast`.
 
+### Your App's Toast Manager
+
+If your app already has a toast manager, the Toaster can draw its toasts. Wrap the manager in a `ToastSource`: `add`, `update` and `close` change its toasts, `toasts()` lists them newest first, and `subscribe` says when they change.
+
+```ts
+import type { ToastSource } from "@kind-ui/agent-ui/core";
+
+const notifications: ToastSource = {
+  add: (toast) => store.add(toast),
+  update: (id, toast) => store.update(id, toast),
+  close: (id) => store.remove(id),
+  toasts: () => store.list(),
+  subscribe: (listener) => store.subscribe(listener),
+};
+```
+
+Make it once, outside your components, and pass it as the Toaster's `toaster`: a new object is a new list of toasts. The Toaster shows what the manager holds while it's in the page, and when a person closes a toast, or its time runs out, it calls `close`. Keep drawing the toasts yourself instead, and leave the Toaster out: components that raise toasts, like Thread List, take the same object (or any `ToastAdapter`, which needs no `toasts` or `subscribe`) as their own `toaster`, so their toasts land in your manager. An `update` that returns `false` means the toast was gone, and the component adds it again. `toastPromise(adapter, promise, messages)` gives a manager without one a `promise`.
+
+`shortcut={false}` leaves F6 to your app, if your keymap moves focus between regions itself.
+
 ### Accessibility
 
 Each toast is announced once, politely, and errors at once. While toasts show, the region is a landmark named **Notifications**: F6 moves focus into it and back, Tab moves through toasts and their buttons, and Escape dismisses the focused one.

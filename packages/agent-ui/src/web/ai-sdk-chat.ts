@@ -62,6 +62,7 @@ import {
   type FeedbackRating,
   type MarkdownExtension,
   type MessageActionsVisibility,
+  type ShortcutOption,
   type SpeechOutput,
   searchText,
 } from "@kind-ui/agent-ui/core";
@@ -518,8 +519,11 @@ const filesElement = () => {
  */
 /** Conversation Search's keys and name in `bindChat`. */
 export type ChatSearch = {
-  /** @default "mod+f" */
-  shortcut?: string;
+  /**
+   * Keys that open the search, `false` for none, or a `ShortcutBinding` your app's keymap runs.
+   * @default "mod+f"
+   */
+  shortcut?: ShortcutOption;
   /** @default "Search in conversation" */
   label?: string;
 };
@@ -1517,7 +1521,7 @@ export function bindChat<UI extends UIMessage>(
       ownController = true;
     }
     bar = document.createElement("kind-conversation-search");
-    bar.shortcut = (typeof search === "object" && search.shortcut) || "mod+f";
+    bar.shortcut = (typeof search === "object" ? search.shortcut : undefined) ?? "mod+f";
     if (typeof search === "object" && search.label) bar.label = search.label;
     if (extensions) bar.extensions = extensions;
     bar.conversation = conversation.controller;

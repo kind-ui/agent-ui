@@ -1,6 +1,8 @@
 <!-- Where toasts show: place one near your app's root, then call `toast()` from anywhere. -->
 <script lang="ts">
+  import { toastRegionQueue } from "@kind-ui/agent-ui/core";
   import {
+    createToaster,
     Toast,
     ToastAction,
     ToastClose,
@@ -20,7 +22,7 @@
     loading: "running",
   } as const;
 
-  let { motion = "auto", ...props }: ToasterProps = $props();
+  let { motion = "auto", toaster, shortcut, ...props }: ToasterProps = $props();
 </script>
 
 {#snippet content(label: ToastContent)}{#if typeof label === "function"}{@render label()}{:else}{label}{/if}<span
@@ -31,7 +33,13 @@
     aria-hidden="true"
   ></span>{/snippet}
 
-<ToastRegion data-kind-toaster="" data-motion={motion} {...props}>
+<ToastRegion
+  data-kind-toaster=""
+  data-motion={motion}
+  toaster={toastRegionQueue(toaster, createToaster)}
+  shortcut={shortcut === false ? null : shortcut}
+  {...props}
+>
   {#snippet children(toast: ToastData<ToastContent>)}
     <Toast
       >{#if toast.type !== "default"}<span
