@@ -92,6 +92,7 @@ const drawRow = (document: Document, el: Element | undefined, row: ApprovalModeR
     item.append(indicator);
   }
   item.setAttribute("label", row.label);
+  item.toggleAttribute("disabled", row.disabled === true);
   item.toggleAttribute("data-danger", row.danger);
   const indicator = item.querySelector(":scope > ui-menu-item-indicator");
   let risk = item.querySelector(":scope > [data-approval-mode-risk]");

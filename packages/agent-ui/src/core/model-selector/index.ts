@@ -2,9 +2,12 @@ export type { VirtualSection as ModelSelectorVirtualSection } from "../picker/vi
 export type { ModelSelectorLabels } from "./lists.js";
 export {
   type ModelSelectorApi,
+  type ModelSelectorEntry,
   type ModelSelectorOptions,
   type ModelSelectorPrimitive,
+  type ModelSelectorSelection,
   type ModelSelectorValueChangeReason,
+  modelSelectorKey,
   modelSelectorPrimitive,
 } from "./model-selector.js";
 export type {

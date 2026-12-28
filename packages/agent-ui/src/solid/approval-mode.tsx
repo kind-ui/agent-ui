@@ -57,6 +57,7 @@ export function ApprovalModeRows(props: ApprovalModeRowsProps) {
         <KindMenuRadioItem
           value={row().value}
           label={row().label}
+          disabled={row().disabled}
           closeOnSelect
           data-danger={row().danger ? "" : undefined}
         >

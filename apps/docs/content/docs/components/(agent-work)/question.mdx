@@ -72,6 +72,10 @@ Pass `questions`, each with an `id`, a `prompt` and a `kind` of `single`, `multi
 
 Answers are keyed by question id: an option's value for a single choice, a list of values for a multiple one, and the text for a text question. Pass `value` and `onValueChange` to own them, or `defaultValue` to start with some.
 
+Set `disabledReason` on an unavailable option to show why it can't be chosen, or set `disabled: true` to disable it without an explanation. People and agents can't choose a disabled option. If a chosen option becomes disabled, it stays selected and still counts toward validation. A required question with no answer still needs one, so leave a choice available or make the question optional.
+
+To show a saved single-choice answer that is already disabled, provide it when the Question mounts. Don't restore a disabled answer into a live Question: the radio group cannot check it after mounting, even if the host changes `value`.
+
 ### One Question at a Time
 
 Question shows the whole form by default. Pass `stepByStep` (`step-by-step` on Web Components) to show one question at a time, with progress such as “Question 2 of 3”. **Next** waits until the current answer fits. **Back** keeps your answers so you can review or change them. Focus moves to the new prompt, then Tab reaches its first control. On the last question, **Submit** checks the entire form and takes you back to the first earlier answer that needs attention.

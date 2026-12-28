@@ -25,6 +25,11 @@
     }
   }
 
+  :where([data-kind="approval-mode"]) [data-slot="menu-radio-item"][data-disabled] {
+    --kind-disabled-opacity: 1;
+    color: var(--kind-color-muted);
+  }
+
   [data-approval-mode-risk] {
     flex-shrink: 0;
     align-self: center;

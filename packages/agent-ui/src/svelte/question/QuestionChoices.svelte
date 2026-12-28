@@ -14,11 +14,11 @@
   <!-- svelte-ignore a11y_label_has_associated_control: the label wraps UI SDK's radio or checkbox, which it names. -->
   <label data-question-option="">
     {#if kind === "single"}
-      <KindRadio value={option.value}>
+      <KindRadio value={option.value} disabled={option.disabled}>
         <KindRadioIndicator />
       </KindRadio>
     {:else}
-      <KindCheckbox value={option.value}>
+      <KindCheckbox value={option.value} disabled={option.disabled}>
         <KindCheckboxIndicator>
           <!-- Lucide's check, as the status mark draws it. -->
           <svg
@@ -37,8 +37,8 @@
     {/if}<span data-question-option-text=""
     >
       <span>{option.label}</span
-      >{#if option.description}<span data-question-option-description="">{option.description}</span>{/if}
-    </span>{#if index < 9}<span aria-hidden="true" data-question-digit="">{index + 1}</span>{/if}
+      >{#if option.description}<span data-question-option-description="">{option.description}</span>{/if}{#if option.disabledReason}<span data-question-option-description="">{option.disabledReason}</span>{/if}</span
+    >{#if index < 9}<span aria-hidden="true" data-question-digit="">{index + 1}</span>{/if}
   </label>
 {/snippet}
 
@@ -49,6 +49,7 @@
     {#if state.kind === "single"}
       <KindRadioGroup
         aria-labelledby={state.labelledBy}
+        data-agent-hidden={state.agentHidden}
         controller={state.controller}
         defaultValue={state.defaultValue}
         readOnly={state.readOnly}
@@ -56,7 +57,12 @@
         {#each state.options as item, index (item.value)}{@render option("single", item, index)}{/each}
       </KindRadioGroup>
     {:else}
-      <KindCheckboxGroup controller={state.controller} defaultValue={state.defaultValue} readOnly={state.readOnly}>
+      <KindCheckboxGroup
+        data-agent-hidden={state.agentHidden}
+        controller={state.controller}
+        defaultValue={state.defaultValue}
+        readOnly={state.readOnly}
+      >
         {#each state.options as item, index (item.value)}{@render option("multiple", item, index)}{/each}
       </KindCheckboxGroup>
     {/if}

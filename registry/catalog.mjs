@@ -107,10 +107,10 @@ export const components = {
   },
   "model-selector": {
     group: "composer",
-    when: "a person picks the model from a searchable list grouped by provider.",
+    when: "a person picks one or more models from a searchable list grouped by provider.",
     title: "Model Selector",
     description:
-      "A button that opens a searchable list of models grouped by provider, with their logos, costs, favorites, a provider rail and footer actions.",
+      "A searchable, provider-grouped choice of one or more models, with capabilities, costs, favorites, recents and footer actions.",
     uses: ["picker"],
   },
   "reasoning-effort": {
@@ -672,12 +672,14 @@ const internalInfo = (name, suffix) => ({
 // Components whose roots take the host's words from a messages provider ship that provider in every layer but
 // Web Components, whose roots read it from the page.
 const localized = new Set([
+  "checkpoint",
   "code-block",
   "connection-status",
   "diff",
   "guardrail-notice",
   "markdown",
   "markdown-table",
+  "model-selector",
   "notice",
 ]);
 const messagesFile = (layer) =>

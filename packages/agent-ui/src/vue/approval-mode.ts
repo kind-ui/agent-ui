@@ -51,6 +51,7 @@ export const ApprovalModeRows = defineComponent({
             key: row.value,
             value: row.value,
             label: row.label,
+            disabled: row.disabled,
             closeOnSelect: true,
             "data-danger": row.danger ? "" : undefined,
           },

@@ -1,9 +1,14 @@
 "use client";
 
-import { type ModelSelectorOptions, modelSelectorPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type ModelSelectorOptions,
+  type ModelSelectorSelection,
+  modelSelectorPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
   type PickerFooterAction,
@@ -29,6 +34,7 @@ const parts = createParts(modelSelectorPrimitive, {
   pin: "span",
   rows: "div",
 });
+const Root = withMessages(parts.Root);
 
 // Model Selector's state adds to Picker's, which its parts only read.
 const picker = pickerParts(parts as unknown as PickerParts, "ModelSelector", {
@@ -43,13 +49,14 @@ export type ModelSelectorModel = Omit<NonNullable<ModelSelectorOptions["models"]
 
 export type ModelSelectorProps = Omit<
   ComponentProps<typeof parts.Root>,
-  "children" | "models" | "actions"
-> & {
-  models?: ModelSelectorModel[];
-  /** Footer rows after the models, like "More models". */
-  actions?: PickerFooterAction[];
-  children?: ReactNode;
-};
+  "children" | "models" | "actions" | keyof ModelSelectorSelection
+> &
+  ModelSelectorSelection & {
+    models?: ModelSelectorModel[];
+    /** Footer rows after the models, like "More models". */
+    actions?: PickerFooterAction[];
+    children?: ReactNode;
+  };
 
 /**
  * A button that shows the chosen model and its icon, and opens a searchable list of models grouped by provider, with
@@ -57,7 +64,7 @@ export type ModelSelectorProps = Omit<
  * list by provider. Any `children` replace the trigger and the list.
  */
 export function ModelSelector({ children = DEFAULT, ...props }: ModelSelectorProps) {
-  return <parts.Root {...props}>{children}</parts.Root>;
+  return <Root {...props}>{children}</Root>;
 }
 
 export type ModelSelectorTriggerProps = PickerTriggerProps;
@@ -85,6 +92,7 @@ export const ModelSelectorSectionRows = picker.SectionRows;
 export const ModelSelectorRowItem = picker.RowItem;
 /** A row's content: the model's icon, its marked name, its description, its pin, and a check when chosen. */
 export const ModelSelectorItem = picker.Item;
+export const ModelSelectorNote = picker.Note;
 
 /** UI SDK Segmented Control over every model, the pinned ones and each provider. Rendered only with `providerRail`. */
 export function ModelSelectorRail(props: ModelSelectorRailProps) {

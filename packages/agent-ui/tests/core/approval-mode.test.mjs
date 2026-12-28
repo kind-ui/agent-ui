@@ -56,3 +56,56 @@ test("without modes the menu offers APPROVAL_MODES with Ask first chosen, and []
   assert.equal(none.api.getValue(), undefined);
   assert.equal(none.api.setValue, undefined);
 });
+
+test("disabled modes show a reason and refuse person and agent selection", () => {
+  const calls = [];
+  const instance = approvalModePrimitive({
+    modes: [
+      ...modes,
+      { value: "edits", label: "Allow edits", disabled: true },
+      {
+        value: "workspace",
+        label: "Workspace access",
+        description: "Edits files in this workspace",
+        disabled: false,
+        disabledReason: "Requires workspace trust",
+      },
+    ],
+    defaultValue: "ask",
+    onValueChange: (value) => calls.push(value),
+  });
+  const { api } = instance;
+  const { rows } = api.contentState(instance.get());
+  assert.equal(rows[2].disabled, true);
+  assert.equal(rows[3].disabled, true);
+  assert.equal(rows[3].description, "Requires workspace trust");
+  assert.deepEqual(
+    api.getModes().map(({ value }) => value),
+    ["ask", "full"],
+  );
+  const { onValueChange } = api.partState.menu(instance.get());
+  for (const value of ["edits", "workspace"]) {
+    assert.equal(api.setValue(value), false);
+    let cancelled = false;
+    onValueChange(value, {
+      group: "mode",
+      reason: "item-press",
+      source: "keyboard",
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    assert.equal(cancelled, true);
+  }
+  assert.equal(api.getValue(), "ask");
+  assert.deepEqual(calls, []);
+});
+
+test("a current mode remains selected when it becomes disabled", () => {
+  const instance = approvalModePrimitive({ modes, defaultValue: "full" });
+  instance.setOptions({ modes: [{ ...modes[1], disabledReason: "Disabled by policy" }] });
+  const { api } = instance;
+  assert.equal(api.setValue, undefined);
+  assert.equal(api.contentState(instance.get()).value, "full");
+  assert.equal(api.triggerState(instance.get()).mode.label, "Full access");
+});

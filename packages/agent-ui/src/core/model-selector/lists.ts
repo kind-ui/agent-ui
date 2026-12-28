@@ -109,7 +109,7 @@ export function modelItems(
     rail: boolean;
     favorites: string[];
     recents: string[];
-    labels: ModelSelectorLabels;
+    labels: Pick<ModelSelectorLabels, "favorites" | "recent">;
   },
 ): PickerItem<unknown>[] {
   const pinned = new Set(favorites);

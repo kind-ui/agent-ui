@@ -11,12 +11,14 @@ import {
 import { ReasoningEffort } from "../../../../src/solid/reasoning-effort.js";
 import { expose } from "../../shared/expose.js";
 import {
+  cloudModel,
   costModels,
   iconModels,
   levels,
   manyModels,
   modelActions,
   models,
+  scopedModels,
   selectionHost,
 } from "../../shared/model-selector.js";
 
@@ -169,6 +171,9 @@ function Large(props: { rail?: boolean; params: URLSearchParams }) {
 }
 
 export const cases = {
+  multiple: () => (
+    <ModelSelector id="model" models={scopedModels} multiple defaultValue={[cloudModel]} motion="none" />
+  ),
   pinned: () => <Pinned rail />,
   sections: () => <Pinned rail={false} />,
   large: (params: URLSearchParams) => <Large params={params} />,
