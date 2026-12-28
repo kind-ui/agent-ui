@@ -58,10 +58,16 @@ const groups = {
   check: ["check:fast", "check:packed", "build:docs:run", "check:docs", "test:browser"],
 };
 
-export function expand(name) {
-  if (groups[name]) return groups[name].flatMap(expand);
+function expandStages(name) {
+  if (groups[name]) return groups[name].flatMap(expandStages);
   if (!stages[name]) throw new Error(`unknown stage: ${name}`);
   return [name];
+}
+
+export function expand(name) {
+  const plan = expandStages(name);
+  const firstBuild = plan.indexOf("build");
+  return plan.filter((stage, index) => stage !== "build" || index === firstBuild);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

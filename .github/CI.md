@@ -62,6 +62,8 @@ Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, 
 
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
 
+Each `run-checks.mjs` invocation runs only its first explicit package build. Standalone checks still build when they need to, and `npm pack` still runs the package's `prepack` build.
+
 ## Rules
 
 - No `schedule` triggers, and no bots but Dependabot: no Renovate or auto-merge.

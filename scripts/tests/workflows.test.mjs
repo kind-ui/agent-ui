@@ -132,6 +132,23 @@ test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.ok(expand("check:fast").includes("lint:guard"));
 });
 
+test("each check plan builds the package once before its consumers", () => {
+  for (const [target, firstConsumer] of [
+    ["check:fast", "typecheck:extra"],
+    ["check", "typecheck:extra"],
+    ["check:packed", "check:size:run"],
+    ["typecheck", "typecheck:extra"],
+    ["test:unit", "test:unit:run"],
+    ["check:size", "check:size:run"],
+    ["dev:docs", "dev:docs:run"],
+    ["build:docs", "build:docs:run"],
+  ]) {
+    const plan = expand(target);
+    assert.equal(plan.filter((stage) => stage === "build").length, 1, target);
+    assert.ok(plan.indexOf("build") < plan.indexOf(firstConsumer), target);
+  }
+});
+
 test("ci runs the full browser suite on release PRs and manual opt-in runs", () => {
   const { changes, full, report, check } = ci.jobs;
   const fullBrowser = changes.steps.find((step) => step.id === "full-browser");
