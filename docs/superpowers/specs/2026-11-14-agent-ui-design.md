@@ -125,7 +125,7 @@ AI components need general controls. These are UI SDK components or `@ui-sdk/cor
 | Segmented Control | Segmented Control | Reasoning Effort, Test Results, Share Dialog |
 | Toolbar, Toggle | Toolbar, Toggle, and for Selection `position` and `bindLayer` | Message, Code Block, Feedback, Selection, Document |
 | Carousel | Carousel | Suggestion, Inline Citation |
-| Tree | Tree, `treeFromPaths` | File Tree, Test Results |
+| Tree | Tree, `treeDataNodes` | File Tree, Test Results |
 | Avatar | Avatar | Message, Subagent |
 | Meter, Progress | Meter, Progress | Context Meter, Plan, Uploader, Generated Image |
 | Radio, Checkbox, Textarea | Radio, Checkbox, Textarea | Question, Feedback, Confirmation |
@@ -565,7 +565,7 @@ Behavior requirements:
 | **Inline Citation** | Popover (opens on hover, focus, and press), Carousel | `open`, `close`, `next`, `previous` | inline-citation |
 | **Document** | Toolbar, Scroll Area | `copy`, `download`, `expand`, `collapse` | document |
 | **Generated Image** | Dialog (`createPopup` with `dialogPreset`), Progress | `open`, `close`, `download` | generated-image |
-| **File Tree** | Tree, `treeFromPaths`, `createTypeahead` | `expand(path)`, `collapse(path)`, `select(path)` | (new) |
+| **File Tree** | Tree, `treeDataNodes`, `createTypeahead` | `expand(path)`, `collapse(path)`, `select(path)` | (new) |
 | **Terminal** | Step, Scroll Area, `createStickToBottom`, `createVirtualizer`, `ansi-sequence-parser` | `expand`, `collapse`, `copy` | (new) |
 | **Stack Trace** | Step, `createRovingFocus`, `stacktrace-parser` | `copy`, `toggleLibraryFrames`, `openFrame(index)` | (new) |
 | **Test Results** | Step, Tree, Segmented Control | `setFilter(status)`, `expand(id)`, `collapse(id)` | (new) |
