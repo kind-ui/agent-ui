@@ -15,7 +15,7 @@
 </script>
 
 <parts.Input {...props}
-  >{#snippet children(state)}{@const render = state.view && inputRenderer(renderers(), state.view.kind)}{#if content}{@render content(
+  >{#snippet children(state)}{const render = $derived(state.view && inputRenderer(renderers(), state.view.kind))}{#if content}{@render content(
         state,
       )}{:else if render && state.view}{@render render(state.view)}{:else}<div data-tool-heading=""
         >Input<span data-tool-badge="" data-kind-badge="">Partial</span><parts.InputCopy
