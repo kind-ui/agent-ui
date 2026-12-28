@@ -78,6 +78,10 @@ export type StepState = StalledState & {
   ownMotion: MotionMode | undefined;
   userToggled: boolean;
   exiting: boolean;
+  /** Names the root while it has no title part: the `label`, else the component's own, else its title in words. */
+  stepLabel: string | undefined;
+  /** Whether the root bound without a title part, so `aria-labelledby` would name nothing. */
+  untitled: boolean;
 };
 
 type Cause = { reason?: StepOpenChangeReason; event?: Event | undefined };
@@ -99,6 +103,8 @@ export type StepApi = {
   bindStalled: () => () => void;
   /** Internal: writes the elapsed time into the meta's `data-elapsed` while it's mounted. */
   bindElapsed: (el: HTMLElement) => () => void;
+  /** Internal: notes whether a title part names the root. Called by the root and title slots. */
+  bindTitle: (title: boolean) => () => void;
   /** Internal: follows the `motion` of the scope around the root while the step sets none. Bound by the root. */
   bindMotion: (el: HTMLElement) => () => void;
 };
@@ -115,6 +121,8 @@ export type StepBaseConfig<State extends StepState = StepState, Options extends 
   announcement?: (status: StepStatus, title: string, state: State) => string | undefined;
   /** Replaces `nextOpen`: whether the step is open after a status change. */
   nextOpen?: (input: NextOpenInput, options: Options) => boolean;
+  /** Names the root when no title part is rendered. Else the `label`. */
+  label?: (options: Options) => string | undefined;
 };
 
 const OUTCOMES: Partial<Record<StepStatus, string>> = {
@@ -223,6 +231,12 @@ export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() =
  * slots and the agent actions, each spread into the component's own `definePrimitive`. A component with its own
  * state overrides `state` and `sync`, spreading `base.state(options)` and `base.sync(options)` into them.
  */
+/** A component's own title without its code marks, as its title part would read. */
+const titleWords = (state: StepState) => {
+  const { title } = state as { title?: unknown };
+  return typeof title === "string" ? title.replaceAll("`", "") || undefined : undefined;
+};
+
 export const stepBase = <
   State extends StepState = StepState,
   Api extends StepApi = StepApi,
@@ -232,6 +246,7 @@ export const stepBase = <
   announcement = stepAnnouncement,
   status: defaultStatus = () => "pending",
   nextOpen: openAfter = nextOpen,
+  label: labelOf = (options) => options.label,
 }: StepBaseConfig<State, Options> = {}) => {
   const statusOf = (options: Options) => options.status ?? defaultStatus(options);
   const startedAt = (value: string | undefined) => (value ? instant(value)?.getTime() : undefined);
@@ -241,6 +256,7 @@ export const stepBase = <
     durationSeconds: options.durationSeconds,
     startedAt: startedAt(options.startedAt),
     ownMotion: options.motion,
+    stepLabel: labelOf(options),
   });
   return {
     options: {
@@ -266,6 +282,7 @@ export const stepBase = <
         open: options.open ?? options.defaultOpen ?? autoOpened,
         userToggled: false,
         exiting: false,
+        untitled: false,
         elapsed: undefined,
         ...NOT_STALLED,
       };
@@ -337,6 +354,14 @@ export const stepBase = <
         if (changed && !auto && reason !== "imperative") context.store.set({ userToggled: true });
         return changed;
       };
+      let rooted = false;
+      // A microtask later, so a title part that binds after the root still counts.
+      const checkTitle = () =>
+        queueMicrotask(() => {
+          if (!rooted) return;
+          const untitled = !context.element("title");
+          if (untitled !== context.store.get().untitled) context.store.set({ untitled });
+        });
       const toggledBy = (changed: boolean) => {
         if (changed) context.store.set({ userToggled: true });
         return changed;
@@ -376,6 +401,17 @@ export const stepBase = <
         toggle: (event?: Event) => setOpen(!context.store.get().open, { reason: "trigger-press", event }),
         trigger: () => context.element("trigger"),
         bindStalled: stalled.bind,
+        bindTitle: (title) => {
+          if (title) {
+            checkTitle();
+            return checkTitle;
+          }
+          rooted = true;
+          checkTitle();
+          return () => {
+            rooted = false;
+          };
+        },
         bindMotion: motion.bind,
         bindElapsed: (el) => {
           meta = el;
@@ -395,7 +431,9 @@ export const stepBase = <
       root: slot({
         role: "group",
         attrs: (state, part) => ({
-          "aria-labelledby": `${part.id}-title`,
+          ...(state.untitled
+            ? { "aria-label": state.stepLabel ?? titleWords(state) }
+            : { "aria-labelledby": `${part.id}-title` }),
           "data-step-part": "root",
           "data-status": state.status,
           "data-kind": state.kind,
@@ -410,10 +448,12 @@ export const stepBase = <
         bind: (el, { api }) => {
           const release = holdTransitions(el);
           const unwatch = api.bindStalled();
+          const unbindTitle = api.bindTitle(false);
           const unscope = api.bindMotion(el);
           return () => {
             release();
             unwatch();
+            unbindTitle();
             unscope();
           };
         },
@@ -443,6 +483,7 @@ export const stepBase = <
         }),
       }),
       title: slot({
+        bind: (_el, { api }) => api.bindTitle(true),
         attrs: (state, part) => ({
           id: `${part.id}-title`,
           "data-step-part": "title",

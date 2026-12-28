@@ -28,6 +28,7 @@ Question
 │   ├── QuestionPrompt
 │   ├── QuestionItemDescription
 │   ├── QuestionChoices
+│   ├── QuestionPreview
 │   ├── QuestionText
 │   ├── QuestionField
 │   └── QuestionItemError
@@ -37,9 +38,11 @@ Question
 │   ├── QuestionSkip
 │   ├── QuestionStatus
 │   │   └── QuestionStatusIcon
-│   └── QuestionError
+│   ├── QuestionError
+│   └── QuestionNote
 └── QuestionSummary
-    └── QuestionSummaryIcon
+    ├── QuestionSummaryIcon
+    └── QuestionByline
 ```
 
 `Question` renders these parts when you pass no children: a form named by its `label`, with a `QuestionItem` for each of the `questions`. Each item is a group named by its `QuestionPrompt`, holding UI SDK's radio group for a single choice, its checkbox group for a multiple choice, a text box, or the field for a typed answer. `QuestionProgress` and `QuestionBack` show only when stepping through multiple questions. `QuestionSubmit` and `QuestionSkip` are native buttons, and `QuestionStatus` or `QuestionError` sits beside them. `QuestionSummary` replaces the form once the answers are recorded.
@@ -79,6 +82,8 @@ To show a saved single-choice answer that is already disabled, provide it when t
 ### One Question at a Time
 
 Question shows the whole form by default. Pass `stepByStep` (`step-by-step` on Web Components) to show one question at a time, with progress such as “Question 2 of 3”. **Next** waits until the current answer fits. **Back** keeps your answers so you can review or change them. Focus moves to the new prompt, then Tab reaches its first control. On the last question, **Submit** checks the entire form and takes you back to the first earlier answer that needs attention.
+
+Pass `step` to control which question shows, and change it in `onStepChange`, which says what moved it: `"next-press"`, `"back-press"` or `"reset"` for new questions. Use it to keep the step in your own state, like a thread that reopens on the question it left. Without `step`, `defaultStep` sets the first one.
 
 If you compose your own parts, add `QuestionProgress` before the items and `<QuestionBack>Back</QuestionBack>` to the actions. `QuestionSubmit` shows **Next** until the last step.
 
@@ -140,11 +145,21 @@ Pass `onSubmit` to show **Submit**. In the whole form, it's disabled until every
 
 Pass `onSkip` to show **Skip**, which calls it with the answers so far. Pass `onCancel` and Escape in the form calls it too, without Submit or Skip.
 
+### Previews
+
+Give an option a `preview`, like the config a choice would write, and `QuestionPreview` shows it under the choices, as written, once that option is chosen. Without a preview the part isn't rendered.
+
 ### Recorded Answers
 
 Once the host has the answers, pass them back as `submitted`. The summary takes the form's place: "Answered" with each question and its answer, or "Skipped" when `submitted` holds none. Until `submitted` is set, a form whose call resolved stays locked. Screen readers hear "Answered" or "Skipped", and if **Submit** had focus, focus moves to the summary.
 
 A new set of questions unlocks the form, and a late result for the old ones changes nothing.
+
+To show who answered and when, as a thread's history does, pass `answeredBy` and `answeredAt`, an ISO date-time. The summary's outcome ends with them, like "Answered Alex · Nov 17, 2026, 10:02 AM", in `timeZone` (UTC by default).
+
+### When No One Can Answer
+
+Pass `disabled` when the questions are still open but this person can't answer them, because the run ended or they don't have permission. Every control is disabled, Submit and Skip do nothing, and `disabledReason` says why in the actions row, like "Only the run's owner can answer."
 
 ### Motion
 
@@ -163,5 +178,5 @@ An agent connected with `createAgent` finds the question by its label and reads 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/question/question.ts" name="QuestionAgentActions" type='Pick<QuestionApi, "select" | "setText" | "submit" | "skip" | "cancel">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-question>`, `questions`, `value`, `defaultValue` and `submitted` are properties, and other props are kebab-case attributes, so `submitLabel` is `submit-label`. Submit, Skip and Escape need the `can-submit`, `can-skip` and `can-cancel` attributes and fire `questionsubmit`, `skip` and `questioncancel` with the answers as `detail.value`: call `event.detail.waitUntil(promise)` to keep the form locked. The element fills in its form when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-question>`, `questions`, `value`, `defaultValue` and `submitted` are properties, and other props are kebab-case attributes, so `submitLabel` is `submit-label`. Submit, Skip and Escape need the `can-submit`, `can-skip` and `can-cancel` attributes and fire `questionsubmit`, `skip` and `questioncancel` with the answers as `detail.value`: call `event.detail.waitUntil(promise)` to keep the form locked. A step change fires `stepchange`, with the step as `detail.value`. The element fills in its form when it has no children.
 </Caption>

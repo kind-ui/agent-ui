@@ -1,4 +1,4 @@
 {
-  "limit": 52850,
-  "notes": "Raised 52,800 to 52,850. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring."
+  "limit": 52900,
+  "notes": "Raised 52,800 to 52,850. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring. Raised 52,850 to 52,900 (measured 52,859) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles."
 }

@@ -27,13 +27,16 @@ Subagent
 │   ├── SubagentAvatar
 │   ├── SubagentTitle
 │   └── SubagentMeta
+├── SubagentLink
+├── SubagentOpen
+├── SubagentProgress
 ├── SubagentContent
 │   └── SubagentChildren
 ├── SubagentCancel
 └── SubagentResult
 ```
 
-`Subagent` renders these parts, and puts its children, the subagent's steps, in `SubagentChildren`. The trigger is a native button that shows or hides them. `SubagentIcon` is the status mark. `SubagentAvatar` is a small round UI SDK Avatar of `avatarSrc`, and renders only when you pass one. `SubagentTitle` shows the `label`, else the `agentName`, and `SubagentMeta` the status in words, like "Working" or "Done in 14 s". `SubagentCancel` renders only while the subagent can be stopped, and `SubagentResult` only once it's complete. To arrange the parts yourself, render them inside `SubagentRoot`.
+`Subagent` renders these parts, and puts its children, the subagent's steps, in `SubagentChildren`. The trigger is a native button that shows or hides them. `SubagentIcon` is the status mark. `SubagentAvatar` is a small round UI SDK Avatar of `avatarSrc`, and renders only when you pass one. `SubagentTitle` shows the `label`, else the `agentName`, and `SubagentMeta` the status in words, like "Working" or "Done in 14 s". `SubagentLink` and `SubagentOpen` read "Open", and `SubagentProgress` shows its latest `progress`. `SubagentCancel` renders only while the subagent can be stopped, and `SubagentResult` only once it's complete. To arrange the parts yourself, render them inside `SubagentRoot`.
 
 ## Usage
 
@@ -94,6 +97,14 @@ Pass the subagent's final answer as `result`, in Markdown. It shows under the st
 
 Pass `onCancel` to show **Stop** while the status is `pending`, `running` or `awaiting-input`. Return a promise to keep the button pending until it settles: a second press does nothing meanwhile, and a rejection makes it available again. Once the subagent stops, set its `status` to `cancelled`, and the button goes away. If it had focus, focus moves to the trigger.
 
+### Model, Progress and Attention
+
+Pass `model`, like "GPT-5 · High", and the meta shows it after the status. Pass `progress`, like "Reading `auth.ts`", to show the latest step as one line under the header while the subagent runs; text in backticks shows as code. Pass it from the start, empty until the first step, and the line keeps its place, so nothing under it moves as progress arrives. When the subagent needs a person, pass `attention`, like "Waiting for approval": its mark asks for input, the meta says it in place of the status, and screen readers hear it.
+
+### Opening Its Own View
+
+When a subagent has a view of its own, like its own thread, pass `href` and the header shows an **Open** link to it, or pass `onOpen` to show an **Open** button that calls it, for a host that routes in code. With both, the link calls `onOpen` too. `href` takes only `http`, `https` and `mailto` URLs.
+
 ### Opening and Closing
 
 The subagent opens and closes like a [Step](./step.mdx): it opens while it runs or waits for input and closes when it completes, until someone opens or closes it. Pass `open` with `onOpenChange` to control it.
@@ -123,5 +134,5 @@ An agent connected with `createAgent` finds the subagent by its title and reads 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/subagent/subagent.ts" name="SubagentAgentActions" type='Pick<SubagentApi, "expand" | "collapse" | "cancel">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-subagent>`, props are kebab-case attributes, so `agentName` is `agent-name` and `avatarSrc` is `avatar-src`, and `onOpenChange` fires `openchange`. Stop needs the `can-cancel` attribute and fires `subagentcancel`: call `event.detail.waitUntil(promise)` to keep it pending. Write the steps inside a `<kind-subagent-content>`: the element adds its trigger before it and its Stop button and result after it, unless you wrote a trigger of its own.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-subagent>`, props are kebab-case attributes, so `agentName` is `agent-name` and `avatarSrc` is `avatar-src`, and `onOpenChange` fires `openchange`. Stop needs the `can-cancel` attribute and fires `subagentcancel`: call `event.detail.waitUntil(promise)` to keep it pending. Without `href`, Open needs the `can-open` attribute and fires `subagentopen`. Write the steps inside a `<kind-subagent-content>`: the element adds its trigger before it and its Stop button and result after it, unless you wrote a trigger of its own.
 </Caption>

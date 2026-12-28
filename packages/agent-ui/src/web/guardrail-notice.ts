@@ -63,8 +63,8 @@ export function defineGuardrailNotice(): void {
           dismiss = el.lastElementChild;
         }
         const draw = () => {
-          const { label, reason, detail, t } = instance.get();
-          fill(el.querySelector(":scope > kind-guardrail-notice-title"), label);
+          const { label, compact, reason, detail, t } = instance.get();
+          fill(el.querySelector(":scope > kind-guardrail-notice-title"), compact ? "" : label);
           fill(el.querySelector(":scope > kind-guardrail-notice-detail-trigger > button"), t("why"));
           fill(el.querySelector(":scope > kind-guardrail-notice-reason"), reason);
           fill(el.querySelector(":scope > kind-guardrail-notice-detail > p"), detail);

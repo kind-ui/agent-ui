@@ -98,6 +98,16 @@ const [dismissed, setDismissed] = useState<string | null>(null);
 
 When the warning becomes an error at the limit, keep the same notice and change its `variant`: its mark changes in place and its `label` is announced.
 
+### Inside a Row
+
+Pass `compact` to show only the body, for a row that already has its own title and status, like a failed step in a thread's history. The notice drops its icon, title and box, and keeps its text and actions. It's still named by its `label`, else its variant, so screen readers hear what it is.
+
+```tsx
+<Notice variant="warning" label="Rate limited" compact>
+  Retrying in a moment.
+</Notice>
+```
+
 ### Announcements
 
 A notice that's on the page as it loads is read with the page and isn't announced. One you add later rises in and its `label` is announced, once, as is a change of `variant`. An `"error"` notice added later takes `role="alert"` instead, which reads it. Editing its text isn't announced.

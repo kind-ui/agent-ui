@@ -20,6 +20,7 @@ export const WORDS = {
   cancelled: "Cancelled before a decision",
   deadlinePassed: "Expired",
   decide: "Decide",
+  denyReason: "Reason for denying",
   allowThisTool: "Allow this tool?",
   steer: "Steer",
   steerNow: "Steer now",

@@ -18,6 +18,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createSwitchController, type SwitchController } from "@ui-sdk/core/switch";
 import type { Answers, Question, QuestionOption } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
+import { bylineText } from "../byline.js";
 import { definePrimitive } from "../define-primitive.js";
 import { cached, memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
@@ -36,6 +37,9 @@ import {
 /** `"input-change"`: a person chose an option or typed. `"imperative"`: an `api` call, like an agent's `select`. */
 export type QuestionValueChangeReason = "input-change" | "imperative";
 
+/** What moved the step: Next or Submit, Back, or new questions. */
+export type QuestionStepChangeReason = "next-press" | "back-press" | "reset";
+
 /**
  * Called with the answers. Return a promise to keep the form locked until it settles: a rejection unlocks it and
  * keeps every answer. `details.source` says who acted, like `"mouse"`, `"keyboard"` or `"agent"`.
@@ -50,6 +54,12 @@ export type QuestionOptions = {
    * @default false
    */
   stepByStep?: boolean;
+  /** The current question's index in step mode. Passing it controls the step: change it in `onStepChange`. */
+  step?: number | undefined;
+  /** The step at first, when `step` isn't passed. @default 0 */
+  defaultStep?: number | undefined;
+  /** Called when the step changes, with what caused it. Cancel `details` to refuse the change. */
+  onStepChange?: ((step: number, details: ChangeDetails<QuestionStepChangeReason>) => void) | undefined;
   /**
    * The answers by question id. Passing it controls them: change them in `onValueChange`. Don't pass it with
    * `defaultValue`. A `secret`'s answer is never in it: only `onSubmit` gets one.
@@ -78,6 +88,20 @@ export type QuestionOptions = {
    * locked; pass `{}` for skipped questions.
    */
   submitted?: Answers;
+  /** Who answered, like "Alex", shown in the summary beside `answeredAt`. */
+  answeredBy?: string | undefined;
+  /** When the questions were answered, as an ISO 8601 date-time, shown in the summary. */
+  answeredAt?: string | undefined;
+  /** The time zone `answeredAt` reads in, like "Europe/Paris". Defaults to UTC, so server markup agrees. */
+  timeZone?: string | undefined;
+  /**
+   * Shows the questions but lets no one answer, like when the run has ended or the person may not answer.
+   * `disabledReason` says why.
+   * @default false
+   */
+  disabled?: boolean | undefined;
+  /** Why no one can answer, shown in the actions row while `disabled`, like "Only the owner can answer". */
+  disabledReason?: string | undefined;
   /**
    * Names the form, like "Deploy questions".
    * @default "Questions"
@@ -120,6 +144,14 @@ export type QuestionState = {
   secretLengths: Record<string, number>;
   /** The `submitted` option. */
   submitted: Answers | undefined;
+  /** Who answered and when, from `answeredBy` and `answeredAt`: "Alex · Nov 17, 2026, 10:02 AM". */
+  byline: string;
+  /** The `answeredAt` option. */
+  answeredAt: string | undefined;
+  /** The `disabled` option. */
+  disabled: boolean;
+  /** The `disabledReason` option. */
+  disabledReason: string | undefined;
   /** Whether a promise `onSubmit` or `onSkip` returned is still pending. */
   pending: boolean;
   /** Whether the answers were sent or skipped and the host hasn't passed `submitted` yet. */
@@ -209,6 +241,8 @@ export type QuestionFieldState =
   | (FieldBase & { kind: "boolean"; controller: SwitchController; defaultChecked: boolean })
   | (FieldBase & { kind: "secret"; controller: PasswordInputController; placeholder: string | undefined });
 
+export type QuestionPreviewState = { text: string };
+
 export type QuestionSummaryItem = { id: string; prompt: string; answer: string | undefined };
 
 export type QuestionApi = {
@@ -264,6 +298,8 @@ export type QuestionApi = {
   errorText: (questionId: string, state: QuestionState) => string | undefined;
   /** The summary's outcome and each question with its answer in words. */
   summaryState: (state: QuestionState) => { outcome: string; items: QuestionSummaryItem[] };
+  /** The chosen option's `preview` for the question's preview part. */
+  previewState: (questionId: string, state: QuestionState) => QuestionPreviewState;
   /** Moves focus to the summary when Submit or Skip leaves while focused. */
   recovery: ReturnType<typeof createFocusRecovery>;
   /** Fades in a question added after the first frame. Called by the item slot. */
@@ -301,6 +337,9 @@ type QuestionSlots = {
   "status-icon": Slot;
   error: Slot;
   summary: Slot<BaseSlotProps, { outcome: string; items: QuestionSummaryItem[] }>;
+  byline: Slot<BaseSlotProps, { text: string; at: string | undefined }>;
+  note: Slot<BaseSlotProps, { label: string }>;
+  preview: Slot<QuestionPartProps, QuestionPreviewState>;
   "summary-icon": Slot;
 };
 
@@ -378,6 +417,10 @@ const presentation = (options: QuestionOptions) => {
     questionsById: byId(questions),
     stepByStep: options.stepByStep ?? false,
     submitted: options.submitted,
+    byline: bylineText({ by: options.answeredBy, at: options.answeredAt }, options.timeZone),
+    answeredAt: options.answeredAt,
+    disabled: options.disabled ?? false,
+    disabledReason: options.disabledReason,
     canSubmit: options.onSubmit !== undefined,
     canSkip: options.onSkip !== undefined,
     canCancel: options.onCancel !== undefined,
@@ -424,6 +467,10 @@ const isBlocked = (state: QuestionState) =>
   missing(state).length > 0 || Object.keys(errors(state)).length > 0;
 
 const isLocked = (state: QuestionState) => state.pending || state.sent;
+/** Whether no one can change the answers now: a call is in flight or sent, or the form is `disabled`. */
+const isFrozen = (state: QuestionState) => isLocked(state) || state.disabled;
+const clampStep = (step: number, questions: readonly Question[]) =>
+  Math.max(0, Math.min(Math.trunc(step) || 0, questions.length - 1));
 const isAnswering = (state: QuestionState) => state.submitted === undefined;
 const hasSteps = (state: QuestionState) => state.stepByStep && state.questions.length > 1;
 const hasNext = (state: QuestionState) => hasSteps(state) && state.step < state.questions.length - 1;
@@ -434,6 +481,7 @@ const firstInvalidStep = (state: QuestionState) => {
   return state.questions.findIndex(({ id }) => required.includes(id) || errorOf(state, id) !== undefined);
 };
 const primaryBlocked = (state: QuestionState) => {
+  if (state.disabled) return !hasNext(state);
   if (!hasSteps(state)) return isBlocked(state);
   if (!hasNext(state)) return firstInvalidStep(state) === state.step;
   const id = state.questions[state.step]?.id;
@@ -480,6 +528,28 @@ const promptState = (question: Question | undefined) => {
   if (!state) {
     state = { prompt: question.prompt, required: question.required ?? false };
     promptStates.set(question, state);
+  }
+  return state;
+};
+
+const previewStates = new WeakMap<QuestionOption, QuestionPreviewState>();
+const noPreview: QuestionPreviewState = { text: "" };
+/** The chosen option with a preview: a single choice, else the last chosen of several that has one. */
+const previewOf = (question: Question | undefined, answers: Answers) => {
+  const answer = question && answerOf(answers, question.id);
+  const chosen = Array.isArray(answer) ? answer : answer ? [answer] : [];
+  for (let index = chosen.length - 1; index >= 0; index--) {
+    const option = question?.options?.find((each) => each.value === chosen[index]);
+    if (option?.preview) return option;
+  }
+  return undefined;
+};
+const previewState = (option: QuestionOption | undefined) => {
+  if (!option?.preview) return noPreview;
+  let state = previewStates.get(option);
+  if (!state) {
+    state = { text: option.preview };
+    previewStates.set(option, state);
   }
   return state;
 };
@@ -588,6 +658,9 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
   options: {
     questions: "value",
     stepByStep: "boolean",
+    step: "number",
+    defaultStep: "number",
+    onStepChange: "callback",
     value: "value",
     defaultValue: "value",
     onValueChange: "callback",
@@ -595,6 +668,11 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     onSkip: "action",
     onCancel: "action",
     submitted: "value",
+    answeredBy: "string",
+    answeredAt: "string",
+    timeZone: "string",
+    disabled: "boolean",
+    disabledReason: "string",
     label: "string",
     description: "string",
     submitLabel: "string",
@@ -609,7 +687,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const shown = presentation(options);
     return {
       ...shown,
-      step: 0,
+      step: clampStep(options.step ?? options.defaultStep ?? 0, shown.questions),
       focusedPrompt: null,
       value: withoutSecrets(shown.questions, options.value ?? options.defaultValue ?? noAnswers),
       secretLengths: {},
@@ -624,9 +702,10 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     return {
       ...shown,
       ...(options.value === undefined ? {} : { value: withoutSecrets(shown.questions, options.value) }),
+      ...(options.step === undefined ? {} : { step: clampStep(options.step, shown.questions) }),
     };
   },
-  controlled: ["value"],
+  controlled: ["value", "step"],
   api: (context) => {
     const { store } = context;
     const change = createChange(context);
@@ -654,7 +733,8 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       const key = keyOf(options.questions ?? noQuestions);
       const { submitted } = options;
       const stepByStep = options.stepByStep ?? false;
-      if (key !== reported.key || stepped !== stepByStep) store.set({ step: 0 });
+      if ((key !== reported.key || stepped !== stepByStep) && store.get().step !== 0)
+        change("step", 0, { reason: "reset" });
       stepped = stepByStep;
       if (key === reported.key && submitted === reported.submitted) return;
       const answered = submitted !== undefined && reported.submitted === undefined;
@@ -793,7 +873,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const editable = (questionId: string, kinds: Question["kind"][]) => {
       const state = store.get();
       const question = questionOf(state, questionId);
-      return question && kinds.includes(question.kind) && isAnswering(state) && !isLocked(state)
+      return question && kinds.includes(question.kind) && isAnswering(state) && !isFrozen(state)
         ? question
         : undefined;
     };
@@ -808,14 +888,24 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       return next !== answers && write(question.id, answerOf(next, question.id) ?? null, details);
     };
 
-    const moveStep = (state: QuestionState, step: number) => {
-      const id = state.questions[step]?.id;
-      store.set({ step });
-      if (id === undefined || !context.element("prompt", id)) return;
+    // A controlled step arrives with the host's next options, so its prompt takes focus once the store shows it.
+    let focusAfterStep: string | undefined;
+    const focusPrompt = (id: string) =>
       queueMicrotask(() => {
         const current = store.get();
         if (isAnswering(current) && hasSteps(current) && isCurrent(current, id)) roving.focus(id);
       });
+    store.subscribe(() => {
+      if (focusAfterStep === undefined) return;
+      const id = focusAfterStep;
+      focusAfterStep = undefined;
+      if (isCurrent(store.get(), id)) focusPrompt(id);
+    });
+    const moveStep = (step: number, reason: QuestionStepChangeReason) => {
+      const id = store.get().questions[step]?.id;
+      if (!change("step", step, { reason }) || id === undefined || !context.element("prompt", id)) return;
+      if (store.get().step === step) focusPrompt(id);
+      else focusAfterStep = id;
     };
 
     const callbackOf = (action: "submit" | "skip" | "cancel") => {
@@ -840,7 +930,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     const run = (action: "submit" | "skip" | "cancel", event?: Event) => {
       const callback = callbackOf(action);
       const state = store.get();
-      if (!callback || !isAnswering(state) || isLocked(state)) return;
+      if (!callback || !isAnswering(state) || isFrozen(state)) return;
       if (action === "submit" && isBlocked(state)) return;
       const details = { source: actionSource(event, action === "cancel" ? "escape-key" : `${action}-press`) };
       const asked = reported;
@@ -864,7 +954,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
           : action === "skip"
             ? state.canSkip
             : state.canCancel;
-      return able && isAnswering(state) && !isLocked(state);
+      return able && isAnswering(state) && !isFrozen(state);
     };
 
     const choiceStates = new Map<string, typeof choicesOf>();
@@ -904,7 +994,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         const state = store.get();
         return (
           isAnswering(state) &&
-          !isLocked(state) &&
+          !isFrozen(state) &&
           change("value", withoutSecrets(state.questions, answers), { reason: "imperative" })
         );
       },
@@ -914,17 +1004,19 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         const state = store.get();
         if (!isAnswering(state) || isLocked(state)) return;
         if (hasNext(state)) {
-          if (!primaryBlocked(state)) moveStep(state, state.step + 1);
+          if (!primaryBlocked(state)) moveStep(state.step + 1, "next-press");
+        } else if (state.disabled) {
+          return;
         } else if (hasSteps(state) && state.canSubmit) {
           const invalid = firstInvalidStep(state);
-          if (invalid >= 0 && invalid < state.step) moveStep(state, invalid);
+          if (invalid >= 0 && invalid < state.step) moveStep(invalid, "next-press");
           else run("submit", event);
         } else run("submit", event);
       },
       previous: () => {
         const state = store.get();
         if (hasSteps(state) && state.step > 0 && isAnswering(state) && !isLocked(state))
-          moveStep(state, state.step - 1);
+          moveStep(state.step - 1, "back-press");
       },
       roving,
       pickDigit: (questionId, event) => {
@@ -1014,7 +1106,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
           control(question),
           question.options ?? noOptions,
           promptId(context.id, questionId),
-          isLocked(state),
+          isFrozen(state),
         );
       },
       textState: (questionId, state) => {
@@ -1026,7 +1118,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
           build = memo(textOf);
           textStates.set(questionId, build);
         }
-        return build(current, question?.placeholder, question?.prompt ?? "", isLocked(state));
+        return build(current, question?.placeholder, question?.prompt ?? "", isFrozen(state));
       },
       fieldState: (questionId, state) => {
         const question = questionOf(state, questionId);
@@ -1036,10 +1128,12 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
           build = memo(fieldOf);
           fieldStates.set(questionId, build);
         }
-        return build(control(question), question, isLocked(state));
+        return build(control(question), question, isFrozen(state));
       },
       errorText: (questionId, state) => errorOf(state, questionId),
       summaryState: (state) => summary(state.submitted, state.questions),
+      previewState: (questionId, state) =>
+        previewState(previewOf(questionOf(state, questionId), state.value)),
       recovery: createFocusRecovery({ fallback: () => context.element("summary") }),
       bindQuestion: (el, questionId) => {
         if (known.has(questionId)) return;
@@ -1066,6 +1160,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
         "aria-describedby": state.description && isAnswering(state) ? `${id}-description` : undefined,
         "aria-busy": isLocked(state) ? "true" : undefined,
         "data-state": isAnswering(state) ? undefined : "submitted",
+        "data-disabled": state.disabled && isAnswering(state) ? "" : undefined,
         "data-motion": state.motion,
         // Spec §6: an agent's submit needs a person unless the host turns it off.
         "data-agent-confirm": state.agentConfirm ? "Sends answers for you" : undefined,
@@ -1220,7 +1315,7 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       attrs: (state) => ({
         type: "button",
         "data-kind-button": "secondary",
-        "aria-disabled": isLocked(state) ? "true" : undefined,
+        "aria-disabled": isFrozen(state) ? "true" : undefined,
         "data-pending": state.pressed === "skip" ? "" : undefined,
       }),
       bind: (el, part) => part.api.recovery.bind(el, part),
@@ -1248,6 +1343,18 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
     error: slot({
       present: (state) => state.failed && !isLocked(state) && isAnswering(state),
     }),
+    // In the actions row, saying why no one can answer.
+    note: slot<BaseSlotProps, { label: string }>({
+      present: (state) => state.disabled && Boolean(state.disabledReason) && isAnswering(state),
+      state: (state) => labelState(state.disabledReason ?? ""),
+    }),
+    // Under the options, the chosen option's preview, as written.
+    preview: slot<QuestionPartProps, QuestionPreviewState>({
+      props: fromQuestion,
+      selects: ownQuestion,
+      present: (state, { key }) => previewOf(questionOf(state, key), state.value) !== undefined,
+      state: (state, { key, api }) => api.previewState(key, state),
+    }),
     // Takes the form's place. A Tab stop, so focus has somewhere to go when Submit leaves.
     summary: slot<BaseSlotProps, { outcome: string; items: QuestionSummaryItem[] }>({
       focus: "tab-stop",
@@ -1255,6 +1362,11 @@ export const questionPrimitive: QuestionPrimitive = definePrimitive<
       state: (state, { api }) => api.summaryState(state),
       attrs: () => ({ tabindex: "0" }),
       bind: (el, { api }) => api.enterSummary(el),
+    }),
+    // In the summary, after its outcome: who answered and when.
+    byline: slot<BaseSlotProps, { text: string; at: string | undefined }>({
+      present: (state) => state.byline !== "" && !isAnswering(state),
+      state: (state) => ({ text: state.byline, at: state.answeredAt }),
     }),
     "summary-icon": slot({
       attrs: (state) => ({

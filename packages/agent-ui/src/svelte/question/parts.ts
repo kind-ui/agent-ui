@@ -21,4 +21,7 @@ export const parts = createParts(questionPrimitive, {
   error: "span",
   summary: "div",
   "summary-icon": "span",
+  byline: "span",
+  note: "span",
+  preview: "div",
 });

@@ -347,3 +347,49 @@ test("a new request generation ignores the old host decision's result and keeps 
   assert.equal(confirmation.get().outcomeReason, "Not now");
   assert.equal(confirmation.get().pending, false);
 });
+
+test("a decision option with a reason opens the box first, and its second press sends the feedback", () => {
+  const calls = [];
+  const confirmation = confirmationPrimitive({
+    approval: request("requested"),
+    decisionOptions: [
+      { id: "run", label: "Run it" },
+      { id: "revise", label: "Revise", reason: true },
+    ],
+    onDecision: (decision) => calls.push(decision),
+  });
+  withSource("keyboard", () => confirmation.api.pressOption("revise"));
+  assert.equal(confirmation.get().composingOption, "revise");
+  assert.equal(confirmation.api.reasonState(confirmation.get()).label, "Feedback");
+  confirmation.api.cancelReason();
+  assert.equal(confirmation.get().composingOption, undefined);
+  withSource("keyboard", () => confirmation.api.pressOption("revise"));
+  withSource("keyboard", () => confirmation.api.pressOption("revise"));
+  assert.deepEqual(calls, [{ approvalId: "a", generation: 1, optionId: "revise" }]);
+});
+
+test("a read-only or disabled request offers no decision, and a past one shows its option and who chose it", () => {
+  const calls = [];
+  const options = {
+    decisionOptions: [{ id: "revise", label: "Revise", reason: true }],
+    onDecision: (decision) => calls.push(decision),
+    onApprove: (decision) => calls.push(decision),
+  };
+  const disabled = confirmationPrimitive({ ...options, approval: request("requested"), disabled: true });
+  withSource("keyboard", () => disabled.api.pressOption("revise"));
+  assert.deepEqual(calls, []);
+  const past = confirmationPrimitive({
+    ...options,
+    readOnly: true,
+    approval: request("responded", 1, {
+      approved: false,
+      optionId: "revise",
+      reason: "Use staging",
+      by: "Alex",
+      at: "2026-11-17T10:02:00Z",
+    }),
+  });
+  assert.equal(past.get().outcome, "Revise");
+  assert.equal(past.get().outcomeReason, "Use staging");
+  assert.equal(past.get().byline, "Alex · Nov 17, 2026, 10:02 AM");
+});

@@ -1,6 +1,6 @@
 import type { TaskOptions } from "@kind-ui/agent-ui/core";
 import { useEffect, useState } from "react";
-import { Task } from "../../../../src/react/task.js";
+import { Task, TaskContent, TaskList } from "../../../../src/react/task.js";
 
 type Item = NonNullable<TaskOptions["items"]>[number];
 
@@ -10,7 +10,7 @@ const initial: Item[] = [
   { id: "tests", status: "pending", title: "Run the tests" },
 ];
 
-function Tasks({ motion }: { motion?: TaskOptions["motion"] }) {
+function Tasks({ motion, untitled }: { motion?: TaskOptions["motion"]; untitled?: boolean }) {
   const [items, setItems] = useState(initial);
   useEffect(() => {
     Object.assign(window, {
@@ -24,9 +24,19 @@ function Tasks({ motion }: { motion?: TaskOptions["motion"] }) {
   }, []);
   return (
     <div className="flex w-[28rem] flex-col gap-4 p-6">
-      <Task id="task" label="Migrating the users table" items={items} motion={motion} />
+      <Task id="task" label="Migrating the users table" items={items} motion={motion}>
+        {untitled ? (
+          <TaskContent>
+            <TaskList />
+          </TaskContent>
+        ) : undefined}
+      </Task>
     </div>
   );
 }
 
-export const cases = { all: () => <Tasks />, reduced: () => <Tasks motion="reduced" /> };
+export const cases = {
+  all: () => <Tasks />,
+  reduced: () => <Tasks motion="reduced" />,
+  untitled: () => <Tasks untitled />,
+};

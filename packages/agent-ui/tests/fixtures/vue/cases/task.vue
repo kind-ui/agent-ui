@@ -1,11 +1,11 @@
 <script lang="ts">
-export const variants = ["all", "reduced"] as const;
+export const variants = ["all", "reduced", "untitled"] as const;
 </script>
 
 <script setup lang="ts">
 import type { TaskOptions } from "@kind-ui/agent-ui/core";
 import { onMounted, shallowRef } from "vue";
-import { Task } from "../../../../src/vue/task.js";
+import { Task, TaskContent, TaskList } from "../../../../src/vue/task.js";
 import { expose } from "../../shared/expose.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
@@ -38,6 +38,9 @@ onMounted(() =>
 
 <template>
   <div class="flex w-[28rem] flex-col gap-4 p-6">
-    <Task id="task" label="Migrating the users table" :items="items" :motion="motion" />
+    <Task v-if="props.variant === 'untitled'" id="task" label="Migrating the users table" :items="items">
+      <TaskContent><TaskList /></TaskContent>
+    </Task>
+    <Task v-else id="task" label="Migrating the users table" :items="items" :motion="motion" />
   </div>
 </template>
