@@ -271,6 +271,54 @@ test("appending inside a long open details parses only the new text", () => {
   }
 });
 
+const open = [
+  "| a | b |\n| - | - |\n| `x | *y |\n| 1 | **2** |\n\n| [l](https://a.b | c |\n",
+  "| a | b |\r\n| - | - |\r\n| 1 | 2 |\r\n  | 3 | 4 |\r\nnot a row",
+  "- a `b\n- *c\n- [d](https://e.f)\n  more\n- <b>g</b>\n* h\n1. i\n2. j",
+  "- a\n\n- b[^1]\n\n  c\n- <details>\n  d\n- $x$ e",
+  "- [a]\n- b\n- [a]: https://c.d\n- e",
+  "```js\n   w\n    \n\nx  \n\ty\n```\nafter",
+  "<details>\n\n- a\n- b\n\n</details>",
+];
+
+test("a streamed table, list or fence matches a full parse at every length", () => {
+  const nodes = (engine, shown) => engine.set(shown, true).map((block) => block.node);
+  const options = { extensions: [math()] };
+  for (const source of open) {
+    for (const size of [1, 7]) {
+      const engine = createMarkdownEngine(options);
+      let shown = "";
+      for (const chunk of chunks(source, size)) {
+        shown += chunk;
+        assert.deepEqual(nodes(engine, shown), nodes(createMarkdownEngine(options), shown));
+      }
+      const shorter = source.slice(0, -5);
+      assert.deepEqual(nodes(engine, shorter), nodes(createMarkdownEngine(options), shorter));
+      const replaced = source.replace("a", "z");
+      assert.deepEqual(nodes(engine, replaced), nodes(createMarkdownEngine(options), replaced));
+    }
+  }
+});
+
+test("a longer table, list or fence doesn't make a chunk read more", () => {
+  for (const [head, line] of [
+    ["| a | b |\n| - | - |\n", "| one | two |\n"],
+    ["", "- one item\n"],
+    ["```js\n", "const one = 1;\n"],
+  ]) {
+    const engine = createMarkdownEngine();
+    let source = head;
+    for (let index = 0; index < 200; index += 1) {
+      for (const half of [line.slice(0, 6), line.slice(6)]) {
+        source += half;
+        const before = engine.stats().characters;
+        engine.set(source, true);
+        assert.ok(engine.stats().characters - before <= head.length + 2 * line.length);
+      }
+    }
+  }
+});
+
 test("streamed details match a one-shot parse at every length, and stay one block", () => {
   for (const source of details) {
     const engine = createMarkdownEngine();

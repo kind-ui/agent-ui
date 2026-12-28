@@ -1,4 +1,5 @@
 import type { TokenizerExtension } from "marked";
+import type { Root } from "mdast";
 import {
   type Extension as FromMarkdownExtension,
   fromMarkdown,
@@ -10,6 +11,7 @@ import remend from "remend";
 import type { Diagram } from "../code-block/code-block.js";
 import type { Typeset } from "../markdown-math/markdown-math.js";
 import { type MarkdownBlock, nest, openDetails, type Piece, toFlow } from "./ast.js";
+import { extend, type Parsed, tailOf } from "./extend.js";
 import { countFinalBlocks, type Split, splitBlocks } from "./split.js";
 
 /** Adds syntax to the engine and renders it, like `math()` and `mermaid()` from `@kind-ui/agent-ui/markdown/*`. */
@@ -26,7 +28,8 @@ export interface MarkdownExtension {
 
 export interface MarkdownEngine {
   set(source: string, streaming: boolean): MarkdownBlock[];
-  stats(): { parses: number };
+  /** Blocks parsed, and the characters read to parse them. */
+  stats(): { parses: number; characters: number };
 }
 
 function fnv1a32hex(value: string): string {
@@ -54,10 +57,21 @@ export function createMarkdownEngine({
       ...extensions.flatMap((extension) => (extension.fromMarkdown ? [extension.fromMarkdown] : [])),
     ],
   };
-  const read = (text: string) => fromMarkdown(text, parse);
   let parses = 0;
+  let characters = 0;
+  const parseBlock = (text: string): Parsed => {
+    let tree: Root | undefined;
+    const flow = toFlow(text, (part) => {
+      characters += part.length;
+      const read = fromMarkdown(part, parse);
+      // The first is the whole block; the rest are the insides of its `<details>`.
+      tree ??= read;
+      return read;
+    });
+    return { flow, tail: tree && tailOf(text, tree) };
+  };
   let split: Split | undefined;
-  let pieces: (Piece & { source: string; text: string })[] = [];
+  let pieces: (Piece & Parsed & { source: string; text: string })[] = [];
   let blocks: MarkdownBlock[] = [];
   // The pieces each block was made from: one, or those a `<details>` runs through.
   let made: (typeof pieces)[] = [];
@@ -78,13 +92,14 @@ export function createMarkdownEngine({
           streaming && index === sources.length - 1
             ? remend(trimmed, { katex: false, linkMode: "text-only" })
             : trimmed;
-        let flow = previous?.text === text ? previous.flow : undefined;
-        if (flow && previous?.source === block && previous.final === final) return previous;
-        if (!flow) {
-          parses += 1;
-          flow = toFlow(text, read);
+        if (previous?.text === text) {
+          return previous.source === block && previous.final === final
+            ? previous
+            : { ...previous, source: block, final };
         }
-        return { source: block, text, flow, final, hash: fnv1a32hex(text) };
+        parses += 1;
+        const parsed = (previous && extend(previous, text, parseBlock)) ?? parseBlock(text);
+        return { source: block, text, ...parsed, final, hash: fnv1a32hex(text) };
       });
 
       const next: MarkdownBlock[] = [];
@@ -118,6 +133,6 @@ export function createMarkdownEngine({
       made = nextMade;
       return blocks;
     },
-    stats: () => ({ parses }),
+    stats: () => ({ parses, characters }),
   };
 }
