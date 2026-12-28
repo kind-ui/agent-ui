@@ -1,6 +1,6 @@
 import {
-  type ConversationController,
   type ConversationStatus,
+  type ConversationVisibleRange,
   createFollowController,
 } from "@kind-ui/agent-ui/core";
 import type { VirtualItem } from "@ui-sdk/core";
@@ -30,7 +30,7 @@ function row(serial: number, index: number, prefix = "m"): HTMLElement {
   return el;
 }
 
-function chat(root: HTMLElement, count: number, virtualize = false, turns = false) {
+function chat(root: HTMLElement, count: number, virtualize = false, turns = false, navigation = false) {
   defineConversation();
   root.innerHTML = `
     <kind-conversation aria-label="Conversation" message-count="${count}"${virtualize ? " virtualize" : ""}
@@ -41,9 +41,7 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
       <kind-conversation-jump><button hidden></button></kind-conversation-jump>
       ${turns && virtualize ? "<kind-conversation-marks></kind-conversation-marks>" : ""}
     </kind-conversation>`;
-  const conversation = root.querySelector("kind-conversation") as HTMLElement & {
-    api: ConversationController;
-  };
+  const conversation = root.querySelector("kind-conversation") as KindConversationElement;
   const content = root.querySelector("kind-conversation-content") as HTMLElement;
   // Serials are indexes until older messages are added above, which this page doesn't do with `turns`.
   if (turns) (conversation as KindConversationElement).turnStart = (index) => index % 2 === 0;
@@ -54,6 +52,14 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
   const rows = () => [...content.querySelectorAll("kind-conversation-row")];
   let total = count;
   let older = 0;
+  let range: ConversationVisibleRange | null = null;
+  if (navigation) {
+    conversation.rowKey = (index) => `m${index}`;
+    conversation.addEventListener("visiblerangechange", (event) => {
+      range = event.detail.value;
+    });
+    conversation.trackVisibleRange = true;
+  }
   const setCount = (next: number) => {
     total = next;
     conversation.setAttribute("message-count", String(next));
@@ -112,6 +118,7 @@ function chat(root: HTMLElement, count: number, virtualize = false, turns = fals
         for (const el of rows().slice(-n)) el.remove();
         setCount(total - n);
       },
+      visibleRange: () => range,
     },
   });
 }
@@ -344,6 +351,7 @@ export const cases = {
   "chat-10": (root: HTMLElement) => chat(root, 10),
   "chat-500": (root: HTMLElement) => chat(root, 500),
   virtual: (root: HTMLElement) => chat(root, 1000, true),
+  navigation: (root: HTMLElement) => chat(root, 1000, true, false, true),
   turns: (root: HTMLElement) => chat(root, 32, false, true),
   "turns-virtual": (root: HTMLElement) => chat(root, 1000, true, true),
   remount: (root: HTMLElement) => {

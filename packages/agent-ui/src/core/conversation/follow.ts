@@ -1,5 +1,6 @@
 import { createStickToBottom } from "@ui-sdk/core";
-import { scrollTopOf } from "./position.js";
+import { bindScroll, scrollTopOf } from "./position.js";
+import { type ConversationVisibleRange, frameRange, visibleRange } from "./range.js";
 
 export const newMessages = (count: number) => `${count} new message${count === 1 ? "" : "s"}`;
 
@@ -42,6 +43,12 @@ export type FollowControllerOptions = {
   threshold?: number;
   /** Lets a host virtualizer bring an item into view from Jump or the minimap. */
   scrollToIndex?: (index: number, options: { behavior: ScrollBehavior }) => void;
+  /** Stable key at an index. Without this, keys are stringified indices. */
+  rowKey?: (index: number) => string;
+  /** The first and last actually visible indices, inclusive, without overscan. */
+  getVisibleRange?: () => readonly [first: number, last: number] | null;
+  /** Reports changed visible endpoints at most once per animation frame. */
+  onVisibleRangeChange?: (range: ConversationVisibleRange | null) => void;
 };
 
 export const followBinding = Symbol();
@@ -59,6 +66,8 @@ export type FollowController = {
   subscribe: (listener: () => void) => () => void;
   /** Reports the next count. Use `prepend` for older history or `reset` when changing lists. */
   update: (count: number, change?: "append" | "prepend" | "reset") => void;
+  /** Reports a host layout or measurement change after its scroll extent has been committed. */
+  refresh: () => void;
   /** Goes to the newest item and resumes following. */
   jump: (behavior?: ScrollBehavior) => void;
   /** Pins to the end immediately, for example after a restore. */
@@ -92,6 +101,9 @@ export function createFollowController({
   initialCount = 0,
   threshold,
   scrollToIndex,
+  rowKey = String,
+  getVisibleRange,
+  onVisibleRangeChange,
 }: FollowControllerOptions = {}): FollowController {
   let state: FollowState = { following: initial, newCount: 0, count: initialCount };
   let snapshot: FollowSnapshot = { atBottom: true, following: initial, unread: 0 };
@@ -107,6 +119,16 @@ export function createFollowController({
   const atEnd = (element: HTMLElement) =>
     element.scrollHeight - element.clientHeight - scrollTopOf(element) <= (threshold ?? 24);
   let jumping = false;
+  const range = frameRange(
+    () => {
+      const indices = getVisibleRange?.();
+      return indices ? visibleRange(...indices, rowKey) : null;
+    },
+    () => (getVisibleRange ? onVisibleRangeChange : undefined),
+  );
+  const refresh = () => {
+    if (binding.viewport) range.schedule();
+  };
   const listeners = new Set<() => void>();
   const publish = (atBottom = snapshot.atBottom) => {
     const { following, newCount: unread } = state;
@@ -142,7 +164,9 @@ export function createFollowController({
           ? { ...state, count, newCount: 0 }
           : nextFollowState(state, { type: change === "prepend" ? "prepend" : "count", count });
       publish();
+      refresh();
     },
+    refresh,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -150,16 +174,25 @@ export function createFollowController({
     connect(element) {
       disconnect?.();
       const property = "overflow-anchor";
-      const anchor = element.style.getPropertyValue(property);
+      const overflowAnchor = element.style.getPropertyValue(property);
       const priority = element.style.getPropertyPriority(property);
       const unbind = stick.connect(element);
       binding.viewport = element;
+      const track = getVisibleRange && onVisibleRangeChange;
+      const unbindScroll = track ? bindScroll(element, range.schedule) : undefined;
+      const Observer = element.ownerDocument.defaultView?.ResizeObserver;
+      const resize = Observer && track ? new Observer(range.schedule) : undefined;
+      resize?.observe(element);
+      refresh();
       const cleanup = () => {
+        unbindScroll?.();
+        resize?.disconnect();
+        range.reset();
         unbind();
         delete binding.viewport;
         for (const listener of viewportListeners) listener();
         if (element.style.getPropertyValue(property) !== "none") return;
-        if (anchor) element.style.setProperty(property, anchor, priority);
+        if (overflowAnchor) element.style.setProperty(property, overflowAnchor, priority);
         else element.style.removeProperty(property);
       };
       disconnect = cleanup;
