@@ -39,6 +39,13 @@ test("an OSC cut short by another escape shows none of its text", () => {
   assert.deepEqual(line.spans, [{ text: "red", fg: "var(--kind-ansi-red)" }]);
 });
 
+test("an OSC cut short by an escape that hasn't ended shows none of its text", () => {
+  const lines = createAnsiLines();
+
+  assert.deepEqual(lines.update("\x1b]0;title\x1b[3").map(plain), [""]);
+  assert.deepEqual(lines.update("\x1b]0;title\x1b[31mred").map(plain), ["red"]);
+});
+
 test("\\r\\n split across chunks is one newline", () => {
   const lines = createAnsiLines();
   lines.update("a\r");
@@ -59,6 +66,13 @@ test("output that doesn't continue the last starts over", () => {
   lines.update("\x1b[31mold\nline");
   const [line] = lines.update("new");
   assert.deepEqual(line.spans, [{ text: "new" }]);
+});
+
+test("output that starts over with as many lines shows the new ones", () => {
+  const lines = createAnsiLines();
+  lines.update("one\ntwo\nthree\n");
+
+  assert.deepEqual(lines.update("two\nthree\nfour\n").map(plain), ["two", "three", "four", ""]);
 });
 
 test("256-color and truecolor, decorations, ESC[m and inverse", () => {
