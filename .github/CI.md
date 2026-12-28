@@ -67,6 +67,8 @@ Stacked layers target another layer's branch, not `main`, so they don't trigger 
 
 Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, Svelte and Solid wherever those specs are listed. Leave `KIND_LAYERS` unset to include all five. Skip local browser tests if the change reaches no browser spec. Run the full suite only in CI, on a release PR or via `workflow_dispatch` with `full-browser` enabled.
 
+CI passes its `--project` glob as `KIND_FIXTURE_PROJECT` so only the selected projects' fixture servers start. Root parity also starts React's development server. Root hydration warms every SSR fixture; wave jobs warm client pages and only the SSR pages listed in `tests/browser/warm-up.ts`. Add any new wave fixture that navigates to `?ssr` there. Without the CI setting, local runs still warm every configured server and SSR page; the cold-render benchmark skips warm-up.
+
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
 
 For local diagnosis, `npm run test:browser` counts the selection before launching browsers, refuses more than 250 tests, and allows only one guarded run across linked worktrees. It defaults to two workers; `--workers` overrides that default. Use `npm run test:browser -- --list` to see the selection without starting fixture servers or taking the lock.

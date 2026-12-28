@@ -101,9 +101,12 @@ test("ci uses the planner's browser matrix, never on a push to main", () => {
     planner.steps.find((step) => step.uses?.startsWith("actions/checkout")).with["fetch-depth"],
     2,
   );
-  const browserTests = browser.steps.find((step) => step.run?.includes("test:browser"));
-  assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
-  assert.match(browserTests.env.PROJECT, /matrix\.project/);
+  for (const job of [browser, full]) {
+    const browserTests = job.steps.find((step) => step.run?.includes("test:browser"));
+    assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
+    assert.match(browserTests.env.KIND_FIXTURE_PROJECT, /matrix\.project/);
+    assert.match(browserTests.run, /--project="\$KIND_FIXTURE_PROJECT"/);
+  }
   assert.equal(
     changes.steps.find((step) => step.uses === "./.github/actions/setup"),
     undefined,
