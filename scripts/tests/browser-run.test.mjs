@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const runner = fileURLToPath(new URL("../test-browser.mjs", import.meta.url));
 const playwright = import.meta.resolve("@playwright/test");
+// A git hook sets GIT_DIR and friends, which would point these git calls at the repository running the hook.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "kind-browser-test-"));
@@ -15,7 +17,7 @@ function fixture(t) {
   const cwd = join(directory, "repo");
   mkdirSync(cwd);
   const git = (...args) => {
-    const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+    const result = spawnSync("git", args, { cwd, encoding: "utf8", env });
     assert.equal(result.status, 0, result.stderr);
   };
   git("init", "-q");
@@ -43,11 +45,11 @@ test("overlap", () => {
     cwd,
     directory,
     git,
-    run: (args, env = {}) =>
+    run: (args, extra = {}) =>
       spawnSync(process.execPath, [runner, ...args], {
         cwd,
         encoding: "utf8",
-        env: { ...process.env, CI: "", KIND_BROWSER_UNGUARDED: "", ...env },
+        env: { ...env, CI: "", KIND_BROWSER_UNGUARDED: "", ...extra },
         timeout: 60_000,
       }),
   };
@@ -121,4 +123,35 @@ test("a running local test blocks the wrapper in another worktree", (t) => {
   const args = ["--config", "playwright.config.mjs", "--grep", "overlap"];
   const result = run(args, { OTHER_WORKTREE: other });
   assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("git calls stay in the fixture when a git hook's GIT_DIR points elsewhere", (t) => {
+  const decoy = mkdtempSync(join(tmpdir(), "kind-browser-decoy-"));
+  t.after(() => rmSync(decoy, { recursive: true, force: true }));
+  const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("NODE_TEST")));
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd: decoy, encoding: "utf8", env: clean });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  git("init", "-q");
+  writeFileSync(join(decoy, "kept.txt"), "kept\n");
+  git("add", ".");
+  git("-c", "user.name=Decoy", "-c", "user.email=decoy@example.test", "commit", "-qm", "Decoy");
+  const before = [
+    git("rev-parse", "HEAD"),
+    git("ls-files", "--stage"),
+    git("worktree", "list", "--porcelain"),
+  ];
+  const result = spawnSync(
+    process.execPath,
+    ["--test", "--test-name-pattern=^a running local test blocks", fileURLToPath(import.meta.url)],
+    { encoding: "utf8", env: { ...clean, GIT_DIR: join(decoy, ".git") }, timeout: 120_000 },
+  );
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /# pass 1/);
+  assert.deepEqual(
+    [git("rev-parse", "HEAD"), git("ls-files", "--stage"), git("worktree", "list", "--porcelain")],
+    before,
+  );
 });
