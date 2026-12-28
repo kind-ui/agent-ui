@@ -14,8 +14,8 @@ test("KIND_LAYERS selects layers and refuses unknown ones", () => {
   assert.throws(() => selectedLayers("angular"), /unknown layer angular/);
 });
 
-test("focused local runs can skip fixture warm-up without disabling it in CI", () => {
-  const setup = (ci) =>
+test("fixture warm-up defaults on and can be skipped locally or for cold-render benchmarks", () => {
+  const setup = ({ ci = "", coldRender = "", warmup } = {}) =>
     execFileSync(
       process.execPath,
       [
@@ -28,16 +28,18 @@ test("focused local runs can skip fixture warm-up without disabling it in CI", (
         env: {
           ...process.env,
           CI: ci,
-          KIND_COLD_RENDER: "",
+          KIND_COLD_RENDER: coldRender,
           KIND_FIXTURE_PORT_BASE: "5990",
           KIND_LAYERS: "react",
-          KIND_WARMUP: "0",
+          KIND_WARMUP: warmup,
         },
         encoding: "utf8",
       },
     ).trim();
-  assert.equal(setup(""), "false");
-  assert.equal(setup("true"), "true");
+  assert.equal(setup(), "true");
+  assert.equal(setup({ warmup: "0" }), "false");
+  assert.equal(setup({ ci: "true", warmup: "0" }), "true");
+  assert.equal(setup({ ci: "true", coldRender: "1" }), "false");
 });
 
 for (const [layer, { specs }] of Object.entries(manifests))
