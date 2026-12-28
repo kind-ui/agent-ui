@@ -29,12 +29,38 @@ export type DictationPhase = "idle" | "listening" | "transcribing" | "error";
  */
 export type DictationTextReason = "stop-press" | "imperative" | "source-end";
 
+/**
+ * Why the phase changes: a press of the mic button, Stop or Cancel, an `api` call like an agent's (`"imperative"`), or
+ * the source ending (`"source-end"`) or failing (`"source-error"`).
+ */
+export type DictationPhaseChangeReason =
+  "start-press" | "stop-press" | "cancel-press" | "imperative" | "source-end" | "source-error";
+
 export type DictationOptions = {
   /**
-   * Turns speech into text. Without one there's no mic button: Dictation never picks a source itself, so the host
-   * decides where audio goes. `createSpeechDictation` is the browser's.
+   * Turns speech into text. Without one there's no mic button, unless you pass `phase`: Dictation never picks a
+   * source itself, so the host decides where audio goes. `createSpeechDictation` is the browser's.
    */
   source?: DictationSource;
+  /**
+   * The phase, when you record and transcribe yourself, like with your own speech service. Passing it controls
+   * Dictation: the mic button, Stop and Cancel only ask for a phase through `onPhaseChange`, the `source` isn't
+   * used, and you put the text where it goes.
+   */
+  phase?: DictationPhase;
+  /**
+   * Called when the phase changes, or, while you pass `phase`, when a person or an agent asks for another: the mic
+   * button asks for `"listening"`, Stop for `"transcribing"` and Cancel for `"idle"`.
+   */
+  onPhaseChange?: (phase: DictationPhase, details: ChangeDetails<DictationPhaseChangeReason>) => void;
+  /**
+   * The microphone's newest loudness, 0 to 1, while you pass `phase`. Each new value joins the waveform's end.
+   */
+  level?: number;
+  /** The text heard so far that may still change, while you pass `phase`. The status shows it while listening. */
+  interim?: string;
+  /** Why the dictation failed, in words, while you pass `phase` as `"error"`. @default "Dictation failed" */
+  error?: string;
   /**
    * Called once when a dictation ends, with its final text. Never for a canceled or failed one, or without text.
    * Inside a Composer the text then goes into the draft, unless you cancel `details`.
@@ -78,6 +104,8 @@ export type DictationState = {
   label: string;
   /** Whether a `source` is set, so the mic button shows. */
   hasSource: boolean;
+  /** Whether the host passes `phase`, so it records and the mic button shows. */
+  controlled: boolean;
   /** The `agentConfirm` option. */
   agentConfirm: boolean;
   /** The `motion` option. */
@@ -85,7 +113,10 @@ export type DictationState = {
 };
 
 export type DictationApi = {
-  /** Starts listening, and returns whether it did. Offered only with a `source`, while idle or after an error. */
+  /**
+   * Starts listening, and returns whether it did. Offered only with a `source` or `phase`, while idle or after an
+   * error. While you pass `phase`, it asks for `"listening"` instead.
+   */
   readonly start: (() => boolean) | undefined;
   /**
    * Stops listening, and returns whether it did; the final text goes to `onText` once the source has reported it.
@@ -94,8 +125,12 @@ export type DictationApi = {
   readonly stop: (() => boolean) | undefined;
   /** Stops, inserts nothing, and returns whether it did. Offered while listening or transcribing. */
   readonly cancel: (() => boolean) | undefined;
+  /** The mic button. */
+  pressStart: (event?: Event) => boolean;
   /** Stop, from its button. */
   pressStop: (event?: Event) => boolean;
+  /** Cancel, from its button. */
+  pressCancel: (event?: Event) => boolean;
   /** What the `status` part shows in `state`. */
   statusState: (state: DictationState) => DictationStatusState;
   /** Moves focus between the mic button and Stop as they take each other's place. */
@@ -156,6 +191,7 @@ const silence = (bars: number) => Array<number>(bars).fill(0);
 const presentation = (options: DictationOptions) => ({
   label: options.label || "Dictate",
   hasSource: options.source !== undefined,
+  controlled: options.phase !== undefined,
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
 });
@@ -171,6 +207,17 @@ const statusState = (state: DictationState): DictationStatusState => ({
 
 const isActive = (phase: DictationPhase) => phase === "listening" || phase === "transcribing";
 
+// What the host shows while it owns the phase.
+const hostState = (options: DictationOptions): Partial<DictationState> => {
+  const { phase } = options;
+  if (phase === undefined) return {};
+  return {
+    phase,
+    interim: phase === "listening" ? (options.interim ?? "") : "",
+    error: phase === "error" ? options.error || "Dictation failed" : undefined,
+  };
+};
+
 type Run = {
   controller: AbortController;
   stopped?: { reason: DictationTextReason; source: ChangeSource };
@@ -185,6 +232,12 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
   name: "kind-dictation",
   options: {
     source: "value",
+    phase: "string",
+    onPhaseChange: "callback",
+    // Values, so Web Components don't write an attribute for each frame's level or each word heard.
+    level: "value",
+    interim: "value",
+    error: "string",
     onText: "callback",
     label: "string",
     bars: "number",
@@ -197,8 +250,9 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
     levels: silence(barCount(options)),
     interim: "",
     error: undefined,
+    ...hostState(options),
   }),
-  sync: presentation,
+  sync: (options) => ({ ...presentation(options), ...hostState(options) }),
   // A level or an interim text arrives many times a second; only the parts that show them hear it.
   live: ["levels", "interim"],
   controlled: ["phase", "error"],
@@ -207,13 +261,28 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
     // A run that's no longer current, because it was canceled or another started, writes nothing.
     let run: Run | undefined;
 
+    let level = context.options().level;
+    let hostPhase = context.options().phase;
     context.onOptions((options) => {
-      // A host that drops its source takes the microphone away. A new source object, like one written inline in
-      // React, waits for the next start.
-      if (run && !options.source) cancel();
+      // A host that drops its source, or takes the phase over, takes the microphone away. A new source object, like
+      // one written inline in React, waits for the next start.
+      if (run && (!options.source || options.phase !== undefined)) cancel();
       const bars = barCount(options);
       if (store.get().levels.length !== bars) store.set({ levels: silence(bars) });
+      if (options.phase !== undefined) {
+        // The waveform starts silent each time the host starts listening, and holds through transcribing.
+        if (options.phase !== hostPhase && !isActive(options.phase)) store.set({ levels: silence(bars) });
+        if (options.level !== level && options.phase === "listening" && options.level !== undefined) {
+          const next = Math.min(1, Math.max(0, options.level || 0));
+          store.set({ levels: [...store.get().levels.slice(1), next] });
+        }
+      }
+      hostPhase = options.phase;
+      level = options.level;
     });
+
+    const report = (phase: DictationPhase, reason: DictationPhaseChangeReason, event?: Event) =>
+      dispatch(context, "onPhaseChange", phase, event ? { reason, event } : { reason });
     context.onDestroy(() => {
       run?.controller.abort("cancel");
       run = undefined;
@@ -251,22 +320,30 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
       if (failure !== undefined) {
         const error = dictationError(failure);
         finish({ phase: "error", error });
+        report("error", "source-error");
         announce(error, { priority: "polite" });
         return;
       }
       finish({ phase: "idle" });
+      report("idle", "source-end");
       const text = joinFinals(finals);
       const { reason, source: who } = current.stopped ?? { reason: "source-end", source: "programmatic" };
       if (text && !dispatch(context, "onText", text, { reason, source: who }))
         insertText(context.element("root"), text, who);
     };
 
-    const start = () => {
-      const { source } = context.options();
-      if (!source || isActive(store.get().phase)) return false;
+    const start = (reason: DictationPhaseChangeReason, event?: Event) => {
+      const { source, phase } = context.options();
+      if (isActive(store.get().phase)) return false;
+      if (phase !== undefined) {
+        report("listening", reason, event);
+        return true;
+      }
+      if (!source) return false;
       const current: Run = { controller: new AbortController() };
       run = current;
       store.set({ phase: "listening", error: undefined, interim: "" });
+      report("listening", reason, event);
       // An error `onText` throws reaches the host as one thrown from an event, not as an unhandled rejection.
       listen(source, current).catch((error) =>
         queueMicrotask(() => {
@@ -278,33 +355,47 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
 
     // Who stopped is read now, since `onText` runs once the source has ended, outside this call.
     const stop = (reason: DictationTextReason, event?: Event) => {
-      if (!run || store.get().phase !== "listening") return false;
+      if (store.get().phase !== "listening") return false;
+      if (context.options().phase !== undefined) {
+        report("transcribing", reason, event);
+        return true;
+      }
+      if (!run) return false;
       run.stopped = { reason, source: actionSource(event, reason) };
       // The waveform holds its last levels until the text arrives.
       store.set({ phase: "transcribing" });
+      report("transcribing", reason, event);
       run.controller.abort();
       return true;
     };
 
-    const cancel = () => {
+    const cancel = (reason: DictationPhaseChangeReason = "imperative", event?: Event) => {
+      if (context.options().phase !== undefined) {
+        if (!isActive(store.get().phase)) return false;
+        report("idle", reason, event);
+        return true;
+      }
       if (!run) return false;
       run.controller.abort("cancel");
       finish({ phase: "idle" });
+      report("idle", reason, event);
       return true;
     };
 
     return {
       get start() {
-        const { hasSource, phase } = store.get();
-        return hasSource && !isActive(phase) ? start : undefined;
+        const { hasSource, controlled, phase } = store.get();
+        return (hasSource || controlled) && !isActive(phase) ? () => start("imperative") : undefined;
       },
       get stop() {
         return store.get().phase === "listening" ? () => stop("imperative") : undefined;
       },
       get cancel() {
-        return isActive(store.get().phase) ? cancel : undefined;
+        return isActive(store.get().phase) ? () => cancel() : undefined;
       },
+      pressStart: (event) => start("start-press", event),
       pressStop: (event) => stop("stop-press", event),
+      pressCancel: (event) => cancel("cancel-press", event),
       statusState,
       recovery: createFocusRecovery({
         fallback: () => context.element(isActive(store.get().phase) ? "stop" : "start"),
@@ -333,8 +424,8 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
     start: slot({
       role: "button",
       focus: "native",
-      present: (state) => state.hasSource && !isActive(state.phase),
-      press: ({ api }) => api.start?.(),
+      present: (state) => (state.hasSource || state.controlled) && !isActive(state.phase),
+      press: ({ api }, event) => api.pressStart(event),
       attrs: (state) => ({
         type: "button",
         "aria-label": state.label,
@@ -403,7 +494,7 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
       role: "button",
       focus: "native",
       present: (state) => isActive(state.phase),
-      press: ({ api }) => api.cancel?.(),
+      press: ({ api }, event) => api.pressCancel(event),
       attrs: (state) => ({
         type: "button",
         "aria-label": "Cancel",

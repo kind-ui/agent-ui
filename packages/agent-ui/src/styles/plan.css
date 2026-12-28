@@ -1,6 +1,15 @@
 /* Plan (spec §7): an Accept button at the end, which "Accepted" replaces at its height, and the UI SDK Progress a host
    can compose under the title. */
 @layer components {
+  /* A plan that can't fold: the trigger's icon, title and meta on the same line, with nothing to press. */
+  [data-step-part="header"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    color: var(--kind-color-fg);
+  }
+
   [data-step-part="progress"] {
     padding-block: 0 4px;
     padding-inline: var(--kind-step-indent) 6px;
