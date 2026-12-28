@@ -1,4 +1,5 @@
 import {
+  type ShortcutOption,
   type ShortcutsSheetGroup,
   type ShortcutsSheetOptions,
   type ShortcutsSheetState,
@@ -76,6 +77,7 @@ export function defineShortcutsSheet(): void {
   createParts(shortcutsSheetPrimitive, {
     root: {
       tag: "kind-shortcuts-sheet",
+      defaults: { registered: true },
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -136,9 +138,14 @@ export type KindShortcutsSheetEvents = {
 
 export interface KindShortcutsSheetElement
   extends UiElement<KindShortcutsSheetEvents>,
-    AttributeProperties<typeof shortcutsSheetPrimitive, "api" | "open" | "items" | "groupLabels"> {
+    AttributeProperties<
+      typeof shortcutsSheetPrimitive,
+      "api" | "open" | "items" | "groupLabels" | "shortcut"
+    > {
   open: boolean;
   items?: ShortcutsSheetOptions["items"];
+  /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */
+  shortcut?: ShortcutOption | undefined;
   groupLabels?: ShortcutsSheetOptions["groupLabels"];
   api: { isOpen: () => boolean; setOpen: (open: boolean) => boolean; refresh: () => void };
 }

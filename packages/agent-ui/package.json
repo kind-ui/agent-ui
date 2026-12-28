@@ -145,6 +145,10 @@
       "types": "./dist/core/code-block/shiki.d.ts",
       "default": "./dist/core/code-block/shiki.js"
     },
+    "./testing": {
+      "types": "./dist/core/testing.d.ts",
+      "default": "./dist/core/testing.js"
+    },
     "./styles.css": "./dist/styles/agent-ui.css"
   },
   "scripts": {

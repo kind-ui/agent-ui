@@ -6,6 +6,7 @@ import {
   type ConversationSearchQueryChangeReason,
   type ConversationSearchState,
   conversationSearchPrimitive,
+  type ShortcutOption,
 } from "@kind-ui/agent-ui/core";
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
@@ -77,9 +78,11 @@ export interface KindConversationSearchElement
   extends UiElement<KindConversationSearchEvents>,
     AttributeProperties<
       typeof conversationSearchPrimitive,
-      "api" | "messages" | "conversation" | "query" | "open"
+      "api" | "messages" | "conversation" | "query" | "open" | "shortcut"
     > {
   messages?: ConversationSearchOptions["messages"];
+  /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */
+  shortcut?: ShortcutOption | undefined;
   conversation?: ConversationSearchOptions["conversation"];
   extensions?: ConversationSearchOptions["extensions"];
   get query(): string;

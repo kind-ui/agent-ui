@@ -1,0 +1,4 @@
+{
+  "limit": 64350,
+  "notes": "Raised to 64,350 (64,316 B measured) for localized selection counts and memoized row descriptions in the shared picker base."
+}

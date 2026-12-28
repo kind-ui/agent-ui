@@ -51,6 +51,7 @@ import { memo } from "../memo.js";
 import { cancel, enter, exit, type MotionMode, resize } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { noteSending } from "../sending.js";
+import { registerTestDriver } from "../test-hooks.js";
 import {
   type BindHeldQueue,
   bindTextTarget,
@@ -373,6 +374,8 @@ export type ComposerApi = ComposerController & {
   bindDraft: () => () => void;
   /** Drives the Token Input; render layers pass it as its `controller`. */
   tokenInput: TokenInputController;
+  /** Opens the `@` and `/` menus and chooses from them for `@kind-ui/agent-ui/testing`. The root registers it. */
+  triggerDriver: ComposerTriggerDriver;
   /** Takes in what File Input accepted or rejected. */
   intake: FileIntake;
   /**
@@ -456,6 +459,17 @@ export type ComposerInputState = {
     TokenInputOptions,
     "controller" | "defaultValue" | "submitShortcut" | "disabled" | "codec"
   >;
+};
+
+/** What `@kind-ui/agent-ui/testing` drives a composer's `@` and `/` menus through. */
+export type ComposerTriggerDriver = {
+  /** Writes `trigger` and `query` at the caret and opens the menu for them. */
+  open: (trigger: string, query: string) => void;
+  isOpen: () => boolean;
+  /** The open list's items, as the menu lists them. */
+  items: () => { value: string; label: string }[];
+  /** Chooses an item of the open menu by its value, as Enter on it does. */
+  choose: (value: string) => boolean;
 };
 
 /** Props for the Trigger Menu. */
@@ -1092,6 +1106,19 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       void triggerController.open({ trigger: match.trigger });
     };
     const focusEditor = () => tokenInput.editor.element;
+    const triggerDriver: ComposerTriggerDriver = {
+      open: (trigger, query) => {
+        // Written at the caret (focusing the editor without one), then opened on the match it starts.
+        triggerController.insert(trigger + query);
+        void triggerController.open({ trigger });
+      },
+      isOpen: () => triggerController.isOpen(),
+      items: () => {
+        const scope = category === undefined ? (triggerController.getMatch()?.trigger ?? "") : `@${category}`;
+        return [...(triggerScopes.get(scope)?.values() ?? [])].map(({ value, label }) => ({ value, label }));
+      },
+      choose: (value) => triggerController.choose(value),
+    };
     const attachments = memo(
       (
         items: ComposerAttachment[],
@@ -1721,6 +1748,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       bindDraft,
       bindPageFocus,
       tokenInput,
+      triggerDriver,
       intake,
       connectInput,
       history,
@@ -1919,6 +1947,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           canTakeBack,
           api.bindHeldQueue,
         );
+        const unregisterDriver = registerTestDriver(el, "composer-triggers", api.triggerDriver);
         // Key labels depend on the platform, so they're written once the page has hydrated.
         const { submitOn, steerMode, holdSend } = store.get();
         store.set({ keys: keysOf(submitOn, holdSend ? "queue" : steerMode) });
@@ -1939,6 +1968,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           unbindFocus();
           unsubscribe();
           text.cleanup();
+          unregisterDriver();
         };
       },
     }),

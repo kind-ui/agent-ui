@@ -2,6 +2,7 @@ import {
   type PickerBaseApi,
   type PickerOpenChangeReason,
   type PickerRow,
+  type ShortcutOption,
   type ThreadSearchApi,
   type ThreadSearchOptions,
   type ThreadSearchSelectReason,
@@ -87,8 +88,10 @@ export type KindThreadSearchEvents = {
 
 export interface KindThreadSearchElement
   extends UiElement<KindThreadSearchEvents>,
-    AttributeProperties<P, "api" | "open" | "threads" | "groupLabels"> {
+    AttributeProperties<P, "api" | "open" | "threads" | "groupLabels" | "shortcut"> {
   threads?: ThreadSearchOptions["threads"];
+  /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */
+  shortcut?: ShortcutOption | undefined;
   groupLabels?: ThreadSearchOptions["groupLabels"];
   open: boolean;
   /** Whether a person can choose a thread, which fires `threadselect`. */

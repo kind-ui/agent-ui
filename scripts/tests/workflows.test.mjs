@@ -86,16 +86,29 @@ test("release validation runs every stage of npm run check but the browser tests
 });
 
 test("ci uses the planner's browser matrix, never on a push to main", () => {
-  const { changes, browser } = ci.jobs;
-  assert.match(browser.strategy.matrix.include, /fromJSON\(needs\.changes\.outputs\.browser-matrix\)/);
-  assert.match(changes.outputs["browser-matrix"], /steps\.browser\.outputs\.matrix/);
-  const plan = changes.steps.find((step) => step.id === "browser");
+  const { changes, plan: planner, browser, full, check } = ci.jobs;
+  assert.match(browser.strategy.matrix.include, /fromJSON\(needs\.plan\.outputs\.browser-matrix\)/);
+  assert.match(planner.outputs["browser-matrix"], /steps\.browser\.outputs\.matrix/);
+  const plan = planner.steps.find((step) => step.id === "browser");
   assert.match(plan.run, /affected-specs\.mjs --ci/);
-  assert.match(plan.if, /github\.event_name != 'push'/);
+  assert.match(planner.if, /github\.event_name != 'push'/);
+  // Only the browser jobs wait for the planner; the others start once Changes has read the diff.
+  for (const name of ["fast", "packed", "docs"])
+    assert.deepEqual([ci.jobs[name].needs].flat(), ["changes"], name);
+  for (const job of [browser, full]) assert.ok(job.needs.includes("plan"));
+  assert.ok(check.needs.includes("plan"));
+  assert.equal(
+    planner.steps.find((step) => step.uses?.startsWith("actions/checkout")).with["fetch-depth"],
+    2,
+  );
   const browserTests = browser.steps.find((step) => step.run?.includes("test:browser"));
   assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
   assert.match(browserTests.env.PROJECT, /matrix\.project/);
-  const warm = changes.steps.find((step) => step.uses === "./.github/actions/playwright");
+  assert.equal(
+    changes.steps.find((step) => step.uses === "./.github/actions/setup"),
+    undefined,
+  );
+  const warm = planner.steps.find((step) => step.uses === "./.github/actions/playwright");
   assert.match(warm.if, /steps\.browser\.outputs\.matrix != '\[\]'/);
   assert.ok(ci.concurrency["cancel-in-progress"]);
 });
@@ -189,6 +202,6 @@ test("ci runs the full browser suite on release PRs and manual opt-in runs", () 
     );
   }
   assert.ok(check.needs.includes("full") && check.needs.includes("report"));
-  const plan = changes.steps.find((step) => step.id === "browser");
-  assert.match(plan.if, /steps\.full-browser\.outputs\.enabled != 'true'/);
+  const plan = ci.jobs.plan.steps.find((step) => step.id === "browser");
+  assert.match(plan.if, /needs\.changes\.outputs\.full-browser != 'true'/);
 });
