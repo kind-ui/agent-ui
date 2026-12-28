@@ -25,7 +25,7 @@ Agent UI shows what an agent ran, what it changed and what it cost, and gives a 
 
 ## Features
 
-**69 components** for AI chat and agent interfaces, each in React, Vue, Svelte, Solid and Web Components, with the same parts, options, states and styles in every framework.
+**67 components** for AI chat and agent interfaces, each in React, Vue, Svelte, Solid and Web Components, with the same parts, options, states and styles in every framework.
 
 ### See the work
 
@@ -301,7 +301,7 @@ const rendered = fromUIMessages(messages, { status, error });
 
 ## Components
 
-69 components in six groups. Each name links to its docs page, with a live example and every layer's code.
+67 components in six groups, plus two experimental blocks (Data Table and Facts). Each name links to its docs page, with a live example and every layer's code.
 
 ### Chat
 
