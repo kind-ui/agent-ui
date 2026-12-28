@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Ordered check runner for the root scripts (spec §2 "Root scripts").
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,6 +66,46 @@ export function expand(name) {
   return [name];
 }
 
+// Typechecks only read the build, so with `jobs` above 1 a run of them goes as one batch.
+export function batches(plan, jobs = 1) {
+  const result = [];
+  for (const name of plan) {
+    const last = result.at(-1);
+    if (jobs > 1 && name.startsWith("typecheck:") && last?.[0].startsWith("typecheck:")) last.push(name);
+    else result.push([name]);
+  }
+  return result;
+}
+
+// Runs a batch `jobs` at a time, each stage's output printed as one block when it ends; resolves to the failures.
+async function runBatch(names, argsOf, jobs) {
+  const dir = mkdtempSync(join(tmpdir(), "run-checks-"));
+  const failed = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length) {
+      const name = names[next++];
+      const [command, ...args] = stages[name];
+      const file = join(dir, `${name.replaceAll(":", "-")}.log`);
+      const log = openSync(file, "w");
+      const code = await new Promise((resolve) => {
+        const child = spawn(command, argsOf(name, args), { cwd: root, stdio: ["ignore", log, log] });
+        child.on("error", (error) => resolve(`${error.message}`));
+        child.on("exit", (status) => resolve(status));
+      });
+      closeSync(log);
+      console.log(`> ${name}\n${readFileSync(file, "utf8")}`);
+      if (code !== 0) failed.push(`${name}: ${typeof code === "string" ? code : `exit ${code}`}`);
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, worker));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return failed;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [target, ...extra] = process.argv.slice(2);
   if (!target) {
@@ -71,13 +113,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.exit(2);
   }
   const plan = expand(target);
-  for (const name of plan) {
+  const argsOf = (name, args) => (name === plan.at(-1) ? [...args, ...extra] : args);
+  // CI sets `KIND_CHECK_JOBS`; the default runs every stage in order, as the pre-push hook needs on a busy machine.
+  const jobs = Number(process.env.KIND_CHECK_JOBS) || 1;
+  for (const batch of batches(plan, jobs)) {
+    if (batch.length > 1) {
+      const failed = await runBatch(batch, argsOf, jobs);
+      if (failed.length) {
+        console.error(`failed: ${failed.join(", ")}`);
+        process.exit(1);
+      }
+      continue;
+    }
+    const [name] = batch;
     const [command, ...args] = stages[name];
     console.log(`> ${name}`);
-    const result = spawnSync(command, name === plan.at(-1) ? [...args, ...extra] : args, {
-      cwd: root,
-      stdio: "inherit",
-    });
+    const result = spawnSync(command, argsOf(name, args), { cwd: root, stdio: "inherit" });
     if (result.error) console.error(`${name}: ${result.error.message}`);
     if (result.status !== 0) process.exit(result.status ?? 1);
   }

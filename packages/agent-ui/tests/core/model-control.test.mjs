@@ -11,6 +11,7 @@ import {
   modelControlPrimitive,
   modelEffort,
   modelIcon,
+  settingsMenuPrimitive,
   svgIconBody,
 } from "@kind-ui/agent-ui/core";
 
@@ -23,6 +24,164 @@ const models = [
   { id: "big", name: "Big" },
   { id: "small", name: "Small", efforts: ["low", "medium"] },
 ];
+
+test("locked settings keep their value and refuse changes with the host's reason", () => {
+  const options = {
+    defaultValues: { fast: true, format: "short" },
+    settings: [
+      { type: "toggle", id: "fast", label: "Fast mode", lockedReason: "Required by policy" },
+      {
+        type: "choice",
+        id: "format",
+        label: "Format",
+        lockedReason: "Fixed for this turn",
+        options: [
+          { value: "short", label: "Short", disabled: true },
+          { value: "long", label: "Long" },
+        ],
+      },
+    ],
+    onValuesChange: () => assert.fail("locked settings must not dispatch a change"),
+  };
+  const instance = settingsMenuPrimitive(options);
+  assert.throws(() => instance.api.toggle("fast"), /Required by policy/);
+  assert.throws(() => instance.api.setValue("format", "long"), /Fixed for this turn/);
+  assert.equal(instance.api.setValues({ fast: false, format: "long" }), false);
+  assert.equal(instance.api.setValues({ fast: true, format: "short" }), true);
+  assert.deepEqual(instance.api.getValues(), { fast: true, format: "short" });
+  assert.equal(instance.api.contentState(instance.get()).rows[1].value, "short");
+  assert.ok(
+    instance.api.contentState(instance.get()).rows[1].groups[0].options.every((option) => option.disabled),
+  );
+  instance.destroy();
+});
+
+test("Model Control refuses each built-in lock and keeps its trigger name", () => {
+  const instance = modelControlPrimitive({
+    models,
+    levels,
+    contextWindows: [
+      { value: "short", label: "Short" },
+      { value: "long", label: "Long" },
+    ],
+    defaultModel: "big",
+    defaultEffort: "high",
+    defaultContextWindow: "short",
+    lockedRows: { model: "Policy model", effort: "Turn effort", "context-window": "Plan limit" },
+  });
+  assert.throws(() => instance.api.setModel("small"), /Policy model/);
+  assert.throws(() => instance.api.setEffort("low"), /Turn effort/);
+  assert.throws(() => instance.api.setContextWindow("long"), /Plan limit/);
+  assert.equal(instance.api.name(instance.get()), "Model, Big, High effort");
+  instance.destroy();
+});
+
+test("the trigger describes a host-supplied effort label without adding a selectable level", () => {
+  const options = {
+    models,
+    levels,
+    defaultModel: "big",
+    effort: "prompt",
+    effortDisplayLabel: "Prompt override",
+    lockedRows: { effort: "Fixed for this turn" },
+  };
+  const instance = modelControlPrimitive(options);
+  const trigger = instance.api.triggerState(instance.get());
+  assert.equal(trigger["aria-label"], "Model, Big, Prompt override effort");
+  assert.equal(trigger.effort?.label, "Prompt override");
+  const effort = instance.api.getSettings().find((row) => row.id === "effort");
+  assert.ok(effort.options.every((option) => option.value !== "prompt"));
+  instance.destroy();
+});
+
+test("the trigger supplies the selected effort label and omits it for a model without effort", () => {
+  const instance = modelControlPrimitive({ models, levels, defaultModel: "big", defaultEffort: "low" });
+  assert.equal(instance.api.triggerState(instance.get()).effort?.label, "Low");
+  instance.destroy();
+
+  const withoutEffort = modelControlPrimitive({
+    models: [{ id: "plain", name: "Plain", efforts: [] }],
+    defaultModel: "plain",
+    levels,
+  });
+  assert.equal(withoutEffort.api.triggerState(withoutEffort.get()).effort, undefined);
+  withoutEffort.destroy();
+});
+
+test("Model Control places its general footer before the cost note", () => {
+  const props = {
+    models: [{ id: "big", name: "Big", cost: "Free" }],
+    note: "Set by your organization",
+    costNote: "Relative cost",
+  };
+  const instance = modelControlPrimitive(props);
+  assert.deepEqual(instance.api.contentState(instance.get()).notes, [
+    "Set by your organization",
+    "Relative cost",
+  ]);
+  instance.setOptions({ ...props, costNote: "" });
+  assert.deepEqual(instance.api.contentState(instance.get()).notes, ["Set by your organization"]);
+  instance.destroy();
+});
+
+test("changing model does not reset a locked effort", () => {
+  const options = {
+    models,
+    levels,
+    defaultModel: "big",
+    defaultEffort: "high",
+    lockedRows: { effort: "Fixed for this turn" },
+  };
+  const instance = modelControlPrimitive(options);
+  assert.equal(instance.api.setModel("small"), true);
+  assert.equal(instance.api.getEffort(), "high");
+  assert.equal(instance.api.name(instance.get()), "Model, Small, High effort");
+  instance.setOptions({ ...options, lockedRows: undefined });
+  assert.equal(instance.api.getEffort(), "medium");
+  instance.destroy();
+});
+
+test("only unlocking effort asks for its fallback", () => {
+  const changes = [];
+  const options = {
+    models,
+    levels,
+    defaultModel: "small",
+    effort: "high",
+    lockedRows: { effort: "Fixed for this turn" },
+    onEffortChange: (value) => changes.push(value),
+  };
+  const instance = modelControlPrimitive(options);
+  instance.setOptions({ ...options, lockedRows: { ...options.lockedRows, model: "Policy model" } });
+  assert.deepEqual(changes, []);
+  instance.setOptions({ ...options, lockedRows: { model: "Policy model" } });
+  assert.deepEqual(changes, ["medium"]);
+  instance.setOptions({ ...options, lockedRows: { model: "Another policy model" } });
+  assert.deepEqual(changes, ["medium"]);
+  instance.destroy();
+});
+
+test("disabled effort and context window options carry their reasons and cannot be chosen", () => {
+  const instance = modelControlPrimitive({
+    models,
+    defaultModel: "big",
+    levels: [
+      { value: "medium", label: "Medium" },
+      { value: "high", label: "High", disabled: true, disabledReason: "Plan limit" },
+    ],
+    contextWindows: [
+      { value: "small", label: "Small" },
+      { value: "large", label: "Large", disabled: true, disabledReason: "Admin policy" },
+    ],
+  });
+  assert.equal(instance.api.getEffort(), "medium");
+  assert.throws(() => instance.api.setContextWindow?.("large"), /Admin policy/);
+  assert.throws(() => instance.api.setEffort?.("high"), /Plan limit/);
+  const rows = instance.api.getSettings();
+  assert.equal(rows.find((row) => row.id === "effort").options[1].disabledReason, "Plan limit");
+  assert.equal(rows.find((row) => row.id === "context-window").options[1].disabledReason, "Admin policy");
+  instance.destroy();
+});
 
 test("modelEffort keeps a supported level, else falls back to the highest supported at or below it", () => {
   assert.equal(modelEffort(levels, { efforts: undefined }, "high"), "high");

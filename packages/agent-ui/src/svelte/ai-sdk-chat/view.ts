@@ -25,6 +25,7 @@ import type {
   FeedbackRating,
   MarkdownExtension,
   MessageActionsVisibility,
+  ShortcutOption,
   SpeechOutput,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, Snippet } from "svelte";
@@ -68,8 +69,11 @@ type ConversationProps = ComponentProps<typeof Conversation>;
 // `Omit` would turn the known props into the index signature's `unknown`.
 /** Conversation Search's keys and name in `ChatConversation`. */
 export type ChatSearch = {
-  /** @default "mod+f" */
-  shortcut?: string;
+  /**
+   * Keys that open the search, `false` for none, or a `ShortcutBinding` your app's keymap runs.
+   * @default "mod+f"
+   */
+  shortcut?: ShortcutOption;
   /** @default "Search in conversation" */
   label?: string;
 };

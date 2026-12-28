@@ -38,6 +38,22 @@ export const levels: EffortLevel[] = [
 
 export const settings: SettingsEntry<string>[] = [{ type: "toggle", id: "fast", label: "Fast mode" }];
 
+export const managedSettings = {
+  levels,
+  contextWindows: [
+    { value: "200k", label: "200K" },
+    { value: "1m", label: "1M", disabled: true, disabledReason: "Requires a higher tier" },
+  ],
+  settings: [
+    { type: "toggle", id: "fast", label: "Fast mode", lockedReason: "Required by policy" },
+  ] satisfies SettingsEntry<string>[],
+  defaultValues: { fast: true },
+  defaultEffort: "medium",
+  effortDisplayLabel: "From prompt",
+  lockedRows: { effort: "Fixed for this turn" },
+  note: "Set by your organization",
+};
+
 export const modelActions = [{ id: "manage", label: "Manage models" }];
 
 export function controlHost() {

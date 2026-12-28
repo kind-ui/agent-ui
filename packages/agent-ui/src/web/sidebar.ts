@@ -1,4 +1,5 @@
 import {
+  type ShortcutOption,
   type SidebarApi,
   type SidebarOpenChangeReason,
   type SidebarOptions,
@@ -153,9 +154,11 @@ export type KindSidebarEvents = {
 
 export interface KindSidebarElement
   extends UiElement<KindSidebarEvents>,
-    AttributeProperties<typeof sidebarPrimitive, "api" | "open" | "storage"> {
+    AttributeProperties<typeof sidebarPrimitive, "api" | "open" | "storage" | "shortcut"> {
   open: boolean;
   storage?: SidebarOptions["storage"];
+  /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */
+  shortcut?: ShortcutOption | undefined;
   api: Pick<SidebarApi, "isExpanded" | "setExpanded">;
 }
 
