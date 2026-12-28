@@ -47,6 +47,23 @@ Solid 1 isn't supported, since `@ui-sdk/solid` needs Solid 2. Components take th
 
 The live examples on these pages are React. The code under each one has a tab for every framework, and the tab you pick is kept across pages.
 
+## General-Purpose Controls
+
+For Collapsible, Switch, Dialog, Select and Popover, use UI SDK directly. It also provides Input Group as part of Input. These controls aren't Agent UI registry items.
+
+Import each control from its UI SDK entry, replacing `<layer>` with `react`, `web`, `vue`, `svelte` or `solid`:
+
+| Control | Entry |
+| --- | --- |
+| Collapsible | `@ui-sdk/<layer>/collapsible` |
+| Switch | `@ui-sdk/<layer>/switch` |
+| Dialog | `@ui-sdk/<layer>/dialog` |
+| Select | `@ui-sdk/<layer>/select` |
+| Popover | `@ui-sdk/<layer>/popover` |
+| Input Group | `@ui-sdk/<layer>/input` |
+
+UI SDK's controls are unstyled. Give them your own styles or use its optional `@ui-sdk/core/web.css`. See the [UI SDK docs](https://ui-sdk.dev/docs), or the component pages under `node_modules/@ui-sdk/<layer>/docs/components/`.
+
 ## Install with the shadcn CLI
 
 Add the `@kind-ui` registry to your `components.json`:
