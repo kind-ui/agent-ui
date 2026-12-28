@@ -5,9 +5,9 @@ description: Pick the model, how hard it thinks and its context window from one 
 
 import ModelControlExample from "../../../../examples/model-control/basic";
 
-Use a model control in a [composer](./composer.mdx) when people choose both the model and its effort, and you'd rather show one button than a [Model Selector](./model-selector.mdx) beside [Reasoning Effort](./reasoning-effort.mdx). It's a [Settings Menu](./settings-menu.mdx) with rows of its own: a button reading "Claude Opus 5.5 · Medium" opens a short menu with your toggles first, then **Model**, **Effort** and **Context window**. Each row shows its value and opens a submenu.
+Use a model control in a [composer](./composer.mdx) when people choose both the model and its effort, and you'd rather show one button than a [Model Selector](./model-selector.mdx) beside [Reasoning Effort](./reasoning-effort.mdx). It's a [Settings Menu](./settings-menu.mdx) with rows of its own: a button showing the model and its effort opens a short menu with your toggles first, then **Model**, **Effort** and **Context window**. Each choice row shows its value and opens a submenu.
 
-<Example caption="Press Claude Opus 5.5 · Medium, open Model and choose GPT-6.1 Terra. Context window falls back to 200K, and Effort dims the levels Terra doesn't support. GPT-5.6 Sol sits behind More models.">
+<Example caption="Press Claude Opus 5.5, open Model and choose GPT-6.1 Terra. Context window falls back to 200K, and Effort dims the levels Terra doesn't support. GPT-5.6 Sol sits behind More models.">
   <ModelControlExample />
 
   <ExampleCode example="model-control/basic" />
@@ -26,7 +26,7 @@ ModelControl
     └── SettingsMenuRows
 ```
 
-`ModelControl` is a group named by its `label`, the model and the effort, around UI SDK's Menu. `ModelControlTrigger` is UI SDK's `MenuTrigger`, a button with the model's icon and name, a "·" and the effort, unless you pass children; they can be a function of `{ model, effort }`. `ModelControlContent` is UI SDK's `MenuContent`, and draws its rows with Settings Menu's `SettingsMenuRows` unless you pass children. `ModelControl` renders the trigger and content when you pass no children.
+`ModelControl` is a group named by its `label`, the model and the effort, around UI SDK's Menu. `ModelControlTrigger` is UI SDK's `MenuTrigger`, a button with the model's icon and name followed by muted effort text. To customize it, pass children or a function of `{ model, effort }`. `ModelControlContent` is UI SDK's `MenuContent`, and draws its rows with Settings Menu's `SettingsMenuRows` unless you pass children. `ModelControl` renders the trigger and content when you pass no children.
 
 ## Usage
 
@@ -53,7 +53,7 @@ const models = [
 
 The Model Control doesn't send anything. When your app sends a request, `modelEffort(levels, model, effort)` from `@kind-ui/agent-ui/core` returns the level that model uses, or `null` when it has none.
 
-The button keeps its width when the effort changes, since every level's label shares one place and only the chosen one shows. It's named by the `label`, the model and the effort, like "Model, Claude Opus 5.5, Medium effort", or "Model, Claude Opus 5.5" without an effort. `modelLabel` and `effortLabel` name the two rows, "Model" and "Effort" by default. `effortLabel` also ends the button's name in lowercase.
+The button fits the active label, so its width can change with effort. Its accessible name combines the `label`, model and effort, like "Model, Claude Opus 5.5, Medium effort", or "Model, Claude Opus 5.5" without an effort. `modelLabel` and `effortLabel` name the two rows, "Model" and "Effort" by default. `effortLabel` also ends the button's name in lowercase.
 
 ### Context window
 
@@ -63,7 +63,7 @@ A model's `contextWindows` names the values it supports, as `efforts` does for l
 
 ### Cost
 
-Give a model a `cost`, like `"1×"`, `"3×"` or `"Free"`, to show it at the end of the model's row in the Model submenu. The button never shows it. While any model has a cost, a line after the models says what it means, "Cost per request, relative to the default model."; pass `costNote` to write your own, or `""` to hide it. Screen readers hear the cost after the model's name, like ", 3 times the cost"; pass `costName` to say it another way.
+Give a model a `cost`, like `"1×"`, `"3×"` or `"Free"`, to show it at the end of the model's row in the Model submenu. The button never shows it. While any model has a cost, the main menu footer says "Cost per request, relative to the default model." Pass `costNote` to write your own, or `""` to hide that line. If you also pass `note`, it appears first. Screen readers hear the cost after the model's name, like ", 3 times the cost"; pass `costName` to say it another way.
 
 ```tsx
 const models = [
@@ -84,6 +84,14 @@ Pass `actions` and `onAction` to add items after the models in the Model submenu
 Pass `settings` to add rows, as in a [Settings Menu](./settings-menu.mdx): toggles, like a **Fast mode** switch, come first, and choices after Context window, each in its own submenu. Their values work the same way, through `values`, `defaultValues` and `onValuesChange`, whose `details.id` names the setting that changed. The ids `model`, `effort` and `context-window` are reserved, so a setting can't use them.
 
 While a turn is running, a harness keeps the settings it started with. Put the Model Control in `ChatComposer`'s `controls` and keep its choice in [`createTurnSettings`](../../guides/ai-sdk-chat.mdx#let-the-person-pick-the-model-and-approvals): passed the same `settings`, the composer shows "Applies to your next message" while a change waits.
+
+### Managed Settings
+
+Pass `lockedRows`, such as `{ effort: "Fixed for this turn", "context-window": "Set by your organization" }`, to lock built-in rows by id. A locked row keeps its value and shows why it can't be changed. It can take focus, but its submenu won't open. Model changes don't reset a locked effort or context window. Pass `lockedReason` on any row you add through `settings`.
+
+Set `disabled: true` on an effort or context window option to keep it listed but make it unavailable, and pass `disabledReason` to explain why. Unlocked rows skip disabled options when finding a fallback. Pass `effortDisplayLabel` to show a label outside `levels` in the trigger, for example when a prompt sets the effort. It changes only the trigger text and its accessible name, not the available choices or the current effort value.
+
+An agent's attempt to change a locked row fails with the same reason. Locking the Model row also blocks its submenu actions.
 
 ### Opening
 
@@ -110,5 +118,5 @@ An agent connected with `createAgent` finds the model control by its name, like 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/model-control/model-control.ts" name="ModelControlAgentActions" type='Pick<ModelControlApi, "open" | "close" | "toggle" | "setValue" | "setModel" | "setEffort" | "setContextWindow" | "run">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-model-control>`, set `models`, `levels`, `contextWindows`, `actions`, `settings`, `defaultModel`, `defaultValues` and `costName` as properties; `model`, `effort`, `contextWindow` and `values` are live properties. Set `default-effort`, `default-context-window`, `label`, `model-label`, `effort-label`, `context-window-label`, `more-label`, `icons`, `cost-note` and `presentation` as attributes, and listen for `modelchange`, `effortchange`, `contextwindowchange`, `valueschange`, with the setting as `event.detail.id`, and `openchange`. Add the `can-run` attribute to listen for `modelaction`. A model's `icon` is an image URL or an Element. The element fills in its button and menu when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-model-control>`, set `models`, `levels`, `contextWindows`, `actions`, `settings`, `lockedRows`, `defaultModel`, `defaultValues` and `costName` as properties; `model`, `effort`, `contextWindow` and `values` are live properties. Set `default-effort`, `default-context-window`, `label`, `model-label`, `effort-label`, `effort-display-label`, `context-window-label`, `more-label`, `icons`, `note`, `cost-note` and `presentation` as attributes, and listen for `modelchange`, `effortchange`, `contextwindowchange`, `valueschange`, with the setting as `event.detail.id`, and `openchange`. Add the `can-run` attribute to listen for `modelaction`. A model's `icon` is an image URL or an Element. The element fills in its button and menu when it has no children.
 </Caption>
