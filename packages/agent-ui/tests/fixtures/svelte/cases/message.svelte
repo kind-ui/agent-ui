@@ -171,7 +171,7 @@
 {/snippet}
 
 {#snippet assistant(callbacks: boolean)}
-  {@const text = replies[branch] as string}
+  {const text = $derived(replies[branch] as string)}
   <Message
     aria-label="Assistant message"
     messageRole="assistant"

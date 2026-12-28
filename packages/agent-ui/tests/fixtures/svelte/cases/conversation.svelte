@@ -181,7 +181,7 @@
           {#snippet children({ rows }: Pick<ConversationState, "rows">)}
             {#if virtualize}
               {#each rows as r (r.index)}
-                {@const m = all[r.index]}
+                {const m = $derived(all[r.index])}
                 {#if m}{@render row(m, r.index)}{/if}
               {/each}
             {:else}

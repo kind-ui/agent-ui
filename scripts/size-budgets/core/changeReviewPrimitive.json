@@ -1,4 +1,4 @@
 {
-  "limit": 20220,
-  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting. Raised to 20,220 (measured 20,174): Change Review bundles Diff, whose strings moved into messages.diff."
+  "limit": 21380,
+  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting. Raised to 20,220 (measured 20,174): Change Review bundles Diff, whose strings moved into messages.diff. Raised 20,220 to 21,380 (measured 21,344) for jsdiff 10 in Diff row parsing."
 }

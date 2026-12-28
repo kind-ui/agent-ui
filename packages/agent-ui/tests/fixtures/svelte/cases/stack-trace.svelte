@@ -40,20 +40,20 @@
 
 <div class="flex w-[36rem] flex-col gap-3 p-6">
   {#each rows as { id, openable, keepClipboard, accepts, showLibraryFrames, ...row } (id)}
-    {@const onCopy = (text: string, details: { reason: string; cancel: () => void }) => {
+    {const onCopy = $derived((text: string, details: { reason: string; cancel: () => void }) => {
       recorded.copies.push([text, details.reason]);
       if (keepClipboard) details.cancel();
-    }}
-    {@const onShowLibraryFramesChange = accepts
+    })}
+    {const onShowLibraryFramesChange = $derived(accepts
       ? (show: boolean, details: { reason: string }) => {
           recorded.shown.push([show, details.reason]);
           set(id, { showLibraryFrames: show });
         }
-      : undefined}
-    {@const onOpenFrame = openable
+      : undefined)}
+    {const onOpenFrame = $derived(openable
       ? (frame: { fn?: string }, details: { index: number; reason: string; source: string }) =>
           recorded.opened.push([details.index, frame.fn ?? "", `${details.reason}:${details.source}`])
-      : undefined}
+      : undefined)}
     {#if showLibraryFrames === undefined}
       <StackTrace {id} {...row} {onCopy} {onShowLibraryFramesChange} {onOpenFrame} />
     {:else}

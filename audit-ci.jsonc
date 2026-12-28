@@ -3,25 +3,14 @@
   "high": true,
   "report-type": "summary",
   "allowlist": [
-    // picomatch ReDoS through single-branch repeated extglobs: https://github.com/advisories/GHSA-fc5q-39xc-vjpf
-    // No patched picomatch exists yet, and it reaches only dev tooling (changesets, the docs site, Vite).
-    // Remove this entry once picomatch ships a fix (see AGENTS.md "Dependency audit").
-    {
-      "GHSA-fc5q-39xc-vjpf": {
-        "active": true,
-        "notes": "No patched picomatch yet; dev tooling only. Remove once a fix ships.",
-        "expiry": "2027-02-17"
-      }
-    },
     // zod exhausting memory on oversized constrained collections: https://github.com/advisories/GHSA-mrhx-c7xc-m3w5
-    // Allowed on this one path only: zod reaches us through `@a2ui/agent`, the optional peer of the generative UI
-    // server subpath, and the guard and `check:size` keep zod out of every client entry. The fix needs zod 4, which
-    // only `@a2ui/web_core` 0.19 uses, and that with `@a2ui/agent` 0.4.1 rejects 42 of A2UI's 43 basic examples
-    // (`packages/agent-ui/tests/core/genui-server-validator.test.mjs`). Revisit on the next `@a2ui` release.
+    // Allowed on this one path only: zod reaches us through `@a2ui/web_core`, the optional peer of the generative UI
+    // subpaths, and the guard and `check:size` keep zod out of every client entry. The fix needs zod 4, and
+    // `@a2ui/web_core` 0.19.1 went back to zod 3 (a2ui-project/a2ui#4942). Revisit on the next `@a2ui` release.
     {
-      "GHSA-mrhx-c7xc-m3w5|@a2ui/agent>@a2ui/web_core>zod": {
+      "GHSA-mrhx-c7xc-m3w5|@a2ui/web_core>zod": {
         "active": true,
-        "notes": "Server-only optional peer; the zod 4 fix ships only in the broken web_core 0.19 pair. Revisit on the next @a2ui release.",
+        "notes": "Optional generative UI peer; web_core 0.19.1 is on zod 3. Revisit on the next @a2ui release.",
         "expiry": "2027-02-21"
       }
     }

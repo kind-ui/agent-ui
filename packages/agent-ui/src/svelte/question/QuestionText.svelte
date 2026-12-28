@@ -10,7 +10,7 @@
 
 <!-- Part state is a proxy that only reads properties, so `"controller" in state` is always false. -->
 {#snippet defaultText(partState: QuestionTextState | Record<string, never>)}
-  {@const state = partState as QuestionTextState}
+  {const state = $derived(partState as QuestionTextState)}
   {#if state.controller}
     <KindTextarea
       controller={state.controller}

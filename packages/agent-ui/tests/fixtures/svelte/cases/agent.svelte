@@ -227,7 +227,7 @@
               </Message>
             </ConversationRow
             ><ConversationRow value="reply" index={filler.length + 1}>
-              {@const text = replies[branch] as string}
+              {const text = $derived(replies[branch] as string)}
               <Message
                 aria-label="Reply"
                 messageRole="assistant"

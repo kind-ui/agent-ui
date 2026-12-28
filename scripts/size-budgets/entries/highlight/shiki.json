@@ -1,6 +1,7 @@
 {
   "limit": 180,
   "lazy": {
-    "shiki-engine": 73500
-  }
+    "shiki-engine": 73700
+  },
+  "notes": "shiki-engine raised 73,500 to 73,700 (measured 73,683) for shiki 4.8.2."
 }

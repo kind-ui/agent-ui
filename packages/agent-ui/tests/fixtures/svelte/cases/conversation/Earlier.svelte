@@ -55,7 +55,7 @@
       {#snippet children({ rows }: Pick<ConversationState, "rows">)}
         <ConversationEarlier />
         {#each rows as r (r.index)}
-          {@const m = all[r.index]}
+          {const m = $derived(all[r.index])}
           {#if m}
             <ConversationRow value={m.id} index={r.index}>
               {#if m.role === "user"}

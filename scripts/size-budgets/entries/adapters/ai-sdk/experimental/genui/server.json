@@ -1,3 +1,4 @@
 {
-  "limit": 231448
+  "limit": 233700,
+  "notes": "Raised 231,448 to 233,700 (measured 233,672) for @a2ui/agent 0.4.1 and @a2ui/web_core 0.19.1."
 }

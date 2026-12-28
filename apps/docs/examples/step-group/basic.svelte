@@ -35,7 +35,7 @@
 <div class="flex flex-col items-start gap-3">
   <StepGroup {items} {kinds} durationSeconds={done === steps.length ? 41 : undefined}>
     {#each steps as step, index (step.id)}
-      {@const status = statusOf(index)}
+      {const status = $derived(statusOf(index))}
       {#if status !== "pending"}
         <Tool call={callOf(step, status)} {status} autoOpen="never" />
       {/if}

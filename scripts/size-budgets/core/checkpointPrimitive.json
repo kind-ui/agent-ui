@@ -1,4 +1,4 @@
 {
-  "limit": 44650,
-  "notes": "Raised 43,600 to 43,675 when #327's host-owned work rows met #330's motion scope: measured 43,651 B, +51 B, for pinning the host viewport on restore without affecting a replacement conversation. Raised to 43,850 for unavailableScopes and their reasons. Raised to 44,610 (44,581 B measured) for localized reasons that disable Restore itself. Raised to 44,650 (measured 44,615): the shared messages module grew with this PR's plural fallback."
+  "limit": 44690,
+  "notes": "Raised 43,600 to 43,675 when #327's host-owned work rows met #330's motion scope: measured 43,651 B, +51 B, for pinning the host viewport on restore without affecting a replacement conversation. Raised to 43,850 for unavailableScopes and their reasons. Raised to 44,610 (44,581 B measured) for localized reasons that disable Restore itself. Raised to 44,650 (measured 44,615): the shared messages module grew with this PR's plural fallback. Raised 44,650 to 44,690 (measured 44,656) for the dependency update lockfile."
 }

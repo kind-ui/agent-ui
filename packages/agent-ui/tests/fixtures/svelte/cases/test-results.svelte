@@ -37,10 +37,10 @@
 
 <div class="flex w-[36rem] flex-col gap-3 p-6">
   {#each rows as { id, filter, expanded, ...row } (id)}
-    {@const onFilterChange = (next: string, details: { reason: string; source: string }) =>
-      recorded.filters.push([next, `${details.reason}:${details.source}`])}
-    {@const onExpandedChange = (next: string[], details: { reason: string }) =>
-      recorded.expanded.push([next, details.reason])}
+    {const onFilterChange = $derived((next: string, details: { reason: string; source: string }) =>
+      recorded.filters.push([next, `${details.reason}:${details.source}`]))}
+    {const onExpandedChange = $derived((next: string[], details: { reason: string }) =>
+      recorded.expanded.push([next, details.reason]))}
     {#if filter === undefined && expanded === undefined}
       <TestResults {id} {...row} {onFilterChange} {onExpandedChange} />
     {:else}
