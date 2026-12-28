@@ -9,6 +9,7 @@ export {
   type QuestionPrimitive,
   type QuestionState,
   type QuestionStepChangeReason,
+  type QuestionSubmittedAttachments,
   type QuestionSummaryItem,
   type QuestionTextState,
   type QuestionValueChangeReason,

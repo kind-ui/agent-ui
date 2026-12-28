@@ -11,16 +11,23 @@ import { Notice } from "../../../../src/vue/notice.js";
 import { Question } from "../../../../src/vue/question.js";
 import { Sources } from "../../../../src/vue/sources.js";
 import { Subagent } from "../../../../src/vue/subagent.js";
-import { Tool, type ToolResultRenderer, ToolResults } from "../../../../src/vue/tool.js";
+import {
+  Tool,
+  type ToolInputRenderer,
+  type ToolResultRenderer,
+  ToolResults,
+} from "../../../../src/vue/tool.js";
 import { expose } from "../../shared/expose.js";
 import {
   answeredQuestions,
   DECIDED_AT,
   decided,
+  fileEdit,
   historyHost,
   pending,
   planOptions,
   revised,
+  searchedFor,
   stepQuestions,
   webSearch,
 } from "../../shared/history.js";
@@ -33,6 +40,10 @@ const noop = () => {};
 const never = () => new Promise<void>(() => {});
 const renderers: Record<string, ToolResultRenderer> = {
   web_search: ({ value }) => h(Sources, { sources: value as Source[], defaultOpen: true }),
+};
+const inputs: Record<string, ToolInputRenderer | false> = {
+  web_search: (input) => h("p", { "data-search-query": "" }, searchedFor(input)),
+  "file-change": false,
 };
 const stepped = (next: number, details: { reason: string }) => {
   host.steps.push({ step: next, reason: details.reason });
@@ -118,8 +129,9 @@ onMounted(() => expose({ kindHost: host }));
       attention="Waiting for approval"
       :on-open="open"
     />
-    <ToolResults :renderers="renderers">
+    <ToolResults :renderers="renderers" :inputs="inputs">
       <Tool id="search" :call="webSearch" status="complete" default-open />
+      <Tool id="edit" :call="fileEdit" result-kind="file-change" status="complete" default-open />
     </ToolResults>
   </div>
 </template>

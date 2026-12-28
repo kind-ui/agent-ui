@@ -5,7 +5,7 @@ and the React render files that read as words a person sees or hears. Vue, Svelt
 same words as React. The scan is a heuristic, so a few entries are identifiers or developer messages; check each one when
 its component moves to a catalog.
 
-## Localized (49 strings)
+## Localized (93 strings)
 
 These read their words from a messages catalog. The keys are listed on the Localization docs page.
 
@@ -34,21 +34,67 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Resuming"
 - "Retry"
 
-### diff catalog
+### conversation catalog
 
+- "Beginning of conversation"
+- "Loading earlier messages"
+
+### diff
+
+- "Added"
+- "Binary file, not shown"
+- "Cancel"
+- "Change"
+- "Changes"
 - "Changes not loaded"
+- "Code"
 - "Comment"
+- "Comment added"
 - "Comment deleted"
 - "Comment updated"
+- "Control+Enter Meta+Enter"
+- "Couldn't add comment"
 - "Couldn't delete comment"
+- "Couldn't keep all changes"
 - "Couldn't load changes. Close and reopen to retry."
+- "Couldn't reopen"
+- "Couldn't resolve"
+- "Couldn't undo all changes"
 - "Couldn't update comment"
 - "Delete"
+- "Deleted"
 - "Edit"
 - "Edit comment"
+- "Enter"
+- "Escape"
 - "File comment"
+- "Ignore whitespace"
+- "Leave a comment"
 - "Loading changes…"
+- "New code"
+- "New line"
+- "No changes"
+- "Old code"
+- "Old line"
+- "Outdated"
+- "Removed"
+- "Renamed"
+- "Renamed, no changes"
+- "Reopen"
+- "Reopening…"
+- "Reply"
+- "Reply added"
+- "Resolve"
+- "Resolved"
+- "Resolving…"
 - "Save"
+- "Sending…"
+- "Split view"
+- "Undoes changes for you"
+- "Undone, added"
+- "Undone, removed"
+- "View"
+- "Wrap lines"
 
 ### full-screen
 
@@ -85,7 +131,11 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Success"
 - "Warning"
 
-## Not yet localized (710 strings)
+### toaster
+
+- "Dismiss"
+
+## Not yet localized (672 strings)
 
 ### acp-chat
 
@@ -165,6 +215,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Conversation only"
 - "Restore"
 - "Restore to this point?"
+- "Restore unavailable"
 - "Restored"
 - "Restored code"
 - "Restored code and conversation"
@@ -221,12 +272,12 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### confirmation
 
 - "Approves or denies the request for you"
+- "Feedback"
 
 ### confirmation (React default children)
 
 - "Add a reason (optional)"
 - "Cancel"
-- "Reason for denying"
 
 ### connectors
 
@@ -261,16 +312,17 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 ### conversation
 
-- "Beginning of conversation"
 - "Conversation turns"
 - "Couldn't load this conversation"
 - "End"
+- "Escape"
 - "Home"
 - "Jump to latest"
 - "Jump to latest, {…}"
-- "Loading earlier messages"
+- "Jump to {…}"
 - "Responding"
 - "Response complete"
+- "The turn buttons handle navigation."
 - "Turn {…}"
 
 ### conversation (React default children)
@@ -307,61 +359,6 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Speech service unreachable"
 - "Stop"
 - "Transcribing"
-
-### diff
-
-- "Added"
-- "Binary file, not shown"
-- "Cancel"
-- "Change"
-- "Change {…} of {…}"
-- "Changes"
-- "Code"
-- "Comment"
-- "Comment added"
-- "Comment on"
-- "Comment on {…} {…}"
-- "Control+Enter Meta+Enter"
-- "Couldn't add comment"
-- "Couldn't reopen"
-- "Couldn't resolve"
-- "Couldn't {…}"
-- "Deleted"
-- "Editing {…}"
-- "Enter"
-- "Escape"
-- "Ignore whitespace"
-- "New code"
-- "New line"
-- "No changes"
-- "Old code"
-- "Old line"
-- "Outdated"
-- "Removed"
-- "Renamed"
-- "Renamed, no changes"
-- "Reopen"
-- "Reopened"
-- "Reopening…"
-- "Reply"
-- "Reply added"
-- "Reply on"
-- "Resolve"
-- "Resolved"
-- "Resolving…"
-- "Sending…"
-- "Show {…}"
-- "Split view"
-- "Undid"
-- "Undoes changes for you"
-- "Undone, added"
-- "Undone, removed"
-- "View"
-- "Wrap lines"
-
-### diff (React default children)
-
-- "Leave a comment"
 
 ### document
 
@@ -606,9 +603,11 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Back"
 - "Choose"
 - "No matches"
+- "Not selected"
 - "Search failed"
 - "Searching"
 - "Search…"
+- "Selected"
 
 ### picker (React default children)
 
@@ -791,6 +790,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Done in {…}"
 - "Failed"
 - "Needs input"
+- "Open {…}"
 - "Stops the subagent for you"
 - "Subagent"
 - "Subagents"
@@ -800,6 +800,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### subagent (React default children)
 
 - "No subagents yet"
+- "Open"
 - "Stop"
 
 ### suggestion
@@ -819,7 +820,10 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 - "Copy output"
 - "Exit {…}"
+- "Loading output…"
 - "Output"
+- "Output couldn’t be loaded."
+- "Output truncated."
 - "Run"
 - "Run `{…}`?"
 - "Run this command?"
@@ -843,6 +847,11 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Passed"
 - "Skipped"
 - "Tests"
+
+### testing
+
+- "No item \"{…}\" to pick. The menu holds: {…}"
+- "The {…} menu didn't open"
 
 ### thinking-indicator
 
@@ -921,10 +930,6 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Older"
 - "Previous 30 days"
 - "Previous 7 days"
-
-### toaster (React default children)
-
-- "Dismiss"
 
 ### tool
 
@@ -1046,6 +1051,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Queued"
 - "Queued message"
 - "Queued, not sent"
+- "Reason for denying"
 - "Resets"
 - "Retry now"
 - "Retrying"

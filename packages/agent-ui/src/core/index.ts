@@ -572,6 +572,7 @@ export {
   type QuestionPrimitive,
   type QuestionState,
   type QuestionStepChangeReason,
+  type QuestionSubmittedAttachments,
   type QuestionSummaryItem,
   type QuestionTextState,
   type QuestionValueChangeReason,
@@ -808,16 +809,21 @@ export {
 } from "./time.js";
 export {
   humanizeToolName,
+  TOOL_FILE_CHANGE,
   type ToolApi,
   type ToolApprovalState,
+  type ToolFileChange,
+  type ToolFileChangeRow,
   type ToolHeading,
   type ToolHeadingInput,
+  type ToolInputView,
   type ToolOptions,
   type ToolPrimitive,
   type ToolResult,
   type ToolRetryDetails,
   type ToolState,
   toolCode,
+  toolFileChanges,
   toolPrimitive,
   toolStatus,
   toolValue,
@@ -950,9 +956,12 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
+export type { ConversationMessages } from "./conversation/messages.js";
 export { toastRegionQueue } from "./toast-source.js";
 export {
+  TOASTER_MESSAGES,
   type ToastAdapter,
+  type ToasterMessages,
   type ToasterOptions,
   type ToastPromiseMessages,
   type ToastQueue,

@@ -5,15 +5,17 @@ import { defineNotice } from "../../../../src/web/notice.js";
 import { defineQuestion } from "../../../../src/web/question.js";
 import { defineSources } from "../../../../src/web/sources.js";
 import { defineSubagent } from "../../../../src/web/subagent.js";
-import { defineTool, registerToolResult } from "../../../../src/web/tool.js";
+import { defineTool, registerToolInput, registerToolResult } from "../../../../src/web/tool.js";
 import {
   answeredQuestions,
   DECIDED_AT,
   decided,
+  fileEdit,
   historyHost,
   pending,
   planOptions,
   revised,
+  searchedFor,
   stepQuestions,
   webSearch,
 } from "../../shared/history.js";
@@ -45,6 +47,13 @@ const history = (root: HTMLElement) => {
     sources.sources = result.value as Source[];
     return sources;
   });
+  registerToolInput("web_search", (input, current) => {
+    const query = current ?? document.createElement("p");
+    query.setAttribute("data-search-query", "");
+    query.textContent = searchedFor(input);
+    return query;
+  });
+  registerToolInput("file-change", false);
   Object.assign(window, { kindHost: host });
   const page = document.createElement("div");
   page.className = "flex w-full max-w-[36rem] flex-col gap-4 p-6";
@@ -149,6 +158,12 @@ const history = (root: HTMLElement) => {
     }),
     waiting,
     element("kind-tool", "search", { call: webSearch, status: "complete", defaultOpen: true }),
+    element("kind-tool", "edit", {
+      call: fileEdit,
+      resultKind: "file-change",
+      status: "complete",
+      defaultOpen: true,
+    }),
   );
   root.append(page);
   // The decision options' host, as `onDecision`'s promise: it never settles, so a choice stays sent.

@@ -6,6 +6,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, type FunctionalComponent, h, type Slots, type VNodeChild } from "vue";
+import { withMessages } from "./internal/messages.js";
 
 // Vue emits callbacks even without a listener. Keep range measurement opt-in.
 const primitive = Object.defineProperty(
@@ -41,7 +42,7 @@ const conversation = createParts(primitive, {
 });
 
 /** Pass `:controller="createConversationController()"` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
-export const Conversation = conversation.Root;
+export const Conversation = withMessages(conversation.Root, "Conversation");
 export const ConversationViewport = conversation.Viewport;
 /**
  * With `virtualize`, render rows from its state, keyed by index so each measurement stays with its row:

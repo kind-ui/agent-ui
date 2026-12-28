@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import * as core from "@kind-ui/agent-ui/core";
 import {
   CODE_BLOCK_MESSAGES,
   codeBlockPrimitive,
@@ -18,6 +20,52 @@ import {
 const attrs = (primitive, instance, slot) => primitive.slots[slot].attrs(instance.get(), instance.part(slot));
 const slotState = (primitive, instance, slot) =>
   primitive.slots[slot].state(instance.get(), instance.part(slot));
+
+test("Toaster's dismiss label falls back to English and accepts instance and catalog overrides", () => {
+  const dismiss = (options) => translate(core.TOASTER_MESSAGES, options)("dismiss");
+  assert.equal(dismiss({}), "Dismiss");
+  const messages = { toaster: { dismiss: "Fermer" } };
+  assert.equal(dismiss({ messages }), "Fermer");
+  assert.equal(dismiss({ messages, labels: { dismiss: "Masquer" } }), "Masquer");
+});
+
+test("Conversation reads the earlier-history message from its active catalog", () => {
+  const { conversationPrimitive: primitive } = core;
+  const conversation = primitive({ hasEarlier: false });
+  const label = () => slotState(primitive, conversation, "earlier").label;
+  assert.equal(label(), "Beginning of conversation");
+  const messages = { conversation: { beginningOfConversation: "Début", loadingEarlier: "Chargement" } };
+  conversation.setOptions({ hasEarlier: false, messages });
+  assert.equal(label(), "Début");
+  assert.equal(core.earlierLabel({ ...conversation.get(), loadingEarlier: true }), "Chargement");
+  conversation.destroy();
+});
+
+test("Diff translates view controls and file notes when its catalog changes", () => {
+  const { diffPrimitive: primitive } = core;
+  const files = [{ path: "image.png" }];
+  const diff = primitive({ files });
+  assert.equal(attrs(primitive, diff, "wrap-toggle")["aria-label"], "Wrap lines");
+  const messages = { diff: { wrapLines: "Retour à la ligne", binaryFile: "Fichier binaire" } };
+  diff.setOptions({ files, messages });
+  assert.equal(attrs(primitive, diff, "wrap-toggle")["aria-label"], "Retour à la ligne");
+  assert.equal(diff.get().files["image.png"].note, "Fichier binaire");
+  diff.destroy();
+});
+
+test("Diff reformats an existing failure when its catalog changes", async () => {
+  const options = {
+    files: [{ path: "notes.txt", before: "old", after: "new" }],
+    onKeep: () => Promise.reject(new Error("Keep failed")),
+  };
+  const diff = core.diffPrimitive(options);
+  diff.api.keep("notes.txt");
+  await setImmediate();
+  assert.equal(diff.get().files["notes.txt"].error, "Couldn't keep `notes.txt`");
+  diff.setOptions({ ...options, messages: { diff: { keepFileError: "Impossible de garder {name}" } } });
+  assert.equal(diff.get().files["notes.txt"].error, "Impossible de garder notes.txt");
+  diff.destroy();
+});
 
 test("a message fills in its placeholders, formatting numbers for the locale", () => {
   assert.equal(formatLabel("Retrying in {seconds} s", { seconds: 5 }), "Retrying in 5 s");
@@ -38,6 +86,12 @@ test("plural forms follow the locale's rules, and fall back to other", () => {
   assert.equal(formatLabel(ru, { count: 5 }, "ru"), "5 файлов");
   assert.equal(formatLabel(ru, { count: 21 }, "ru"), "21 файл");
   assert.equal(formatLabel({ other: "{count} items" }, { count: 1 }, "not a locale!"), "1 items");
+});
+
+test("English fallback plurals still use English grammar in another locale", () => {
+  const diff = core.diffPrimitive({ messages: { locale: "ja" } });
+  assert.equal(diff.get().t("filesChanged", { count: 1 }), "1 file changed");
+  diff.destroy();
 });
 
 test("labels win over the component's messages, which win over shared ones and the defaults", () => {

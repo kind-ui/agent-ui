@@ -205,6 +205,11 @@
   --kind-prompt-leading: var(--kind-text-md-leading);
   --kind-prompt-tracking: var(--kind-text-md-tracking);
   --kind-menu-row-height: var(--kind-control-height-sm);
+  /* A work row (Tool, Reasoning, a Step): the space between its mark, title and meta, and its padding. A host's own
+     row takes the same with `data-kind-step-row`. */
+  --kind-step-row-gap: 8px;
+  --kind-step-row-padding-block: 4px;
+  --kind-step-row-padding-inline: 6px;
 
   /* Corners: everything pressed is a pill; containers nest concentrically (inner = outer - padding), so a 16px
      popup with 6px padding holds 10px rows. All but the pill follow `--kind-radius`, so 0 squares them. */

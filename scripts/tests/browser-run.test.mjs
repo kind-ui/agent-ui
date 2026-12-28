@@ -85,6 +85,14 @@ test("local runs keep the selected tests and default to two workers unless overr
   }
 });
 
+test("local preflight counts a literal -- grep value without running test bodies", (t) => {
+  const { run } = fixture(t);
+  const result = run(["--repeat-each=251", "-j", "1", "-x", "--grep", "--", "guard.spec.mjs"]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /selected 251 tests.*limit is 250/);
+  assert.doesNotMatch(result.stdout + result.stderr, /Running 251 tests|This test should not run/);
+});
+
 test("preflight refuses focused tests instead of counting a potentially different shard", (t) => {
   const { cwd, run } = fixture(t);
   writeFileSync(
@@ -115,4 +123,35 @@ test("a running local test blocks the wrapper in another worktree", (t) => {
   const args = ["--config", "playwright.config.mjs", "--grep", "overlap"];
   const result = run(args, { OTHER_WORKTREE: other });
   assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("git calls stay in the fixture when a git hook's GIT_DIR points elsewhere", (t) => {
+  const decoy = mkdtempSync(join(tmpdir(), "kind-browser-decoy-"));
+  t.after(() => rmSync(decoy, { recursive: true, force: true }));
+  const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("NODE_TEST")));
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd: decoy, encoding: "utf8", env: clean });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  git("init", "-q");
+  writeFileSync(join(decoy, "kept.txt"), "kept\n");
+  git("add", ".");
+  git("-c", "user.name=Decoy", "-c", "user.email=decoy@example.test", "commit", "-qm", "Decoy");
+  const before = [
+    git("rev-parse", "HEAD"),
+    git("ls-files", "--stage"),
+    git("worktree", "list", "--porcelain"),
+  ];
+  const result = spawnSync(
+    process.execPath,
+    ["--test", "--test-name-pattern=^a running local test blocks", fileURLToPath(import.meta.url)],
+    { encoding: "utf8", env: { ...clean, GIT_DIR: join(decoy, ".git") }, timeout: 120_000 },
+  );
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /# pass 1/);
+  assert.deepEqual(
+    [git("rev-parse", "HEAD"), git("ls-files", "--stage"), git("worktree", "list", "--porcelain")],
+    before,
+  );
 });

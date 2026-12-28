@@ -1,7 +1,10 @@
 import {
   type Highlight,
+  TOOL_FILE_CHANGE,
   type ToolApprovalState,
+  type ToolInputView,
   type ToolResult,
+  toolFileChanges,
   toolPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
@@ -108,9 +111,59 @@ export const ToolCommandToggle = withDefault<{ label: string }>(
   ({ state }) => state.label,
 );
 
+/** Renders a call's result in place of its output code, like a web search's results as Sources. */
+export type ToolResultRenderer = (result: ToolResult) => VNodeChild;
+
+/** Renders a call's input in place of its input code, like a search's query in words. */
+export type ToolInputRenderer = (input: ToolInputView) => VNodeChild;
+
+type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+type ToolInputRenderers = Readonly<Record<string, ToolInputRenderer | false>>;
+type ToolRenderers = { results: ToolResultRenderers; inputs: ToolInputRenderers };
+
+const NO_RENDERERS: ToolRenderers = { results: {}, inputs: {} };
+const toolResultsKey: InjectionKey<() => ToolRenderers> = Symbol("ToolResults");
+
+/** Gives every Tool inside it a renderer for its result and input kind, beside any renderers around it. */
+export const ToolResults = defineComponent({
+  name: "ToolResults",
+  props: {
+    /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
+    renderers: { type: Object as PropType<ToolResultRenderers> },
+    /** Input renderers by the same kind, or `false` to leave that kind's input out. */
+    inputs: { type: Object as PropType<ToolInputRenderers> },
+  },
+  setup(props, { slots }) {
+    const outer = inject(toolResultsKey, () => NO_RENDERERS);
+    const merged = computed(() => {
+      const around = outer();
+      return {
+        results: { ...around.results, ...props.renderers },
+        inputs: { ...around.inputs, ...props.inputs },
+      };
+    });
+    provide(toolResultsKey, () => merged.value);
+    return () => slots.default?.();
+  },
+});
+
+const ToolInputBody = defineComponent({
+  name: "ToolInputBody",
+  props: { view: { type: Object as PropType<ToolInputView | undefined> } },
+  setup(props, { slots }) {
+    const renderers = inject(toolResultsKey, () => NO_RENDERERS);
+    return () => {
+      const { view } = props;
+      const { inputs } = renderers();
+      const render = view && Object.hasOwn(inputs, view.kind) ? inputs[view.kind] : undefined;
+      return render && view ? render(view) : slots.default?.();
+    };
+  },
+});
+
 /**
- * The input as code, labeled "Partial" while it streams, with its copy button, unless you fill the slot. The code
- * block is named by the tool, like "search_docs input".
+ * The input as code, labeled "Partial" while it streams, with its copy button, unless you fill the slot or
+ * `ToolResults` gives its kind an input renderer. The code block is named by the tool, like "search_docs input".
  */
 export const ToolInput = withDefault<{
   label: string;
@@ -118,37 +171,56 @@ export const ToolInput = withDefault<{
   streaming: boolean;
   highlight: Highlight | undefined;
   hasCommand: boolean;
-}>(parts.Input, "ToolInput", ({ state }) => [
-  heading("Input", "Partial", ToolInputCopy),
-  ...(state.hasCommand ? [h(ToolCommand), h(ToolCommandToggle)] : []),
-  h(toolCodeBlock, {
-    "aria-label": state.label,
-    code: state.code,
-    language: "json",
-    streaming: state.streaming,
-    highlight: state.highlight,
-  }),
-]);
+  view: ToolInputView | undefined;
+}>(parts.Input, "ToolInput", ({ state }) =>
+  h(ToolInputBody, { view: state.view }, () => [
+    heading("Input", "Partial", ToolInputCopy),
+    ...(state.hasCommand ? [h(ToolCommand), h(ToolCommandToggle)] : []),
+    h(toolCodeBlock, {
+      "aria-label": state.label,
+      code: state.code,
+      language: "json",
+      streaming: state.streaming,
+      highlight: state.highlight,
+    }),
+  ]),
+);
 
-/** Renders a call's result in place of its output code, like a web search's results as Sources. */
-export type ToolResultRenderer = (result: ToolResult) => VNodeChild;
-
-type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
-
-const toolResultsKey: InjectionKey<() => ToolResultRenderers> = Symbol("ToolResults");
-
-/** Gives every Tool inside it a renderer for its result kind, beside any renderers around it. */
-export const ToolResults = defineComponent({
-  name: "ToolResults",
+/**
+ * Each changed file's path and line counts, with its diff under it when there is one. Tool draws a `"file-change"`
+ * result this way unless `ToolResults` gives that kind a renderer.
+ */
+export const ToolFileChanges = defineComponent({
+  name: "ToolFileChanges",
   props: {
-    /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
-    renderers: { type: Object as PropType<ToolResultRenderers>, required: true },
+    /** A `ToolFileChange` or a list of them. Anything else renders nothing. */
+    value: { type: null as unknown as PropType<unknown> },
   },
-  setup(props, { slots }) {
-    const outer = inject(toolResultsKey, (): ToolResultRenderers => ({}));
-    const merged = computed(() => ({ ...outer(), ...props.renderers }));
-    provide(toolResultsKey, () => merged.value);
-    return () => slots.default?.();
+  setup(props) {
+    return () => {
+      const rows = toolFileChanges(props.value);
+      if (!rows) return null;
+      return h(
+        "ul",
+        { "data-tool-file-changes": "" },
+        rows.map((row, index) =>
+          h("li", { key: `${index}:${row.path}`, "data-tool-file-change": "" }, [
+            h("bdi", { "data-tool-file-path": "" }, row.path),
+            row.added || row.removed
+              ? h("span", {
+                  "data-tool-file-counts": "",
+                  "data-added": row.added || undefined,
+                  "data-removed": row.removed || undefined,
+                })
+              : null,
+            row.summary ? h("span", { "data-tool-file-summary": "" }, row.summary) : null,
+            row.diff
+              ? h(toolCodeBlock, { "aria-label": row.diffLabel, code: row.diff, language: "diff" })
+              : null,
+          ]),
+        ),
+      );
+    };
   },
 });
 
@@ -156,17 +228,21 @@ const ToolOutputBody = defineComponent({
   name: "ToolOutputBody",
   props: { result: { type: Object as PropType<ToolResult | undefined> } },
   setup(props, { slots }) {
-    const renderers = inject(toolResultsKey, (): ToolResultRenderers => ({}));
+    const renderers = inject(toolResultsKey, () => NO_RENDERERS);
     return () => {
       const { result } = props;
-      const all = renderers();
-      return result && Object.hasOwn(all, result.kind) ? all[result.kind]?.(result) : slots.default?.();
+      const { results } = renderers();
+      if (result && Object.hasOwn(results, result.kind)) return results[result.kind]?.(result);
+      if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
+        return h(ToolFileChanges, { value: result.value });
+      return slots.default?.();
     };
   },
 });
 
 /**
- * The output, once there is one: through the result renderer `ToolResults` gives its kind, else text as markdown and
+ * The output, once there is one: through the result renderer `ToolResults` gives its kind, else file changes for the
+ * `"file-change"` kind, else text as markdown and
  * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you fill the slot.
  * The code block is named by the tool, like "search_docs output".
  */
@@ -219,4 +295,29 @@ const defaultParts = () => [
  * A tool call as a step: its name and status, then its input, output or error, and its approval. A default slot
  * replaces the default parts.
  */
-export const Tool = withDefault(parts.Root, "Tool", defaultParts);
+export const Tool = defineComponent({
+  name: "Tool",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    const renderers = inject(toolResultsKey, () => NO_RENDERERS);
+    return () => {
+      const call = attrs.call as { name: string } | undefined;
+      const kind = (attrs.resultKind ?? attrs["result-kind"] ?? call?.name) as string | undefined;
+      const own = attrs.inputHidden ?? attrs["input-hidden"];
+      const { inputs } = renderers();
+      const inputHidden =
+        own === undefined
+          ? kind !== undefined && Object.hasOwn(inputs, kind) && inputs[kind] === false
+          : own !== false;
+      const { "input-hidden": _, ...rest } = attrs;
+      return h(
+        parts.Root as Component,
+        { ...rest, inputHidden },
+        {
+          ...slots,
+          default: slots.default ?? defaultParts,
+        },
+      );
+    };
+  },
+}) as unknown as typeof parts.Root;

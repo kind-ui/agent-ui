@@ -22,7 +22,7 @@
       defaultValue={input.defaultValue}
       readOnly={input.readOnly}
       aria-label={input.label}
-      placeholder="Leave a comment"
+      placeholder={input.placeholder}
       rows={3}
     />{/await}{/if}{#if composer?.error}<span data-diff-error="">{composer.error}</span>{/if}<span
     data-diff-composer-actions=""><DiffComposerCancel /><DiffComposerSubmit /></span

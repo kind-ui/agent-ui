@@ -17,7 +17,6 @@ import {
   type DiffViewReason,
   diffPrimitive,
   elementMessages,
-  WORDS,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
@@ -41,7 +40,7 @@ const TOOLS = `<kind-diff-split-toggle><button></button></kind-diff-split-toggle
 
 const THREAD_PARTS = `<kind-diff-thread-cell><kind-diff-thread-toggle><button></button></kind-diff-thread-toggle><kind-diff-thread-comments></kind-diff-thread-comments><span data-diff-thread-actions><kind-diff-thread-reply><button></button></kind-diff-thread-reply><kind-diff-thread-resolve><button></button></kind-diff-thread-resolve></span></kind-diff-thread-cell>`;
 
-const COMPOSER_PARTS = `<kind-diff-composer-cell><kind-internal-textarea><ui-textarea><textarea placeholder="Leave a comment" rows="3"></textarea></ui-textarea></kind-internal-textarea><span data-diff-composer-actions><kind-diff-composer-cancel><button></button></kind-diff-composer-cancel><kind-diff-composer-submit><button></button></kind-diff-composer-submit></span></kind-diff-composer-cell>`;
+const COMPOSER_PARTS = `<kind-diff-composer-cell><kind-internal-textarea><ui-textarea><textarea rows="3"></textarea></ui-textarea></kind-internal-textarea><span data-diff-composer-actions><kind-diff-composer-cancel><button></button></kind-diff-composer-cancel><kind-diff-composer-submit><button></button></kind-diff-composer-submit></span></kind-diff-composer-cell>`;
 
 const CHANGE_PARTS = `<kind-diff-change-title><span data-diff-change-text></span><kind-diff-change-error></kind-diff-change-error><kind-diff-change-undo><button></button></kind-diff-change-undo><kind-diff-change-keep><button></button></kind-diff-change-keep><kind-diff-change-outcome></kind-diff-change-outcome></kind-diff-change-title>`;
 
@@ -237,8 +236,8 @@ const drawThread = (row: Element, key: string, state: DiffState) => {
     }
   }
   placeError(row.querySelector("kind-diff-thread-cell"), "[data-diff-thread-actions]", thread.error);
-  draw(row.querySelector("kind-diff-thread-reply"), "Reply", label);
-  draw(row.querySelector("kind-diff-thread-resolve"), thread.resolved ? "Reopen" : "Resolve", label);
+  draw(row.querySelector("kind-diff-thread-reply"), state.t("reply"), label);
+  draw(row.querySelector("kind-diff-thread-resolve"), state.t(thread.resolved ? "reopen" : "resolve"), label);
 };
 
 // The error before a row's buttons, present only while there is one.
@@ -272,20 +271,15 @@ const drawComposer = (row: Element, state: DiffState, api: DiffApi, repaint: () 
   if (box) {
     write(box, "ariaLabel", input.label);
     write(box, "readOnly", input.readOnly);
+    write(box, "placeholder", input.placeholder);
   }
   if (field && customElements.get("ui-textarea")) write(field, "controller", input.controller);
   else if (field) void textarea.then((loaded) => loaded && repaint());
   placeError(row.querySelector("kind-diff-composer-cell"), "[data-diff-composer-actions]", composer.error);
-  draw(row.querySelector("kind-diff-composer-cancel"), "Cancel", label);
+  draw(row.querySelector("kind-diff-composer-cancel"), state.t("cancel"), label);
   draw(
     row.querySelector("kind-diff-composer-submit"),
-    composer.working
-      ? "Sending…"
-      : composer.editing
-        ? state.t("save")
-        : composer.thread
-          ? "Reply"
-          : "Comment",
+    state.t(composer.working ? "sending" : composer.editing ? "save" : composer.thread ? "reply" : "comment"),
     label,
   );
 };
@@ -315,8 +309,10 @@ const drawFile = (file: Element, path: string, state: DiffState, api: DiffApi, r
   draw(own("kind-diff-file-path"), view.path, (part, value) =>
     part.replaceChildren(element(part, "bdi", {}, value)),
   );
-  draw(own("kind-diff-file-old-path"), view.oldPath ?? "", (part, value) =>
-    part.replaceChildren(element(part, "bdi", {}, value && `from ${value}`)),
+  draw(
+    own("kind-diff-file-old-path"),
+    view.oldPath ? state.t("renamedFrom", { path: view.oldPath }) : "",
+    (part, value) => part.replaceChildren(element(part, "bdi", {}, value)),
   );
   draw(own("kind-diff-file-status"), view.statusText, text);
   draw(own("kind-diff-file-counts"), `${view.added} ${view.removed} ${view.countsName}`, (part) =>
@@ -481,26 +477,33 @@ export function defineDiff(): void {
           const summary = own("kind-diff-summary");
           if (summary && !summary.firstChild) fillWith(summary, DIFF_SUMMARY_PARTS);
           draw(own("kind-diff-summary-title"), state.summary.title, text);
-          draw(own("kind-diff-summary-counts"), `${state.summary.added} ${state.summary.removed}`, (part) =>
-            counts(part, {
-              added: state.summary.added > 0 ? `+${state.summary.added.toLocaleString("en-US")}` : "",
-              removed:
-                state.summary.removed > 0 ? `\u2212${state.summary.removed.toLocaleString("en-US")}` : "",
-              name: state.summary.countsName,
-            }),
+          draw(
+            own("kind-diff-summary-counts"),
+            `${state.summary.added} ${state.summary.removed} ${state.summary.countsName}`,
+            (part) =>
+              counts(part, {
+                added: state.summary.added > 0 ? `+${state.summary.added.toLocaleString("en-US")}` : "",
+                removed:
+                  state.summary.removed > 0 ? `\u2212${state.summary.removed.toLocaleString("en-US")}` : "",
+                name: state.summary.countsName,
+              }),
           );
           draw(own("kind-diff-summary-progress"), state.summary.progress, text);
           draw(own("kind-diff-summary-outcome"), state.summary.progress, text);
-          draw(own("kind-diff-undo-all-question"), state.summary.question, (part, value) =>
-            part.replaceChildren(
-              `${value} `,
-              element(part, "span", { "data-diff-warning": "" }, WORDS.cantBeUndone),
-            ),
+          const warning = state.t("cantBeUndone");
+          draw(
+            own("kind-diff-undo-all-question"),
+            JSON.stringify([state.summary.question, warning]),
+            (part) =>
+              part.replaceChildren(
+                `${state.summary.question} `,
+                element(part, "span", { "data-diff-warning": "" }, warning),
+              ),
           );
-          draw(own("kind-diff-undo-all"), WORDS.undoAll, label);
-          draw(own("kind-diff-keep-all"), WORDS.keepAll, label);
-          draw(own("kind-diff-undo-all-cancel"), "Cancel", label);
-          draw(own("kind-diff-undo-all-confirm"), WORDS.undoAll, label);
+          draw(own("kind-diff-undo-all"), state.t("undoAll"), label);
+          draw(own("kind-diff-keep-all"), state.t("keepAll"), label);
+          draw(own("kind-diff-undo-all-cancel"), state.t("cancel"), label);
+          draw(own("kind-diff-undo-all-confirm"), state.t("undoAll"), label);
           draw(own("kind-diff-summary-error"), state.allError, text);
           const list = own("kind-diff-list");
           if (list && (owned.has(list) || !list.firstElementChild)) {
@@ -630,6 +633,7 @@ export type KindDiffEvents = {
 
 export interface KindDiffElement
   extends UiElement<KindDiffEvents>,
+    Pick<DiffOptions, "messages" | "labels">,
     AttributeProperties<typeof diffPrimitive, "api"> {
   canKeep: boolean;
   canUndo: boolean;

@@ -1,4 +1,6 @@
 import type { ComponentProps } from "svelte";
+/** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
+import { withMessages } from "../internal/messages.js";
 import ConversationEarlier from "./ConversationEarlier.svelte";
 import ConversationError from "./ConversationError.svelte";
 import ConversationErrorText from "./ConversationErrorText.svelte";
@@ -13,7 +15,7 @@ import { parts } from "./parts.js";
 export { FollowMinimap } from "./parts.js";
 
 /** Pass `controller={createConversationController()}` (from `@kind-ui/agent-ui/core`) to scroll it from outside. */
-export const Conversation = parts.Root;
+export const Conversation = withMessages(parts).Root;
 export const ConversationViewport = parts.Viewport;
 /**
  * With `virtualize`, render rows from its state, keyed by index so each measurement stays with its row:

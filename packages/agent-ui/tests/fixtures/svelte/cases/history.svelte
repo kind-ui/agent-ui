@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import type { Source } from "@kind-ui/agent-ui";
-  import type { ToolResult } from "@kind-ui/agent-ui/core";
+  import type { ToolInputView, ToolResult } from "@kind-ui/agent-ui/core";
   import { Confirmation } from "../../../../src/svelte/confirmation/index.js";
   import { GuardrailNotice } from "../../../../src/svelte/guardrail-notice/index.js";
   import { Notice } from "../../../../src/svelte/notice/index.js";
@@ -17,10 +17,12 @@
     answeredQuestions,
     DECIDED_AT,
     decided,
+    fileEdit,
     historyHost,
     pending,
     planOptions,
     revised,
+    searchedFor,
     stepQuestions,
     webSearch,
   } from "../../shared/history.js";
@@ -33,6 +35,7 @@
 </script>
 
 {#snippet webResults({ value }: ToolResult)}<Sources sources={value as Source[]} defaultOpen />{/snippet}
+{#snippet searchQuery(input: ToolInputView)}<p data-search-query="">{searchedFor(input)}</p>{/snippet}
 
 <div class="flex w-full max-w-[36rem] flex-col gap-4 p-6">
   <Confirmation id="decided" label="Run the migration?" approval={decided} readOnly onApprove={noop} />
@@ -104,7 +107,8 @@
     href="https://example.com/threads/reviewer"
   />
   <Subagent id="waiting" agentName="Test runner" status="running" attention="Waiting for approval" onOpen={open} />
-  <ToolResults renderers={{ web_search: webResults }}>
+  <ToolResults renderers={{ web_search: webResults }} inputs={{ web_search: searchQuery, "file-change": false }}>
     <Tool id="search" call={webSearch} status="complete" defaultOpen />
+    <Tool id="edit" call={fileEdit} resultKind="file-change" status="complete" defaultOpen />
   </ToolResults>
 </div>

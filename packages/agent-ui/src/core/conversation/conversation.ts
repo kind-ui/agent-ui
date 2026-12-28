@@ -18,6 +18,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { actionSource } from "../action-source.js";
 import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js";
 import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import { createPendingAction } from "../pending.js";
@@ -25,6 +26,7 @@ import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from ".
 import { isSending } from "../sending.js";
 import { followStick, newMessages, nextFollowState } from "./follow.js";
 import type { TurnPreview } from "./follow-minimap.js";
+import { CONVERSATION_MESSAGES, type ConversationMessages } from "./messages.js";
 import type { Minimap } from "./minimap.js";
 
 type TurnCard = ReturnType<typeof import("./minimap.js")["createTurnPreviewCard"]>;
@@ -88,7 +90,7 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 const isRunning = (status: ConversationActivity["status"]) =>
   status === "submitted" || status === "streaming";
 
-export type ConversationOptions = {
+export type ConversationOptions = LabelOptions<ConversationMessages> & {
   /** The conversation's role: `log` (default), `region`, `feed`, `group`, `none`, or `presentation`. */
   role?: ConversationRole;
   /** How the conversation's content is announced. Defaults to `polite`. */
@@ -218,6 +220,7 @@ export type ConversationOptions = {
 };
 
 export type ConversationState = {
+  t: Translate<ConversationMessages>;
   role: ConversationRole;
   live: NonNullable<ConversationOptions["aria-live"]>;
   /** The `messageCount` option. */
@@ -370,6 +373,7 @@ const statusOf = (options: ConversationOptions): ConversationStatus =>
   options.status && STATUSES.includes(options.status) ? options.status : "ready";
 
 const presentation = (options: ConversationOptions) => ({
+  t: translatorFor(CONVERSATION_MESSAGES, options),
   role: conversationRoles.find((role) => role === options.role) ?? "log",
   live: options["aria-live"] ?? options.ariaLive ?? "polite",
   messageCount: options.messageCount ?? 0,
@@ -422,8 +426,8 @@ const seededRows = (options: ConversationOptions): Pick<ConversationState, "rows
 const isEmpty = (state: ConversationState) => state.status === "ready" && state.messageCount === 0;
 
 /** The earlier part's words: "Loading earlier messages", "Beginning of conversation", or none. */
-export const earlierLabel = ({ loadingEarlier, hasEarlier }: ConversationState) =>
-  loadingEarlier ? "Loading earlier messages" : hasEarlier ? "" : "Beginning of conversation";
+export const earlierLabel = ({ loadingEarlier, hasEarlier, t }: ConversationState) =>
+  loadingEarlier ? t("loadingEarlier") : hasEarlier ? "" : t("beginningOfConversation");
 
 const showsEarlier = (state: ConversationState) =>
   state.canLoadEarlier && state.status === "ready" && state.messageCount > 0;
@@ -493,6 +497,8 @@ const outsideRows = <Props extends object>() => selects<ConversationState, Conve
 export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   name: "kind-conversation",
   options: {
+    messages: "value",
+    labels: "value",
     role: "string",
     "aria-live": "string",
     ariaLive: "string",
