@@ -24,8 +24,8 @@
 </script>
 
 {#snippet item(row: ComposerTriggerRow)}
-  <KindTriggerMenuItem value={row.value} label={row.label}>
-    <span>{row.label}</span>{#if row.description}<span data-description="">{row.description}</span
+  <KindTriggerMenuItem value={row.value} label={row.label} aria-label={row.label} title={row.description}>
+    <span data-composer-trigger-label="">{row.label}</span>{#if row.description}<span data-description="">{row.description}</span
       >{/if}{#if row.category}<span data-composer-category="" aria-hidden="true"></span>{/if}
   </KindTriggerMenuItem>
 {/snippet}
@@ -34,7 +34,7 @@
   {#snippet children(menu)}
     <KindTriggerMenu triggers={menu.triggers} controller={menu.controller} onOpenChange={menu.onOpenChange}>
       <TriggerMenuHint data-composer-trigger-hint="" /><TriggerMenuStatus data-composer-trigger-status="" />
-      <KindTriggerMenuContent {...props}>
+      <KindTriggerMenuContent {...props} data-composer-trigger-popup="">
         <parts.TriggerHeading>
           {#snippet children(heading)}<parts.TriggerBack />{heading.label}{/snippet}
         </parts.TriggerHeading><KindTriggerMenuEmpty>No matches</KindTriggerMenuEmpty

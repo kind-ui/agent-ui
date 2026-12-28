@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { manifests } from "../registry/layers/index.mjs";
+import { LAYERS, manifests } from "../registry/layers/index.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const src = "packages/agent-ui/src/";
@@ -28,7 +28,7 @@ const unrelated = [
   /^(docs|apps\/docs|registry|tests\/types|\.agents|\.claude|\.changeset|\.vscode)\//,
   /^scripts\/(?!affected-specs\.mjs$|run-checks\.mjs$)/,
   /^\.github\/workflows\/(?!ci\.yml$)/,
-  /\.md$/,
+  /\.mdx?$/,
   /^(LICENSE|biome\.json|size-budget\.json|skills-lock\.json|\.mcp\.json|\.gitignore)$/,
 ];
 
@@ -156,46 +156,110 @@ export function affectedSpecs(changed, { dependents, specs } = loadGraph(), laye
   return [...affected].sort();
 }
 
-// CI runs Chromium against React's fixtures only (`KIND_LAYERS=react`, projects `wave-<n>-react`); the other layers,
-// StrictMode and the root-level specs run in a release PR's Full jobs (.github/CI.md). A change whose reach is unknown,
-// or that reaches more than `MAX_TESTS` tests, runs the smoke set instead, plus Vue's parity pages for the same
-// components, so the job always ends well inside its timeout.
-export const CI_LAYERS = "react";
-export const CI_PROJECT = "wave-*-react";
-export const SMOKE = [
-  "wave-1/composer",
-  "wave-1/conversation",
-  "wave-1/message",
-  "wave-2/tool",
-  "wave-3/confirmation",
-  "wave-6/ai-sdk-chat",
-].map((name) => `tests/browser/${name}.spec.ts`);
-export const SMOKE_PARITY = "vue: (ai-sdk-chat|composer|confirmation|conversation|message|tool) /";
+const smokeCases = [
+  ["wave-1", "composer", "a double click on Send submits once, and focus stays in the editor", "shell"],
+  ["wave-1", "conversation", "starts at the end and follows appended messages", "chat"],
+  ["wave-1", "message", "writes its role and status", "all"],
+  ["wave-2", "tool", "shows the input as partial while it streams, then as ready", "all"],
+  ["wave-3", "confirmation", "Approve then Deny within one task calls the host once", "all"],
+  ["wave-6", "ai-sdk-chat", "a sent prompt streams its answer as Markdown", "chat"],
+];
+export const SMOKE = smokeCases.map(([wave, name]) => `tests/browser/${wave}/${name}.spec.ts`);
+const smokeRoots = ["parity.spec.ts", "hydration.spec.ts"].map((name) => `tests/browser/${name}`);
+const smokeTitles = `(?:^| )(?:${smokeCases
+  .map(([wave, name, title]) => `${wave}/${name}\\.spec\\.ts ${title}`)
+  .join("|")})$`;
+const smokePages = smokeCases
+  .map(([, name, , variant]) => `${name} /?\\?c=${name}&case=${variant}`)
+  .join("|");
+const waveLayers = ["react", "react-strict", ...LAYERS.filter((layer) => layer !== "react")];
+const rootLayers = Object.keys(manifests);
+const waveSpec = /^tests\/browser\/wave-\d+\//;
 export const MAX_TESTS = 300;
-const ONE_SHARD = 150;
+const TESTS_PER_SHARD = 150;
+const MAX_JOBS = 10;
 
-const smoke = (reason) => ({ mode: "smoke", reason, specs: SMOKE, parity: SMOKE_PARITY, shards: 1 });
+function waveJobs(layer, specs, of) {
+  return Array.from({ length: of }, (_, index) => ({
+    layer,
+    layers: layer === "react-strict" ? "react" : layer,
+    project: `wave-*-${layer}`,
+    specs: specs.join(" "),
+    shard: index + 1,
+    of,
+  }));
+}
 
-/** CI's browser plan for `affected` (from `affectedSpecs`); `countTests` counts the tests a list of specs holds. */
+const rootJob = (layer, specs) => ({
+  layer: `${layer}-root`,
+  layers: layer,
+  project: "root-*",
+  specs: specs.join(" "),
+  shard: 1,
+  of: 1,
+});
+
+const smoke = (reason) => ({
+  mode: "smoke",
+  reason,
+  jobs: [
+    ...waveLayers.flatMap((layer) => waveJobs(layer, SMOKE, 1).map((job) => ({ ...job, grep: smokeTitles }))),
+    ...rootLayers.map((layer) => ({
+      ...rootJob(layer, smokeRoots),
+      grep: `${layer}: (?:${smokePages})$`,
+    })),
+  ],
+});
+
+/** CI's browser matrix: shorter parity and hydration tests get their own jobs. */
 export function ciPlan(affected, countTests) {
   if (affected === "all") return smoke("a change of unknown reach");
-  const specs = affected.filter((spec) => /^tests\/browser\/wave-\d+\//.test(spec));
-  if (!specs.length) return { mode: "none", specs: [], parity: "", shards: 0 };
-  const tests = countTests(specs);
-  if (tests > MAX_TESTS)
-    return smoke(`${specs.length} affected specs hold ${tests} tests, over ${MAX_TESTS}`);
-  return { mode: "affected", specs, tests, parity: "", shards: tests > ONE_SHARD ? 2 : 1 };
+  if (!affected.length) return { mode: "none", jobs: [] };
+  const counts = countTests(affected);
+  const overBudget = waveLayers.find((layer) => counts[layer] > MAX_TESTS);
+  if (overBudget) return smoke(`${overBudget} has ${counts[overBudget]} affected tests, over ${MAX_TESTS}`);
+  const waves = affected.filter((spec) => waveSpec.test(spec));
+  const roots = affected.filter((spec) => !waveSpec.test(spec));
+  const jobs = [
+    ...waveLayers.flatMap((layer) =>
+      waveJobs(layer, waves, Math.ceil((counts[layer] ?? 0) / TESTS_PER_SHARD)),
+    ),
+    ...rootLayers.filter((layer) => counts[`${layer}-root`] > 0).map((layer) => rootJob(layer, roots)),
+  ];
+  if (jobs.length > MAX_JOBS) return smoke(`${jobs.length} affected jobs, over ${MAX_JOBS}`);
+  return { mode: jobs.length ? "affected" : "none", jobs };
 }
 
 function countTests(specs) {
-  const output = execFileSync("npx", ["playwright", "test", "--list", `--project=${CI_PROJECT}`, ...specs], {
-    cwd: root,
-    encoding: "utf8",
-    env: { ...process.env, KIND_LAYERS: CI_LAYERS },
-  });
-  const total = output.match(/^Total: (\d+) tests?/m);
-  if (!total) throw new Error(`can't count the tests in ${specs.join(" ")}:\n${output}`);
-  return Number(total[1]);
+  const { suites } = JSON.parse(
+    execFileSync(
+      "npx",
+      ["playwright", "test", "--list", "--reporter=json", "--pass-with-no-tests", ...specs],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, KIND_LAYERS: LAYERS.join(",") },
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    ),
+  );
+  const counts = {};
+  const projectGroups = new Map([
+    ...waveLayers.map((layer) => [layer, layer]),
+    ...rootLayers.map((layer) => [`root-${layer}`, `${layer}-root`]),
+  ]);
+  const visit = (suite) => {
+    for (const spec of suite.specs ?? []) {
+      for (const { projectName } of spec.tests) {
+        const group = projectGroups.get(projectName.replace(/^wave-\d+-/, ""));
+        if (!group) throw new Error(`No CI browser group for project "${projectName}"`);
+        counts[group] = (counts[group] ?? 0) + 1;
+      }
+    }
+    for (const child of suite.suites ?? []) visit(child);
+  };
+  for (const suite of suites) visit(suite);
+  return counts;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -220,23 +284,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.error(`Can't read the diff, so the smoke set runs: ${error.message}`);
       affected = "all";
     }
-    let plan;
-    try {
-      plan = ciPlan(affected, countTests);
-    } catch (error) {
-      console.error(error.message);
-      plan = ciPlan("all");
-    }
+    const plan = ciPlan(affected, countTests);
     console.error(`Browser plan: ${plan.mode}${plan.reason ? ` (${plan.reason})` : ""}`);
-    if (affected !== "all" && plan.mode === "smoke") console.error(`Run locally: ${affected.join(" ")}`);
-    const outputs = {
-      specs: plan.specs.join(" "),
-      parity: plan.parity,
-      shards: JSON.stringify(Array.from({ length: plan.shards }, (_, index) => index + 1)),
-      "shard-count": String(plan.shards),
-    };
-    const lines = Object.entries(outputs).map(([key, value]) => `${key}=${value}`);
-    console.log(lines.join("\n"));
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+    if (affected !== "all" && plan.mode === "smoke") console.error(`Affected specs: ${affected.join(" ")}`);
+    const output = `matrix=${JSON.stringify(plan.jobs)}`;
+    console.log(output);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${output}\n`);
   }
 }

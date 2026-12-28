@@ -2,6 +2,7 @@ import { guardrailNoticePrimitive } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(guardrailNoticePrimitive, {
   root: "div",
@@ -14,6 +15,7 @@ const parts = createParts(guardrailNoticePrimitive, {
   actions: "div",
   dismiss: "button",
 });
+const Root = withMessages(parts.Root);
 
 export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
   /** More text under the reason. */
@@ -30,7 +32,7 @@ export type GuardrailNoticeProps = Omit<ComponentProps<typeof parts.Root>, "chil
 export function GuardrailNotice(props: GuardrailNoticeProps) {
   const rest = omit(props, "children", "actions");
   return (
-    <parts.Root {...rest}>
+    <Root {...rest}>
       <GuardrailNoticeIcon />
       <GuardrailNoticeTitle />
       <GuardrailNoticeReason />
@@ -44,12 +46,12 @@ export function GuardrailNotice(props: GuardrailNoticeProps) {
       })()}
       <GuardrailNoticeActions>{props.actions}</GuardrailNoticeActions>
       <GuardrailNoticeDismiss />
-    </parts.Root>
+    </Root>
   );
 }
 
 /** The bare root, for arranging the parts yourself. */
-export const GuardrailNoticeRoot = parts.Root;
+export const GuardrailNoticeRoot = Root;
 export const GuardrailNoticeIcon = parts.Icon;
 export const GuardrailNoticeDescription = parts.Description;
 export const GuardrailNoticeActions = parts.Actions;
@@ -73,7 +75,11 @@ export type GuardrailNoticeDetailTriggerProps = ComponentProps<typeof parts.Deta
 
 /** Shows and hides the detail. Reads "Why?" unless you pass children. Rendered only with a `detail`. */
 export function GuardrailNoticeDetailTrigger(props: GuardrailNoticeDetailTriggerProps) {
-  return <parts.DetailTrigger {...props}>{props.children ?? "Why?"}</parts.DetailTrigger>;
+  return (
+    <parts.DetailTrigger {...props}>
+      {props.children ?? ((state: { label: string }) => state.label)}
+    </parts.DetailTrigger>
+  );
 }
 
 export type GuardrailNoticeDetailProps = ComponentProps<typeof parts.Detail>;

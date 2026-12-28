@@ -1,4 +1,4 @@
-import { KindToolbar, KindToolbarButton } from "../components/ui/solid/internal/toolbar.js";
+import { KindToolbar, KindToolbarButton } from "../components/ui/solid/internal-toolbar.js";
 import { Message, MessageContent, MessageCopy, MessageToolbar } from "../components/ui/solid/message.js";
 
 export default function MessageItem() {

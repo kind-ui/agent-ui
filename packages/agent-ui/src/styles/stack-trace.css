@@ -329,8 +329,8 @@
   @media (prefers-reduced-motion: no-preference) {
     [data-slot="kind-stack-trace-library-frames"][data-motion="auto"] {
       transition:
-        height var(--kind-duration-panel) var(--kind-ease-enter),
-        opacity var(--kind-duration-base) var(--kind-ease-in-out);
+        height var(--kind-duration-disclosure) var(--kind-ease-disclosure),
+        opacity var(--kind-duration-disclosure) var(--kind-ease-in-out);
 
       &:is([data-starting-style], [data-ending-style]) {
         height: 0;

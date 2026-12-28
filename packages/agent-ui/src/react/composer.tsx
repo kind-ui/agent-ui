@@ -102,8 +102,14 @@ export function ComposerInput({ children, ...props }: ComposerInputProps) {
 }
 
 const triggerItem = (item: ComposerTriggerRow) => (
-  <KindTriggerMenuItem key={item.value} value={item.value} label={item.label}>
-    <span>{item.label}</span>
+  <KindTriggerMenuItem
+    key={item.value}
+    value={item.value}
+    label={item.label}
+    aria-label={item.label}
+    title={item.description}
+  >
+    <span data-composer-trigger-label="">{item.label}</span>
     {item.description ? <span data-description="">{item.description}</span> : null}
     {item.category ? <span data-composer-category="" aria-hidden="true" /> : null}
   </KindTriggerMenuItem>
@@ -120,7 +126,7 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
         <KindTriggerMenu {...menu}>
           <TriggerMenuHint data-composer-trigger-hint="" />
           <TriggerMenuStatus data-composer-trigger-status="" />
-          <KindTriggerMenuContent {...props}>
+          <KindTriggerMenuContent {...props} data-composer-trigger-popup="">
             <parts.TriggerHeading>
               {({ label }) => (
                 <>
@@ -152,12 +158,15 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
   );
 }
 
-/** The draft's attachments, hidden while there are none. */
-export function ComposerAttachments(
-  props: Omit<AttachmentsProps, "items" | "onRemove" | "onRetry" | "focusFallback" | "motion">,
-) {
+/** The draft's attachments or a list supplied by the host. */
+export function ComposerAttachments({
+  items,
+  onRemove,
+  onRetry,
+  ...props
+}: Omit<AttachmentsProps, "focusFallback" | "motion">) {
   return (
-    <parts.Attachments>
+    <parts.Attachments items={items} onRemove={onRemove} onRetry={onRetry}>
       {(attachments) => <Attachments aria-label="Attachments" {...props} {...attachments} />}
     </parts.Attachments>
   );

@@ -72,7 +72,7 @@ export type GeneratedImageOptions = {
    * to keep Download pending until it settles. If it rejects or throws, Download is offered again and the component
    * announces "Download failed".
    */
-  onDownload?: (details: GeneratedImageDownloadDetails) => unknown;
+  onDownload?: ((details: GeneratedImageDownloadDetails) => unknown) | undefined;
   /** Whether the full size view is open. Passing it controls it. */
   open?: boolean;
   /**

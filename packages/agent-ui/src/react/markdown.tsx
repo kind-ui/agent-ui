@@ -21,6 +21,7 @@ import {
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, type ComponentType, type CSSProperties, memo, type ReactNode } from "react";
 import { CodeBlock } from "./code-block.js";
+import { useMessages } from "./internal/messages.js";
 import { MarkdownTable } from "./markdown-table.js";
 
 const parts = createParts(markdownViewPrimitive, { root: "div" });
@@ -51,6 +52,8 @@ type Context = {
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
   components: MarkdownComponents;
+  codeLabel: string;
+  tableLabel: string;
 };
 type Row = { children: MdNode[] };
 type Align = Extract<MdNode, { type: "table" }>["align"];
@@ -95,15 +98,20 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
         <code key={key}>{node.value}</code>
       );
     case "code": {
-      const { meta, ...props } = markdownCode(node, context);
-      return components.code ? (
-        <components.code key={key} {...props} meta={meta} />
-      ) : (
-        <CodeBlock key={key} aria-label="Code" {...props} />
-      );
+      const props = markdownCode(node, context);
+      if (components.code) return <components.code key={key} {...props} />;
+      const { meta: _meta, ...codeBlock } = props;
+      return <CodeBlock key={key} aria-label={context.codeLabel} {...codeBlock} />;
     }
     case "math":
-      return <math.Root key={key} tex={node.value} display={node.display} typeset={context.typeset} />;
+      return (
+        <math.Root
+          key={key}
+          tex={node.value}
+          display={node.display}
+          {...(context.typeset ? { typeset: context.typeset } : {})}
+        />
+      );
     case "link":
       if (components.link) {
         return (
@@ -163,7 +171,7 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
       return (
         <MarkdownTable
           key={key}
-          aria-label="Table"
+          aria-label={context.tableLabel}
           markdown={node.markdown}
           style={{ "--kind-markdown-table-columns": node.align.length } as CSSProperties}
         >
@@ -195,7 +203,9 @@ const Block = memo(
   (before, after) =>
     before.block === after.block &&
     before.streaming === after.streaming &&
-    before.components === after.components,
+    before.components === after.components &&
+    before.codeLabel === after.codeLabel &&
+    before.tableLabel === after.tableLabel,
 );
 
 export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" | "components"> & {
@@ -207,9 +217,10 @@ export type MarkdownProps = Omit<ComponentProps<typeof parts.Root>, "children" |
  * and your own links, images and code through `components`.
  */
 export function Markdown(props: MarkdownProps) {
+  const messages = useMessages();
   return (
-    <parts.Root {...props}>
-      {({ blocks, highlight, streaming, typeset, diagrams, components }) =>
+    <parts.Root {...props} messages={props.messages ?? messages}>
+      {({ blocks, highlight, streaming, typeset, diagrams, components, codeLabel, tableLabel }) =>
         blocks.map((block, index) => (
           // Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place.
           <Block
@@ -220,6 +231,8 @@ export function Markdown(props: MarkdownProps) {
             typeset={typeset}
             diagrams={diagrams}
             components={components as MarkdownComponents}
+            codeLabel={codeLabel}
+            tableLabel={tableLabel}
           />
         ))
       }

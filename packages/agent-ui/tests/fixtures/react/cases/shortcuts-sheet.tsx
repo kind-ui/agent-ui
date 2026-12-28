@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import { ShortcutsSheet } from "../../../../src/react/shortcuts-sheet.js";
+import {
+  ShortcutsSheet,
+  ShortcutsSheetBackdrop,
+  ShortcutsSheetContent,
+} from "../../../../src/react/shortcuts-sheet.js";
 import { registerPageShortcut, sheetGroupLabels, sheetItems } from "../../shared/shell-keys.js";
 
 function Page({ empty }: { empty?: boolean }) {
@@ -16,4 +20,17 @@ function Page({ empty }: { empty?: boolean }) {
   );
 }
 
-export const cases = { all: () => <Page />, empty: () => <Page empty /> };
+export const cases = {
+  all: () => <Page />,
+  empty: () => <Page empty />,
+  triggerless: () => (
+    <div className="flex gap-4">
+      <span id="before-sheet">Before</span>
+      <ShortcutsSheet id="sheet" shortcut="?">
+        <ShortcutsSheetBackdrop />
+        <ShortcutsSheetContent />
+      </ShortcutsSheet>
+      <span id="after-sheet">After</span>
+    </div>
+  ),
+};

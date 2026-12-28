@@ -58,11 +58,15 @@ The draft has `text`, `tokens` and `attachments`. In `text`, each mention or com
 
 Return a promise from `onSubmit` to keep the composer pending: Send is locked, and screen readers hear "Sending". When the promise resolves, the draft clears, unless someone kept typing in the meantime. When it rejects, the draft stays and screen readers hear "Message not sent".
 
+Use the `draft` passed to `onSubmit` as the source of truth, even when you control `value`. Don't read the submitted text or files from the state captured by your handler.
+
 To own the draft, pass `value` and `onValueChange`. Cancel the change's `details` to refuse an edit, and the prompt goes back to the draft.
 
 ### Stop
 
 Pass `onStop` to show Stop in Send's place while a submission is pending, so someone can end the agent's reply. Settle the `onSubmit` promise once it stops, and Send grows back in, as Stop did. When the button that had focus leaves, focus moves to the one that took its place.
+
+Give `ComposerSubmit` or `ComposerStop` children to replace its default icon. If the children change the button's visible label, set its `aria-label` to match.
 
 ### While a Turn Runs
 
@@ -98,7 +102,11 @@ On Web Components, set `hold-send` on `kind-composer` and nest an empty `kind-qu
 
 Pass `mentions` to suggest them after `@`, and `commands` to suggest them after `/` at the start of a line. Each item has a `value`, a `label` and an optional `description`, and items that share a `group` are listed under its heading. Choosing one inserts it into the prompt as a token, and Escape closes the suggestions.
 
+Suggestions stay on one line. Long descriptions end in an ellipsis, but the full description is available on hover and to screen readers. The list scrolls when it runs out of room. Set `--kind-composer-trigger-menu-max-width` (default `32rem`) or `--kind-composer-trigger-menu-max-height` (default `18rem`) on the Composer or an ancestor to change the caps. If you render the popup in a separate container, set the properties there instead. The popup still fits the available space.
+
 A mention with `items` is a category, like Files or Threads: choosing it lists its own items under its name, and Backspace or the back arrow returns. `items` can be a function of the typed text and an `AbortSignal` that returns them, or a promise of them, for a search; the list says it's loading until they arrive. A command can ask for `arguments` after its name, shown at the caret, and one with `send` sends the draft once chosen.
+
+You can type a search after `@` before choosing a category. If no top-level name starts with the query, the categories stay available and choosing one carries the search into it.
 
 ```ts
 const mentions = [
@@ -125,9 +133,28 @@ const upload = async (file: File, { signal, onProgress }) => {
 };
 ```
 
+### Host-Owned Attachments
+
+When your app manages files, pass `items`, `onRemove` and `onRetry` to `ComposerAttachments`. These items appear beside any draft attachments. Give each attachment a distinct `id`. Set `progress` while an item uploads and `error: "upload"` if it fails. Remove `progress` and `error` when the file is ready. Send waits until the host's files are ready and works even with an empty prompt.
+
+The files stay in your state: they aren't added to `draft.attachments` or cleared by the composer. Read them alongside the submitted draft in `onSubmit` (or `onSteer`) and clear them when your app accepts the send. A host-owned attachment isn't stored by `holdSend`. Set `removable: false` or `retryable: false` on an item to turn off that action. For server-rendered composers, Send takes host attachment readiness into account once `ComposerAttachments` mounts.
+
+On Web Components, set `items`, `onRemove` and `onRetry` as properties on `kind-composer-attachments`, with a `kind-attachments` inside it.
+
 ### Focus
 
 Pass `focusOnOpen` to focus the prompt as the composer mounts and whenever `draftKey` changes, as when someone opens another conversation. Pass `focusOnPaste` to take a paste made anywhere on the page into the prompt, with focus: its text goes at the end and its files attach. Neither takes focus or a paste from a text field, dialog or menu elsewhere, so renaming a conversation or searching keeps working.
+
+For actions that insert a quote or add context, pass a stable handle from `createComposerController()` (exported by `@kind-ui/agent-ui/core`) as `controller`. On Web Components, the same methods are on `kind-composer.api`.
+
+```ts
+controller.insertText("Quoted text"); // Replaces the editor's selection, or inserts at the caret.
+controller.insertText("\nAdded context", "end");
+controller.focusEditor(0); // Also accepts "start" and "end".
+const selection = controller.getSelection();
+```
+
+Selection offsets count UTF-16 code units, with each token counting as one offset rather than the length of its serialized text. A numeric focus offset is clamped to the editor's bounds. `getSelection()` returns `{ start, end }`, `null` when there is no editor selection, or `undefined` when the controller is detached. Keyboard and pointer selections reach the handle after the browser's `selectionchange` event, not during the input event that changes the selection.
 
 ### History
 
@@ -177,6 +204,8 @@ The stash holds one draft per `draftKey`, with its tokens and attachments, until
 ### Controls and Narrow Screens
 
 Put the controls a prompt needs in the composer's actions row: wrap them in one element placed in its `attach` area, as `style={{ gridArea: "attach" }}`, and let it wrap. Keep them few: settings a prompt rarely changes fit in [Model Control](./model-control.mdx)'s menu rather than a trigger of their own. A [Context Bar](./context-bar.mdx) inside the composer sits above the prompt, and a [Dictation](./dictation.mdx) inside it is a mic button just before Send. While it listens, its waveform takes the prompt's place and its Cancel, status and Stop take the last line of the actions row, beside Send, and the composer keeps its size. When it stops, it adds what it heard to the end of the draft, with the reason `dictation`. Call `appendText(text)` on the composer's api to do the same.
+
+In development, Composer warns when a child that takes up grid space has no named area. Place it in `queue`, `context`, `attachments`, `input`, `attach`, `restored` or `send`, or put it inside an existing part.
 
 <Example caption="Press the model or the shield to open its menu; the model's menu also holds Web search and Memory. Press the mic to dictate a prompt.">
   <FullComposerExample />

@@ -1,5 +1,6 @@
 import {
   type Diagram,
+  elementMessages,
   type Highlight,
   type MarkdownBlock,
   type MarkdownCode,
@@ -48,6 +49,8 @@ type Context = {
   typeset: Typeset | undefined;
   diagrams: Record<string, Diagram>;
   components: MarkdownComponents;
+  codeLabel: string;
+  tableLabel: string;
   cell: "th" | "td";
 };
 
@@ -159,12 +162,16 @@ function patchChildren(parent: Element, nodes: MdNode[], context: Context, offse
 }
 
 // What each parent's blocks were last drawn from.
-const drawnBlocks = new WeakMap<Element, { blocks: MarkdownBlock[]; components: MarkdownComponents }>();
+const drawnBlocks = new WeakMap<
+  Element,
+  { blocks: MarkdownBlock[]; components: MarkdownComponents; labels: string }
+>();
 
 /** A final block is the same object on every append, so only the blocks after it are drawn again. */
 function drawBlocks(parent: Element, blocks: MarkdownBlock[], context: Context): void {
   const last = drawnBlocks.get(parent);
-  const kept = last?.components === context.components ? last.blocks : [];
+  const labels = `${context.codeLabel}\n${context.tableLabel}`;
+  const kept = last?.components === context.components && last.labels === labels ? last.blocks : [];
   if (kept === blocks) return;
   blocks.forEach((block, index) => {
     if (block === kept[index]) return;
@@ -182,7 +189,7 @@ function drawBlocks(parent: Element, blocks: MarkdownBlock[], context: Context):
     });
   });
   while (parent.children.length > blocks.length) parent.lastElementChild?.remove();
-  drawnBlocks.set(parent, { blocks, components: context.components });
+  drawnBlocks.set(parent, { blocks, components: context.components, labels });
 }
 
 function update(el: Element, node: MdNode, context: Context): void {
@@ -192,11 +199,11 @@ function update(el: Element, node: MdNode, context: Context): void {
       return;
     case "code": {
       const { code, language, streaming, highlight, diagram } = markdownCode(node, context);
-      attribute(el, "aria-label", "Code");
+      attribute(el, "aria-label", context.codeLabel);
       attribute(el, "code", code);
       attribute(el, "language", language);
       attribute(el, "streaming", streaming ? "" : undefined);
-      const block = el as HTMLElement & { highlight?: Highlight; diagram?: Diagram };
+      const block = el as HTMLElement & { highlight?: Highlight | undefined; diagram?: Diagram | undefined };
       if (block.highlight !== highlight) block.highlight = highlight;
       if (block.diagram !== diagram) block.diagram = diagram;
       return;
@@ -204,7 +211,7 @@ function update(el: Element, node: MdNode, context: Context): void {
     case "math": {
       attribute(el, "tex", node.value);
       attribute(el, "display", node.display ? "" : undefined);
-      const formula = el as HTMLElement & { typeset?: Typeset };
+      const formula = el as HTMLElement & { typeset?: Typeset | undefined };
       if (formula.typeset !== context.typeset) formula.typeset = context.typeset;
       return;
     }
@@ -253,7 +260,7 @@ function update(el: Element, node: MdNode, context: Context): void {
       return;
     }
     case "table": {
-      attribute(el, "aria-label", "Table");
+      attribute(el, "aria-label", context.tableLabel);
       (el as HTMLElement & { markdown?: string }).markdown = node.markdown;
       (el as HTMLElement).style.setProperty("--kind-markdown-table-columns", String(node.align.length));
       let table = el.querySelector("table");
@@ -305,13 +312,14 @@ export function defineMarkdown(): void {
   createParts(markdownViewPrimitive, {
     root: {
       tag: "kind-markdown",
+      options: (el) => ({ messages: elementMessages(el) }),
       render: (el, instance) => {
         // Content written before upgrade, like a fallback, makes way for the blocks.
         for (const child of [...el.childNodes]) {
           if (!(child instanceof HTMLElement && child.dataset.blockKey)) child.remove();
         }
         const draw = () => {
-          const { blocks, highlight, streaming, typeset, diagrams, components } =
+          const { blocks, highlight, streaming, typeset, diagrams, components, codeLabel, tableLabel } =
             instance.get() as MarkdownState;
           drawBlocks(el, blocks, {
             highlight,
@@ -319,6 +327,8 @@ export function defineMarkdown(): void {
             typeset,
             diagrams,
             components: components as MarkdownComponents,
+            codeLabel,
+            tableLabel,
             cell: "td",
           });
         };

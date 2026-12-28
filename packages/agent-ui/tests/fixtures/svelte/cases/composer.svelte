@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import type { AttachmentItem, ComposerDraft, ComposerOptions, MotionMode } from "@kind-ui/agent-ui/core";
+  import { createComposerController } from "@kind-ui/agent-ui/core";
   import { Attachments } from "../../../../src/svelte/attachments/index.js";
   import {
     Composer,
@@ -23,11 +24,11 @@
   import {
     attachmentItems,
     attachmentsHost,
-    commands,
+    fixtureCommands,
+    fixtureMentions,
     draftOptions,
     uploadOptions,
     history,
-    mentions,
     recorder,
   } from "../../shared/composer.js";
   import { expose } from "../../shared/expose.js";
@@ -58,9 +59,13 @@
     else draft = value;
   };
   let items: AttachmentItem[] = $state.raw(attachmentItems());
+  const controller = createComposerController();
+  let hostItems: AttachmentItem[] = $state.raw([]);
   const isRunning = $derived(engine && !finished);
 
   expose({
+    composerEditor: controller,
+    setHostItems: (next: AttachmentItem[]) => (hostItems = next),
     unmountComposer: () => (mounted = false),
     remountComposer: () => (mounted = true),
     setDraftKey: (next: string) => (draftKey = next),
@@ -81,8 +86,9 @@
   <div class="mx-auto max-w-xl p-6">
     <Composer
       aria-label="Message"
-      {mentions}
-      {commands}
+      {controller}
+      mentions={fixtureMentions(params)}
+      commands={fixtureCommands(params)}
       {history}
       accept="image/*,.txt,.md"
       maxSize={3072}
@@ -95,6 +101,11 @@
       {onValueChange}
     >
       {#if engine}<Queue {motion} />{/if}<ComposerAttachments
+        items={hostItems}
+        onRemove={(id) => (hostItems = hostItems.filter((item) => item.id !== id))}
+        onRetry={(id) => (hostItems = hostItems.map((item) =>
+          item.id === id ? { id, name: item.name, progress: 0 } : item,
+        ))}
       /><ComposerInput
         aria-label="Prompt"
         placeholder="Ask anything. Type @ to mention, / for commands"
@@ -106,8 +117,9 @@
       </ComposerInput
       ><ComposerAttach
       /><ComposerRestored
-      /><ComposerSubmit
-      /><ComposerStop />
+      /><ComposerSubmit>{params.has("custom") ? "Send prompt" : ""}</ComposerSubmit
+      ><ComposerStop>{params.has("custom") ? "Stop reply" : ""}</ComposerStop
+      >{#if params.has("custom")}<span data-unplaced>Unplaced control</span>{/if}
       {#if engine}
         <div style="grid-area: restored">
           <ComposerStash>Stash draft</ComposerStash>

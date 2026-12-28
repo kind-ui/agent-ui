@@ -45,7 +45,7 @@ export type TranscriptOptions = {
   /** Where playback is, in seconds. The segment at that time and its word are marked as playing. */
   currentTime?: number;
   /** Called when someone seeks to a segment, with its start in seconds. Makes each segment's time a button. */
-  onSeek?: (time: number, details: ChangeDetails<TranscriptSeekReason>) => void;
+  onSeek?: ((time: number, details: ChangeDetails<TranscriptSeekReason>) => void) | undefined;
   /** The search. Passing it controls it: change it in `onQueryChange`. */
   query?: string;
   /**

@@ -78,33 +78,35 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
    */
   label?: string;
   /** Called when a person follows a thread's link, or on `select`. Cancel it to route without navigating. */
-  onSelect?: (id: string, details: ChangeDetails<ThreadListReason>) => void;
+  onSelect?: ((id: string, details: ChangeDetails<ThreadListReason>) => void) | undefined;
   /** Called by New chat, which shows while it's set. `details.source` says who pressed it. */
-  onNew?: (details: ActionDetails) => void;
+  onNew?: ((details: ActionDetails) => void) | undefined;
   /**
    * Called when a person renames a thread in place, with the new title in `details.title`. The title shown stays the
    * host's: return a promise to lock renaming until it settles. A rejection is announced.
    */
-  onRename?: (id: string, details: ActionDetails & { title: string }) => unknown;
+  onRename?: ((id: string, details: ActionDetails & { title: string }) => unknown) | undefined;
   /** Called by Pin and Unpin, with what the thread should become in `details.pinned`. */
-  onPinChange?: (id: string, details: ChangeDetails<ThreadListReason> & { pinned: boolean }) => void;
+  onPinChange?:
+    | ((id: string, details: ChangeDetails<ThreadListReason> & { pinned: boolean }) => void)
+    | undefined;
   /** Called by Share. */
-  onShare?: (id: string, details: ChangeDetails<ThreadListReason>) => void;
+  onShare?: ((id: string, details: ChangeDetails<ThreadListReason>) => void) | undefined;
   /**
    * Called by Archive, which moves the thread out of the list at once. The host sets its `archived`; a rejection
    * brings it back and announces "<title> was restored".
    */
-  onArchive?: (id: string, details: ActionDetails) => unknown;
+  onArchive?: ((id: string, details: ActionDetails) => unknown) | undefined;
   /**
    * Called by Unarchive, which takes the time's place in `view: "archived"` and moves the thread out at once. A
    * rejection brings it back, as Archive's does.
    */
-  onUnarchive?: (id: string, details: ActionDetails) => unknown;
+  onUnarchive?: ((id: string, details: ActionDetails) => unknown) | undefined;
   /**
    * Called by the dialog's Delete, or by Delete when `confirmDelete` is off. Return a promise to keep the dialog
    * open until it settles: a rejection keeps it open with an error.
    */
-  onDelete?: (id: string, details: ActionDetails) => unknown;
+  onDelete?: ((id: string, details: ActionDetails) => unknown) | undefined;
   /**
    * Whether Delete asks first, in a dialog. Turn it off when the host offers Undo instead.
    * @default true
@@ -116,7 +118,7 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
    */
   hasMore?: boolean;
   /** Called once as the list nears its end while `hasMore`, and by Retry after a failed load. */
-  onLoadMore?: (details: { reason: ThreadListLoadReason }) => void;
+  onLoadMore?: ((details: { reason: ThreadListLoadReason }) => void) | undefined;
   /**
    * How loading more threads is going: `"loading"` shows a loading row at the end, `"error"` an error row with Retry.
    * @default "idle"
@@ -165,7 +167,7 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
    * down in its menu. The order is the host's: put the pinned threads in `details.order` in `threads`. Pinned rows
    * can be moved while it's set and there are two or more.
    */
-  onReorder?: (id: string, details: ThreadListReorderDetails) => void;
+  onReorder?: ((id: string, details: ThreadListReorderDetails) => void) | undefined;
 };
 
 /**

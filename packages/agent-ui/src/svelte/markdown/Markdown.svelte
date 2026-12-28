@@ -13,7 +13,7 @@
 </script>
 
 <parts.Root {...props}>
-  {#snippet children({ blocks, highlight, streaming, typeset, diagrams, components })}
+  {#snippet children({ blocks, highlight, streaming, typeset, diagrams, components, codeLabel, tableLabel })}
     <!-- Keyed by place, not `block.key`, which changes with the streaming tail's text, so the tail updates in place. -->
     {#each blocks as block}
       <MarkdownBlock
@@ -23,6 +23,8 @@
         {typeset}
         {diagrams}
         components={components as MarkdownComponents}
+        {codeLabel}
+        {tableLabel}
       />
     {/each}
   {/snippet}

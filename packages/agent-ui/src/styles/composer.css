@@ -40,13 +40,12 @@
     & [data-slot="file-input-dropzone"] {
       position: relative;
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      grid-template-areas:
-        "queue queue queue"
-        "context context context"
-        "attachments attachments attachments"
-        "input input input"
-        "attach restored send";
+      grid-template-columns: auto minmax(0, 1fr) var(--kind-composer-stop-track,) auto;
+      grid-template-areas: var(
+          --kind-composer-areas,
+          "queue queue queue" "context context context" "attachments attachments attachments"
+            "input input input" "attach restored send"
+        );
       align-items: center;
       /* Rows space themselves, so the attachments row takes no room while it's collapsed. */
       column-gap: 0.375rem;
@@ -83,20 +82,22 @@
 
   /* With a Dictation, the middle keeps room for its mic, so the controls wrap before they run under it. */
   :where([data-slot="kind-composer"]) [data-slot="file-input-dropzone"]:has(> [data-dictation-part="root"]) {
-    grid-template-columns: auto minmax(var(--kind-composer-control-height), 1fr) auto;
+    grid-template-columns: auto minmax(var(--kind-composer-control-height), 1fr) var(
+        --kind-composer-stop-track,
+      ) auto;
   }
 
   /* While "Draft restored" shows, the controls wrap before they squeeze it under Send; its text gives way first. */
   :where([data-slot="kind-composer"])
     [data-slot="file-input-dropzone"]:has(> [data-slot="kind-composer-restored"]:not([hidden])) {
-    grid-template-columns: auto minmax(min(12rem, 40%), 1fr) auto;
+    grid-template-columns: auto minmax(min(12rem, 40%), 1fr) var(--kind-composer-stop-track,) auto;
   }
 
   /* In a narrow composer "Draft restored" keeps only Discard (screen readers heard it), so the controls keep a line. */
   @container kind-composer (width < 28rem) {
     :where([data-slot="kind-composer"])
       [data-slot="file-input-dropzone"]:has(> [data-slot="kind-composer-restored"]:not([hidden])) {
-      grid-template-columns: auto minmax(6.5rem, 1fr) auto;
+      grid-template-columns: auto minmax(6.5rem, 1fr) var(--kind-composer-stop-track,) auto;
     }
     [data-slot="kind-composer-restored"] > span {
       display: none;
@@ -512,6 +513,28 @@
     mask: none;
   }
 
+  :is([data-slot="kind-composer-submit"], [data-slot="kind-composer-stop"])[data-custom-content] {
+    width: auto;
+    min-width: var(--kind-composer-control-height);
+    padding-inline: 0.5rem;
+
+    &:not([data-pending])::before {
+      content: none;
+    }
+  }
+
+  [data-slot="kind-composer-submit"][data-custom-content] {
+    position: relative;
+    padding-inline-end: 1.75rem;
+
+    &::before {
+      position: absolute;
+      inset-inline-end: 0.5rem;
+      inset-block: 0;
+      margin-block: auto;
+    }
+  }
+
   @media (forced-colors: active) {
     [data-slot="kind-composer"] [data-slot="file-input-trigger"]::before,
     [data-slot="kind-composer-submit"]:not([data-pending])::before,
@@ -564,11 +587,49 @@
     opacity: 0.6;
   }
 
-  [data-slot="kind-composer-trigger-menu"] [data-slot="trigger-menu-item"] [data-description] {
-    margin-inline-start: auto;
-    padding-inline-start: 1.5rem;
-    color: var(--kind-color-muted);
-    font-size: var(--kind-text-xs);
+  [data-composer-trigger-popup] {
+    --kind-trigger-menu-min-width: min(10rem, var(--kind-composer-trigger-width));
+    --kind-composer-trigger-width: min(
+      var(--kind-composer-trigger-menu-max-width, 32rem),
+      var(--available-width, 100dvi)
+    );
+    display: flex;
+    flex-direction: column;
+    max-inline-size: var(--kind-composer-trigger-width);
+    max-block-size: min(var(--kind-composer-trigger-menu-max-height, 18rem), var(--available-height, 100dvb));
+  }
+
+  :where([data-composer-trigger-popup]) [data-slot="trigger-menu-list"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :where([data-composer-trigger-popup]) [data-slot="trigger-menu-item"] {
+    flex-shrink: 0;
+
+    & :where([data-composer-trigger-label], [data-description]) {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    & [data-composer-trigger-label] {
+      flex: none;
+      max-inline-size: 100%;
+    }
+
+    & [data-composer-trigger-label]:has(+ [data-description]) {
+      max-inline-size: calc(100% - 0.5rem);
+    }
+
+    &:has(> [data-composer-category]) [data-composer-trigger-label] {
+      max-inline-size: calc(100% - 2rem);
+    }
+
+    & [data-description] {
+      color: var(--kind-color-muted);
+      font-size: var(--kind-text-xs);
+    }
   }
 
   /* A category's row ends in a chevron; its list opens under its name, with a pointer's Back before it. */
@@ -656,7 +717,7 @@
     [data-slot="file-input-dropzone"]:has([data-slot="kind-composer-controls"]) {
     /* Over the rules for "Draft restored", a Dictation and the settings note: the controls' width mustn't follow
        their own content, or the ones in More never come back. */
-    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    grid-template-columns: minmax(0, 1fr) auto var(--kind-composer-stop-track,) auto !important;
   }
 
   [data-slot="kind-composer-controls"] {
@@ -757,7 +818,11 @@
   }
 
   /* Web wraps Stop's button in an element of its own, so these reach it as a descendant. */
-  :where([data-slot="file-input-dropzone"]:has([data-slot="kind-composer-stop"]:not([hidden])))
+  :where(
+      [data-slot="file-input-dropzone"]:has(
+        [data-slot="kind-composer-stop"]:not([hidden], [data-custom-content])
+      )
+    )
     > [data-slot="kind-composer-send-menu"] {
     margin-inline-start: calc(var(--kind-composer-control-height) + 0.375rem);
   }
@@ -765,6 +830,20 @@
   :where([data-slot="file-input-dropzone"]:has(> [data-slot="kind-composer-send-menu"]:not([hidden])))
     [data-slot="kind-composer-stop"] {
     justify-self: start;
+  }
+
+  :where([data-slot="file-input-dropzone"]:has(> [data-slot="kind-composer-send-menu"]:not([hidden])))
+    [data-slot="kind-composer-stop"][data-custom-content] {
+    grid-area: quiet-stop;
+  }
+
+  [data-slot="file-input-dropzone"]:has(> [data-slot="kind-composer-send-menu"]:not([hidden])):has(
+    [data-slot="kind-composer-stop"][data-custom-content]:not([hidden])
+  ) {
+    --kind-composer-stop-track: auto;
+    --kind-composer-areas: "queue queue queue queue" "context context context context"
+      "attachments attachments attachments attachments" "input input input input"
+      "attach restored quiet-stop send";
   }
 
   /* Web's Menu element sits between the pill and its buttons. */

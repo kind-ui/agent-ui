@@ -21,13 +21,13 @@
 <parts.Root {...props} bind:wrap><parts.Surface
   >{#if header}<parts.Header
     ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
-    ><parts.Retry>Retry</parts.Retry
+    ><parts.Retry>{#snippet children({ label }: { label: string })}{label}{/snippet}</parts.Retry
     ><parts.ZoomOut
     /><parts.ZoomReset
     /><parts.ZoomIn
     /><parts.View
     /><parts.Wrap
-    /><parts.Copy
+    /><parts.Copy nativeButton
     /><parts.FullScreen /></parts.Header
   >{/if}<CodeBlockContent streaming={props.streaming}
   />{#if props.diagram}<parts.Diagram />{/if}</parts.Surface

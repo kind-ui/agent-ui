@@ -46,15 +46,19 @@ export interface ChatLike<UI extends UIMessage = UIMessage> {
     reason?: string;
   }): void | PromiseLike<void>;
   /** Answers a client tool, one without `execute`. Every AI SDK chat has it; `actions.answer` needs it. */
-  addToolOutput?(output: {
-    tool: string;
-    toolCallId: string;
-    state?: "output-available" | "output-error";
-    output?: unknown;
-    errorText?: string;
-  }): void | PromiseLike<void>;
+  addToolOutput?:
+    | {
+        addToolOutput(output: {
+          tool: string;
+          toolCallId: string;
+          state?: "output-available" | "output-error";
+          output?: unknown;
+          errorText?: string;
+        }): void | PromiseLike<void>;
+      }["addToolOutput"]
+    | undefined;
   /** The messages waiting to be sent, with `experimental_queue: true`. In AI SDK 7.1 and later. */
-  readonly experimental_queuedMessages?: readonly UI[];
+  readonly experimental_queuedMessages?: readonly UI[] | undefined;
   /** Removes a queued message so it isn't sent. */
   experimental_removeQueuedMessage?(id: string): void;
   /** Stops the turn and sends the queued message next. */

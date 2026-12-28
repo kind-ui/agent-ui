@@ -1,6 +1,7 @@
 import { connectionStatusPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
+import { useMessages, withMessages, withProvided } from "./internal/messages.js";
 
 const parts = createParts(connectionStatusPrimitive, {
   root: "div",
@@ -10,7 +11,7 @@ const parts = createParts(connectionStatusPrimitive, {
 });
 
 /** The bare root, for arranging the parts yourself. */
-export const ConnectionStatusRoot = parts.Root;
+export const ConnectionStatusRoot = withMessages(parts.Root, "ConnectionStatusRoot");
 export const ConnectionStatusMark = parts.Mark;
 
 /** The state's words, or the countdown while reconnecting, unless you fill the default slot. */
@@ -47,8 +48,9 @@ export const ConnectionStatus = defineComponent({
   name: "ConnectionStatus",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     return () =>
-      h(parts.Root, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         render: slots.render,
         default: () => [h(ConnectionStatusMark), h(ConnectionStatusText), h(ConnectionStatusRetry)],
       });

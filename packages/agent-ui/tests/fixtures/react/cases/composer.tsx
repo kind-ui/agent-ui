@@ -1,4 +1,9 @@
-import type { ComposerDraft, MotionMode } from "@kind-ui/agent-ui/core";
+import {
+  type AttachmentItem,
+  type ComposerDraft,
+  createComposerController,
+  type MotionMode,
+} from "@kind-ui/agent-ui/core";
 import { useEffect, useState } from "react";
 import { Attachments } from "../../../../src/react/attachments.js";
 import {
@@ -19,10 +24,10 @@ import { Queue } from "../../../../src/react/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
-  commands,
   draftOptions,
+  fixtureCommands,
+  fixtureMentions,
   history,
-  mentions,
   recorder,
   uploadOptions,
 } from "../../shared/composer.js";
@@ -41,20 +46,27 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
   const [draft, setDraft] = useState<ComposerDraft>({ text: "", tokens: [], attachments: [] });
   const [draftKey, setDraftKey] = useState(params.get("draftKey") ?? "chat-1");
   const [uploads] = useState(() => uploadOptions(params));
+  const [portal, setPortal] = useState<HTMLDivElement | null>(null);
+  const [controller] = useState(createComposerController);
+  const [hostItems, setHostItems] = useState<AttachmentItem[]>();
   useEffect(() => {
     Object.assign(window, {
       unmountComposer: () => setMounted(false),
       remountComposer: () => setMounted(true),
       setDraftKey,
+      composerEditor: controller,
+      setHostItems,
     });
-  }, []);
+  }, [controller]);
   if (!mounted) return null;
   return (
     <div className="mx-auto max-w-xl p-6">
+      {params.has("trigger-portal") ? <div data-trigger-portal="" ref={setPortal} /> : null}
       <Composer
         aria-label="Message"
-        mentions={mentions}
-        commands={commands}
+        controller={controller}
+        mentions={fixtureMentions(params)}
+        commands={fixtureCommands(params)}
         history={history}
         accept="image/*,.txt,.md"
         maxSize={3072}
@@ -74,7 +86,15 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         {...(params.has("motion") ? { motion: params.get("motion") as MotionMode } : {})}
       >
         {engine ? <Queue motion={(params.get("motion") as MotionMode | null) ?? undefined} /> : null}
-        <ComposerAttachments />
+        <ComposerAttachments
+          items={hostItems}
+          onRemove={(id) => setHostItems((items) => items?.filter((item) => item.id !== id))}
+          onRetry={(id) =>
+            setHostItems((items) =>
+              items?.map((item) => (item.id === id ? { id, name: item.name, progress: 0 } : item)),
+            )
+          }
+        />
         <ComposerInput
           aria-label="Prompt"
           placeholder="Ask anything. Type @ to mention, / for commands"
@@ -83,12 +103,13 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
               event.preventDefault();
           }}
         >
-          <ComposerTriggerMenu />
+          <ComposerTriggerMenu container={portal ?? undefined} />
         </ComposerInput>
         <ComposerAttach />
         <ComposerRestored />
-        <ComposerSubmit />
-        <ComposerStop />
+        <ComposerSubmit>{params.has("custom") ? "Send prompt" : undefined}</ComposerSubmit>
+        <ComposerStop>{params.has("custom") ? "Stop reply" : undefined}</ComposerStop>
+        {params.has("custom") ? <span data-unplaced>Unplaced control</span> : null}
         {engine ? (
           <>
             <div style={{ gridArea: "restored" }}>

@@ -20,7 +20,7 @@ export type SubagentOptions = StepOptions & {
    * Called when the subagent is stopped. Shows the Stop button while set and the subagent hasn't finished. Return
    * a promise to keep Stop pending until it settles: a rejection makes it available again.
    */
-  onCancel?: () => unknown;
+  onCancel?: (() => unknown) | undefined;
   /**
    * Whether an agent needs a person to approve its actions on the subagent. UI SDK marks a whole component, so
    * `expand` and `collapse` ask too.

@@ -125,11 +125,24 @@ export function defineChangeReview(): void {
           }
           const diff = el.querySelector<KindDiffElement>("kind-change-review-diff > kind-diff");
           if (!diff) return;
-          const { current, onKeep, onUndo, onOpenChange, onViewChange, ...props } = api.diffState(state);
+          const {
+            current,
+            onKeep,
+            onUndo,
+            onOpenChange,
+            onViewChange,
+            highlight,
+            keepLabel,
+            undoLabel,
+            ...props
+          } = api.diffState(state);
           write(diff, "keepHandler", onKeep);
           write(diff, "undoHandler", onUndo);
           write(diff, "openHandler", onOpenChange);
           write(diff, "viewHandler", onViewChange);
+          write(diff, "highlight", highlight);
+          write(diff, "keepLabel", keepLabel);
+          write(diff, "undoLabel", undoLabel);
           Object.assign(diff, props);
           const file = diff.querySelector(":scope > kind-change-review-file");
           if (current === null) {

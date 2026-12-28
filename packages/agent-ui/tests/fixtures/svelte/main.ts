@@ -7,7 +7,7 @@ const params = new URLSearchParams(location.search);
 const name = params.get("c") ?? "";
 const variant = params.get("case") ?? "";
 const path = casePath(name);
-if (path)
+if (import.meta.env.DEV && path)
   document.head.append(Object.assign(document.createElement("script"), { type: "module", src: path }));
 const fixture = await loadCase(name, variant);
 const target = document.getElementById("root") as HTMLElement;

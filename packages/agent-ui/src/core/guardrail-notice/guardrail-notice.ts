@@ -1,6 +1,7 @@
 import { type ChangeDetails, createChange, hiddenAttrs, openAttrs, type SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { definePrimitive } from "../define-primitive.js";
+import type { Labels, Translate } from "../messages.js";
 import {
   type NoticeApi,
   type NoticeOptions,
@@ -9,10 +10,13 @@ import {
   noticeBase,
 } from "../notice/base.js";
 import { bindStepPanel } from "../step/base.js";
+import { GUARDRAIL_NOTICE_MESSAGES, type GuardrailNoticeMessages } from "./messages.js";
 
 export type GuardrailNoticeOpenChangeReason = "trigger-press" | "find-in-page" | "imperative";
 
-export type GuardrailNoticeOptions = Omit<NoticeOptions, "variant" | "label"> & {
+export type GuardrailNoticeOptions = Omit<NoticeOptions, "variant" | "label" | "labels"> & {
+  /** Replacements for the notice's words, over `messages.guardrailNotice` and `messages.notice`. */
+  labels?: Labels<GuardrailNoticeMessages>;
   /**
    * How the notice reads: its icon and colors.
    * @default "warning"
@@ -41,7 +45,9 @@ export type GuardrailNoticeOptions = Omit<NoticeOptions, "variant" | "label"> & 
   onOpenChange?: (open: boolean, details: ChangeDetails<GuardrailNoticeOpenChangeReason>) => void;
 };
 
-export type GuardrailNoticeState = NoticeState & {
+export type GuardrailNoticeState = Omit<NoticeState, "t"> & {
+  /** Reads the notice's words, from `labels`, `messages` and the English defaults. */
+  t: Translate<GuardrailNoticeMessages>;
   /** The `reason`, or empty. */
   reason: string;
   /** The `detail`, or empty. */
@@ -83,7 +89,7 @@ type GuardrailNoticeSlots = {
   icon: Slot;
   title: Slot<{ label: string }>;
   reason: Slot<{ reason: string }>;
-  "detail-trigger": Slot;
+  "detail-trigger": Slot<{ label: string }>;
   detail: Slot<{ detail: string }>;
   description: Slot;
   actions: Slot;
@@ -100,9 +106,15 @@ export type GuardrailNoticePrimitive = ReturnType<
   >
 >;
 
-const base = noticeBase<GuardrailNoticeState, GuardrailNoticeApi, GuardrailNoticeOptions>({
+const base = noticeBase<
+  GuardrailNoticeState,
+  GuardrailNoticeApi,
+  GuardrailNoticeOptions,
+  GuardrailNoticeMessages
+>({
+  messages: GUARDRAIL_NOTICE_MESSAGES,
   variant: "warning",
-  label: (options) => (options.blocking ? "Response blocked" : "Response filtered"),
+  label: (options, t) => t(options.blocking ? "blocked" : "filtered"),
   urgent: (options) => options.blocking === true,
 });
 
@@ -189,11 +201,12 @@ export const guardrailNoticePrimitive: GuardrailNoticePrimitive = definePrimitiv
         state: (state) => ({ reason: state.reason }),
         attrs: () => ({ "data-notice-part": "reason" }),
       }),
-      "detail-trigger": slot({
+      "detail-trigger": slot<BaseSlotProps, { label: string }>({
         role: "button",
         focus: "native",
         present: (state) => state.detail !== "",
         press: ({ api }, event) => api.toggle(event),
+        state: (state) => ({ label: state.t("why") }),
         attrs: (state, part) => ({
           type: "button",
           "aria-expanded": String(state.open),

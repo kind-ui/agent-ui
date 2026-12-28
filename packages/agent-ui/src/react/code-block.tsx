@@ -3,6 +3,7 @@
 import { codeBlockPrimitive, type Token } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, CSSProperties } from "react";
+import { useMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -44,19 +45,20 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
  * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
  */
 export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
+  const messages = useMessages();
   return (
-    <parts.Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <parts.Surface>
         {header && (
           <parts.Header>
             <parts.Language>{({ language }) => language}</parts.Language>
-            <parts.Retry>Retry</parts.Retry>
+            <parts.Retry>{({ label }) => label}</parts.Retry>
             <parts.ZoomOut />
             <parts.ZoomReset />
             <parts.ZoomIn />
             <parts.View />
             <parts.Wrap />
-            <parts.Copy />
+            <parts.Copy nativeButton />
             <parts.FullScreen />
           </parts.Header>
         )}
@@ -68,8 +70,9 @@ export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
 }
 
 export function toolCodeBlock(props: Omit<CodeBlockProps, "header" | "diagram">) {
+  const messages = useMessages();
   return (
-    <parts.Root {...props}>
+    <parts.Root {...props} messages={props.messages ?? messages}>
       <KindScrollArea stickToEnd={props.streaming ?? false}>{SCROLL_CONTENT}</KindScrollArea>
     </parts.Root>
   );

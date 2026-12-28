@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { coldStyleVisits, startTrace } from "../budgets/cold-render.js";
 import { type Budgets, budgets as react } from "../budgets/react.js";
 import { budgets as solid } from "../budgets/solid.js";
 import { budgets as svelte } from "../budgets/svelte.js";
@@ -146,7 +147,7 @@ function instrument() {
 test.use({ trace: "off" });
 test.beforeEach(({ page }, testInfo) => {
   useBudgets(testInfo);
-  return page.addInitScript(instrument);
+  if (process.env.KIND_COLD_RENDER !== "1") return page.addInitScript(instrument);
 });
 
 const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -384,6 +385,83 @@ test("mounting an AI SDK chat of 50 and of 1,000 messages", async ({ page }) => 
     nodes.push(mounted.nodes);
   }
   expect(nodes[1]).toBeLessThanOrEqual((nodes[0] as number) * 1.1);
+});
+
+// Count each style visit, including repeat visits to the same element. Timings are diagnostic only.
+const coldStyleLimits = {
+  react: { mount: 250_000, scroll: 1_050_000 },
+  web: { mount: 250_000, scroll: 975_000 },
+  vue: { mount: 120_000, scroll: 1_100_000 },
+  svelte: { mount: 155_000, scroll: 885_000 },
+  solid: { mount: 155_000, scroll: 885_000 },
+};
+
+test("cold render of a heavy thread", async ({ page, browserName }, testInfo) => {
+  test.skip(process.env.KIND_COLD_RENDER !== "1", "Requires production fixture builds");
+  test.skip(browserName !== "chromium", "CDP style recalculation metrics require Chromium");
+  test.setTimeout(60_000);
+  const trace = process.env.KIND_COLD_TRACE === "1";
+  const client = await page.context().newCDPSession(page);
+  const stopTrace = await startTrace(client, trace);
+  let capture: Buffer;
+  let timings: { mountMs: number; scrollMs: number; medianFrameMs: number; worstFrameMs: number };
+  try {
+    await page.goto("/?c=ai-sdk-chat&case=grouped-heavy-thread", { waitUntil: "commit" });
+    const mounted = await page.waitForFunction(() => {
+      const viewport = document.querySelector('[data-slot="kind-conversation-viewport"][data-following]');
+      const headings = viewport?.querySelectorAll("h2");
+      if (
+        viewport &&
+        viewport.scrollTop > 0 &&
+        headings?.[headings.length - 1]?.textContent === "Feature 11 review"
+      ) {
+        return performance.mark("heavy-thread-mounted").startTime;
+      }
+      return 0;
+    });
+    const mountMs = await mounted.jsonValue();
+    const viewport = page.locator('[data-slot="kind-conversation-viewport"]');
+    const stats = await viewport.evaluate(async (el) => {
+      const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      let previous = await nextFrame();
+      performance.mark("heavy-thread-scroll-start");
+      const scrollStart = previous;
+      const frameTimes: number[] = [];
+      const step = el.clientHeight * 0.75;
+      for (let index = 0; index < 120 && el.scrollTop > 1; index++) {
+        el.scrollTop -= step;
+        for (let frame = 0; frame < 3; frame++) {
+          const now = await nextFrame();
+          frameTimes.push(now - previous);
+          previous = now;
+        }
+      }
+      performance.mark("heavy-thread-scroll-end");
+      frameTimes.sort((a, b) => a - b);
+      return {
+        scrollMs: previous - scrollStart,
+        medianFrameMs: frameTimes[Math.floor(frameTimes.length / 2)] ?? 0,
+        worstFrameMs: frameTimes.at(-1) ?? 0,
+        scrollTop: el.scrollTop,
+      };
+    });
+    timings = { mountMs, ...stats };
+    expect(stats.scrollTop).toBeLessThanOrEqual(1);
+    await expect(viewport.getByRole("heading", { name: "Feature 1 review" })).toBeVisible();
+  } finally {
+    try {
+      capture = await stopTrace(trace ? testInfo.outputPath("chromium-cold-thread.json") : undefined);
+    } finally {
+      await client.detach();
+    }
+  }
+  const style = coldStyleVisits(capture);
+  console.log(`${testInfo.project.name} ${JSON.stringify({ ...timings, ...style })}`);
+  const limit = coldStyleLimits[layerOf(testInfo)];
+  expect(style.mountStyleVisits).toBeGreaterThan(0);
+  expect(style.mountStyleVisits).toBeLessThanOrEqual(limit.mount);
+  expect(style.scrollStyleVisits).toBeGreaterThan(0);
+  expect(style.scrollStyleVisits).toBeLessThanOrEqual(limit.scroll);
 });
 
 // Scrolling a long chat renders only the rows that come into view: rows still in view keep their objects, so none

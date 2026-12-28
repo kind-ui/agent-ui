@@ -2,7 +2,7 @@
 // Builds the registry from registry/catalog.mjs with the pinned shadcn CLI (spec §9.2).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import catalog from "../registry/catalog.mjs";
@@ -33,10 +33,17 @@ const frameworkPackages = {
 
 /** Where shadcn writes a file in the consumer: React beside its `ui` components, other layers under `ui/<layer>`. */
 export function targetOf(file) {
-  if (file.startsWith(`${sourceDir}react/`)) return `@ui/${file.slice(`${sourceDir}react/`.length)}`;
-  const layer = /^(web|vue|svelte|solid)\//.exec(file.slice(sourceDir.length))?.[1];
-  if (file.startsWith(sourceDir) && layer) return `@ui/${file.slice(sourceDir.length)}`;
-  return `@ui/${file.split("/").at(-1)}`;
+  const match =
+    file.startsWith(sourceDir) && /^(react|web|vue|svelte|solid)\/(.+)$/.exec(file.slice(sourceDir.length));
+  if (!match) return `@ui/${basename(file)}`;
+  const [, layer, path] = match;
+  const target = layer === "svelte" ? path : path.replaceAll("/", "-");
+  return `@ui/${layer === "react" ? "" : `${layer}/`}${target}`;
+}
+
+export function installedFilePath({ path, target }) {
+  // With --path shadcn uses the source basename, not the target.
+  return posix.join(posix.dirname(path), posix.basename(target));
 }
 
 function resolveImport(from, specifier) {
@@ -55,7 +62,8 @@ function importsOf(file, text) {
 }
 
 /**
- * A file as the registry ships it: relative `.js` specifiers that name a `.ts` or `.tsx` source lose their
+ * A file as the registry ships it: imports follow consumer targets, where private modules are siblings so
+ * shadcn's `--path` flattening does not break them. Relative `.js` specifiers for TS sources lose their
  * extension (`./markdown.js` becomes `./markdown`), since Turbopack, and webpack without `extensionAlias`, never
  * map `./name.js` to `name.tsx`. `.svelte`, asset and real `.js` imports stay as written; `src/` keeps NodeNext's.
  */
@@ -63,15 +71,23 @@ export function registryContent(file) {
   const path = resolve(root, file);
   const text = readFileSync(path, "utf8");
   if (!/\.(tsx?|svelte)$/.test(file)) return text;
-  const sources = new Set(
-    importsOf(file, text).filter(
-      (specifier) =>
-        /^\.\.?\/.*\.js$/.test(specifier) && /\.tsx?$/.test(resolveImport(path, specifier) ?? ""),
-    ),
-  );
-  return text.replace(/(["'])(\.\.?\/[^"'\n]*)\.js\1/g, (literal, quote, base) =>
-    sources.has(`${base}.js`) ? `${quote}${base}${quote}` : literal,
-  );
+  const imports = new Map();
+  for (const specifier of importsOf(file, text)) {
+    if (!/^\.\.?\//.test(specifier)) continue;
+    const source = resolveImport(path, specifier);
+    if (!source || !existsSync(source)) continue;
+    const repoPath = relative(root, source).split(sep).join("/");
+    const to =
+      file.startsWith(sourceDir) && repoPath.startsWith(sourceDir)
+        ? posix.relative(posix.dirname(targetOf(file)), targetOf(repoPath))
+        : relative(dirname(path), source).split(sep).join("/");
+    const target = to.replace(/\.tsx?$/, "");
+    imports.set(specifier, target.startsWith("../") ? target : `./${target}`);
+  }
+  return text.replace(/(["'])(\.\.?\/[^"'\n]*)\1/g, (literal, quote, specifier) => {
+    const target = imports.get(specifier);
+    return target ? `${quote}${target}${quote}` : literal;
+  });
 }
 
 /** Errors that make the catalog unbuildable; empty when it is sound. */
@@ -194,6 +210,9 @@ function build() {
   run([SHADCN, "registry", "validate", registryPath]);
   run([SHADCN, "build", registryPath, "--output", relative(root, join(outDir, "r"))]);
 
+  const indexPath = join(outDir, "r", "registry.json");
+  const index = JSON.parse(readFileSync(indexPath, "utf8"));
+  const byName = new Map(index.items.map((item) => [item.name, item]));
   for (const item of catalog.items) {
     const builtFile = join(outDir, "r", `${item.name}.json`);
     const built = JSON.parse(readFileSync(builtFile, "utf8"));
@@ -203,9 +222,12 @@ function build() {
         throw new Error(`${item.name}: ${item.files[index]} differs from its source after the build`);
       }
       file.content = registryContent(item.files[index]);
+      file.path = installedFilePath(file);
     });
+    byName.get(item.name).files = built.files.map(({ content, ...file }) => file);
     writeFileSync(builtFile, `${JSON.stringify(built, null, 2)}\n`);
   }
+  writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`);
   console.log(`built ${catalog.items.length} items into ${relative(root, join(outDir, "r"))}`);
 }
 

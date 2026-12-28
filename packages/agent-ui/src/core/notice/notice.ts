@@ -2,18 +2,27 @@ import type { SlotDefinition } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { createCopy } from "../clipboard.js";
 import { definePrimitive } from "../define-primitive.js";
+import type { Labels, Translate } from "../messages.js";
 import {
   type NoticeApi as BaseApi,
   type NoticeOptions as BaseOptions,
   type NoticeState as BaseState,
   noticeBase,
 } from "./base.js";
+import { NOTICE_MESSAGES, type NoticeMessages } from "./messages.js";
 
-export type NoticeOptions = BaseOptions & {
+export type NoticeOptions = Omit<BaseOptions, "labels"> & {
+  /** Replacements for the notice's words, over `messages.notice`. Each one left out keeps its default. */
+  labels?: Labels<NoticeMessages>;
   /** Shareable error details. Omit to hide the copy button. */
   copyText?: string;
 };
-export type NoticeState = BaseState & { copyText: string; copied: boolean };
+export type NoticeState = Omit<BaseState, "t"> & {
+  copyText: string;
+  copied: boolean;
+  /** Reads the notice's words, from `labels`, `messages` and the English defaults. */
+  t: Translate<NoticeMessages>;
+};
 export type NoticeApi = BaseApi & { copy: (() => Promise<boolean>) | undefined };
 
 type Slot<Public extends object = Record<never, never>> = SlotDefinition<
@@ -36,13 +45,16 @@ export type NoticePrimitive = ReturnType<
       description: Slot;
       reset: Slot<{ text: string }>;
       actions: Slot;
-      copy: Slot;
+      copy: Slot<{ label: string }>;
       dismiss: Slot;
     }
   >
 >;
 
-const base = noticeBase<NoticeState, NoticeApi, NoticeOptions>({ alertOnError: true });
+const base = noticeBase<NoticeState, NoticeApi, NoticeOptions, NoticeMessages>({
+  messages: NOTICE_MESSAGES,
+  alertOnError: true,
+});
 
 export const noticePrimitive: NoticePrimitive = definePrimitive({
   name: "kind-notice",
@@ -56,7 +68,7 @@ export const noticePrimitive: NoticePrimitive = definePrimitive({
   sync: (options) => ({ ...base.sync(options), copyText: options.copyText ?? "" }),
   api: (context) => {
     const notice = base.api(context);
-    const copy = createCopy(context);
+    const copy = createCopy(context, "copied", (word) => context.store.get().t(word));
     return {
       ...notice,
       get dismiss() {
@@ -70,11 +82,12 @@ export const noticePrimitive: NoticePrimitive = definePrimitive({
   },
   slots: (slot) => ({
     ...base.slots(slot),
-    copy: slot({
+    copy: slot<BaseSlotProps, { label: string }>({
       role: "button",
       focus: "native",
       present: (state) => state.variant === "error" && state.copyText !== "",
       press: ({ api }) => api.copy?.(),
+      state: (state) => ({ label: state.t("copyError") }),
       attrs: (state) => ({
         type: "button",
         "data-notice-part": "copy",

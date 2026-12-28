@@ -1,6 +1,7 @@
 import { codeBlockPrimitive, type Token } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
+import { useMessages, withProvided } from "./internal/messages.js";
 import {
   KindScrollArea,
   KindScrollAreaContent,
@@ -62,8 +63,9 @@ export const toolCodeBlock = defineComponent({
     streaming: { type: Boolean, default: undefined },
   },
   setup(props, { attrs }) {
+    const messages = useMessages();
     return () =>
-      h(parts.Root, { ...attrs, streaming: props.streaming }, () =>
+      h(parts.Root, withProvided({ ...attrs, streaming: props.streaming }, messages), () =>
         h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
       );
   },
@@ -82,31 +84,28 @@ export const CodeBlock = defineComponent({
     streaming: { type: Boolean, default: undefined },
   },
   setup(props, { attrs, slots }) {
+    const messages = useMessages();
     const body = () => [
       props.header &&
         h(parts.Header, null, () => [
           h(parts.Language, null, {
             default: ({ state }: { state: { language: string | undefined } }) => state.language,
           }),
-          h(parts.Retry, null, () => "Retry"),
+          h(parts.Retry, null, { default: ({ state }: { state: { label: string } }) => state.label }),
           h(parts.ZoomOut),
           h(parts.ZoomReset),
           h(parts.ZoomIn),
           h(parts.View),
           h(parts.Wrap),
-          h(parts.Copy),
+          h(parts.Copy, { nativeButton: true }),
           h(parts.FullScreen),
         ]),
       h(KindScrollArea, { stickToEnd: props.streaming ?? false }, scrollContent),
     ];
     return () =>
-      h(
-        parts.Root,
-        { ...attrs, streaming: props.streaming },
-        {
-          ...slots,
-          default: () => h(parts.Surface, null, () => [...body(), attrs.diagram && h(parts.Diagram)]),
-        },
-      );
+      h(parts.Root, withProvided({ ...attrs, streaming: props.streaming }, messages), {
+        ...slots,
+        default: () => h(parts.Surface, null, () => [...body(), attrs.diagram && h(parts.Diagram)]),
+      });
   },
 });

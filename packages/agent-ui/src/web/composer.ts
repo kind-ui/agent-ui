@@ -12,7 +12,7 @@ import {
   composerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton, wrappedChild } from "@ui-sdk/web";
-import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
+import type { AttributeProperties, UiChangeEvent, UiElement, UiPartElement } from "@ui-sdk/web/events";
 import type { Token } from "@ui-sdk/web/token-input";
 import { defineAttachments } from "./attachments.js";
 import { defineInternalMenu, menuElement, placeMenuChild } from "./internal/menu.js";
@@ -24,6 +24,7 @@ const SEND_MENU = `<kind-internal-menu><ui-menu><kind-composer-steer><button></b
 // element returns to the page.
 const owned = new WeakSet<Element>();
 const drawn = new WeakMap<Element, unknown>();
+const drawAttachmentParts = new WeakMap<HTMLElement, () => void>();
 const previousCodecs = new WeakMap<Element, unknown>();
 
 const write = (el: Element | null, text: string) => {
@@ -79,6 +80,12 @@ function assign(el: Element | null, properties: Record<string, unknown>): void {
 
 // The Trigger Menu's hint, status and category heading, added once, as React's `ComposerTriggerMenu` renders them.
 function drawTriggerParts(menu: Element, label: string | null): void {
+  if (!menu.querySelector(":scope > template")) {
+    menu.insertAdjacentHTML(
+      "afterbegin",
+      "<template><ui-trigger-menu-content data-composer-trigger-popup></ui-trigger-menu-content><ui-trigger-menu-item data-composer-trigger-default></ui-trigger-menu-item></template>",
+    );
+  }
   if (!menu.querySelector(":scope > ui-trigger-menu-status")) {
     menu.insertAdjacentHTML(
       "afterbegin",
@@ -86,6 +93,7 @@ function drawTriggerParts(menu: Element, label: string | null): void {
     );
   }
   const content = menu.querySelector(":scope > ui-trigger-menu-content");
+  content?.toggleAttribute("data-composer-trigger-popup", true);
   if (content && !content.querySelector(":scope > kind-composer-trigger-heading")) {
     content.insertAdjacentHTML(
       "afterbegin",
@@ -97,12 +105,25 @@ function drawTriggerParts(menu: Element, label: string | null): void {
 
 // The list draws its items from data with only their labels, so each gets its description and category mark here.
 function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void {
-  for (const item of menu.querySelectorAll("ui-trigger-menu-item:not([data-composer-row])")) {
-    const row = rowOf(item.getAttribute("value") ?? "");
+  for (const item of menu.querySelectorAll<HTMLElement>(
+    "ui-trigger-menu-item[data-composer-trigger-default]:not([data-composer-row])",
+  )) {
+    const row = rowOf(item.getAttribute("value") ?? "", item.getAttribute("label") ?? undefined);
     item.setAttribute("data-composer-row", "");
-    if (row?.description) item.insertAdjacentHTML("beforeend", '<span data-description=""></span>');
-    write(item.querySelector("[data-description]"), row?.description ?? "");
-    if (row?.category)
+    if (!row) continue;
+    item.ariaLabel = row.label;
+    const label = document.createElement("span");
+    label.dataset.composerTriggerLabel = "";
+    label.textContent = row.label;
+    item.replaceChildren(label);
+    if (row.description) {
+      item.title = row.description;
+      const description = document.createElement("span");
+      description.dataset.description = "";
+      description.textContent = row.description;
+      item.append(description);
+    }
+    if (row.category)
       item.insertAdjacentHTML("beforeend", '<span data-composer-category aria-hidden="true"></span>');
   }
 }
@@ -215,10 +236,37 @@ export function defineComposer(): void {
           set: (api, value) => api.setValue(value ?? ""),
         },
       },
-      api: ["getValue", "setValue", "appendText", "insertToken", "removeAttachment", "submit"],
+      api: [
+        "getValue",
+        "setValue",
+        "appendText",
+        "insertText",
+        "focusEditor",
+        "getSelection",
+        "insertToken",
+        "removeAttachment",
+        "submit",
+      ],
       render: (el, instance) => {
         const api = instance.api as ComposerApi;
         let lengthAlert: HTMLElement | undefined;
+        let attachmentPart: HTMLElement | undefined;
+        const drawAttachments = () => {
+          const parts = el.querySelector("kind-composer-attachments");
+          if (attachmentPart && attachmentPart !== parts) drawAttachmentParts.delete(attachmentPart);
+          attachmentPart = parts ?? undefined;
+          if (!parts) return;
+          drawAttachmentParts.set(parts, drawAttachments);
+          const { onRemove, onRetry, ...attachments } = api.partState.attachments(
+            instance.get() as ComposerState,
+            parts,
+          );
+          assign(parts.querySelector("kind-attachments"), {
+            ...attachments,
+            removeHandler: onRemove,
+            retryHandler: onRetry,
+          });
+        };
         const draw = () => {
           const sendMenu = el.querySelector("kind-composer-send-menu");
           if (sendMenu && !sendMenu.firstElementChild) sendMenu.innerHTML = SEND_MENU;
@@ -267,8 +315,8 @@ export function defineComposer(): void {
           const menu = el.querySelector("kind-composer-trigger-menu ui-trigger-menu");
           if (menu) {
             const { triggers, controller } = api.partState.triggerMenu(state);
-            assign(menu, { triggers, controller });
             drawTriggerParts(menu, state.triggerCategory);
+            assign(menu, { triggers, controller });
             drawTriggerRows(menu, api.triggerRow);
           }
           const { controller, open, items } = api.partState.sendMenu(state);
@@ -286,12 +334,7 @@ export function defineComposer(): void {
           if (content) drawSendItems(content, items);
           for (const controls of el.querySelectorAll("kind-composer-controls"))
             drawControls(controls, state.controlsFit);
-          const { onRemove, onRetry, ...attachments } = api.partState.attachments(state);
-          assign(el.querySelector("kind-composer-attachments kind-attachments"), {
-            ...attachments,
-            removeHandler: onRemove,
-            retryHandler: onRetry,
-          });
+          drawAttachments();
         };
         draw();
         const unsubscribe = instance.subscribe(draw);
@@ -302,6 +345,7 @@ export function defineComposer(): void {
         });
         arrivals.observe(el, { childList: true, subtree: true });
         return () => {
+          if (attachmentPart) drawAttachmentParts.delete(attachmentPart);
           unsubscribe();
           arrivals.disconnect();
         };
@@ -312,7 +356,10 @@ export function defineComposer(): void {
     "trigger-menu": "kind-composer-trigger-menu",
     "trigger-heading": "kind-composer-trigger-heading",
     "trigger-back": "kind-composer-trigger-back",
-    attachments: "kind-composer-attachments",
+    attachments: {
+      tag: "kind-composer-attachments",
+      changed: (part) => drawAttachmentParts.get(part)?.(),
+    },
     submit: { tag: "kind-composer-submit", target: wrappedButton, display: "contents" },
     steer: { tag: "kind-composer-steer", target: wrappedButton, display: "contents" },
     "send-menu": "kind-composer-send-menu",
@@ -355,7 +402,15 @@ export interface KindComposerElement
   upload?: ComposerOptions["upload"];
   api: Pick<
     ComposerApi,
-    "getValue" | "setValue" | "appendText" | "insertToken" | "removeAttachment" | "submit"
+    | "getValue"
+    | "setValue"
+    | "appendText"
+    | "insertText"
+    | "focusEditor"
+    | "getSelection"
+    | "insertToken"
+    | "removeAttachment"
+    | "submit"
   >;
 }
 
@@ -366,7 +421,12 @@ declare global {
     "kind-composer-trigger-menu": HTMLElement;
     "kind-composer-trigger-heading": HTMLElement;
     "kind-composer-trigger-back": HTMLElement;
-    "kind-composer-attachments": HTMLElement;
+    "kind-composer-attachments": UiPartElement<
+      typeof composerPrimitive,
+      "attachments",
+      never,
+      "items" | "onRemove" | "onRetry"
+    >;
     "kind-composer-submit": HTMLElement;
     "kind-composer-stash": HTMLElement;
     "kind-composer-restore-stash": HTMLElement;

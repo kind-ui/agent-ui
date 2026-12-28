@@ -29,7 +29,7 @@ export const mentions: (ComposerTriggerItem | ComposerMentionCategory)[] = [
     label: "Files",
     group: "Context",
     items: [
-      { value: "file:src/app.ts", label: "src/app.ts" },
+      { value: "files", label: "src/app.ts" },
       { value: "file:README.md", label: "README.md" },
     ],
   },
@@ -64,6 +64,29 @@ export const commands: ComposerCommand[] = [
     arguments: [{ name: "tone", hint: "<tone>", required: true, items: ["brief", "detailed"] }],
   },
 ];
+
+export const longCommandDescription =
+  "Summarize the current thread and list the next steps without changing the original text. "
+    .repeat(4)
+    .trim();
+
+export const longCategoryLabel = "Files and folders in the current workspace and every open project";
+
+const longCommands: ComposerCommand[] = Array.from({ length: 60 }, (_, index) => ({
+  value: `command-${index + 1}`,
+  label: `command-${index + 1}`,
+  description: longCommandDescription,
+}));
+
+const longMentions = mentions.map((item) =>
+  item.value === "files" ? { ...item, label: longCategoryLabel } : item,
+);
+
+export const fixtureCommands = (params: URLSearchParams) =>
+  params.has("long-commands") ? longCommands : commands;
+
+export const fixtureMentions = (params: URLSearchParams) =>
+  params.has("long-commands") ? longMentions : mentions;
 
 export const history = ["What changed in the last release?", "Summarize the open issues"];
 

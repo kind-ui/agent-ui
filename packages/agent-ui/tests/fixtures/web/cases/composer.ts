@@ -5,10 +5,10 @@ import { defineQueue } from "../../../../src/web/queue.js";
 import {
   attachmentItems,
   attachmentsHost,
-  commands,
   draftOptions,
+  fixtureCommands,
+  fixtureMentions,
   history,
-  mentions,
   recorder,
   uploadOptions,
 } from "../../shared/composer.js";
@@ -69,13 +69,33 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     engine,
   );
   const composer = root.querySelector("kind-composer") as KindComposerElement;
+  const attachments = root.querySelector("kind-composer-attachments");
+  if (attachments) {
+    attachments.onRemove = (id) => {
+      attachments.items = attachments.items?.filter((item) => item.id !== id);
+    };
+    attachments.onRetry = (id) => {
+      attachments.items = attachments.items?.map((item) =>
+        item.id === id ? { id, name: item.name, progress: 0 } : item,
+      );
+    };
+  }
+  if (params.has("custom")) {
+    const submit = root.querySelector("kind-composer-submit > button");
+    const stop = root.querySelector("kind-composer-stop > button");
+    if (submit) submit.textContent = "Send prompt";
+    if (stop) stop.textContent = "Stop reply";
+    root
+      .querySelector("ui-file-input-dropzone")
+      ?.insertAdjacentHTML("beforeend", "<span data-unplaced>Unplaced control</span>");
+  }
   root.querySelector("[data-finish]")?.addEventListener("click", () => {
     composer.running = false;
   });
   const { onSubmit, onStop } = recorder();
   Object.assign(composer, {
-    mentions,
-    commands,
+    mentions: fixtureMentions(params),
+    commands: fixtureCommands(params),
     history,
     canStop: params.has("stop"),
     ...draftOptions(params),
@@ -101,6 +121,10 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     unmountComposer: () => composer.remove(),
     remountComposer: () => full(root, params, submitOn),
     setDraftKey: (key: string) => composer.setAttribute("draft-key", key),
+    composerEditor: composer.api,
+    setHostItems: (items: AttachmentItem[]) => {
+      if (attachments) attachments.items = items;
+    },
   });
 }
 

@@ -1,5 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
+import type { AttachmentItem, ComposerController } from "@kind-ui/agent-ui/core";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  longCategoryLabel,
+  longCommandDescription,
+} from "../../../packages/agent-ui/tests/fixtures/shared/composer.js";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { isWebElements, layerOf } from "../layer.js";
 import { addBack, travel, watchExit } from "../leaving.js";
@@ -9,6 +14,8 @@ type Fixture = {
   kindComposer: { submissions: { draft: Draft; resolve(): void; reject(): void }[]; stops: number[] };
   blockEnter?: boolean;
   unmountComposer(): void;
+  composerEditor: ComposerController;
+  setHostItems(items: AttachmentItem[]): void;
   agent: { act(input: unknown): Promise<{ ok: boolean; error?: string }> };
 };
 
@@ -147,6 +154,143 @@ test("@ and / open the Trigger Menu; choosing inserts a token, Escape closes it"
   await expect(page.getByRole("listbox")).toBeHidden();
 });
 
+test("long slash commands fit the popup and scroll with the active option", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 640 });
+  const editor = await open(page, "case=full&long-commands");
+  await editor.click();
+  await page.keyboard.type("/");
+  const popup = page.locator('[data-slot="trigger-menu-content"]');
+  const list = popup.getByRole("listbox");
+  const options = popup.getByRole("option");
+  await expect(options).toHaveCount(60);
+  await expect
+    .poll(() =>
+      popup.evaluate((element) => {
+        const { width, height, top, bottom, left, right } = element.getBoundingClientRect();
+        return (
+          width <= 512 &&
+          height <= 288 &&
+          top >= 0 &&
+          bottom <= innerHeight &&
+          left >= 0 &&
+          right <= innerWidth
+        );
+      }),
+    )
+    .toBe(true);
+  expect(
+    await options.evaluateAll((rows) =>
+      rows.every((row) => {
+        const description = row.querySelector("[data-description]");
+        return (
+          row.getBoundingClientRect().height <= 36 &&
+          description &&
+          description.clientWidth > 0 &&
+          description.scrollWidth > description.clientWidth &&
+          getComputedStyle(description).textOverflow === "ellipsis"
+        );
+      }),
+    ),
+  ).toBe(true);
+  await expect(options.first()).toHaveAccessibleName("command-1");
+  await expect(options.first()).toHaveAccessibleDescription(longCommandDescription);
+  const last = options.last();
+  await expect(last).not.toBeInViewport();
+  for (let index = 0; index < 59; index++) await editor.press("ArrowDown");
+  const id = await last.getAttribute("id");
+  expect(id).toBeTruthy();
+  await expect(editor).toHaveAttribute("aria-activedescendant", id ?? "");
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
+test("a narrow trigger menu honors custom caps and keeps the category chevron visible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 360 });
+  const editor = await open(page, "case=full&long-commands");
+  await page.addStyleTag({
+    content:
+      ":root { --kind-composer-trigger-menu-max-width: 8rem; --kind-composer-trigger-menu-max-height: 7rem; }",
+  });
+  const popup = page.locator('[data-slot="trigger-menu-content"]');
+  await editor.click();
+  await page.keyboard.type("/");
+  await expect(popup.getByRole("option")).toHaveCount(60);
+  await expect
+    .poll(() =>
+      popup.evaluate((element) => {
+        const { width, height, left, right, top, bottom } = element.getBoundingClientRect();
+        return (
+          width <= 128 &&
+          height <= 112 &&
+          left >= 0 &&
+          right <= innerWidth &&
+          top >= 0 &&
+          bottom <= innerHeight
+        );
+      }),
+    )
+    .toBe(true);
+  await editor.press("Escape");
+  await editor.press("Backspace");
+  await page.keyboard.type("@");
+  const option = popup.getByRole("option", { name: longCategoryLabel });
+  await expect(option).toBeVisible();
+  expect(
+    await option.evaluate((element) => {
+      const label = element.querySelector("[data-composer-trigger-label]");
+      const chevron = element.querySelector("[data-composer-category]")?.getBoundingClientRect();
+      return (
+        label &&
+        label.scrollWidth > label.clientWidth &&
+        chevron &&
+        chevron.right <= element.getBoundingClientRect().right
+      );
+    }),
+  ).toBe(true);
+  await option.click();
+  await expect(popup.getByRole("option", { name: "README.md" })).toBeVisible();
+  await popup.locator('[data-slot="kind-composer-trigger-back"]').click();
+  await expect(option).toBeVisible();
+});
+
+test("a host-authored Web trigger row keeps its label and description", async ({ page }, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Web Components markup");
+  const editor = await open(page);
+  const list = page.locator("ui-trigger-menu-list");
+  await list.evaluate((element) => {
+    element.insertAdjacentHTML(
+      "beforeend",
+      '<ui-trigger-menu-item value="summarize" aria-label="Custom summary" title="Custom help">My summary</ui-trigger-menu-item>',
+    );
+  });
+  await editor.click();
+  await page.keyboard.type("/");
+  const option = list.getByRole("option", { name: "Custom summary" });
+  await expect(option).toHaveText("My summary");
+  await expect(option).toHaveAccessibleDescription("Custom help");
+});
+
+test("a portaled trigger menu reads its caps from the portal container", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react", "React portal fixture");
+  const editor = await open(page, "case=full&long-commands&trigger-portal");
+  await page.addStyleTag({
+    content:
+      "[data-trigger-portal] { --kind-composer-trigger-menu-max-width: 12rem; --kind-composer-trigger-menu-max-height: 8rem; }",
+  });
+  await editor.click();
+  await page.keyboard.type("/");
+  const popup = page.locator('[data-trigger-portal] [data-slot="trigger-menu-content"]');
+  await expect(popup.getByRole("option")).toHaveCount(60);
+  await expect
+    .poll(() =>
+      popup.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return width <= 192 && height <= 128;
+      }),
+    )
+    .toBe(true);
+});
+
 const token = (editor: Locator) => editor.locator('[data-slot="token-input-token"]');
 const loads = (page: Page, how: "resolve" | "reject") =>
   page.evaluate((how) => {
@@ -187,6 +331,132 @@ test("@ lists mentions under their groups; a category lists its own, and Backspa
   await page.keyboard.press("Enter");
   await expect(token(editor)).toHaveText("README.md");
   await expect(editor).not.toContainText("Files");
+});
+
+test("a mention query carries into the category and filters even a child sharing its id", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.click();
+  await page.keyboard.type("@READ");
+  const files = page.getByRole("option", { name: "Files", exact: true });
+  await expect(files).toBeVisible();
+  await files.click();
+  await expect(page.getByRole("option")).toHaveText(["README.md"]);
+  await page.keyboard.press("Enter");
+  await expect(token(editor)).toHaveText("README.md");
+});
+
+test("host editor commands edit at the selection, move the caret and append literal text", async ({
+  page,
+}) => {
+  const editor = await open(page);
+  await editor.fill("axc");
+  await page.evaluate(() => (window as unknown as Fixture).composerEditor.focusEditor(1));
+  await editor.press("Shift+ArrowRight");
+  const selection = () => page.evaluate(() => (window as unknown as Fixture).composerEditor.getSelection());
+  await expect.poll(selection).toEqual({
+    start: 1,
+    end: 2,
+  });
+  await page.evaluate(() => {
+    const api = (window as unknown as Fixture).composerEditor;
+    api.insertText("b");
+    api.insertText("!", "end");
+  });
+  await expect(editor).toHaveText("abc!");
+  await expect(editor).toBeFocused();
+  expect(await selection()).toEqual({
+    start: 4,
+    end: 4,
+  });
+});
+
+test("host attachments block during upload, retry through the host and send alone", async ({
+  page,
+}, info) => {
+  const editor = await open(page);
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const set = (item: AttachmentItem) =>
+    page.evaluate((item) => (window as unknown as Fixture).setHostItems([item]), item);
+  const file = { id: "host-file", name: "report.pdf" };
+  await set({ ...file, error: "upload" });
+  await expect(send).toBeDisabled();
+  const item = page.getByRole("listitem").filter({ hasText: file.name });
+  await item.locator('[data-slot="kind-attachments-retry"]').click();
+  await expect(item).toContainText("Uploading 0%");
+  await set({ ...file, progress: 55 });
+  await expect(item).toContainText("Uploading 55%");
+  await expect(send).toBeDisabled();
+  await set(file);
+  await expect(send).toBeEnabled();
+  if (isWebElements(info)) {
+    await page.evaluate((item) => {
+      const part = document.querySelector("kind-composer-attachments");
+      const composer = document.querySelector("kind-composer");
+      if (!part || !composer) throw new Error("Missing Composer fixture");
+      part.items = [{ ...item, progress: 75 }];
+      composer.api.submit();
+      part.items = [item];
+    }, file);
+    expect(await drafts(page)).toEqual([]);
+  }
+  await editor.press("Enter");
+  expect(await drafts(page)).toEqual([""]);
+  await settle(page, "resolve");
+  await expect(item).toBeVisible();
+  await set({ ...file, removable: false });
+  await expect(item).not.toHaveAttribute("aria-keyshortcuts", /Delete/);
+  await item.focus();
+  await item.press("Delete");
+  await expect(item).toBeVisible();
+  await set(file);
+  await expect(item).toHaveAttribute("aria-keyshortcuts", "Delete");
+  await item.focus();
+  await item.press("Delete");
+  await expect(item).toHaveCount(0);
+  await expect(send).toBeDisabled();
+});
+
+test("custom Send and Stop content replaces the glyph and unplaced children warn in development", async ({
+  page,
+}) => {
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning" && message.text().startsWith("Composer: place"))
+      warnings.push(message.text());
+  });
+  const editor = await open(page, "case=full&stop&custom");
+  const glyph = (button: Locator) => button.evaluate((el) => getComputedStyle(el, "::before").content);
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await expect(send).toHaveText("Send prompt");
+  expect(await glyph(send)).toBe("none");
+  await editor.fill("Send this");
+  await send.click();
+  const stop = page.getByRole("button", { name: "Stop generating", exact: true });
+  await expect(stop).toHaveText("Stop reply");
+  expect(await glyph(stop)).toBe("none");
+  await expect.poll(() => warnings.length).toBe(1);
+});
+
+test("custom Send keeps its pending indicator when there is no Stop", async ({ page }) => {
+  const editor = await open(page, "case=full&custom");
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await editor.fill("Send this");
+  await send.click();
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveText("Send prompt");
+  await expect.poll(() => send.evaluate((el) => getComputedStyle(el, "::before").content)).not.toBe("none");
+});
+
+test("whitespace alone keeps the default Send icon", async ({ page }, info) => {
+  test.skip(!isWebElements(info), "uses a formatted HTML button");
+  await open(page);
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await send.evaluate((el) => {
+    el.textContent = "\n  ";
+  });
+  await expect.poll(() => send.evaluate((el) => getComputedStyle(el, "::before").content)).not.toBe("none");
 });
 
 test("a category that loads says so, then lists what came back, or No matches", async ({ page }) => {

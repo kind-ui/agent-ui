@@ -1,6 +1,13 @@
 import type { StepStatus } from "@kind-ui/agent-ui";
 import { useEffect, useState } from "react";
 import {
+  Conversation,
+  ConversationContent,
+  ConversationRow,
+  ConversationViewport,
+} from "../../../../src/react/conversation.js";
+import { Markdown } from "../../../../src/react/markdown.js";
+import {
   Step,
   StepChildren,
   StepContent,
@@ -11,6 +18,8 @@ import {
   StepTitle,
   StepTrigger,
 } from "../../../../src/react/step.js";
+import { disclosure } from "../../shared/disclosure.js";
+import { answer } from "../../shared/markdown.js";
 
 type Row = { id: string; title: string; status: StepStatus; meta?: string; body: string; duration?: number };
 
@@ -82,8 +91,47 @@ function Single({ motion, title, lazy }: { motion: "reduced" | "none"; title: st
   );
 }
 
+function Disclosure({ params }: { params: URLSearchParams }) {
+  const { scope, motion } = disclosure(params);
+  return (
+    <div data-kind-motion={scope} data-disclosure-scope="" className="w-[36rem] max-w-full p-4">
+      <Step status="complete" motion={motion}>
+        <StepTrigger>
+          <StepIcon />
+          <StepTitle>Read the retry helper</StepTitle>
+        </StepTrigger>
+        <StepContent>
+          <Markdown source={answer} />
+          <Step status="complete">
+            <StepTrigger>
+              <StepIcon />
+              <StepTitle>Check the delays</StepTitle>
+            </StepTrigger>
+            <StepContent>
+              <p>Each delay doubles.</p>
+            </StepContent>
+          </Step>
+        </StepContent>
+      </Step>
+    </div>
+  );
+}
+
 export const cases = {
   list: () => <Steps />,
+  disclosure: (params: URLSearchParams) => <Disclosure params={params} />,
+  // A conversation's `motion` reaches the work rows inside it.
+  "in-conversation": () => (
+    <Conversation motion="none" messageCount={1} aria-label="Chat" className="h-96 w-[36rem]">
+      <ConversationViewport>
+        <ConversationContent>
+          <ConversationRow value="m0" index={0}>
+            <Disclosure params={new URLSearchParams()} />
+          </ConversationRow>
+        </ConversationContent>
+      </ConversationViewport>
+    </Conversation>
+  ),
   reduced: () => <Single motion="reduced" title="Reduced" />,
   none: () => <Single motion="none" title="Instant" />,
   lazy: () => <Single motion="none" title="Deferred details" lazy />,

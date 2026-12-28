@@ -106,7 +106,7 @@ export type ContextMeterOptions = {
    * Called when a person or `compact` compacts the conversation. Shows Compact while set. Return a promise to show
    * "Compacting" until it settles.
    */
-  onCompact?: (details: ActionDetails) => unknown;
+  onCompact?: ((details: ActionDetails) => unknown) | undefined;
   /** Whether the conversation is compacting, as when the agent compacts it itself: "Compacting" takes Compact's place. */
   compacting?: boolean;
   /**

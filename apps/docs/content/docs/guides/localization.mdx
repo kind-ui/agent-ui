@@ -1,0 +1,176 @@
+---
+title: Translate Component Words
+description: Replace the words components show and announce, for the whole app at once or one component at a time, in any language.
+---
+
+To show components in another language, or in your product's own words, give them messages. Set them once for everything inside a provider, then override any word on one component with its `labels`. Every key you leave out keeps its English default.
+
+<Callout title="First components">
+  Code Block, Markdown, Markdown Table, Connection Status, Notice and Guardrail Notice read messages so far. The others
+  still show English, and join one component at a time.
+</Callout>
+
+## Set Messages for the App
+
+Wrap your app in `MessagesProvider` and pass it `messages`: the `locale` plural forms and numbers follow, and each component's words under its name. A provider inside another overrides the words it names and keeps the rest.
+
+```tsx title="app/layout.tsx"
+import { MessagesProvider } from "@/components/ui/internal/messages";
+
+const messages = {
+  locale: "fr",
+  codeBlock: { copyCode: "Copier le code", wrapLines: "Renvoyer à la ligne" },
+  notice: { dismiss: "Fermer" },
+};
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <MessagesProvider messages={messages}>{children}</MessagesProvider>;
+}
+```
+
+Keep `messages` the same object between renders, or memoize it: components compare it by identity, so a new object each render gives them new words each render.
+
+Vue has the same `MessagesProvider` in `@/components/ui/vue/internal/messages`, and Solid in `@/components/ui/solid/internal/messages`. In Svelte, call `setMessages` while a component starts, with a function that reads them, so changing them reaches every component:
+
+```svelte title="+layout.svelte"
+<script lang="ts">
+  import { setMessages } from "@/components/ui/svelte/internal/messages.js";
+
+  let { children } = $props();
+  let locale = $state("fr");
+  setMessages(() => ({ locale, notice: { dismiss: "Fermer" } }));
+</script>
+
+{@render children()}
+```
+
+Web Components read messages from the page. Call `provideMessages` on the document, an element or a shadow root, and every component inside reads them as it connects. Call it again when the language changes, and the components already on the page update:
+
+```ts
+import { provideMessages } from "@kind-ui/agent-ui/core";
+
+provideMessages(document, { locale: "fr", notice: { dismiss: "Fermer" } });
+```
+
+## Override One Component
+
+Pass `labels` to change words on one instance, over the provider's. It takes the same keys as the component's entry in `messages`:
+
+```tsx
+<Notice variant="error" label="Limit reached" labels={{ dismiss: "Hide" }} />
+```
+
+A component's own `messages` prop wins over the provider's for that component alone: Markdown's doesn't reach the code blocks and tables inside it. For a part of the page in another language, wrap it in its own provider. On Web Components, `messages` and `labels` are properties.
+
+`labels` compare their words, so a new object of the same text and plural forms each render changes nothing. A function compares by identity, so define it outside the render or memoize it.
+
+Connection Status's `labels` still take a `countdown` function of the seconds left as a number, as before. Under `messages`, `countdown` gets `{ seconds }`, like every other message.
+
+## Plurals and Placeholders
+
+A message is text, plural forms, or a function. Text fills in `{name}` placeholders from what the component passes, formatting numbers for the `locale`. Plural forms are chosen by `{count}` through the locale's plural rules, falling back to `other`. A function gets the same values, for grammar placeholders can't express:
+
+```ts
+const messages = {
+  locale: "ru",
+  connectionStatus: {
+    countdown: ({ seconds }) => `Повтор через ${seconds} с`,
+  },
+};
+```
+
+Each key's description below names the placeholders it gets. A placeholder a message doesn't use is left out, and one the component doesn't pass stays as written.
+
+## Shared Words
+
+Some words belong to more than one component. `copy` is what Code Block, Markdown Table and Notice announce when they copy, and `fullScreen` is Code Block's full screen and zoom controls. Set them once under their own name, or under one component's name to change them there only. Guardrail Notice reads Notice's words under `notice`, then its own under `guardrailNotice`.
+
+## Keys
+
+### copy
+
+| Key | Default |
+| --- | --- |
+| `copied` | Copied |
+| `copyFailed` | Copy failed |
+
+### fullScreen
+
+| Key | Default |
+| --- | --- |
+| `fullScreen` | Full screen |
+| `zoomIn` | Zoom in |
+| `zoomOut` | Zoom out |
+| `resetZoom` | `{percent}`, reset zoom |
+| `zoom` | Zoom `{percent}`, announced as the zoom changes |
+
+### codeBlock
+
+Also reads `copy` and `fullScreen`.
+
+| Key | Default |
+| --- | --- |
+| `copyCode` | Copy code |
+| `wrapLines` | Wrap lines |
+| `showCode` | Show code |
+| `diagram` | Diagram, the drawn diagram's name |
+| `diagramFailed` | Diagram couldn't render, beside the language |
+| `diagramFailedAnnouncement` | Diagram couldn't render. Showing source code. |
+| `retry` | Retry |
+
+### markdown
+
+| Key | Default |
+| --- | --- |
+| `code` | Code, each code block's name |
+| `table` | Table, each table's name |
+
+### markdownTable
+
+Also reads `copy`.
+
+| Key | Default |
+| --- | --- |
+| `copyTable` | Copy table |
+| `copyAs` | Copy as, the formats menu's name |
+| `copyAsMarkdown` | Copy as Markdown |
+| `copyAsCsv` | Copy as CSV |
+| `copyAsHtml` | Copy as HTML |
+
+### connectionStatus
+
+| Key | Default |
+| --- | --- |
+| `connecting` | Connecting |
+| `reconnecting` | Reconnecting |
+| `offline` | Offline |
+| `resuming` | Resuming |
+| `retry` | Retry |
+| `countdown` | Retrying in `{seconds}` s |
+| `lost` | Connection lost, announced |
+| `restored` | Reconnected, announced |
+
+### notice
+
+Also reads `copy`. Guardrail Notice reads every key but `copyError`.
+
+| Key | Default |
+| --- | --- |
+| `info`, `success`, `warning`, `error` | Info, Success, Warning, Error: the mark's name |
+| `dismiss` | Dismiss |
+| `copyError` | Copy error |
+| `sendAgain` | You can send messages again. |
+| `sendAgainIn` | You can send messages again in `{time}`. |
+| `limitReset` | Your limit has reset. |
+| `resetsIn` | Resets in `{time}`. |
+| `resetsAt` | Resets `{when}`. |
+
+### guardrailNotice
+
+| Key | Default |
+| --- | --- |
+| `blocked` | Response blocked, the title while blocking |
+| `filtered` | Response filtered, the title otherwise |
+| `why` | Why? |
+
+<Caption>Runs in React, Vue, Svelte, Solid and Web Components.</Caption>
