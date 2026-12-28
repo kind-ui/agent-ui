@@ -12,6 +12,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "../apps/docs/out");
 const port = Number(process.env.KIND_DOCS_PORT ?? 0);
 let origin = "http://127.0.0.1";
 const basePath = process.env.NEXT_PUBLIC_DOCS_BASE_PATH ?? "";
+const TABS = 6;
 const types = {
   ".html": "text/html",
   ".js": "text/javascript",
@@ -67,21 +68,26 @@ async function check() {
   const browser = await chromium.launch();
   const errors = [];
   try {
-    for (const path of pages) {
-      const page = await browser.newPage();
-      page.on("pageerror", (error) => errors.push(`${path}: ${error.message}`));
-      page.on("console", (message) => {
-        if (message.type() === "error") errors.push(`${path}: ${message.text()} ${message.location().url}`);
-      });
-      const response = await page.goto(origin + basePath + path, { waitUntil: "networkidle" });
-      if (!response.ok()) errors.push(`${path}: ${response.status()}`);
-      await page.close();
-    }
+    // A few tabs at once: each page waits for the network to go idle, which one tab did page after page.
+    const queue = [...pages];
+    const open = async () => {
+      for (let path = queue.shift(); path; path = queue.shift()) {
+        const page = await browser.newPage();
+        page.on("pageerror", (error) => errors.push(`${path}: ${error.message}`));
+        page.on("console", (message) => {
+          if (message.type() === "error") errors.push(`${path}: ${message.text()} ${message.location().url}`);
+        });
+        const response = await page.goto(origin + basePath + path, { waitUntil: "networkidle" });
+        if (!response.ok()) errors.push(`${path}: ${response.status()}`);
+        await page.close();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(TABS, pages.length) }, open));
   } finally {
     await browser.close();
     server.close();
   }
-  if (errors.length) throw new Error(errors.join("\n  "));
+  if (errors.length) throw new Error(errors.sort().join("\n  "));
   console.log(`opened ${pages.length} docs pages with no errors`);
 }
 
