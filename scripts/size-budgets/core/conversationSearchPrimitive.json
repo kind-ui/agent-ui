@@ -1,8 +1,8 @@
 {
   "limit": 81160,
   "coreDelta": {
-    "eager": 349,
-    "total": 330
+    "eager": 756,
+    "total": 810
   },
-  "notes": "coreDelta: `rangesOf` searches short slices after a match, which grew full ./core from 370,325 to 370,438 B eager and from 403,367 to 403,482 total. Raised 75,650 to 80,240 (measured 80,199) for marked 18.4.4 and remend 1.5.3 in its Markdown engine; the full ./core growth is in markdownViewPrimitive coreDelta. Raised to 80,800 (measured 80,762) for parsing only the last row, item or line of a streaming block, whose ./core bytes are in markdownViewPrimitive's coreDelta. Host search results and host-virtualized following together grow full ./core by 236 B eager (379,206 to 379,442) and 215 B total (412,408 to 412,623), added to coreDelta here. The standalone search measures 81,128 B."
+  "notes": "coreDelta: `rangesOf` searches short slices after a match, which grew full ./core from 370,325 to 370,438 B eager and from 403,367 to 403,482 total. Raised 75,650 to 80,240 (measured 80,199) for marked 18.4.4 and remend 1.5.3 in its Markdown engine; the full ./core growth is in markdownViewPrimitive coreDelta. Raised to 80,800 (measured 80,762) for parsing only the last row, item or line of a streaming block, whose ./core bytes are in markdownViewPrimitive's coreDelta. Host search results and host-virtualized following together grow full ./core by 643 B eager (378,799 to 379,442) and 695 B total (411,928 to 412,623), added to coreDelta here. The standalone search measures 81,128 B."
 }
