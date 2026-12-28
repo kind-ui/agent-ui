@@ -9,14 +9,15 @@
   import QuestionDescription from "./QuestionDescription.svelte";
   import QuestionError from "./QuestionError.svelte";
   import QuestionItem from "./QuestionItem.svelte";
+  import QuestionNote from "./QuestionNote.svelte";
   import QuestionProgress from "./QuestionProgress.svelte";
   import QuestionSkip from "./QuestionSkip.svelte";
   import QuestionStatus from "./QuestionStatus.svelte";
   import QuestionSubmit from "./QuestionSubmit.svelte";
   import QuestionSummary from "./QuestionSummary.svelte";
 
-  // `value` is bound through, so `bind:value` reaches the root and an owner can refuse a change in its setter.
-  let { children, value = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
+  // `value` and `step` are bound through, so `bind:` reaches the root and an owner can refuse a change in its setter.
+  let { children, value = $bindable(), step = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
 </script>
 
 {#snippet defaultParts({ questions }: { questions: Question[] })}
@@ -29,9 +30,10 @@
     ><QuestionSubmit
     /><QuestionSkip
     /><QuestionStatus
-    /><QuestionError />
+    /><QuestionError
+    /><QuestionNote />
   </parts.Actions
   ><QuestionSummary />
 {/snippet}
 
-<parts.Root {...props} bind:value children={children ?? defaultParts} />
+<parts.Root {...props} bind:value bind:step children={children ?? defaultParts} />

@@ -18,4 +18,6 @@ export const parts = createParts(confirmationPrimitive, {
   detail: "div",
   outcome: "div",
   "outcome-icon": "span",
+  byline: "span",
+  note: "div",
 });

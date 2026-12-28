@@ -6,6 +6,7 @@ export {
   type SubagentOptions,
   type SubagentPrimitive,
   type SubagentState,
+  subagentMeta,
   subagentPrimitive,
   subagentStatus,
 } from "./subagent.js";

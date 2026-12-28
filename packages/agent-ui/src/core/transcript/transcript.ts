@@ -23,6 +23,7 @@ import { createListFocus, type ListFocus } from "../list-focus.js";
 import { cached, memo } from "../memo.js";
 import type { MotionMode } from "../motion/index.js";
 import { resolveMotion } from "../motion/presets.js";
+import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 import { holdTransitions } from "../step/base.js";
 import { currentAt, highlightPieces, searchSegments, segmentPieces } from "./search.js";
 
@@ -179,7 +180,7 @@ type TranscriptSlots = {
   root: TranscriptSlot;
   search: TranscriptSlot<BaseSlotProps, TranscriptSearchState>;
   count: TranscriptSlot<BaseSlotProps, { text: string }>;
-  viewport: TranscriptSlot;
+  viewport: TranscriptSlot<ScrollViewportProps & BaseSlotProps>;
   list: TranscriptSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
   segment: TranscriptSlot<SegmentProps & BaseSlotProps, { canSeek: boolean }>;
   speaker: ItemPartSlot<{ speaker: MatchSegment[] }>;
@@ -666,11 +667,12 @@ export const transcriptPrimitive: TranscriptPrimitive = definePrimitive<
       present: (state) => state.query.trim() !== "",
       state: (state) => ({ text: countText(state) }),
     }),
-    viewport: slot({
+    viewport: slot<ScrollViewportProps>({
+      props: scrollViewportProps,
       selects: outsideList,
       // A tab stop, so the keyboard can scroll it in every browser, as UI SDK Scroll Area's viewport is.
       focus: "tab-stop",
-      attrs: () => ({ tabindex: "0" }),
+      attrs: (_state, { props }) => ({ tabindex: scrollTabIndex(props) }),
       bind: (el, { api }) => api.bindViewport(el),
     }),
     list: slot<BaseSlotProps, { rows: readonly VirtualItem[] }>({

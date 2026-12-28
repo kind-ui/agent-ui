@@ -135,7 +135,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 - "Dismiss"
 
-## Not yet localized (666 strings)
+## Not yet localized (672 strings)
 
 ### acp-chat
 
@@ -215,6 +215,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Conversation only"
 - "Restore"
 - "Restore to this point?"
+- "Restore unavailable"
 - "Restored"
 - "Restored code"
 - "Restored code and conversation"
@@ -271,12 +272,12 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### confirmation
 
 - "Approves or denies the request for you"
+- "Feedback"
 
 ### confirmation (React default children)
 
 - "Add a reason (optional)"
 - "Cancel"
-- "Reason for denying"
 
 ### connectors
 
@@ -602,9 +603,11 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Back"
 - "Choose"
 - "No matches"
+- "Not selected"
 - "Search failed"
 - "Searching"
 - "Search…"
+- "Selected"
 
 ### picker (React default children)
 
@@ -787,6 +790,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Done in {…}"
 - "Failed"
 - "Needs input"
+- "Open {…}"
 - "Stops the subagent for you"
 - "Subagent"
 - "Subagents"
@@ -796,6 +800,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### subagent (React default children)
 
 - "No subagents yet"
+- "Open"
 - "Stop"
 
 ### suggestion
@@ -1046,6 +1051,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Queued"
 - "Queued message"
 - "Queued, not sent"
+- "Reason for denying"
 - "Resets"
 - "Retry now"
 - "Retrying"

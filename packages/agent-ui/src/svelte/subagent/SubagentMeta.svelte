@@ -1,4 +1,7 @@
-<!-- The status in words, like "Working" or "Done in 12 s", unless you pass children. -->
+<!--
+  The status in words, like "Working" or "Done in 12 s", or what needs attention, then the `model`, unless you pass
+  children.
+-->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import { parts } from "./parts.js";

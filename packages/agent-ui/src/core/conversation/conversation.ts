@@ -22,6 +22,7 @@ import { type LabelOptions, type Translate, translatorFor } from "../messages.js
 import { enter, exit, type MotionMode, resolveMotion } from "../motion/index.js";
 import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
 import { createPendingAction } from "../pending.js";
+import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 import { isSending } from "../sending.js";
 import { followStick, newMessages, nextFollowState } from "./follow.js";
 import type { TurnPreview } from "./follow-minimap.js";
@@ -89,6 +90,12 @@ const isRunning = (status: ConversationActivity["status"]) =>
   status === "submitted" || status === "streaming";
 
 export type ConversationOptions = LabelOptions<ConversationMessages> & {
+  /** The conversation's role: `log` (default), `region`, `feed`, `group`, `none`, or `presentation`. */
+  role?: ConversationRole;
+  /** How the conversation's content is announced. Defaults to `polite`. */
+  "aria-live"?: "off" | "polite" | "assertive";
+  /** Vue's camel-case spelling of `aria-live`. */
+  ariaLive?: ConversationOptions["aria-live"];
   /**
    * Announces a thread's response activity politely: "Responding" when a response starts, unless a Composer's
    * "Sending" already said so, and "Response complete" when it ends. Message announces a stop or a failure. A
@@ -100,6 +107,8 @@ export type ConversationOptions = LabelOptions<ConversationMessages> & {
    * @default 0
    */
   messageCount?: number;
+  /** A focusable element to use when a focused row or control leaves. Defaults to the viewport. */
+  focusFallback?: HTMLElement | (() => HTMLElement | null | undefined);
   /**
    * Renders only the rows in view, with `createVirtualizer`. Read once, when the conversation mounts.
    * @default false
@@ -209,6 +218,8 @@ export type ConversationOptions = LabelOptions<ConversationMessages> & {
 
 export type ConversationState = {
   t: Translate<ConversationMessages>;
+  role: ConversationRole;
+  live: NonNullable<ConversationOptions["aria-live"]>;
   /** The `messageCount` option. */
   messageCount: number;
   /** The `virtualize` option the conversation mounted with. */
@@ -306,6 +317,9 @@ export type ConversationApi = ConversationController & {
   readonly retry: ((event?: Event) => void) | undefined;
 };
 
+const conversationRoles = ["log", "region", "feed", "group", "none", "presentation"] as const;
+type ConversationRole = (typeof conversationRoles)[number];
+
 type RowProps = { value: string; index: number };
 type MarkProps = { value: string };
 type TurnMarkProps = MarkProps & { ordinal: number };
@@ -325,7 +339,7 @@ export type ConversationPrimitive = ReturnType<
     ConversationApi,
     {
       root: ConversationSlot<BaseSlotProps>;
-      viewport: ConversationSlot<BaseSlotProps>;
+      viewport: ConversationSlot<ScrollViewportProps & BaseSlotProps>;
       content: ConversationSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
       row: ConversationSlot<RowProps & BaseSlotProps>;
       jump: ConversationSlot<BaseSlotProps>;
@@ -357,6 +371,8 @@ const statusOf = (options: ConversationOptions): ConversationStatus =>
 
 const presentation = (options: ConversationOptions) => ({
   t: translatorFor(CONVERSATION_MESSAGES, options),
+  role: conversationRoles.find((role) => role === options.role) ?? "log",
+  live: options["aria-live"] ?? options.ariaLive ?? "polite",
   messageCount: options.messageCount ?? 0,
   ...(options.motion === undefined ? {} : { motion: options.motion }),
   ownMotion: options.motion,
@@ -480,7 +496,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   options: {
     messages: "value",
     labels: "value",
+    role: "string",
+    "aria-live": "string",
+    ariaLive: "string",
     messageCount: "number",
+    focusFallback: "value",
     virtualize: "boolean",
     estimateRowHeight: "number",
     estimateRow: "value",
@@ -952,7 +972,46 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       if (waiting && count > 0 && next === "ready") restore(waiting);
     });
 
-    const recovery = createFocusRecovery({ fallback: () => context.element("viewport") });
+    const focusFallback = () => {
+      const target = context.options().focusFallback;
+      const fallback = typeof target === "function" ? target() : target;
+      const viewport = context.element("viewport");
+      if (
+        fallback?.isConnected &&
+        fallback !== viewport &&
+        !fallback.closest(":disabled, [inert]") &&
+        fallback.checkVisibility({ visibilityProperty: true })
+      )
+        return fallback;
+      if (viewport?.isConnected) viewport.dataset.focusRecovered = "";
+      return viewport;
+    };
+    const recovery = createFocusRecovery({ fallback: focusFallback });
+
+    let focusedControl: HTMLElement | undefined;
+    let stopTrackingControl: (() => void) | undefined;
+    const trackControl = (el?: HTMLElement) => {
+      if (el === focusedControl) return;
+      stopTrackingControl?.();
+      focusedControl = el;
+      stopTrackingControl = undefined;
+      if (!el || !content) return;
+      const controlRecovery = createFocusRecovery({
+        fallback: () => (content?.contains(el) ? undefined : focusFallback()),
+      });
+      const unbind = controlRecovery.bind(el, { key: "", props: {} });
+      // A row can stay mounted while the control that held focus is removed.
+      const observer = new MutationObserver(() => {
+        if (content?.contains(el)) return;
+        focused = undefined;
+        trackControl();
+      });
+      observer.observe(content, { childList: true, subtree: true });
+      stopTrackingControl = () => {
+        observer.disconnect();
+        unbind();
+      };
+    };
 
     const rowOf = (target: EventTarget | null) => {
       if (!(target instanceof Node)) return undefined;
@@ -1175,8 +1234,17 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         kept = index;
       },
       noteFocus: (event) => {
-        if (event.type === "focusin") focused = rowOf(event.target);
-        else if (rowOf(event.relatedTarget) === undefined) focused = undefined;
+        if (event.type === "focusin") {
+          focused = rowOf(event.target);
+          trackControl(event.target instanceof HTMLElement ? event.target : undefined);
+          return;
+        }
+        if (rowOf(event.relatedTarget) === undefined) focused = undefined;
+        const control = focusedControl;
+        if (control)
+          queueMicrotask(() => {
+            if (focusedControl === control && control.ownerDocument.activeElement !== control) trackControl();
+          });
       },
       bindSelection: (el) =>
         bindConversationSelection(el, rowElements, (start, end) => {
@@ -1271,6 +1339,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         return () => {
           cancelAnimationFrame(frame);
           sized?.disconnect();
+          trackControl();
           content = undefined;
           watch();
         };
@@ -1353,10 +1422,11 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
   },
   slots: (slot) => ({
     root: slot({
-      role: "log",
+      roles: conversationRoles,
+      role: (state) => state.role,
       selects: outsideMarks(),
       attrs: (state) => ({
-        "aria-live": "polite",
+        "aria-live": state.role === "none" || state.role === "presentation" ? undefined : state.live,
         "data-following": state.following ? "" : undefined,
         "data-virtualize": state.virtualize ? "" : undefined,
         "data-status": state.status === "ready" ? undefined : state.status,
@@ -1364,12 +1434,19 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       }),
       bind: (el, { api }) => api.bindMotion(el),
     }),
-    viewport: slot({
+    viewport: slot<ScrollViewportProps>({
+      props: scrollViewportProps,
       selects: outsideMarks(),
       // A tab stop, so the keyboard can scroll it in every browser, as UI SDK Scroll Area's viewport is.
       focus: "tab-stop",
-      attrs: (state) => ({ tabindex: "0", "data-following": state.following ? "" : undefined }),
+      attrs: (state, { props }) => ({
+        tabindex: scrollTabIndex(props),
+        "data-following": state.following ? "" : undefined,
+      }),
       on: {
+        blur: (_event, { el }) => {
+          if (el) delete el.dataset.focusRecovered;
+        },
         scroll: (_event, { api }) => api.noteScroll(),
         wheel: (_event, { api }) => api.noteUserScroll(),
         touchmove: (_event, { api }) => api.noteUserScroll(),
@@ -1383,6 +1460,7 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
         const unbindSelection = api.bindSelection(el);
         const unbindPosition = api.bindPosition();
         return () => {
+          delete el.dataset.focusRecovered;
           unbindPosition();
           unbindSelection();
           disconnectVirtual?.();

@@ -10,6 +10,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { Approval } from "../../types/index.js";
 import { actionSource } from "../action-source.js";
 import { approvalKey, approvalLabel, approvalMark, isActionable, isSettled } from "../approval.js";
+import { bylineText } from "../byline.js";
 import { countdownText, createCountdown } from "../countdown.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
@@ -47,6 +48,11 @@ export type ConfirmationDecisionOption = {
   /** What choosing this option could do, available on hover and to assistive technology. */
   warning?: string;
   disabled?: boolean;
+  /**
+   * Asks for feedback first: a person's first press opens the reason box, and pressing the option again sends what
+   * they wrote as `reason`.
+   */
+  reason?: boolean | undefined;
 };
 
 export type ConfirmationOptionDecision = ConfirmationDecision & { optionId: string };
@@ -70,7 +76,10 @@ export type ConfirmationOptions = {
    * the allow list and its revocation.
    */
   onAlwaysAllow?: ConfirmationCallback | undefined;
-  /** Replaces the built-in choices, in the order given. An empty list offers no choices. */
+  /**
+   * Replaces the built-in choices, in the order given. An empty list offers no choices. The outcome shows the label of
+   * the option a decision's `optionId` names, so pass them for a past request too.
+   */
   decisionOptions?: readonly ConfirmationDecisionOption[];
   /** Called when a person chooses one of `decisionOptions`. Return a promise as with `onApprove`. */
   onDecision?: ((decision: ConfirmationOptionDecision, details: ActionDetails) => unknown) | undefined;
@@ -80,7 +89,7 @@ export type ConfirmationOptions = {
    * for a new `approvalId`.
    * @default false
    */
-  reason?: boolean;
+  reason?: boolean | undefined;
   /** @default "Approve" */
   approveLabel?: string | undefined;
   /** @default "Deny" */
@@ -106,6 +115,22 @@ export type ConfirmationOptions = {
    * it, the approval's `requestReason` shows there.
    */
   riskText?: string | undefined;
+  /**
+   * Shows the request as history: the outcome, and who decided and when from the approval's decision, never the
+   * choices. For a past turn of a conversation.
+   * @default false
+   */
+  readOnly?: boolean | undefined;
+  /**
+   * Shows the choices but lets no one decide, like when the run has ended or the person may not answer.
+   * `disabledReason` says why.
+   * @default false
+   */
+  disabled?: boolean | undefined;
+  /** Why no one can decide, shown under the choices while `disabled`, like "Only the owner can approve". */
+  disabledReason?: string | undefined;
+  /** The time zone the decision's time reads in, like "Europe/Paris". Defaults to UTC, so server markup agrees. */
+  timeZone?: string | undefined;
   /** Where focus goes when a choice leaves while focused, like a tool's trigger. Defaults to the outcome. */
   focusFallback?: () => HTMLElement | null | undefined;
   /**
@@ -134,6 +159,16 @@ export type ConfirmationState = {
   outcomeReason: string | undefined;
   /** The outcome's status mark: `complete`, `denied`, `expired`, `cancelled` and the pending ones. */
   outcomeMark: string | undefined;
+  /** Who decided and when, from the decision's `by` and `at`: "Alex · Nov 17, 2026, 10:02 AM". Empty if unknown. */
+  byline: string;
+  /** The decision's `at`. */
+  decidedAt: string | undefined;
+  /** The `readOnly` option. */
+  readOnly: boolean;
+  /** The `disabled` option. */
+  disabled: boolean;
+  /** The `disabledReason` option. */
+  disabledReason: string | undefined;
   /** The approval's `expiresAt`. */
   expiresAt: string | undefined;
   /** Seconds until `expiresAt`, in whole minutes while a minute or more is left; `null` before it counts. Live. */
@@ -168,8 +203,10 @@ export type ConfirmationState = {
   reason: boolean;
   /** The reason box's text. */
   reasonText: string;
-  /** Whether a person opened the reason box with Deny. */
+  /** Whether a person opened the reason box with Deny or an option that asks for one. */
   composing: boolean;
+  /** The decision option whose reason box is open, `undefined` while Deny's is or none is. */
+  composingOption: string | undefined;
   /** Whether the choices don't fit one row, so Always allow takes its own row above Deny and Approve. */
   stacked: boolean;
   /** Whether the reason box is collapsing after a decision was recorded. */
@@ -187,6 +224,8 @@ export type ConfirmationReasonState = {
   controller: InputController;
   /** True while the request can't be decided or a decision is in flight. */
   readOnly: boolean;
+  /** The box's name: "Reason for denying", or "Feedback" for a decision option that asks for it. */
+  label: string;
 };
 
 export type ConfirmationApi = {
@@ -204,7 +243,7 @@ export type ConfirmationApi = {
    * box, and decides once it's open.
    */
   press: (choice: ConfirmationChoice, event?: Event) => void;
-  /** Handles a person's press on an option. Not exposed as an agent action. */
+  /** Handles a person's press on an option, opening its reason box first when it asks for one. Not an agent action. */
   pressOption: (id: string, event?: Event) => void;
   /** Closes the reason box without deciding. Called by the cancel slot. */
   cancelReason: () => void;
@@ -255,6 +294,8 @@ type ConfirmationSlots = {
   detail: Slot<{ text: string }>;
   outcome: Slot<{ label: string; reason: string | undefined }>;
   "outcome-icon": Slot;
+  byline: Slot<{ text: string; at: string | undefined }>;
+  note: Slot<{ text: string }>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -266,6 +307,8 @@ export type ConfirmationPrimitive = ReturnType<
 const presentation = (options: ConfirmationOptions) => {
   const { approval, alwaysTarget, alwaysScope, decisionOptions } = options;
   const builtIn = decisionOptions === undefined;
+  const decision = approval?.decision;
+  const chosen = decision?.optionId && decisionOptions?.find((option) => option.id === decision.optionId);
   const alwaysLabel = [
     options.alwaysLabel ?? WORDS.alwaysAllow,
     alwaysTarget && `\`${alwaysTarget}\``,
@@ -280,9 +323,18 @@ const presentation = (options: ConfirmationOptions) => {
     key: approval ? approvalKey(approval) : "",
     actionable: isActionable(approval),
     approved: approval?.decision?.approved,
-    outcome: approvalLabel(approval, { target: alwaysTarget, scope: alwaysScope }),
-    outcomeReason: approval?.decision?.approved === false ? approval.decision.reason : undefined,
+    outcome:
+      chosen && isSettled(approval?.state)
+        ? chosen.label
+        : approvalLabel(approval, { target: alwaysTarget, scope: alwaysScope }),
+    // A host option can ask for feedback whichever way it decides.
+    outcomeReason: chosen || decision?.approved === false ? decision?.reason : undefined,
     outcomeMark: approvalMark(approval),
+    byline: decision ? bylineText(decision, options.timeZone) : "",
+    decidedAt: decision?.at,
+    readOnly: options.readOnly ?? false,
+    disabled: options.disabled ?? false,
+    disabledReason: options.disabledReason,
     expiresAt: approval?.expiresAt,
     canApprove: builtIn && options.onApprove !== undefined,
     canDeny: builtIn && options.onDeny !== undefined,
@@ -302,7 +354,11 @@ const presentation = (options: ConfirmationOptions) => {
 
 const isLocked = (state: ConfirmationState) => state.pending || state.sent;
 
+/** Whether a person can decide now: the request is actionable, nothing's in flight and it isn't `disabled`. */
+const isOpen = (state: ConfirmationState) => state.actionable && !isLocked(state) && !state.disabled;
+
 const showsChoices = (state: ConfirmationState) =>
+  !state.readOnly &&
   (state.canApprove || state.canDeny || state.canAlwaysAllow || state.decisionOptions.length > 0) &&
   (state.actionable || isLocked(state));
 
@@ -310,9 +366,10 @@ const optionFor = (state: ConfirmationState, id: string | undefined) =>
   state.decisionOptions.find((option) => option.id === id);
 
 const showsReason = (state: ConfirmationState) =>
-  state.reason &&
   state.composing &&
-  state.canDeny &&
+  (state.composingOption !== undefined
+    ? optionFor(state, state.composingOption) !== undefined
+    : state.reason && state.canDeny) &&
   state.approvalState !== undefined &&
   !isSettled(state.approvalState);
 
@@ -322,7 +379,7 @@ const choiceKind = (state: ConfirmationState, choice: ConfirmationChoice) =>
 const choiceAttrs = (state: ConfirmationState, choice: ConfirmationChoice) => ({
   type: "button",
   "data-kind-button": choiceKind(state, choice),
-  "aria-disabled": state.actionable && !isLocked(state) ? undefined : "true",
+  "aria-disabled": isOpen(state) ? undefined : "true",
   "data-pending": state.pressed === choice ? "" : undefined,
 });
 
@@ -358,6 +415,10 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     alwaysDetail: "string",
     risk: "string",
     riskText: "string",
+    readOnly: "boolean",
+    disabled: "boolean",
+    disabledReason: "string",
+    timeZone: "string",
     focusFallback: "value",
     motion: "string",
   },
@@ -370,6 +431,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     pressedOption: undefined,
     reasonText: "",
     composing: false,
+    composingOption: undefined,
     stacked: false,
     reasonClosing: false,
   }),
@@ -419,7 +481,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       store.set({
         sent: false,
         ...(!store.get().pending && { pressed: undefined, pressedOption: undefined }),
-        ...(done && { composing: false }),
+        ...(done && { composing: false, composingOption: undefined }),
         ...(closing && { reasonClosing: true }),
       });
       // From the options, since React hands the store the synced state only after this listener runs.
@@ -444,8 +506,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       const { approval, onApprove, onDeny, onAlwaysAllow, alwaysScope, decisionOptions } = context.options();
       const callback = choice === "approve" ? onApprove : choice === "always" ? onAlwaysAllow : onDeny;
       const state = store.get();
-      if (decisionOptions !== undefined || !callback || !approval || !state.actionable || isLocked(state))
-        return;
+      if (decisionOptions !== undefined || !callback || !approval || !isOpen(state)) return;
       if (choice === "always" && !state.canAlwaysAllow) return;
       const decision: ConfirmationDecision = {
         approvalId: approval.approvalId,
@@ -458,7 +519,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     };
     const offered = (name: "canApprove" | "canDeny" | "canAlwaysAllow") => {
       const state = store.get();
-      return state[name] && state.actionable && !isLocked(state);
+      return state[name] && !state.readOnly && isOpen(state);
     };
     const deny = (reason?: string, event?: Event) => {
       if (reason !== undefined) {
@@ -469,9 +530,11 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     };
     const openReason = () => {
       opening = true;
-      store.set({ composing: true, reasonClosing: false });
+      store.set({ composing: true, composingOption: undefined, reasonClosing: false });
     };
-    const reasonState = memo((readOnly: boolean): ConfirmationReasonState => ({ controller, readOnly }));
+    const reasonState = memo(
+      (readOnly: boolean, label: string): ConfirmationReasonState => ({ controller, readOnly, label }),
+    );
 
     return {
       get approve() {
@@ -494,26 +557,39 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         const { approval, onDecision } = context.options();
         const state = store.get();
         const option = optionFor(state, id);
-        if (!approval || !onDecision || !option || option.disabled || !state.actionable || isLocked(state))
+        if (!approval || !onDecision || !option || option.disabled || state.readOnly || !isOpen(state))
           return;
         const source = actionSource(event, "decision-press");
         if (source === "agent") return;
+        if (option.reason && state.composingOption !== id) {
+          opening = true;
+          store.set({ composing: true, composingOption: id, reasonClosing: false });
+          return;
+        }
+        const reason = option.reason ? state.reasonText.trim() : "";
         const { approvalId, generation } = approval;
         send({ pressed: undefined, pressedOption: id }, () =>
-          onDecision({ approvalId, generation, optionId: id }, { source }),
+          onDecision({ approvalId, generation, optionId: id, ...(reason && { reason }) }, { source }),
         );
       },
       cancelReason: () => {
         const state = store.get();
         if (!state.composing || isLocked(state)) return;
         // The box may already be gone, when the host turned `reason` or `onDeny` off while it was open.
-        store.set({ composing: false, reasonClosing: Boolean(showsReason(state)) });
+        store.set({
+          composing: false,
+          composingOption: undefined,
+          reasonClosing: Boolean(showsReason(state)),
+        });
       },
-      reasonState: (state) => reasonState(!state.actionable || isLocked(state)),
+      reasonState: (state) =>
+        reasonState(!isOpen(state), state.composingOption === undefined ? WORDS.denyReason : "Feedback"),
       recovery: createFocusRecovery({
         fallback: () => context.options().focusFallback?.() ?? context.element("outcome"),
       }),
-      cancelRecovery: createFocusRecovery({ fallback: () => context.element("deny") }),
+      cancelRecovery: createFocusRecovery({
+        fallback: () => context.element("deny") ?? context.element("option"),
+      }),
       bindChoices: (el) => {
         // The buttons' own widths and the gaps between them, against the row: a stacked row reads the same widths,
         // so stacking never undoes itself.
@@ -607,6 +683,8 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         "aria-busy": isLocked(state) ? "true" : undefined,
         "data-state": state.approvalState,
         "data-motion": state.motion,
+        "data-read-only": state.readOnly ? "" : undefined,
+        "data-disabled": state.disabled ? "" : undefined,
         // Spec §6: an agent's decision always needs a person.
         "data-agent-confirm": "Approves or denies the request for you",
       }),
@@ -658,7 +736,11 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       role: "button",
       focus: "native",
       props: { value: "string" },
-      present: (state, { props }) => showsChoices(state) && optionFor(state, props.value) !== undefined,
+      // While an option's reason box is open, only that option stays, and sends it.
+      present: (state, { props }) =>
+        showsChoices(state) &&
+        optionFor(state, props.value) !== undefined &&
+        (!showsReason(state) || state.composingOption === props.value),
       press: ({ api, props }, event) => {
         if (props.value !== undefined) api.pressOption(props.value, event);
       },
@@ -672,7 +754,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
           type: "button",
           "data-kind-button": option?.variant ?? "secondary",
           "aria-label": option ? plainText(option.label) : undefined,
-          "aria-disabled": !state.actionable || isLocked(state) || option?.disabled ? "true" : undefined,
+          "aria-disabled": !isOpen(state) || option?.disabled ? "true" : undefined,
           "aria-description": option?.warning,
           title: option?.warning,
           "data-pending": option && state.pressedOption === option.id ? "" : undefined,
@@ -706,7 +788,8 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     deny: slot<BaseSlotProps, ChoiceState>({
       role: "button",
       focus: "native",
-      present: (state) => state.canDeny && showsChoices(state),
+      present: (state) =>
+        state.canDeny && showsChoices(state) && !(showsReason(state) && state.composingOption !== undefined),
       press: ({ api }, event) => api.press("deny", event),
       state: (state) => ({ label: state.denyLabel, pending: state.pressed === "deny" }),
       attrs: (state) => choiceAttrs(state, "deny"),
@@ -754,6 +837,16 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         "data-status": state.outcomeMark,
         "data-motion": state.motion,
       }),
+    }),
+    // After the outcome's words, inside it: who decided and when.
+    byline: slot<BaseSlotProps, { text: string; at: string | undefined }>({
+      present: (state) => state.byline !== "" && state.outcome !== undefined && !showsChoices(state),
+      state: (state) => ({ text: state.byline, at: state.decidedAt }),
+    }),
+    // Under the choices while no one can decide, saying why.
+    note: slot<BaseSlotProps, { text: string }>({
+      present: (state) => state.disabled && Boolean(state.disabledReason) && showsChoices(state),
+      state: (state) => ({ text: state.disabledReason ?? "" }),
     }),
   }),
   agent: { actions: ["approve", "alwaysAllow", "deny"] },

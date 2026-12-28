@@ -17,9 +17,11 @@ import { actionSource } from "../action-source.js";
 import { type FollowController, followBinding } from "../conversation/follow.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
+import { type LabelOptions, translatorFor } from "../messages.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { textTargetNearby } from "../text-target.js";
+import { CHECKPOINT_MESSAGES, type CheckpointMessages } from "./messages.js";
 import {
   type CheckpointChanges,
   type CheckpointScope,
@@ -34,7 +36,7 @@ import {
 /** `onRestore`'s details: who confirmed, and what to restore. */
 export type CheckpointRestoreDetails = ActionDetails & { scope: CheckpointScope };
 
-export type CheckpointOptions = {
+export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
   /**
    * Names the checkpoint, like "Checkpoint 3". Shown before the description only when set; the row's accessible
    * name is "Checkpoint" without it, described by the `description`.
@@ -53,6 +55,8 @@ export type CheckpointOptions = {
   onRestore?: ((details: CheckpointRestoreDetails) => unknown) | undefined;
   /** Pins the host's viewport after a successful conversation or combined restore. */
   followController?: FollowController;
+  /** Shows a reason beside Restore and disables it while the reason is set. */
+  disabledReason?: string;
   /**
    * What a restore can bring back. With more than one, the dialog asks which, in this order.
    * @default ["both"]
@@ -126,6 +130,8 @@ export type CheckpointState = {
   description: string | undefined;
   /** Whether `onRestore` is set. */
   canRestore: boolean;
+  /** Why Restore is unavailable, if the host supplied a reason. */
+  disabledReason: string;
   /** The `restored` option. */
   restored: boolean;
   /** The `confirmTitle`, else "Restore to this point?". */
@@ -161,6 +167,10 @@ export type CheckpointState = {
 export type CheckpointDialogState = {
   /** Pass it to the Alert Dialog as its `controller`. */
   controller: AlertDialogController;
+  /** Pass it to the Alert Dialog trigger as `disabled`. */
+  disabled: boolean;
+  /** Pass it to the trigger as `aria-description`. */
+  disabledReason: string;
   /** Pass it to the Alert Dialog. False while a restore is pending, so Escape waits for it. */
   dismissible: boolean;
   /** Pass it to the Alert Dialog content as `aria-busy`: true while a restore is pending. */
@@ -190,8 +200,8 @@ export type CheckpointScopeState = {
 
 export type CheckpointApi = {
   /**
-   * Opens the dialog, as pressing Restore does. Offered only while `onRestore` is set, the checkpoint isn't
-   * `restored` and the dialog is closed. Only the dialog's Restore calls `onRestore`.
+   * Opens the dialog, as pressing Restore does. Offered only while Restore is enabled and the dialog is closed.
+   * Only the dialog's Restore calls `onRestore`.
    */
   readonly restore: (() => void) | undefined;
   /** Whether the dialog is open. */
@@ -240,6 +250,7 @@ type CheckpointSlots = {
   label: Slot<{ label: string }>;
   description: Slot<{ description: string }>;
   line: Slot;
+  "disabled-reason": Slot<{ text: string }>;
   restore: Slot<CheckpointDialogState>;
   restored: Slot<{ outcome: string; meta: string }>;
   scope: Slot<CheckpointScopeState>;
@@ -315,6 +326,12 @@ const presentation = (options: CheckpointOptions) => ({
   showsLabel: Boolean(options.label),
   description: options.description,
   canRestore: options.onRestore !== undefined,
+  disabledReason:
+    options.disabledReason === undefined
+      ? ""
+      : options.disabledReason.trim() ||
+        translatorFor<CheckpointMessages>(CHECKPOINT_MESSAGES, options)("restoreUnavailable").trim() ||
+        CHECKPOINT_MESSAGES.defaults.restoreUnavailable,
   canCompare: options.onCompare !== undefined,
   restored: options.restored ?? false,
   confirmTitle: options.confirmTitle ?? "Restore to this point?",
@@ -334,7 +351,8 @@ const initialScope = (options: CheckpointOptions): CheckpointScope => {
   return scopes.find((scope) => canChoose(options, scope)) ?? scopes[0] ?? "both";
 };
 
-const showsRestore = (state: CheckpointState) => state.canRestore && !state.restored;
+const canOpen = ({ canRestore, restored, disabledReason }: ReturnType<typeof presentation>) =>
+  canRestore && !restored && !disabledReason;
 
 const pendingAttrs = (state: CheckpointState) => ({
   type: "button",
@@ -354,6 +372,9 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     description: "string",
     onRestore: "action",
     followController: "value",
+    disabledReason: "string",
+    messages: "value",
+    labels: "value",
     scopes: "value",
     defaultScope: "string",
     unavailableScopes: "value",
@@ -373,19 +394,21 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
   },
   state: (options) => {
     const scope = initialScope(options);
+    const view = presentation(options);
     return {
-      ...presentation(options),
+      ...view,
       ...words(options, scope),
       scope,
-      open: options.open ?? options.defaultOpen ?? false,
+      open: !view.disabledReason && (options.open ?? options.defaultOpen ?? false),
       pending: false,
       failed: false,
     };
   },
-  sync: (options) => ({
-    ...presentation(options),
-    ...(options.open === undefined ? {} : { open: options.open }),
-  }),
+  sync: (options) => {
+    const view = presentation(options);
+    const open = view.disabledReason ? false : options.open;
+    return { ...view, ...(open === undefined ? {} : { open }) };
+  },
   controlled: ["open", "scope"],
   api: (context) => {
     const { store } = context;
@@ -393,6 +416,8 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     const pending = createPendingAction(context, { state: "pending" });
     const controller = createAlertDialogController();
     const scopes = createRadioGroupController<CheckpointScope>();
+    const setOpen = (open: boolean) =>
+      (!open || canOpen(store.get())) && change("open", open, { reason: "imperative" });
     let mounting = true;
     let destroyed = false;
     let dialogBound = false;
@@ -419,12 +444,11 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
         sync();
       });
     };
-    // Brings the dialog to the `open` state, which the host owns when it passes `open`. Restore leaving, as when
-    // the host sets `restored`, closes it: a web part that leaves stays in the page, hidden.
+    // On web the dialog stays mounted even when Restore is hidden.
     const sync = () => {
       if (mounting) return;
       const state = store.get();
-      if (!showsRestore(state)) {
+      if (!canOpen(state)) {
         if (controller.isOpen()) controller.close();
         if (state.open) change("open", false, { reason: "imperative" });
       } else if (!dialogBound) return;
@@ -455,6 +479,8 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     const dialogState = memo(
       (
         dismissible: boolean,
+        disabled: boolean,
+        disabledReason: string,
         title: string,
         point: string,
         description: string,
@@ -462,6 +488,8 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       ): CheckpointDialogState => ({
         controller,
         dismissible,
+        disabled,
+        disabledReason,
         busy: !dismissible,
         initialFocus: '[data-slot="kind-checkpoint-cancel"]',
         title,
@@ -493,15 +521,13 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
 
     const compare = (event?: Event) => {
       const { onCompare } = context.options();
-      if (onCompare) void onCompare({ source: actionSource(event, "compare-press") });
+      if (onCompare && canOpen(store.get())) void onCompare({ source: actionSource(event, "compare-press") });
     };
 
     return {
       get restore() {
         const state = store.get();
-        return showsRestore(state) && !state.open
-          ? () => void change("open", true, { reason: "imperative" })
-          : undefined;
+        return canOpen(state) && !state.open ? () => void setOpen(true) : undefined;
       },
       get setScope() {
         const state = store.get();
@@ -526,11 +552,12 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
         return scopeState(state.scopes, mountedScope, state.unavailable);
       },
       isOpen: () => store.get().open,
-      setOpen: (open) => change("open", open, { reason: "imperative" }),
+      setOpen,
       confirm: (event) => {
         const { onRestore } = context.options();
-        if (!onRestore || !controller.isOpen()) return;
-        const details = { source: actionSource(event, "confirm-press"), scope: store.get().scope };
+        const state = store.get();
+        if (!onRestore || !canOpen(state) || !controller.isOpen()) return;
+        const details = { source: actionSource(event, "confirm-press"), scope: state.scope };
         // Read now, while the checkpoint is in the page: the host may remove it as the restore resolves.
         const { restoreText, followController } = context.options();
         const binding = followController?.[followBinding];
@@ -564,8 +591,12 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       },
       // The trigger has opened the dialog already, so an owner who refuses the change closes it again.
       follow: (event) => {
-        if (watching || !controller.isOpen()) return;
-        if (!store.get().open && !change("open", true, { reason: "trigger-press", event }))
+        if (!controller.isOpen()) return;
+        const state = store.get();
+        if (
+          !canOpen(state) ||
+          (!watching && !state.open && !change("open", true, { reason: "trigger-press", event }))
+        )
           controller.close();
         else if (!watching) watch();
       },
@@ -580,6 +611,8 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       dialogState: (state) =>
         dialogState(
           !state.pending,
+          !canOpen(state),
+          state.disabledReason,
           state.confirmTitle,
           state.description ?? "",
           state.confirmDescription,
@@ -622,9 +655,13 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       attrs: (_state, part) => ({ id: `${part.id}-description` }),
     }),
     line: slot({ attrs: () => ({ "aria-hidden": "true" }) }),
+    "disabled-reason": slot<BaseSlotProps, { text: string }>({
+      present: (state) => !state.restored && Boolean(state.disabledReason),
+      state: (state) => ({ text: state.disabledReason }),
+    }),
     // Wraps the Alert Dialog and hears its trigger's click bubble (spec §2, composing UI SDK).
     restore: slot<BaseSlotProps, CheckpointDialogState>({
-      present: showsRestore,
+      present: (state) => !state.restored && (state.canRestore || Boolean(state.disabledReason)),
       state: (state, { api }) => api.dialogState(state),
       on: { click: (event, { api }) => api.follow(event) },
       bind: (el, part) => {
@@ -672,6 +709,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       state: (state) => ({ pending: state.pending }),
       attrs: (state) => ({
         ...pendingAttrs(state),
+        "aria-disabled": state.pending || !canOpen(state) ? "true" : undefined,
         "data-kind-button": "danger",
         "data-pending": state.pending ? "" : undefined,
         // Whatever `agentConfirm` says, an agent pressing it needs a person. Only while open: a web part that stays in

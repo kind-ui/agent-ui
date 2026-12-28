@@ -2,7 +2,7 @@
 
 # Agent UI
 
-AI interface components that people and agents can both use, for React, Vue, Svelte, Solid and Web Components, built on [UI SDK](https://ui-sdk.dev/docs).
+The interface for agents that do work, in React, Vue, Svelte, Solid and Web Components. Built on [UI SDK](https://ui-sdk.dev/docs).
 
 [![npm version](https://img.shields.io/npm/v/@kind-ui/agent-ui?color=0368FF&label=npm)](https://www.npmjs.com/package/@kind-ui/agent-ui)
 [![npm downloads](https://img.shields.io/npm/dm/@kind-ui/agent-ui)](https://www.npmjs.com/package/@kind-ui/agent-ui)
@@ -11,7 +11,7 @@ AI interface components that people and agents can both use, for React, Vue, Sve
 [![types](https://img.shields.io/npm/types/@kind-ui/agent-ui)](packages/agent-ui/src/index.ts)
 [![license](https://img.shields.io/npm/l/@kind-ui/agent-ui)](LICENSE)
 
-[Docs](https://kindui.dev/docs/agent-ui/) · [Components](#components) · [Showcases](#showcases) · [Changelog](packages/agent-ui/CHANGELOG.md)
+[Docs](https://kindui.dev/docs/agent-ui/) · [Live demo](https://kindui.dev/docs/agent-ui/guides/coding-agents/) · [Components](#components) · [Showcases](#showcases) · [Changelog](packages/agent-ui/CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-hero-dark.png">
@@ -21,15 +21,32 @@ AI interface components that people and agents can both use, for React, Vue, Sve
 
 </div>
 
+Agent UI shows what an agent ran, what it changed and what it cost, and gives a person a place to step in. Pass your AI SDK chat to two components and the whole conversation renders. [Try the live demo](https://kindui.dev/docs/agent-ui/guides/coding-agents/): it replays a recorded Claude Code run in your browser, with no API key or signup.
+
 ## Features
 
-- **58 components** for AI chat and agent interfaces: conversations and streaming markdown, the steps an agent takes, the places a person answers it, the output it hands back, and the shell around a chat: its list of past chats, a sidebar and search.
-- **Five frameworks.** Every component ships for React, Web Components, Vue, Svelte and Solid, rendering the same parts, options, states and styles from one behavior.
+**67 components** for AI chat and agent interfaces, each in React, Vue, Svelte, Solid and Web Components, with the same parts, options, states and styles in every framework.
+
+### See the work
+
+- **Coding agents.** Spread `harnessTools()` and a run through the AI SDK's harnesses (Claude Code, Codex, Cursor, OpenCode) shows its todo list as a Plan, its commands as a Terminal and its edits as a Diff, instead of tool JSON.
+- **Change Review.** Under an answer that changed files, one line reads "3 files changed +12 −3" with Review, which lists the turn's files beside each file's Diff, with Keep all and Undo all.
+- **Cost and usage.** Each answer can show its tokens and cost ("12.3K tokens · $0.04"), and the composer's Context Meter fills from the real usage.
+- **Long threads.** A chat of 1,000 messages mounts and scrolls like one of 50, and switching back to a chat returns to the reader's place.
+
+### Stay in charge
+
+- **Approvals.** Drive the AI SDK's `toolApproval` with Approve, Deny and Always allow, scoped to the chat or the session, and with deadlines.
+- **Steer, queue and stop.** While a turn runs, a person can steer it or queue the next message, and Stop ends the answer.
+- **Resumable runs.** Connection Status shows Reconnecting, Resuming and Offline, and Retry resumes a dropped stream instead of asking the model again.
+- **Agent-operable.** An agent connected with UI SDK's `createAgent` reads the same components a person sees and runs their actions, and you choose which ones wait for a person.
+
+### Plug in what you use
+
+- **AI SDK chat.** The `ai-sdk-chat` item takes `useChat()` in React and Vue, `new Chat()` in Svelte, and `createChat` in Solid and Web Components, and renders it with Conversation, Message, Tool and Composer.
+- **MCP.** Tool Frame renders an MCP Apps view (`ui://`) in a sandbox that asks a person before the view calls a tool, sends a message or opens a link. Elicitation requests become typed forms, and Connectors lists servers with a switch per tool.
+- **Your code.** The shadcn CLI copies the styled components into your project. They are Tailwind CSS v4 utilities over `--kind-*` theme tokens, with light and dark from `color-scheme`.
 - **Built on UI SDK.** Focus, keyboard navigation, popups, dismissal and screen reader announcements come from [UI SDK](https://ui-sdk.dev/docs), not hand-written code.
-- **Agent-operable.** An agent connected with UI SDK's `createAgent` reads the same components a person sees and runs their actions, with a person confirming the ones that matter.
-- **Built for streaming.** Markdown parses only the blocks that changed, logs follow the newest content until the reader scrolls away, and rows animate in once, when they mount.
-- **Yours to edit.** The shadcn CLI copies the styled components into your project. They are Tailwind CSS v4 utilities over `--kind-*` theme tokens, with light and dark from `color-scheme`.
-- **AI SDK adapter.** Map AI SDK `UIMessage`s to the components' data with `@kind-ui/agent-ui/adapters/ai-sdk`.
 
 ## Quick start
 
@@ -53,7 +70,102 @@ Add the `@kind-ui` registry to your `components.json`. In a React app, run `npx 
 }
 ```
 
-Then add components by name, with your layer's suffix:
+Then add the chat, with your layer's suffix, and the AI SDK:
+
+```bash
+npx shadcn@latest add @kind-ui/ai-sdk-chat && npm install ai @ai-sdk/react          # React
+npx shadcn@latest add @kind-ui/ai-sdk-chat-vue && npm install ai @ai-sdk/vue        # Vue
+npx shadcn@latest add @kind-ui/ai-sdk-chat-svelte && npm install ai @ai-sdk/svelte  # Svelte
+npx shadcn@latest add @kind-ui/ai-sdk-chat-solid                                    # Solid
+npx shadcn@latest add @kind-ui/ai-sdk-chat-web                                      # Web Components
+```
+
+The AI SDK has no Solid or Web Components package, so those items install `ai` and make the chat with `createChat`.
+
+Pass the same chat to `ChatConversation` and `ChatComposer`. The chat posts to `/api/chat`, which answers with a UI message stream, as [Build an AI Chat with the AI SDK](https://kindui.dev/docs/agent-ui/guides/ai-sdk-chat/) shows.
+
+React:
+
+```tsx
+import { useChat } from "@ai-sdk/react";
+import { ChatComposer, ChatConversation } from "@/components/ui/ai-sdk-chat";
+
+export function Chat() {
+  const chat = useChat();
+  return (
+    <>
+      <ChatConversation chat={chat} aria-label="Chat" />
+      <ChatComposer chat={chat} aria-label="Message" />
+    </>
+  );
+}
+```
+
+Vue:
+
+```vue
+<script setup lang="ts">
+import { useChat } from "@ai-sdk/vue";
+import { ChatComposer, ChatConversation } from "@/components/ui/vue/ai-sdk-chat";
+
+const chat = useChat();
+</script>
+
+<template>
+  <ChatConversation :chat="chat" aria-label="Chat" />
+  <ChatComposer :chat="chat" aria-label="Message" />
+</template>
+```
+
+Svelte:
+
+```svelte
+<script lang="ts">
+  import { Chat } from "@ai-sdk/svelte";
+  import { ChatComposer, ChatConversation } from "@/components/ui/svelte/ai-sdk-chat/index.js";
+
+  const chat = new Chat({});
+</script>
+
+<ChatConversation {chat} aria-label="Chat" />
+<ChatComposer {chat} aria-label="Message" />
+```
+
+Solid:
+
+```tsx
+import { ChatComposer, ChatConversation, createChat } from "@/components/ui/solid/ai-sdk-chat";
+
+export function Chat() {
+  const chat = createChat();
+  return (
+    <>
+      <ChatConversation chat={chat} aria-label="Chat" />
+      <ChatComposer chat={chat} aria-label="Message" />
+    </>
+  );
+}
+```
+
+Web Components bind the chat to a `kind-conversation` and a `kind-composer` already on the page (the guide shows their markup):
+
+```ts
+import { bindChat, createChat } from "@/components/ui/web/ai-sdk-chat";
+import { defineComposer } from "@/components/ui/web/composer";
+import { defineConversation } from "@/components/ui/web/conversation";
+
+defineConversation();
+defineComposer();
+
+bindChat(createChat(), {
+  conversation: document.querySelector("kind-conversation")!,
+  composer: document.querySelector("kind-composer")!,
+});
+```
+
+To show a coding agent's work, spread `harnessTools()` onto `ChatConversation`, as [Show a Coding Agent's Work](https://kindui.dev/docs/agent-ui/guides/coding-agents/) shows.
+
+Add any other component by name, with your layer's suffix:
 
 ```bash
 npx shadcn@latest add @kind-ui/composer          # React
@@ -189,7 +301,7 @@ const rendered = fromUIMessages(messages, { status, error });
 
 ## Components
 
-58 components in six groups. Each name links to its docs page, with a live example and every layer's code.
+67 components in six groups, plus two experimental blocks (Data Table and Facts). Each name links to its docs page, with a live example and every layer's code.
 
 ### Chat
 
@@ -207,6 +319,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Thinking Indicator](https://kindui.dev/docs/agent-ui/components/thinking-indicator/) | Shows that the agent is thinking. |
 | [Typing Indicator](https://kindui.dev/docs/agent-ui/components/typing-indicator/) | Shows that the agent is typing. |
 | [Streaming Text](https://kindui.dev/docs/agent-ui/components/streaming-text/) | Appended text chunks fading in, with an optional caret. |
+| [AI SDK Chat](https://kindui.dev/docs/agent-ui/guides/ai-sdk-chat/) | An AI SDK chat rendered as a Conversation and a Composer, wired to send, stop, retry, approve, queue and steer, with typed tool renderers. |
 
 ### Agent activity
 
@@ -257,7 +370,9 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Transcript](https://kindui.dev/docs/agent-ui/components/transcript/) | Speaker-labelled, timed segments with search and playback seeking. |
 | [Selection](https://kindui.dev/docs/agent-ui/components/selection/) | A small toolbar of actions above text a person selects in a reply. |
 | [Action](https://kindui.dev/docs/agent-ui/components/action/) | An action run on selected text, shown as a step. |
+| [Read Aloud](https://kindui.dev/docs/agent-ui/components/read-aloud/) | A Read aloud button that speaks text through the browser or a server voice, with Pause and a speed. |
 | [Data Table](https://kindui.dev/docs/agent-ui/experimental/data-table/) | Experimental. Rows an agent returned, or items it compared, under headings that sort, with numbers, dates and links typed. |
+| [Facts](https://kindui.dev/docs/agent-ui/experimental/facts/) | Experimental. Labels beside their values as a description list, in one or two columns, each with an optional hint. |
 
 ### Composer controls
 
@@ -266,6 +381,7 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Picker](https://kindui.dev/docs/agent-ui/components/picker/) | A button that opens a searchable list of choices, with groups, two-line rows, pages and footer actions. |
 | [Add Menu](https://kindui.dev/docs/agent-ui/components/add-menu/) | A plus button that opens a menu of what can be added, with icons, descriptions, groups and submenus. |
 | [Settings Menu](https://kindui.dev/docs/agent-ui/components/settings-menu/) | A menu of settings: toggles drawn as switches, and choices in submenus showing their value. |
+| [Connectors](https://kindui.dev/docs/agent-ui/components/connectors/) | A button showing how many tools are on, opening a menu of MCP servers with their status, Sign in, and a switch per tool. |
 | [Approval Mode](https://kindui.dev/docs/agent-ui/components/approval-mode/) | How much the agent may do without asking, chosen from a menu with the risky mode marked. |
 | [Model Control](https://kindui.dev/docs/agent-ui/components/model-control/) | The model, its effort and context window in one button, with a submenu each and model marks by default. |
 | [Context Bar](https://kindui.dev/docs/agent-ui/components/context-bar/) | Removable context chips, the ones that don't fit behind a +N button that lists them. |
@@ -283,6 +399,8 @@ const rendered = fromUIMessages(messages, { status, error });
 | [Share Dialog](https://kindui.dev/docs/agent-ui/components/share-dialog/) | Choose who can open a chat, then create, copy or stop sharing its link. |
 | [Toast](https://kindui.dev/docs/agent-ui/components/toaster/) | Brief messages in a corner that stack, swipe away and take an action like Undo. |
 | [Conversation Search](https://kindui.dev/docs/agent-ui/components/conversation-search/) | Find text in a conversation's messages, with marks beside the scrollbar. |
+| [Kbd](https://kindui.dev/docs/agent-ui/components/kbd/) | A key or a shortcut, like mod+k, shown as ⌘K on a Mac and Ctrl+K elsewhere. |
+| [Shortcuts Sheet](https://kindui.dev/docs/agent-ui/components/shortcuts-sheet/) | A Keyboard shortcuts button whose dialog lists every shortcut the page registered with a description, grouped. |
 
 ## Showcases
 

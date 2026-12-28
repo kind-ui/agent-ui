@@ -1,4 +1,5 @@
 import {
+  elementMessages,
   type ModelSelectorApi,
   type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
@@ -156,6 +157,10 @@ export function defineModelSelector(): void {
       { onValueChange: "modelchange", onAction: "modelaction" },
       {
         api: ["isOpen", "setOpen", "getValue", "getFavorites"],
+        state: {
+          open: { get: (api) => api.isOpen(), set: (api, open) => api.setOpen(!!open) },
+          value: { get: (api) => api.getValue(), set: (api, value) => api.setSelection(value) },
+        },
         parts: {
           rail: { tag: "kind-model-selector-rail" },
           pin: "kind-model-selector-pin",
@@ -166,14 +171,14 @@ export function defineModelSelector(): void {
           drawPins(el, state as ModelSelectorState, api as ModelSelectorApi);
           keepLists(el, state as ModelSelectorState);
         },
-        options: (el) => kept.get(el) ?? {},
+        options: (el) => ({ ...kept.get(el), messages: elementMessages(el) }),
       },
     ),
   );
 }
 
 export type KindModelSelectorEvents = {
-  modelchange: UiChangeEvent<string, ModelSelectorValueChangeReason>;
+  modelchange: UiChangeEvent<string | string[], ModelSelectorValueChangeReason>;
   modelaction: UiChangeEvent<string, ModelSelectorValueChangeReason>;
   openchange: UiChangeEvent<boolean, PickerOpenChangeReason>;
   favoriteschange: UiChangeEvent<string[], ModelSelectorListChangeReason>;
@@ -194,10 +199,11 @@ export interface KindModelSelectorElement
   actions?: (Omit<NonNullable<PickerOptions["actions"]>[number], "icon"> & { icon?: ModelIcon })[];
   /** Keeps the favorites and recents, from UI SDK's `createLocalStorage`. */
   storage?: ModelSelectorOptions["storage"];
+  messages?: ModelSelectorOptions["messages"];
   labels?: ModelSelectorOptions["labels"];
-  get value(): string | null;
-  set value(id: string);
-  defaultValue?: string | null;
+  get value(): string | string[] | null;
+  set value(value: string | string[]);
+  defaultValue?: string | string[] | null;
   open: boolean;
   /** Whether a person can run the `actions`, which fires `modelaction`. */
   canRun: boolean;

@@ -5,6 +5,7 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { memo, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Confirmation } from "../../../../src/react/confirmation.js";
 import {
   Conversation,
   ConversationContent,
@@ -21,6 +22,7 @@ import {
   ConversationViewport,
   FollowMinimap,
 } from "../../../../src/react/conversation.js";
+import { request } from "../../shared/confirmation.js";
 import {
   type ConversationRestore,
   type ConversationStates,
@@ -245,7 +247,18 @@ function Remount() {
   return shown ? <Chat count={31} /> : null;
 }
 
-function States({ initial, canRetry = true }: { initial: ConversationStatus; canRetry?: boolean }) {
+function States({
+  initial,
+  canRetry = true,
+  overrides,
+  fallback,
+}: {
+  initial: ConversationStatus;
+  canRetry?: boolean;
+  overrides?: boolean;
+  fallback?: boolean;
+}) {
+  const fallbackRef = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<{ status: ConversationStatus; count: number; error?: string }>({
     status: initial,
     count: 0,
@@ -261,32 +274,41 @@ function States({ initial, canRetry = true }: { initial: ConversationStatus; can
     Object.assign(window, { kindConversationStates: states });
   }, [retry]);
   return (
-    <Conversation
-      aria-label="Conversation"
-      messageCount={view.count}
-      status={view.status}
-      {...(view.error !== undefined && { error: view.error })}
-      {...(canRetry && { onRetry: retry.onRetry })}
-      className="m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]"
-    >
-      <ConversationViewport>
-        <ConversationContent>
-          {messages(0, view.count).map((m, i) => (
-            <Row key={m.id} message={m} index={i} />
-          ))}
-          <ConversationSkeleton />
-          <ConversationLoading />
-          <ConversationError />
-          <ConversationEmpty>
-            <ConversationEmptyTitle>What can I help with?</ConversationEmptyTitle>
-            <ConversationEmptyDescription>
-              Ask about your code, your docs or your last deploy.
-            </ConversationEmptyDescription>
-          </ConversationEmpty>
-        </ConversationContent>
-      </ConversationViewport>
-      <ConversationJump />
-    </Conversation>
+    <>
+      {fallback && (
+        <button type="button" ref={fallbackRef}>
+          Composer
+        </button>
+      )}
+      <Conversation
+        aria-label="Conversation"
+        {...(overrides && { role: "region", "aria-live": "off" })}
+        {...(fallback && { focusFallback: () => fallbackRef.current })}
+        messageCount={view.count}
+        status={view.status}
+        {...(view.error !== undefined && { error: view.error })}
+        {...(canRetry && { onRetry: retry.onRetry })}
+        className="m-4 h-[28rem] w-[32rem] max-w-[calc(100%-2rem)] rounded-xl border border-[var(--kind-color-border)]"
+      >
+        <ConversationViewport {...(overrides && { tabIndex: -1 })}>
+          <ConversationContent>
+            {messages(0, view.count).map((m, i) => (
+              <Row key={m.id} message={m} index={i} />
+            ))}
+            <ConversationSkeleton />
+            <ConversationLoading />
+            <ConversationError />
+            <ConversationEmpty>
+              <ConversationEmptyTitle>What can I help with?</ConversationEmptyTitle>
+              <ConversationEmptyDescription>
+                Ask about your code, your docs or your last deploy.
+              </ConversationEmptyDescription>
+            </ConversationEmpty>
+          </ConversationContent>
+        </ConversationViewport>
+        <ConversationJump />
+      </Conversation>
+    </>
   );
 }
 
@@ -332,7 +354,27 @@ function HostScroller() {
   );
 }
 
+function InlineApproval() {
+  const [pending, setPending] = useState(true);
+  return (
+    <Conversation messageCount={1} aria-label="Conversation">
+      <ConversationViewport>
+        <ConversationContent>
+          <ConversationRow value="approval" index={0}>
+            {pending ? (
+              <Confirmation approval={request("requested")} onApprove={() => setPending(false)} />
+            ) : (
+              <p>Approved</p>
+            )}
+          </ConversationRow>
+        </ConversationContent>
+      </ConversationViewport>
+    </Conversation>
+  );
+}
+
 export const cases = {
+  approval: () => <InlineApproval />,
   "host-scroller": () => <HostScroller />,
   chat: () => <Chat count={31} />,
   empty: () => <Chat count={0} />,
@@ -345,7 +387,9 @@ export const cases = {
   restore: (params: URLSearchParams) => <Restore count={restoreRows(params)} />,
   earlier: () => <Earlier />,
   loading: () => <States initial="loading" />,
-  error: () => <States initial="error" />,
+  error: (params: URLSearchParams) => (
+    <States initial="error" overrides={params.has("overrides")} fallback={params.has("fallback")} />
+  ),
   "error-plain": () => <States initial="error" canRetry={false} />,
   welcome: () => <States initial="ready" />,
 };

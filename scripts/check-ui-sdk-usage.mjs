@@ -393,8 +393,19 @@ export function checkUiSdkUsage(root, exceptions) {
     // focus a roving group, a grid or a UI SDK `create…Controller()` moves (`roving.focus(key)`, `grid.focus(cell)`,
     // `controller.focus()`, the helper imported or passed in), and so is a static `tabindex: "0"` in a slot that
     // declares UI SDK's `focus: "tab-stop"`.
+    const viewportHelper = file === "src/core/scroll-viewport.ts";
     const source = stripComments(readFileSync(path, "utf8"))
+      .replace(/\btabindex\??: (?:number \| string|"string")|props\.tabindex/g, (match) =>
+        viewportHelper ? "" : match,
+      )
       .replace(/\btabindex["']?\s*:\s*[\w.?]+\.tabIndex\(/g, "")
+      .replace(/\btabindex["']?\s*:\s*scrollTabIndex\(props\)/g, (match, offset, whole) => {
+        const slot = whole.slice(whole.lastIndexOf("viewport: slot<", offset), offset);
+        return /^viewport: slot<[^>]*\bScrollViewportProps>/.test(slot) &&
+          /\bfocus\s*:\s*["']tab-stop["']/.test(slot)
+          ? ""
+          : match;
+      })
       .replace(/\b(?:roving|grid)\.focus\(/g, "")
       .replace(/\bcontroller\.focus\(/g, (match, _offset, whole) =>
         /\bconst controller = (?:\w+\.)?create\w+Controller\(/.test(whole) ? "" : match,

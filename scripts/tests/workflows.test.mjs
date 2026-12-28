@@ -101,9 +101,12 @@ test("ci uses the planner's browser matrix, never on a push to main", () => {
     planner.steps.find((step) => step.uses?.startsWith("actions/checkout")).with["fetch-depth"],
     2,
   );
-  const browserTests = browser.steps.find((step) => step.run?.includes("test:browser"));
-  assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
-  assert.match(browserTests.env.PROJECT, /matrix\.project/);
+  for (const job of [browser, full]) {
+    const browserTests = job.steps.find((step) => step.run?.includes("test:browser"));
+    assert.match(browserTests.env.KIND_LAYERS, /matrix\.layers/);
+    assert.match(browserTests.env.KIND_FIXTURE_PROJECT, /matrix\.project/);
+    assert.match(browserTests.run, /--project="\$KIND_FIXTURE_PROJECT"/);
+  }
   assert.equal(
     changes.steps.find((step) => step.uses === "./.github/actions/setup"),
     undefined,
@@ -143,6 +146,23 @@ test("every job has a timeout of at most 20 minutes in ci", () => {
 test("ci fast job runs the lint stages, and so the UI SDK guard", () => {
   assert.match(runs(ci.jobs.fast), /npm run check:fast/);
   assert.ok(expand("check:fast").includes("lint:guard"));
+});
+
+test("each check plan builds the package once before its consumers", () => {
+  for (const [target, firstConsumer] of [
+    ["check:fast", "typecheck:extra"],
+    ["check", "typecheck:extra"],
+    ["check:packed", "check:size:run"],
+    ["typecheck", "typecheck:extra"],
+    ["test:unit", "test:unit:run"],
+    ["check:size", "check:size:run"],
+    ["dev:docs", "dev:docs:run"],
+    ["build:docs", "build:docs:run"],
+  ]) {
+    const plan = expand(target);
+    assert.equal(plan.filter((stage) => stage === "build").length, 1, target);
+    assert.ok(plan.indexOf("build") < plan.indexOf(firstConsumer), target);
+  }
 });
 
 test("check:fast batches only the typechecks after the build, and only with more than one job", () => {

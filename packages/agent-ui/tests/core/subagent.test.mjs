@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   avatarInitials,
+  subagentMeta,
   subagentPanelDetails,
   subagentPanelPrimitive,
   subagentPreviewPrimitive,
@@ -91,4 +92,12 @@ test("the detail dialog is named from its subagent title, without the trigger's 
   );
   assert.match(html, /role="dialog"[^>]*aria-label="Review retry logic"/);
   assert.doesNotMatch(html, /role="dialog"[^>]*aria-labelledby=/);
+});
+
+test("the meta says what needs attention before the status, then the model", () => {
+  assert.equal(subagentMeta({ status: "running", attention: "", model: "GPT-5" }), "Working · GPT-5");
+  assert.equal(
+    subagentMeta({ status: "running", attention: "Waiting for approval", model: "" }),
+    "Waiting for approval",
+  );
 });

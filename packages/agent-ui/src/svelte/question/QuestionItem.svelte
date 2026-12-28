@@ -9,6 +9,7 @@
   import QuestionField from "./QuestionField.svelte";
   import QuestionItemDescription from "./QuestionItemDescription.svelte";
   import QuestionItemError from "./QuestionItemError.svelte";
+  import QuestionPreview from "./QuestionPreview.svelte";
   import QuestionPrompt from "./QuestionPrompt.svelte";
   import QuestionText from "./QuestionText.svelte";
 
@@ -19,6 +20,7 @@
   <QuestionPrompt
   /><QuestionItemDescription
   /><QuestionChoices
+  /><QuestionPreview
   /><QuestionText
   /><QuestionField
   /><QuestionItemError />

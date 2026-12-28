@@ -152,6 +152,7 @@ export default {
     "wave-2/status.spec.ts",
     "wave-3/notice.spec.ts",
     "wave-3/guardrail-notice.spec.ts",
+    "wave-3/agent-history.spec.ts",
 
     "wave-2/reasoning.spec.ts",
     "wave-2/tool.spec.ts",
@@ -170,6 +171,7 @@ export default {
     "wave-4/diff.spec.ts",
     "wave-4/terminal-approval.spec.ts",
     "wave-4/terminal.spec.ts",
+    "wave-4/disclosure-resize-observer.spec.ts",
     "wave-4/stack-trace.spec.ts",
     "wave-4/test-results.spec.ts",
     "wave-4/transcript.spec.ts",

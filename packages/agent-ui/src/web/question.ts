@@ -2,12 +2,20 @@ import {
   type QuestionApi,
   type QuestionOptions,
   type QuestionState,
+  type QuestionStepChangeReason,
   type QuestionValueChangeReason,
   questionPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { ActionDetails } from "@ui-sdk/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
-import type { AttributeProperties, UiChangeEvent, UiElement, UiPartElement } from "@ui-sdk/web/events";
+import type {
+  AttributeProperties,
+  UiChangeEvent,
+  UiCheckboxGroupElement,
+  UiElement,
+  UiPartElement,
+  UiRadioGroupElement,
+} from "@ui-sdk/web/events";
 import "@ui-sdk/web/date-input";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/number-input";
@@ -20,7 +28,7 @@ import { defineInternalTextarea } from "./internal/textarea.js";
 type Question = NonNullable<QuestionOptions["questions"]>[number];
 
 const PENDING_MARK = `<span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>`;
-const DEFAULT_PARTS = `<kind-question-actions><kind-question-back><button>Back</button></kind-question-back><kind-question-submit><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-submit><kind-question-skip><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-skip><kind-question-status><span data-question-label></span></kind-question-status><kind-question-error>Answers not sent. Try again.</kind-question-error></kind-question-actions><kind-question-summary><span data-question-outcome><kind-question-summary-icon></kind-question-summary-icon><span data-question-label></span></span><dl></dl></kind-question-summary>`;
+const DEFAULT_PARTS = `<kind-question-actions><kind-question-back><button>Back</button></kind-question-back><kind-question-submit><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-submit><kind-question-skip><button>${PENDING_MARK}<span data-kind-label></span></button></kind-question-skip><kind-question-status><span data-question-label></span></kind-question-status><kind-question-error>Answers not sent. Try again.</kind-question-error><kind-question-note></kind-question-note></kind-question-actions><kind-question-summary><span data-question-outcome><kind-question-summary-icon></kind-question-summary-icon><span data-question-label></span><kind-question-byline><time></time></kind-question-byline></span><dl></dl></kind-question-summary>`;
 const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 
 // Parts this element wrote text into, and questions it added. A part someone wrote text into keeps it, and a question
@@ -100,7 +108,12 @@ type FieldKind = NonNullable<ReturnType<QuestionApi["fieldState"]>>["kind"];
  * A question's prompt, description, its choices, text box or field, and its error, built from its data so no option
  * text is parsed as markup.
  */
-const questionParts = (document: Document, question: Question, kind: FieldKind | undefined): Element[] => {
+const questionParts = (
+  document: Document,
+  question: Question,
+  kind: FieldKind | undefined,
+  answer: string | string[] | undefined,
+): Element[] => {
   const prompt = element(document, "kind-question-prompt");
   const hint = element(document, "kind-question-item-description");
   const error = element(document, "kind-question-item-error");
@@ -121,8 +134,12 @@ const questionParts = (document: Document, question: Question, kind: FieldKind |
   }
   const single = question.kind === "single";
   const group = element(document, single ? "ui-radio-group" : "ui-checkbox-group");
+  if (question.options?.some((option) => option.disabled)) group.setAttribute("data-agent-hidden", "");
+  if (single) (group as UiRadioGroupElement).defaultValue = typeof answer === "string" ? answer : null;
+  else (group as UiCheckboxGroupElement).defaultValue = Array.isArray(answer) ? answer : [];
   for (const [index, option] of (question.options ?? []).entries()) {
     const control = element(document, single ? "ui-radio" : "ui-checkbox", { value: option.value });
+    if (option.disabled) control.setAttribute("disabled", "");
     const indicator = element(document, single ? "ui-radio-indicator" : "ui-checkbox-indicator");
     if (!single) indicator.innerHTML = CHECK;
     control.append(indicator);
@@ -130,6 +147,10 @@ const questionParts = (document: Document, question: Question, kind: FieldKind |
     text.append(element(document, "span", {}, option.label));
     if (option.description)
       text.append(element(document, "span", { "data-question-option-description": "" }, option.description));
+    if (option.disabledReason)
+      text.append(
+        element(document, "span", { "data-question-option-description": "" }, option.disabledReason),
+      );
     const label = element(document, "label", { "data-question-option": "" });
     label.append(control, text);
     if (index < 9)
@@ -142,7 +163,7 @@ const questionParts = (document: Document, question: Question, kind: FieldKind |
   wrapper.append(group);
   const choices = element(document, "kind-question-choices");
   choices.append(wrapper);
-  return [prompt, hint, choices, error];
+  return [prompt, hint, choices, element(document, "kind-question-preview"), error];
 };
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
@@ -159,7 +180,9 @@ const sameOptions = (a: Question["options"] = [], b: Question["options"] = []) =
     (option, index) =>
       option.value === b[index]?.value &&
       option.label === b[index]?.label &&
-      option.description === b[index]?.description,
+      option.description === b[index]?.description &&
+      option.disabled === b[index]?.disabled &&
+      option.disabledReason === b[index]?.disabledReason,
   );
 
 /**
@@ -171,6 +194,7 @@ const drawQuestions = (
   form: Movable,
   questions: Question[],
   kindOf: (question: Question) => FieldKind | undefined,
+  answers: QuestionState["value"],
 ) => {
   const items = new Map<string | null, Element>();
   for (const child of form.querySelectorAll(":scope > kind-question-item")) {
@@ -201,7 +225,14 @@ const drawQuestions = (
         drawnKind.get(child) !== kind ||
         !sameOptions(before.options, question.options)
       )
-        child.replaceChildren(...questionParts(form.ownerDocument, question, kind));
+        child.replaceChildren(
+          ...questionParts(
+            form.ownerDocument,
+            question,
+            kind,
+            Object.hasOwn(answers, question.id) ? answers[question.id] : undefined,
+          ),
+        );
       drawnKind.set(child, kind);
       drawn.set(child, question);
     }
@@ -317,7 +348,12 @@ export function defineQuestion(): void {
         const api = instance.api as QuestionApi;
         const draw = () => {
           const state = instance.get() as QuestionState;
-          drawQuestions(form, state.questions, (question) => api.fieldState(question.id, state)?.kind);
+          drawQuestions(
+            form,
+            state.questions,
+            (question) => api.fieldState(question.id, state)?.kind,
+            state.value,
+          );
           for (const item of form.querySelectorAll(":scope > kind-question-item")) {
             const id = item.getAttribute("value") ?? "";
             const question = state.questions.find((each) => each.id === id);
@@ -355,6 +391,7 @@ export function defineQuestion(): void {
                 write(group, "ariaLabel", prompt.textContent?.trim() ?? "");
               }
             }
+            fill(item.querySelector("kind-question-preview"), api.previewState(id, state).text);
             fill(item.querySelector("kind-question-item-description"), question.description ?? "");
             fill(item.querySelector("kind-question-item-error"), api.errorText(id, state) ?? "");
             const field = api.fieldState(id, state);
@@ -387,6 +424,11 @@ export function defineQuestion(): void {
                 ? "Dismissing"
                 : "Sending answers",
           );
+          fill(form.querySelector("kind-question-note"), state.disabledReason ?? "");
+          const time = form.querySelector<HTMLTimeElement>("kind-question-byline time");
+          fill(time ?? form.querySelector("kind-question-byline"), state.byline);
+          if (state.answeredAt) write(time, "dateTime", state.answeredAt);
+          else time?.removeAttribute("datetime");
           const summary = api.summaryState(state);
           fill(
             form.querySelector("kind-question-summary [data-question-outcome] [data-question-label]"),
@@ -431,6 +473,9 @@ export function defineQuestion(): void {
     error: "kind-question-error",
     summary: "kind-question-summary",
     "summary-icon": "kind-question-summary-icon",
+    byline: "kind-question-byline",
+    note: "kind-question-note",
+    preview: "kind-question-preview",
   });
 }
 
@@ -443,6 +488,7 @@ export type KindQuestionEvents = {
   skip: AnswersEvent;
   questioncancel: AnswersEvent;
   valuechange: UiChangeEvent<NonNullable<QuestionOptions["value"]>, QuestionValueChangeReason>;
+  stepchange: UiChangeEvent<number, QuestionStepChangeReason>;
 };
 
 export interface KindQuestionElement
@@ -483,5 +529,8 @@ declare global {
     "kind-question-error": HTMLElement;
     "kind-question-summary": HTMLElement;
     "kind-question-summary-icon": HTMLElement;
+    "kind-question-byline": HTMLElement;
+    "kind-question-note": HTMLElement;
+    "kind-question-preview": HTMLElement;
   }
 }

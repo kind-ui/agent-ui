@@ -13,7 +13,7 @@
   import CheckpointLoss from "./CheckpointLoss.svelte";
   import CheckpointScope from "./CheckpointScope.svelte";
 
-  type Props = Omit<CheckpointDialogState, "controller" | "dismissible" | "busy"> & {
+  type Props = Omit<CheckpointDialogState, "controller" | "dismissible" | "busy" | "disabled" | "disabledReason"> & {
     busy?: boolean;
     children?: Snippet;
   };

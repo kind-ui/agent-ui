@@ -7,7 +7,8 @@ To show components in another language, or in your product's own words, give the
 
 <Callout title="First components">
   Code Block, Markdown, Markdown Table, Connection Status, Notice, Guardrail Notice, Toaster and Diff read messages.
-  Conversation reads messages for loading earlier history and reaching its beginning.
+  Conversation reads messages for loading earlier history and reaching its beginning, and Model Selector and Checkpoint
+  read messages for the keys listed below. Other components still show English.
 </Callout>
 
 ## Set Messages for the App
@@ -221,5 +222,19 @@ Set Diff's words under `messages.diff`, or set `labels` on one Diff. The `DiffMe
 | Line and change names | `line` takes `{line}`; `lines` takes `{start}` and `{end}`; `changeTitle` takes `{index}` and `{count}`. |
 | Review actions | `keep`, `undo`, `keepAll`, `undoAll`, `cancel`; `undoQuestion` takes `{count}`. |
 | Comments | `commentPlaceholder`: Leave a comment; `commentOn` and `replyOn` take `{range}`. |
+
+### modelSelector
+
+| Key | Default |
+| --- | --- |
+| `selectionCount` | `{count}` selected, shown on the trigger when more than one model is selected |
+| `selected` | Selected, a selected model's accessible description in multiple selection |
+| `notSelected` | Not selected, an unselected model's accessible description in multiple selection |
+
+### checkpoint
+
+| Key | Default |
+| --- | --- |
+| `restoreUnavailable` | Restore unavailable, shown when `disabledReason` is empty or only whitespace |
 
 <Caption>Runs in React, Vue, Svelte, Solid and Web Components.</Caption>

@@ -470,6 +470,7 @@ export {
 } from "./model-control/index.js";
 export {
   type ModelSelectorApi,
+  type ModelSelectorEntry,
   type ModelSelectorLabels,
   type ModelSelectorListChangeReason,
   type ModelSelectorOptions,
@@ -477,9 +478,11 @@ export {
   type ModelSelectorPrimitive,
   type ModelSelectorRailItem,
   type ModelSelectorRailState,
+  type ModelSelectorSelection,
   type ModelSelectorState,
   type ModelSelectorValueChangeReason,
   type ModelSelectorVirtualSection,
+  modelSelectorKey,
   modelSelectorPrimitive,
 } from "./model-selector/index.js";
 export {
@@ -564,8 +567,10 @@ export {
   type QuestionChoicesState,
   type QuestionFieldState,
   type QuestionOptions,
+  type QuestionPreviewState,
   type QuestionPrimitive,
   type QuestionState,
+  type QuestionStepChangeReason,
   type QuestionSubmittedAttachments,
   type QuestionSummaryItem,
   type QuestionTextState,
@@ -720,6 +725,7 @@ export {
   type SubagentPanelOptions,
   type SubagentPrimitive,
   type SubagentState,
+  subagentMeta,
   subagentPanelDetails,
   subagentPanelPrimitive,
   subagentPreviewPrimitive,
@@ -808,6 +814,7 @@ export {
   type ToolHeadingInput,
   type ToolOptions,
   type ToolPrimitive,
+  type ToolResult,
   type ToolRetryDetails,
   type ToolState,
   toolCode,

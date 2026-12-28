@@ -37,6 +37,9 @@ const parts = createParts(questionPrimitive, {
   error: "span",
   summary: "div",
   "summary-icon": "span",
+  byline: "span",
+  note: "span",
+  preview: "div",
 });
 
 // A part whose default slot falls back to `fallback`, as React's default `children` do.
@@ -126,12 +129,17 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
       state.options.map((option, index) =>
         h("label", { key: option.value, "data-question-option": "" }, [
           state.kind === "single"
-            ? h(KindRadio, { value: option.value }, () => h(KindRadioIndicator))
-            : h(KindCheckbox, { value: option.value }, () => h(KindCheckboxIndicator, null, check)),
+            ? h(KindRadio, { value: option.value, disabled: option.disabled }, () => h(KindRadioIndicator))
+            : h(KindCheckbox, { value: option.value, disabled: option.disabled }, () =>
+                h(KindCheckboxIndicator, null, check),
+              ),
           h("span", { "data-question-option-text": "" }, [
             h("span", option.label),
             option.description
               ? h("span", { "data-question-option-description": "" }, option.description)
+              : null,
+            option.disabledReason
+              ? h("span", { "data-question-option-description": "" }, option.disabledReason)
               : null,
           ]),
           index < 9 ? h("span", { "aria-hidden": "true", "data-question-digit": "" }, index + 1) : null,
@@ -142,6 +150,7 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
           KindRadioGroup,
           {
             "aria-labelledby": state.labelledBy,
+            "data-agent-hidden": state.agentHidden,
             controller: state.controller,
             defaultValue: state.defaultValue,
             readOnly: state.readOnly,
@@ -150,7 +159,12 @@ export const QuestionChoices = withDefault<QuestionChoicesState | { kind?: undef
         )
       : h(
           KindCheckboxGroup,
-          { controller: state.controller, defaultValue: state.defaultValue, readOnly: state.readOnly },
+          {
+            "data-agent-hidden": state.agentHidden,
+            controller: state.controller,
+            defaultValue: state.defaultValue,
+            readOnly: state.readOnly,
+          },
           options,
         );
   },
@@ -261,12 +275,33 @@ export const QuestionStatus = withDefault<{ label: string }>(
 /** "Answers not sent. Try again." after a submission fails, unless you fill the slot. */
 export const QuestionError = withDefault(parts.Error, "QuestionError", () => "Answers not sent. Try again.");
 
-/** "Answered" with each question and its answer, or "Skipped", unless you fill the slot. */
+/** The `disabledReason`, unless you fill the slot. Rendered in the actions row while `disabled`. */
+export const QuestionNote = withDefault<{ label: string }>(
+  parts.Note,
+  "QuestionNote",
+  ({ state }) => state.label,
+);
+
+/** The chosen option's `preview` as written, unless you fill the slot. Rendered once a chosen option has one. */
+export const QuestionPreview = withDefault<{ text: string }>(
+  parts.Preview,
+  "QuestionPreview",
+  ({ state }) => state.text,
+);
+
+/** Who answered and when, from `answeredBy` and `answeredAt`, unless you fill the slot. */
+export const QuestionByline = withDefault<{ text: string; at: string | undefined }>(
+  parts.Byline,
+  "QuestionByline",
+  ({ state }) => (state.at ? h("time", { dateTime: state.at }, state.text) : state.text),
+);
+
+/** "Answered" with each question and its answer, or "Skipped", then who answered and when, unless you fill the slot. */
 export const QuestionSummary = withDefault<{ outcome: string; items: QuestionSummaryItem[] }>(
   parts.Summary,
   "QuestionSummary",
   ({ state }) => [
-    h("span", { "data-question-outcome": "" }, [h(QuestionSummaryIcon), state.outcome]),
+    h("span", { "data-question-outcome": "" }, [h(QuestionSummaryIcon), state.outcome, h(QuestionByline)]),
     state.items.length > 0
       ? h(
           "dl",
@@ -292,6 +327,7 @@ const itemParts = () => [
   h(QuestionPrompt),
   h(QuestionItemDescription),
   h(QuestionChoices),
+  h(QuestionPreview),
   h(QuestionText),
   h(QuestionField),
   h(QuestionItemError),
@@ -320,6 +356,7 @@ const defaultParts = ({ state }: { state: { questions: QuestionData[] } }) => [
     h(QuestionSkip),
     h(QuestionStatus),
     h(QuestionError),
+    h(QuestionNote),
   ]),
   h(QuestionSummary),
 ];

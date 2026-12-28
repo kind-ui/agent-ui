@@ -22,6 +22,8 @@ const parts = createParts(confirmationPrimitive, {
   detail: "div",
   outcome: "div",
   "outcome-icon": "span",
+  byline: "span",
+  note: "div",
 });
 
 export type ConfirmationProps = ComponentProps<typeof parts.Root>;
@@ -80,15 +82,15 @@ export function ConfirmationRisk({
 export type ConfirmationReasonProps = ComponentProps<typeof parts.Reason>;
 
 /**
- * A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option, once a person's Deny
- * opens it.
+ * A box for the reason Deny sends, unless you pass children. Rendered with the `reason` option once a person's Deny
+ * opens it, or once a person presses a decision option that asks for feedback.
  */
 export function ConfirmationReason({
-  children = ({ controller, readOnly }) => (
+  children = ({ controller, readOnly, label }) => (
     <KindTextarea
       controller={controller}
       readOnly={readOnly}
-      aria-label="Reason for denying"
+      aria-label={label}
       placeholder="Add a reason (optional)"
       rows={2}
     />
@@ -155,15 +157,36 @@ export function ConfirmationDetail({
   return <parts.Detail {...props}>{children}</parts.Detail>;
 }
 
+export type ConfirmationNoteProps = ComponentProps<typeof parts.Note>;
+
+/** The `disabledReason`, unless you pass children. Rendered under the choices while `disabled`. */
+export function ConfirmationNote({ children = ({ text }) => text, ...props }: ConfirmationNoteProps) {
+  return <parts.Note {...props}>{children}</parts.Note>;
+}
+
+export type ConfirmationBylineProps = ComponentProps<typeof parts.Byline>;
+
+/** Who decided and when, from the decision's `by` and `at`, unless you pass children. */
+export function ConfirmationByline({
+  children = ({ text, at }) => (at ? <time dateTime={at}>{text}</time> : text),
+  ...props
+}: ConfirmationBylineProps) {
+  return <parts.Byline {...props}>{children}</parts.Byline>;
+}
+
 export type ConfirmationOutcomeProps = ComponentProps<typeof parts.Outcome>;
 
-/** Where the request stands, like "Approved", with the denial's reason, unless you pass children. */
+/**
+ * Where the request stands, like "Approved", with the denial's reason and who decided and when, unless you pass
+ * children.
+ */
 export function ConfirmationOutcome({
   children = ({ label, reason }) => (
     <>
       <ConfirmationOutcomeIcon />
       <span data-confirmation-label="">{withCode(label)}</span>{" "}
       {reason ? <span data-confirmation-reason="">{reason}</span> : null}
+      <ConfirmationByline />
     </>
   ),
   ...props
@@ -201,6 +224,7 @@ const DEFAULT_PARTS = (
       )}
     </ConfirmationChoices>
     <ConfirmationDetail />
+    <ConfirmationNote />
     <ConfirmationOutcome />
   </>
 );

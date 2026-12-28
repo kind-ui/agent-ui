@@ -221,3 +221,12 @@ test("kind-task keeps the items someone wrote, and fills a list written late", a
   });
   await expect(page.locator("#late-list").getByRole("listitem")).toHaveText(["Alpha"]);
 });
+
+test("without a title part, the label names the list", async ({ page }) => {
+  await open(page, "untitled");
+  const group = page.getByRole("group", { name: "Migrating the users table" });
+  await expect(group).toBeVisible();
+  await expect(group).not.toHaveAttribute("aria-labelledby");
+  const { violations } = await new AxeBuilder({ page }).include("#root").analyze();
+  expect(violations).toEqual([]);
+});

@@ -26,7 +26,7 @@ All 69 components, grouped by the job they do. The item is the React name: add `
 
 | Item | Component | Use it when |
 | --- | --- | --- |
-| `model-selector` | Model Selector | A person picks the model from a searchable list grouped by provider. |
+| `model-selector` | Model Selector | A person picks one or more models from a searchable list grouped by provider. |
 | `reasoning-effort` | Reasoning Effort | A person picks how hard the model thinks, from a few levels. |
 | `context-meter` | Context Meter | You show how full the context window is, what fills it, and how much of the plan's usage limits is left. |
 | `picker` | Picker | A person chooses from a long, searchable list that doesn't fit a menu, or runs commands from a command palette. |

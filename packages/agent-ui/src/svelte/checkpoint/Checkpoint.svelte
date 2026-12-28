@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import CheckpointDescription from "./CheckpointDescription.svelte";
+  import CheckpointDisabledReason from "./CheckpointDisabledReason.svelte";
   import CheckpointLabel from "./CheckpointLabel.svelte";
   import CheckpointRestore from "./CheckpointRestore.svelte";
   import CheckpointRestored from "./CheckpointRestored.svelte";
@@ -17,6 +18,7 @@
   <CheckpointLabel
   /><CheckpointDescription
   /><parts.Line
+  /><CheckpointDisabledReason
   /><CheckpointRestore
   /><CheckpointRestored />
 {/snippet}

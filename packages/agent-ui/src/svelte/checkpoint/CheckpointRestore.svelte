@@ -1,6 +1,6 @@
 <!--
   Restore and its dialog, unless you pass children: a snippet that gets the Alert Dialog's props. Rendered only
-  while `onRestore` is set and the checkpoint isn't `restored`.
+  while `onRestore` or `disabledReason` is set and the checkpoint isn't `restored`.
 -->
 <script lang="ts">
   import type { CheckpointDialogState } from "@kind-ui/agent-ui/core";
@@ -13,11 +13,11 @@
   let { children, ...props }: ComponentProps<typeof parts.Restore> = $props();
 </script>
 
-{#snippet fallback({ controller, dismissible, title, point, description, note, initialFocus, busy }: CheckpointDialogState)}
+{#snippet fallback({ controller, dismissible, disabled, disabledReason, title, point, description, note, initialFocus, busy }: CheckpointDialogState)}
   <KindAlertDialog {controller} {dismissible}>
     <KindTooltip type="label">
-      <KindTooltipTrigger data-checkpoint-trigger="" data-kind-icon-button="">
-        {#snippet render({ props })}<KindAlertDialogTrigger {...props} />{/snippet}
+      <KindTooltipTrigger data-checkpoint-trigger="" data-kind-icon-button="" aria-description={disabledReason || undefined}>
+        {#snippet render({ props })}<KindAlertDialogTrigger {...props} {disabled} focusableWhenDisabled />{/snippet}
       </KindTooltipTrigger
       ><KindTooltipContent>Restore checkpoint</KindTooltipContent>
     </KindTooltip

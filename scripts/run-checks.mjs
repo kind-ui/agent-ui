@@ -24,7 +24,7 @@ const stages = {
   "typecheck:no-ai": ["npx", "tsc", "-p", "tests/types/no-ai/tsconfig.json"],
   "test:scripts": ["node", "--test", "scripts/tests/*.test.mjs"],
   "test:unit:run": ["node", "--test", "packages/agent-ui/tests/core/*.test.mjs"],
-  "test:browser": ["npx", "playwright", "test"],
+  "test:browser": ["node", "scripts/test-browser.mjs"],
   "check:package": ["node", "scripts/check-package.mjs"],
   "check:size:run": ["node", "scripts/check-size.mjs"],
   "build:registry": ["node", "scripts/build-registry.mjs"],
@@ -60,10 +60,16 @@ const groups = {
   check: ["check:fast", "check:packed", "build:docs:run", "check:docs", "test:browser"],
 };
 
-export function expand(name) {
-  if (groups[name]) return groups[name].flatMap(expand);
+function expandStages(name) {
+  if (groups[name]) return groups[name].flatMap(expandStages);
   if (!stages[name]) throw new Error(`unknown stage: ${name}`);
   return [name];
+}
+
+export function expand(name) {
+  const plan = expandStages(name);
+  const firstBuild = plan.indexOf("build");
+  return plan.filter((stage, index) => stage !== "build" || index === firstBuild);
 }
 
 // Typechecks only read the build, so with `jobs` above 1 a run of them goes as one batch.

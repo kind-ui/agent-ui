@@ -1,4 +1,4 @@
-import type { Answers, Question } from "../../types/index.js";
+import type { Answers, Question, QuestionOption } from "../../types/index.js";
 
 type Answer = string | string[] | undefined;
 
@@ -19,15 +19,19 @@ export const missingAnswers = (questions: readonly Question[], answers: Answers)
 /** Whether a question's answer is text the person types, rather than options to choose. */
 export const isTyped = (question: Question) => question.kind !== "single" && question.kind !== "multiple";
 
+export const isChoiceDisabled = (option: QuestionOption) =>
+  !!option.disabled || option.disabledReason !== undefined;
+
 /**
  * The answers after choosing `value` for `question`: a single choice replaces the answer, a multiple choice toggles
- * `value` in it, and a typed answer is replaced. A value that isn't one of a choice's options, or a yes-or-no answer
- * other than `"true"` or `"false"`, leaves the answers as they are.
+ * `value` in it, and a typed answer is replaced. An unknown or disabled choice, or a yes-or-no answer other than
+ * `"true"` or `"false"`, leaves the answers as they are.
  */
 export const applyAnswer = (question: Question, answers: Answers, value: string): Answers => {
   if (question.kind === "boolean" && value !== "true" && value !== "false") return answers;
   if (isTyped(question)) return { ...answers, [question.id]: value };
-  if (!question.options?.some((option) => option.value === value)) return answers;
+  if (!question.options?.some((option) => option.value === value && !isChoiceDisabled(option)))
+    return answers;
   if (question.kind === "single") return { ...answers, [question.id]: value };
   const current = answerOf(answers, question.id);
   const chosen = Array.isArray(current) ? current : [];

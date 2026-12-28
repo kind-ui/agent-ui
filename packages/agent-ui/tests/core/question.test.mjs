@@ -109,6 +109,54 @@ test("submit is offered only once every required question has an answer", () => 
   assert.deepEqual(calls[0].answers, { env: "prod", notes: "Ship it" });
 });
 
+test("select refuses choices disabled explicitly or by a reason", () => {
+  const { question } = setup({
+    questions: [
+      { ...env, options: [{ ...env.options[0], disabled: true }, env.options[1]] },
+      {
+        ...checks,
+        options: [
+          { ...checks.options[0], disabled: false, disabledReason: "Not installed" },
+          checks.options[1],
+        ],
+      },
+    ],
+  });
+  const { api } = question;
+  assert.equal(api.choicesState("checks", question.get()).options[0].disabled, true);
+  assert.equal(api.select("env", "staging"), false);
+  assert.equal(api.select("checks", "unit"), false);
+  const digit = Object.assign(new Event("keydown", { cancelable: true }), { key: "1" });
+  api.pickDigit("env", digit);
+  assert.equal(digit.defaultPrevented, false);
+  assert.deepEqual(api.getValue(), {});
+  assert.equal(api.submit, undefined);
+  assert.equal(api.select("env", "prod"), true);
+  assert.equal(api.select("checks", "e2e"), true);
+  assert.deepEqual(api.getValue(), { env: "prod", checks: ["e2e"] });
+});
+
+test("an existing answer still counts after its choice is disabled", () => {
+  const { question, set } = setup({
+    questions: [env, checks],
+    defaultValue: { env: "prod", checks: ["unit"] },
+  });
+  set({
+    questions: [
+      { ...env, options: [env.options[0], { ...env.options[1], disabled: true }] },
+      { ...checks, options: [{ ...checks.options[0], disabledReason: "Not installed" }, checks.options[1]] },
+    ],
+  });
+  const { api } = question;
+  assert.equal(typeof api.submit, "function");
+  assert.equal(api.select("checks", "unit"), false);
+  assert.equal(api.select("checks", "e2e"), true);
+  assert.deepEqual(api.getValue(), { env: "prod", checks: ["unit", "e2e"] });
+  assert.equal(api.select("env", "staging"), true);
+  assert.equal(api.select("env", "prod"), false);
+  assert.deepEqual(api.getValue(), { env: "staging", checks: ["unit", "e2e"] });
+});
+
 test("step navigation validates the current question and preserves answers going back", () => {
   const { question, calls } = setup({ stepByStep: true });
   const { api } = question;
@@ -356,4 +404,46 @@ test("Submit sends an untouched yes-or-no answer as false, and lengths count the
   question.api.submit();
   await tick();
   assert.deepEqual(calls, [{ code: "abcd", notify: "false" }]);
+});
+
+test("a controlled step moves only when the host passes it back", () => {
+  const steps = [];
+  const { question, set } = setup({
+    stepByStep: true,
+    step: 0,
+    defaultValue: { env: "prod" },
+    onStepChange: (step, details) => steps.push([step, details.reason]),
+  });
+  question.api.pressPrimary();
+  assert.deepEqual(steps, [[1, "next-press"]]);
+  assert.equal(question.get().step, 0);
+  set({ step: 1 });
+  assert.equal(question.get().step, 1);
+});
+
+test("a disabled step-by-step form still moves between questions but never submits", () => {
+  const { question, calls } = setup({ stepByStep: true, disabled: true });
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 1);
+  question.api.pressPrimary();
+  question.api.pressPrimary();
+  assert.equal(question.get().step, 2);
+  assert.deepEqual(calls, []);
+  question.api.previous();
+  assert.equal(question.get().step, 1);
+});
+
+test("a disabled question takes no answer, and the chosen option's preview shows", () => {
+  const preview = {
+    ...env,
+    options: [{ ...env.options[0], preview: "deploy --env staging" }, env.options[1]],
+  };
+  const { question, set } = setup({ questions: [preview], disabled: true });
+  question.api.select("env", "staging");
+  assert.deepEqual(question.api.getValue(), {});
+  set({ questions: [preview], disabled: false });
+  question.api.select("env", "staging");
+  assert.equal(question.api.previewState("env", question.get()).text, "deploy --env staging");
+  question.api.select("env", "prod");
+  assert.equal(question.api.previewState("env", question.get()).text, "");
 });

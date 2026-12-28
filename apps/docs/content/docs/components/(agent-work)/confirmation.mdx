@@ -35,11 +35,13 @@ Confirmation
 │   ├── ConfirmationOption (one per host choice)
 │   └── ConfirmationError
 ├── ConfirmationDetail
+├── ConfirmationNote
 └── ConfirmationOutcome
-    └── ConfirmationOutcomeIcon
+    ├── ConfirmationOutcomeIcon
+    └── ConfirmationByline
 ```
 
-`Confirmation` renders these parts when you pass no children. It's a group named by its `label`, which `ConfirmationTitle` shows above the choices and keeps above the outcome; inside a [Tool](./tool.mdx) the title is hidden, since the tool already names the request. Text in backticks shows as code, as in ``"Allow `search_docs`?"``. `ConfirmationMeta` sits at the title's end, `ConfirmationRisk` says what could go wrong, and `ConfirmationReason` is a text box for the reason Deny sends. The choices are native buttons, Deny first and Approve, the primary, last; `ConfirmationCancel` closes the reason box, and `ConfirmationError` says "Decision not sent. Try again." beside them. `ConfirmationDetail` says what Always allow covers. `ConfirmationOutcome` takes the choices' place once they're gone, with a status mark and where the request stands.
+`Confirmation` renders these parts when you pass no children. It's a group named by its `label`, which `ConfirmationTitle` shows above the choices and keeps above the outcome; inside a [Tool](./tool.mdx) the title is hidden, since the tool already names the request. Text in backticks shows as code, as in ``"Allow `search_docs`?"``. `ConfirmationMeta` sits at the title's end, `ConfirmationRisk` says what could go wrong, and `ConfirmationReason` is a text box for the reason Deny sends. The choices are native buttons, Deny first and Approve, the primary, last; `ConfirmationCancel` closes the reason box, and `ConfirmationError` says "Decision not sent. Try again." beside them. `ConfirmationDetail` says what Always allow covers. `ConfirmationNote` says why no one can decide here, and `ConfirmationOutcome` takes the choices' place once they're gone, with a status mark, where the request stands, and `ConfirmationByline`: who decided and when.
 
 ## Usage
 
@@ -77,7 +79,7 @@ Pass `decisionOptions` and `onDecision` when your host offers choices other than
 />
 ```
 
-The options replace Deny, Always allow, and Approve, even when the list is empty. Omit `decisionOptions` to keep the built-in choices. Confirmation returns the selected ID and locks the choices while the host responds. Your host decides what each ID does and reports the new `approval` state to show the recorded outcome.
+Set `reason` on an option to ask for feedback first: a person's first press opens the text box, labeled "Feedback", and pressing the option again sends what they wrote as `decision.reason`, like **Revise the plan** with what to change. The options replace Deny, Always allow, and Approve, even when the list is empty. Omit `decisionOptions` to keep the built-in choices. Confirmation returns the selected ID and locks the choices while the host responds. Your host decides what each ID does and reports the new `approval` state to show the recorded outcome.
 
 ### Always Allow
 
@@ -110,6 +112,22 @@ Pass `reason` to ask why before a denial. Approve stays one press. The first pre
 While the host sends a decision, the outcome reads "Sending decision". Once it's recorded, it reads "Approved", "Always allowed", "Approved automatically", "Denied" (with the reason), "Expired before a decision" or "Cancelled before a decision", each after its own mark: a check, a slash in a ring, a clock or a minus. It takes the place of the choices. If a choice had focus when it went away, focus moves to the outcome, or to the element `focusFallback` returns.
 
 Screen readers hear "Decision not sent" when a decision fails, and the outcome when it's recorded.
+
+### Past Decisions
+
+A thread's history shows requests that were decided long ago. Pass `readOnly` to show the outcome and never the choices, whatever the approval's `state`, so a past request can't be decided again. Record who decided and when in the approval's `decision` as `by` and `at`, an ISO date-time; the outcome ends with them, like "Alex · Nov 17, 2026, 10:02 AM", in `timeZone` (UTC by default). For a host option, record its `optionId` too, and the outcome reads that option's label.
+
+```tsx
+<Confirmation
+  label="Run the migration?"
+  approval={{ ...approval, decision: { approved: true, by: "Alex", at: "2026-11-17T10:02:00Z" } }}
+  readOnly
+/>
+```
+
+### When No One Can Decide
+
+Pass `disabled` when the request is still open but this person can't answer it, because the run ended or they don't have permission. The choices stay in view, disabled, and `disabledReason` says why under them, like "This run has ended."
 
 ### Motion
 

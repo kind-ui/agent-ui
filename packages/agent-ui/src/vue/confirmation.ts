@@ -25,6 +25,8 @@ const parts = createParts(confirmationPrimitive, {
   detail: "div",
   outcome: "div",
   "outcome-icon": "span",
+  byline: "span",
+  note: "div",
 });
 
 // A part whose default slot falls back to `fallback`, as React's default `children` do.
@@ -81,8 +83,8 @@ export const ConfirmationRisk = withDefault<{ text: string }>(parts.Risk, "Confi
 ]);
 
 /**
- * A box for the reason Deny sends, unless you fill the slot. Rendered with the `reason` option, once a person's Deny
- * opens it.
+ * A box for the reason Deny sends, unless you fill the slot. Rendered with the `reason` option once a person's Deny
+ * opens it, or once a person presses a decision option that asks for feedback.
  */
 export const ConfirmationReason = withDefault<ConfirmationReasonState>(
   parts.Reason,
@@ -91,7 +93,7 @@ export const ConfirmationReason = withDefault<ConfirmationReasonState>(
     h(KindTextarea, {
       controller: state.controller,
       readOnly: state.readOnly,
-      "aria-label": "Reason for denying",
+      "aria-label": state.label,
       placeholder: "Add a reason (optional)",
       rows: 2,
     }),
@@ -126,7 +128,24 @@ export const ConfirmationDetail = withDefault<{ text: string }>(
   ({ state }) => withCode(state.text),
 );
 
-/** Where the request stands, like "Approved", with the denial's reason, unless you fill the slot. */
+/** The `disabledReason`, unless you fill the slot. Rendered under the choices while `disabled`. */
+export const ConfirmationNote = withDefault<{ text: string }>(
+  parts.Note,
+  "ConfirmationNote",
+  ({ state }) => state.text,
+);
+
+/** Who decided and when, from the decision's `by` and `at`, unless you fill the slot. */
+export const ConfirmationByline = withDefault<{ text: string; at: string | undefined }>(
+  parts.Byline,
+  "ConfirmationByline",
+  ({ state }) => (state.at ? h("time", { dateTime: state.at }, state.text) : state.text),
+);
+
+/**
+ * Where the request stands, like "Approved", with the denial's reason and who decided and when, unless you fill the
+ * slot.
+ */
 export const ConfirmationOutcome = withDefault<{ label: string; reason: string | undefined }>(
   parts.Outcome,
   "ConfirmationOutcome",
@@ -135,6 +154,7 @@ export const ConfirmationOutcome = withDefault<{ label: string; reason: string |
     h("span", { "data-confirmation-label": "" }, withCode(state.label)),
     " ",
     state.reason ? h("span", { "data-confirmation-reason": "" }, state.reason) : null,
+    h(ConfirmationByline),
   ],
 );
 
@@ -154,6 +174,7 @@ const defaultParts = () => [
     ],
   }),
   h(ConfirmationDetail),
+  h(ConfirmationNote),
   h(ConfirmationOutcome),
 ];
 

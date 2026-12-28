@@ -14,6 +14,7 @@ import {
   KindAlertDialogTitle,
   KindAlertDialogTrigger,
 } from "./internal/alert-dialog.js";
+import { useMessages, withProvided } from "./internal/messages.js";
 import { KindRadio, KindRadioGroup, KindRadioIndicator } from "./internal/radio.js";
 import { KindTooltip, KindTooltipContent, KindTooltipTrigger } from "./internal/tooltip.js";
 
@@ -22,6 +23,7 @@ const parts = createParts(checkpointPrimitive, {
   label: "span",
   description: "span",
   line: "span",
+  "disabled-reason": "span",
   restore: "div",
   restored: "span",
   scope: "div",
@@ -41,8 +43,9 @@ export const Checkpoint = defineComponent({
   name: "Checkpoint",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    const messages = useMessages();
     return () =>
-      h(parts.Root, attrs, {
+      h(parts.Root, withProvided(attrs, messages), {
         ...slots,
         default:
           slots.default ??
@@ -50,12 +53,13 @@ export const Checkpoint = defineComponent({
             h(CheckpointLabel),
             h(CheckpointDescription),
             h(CheckpointLine),
+            h(CheckpointDisabledReason),
             h(CheckpointRestore),
             h(CheckpointRestored),
           ]),
       });
   },
-});
+}) as unknown as typeof parts.Root;
 
 export const CheckpointLine = parts.Line;
 
@@ -85,14 +89,30 @@ export const CheckpointDescription = defineComponent({
   },
 });
 
-const restoreTrigger = () =>
+export const CheckpointDisabledReason = defineComponent({
+  name: "CheckpointDisabledReason",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () =>
+      h(parts.DisabledReason, attrs, {
+        ...slots,
+        default: slots.default ?? (({ state }: Scope<{ text: string }>) => state.text),
+      });
+  },
+});
+
+const restoreTrigger = (disabled: boolean, disabledReason: string) =>
   h(KindTooltip, { type: "label" }, () => [
     h(
       KindTooltipTrigger,
-      { "data-checkpoint-trigger": "", "data-kind-icon-button": "" },
+      {
+        "data-checkpoint-trigger": "",
+        "data-kind-icon-button": "",
+        "aria-description": disabledReason || undefined,
+      },
       {
         render: ({ props, children }: { props: Record<string, unknown>; children: () => VNode }) =>
-          h(KindAlertDialogTrigger, props, () => h(children)),
+          h(KindAlertDialogTrigger, { ...props, disabled, focusableWhenDisabled: true }, () => h(children)),
       },
     ),
     h(KindTooltipContent, null, () => "Restore checkpoint"),
@@ -100,7 +120,7 @@ const restoreTrigger = () =>
 
 /**
  * Restore and its dialog, unless you pass a default slot, which gets the Alert Dialog's props as `state`. Rendered
- * only while `onRestore` is set and the checkpoint isn't `restored`.
+ * only while `onRestore` or `disabledReason` is set and the checkpoint isn't `restored`.
  */
 export const CheckpointRestore = defineComponent({
   name: "CheckpointRestore",
@@ -115,6 +135,8 @@ export const CheckpointRestore = defineComponent({
           const dialog: CheckpointDialogState = {
             controller: state.controller,
             dismissible: state.dismissible,
+            disabled: state.disabled,
+            disabledReason: state.disabledReason,
             busy: state.busy,
             initialFocus: state.initialFocus,
             title: state.title,
@@ -123,9 +145,9 @@ export const CheckpointRestore = defineComponent({
             note: state.note,
           };
           if (slots.default) return slots.default({ state: dialog });
-          const { controller, dismissible, ...rest } = dialog;
+          const { controller, dismissible, disabled, disabledReason, ...rest } = dialog;
           return h(KindAlertDialog, { controller, dismissible }, () => [
-            restoreTrigger(),
+            restoreTrigger(disabled, disabledReason),
             h(CheckpointDialog, rest),
           ]);
         },

@@ -70,6 +70,18 @@ The input shows as JSON, an object of up to three plain values on one line, labe
 
 Each has a copy button, shown once there's a value while the pointer is over its section or focus is in it (always on touch screens), that copies it as shown, checks for 2 seconds and announces "Copied". The buttons and code blocks are named after the tool, like "Copy search_docs input" and "search_docs input", so people and agents can tell two tools apart. Pass `highlight` to color both, as Code Block's does.
 
+### Result Renderers
+
+Some calls have results with their own shape, like a web search's pages or a file read's lines. Wrap your tools in `ToolResults` and give it a renderer for each kind, and every Tool inside renders its output through the renderer for its kind, in place of the code block. The kind is the call's `name`, unless you pass `resultKind`, so calls each backend names differently, like `web_search` and `search_web`, can share one renderer. The renderer gets the output's `value`, the `call`, and whether it's `preliminary`. A Tool whose kind has no renderer shows its output as before, and a nested `ToolResults` adds renderers to the ones around it.
+
+```tsx
+<ToolResults renderers={{ "web-search": ({ value }) => <Sources sources={value} defaultOpen /> }}>
+  <Tool call={call} resultKind="web-search" />
+</ToolResults>
+```
+
+In Vue a renderer returns a VNode, in Svelte it's a snippet that takes the result, and in Solid it returns JSX. On Web Components, call `registerToolResult(kind, render)`, which returns a function that removes it: `render(result, current)` returns the element to show, and gets the one it returned last so it can update it in place.
+
 ### Long Commands
 
 Pass `command` to show the command above the input code. It wraps and stops after four lines. When there's more, **Show more** reveals the full command and **Show less** collapses it again. If you write your own input parts, place `ToolCommand` before `ToolCommandToggle`.

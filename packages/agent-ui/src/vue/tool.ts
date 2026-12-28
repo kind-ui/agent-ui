@@ -1,6 +1,22 @@
-import { type Highlight, type ToolApprovalState, toolPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type Highlight,
+  type ToolApprovalState,
+  type ToolResult,
+  toolPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
+import {
+  type Component,
+  computed,
+  defineComponent,
+  h,
+  type InjectionKey,
+  inject,
+  type PropType,
+  provide,
+  type Slot,
+  type VNodeChild,
+} from "vue";
 import { toolCodeBlock } from "./code-block.js";
 import { Confirmation, withCode } from "./confirmation.js";
 import { Markdown } from "./markdown.js";
@@ -114,9 +130,45 @@ export const ToolInput = withDefault<{
   }),
 ]);
 
+/** Renders a call's result in place of its output code, like a web search's results as Sources. */
+export type ToolResultRenderer = (result: ToolResult) => VNodeChild;
+
+type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+
+const toolResultsKey: InjectionKey<() => ToolResultRenderers> = Symbol("ToolResults");
+
+/** Gives every Tool inside it a renderer for its result kind, beside any renderers around it. */
+export const ToolResults = defineComponent({
+  name: "ToolResults",
+  props: {
+    /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
+    renderers: { type: Object as PropType<ToolResultRenderers>, required: true },
+  },
+  setup(props, { slots }) {
+    const outer = inject(toolResultsKey, (): ToolResultRenderers => ({}));
+    const merged = computed(() => ({ ...outer(), ...props.renderers }));
+    provide(toolResultsKey, () => merged.value);
+    return () => slots.default?.();
+  },
+});
+
+const ToolOutputBody = defineComponent({
+  name: "ToolOutputBody",
+  props: { result: { type: Object as PropType<ToolResult | undefined> } },
+  setup(props, { slots }) {
+    const renderers = inject(toolResultsKey, (): ToolResultRenderers => ({}));
+    return () => {
+      const { result } = props;
+      const all = renderers();
+      return result && Object.hasOwn(all, result.kind) ? all[result.kind]?.(result) : slots.default?.();
+    };
+  },
+});
+
 /**
- * The output, once there is one: text as markdown, any other value as code. Labeled "Preliminary" until it's final,
- * with its copy button, unless you fill the slot. The code block is named by the tool, like "search_docs output".
+ * The output, once there is one: through the result renderer `ToolResults` gives its kind, else text as markdown and
+ * any other value as code. Labeled "Preliminary" until it's final, with its copy button, unless you fill the slot.
+ * The code block is named by the tool, like "search_docs output".
  */
 export const ToolOutput = withDefault<{
   label: string;
@@ -124,17 +176,20 @@ export const ToolOutput = withDefault<{
   text: string;
   preliminary: boolean;
   highlight: Highlight | undefined;
+  result: ToolResult | undefined;
 }>(parts.Output, "ToolOutput", ({ state }) => [
   heading("Output", "Preliminary", ToolOutputCopy),
-  state.kind === "markdown"
-    ? h(Markdown, { source: state.text, streaming: state.preliminary, highlight: state.highlight })
-    : h(toolCodeBlock, {
-        "aria-label": state.label,
-        code: state.text,
-        language: "json",
-        streaming: state.preliminary,
-        highlight: state.highlight,
-      }),
+  h(ToolOutputBody, { result: state.result }, () =>
+    state.kind === "markdown"
+      ? h(Markdown, { source: state.text, streaming: state.preliminary, highlight: state.highlight })
+      : h(toolCodeBlock, {
+          "aria-label": state.label,
+          code: state.text,
+          language: "json",
+          streaming: state.preliminary,
+          highlight: state.highlight,
+        }),
+  ),
 ]);
 
 /** How long the call took, as "N s", unless you fill the slot. Rendered only with `durationSeconds`. */
