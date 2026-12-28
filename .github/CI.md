@@ -67,6 +67,14 @@ Run `npm run check:fast` and the targeted browser specs across React, Web, Vue, 
 
 The pre-push hook runs `npm run check:fast`, not browser tests. For workflow changes, also run `npm run lint:workflows` (zizmor and actionlint; requires [uv](https://docs.astral.sh/uv/)).
 
+When iterating on one local spec, set `KIND_WARMUP=0` to avoid preloading unrelated fixture pages:
+
+```sh
+KIND_WARMUP=0 KIND_LAYERS=solid npm run test:browser -- tests/browser/wave-1/indicators.spec.ts --project=wave-1-solid
+```
+
+The first test then pays for its own cold fixture load. If it times out loading the page, rerun with warm-up enabled. CI always retains warm-up on standard browser runs.
+
 ## Rules
 
 - No `schedule` triggers, and no bots but Dependabot: no Renovate or auto-merge.
