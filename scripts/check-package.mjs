@@ -210,20 +210,20 @@ if (!existsSync(new URL(import.meta.resolve("${pkg.name}/styles.css")))) throw n
       "npm",
       [
         "install",
-        ...peers.map((name) => `${name}@${pkg.peerDependencies[name]}`),
+        ...peers.map((name) => `${name}@${pkg.devDependencies[name] ?? pkg.peerDependencies[name]}`),
         "--no-audit",
         "--no-fund",
         "--no-package-lock",
       ],
       consumer,
     );
-    // `@a2ui/agent` asks for `@a2ui/web_core` ^0.18.0, which must resolve to the exact pin, not a copy of its own.
+    // Peers install at the versions the repo tests. `@a2ui/agent` asks for its own `@a2ui/web_core` range, which must resolve to that version, not a copy of its own.
     if (existsSync(join(consumer, "node_modules/@a2ui/agent/node_modules/@a2ui/web_core")))
       throw new Error("@a2ui/agent installed its own @a2ui/web_core");
     const webCore = JSON.parse(
       readFileSync(join(consumer, "node_modules/@a2ui/web_core/package.json"), "utf8"),
     );
-    if (webCore.version !== pkg.peerDependencies["@a2ui/web_core"])
+    if (webCore.version !== pkg.devDependencies["@a2ui/web_core"])
       throw new Error(`@a2ui/web_core resolved to ${webCore.version}`);
     writeFileSync(
       join(consumer, "peer-import.mjs"),

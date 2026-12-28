@@ -1,4 +1,4 @@
 {
-  "limit": 18551,
-  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting."
+  "limit": 19700,
+  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting. Raised to 19,700 (measured 19,692) for jsdiff 10 in Diff row parsing."
 }

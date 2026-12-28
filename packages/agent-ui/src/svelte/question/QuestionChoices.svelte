@@ -44,7 +44,7 @@
 
 <!-- Part state is a proxy that only reads properties, so `"kind" in state` is always false. -->
 {#snippet defaultChoices(partState: QuestionChoicesState | Record<string, never>)}
-  {@const state = partState as QuestionChoicesState}
+  {const state = $derived(partState as QuestionChoicesState)}
   {#if state.kind}
     {#if state.kind === "single"}
       <KindRadioGroup

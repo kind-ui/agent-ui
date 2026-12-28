@@ -1,4 +1,8 @@
 {
-  "limit": 64750,
-  "notes": "Raised 64,300 to 64,750. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring."
+  "limit": 69300,
+  "notes": "Raised 64,300 to 64,750. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring. Raised to 69,300 (measured 69,273) for marked 18.4.4 (GFM table and emphasis fixes) and remend 1.5.3. coreDelta: the same updates add 4,765 B eager (365,502 to 370,267 with diff 10 in) and 4,763 B total to the full ./core bundle.",
+  "coreDelta": {
+    "eager": 4765,
+    "total": 4763
+  }
 }

@@ -28,8 +28,8 @@
       {...props}
     >
       {#if content}{@render content(trigger)}{:else}
-        {@const icon = trigger.model.icon as ComponentProps<typeof KindIcon>["icon"] | undefined}
-        {@const effort = trigger.effort}
+        {const icon = $derived(trigger.model.icon as ComponentProps<typeof KindIcon>["icon"] | undefined)}
+        {const effort = $derived(trigger.effort)}
         {#if icon !== undefined}
           <KindMenuItemIcon><KindIcon {icon} /></KindMenuItemIcon>
         {/if}<span data-model-control-model="">{trigger.model.label}</span

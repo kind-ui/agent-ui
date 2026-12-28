@@ -18,7 +18,7 @@
 
 <!-- Part state is a proxy that only reads properties, so `"kind" in state` is always false. -->
 {#snippet defaultField(partState: QuestionFieldState | Record<string, never>)}
-  {@const state = partState as QuestionFieldState}
+  {const state = $derived(partState as QuestionFieldState)}
   {#if state.kind === "input"}
     <Input
       controller={state.controller}

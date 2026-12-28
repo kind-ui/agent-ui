@@ -72,10 +72,10 @@
       >{@render nodes(node.children, highlight, streaming)}</blockquote
     >{:else if node.type === "inlineCode"}{#if components.inlineCode}<components.inlineCode
         {...markdownInlineCode(node)}
-      />{:else}<code>{node.value}</code>{/if}{:else if node.type === "code"}{@const { meta, ...code } = markdownCode(
+      />{:else}<code>{node.value}</code>{/if}{:else if node.type === "code"}{const { meta, ...code } = $derived(markdownCode(
       node,
       { highlight, streaming, diagrams },
-    )}{#if components.code}<components.code {...code} {meta} />{:else}<CodeBlock
+    ))}{#if components.code}<components.code {...code} {meta} />{:else}<CodeBlock
         aria-label={codeLabel}
         {...code}
       />{/if}{:else if node.type === "math"}<math.Root
@@ -120,7 +120,7 @@
           disabled
           readonly
         />{/if}{@render nodes(node.children, highlight, streaming)}</li
-    >{:else if node.type === "table"}{@const [head, ...body] = rows(node)}<MarkdownTable
+    >{:else if node.type === "table"}{const [head, ...body] = $derived(rows(node))}<MarkdownTable
       aria-label={tableLabel}
       markdown={node.markdown}
       style="--kind-markdown-table-columns: {node.align.length}"

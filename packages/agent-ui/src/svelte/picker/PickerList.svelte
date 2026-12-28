@@ -25,7 +25,7 @@
 
 <parts.Command {...props}>
   {#snippet children(state: PickerCommandState)}
-    {@const virtual = !rows && parts.Rows ? state.virtual : undefined}
+    {const virtual = $derived(!rows && parts.Rows ? state.virtual : undefined)}
     <KindCommand {...(virtual ?? state).props}>
       <KindCommandInput
         aria-label={state.label}

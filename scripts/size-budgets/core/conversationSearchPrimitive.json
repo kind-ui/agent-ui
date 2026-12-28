@@ -1,3 +1,4 @@
 {
-  "limit": 75650
+  "limit": 80100,
+  "notes": "Raised 75,650 to 80,100 (measured 80,073) for marked 18.4.4 and remend 1.5.3 in its Markdown engine; the full ./core growth is in markdownViewPrimitive coreDelta."
 }

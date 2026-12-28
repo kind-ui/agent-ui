@@ -15,7 +15,7 @@
     <panel.List>
       {#snippet children({ items })}
         {#each items as item (item.id)}
-          {@const details = subagentPanelDetails(item)}
+          {const details = $derived(subagentPanelDetails(item))}
           <panel.Row value={item.id}>
             <preview.Root {item}>
               <preview.Trigger>
