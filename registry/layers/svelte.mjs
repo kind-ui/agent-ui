@@ -171,6 +171,7 @@ export default {
     "wave-4/diff.spec.ts",
     "wave-4/terminal-approval.spec.ts",
     "wave-4/terminal.spec.ts",
+    "wave-4/disclosure-resize-observer.spec.ts",
     "wave-4/stack-trace.spec.ts",
     "wave-4/test-results.spec.ts",
     "wave-4/transcript.spec.ts",

@@ -1,3 +1,4 @@
 {
-  "limit": 23950
+  "limit": 24000,
+  "notes": "Raised 23,950 to 24,000 for the integration regressions (#360): measured 23,955 B, for deferring resize-driven state writes to the next frame."
 }

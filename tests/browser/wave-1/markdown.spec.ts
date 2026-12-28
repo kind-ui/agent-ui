@@ -298,6 +298,32 @@ test("a wide table scrolls sideways inside its container and copies as TSV", asy
     .toMatch(/^Region\tRequests\tErrors\t.*\nus-east-1\t18,204,113\t/);
 });
 
+test("table copy actions stay clear of the last heading and each other at 340px", async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 640 });
+  await open(page, "table");
+  const heading = page.getByRole("columnheader", { name: "Escalation" });
+  const copy = page.getByRole("button", { name: "Copy table", exact: true });
+  const formats = page.getByRole("button", { name: "Copy as", exact: true });
+  await heading.scrollIntoViewIfNeeded();
+  await copy.focus();
+
+  const bounds = (part: typeof heading) =>
+    part.evaluate((element) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
+  const [cell, copyButton, formatsButton] = await Promise.all([
+    bounds(heading),
+    bounds(copy),
+    bounds(formats),
+  ]);
+  const overlaps = (a: typeof cell, b: typeof cell) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  expect.soft(overlaps(cell, copyButton), "Copy does not cover the last heading").toBe(false);
+  expect.soft(overlaps(cell, formatsButton), "Copy as does not cover the last heading").toBe(false);
+  expect(overlaps(copyButton, formatsButton), "the copy buttons do not overlap").toBe(false);
+});
+
 test("has no axe violations", async ({ page }) => {
   await open(page, "answer");
   const { violations } = await new AxeBuilder({ page }).include("#root").analyze();

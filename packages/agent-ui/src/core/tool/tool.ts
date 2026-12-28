@@ -348,11 +348,18 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
         }),
         state: (state) => ({ command: state.command }),
         bind: (el, { store }) => {
+          let frame = 0;
           const measure = () => {
-            if (!store.get().commandExpanded && el.clientHeight > 0) {
-              const commandClipped = el.scrollHeight > el.clientHeight + 1;
-              if (commandClipped !== store.get().commandClipped) store.set({ commandClipped });
-            }
+            if (frame) return;
+            frame = requestAnimationFrame(() => {
+              frame = 0;
+              const { commandExpanded, commandClipped } = store.get();
+              if (commandExpanded) return;
+              const height = el.clientHeight;
+              if (height === 0) return;
+              const clipped = el.scrollHeight > height + 1;
+              if (clipped !== commandClipped) store.set({ commandClipped: clipped });
+            });
           };
           const observer = new ResizeObserver(measure);
           observer.observe(el);
@@ -361,6 +368,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           return () => {
             contents.disconnect();
             observer.disconnect();
+            cancelAnimationFrame(frame);
           };
         },
       }),
