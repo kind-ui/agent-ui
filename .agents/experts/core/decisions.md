@@ -2,7 +2,7 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 6b28b677
+Last reviewed: fbe1f0fd
 
 ## Settled
 
@@ -69,6 +69,8 @@ Last reviewed: 6b28b677
 - Message's `delivery`, `retryAttempt` and the stalled keys stay out of `controlled`: UI SDK warns when a controlled key becomes `undefined`, and delivery and retry end by being left out (layer 5).
 
 - Sidebar's api is `isExpanded`/`setExpanded`, not `isOpen`/`setOpen`, and its `open` state is true only for the modal drawer: UI SDK's agent bridge treats `setOpen` with `open: false` as a closed popup (it opens it to look for a button, then closes it, collapsing an expanded panel) and `open: true` as a popup over the page. So the bridge adds no generic `press` to a Sidebar; agents use `open`/`close`.
+
+- Conversation Search's `rangesOf` searches short slices after each match, so a long message costs linear time. Its ranges differ from one search over the rest of the text only after U+10795, U+107A2 or U+107A5, which UI SDK's folding shortens from two UTF-16 units to one, shifting every later index in that search. The old offsets were already wrong there, so they aren't reproduced.
 
 ## Known and open (don't report again, check whether fixed)
 

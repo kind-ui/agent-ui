@@ -72,15 +72,35 @@ export function searchBlocks(markdown: string, engine: MarkdownEngine): { text: 
   return { text, blocks };
 }
 
+const NEXT_MATCH_WITHIN = 64;
+
+/** Whether `index` falls inside a surrogate pair, whose halves don't fold on their own. */
+const splitsPair = (text: string, index: number): boolean => (text.codePointAt(index - 1) ?? 0) > 0xffff;
+
 /** Every place `query` appears in `text`, in order, with case and accents folded as UI SDK's `matchRanges` folds them. */
 export function rangesOf(text: string, query: string): { start: number; end: number }[] {
   const ranges: { start: number; end: number }[] = [];
-  if (!query.trim()) return ranges;
+  const { length } = query.trim();
+  if (!length) return ranges;
+  // `matchRanges` folds all it's given and stops at the first match, so after one only a short slice
+  // is searched, doubling until the next.
+  let size = text.length;
   for (let from = 0; from < text.length; ) {
-    const [range] = matchRanges(from === 0 ? text : text.slice(from), query, "contains");
-    if (!range) break;
-    ranges.push({ start: from + range.start, end: from + range.end });
-    from += range.end;
+    let end = from + size;
+    if (splitsPair(text, end)) end += 1;
+    const [range] = matchRanges(text.slice(from, end), query, "contains");
+    if (range) {
+      ranges.push({ start: from + range.start, end: from + range.end });
+      from += range.end;
+      size = length + NEXT_MATCH_WITHIN;
+    } else if (end >= text.length) {
+      break;
+    } else {
+      // A match can start in this slice and end in the next.
+      from = end - length + 1;
+      if (splitsPair(text, from)) from -= 1;
+      size *= 2;
+    }
   }
   return ranges;
 }
