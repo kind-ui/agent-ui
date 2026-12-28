@@ -1,3 +1,8 @@
 {
-  "limit": 43850
+  "limit": 43850,
+  "coreDelta": {
+    "eager": 96,
+    "total": 96
+  },
+  "notes": "The full ./core bundle grew 96 B (369,395 to 369,491 eager, 402,434 to 402,530 total) because pathItems builds its tree itself, in linear time, instead of calling UI SDK's treeFromPaths."
 }

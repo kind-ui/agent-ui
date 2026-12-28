@@ -1,4 +1,4 @@
 {
-  "limit": 18551,
-  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting."
+  "limit": 18670,
+  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting. Raised 18,551 to 18,670 (measured 18,628, 18,511 before) because pathItems builds its tree itself, in linear time, instead of calling UI SDK's treeFromPaths."
 }
