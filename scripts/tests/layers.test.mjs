@@ -14,6 +14,32 @@ test("KIND_LAYERS selects layers and refuses unknown ones", () => {
   assert.throws(() => selectedLayers("angular"), /unknown layer angular/);
 });
 
+test("focused local runs can skip fixture warm-up without disabling it in CI", () => {
+  const setup = (ci) =>
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'import config from "./playwright.config.mjs"; console.log(Boolean(config.globalSetup));',
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          CI: ci,
+          KIND_COLD_RENDER: "",
+          KIND_FIXTURE_PORT_BASE: "5990",
+          KIND_LAYERS: "react",
+          KIND_WARMUP: "0",
+        },
+        encoding: "utf8",
+      },
+    ).trim();
+  assert.equal(setup(""), "false");
+  assert.equal(setup("true"), "true");
+});
+
 for (const [layer, { specs }] of Object.entries(manifests))
   test(`${layer} projects run exactly the specs its manifest lists`, () => {
     for (const spec of specs) assert.ok(existsSync(`${root}tests/browser/${spec}`), `${spec} exists`);
