@@ -49,7 +49,9 @@ const drawToggle = (
     });
     indicator.append(element(document, "span", { "data-menu-switch-thumb": "" }));
   }
-  drawMenuItemContent(item, row, [indicator]);
+  item.toggleAttribute("disabled", !!row.lockedReason);
+  item.toggleAttribute("data-settings-reason", !!row.lockedReason);
+  drawMenuItemContent(item, { ...row, description: row.lockedReason ?? row.description }, [indicator]);
   if (item.checked !== row.checked) item.checked = row.checked;
   return item;
 };
@@ -83,7 +85,12 @@ const drawRadio = (document: Document, item: Element | undefined, option: Settin
   }
   radio.setAttribute("label", option.label);
   radio.toggleAttribute("disabled", option.disabled ?? false);
-  drawMenuItemContent(radio, option, [indicator]);
+  radio.toggleAttribute("data-settings-reason", !!(option.disabled && option.disabledReason));
+  drawMenuItemContent(
+    radio,
+    { ...option, description: option.disabled ? option.disabledReason : undefined },
+    [indicator],
+  );
   if (radio.firstElementChild !== indicator) radio.prepend(indicator);
   return radio;
 };
@@ -160,7 +167,7 @@ const drawChoices = (document: Document, content: Element, row: SettingsMenuChoi
   const more = content.querySelector(":scope > ui-menu-sub[data-menu-more]");
   if (row.more) after = next(content, drawMore(document, more, row), after);
   else more?.remove();
-  let separator = content.querySelector(":scope > ui-menu-separator:not([data-menu-note-separator])");
+  let separator = content.querySelector(":scope > ui-menu-separator");
   if (row.actions.length) {
     separator ??= element(document, "ui-menu-separator");
     after = next(content, separator, after);
@@ -170,21 +177,9 @@ const drawChoices = (document: Document, content: Element, row: SettingsMenuChoi
     items.delete(action.value);
     item ??= element(document, "ui-menu-item", { value: action.value });
     item.setAttribute("label", action.label);
+    item.toggleAttribute("disabled", !!row.lockedReason);
     drawMenuItemContent(item, action);
     after = next(content, item, after);
-  }
-  let note = content.querySelector(":scope > [data-menu-note]");
-  let noteSeparator = content.querySelector(":scope > ui-menu-separator[data-menu-note-separator]");
-  if (row.note) {
-    noteSeparator ??= element(document, "ui-menu-separator", { "data-menu-note-separator": "" });
-    after = next(content, noteSeparator, after);
-    // Each row's name says its cost in words, so the note is for the eye.
-    note ??= element(document, "span", { "data-menu-note": "", "aria-hidden": "true" });
-    if (note.textContent !== row.note) note.textContent = row.note;
-    next(content, note, after);
-  } else {
-    note?.remove();
-    noteSeparator?.remove();
   }
   for (const el of [...items.values(), ...groups.values()]) el.remove();
 };
@@ -208,7 +203,9 @@ const drawChoice = (
   const chevron =
     trigger.querySelector(":scope > [data-menu-chevron]") ??
     element(document, "span", { "data-menu-chevron": "" });
-  drawMenuItemContent(trigger, row, [value, chevron]);
+  trigger.toggleAttribute("disabled", !!row.lockedReason);
+  trigger.toggleAttribute("data-settings-reason", !!row.lockedReason);
+  drawMenuItemContent(trigger, { ...row, description: row.lockedReason }, [value, chevron]);
   if (drawnRows.get(sub) !== row) {
     drawnRows.set(sub, row);
     drawLabels(document, value, row.options);
@@ -224,7 +221,7 @@ const drawChoice = (
  * person's focus and highlight survive a change of `settings` or `values` while the menu is open. Model Control draws
  * its rows with it too.
  */
-export const drawSettingsRows = (parent: Element, rows: SettingsMenuRow[]) => {
+export const drawSettingsRows = (parent: Element, { rows, notes }: SettingsMenuContentState) => {
   const document = parent.ownerDocument;
   const existing = new Map<string, Element>();
   for (const row of parent.querySelectorAll(":scope > [data-row]"))
@@ -243,6 +240,24 @@ export const drawSettingsRows = (parent: Element, rows: SettingsMenuRow[]) => {
     previous = el;
   }
   for (const row of existing.values()) row.remove();
+  const separator = parent.querySelector(":scope > ui-menu-separator[data-menu-note-separator]");
+  const existingNotes = parent.querySelectorAll(":scope > [data-menu-note]");
+  if (notes.length) {
+    previous = next(
+      parent,
+      separator ??
+        element(document, "ui-menu-separator", {
+          "data-menu-note-separator": "",
+        }),
+      previous,
+    );
+    for (const [index, text] of notes.entries()) {
+      const note = existingNotes[index] ?? element(document, "span", { "data-menu-note": "" });
+      if (note.textContent !== text) note.textContent = text;
+      previous = next(parent, note, previous);
+    }
+  } else separator?.remove();
+  for (const note of Array.from(existingNotes).slice(notes.length)) note.remove();
 };
 
 /**
@@ -293,7 +308,7 @@ export function defineSettingsMenu(): void {
           if (content && !content.firstChild) owned.add(content);
           if (content && owned.has(content) && drawn.get(content) !== rows) {
             drawn.set(content, rows);
-            drawSettingsRows(content, rows.rows);
+            drawSettingsRows(content, rows);
           }
         };
         draw();

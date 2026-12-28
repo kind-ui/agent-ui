@@ -44,6 +44,32 @@ const openRow = async (page: Page, name: RegExp) => {
   await page.keyboard.press("Enter");
 };
 
+test("the trigger shows only the current effort in muted text beside the model", async ({ page }) => {
+  await load(page);
+  const button = trigger(page);
+  const level = button.locator("[data-model-control-effort]");
+  await expect(level).toHaveText("Medium");
+  const before = await button.evaluate((el) => el.getBoundingClientRect().width);
+  await act(page, NAME, "setEffort", ["low"]);
+  await expect(button).toHaveAccessibleName("Model, Claude Opus 5.5, Low effort");
+  await expect(level).toHaveText("Low");
+  await expect(button).not.toContainText("·");
+  const gap = await level.evaluate((el) => {
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const label = el.getBoundingClientRect();
+    if (!el.previousElementSibling) throw new Error("Missing trigger model name");
+    const model = el.previousElementSibling.getBoundingClientRect();
+    return rtl ? model.left - label.right : label.left - model.right;
+  });
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(9);
+  expect(await button.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(before);
+  await expect(level).not.toHaveCSS(
+    "color",
+    await button.locator("[data-model-control-model]").evaluate((el) => getComputedStyle(el).color),
+  );
+});
+
 test("the trigger reads the model and effort; the menu holds the toggle, then Model, Effort and Context window", async ({
   page,
 }) => {
@@ -241,16 +267,42 @@ test.describe("in a short window", () => {
   });
 });
 
-test("a model's cost sits at the end of its row, read in words, with the unit explained once below", async ({
+test("the main menu explains policy and cost, and a locked effort refuses people and agents", async ({
   page,
 }) => {
   await page.goto("/?c=model-control&case=cost");
-  await page.locator('[aria-haspopup="menu"]').first().click();
+  const name = "Model, Claude Sonnet 5.5, From prompt effort";
+  await expect(trigger(page)).toHaveAccessibleName(name);
+  await expect(trigger(page).locator("[data-model-control-effort]")).toHaveText("From prompt");
+  await trigger(page).click();
+  await expect(page.locator("[data-menu-note]")).toHaveText([
+    "Set by your organization",
+    "Cost per request, relative to the default model.",
+  ]);
+  const effort = row(page, /^Effort.*Fixed for this turn.*Medium/);
+  await expect(effort).toHaveAttribute("aria-disabled", "true");
+  await effort.focus();
+  await expect(effort).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(effort).toHaveAttribute("aria-expanded", "false");
+  expect(await act(page, name, "setEffort", ["low"])).toContain("Fixed for this turn");
+  await expect(trigger(page)).toHaveAccessibleName(name);
+  const fast = page.getByRole("menuitemcheckbox", { name: /Fast mode.*Required by policy/ });
+  await expect(fast).toHaveAttribute("aria-disabled", "true");
+  await fast.focus();
+  await expect(fast).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(fast).toHaveAttribute("aria-checked", "true");
+  await openRow(page, /^Context window/);
+  const unavailable = option(page, /1M.*Requires a higher tier/);
+  await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+  await unavailable.focus();
+  await expect(unavailable).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(unavailable).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("ArrowLeft");
   await openRow(page, /^Model/);
   const opus = page.getByRole("menuitemradio", { name: /^Claude Opus 5\.5/ });
   await expect(opus).toHaveAccessibleName(/^Claude Opus 5\.5 ?, 3 times the cost$/);
   await expect(opus.locator("[data-menu-meta]")).toHaveText("3×");
-  await expect(page.locator("[data-menu-note]")).toHaveText(
-    "Cost per request, relative to the default model.",
-  );
 });

@@ -90,6 +90,8 @@ export type ModelControlOptions = SettingsBaseOptions & {
    * @default the middle level
    */
   defaultEffort?: string;
+  /** Replaces the trigger's current effort text without adding a selectable level or changing the effort value. */
+  effortDisplayLabel?: string;
   /**
    * Called when a person or `setEffort` chooses an effort level, or when the chosen model, `models` or `levels`
    * change so the effort falls back to a level the model supports (`"model-change"`). Cancelling a fallback keeps
@@ -158,8 +160,10 @@ export type ModelControlOptions = SettingsBaseOptions & {
    * @default true
    */
   icons?: boolean;
+  /** Nonempty reasons that lock the Model, Effort or Context window rows. */
+  lockedRows?: Partial<Record<"model" | "effort" | "context-window", string>>;
   /**
-   * A line after the models that says what their `cost` means. Empty hides it.
+   * A footer line after `note` that says what model costs mean. Empty hides it.
    * @default "Cost per request, relative to the default model." while any model has a `cost`
    */
   costNote?: string;
@@ -181,6 +185,7 @@ export type ModelControlState = SettingsBaseState & {
   model: string | null;
   /** The effort level the chosen model uses, or the `effort` passed. */
   effort: string | null;
+  effortDisplayLabel: string;
   /** The context window the chosen model uses, or the `contextWindow` passed. */
   contextWindow: string | null;
   /** The `actions`, while `onAction` is set. */
@@ -195,18 +200,19 @@ export type ModelControlState = SettingsBaseState & {
   moreLabel: string;
   /** Whether a model without an `icon` shows its family's mark. */
   icons: boolean;
-  /** The line after the models, or empty. */
+  lockedRows: ModelControlOptions["lockedRows"];
+  /** The line explaining model costs, or empty. */
   costNote: string;
   /** The `costName`, else the default. */
   costName: (cost: string) => string;
 };
 
-/** What the trigger shows beside UI SDK `MenuTrigger`'s props: the model, and every effort label in one cell. */
+/** What the trigger shows beside UI SDK `MenuTrigger`'s props: the model and its current effort. */
 export type ModelControlTriggerState = MenuTriggerState & {
   /** The chosen model's name and icon, or the `label` while none is chosen. */
   model: { label: string; icon: unknown };
-  /** The levels the chosen model has, and the chosen one's `value`; `undefined` without effort. */
-  effort: { options: SettingsOption<unknown>[]; value: string } | undefined;
+  /** The effort's display `label`, available levels and chosen `value`; `undefined` without effort. */
+  effort: { label: string; options: SettingsOption<unknown>[]; value: string } | undefined;
 };
 
 export type ModelControlApi = SettingsBaseApi & {
@@ -218,17 +224,17 @@ export type ModelControlApi = SettingsBaseApi & {
   getContextWindow: () => string | null;
   /**
    * Chooses a model by its `id`. Offered only while enabled. Returns `false` for an unknown or disabled model, or a
-   * refused change.
+   * refused change. Throws with the reason if the row is locked.
    */
   readonly setModel: ((model: string) => boolean) | undefined;
   /**
    * Chooses an effort level by its `value`. Offered only while enabled and the chosen model has effort levels.
-   * Returns `false` for an unknown level, one the model doesn't support, or a refused change.
+   * Returns `false` for an unknown or disabled level, or a refused change. Throws with the reason if locked.
    */
   readonly setEffort: ((level: string) => boolean) | undefined;
   /**
    * Chooses a context window by its `value`. Offered only while enabled and the chosen model has context windows.
-   * Returns `false` for an unknown one, one the model doesn't support, or a refused change.
+   * Returns `false` for an unknown or disabled window, or a refused change. Throws with the reason if locked.
    */
   readonly setContextWindow: ((contextWindow: string) => boolean) | undefined;
   /** Runs one of the `actions` by its `id`. Offered only while `onAction` is set and the menu is enabled. */
@@ -254,7 +260,7 @@ const NO_WINDOWS: ContextWindowOption[] = [];
 const NO_ACTIONS: PickerAction<unknown>[] = [];
 const NO_SETTINGS: SettingsEntry<unknown>[] = [];
 
-type Level = { value: string; label: string };
+type Level = EffortLevel | ContextWindowOption;
 
 /** The level to land on: `index` when enabled, else the highest enabled one below it, else the lowest. -1 for none. */
 const nearestLevel = (options: SettingsOption<unknown>[], index: number) => {
@@ -270,9 +276,9 @@ const levelOptions = (levels: Level[], values: string[] | undefined) => {
   const key = values ? JSON.stringify(values) : "";
   let options = byValues.get(key);
   if (!options) {
-    options = levels.map(({ value, label }) =>
-      values && !values.includes(value) ? { value, label, disabled: true } : { value, label },
-    );
+    options = values
+      ? levels.map((level) => (values.includes(level.value) ? level : { ...level, disabled: true }))
+      : levels;
     byValues.set(key, options);
   }
   return options;
@@ -406,6 +412,7 @@ const toData = (rows: SettingsMenuRow[], settings: SettingsEntry<unknown>[]): Me
 const own = (options: ModelControlOptions) => ({
   models: options.models ?? NO_MODELS,
   levels: options.levels ?? NO_LEVELS,
+  effortDisplayLabel: options.effortDisplayLabel ?? "",
   contextWindows: options.contextWindows ?? NO_WINDOWS,
   actions: typeof options.onAction === "function" ? (options.actions ?? NO_ACTIONS) : NO_ACTIONS,
   modelLabel: options.modelLabel || "Model",
@@ -413,6 +420,7 @@ const own = (options: ModelControlOptions) => ({
   contextWindowLabel: options.contextWindowLabel || "Context window",
   moreLabel: options.moreLabel || "More models",
   icons: options.icons !== false,
+  lockedRows: options.lockedRows,
   costNote: costNoteOf(options.costNote, options.models ?? NO_MODELS),
   costName: options.costName ?? defaultCostName,
 });
@@ -435,11 +443,19 @@ const ROW_KEYS = [
   "contextWindowLabel",
   "moreLabel",
   "icons",
-  "costNote",
+  "lockedRows",
   "costName",
 ] as const;
 
 type RowsInput = Pick<ModelControlState, (typeof ROW_KEYS)[number]>;
+
+const effortOf = (state: RowsInput) =>
+  state.lockedRows?.effort ? state.effort : modelEffort(state.levels, chosenModel(state), state.effort);
+
+const windowOf = (state: RowsInput) =>
+  state.lockedRows?.["context-window"]
+    ? state.contextWindow
+    : modelContextWindow(state.contextWindows, chosenModel(state), state.contextWindow);
 
 /** The rows: the host's toggles, then Model, Effort and Context window, each a submenu, then the host's choices. */
 const modelControlRows = (input: RowsInput): SettingsMenuRow[] => {
@@ -460,7 +476,7 @@ const modelControlRows = (input: RowsInput): SettingsMenuRow[] => {
         options: main,
         more: { label: input.moreLabel, options: more },
         actions,
-        note: input.costNote,
+        lockedReason: input.lockedRows?.model,
       },
       input.model,
     ),
@@ -470,16 +486,26 @@ const modelControlRows = (input: RowsInput): SettingsMenuRow[] => {
   if (efforts.length)
     rows.push(
       settingsChoiceRow(
-        { id: MODEL_CONTROL_EFFORT, label: input.effortLabel, options: efforts },
-        modelEffort(input.levels, chosen, input.effort),
+        {
+          id: MODEL_CONTROL_EFFORT,
+          label: input.effortLabel,
+          options: efforts,
+          lockedReason: input.lockedRows?.effort,
+        },
+        effortOf(input),
       ),
     );
   const windows = levelOptions(input.contextWindows, chosen?.contextWindows);
   if (windows.length)
     rows.push(
       settingsChoiceRow(
-        { id: MODEL_CONTROL_CONTEXT_WINDOW, label: input.contextWindowLabel, options: windows },
-        modelContextWindow(input.contextWindows, chosen, input.contextWindow),
+        {
+          id: MODEL_CONTROL_CONTEXT_WINDOW,
+          label: input.contextWindowLabel,
+          options: windows,
+          lockedReason: input.lockedRows?.["context-window"],
+        },
+        windowOf(input),
       ),
     );
   return [...rows, ...host.filter((row) => row.type === "choice")];
@@ -488,6 +514,7 @@ const modelControlRows = (input: RowsInput): SettingsMenuRow[] => {
 const base = settingsBase<ModelControlOptions>({
   kind: "model-control",
   label: "Model",
+  extraNote: (state) => (state as ModelControlState).costNote,
   // Read from the options, for `getItems`: the rows' shape, which uncontrolled values don't change.
   toData: (options) => {
     const entries = options.settings ?? NO_SETTINGS;
@@ -520,6 +547,10 @@ const base = settingsBase<ModelControlOptions>({
     });
   },
   onAction: (value, { event, source, keepOpen }, context) => {
+    if ((context.store.get() as ModelControlState).lockedRows?.model) {
+      keepOpen();
+      return;
+    }
     const action = (context.store.get() as ModelControlState).actions.find(
       (each) => actionValue(each.id) === value,
     );
@@ -532,7 +563,7 @@ const base = settingsBase<ModelControlOptions>({
 });
 
 /**
- * One button for the model and its effort, reading "GPT-5 · High", that opens one menu: the host's toggles, then
+ * One button for the model and its effort that opens one menu: the host's toggles, then
  * Model, Effort and Context window, each a submenu showing its value, then the host's own choices. The models sit in
  * one list with their families' marks.
  */
@@ -550,6 +581,7 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     defaultModel: "value",
     onModelChange: "callback",
     levels: "value",
+    effortDisplayLabel: "string",
     effort: "value",
     defaultEffort: "string",
     onEffortChange: "callback",
@@ -564,25 +596,21 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     contextWindowLabel: "string",
     moreLabel: "string",
     icons: "boolean",
+    lockedRows: "value",
     costNote: "string",
     costName: "value",
   },
   state: (options) => {
     const shown = own(options);
     const model = options.model ?? options.defaultModel ?? null;
-    const chosen = chosenModel({ models: shown.models, model });
     const effort = options.effort ?? options.defaultEffort ?? null;
     const contextWindow = options.contextWindow ?? options.defaultContextWindow ?? null;
+    const state = { ...base.state(options), ...shown, model, effort, contextWindow };
     // Uncontrolled, each starts on the one the chosen model uses, so the snapshot and the menu agree.
     return {
-      ...base.state(options),
-      ...shown,
-      model,
-      effort: options.effort === undefined ? (modelEffort(shown.levels, chosen, effort) ?? effort) : effort,
-      contextWindow:
-        options.contextWindow === undefined
-          ? (modelContextWindow(shown.contextWindows, chosen, contextWindow) ?? contextWindow)
-          : contextWindow,
+      ...state,
+      effort: options.effort === undefined ? (effortOf(state) ?? effort) : effort,
+      contextWindow: options.contextWindow === undefined ? (windowOf(state) ?? contextWindow) : contextWindow,
     };
   },
   sync: (options) => ({
@@ -599,28 +627,32 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
       context as unknown as PrimitiveContext<ModelControlOptions, SettingsBaseState, string>,
     );
     const change = createChange(context);
-    const effortOf = (state = store.get()) => modelEffort(state.levels, chosenModel(state), state.effort);
-    const windowOf = (state = store.get()) =>
-      modelContextWindow(state.contextWindows, chosenModel(state), state.contextWindow);
     const choose = (id: string, value: string) => api.setValue?.(id, value) ?? false;
 
     // A model that doesn't support the effort or context window falls back to one at or below it, and says so.
-    let { model, models, levels, contextWindows } = store.get();
+    let previous = store.get();
     store.subscribe(() => {
       const state = store.get();
-      if (
-        state.model === model &&
-        state.models === models &&
-        state.levels === levels &&
-        state.contextWindows === contextWindows
-      )
-        return;
-      ({ model, models, levels, contextWindows } = state);
-      const level = effortOf(state);
-      if (level !== null && level !== state.effort) change("effort", level, { reason: "model-change" });
-      const fallback = windowOf();
-      if (fallback !== null && fallback !== store.get().contextWindow)
-        change("contextWindow", fallback, { reason: "model-change" });
+      const modelChanged = state.model !== previous.model || state.models !== previous.models;
+      const effortChanged =
+        modelChanged ||
+        state.levels !== previous.levels ||
+        (previous.lockedRows?.effort && !state.lockedRows?.effort);
+      const windowChanged =
+        modelChanged ||
+        state.contextWindows !== previous.contextWindows ||
+        (previous.lockedRows?.["context-window"] && !state.lockedRows?.["context-window"]);
+      previous = state;
+      if (effortChanged) {
+        const level = effortOf(state);
+        if (level !== null && level !== state.effort) change("effort", level, { reason: "model-change" });
+      }
+      if (windowChanged) {
+        const latest = store.get();
+        const fallback = windowOf(latest);
+        if (fallback !== null && fallback !== latest.contextWindow)
+          change("contextWindow", fallback, { reason: "model-change" });
+      }
     });
 
     const trigger = memo(
@@ -629,25 +661,25 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
         disabled: boolean,
         modelText: string,
         icon: unknown,
-        options: SettingsOption<unknown>[] | undefined,
-        value: string | null,
+        options: SettingsOption<unknown>[],
+        selected: SettingsOption<unknown> | undefined,
       ): ModelControlTriggerState => ({
         "aria-label": label,
         disabled,
         "data-kind-trigger": "",
         model: { label: modelText, icon },
-        effort: options && value !== null ? { options, value } : undefined,
+        effort: selected && { label: selected.label, options, value: selected.value },
       }),
     );
 
+    const displayOptions = memo((label: string) => [{ value: "", label }]);
     const name = (state: ModelControlState) => {
       const chosen = chosenModel(state);
-      if (!chosen) return state.label;
-      const level = state.levels.find((each) => each.value === effortOf(state));
-      // The visible "GPT-5 · High" is a run of the name, as WCAG 2.5.3 asks.
-      return level
-        ? `${state.label}, ${chosen.name}, ${level.label} ${state.effortLabel.toLocaleLowerCase()}`
-        : `${state.label}, ${chosen.name}`;
+      const modelName = chosen ? `${state.label}, ${chosen.name}` : state.label;
+      const label =
+        state.effortDisplayLabel ||
+        (chosen && state.levels.find((each) => each.value === effortOf(state))?.label);
+      return label ? `${modelName}, ${label} ${state.effortLabel.toLocaleLowerCase()}` : modelName;
     };
 
     const extra: Pick<
@@ -655,19 +687,22 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
       "getModel" | "getEffort" | "getContextWindow" | "name" | "triggerState"
     > = {
       getModel: () => store.get().model,
-      getEffort: () => effortOf(),
-      getContextWindow: () => windowOf(),
+      getEffort: () => effortOf(store.get()),
+      getContextWindow: () => windowOf(store.get()),
       name,
       triggerState: (state) => {
         const chosen = chosenModel(state);
-        const level = effortOf(state);
+        const level = state.effortDisplayLabel ? "" : effortOf(state);
+        const options = state.effortDisplayLabel
+          ? displayOptions(state.effortDisplayLabel)
+          : levelOptions(state.levels, chosen?.efforts);
         return trigger(
           name(state),
           state.disabled,
           chosen?.name ?? state.label,
           chosen && iconOf(chosen, state.icons),
-          level === null ? undefined : levelOptions(state.levels, chosen?.efforts),
-          level,
+          options,
+          options.find((option) => option.value === level),
         );
       },
     };
@@ -678,10 +713,23 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     Object.defineProperties(api, {
       ...Object.getOwnPropertyDescriptors(extra),
       setModel: { enumerable: true, get: () => offered(MODEL_CONTROL_MODEL, true) },
-      setEffort: { enumerable: true, get: () => offered(MODEL_CONTROL_EFFORT, effortOf() !== null) },
+      setEffort: {
+        enumerable: true,
+        get: () =>
+          offered(
+            MODEL_CONTROL_EFFORT,
+            store.get().levels.length > 0 &&
+              (Boolean(store.get().lockedRows?.effort) || effortOf(store.get()) !== null),
+          ),
+      },
       setContextWindow: {
         enumerable: true,
-        get: () => offered(MODEL_CONTROL_CONTEXT_WINDOW, windowOf() !== null),
+        get: () =>
+          offered(
+            MODEL_CONTROL_CONTEXT_WINDOW,
+            store.get().contextWindows.length > 0 &&
+              (Boolean(store.get().lockedRows?.["context-window"]) || windowOf(store.get()) !== null),
+          ),
       },
       run: {
         enumerable: true,
@@ -689,9 +737,14 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
           const { actions, disabled } = store.get();
           return disabled || !actions.length
             ? undefined
-            : (id: string) =>
-                actions.some((action) => action.id === id) &&
-                !dispatch(context, "onAction", id, { reason: "imperative" });
+            : (id: string) => {
+                const reason = store.get().lockedRows?.model;
+                if (reason) throw new Error(reason);
+                return (
+                  actions.some((action) => action.id === id) &&
+                  !dispatch(context, "onAction", id, { reason: "imperative" })
+                );
+              };
         },
       },
     });
@@ -716,19 +769,22 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     ...base.agent,
     actions: [...base.agent.actions, "setModel", "setEffort", "setContextWindow", "run"],
     // The bridge checks every action's first argument against one list: row ids, models, levels and actions.
-    items: (api: ModelControlApi) =>
-      api.getSettings().flatMap((row) => [
+    items: (api: ModelControlApi) => {
+      const rows = api.getSettings();
+      const ids = new Set(rows.map((row) => row.id));
+      return rows.flatMap((row) => [
         { value: row.id, label: row.label },
         ...(row.type === "choice"
           ? [
-              ...row.options.map(({ value, label, disabled }) => ({
+              ...row.options.map(({ value, label, disabled, disabledReason }) => ({
                 value,
                 label,
-                disabled: disabled ?? false,
+                disabled: !ids.has(value) && !row.lockedReason && !disabledReason && (disabled ?? false),
               })),
               ...row.actions.map(({ value, label }) => ({ value: value.slice("action:".length), label })),
             ]
           : []),
-      ]),
+      ]);
+    },
   },
 });
