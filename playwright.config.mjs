@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { matchesGlob, resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { fixtureIdentity, identityPath } from "./packages/agent-ui/tests/fixtures/identity.mjs";
 import { manifests, selectedLayers } from "./registry/layers/index.mjs";
@@ -18,15 +18,55 @@ const allServers = [
 const layers = selectedLayers();
 const coldRender = process.env.KIND_COLD_RENDER === "1";
 const specsOf = (layer) => manifests[layer]?.specs ?? [];
+
+// React and Web run every spec in a wave's folder; the other layers run only the specs their manifest lists, and
+// the root-level specs (`parity.spec.ts`, `hydration.spec.ts`) in a `root-<layer>` project.
+const nothing = /^$/;
+const waves = ["wave-1", "wave-2", "wave-3", "wave-4", "wave-5", "wave-6", "wave-10"];
+const testMatchOf = (layer, folder) => {
+  if (!manifests[layer]) return `${folder}/**/*.spec.ts`;
+  const specs = specsOf(layer).filter((spec) =>
+    folder ? spec.startsWith(`${folder}/`) : !spec.includes("/"),
+  );
+  return specs.length ? specs : nothing;
+};
+const projects = [
+  ...layers.flatMap((layer) => [
+    ...waves.map((wave) => ({
+      name: `${wave}-${layer}`,
+      testMatch: testMatchOf(layer, wave),
+      layer,
+      mode: "development",
+    })),
+    ...(manifests[layer]
+      ? [{ name: `root-${layer}`, testMatch: testMatchOf(layer, ""), layer, mode: "development" }]
+      : []),
+  ]),
+  ...(!coldRender && layers.includes("react")
+    ? waves.map((wave) => ({
+        name: `${wave}-react-strict`,
+        testMatch: `${wave}/**/*.spec.ts`,
+        layer: "react",
+        mode: "strict",
+      }))
+    : []),
+];
+
+// CI passes the same project glob to the config and to Playwright. Local and cold-render runs stay unscoped.
+const projectFilter = process.env.KIND_FIXTURE_PROJECT;
+const matched =
+  !coldRender && projectFilter ? projects.filter(({ name }) => matchesGlob(name, projectFilter)) : [];
+const scoped = matched.length > 0;
+const activeProjects = scoped ? matched : projects;
+const roots = activeProjects.filter(({ name }) => name.startsWith("root-"));
 // `parity.spec.ts` compares each layer with React's page, so a layer that runs it starts React's server too.
-const parity = layers.some((layer) => manifests[layer] && specsOf(layer).includes("parity.spec.ts"));
-const servers = allServers.filter(({ layer, mode }) =>
-  coldRender
-    ? layers.includes(layer) && mode === "development"
-    : layers.includes(layer)
-      ? !manifests[layer] || specsOf(layer).length > 0
-      : layer === "react" && mode === "development" && parity,
-);
+const parity = roots.some(({ layer }) => specsOf(layer).includes("parity.spec.ts"));
+const servers = allServers.filter(({ layer, mode }) => {
+  if (coldRender) return layers.includes(layer) && mode === "development";
+  if (layer === "react" && mode === "development" && parity) return true;
+  if (manifests[layer] && specsOf(layer).length === 0) return false;
+  return activeProjects.some((project) => project.layer === layer && project.mode === mode);
+});
 
 async function probe(port, identity) {
   try {
@@ -62,11 +102,16 @@ const { base, reuse } = await pickBase();
 process.env.KIND_FIXTURE_PORT_BASE = String(base);
 process.env.KIND_LAYERS = layers.join(",");
 const origin = (index) => `http://localhost:${base + index}`;
-const originOf = (layer) => origin(allServers.find((server) => server.layer === layer).index);
+const originOf = (layer, mode) =>
+  origin(allServers.find((server) => server.layer === layer && server.mode === mode).index);
 
 // `tests/browser/warm-up.ts` reads which servers to warm.
 process.env.KIND_FIXTURE_SERVERS = JSON.stringify(
-  servers.map(({ layer, index }) => ({ layer, url: origin(index) })),
+  servers.map(({ layer, index }) => ({
+    layer,
+    url: origin(index),
+    ssr: !scoped || roots.some((project) => project.layer === layer) ? "all" : "wave",
+  })),
 );
 
 const webServer = servers.map(({ layer, mode, index }) => ({
@@ -76,23 +121,6 @@ const webServer = servers.map(({ layer, mode, index }) => ({
   url: origin(index),
   reuseExistingServer: reuse,
 }));
-
-// React and Web run every spec in a wave's folder; the other layers run only the specs their manifest lists, and
-// the root-level specs (`parity.spec.ts`, `hydration.spec.ts`) in a `root-<layer>` project. A project with no specs
-// matches nothing.
-const nothing = /^$/;
-const waves = ["wave-1", "wave-2", "wave-3", "wave-4", "wave-5", "wave-6", "wave-10"];
-const testMatchOf = (layer, folder) => {
-  if (!manifests[layer]) return `${folder}/**/*.spec.ts`;
-  const specs = specsOf(layer).filter((spec) =>
-    folder ? spec.startsWith(`${folder}/`) : !spec.includes("/"),
-  );
-  return specs.length ? specs : nothing;
-};
-const layerProjects = layers.flatMap((layer) => [
-  ...waves.map((wave) => ({ name: `${wave}-${layer}`, testMatch: testMatchOf(layer, wave), layer })),
-  ...(manifests[layer] ? [{ name: `root-${layer}`, testMatch: testMatchOf(layer, ""), layer }] : []),
-]);
 
 // Each run writes traces into its own folder, since a run clears its output folder as it starts and would delete
 // the traces another run is writing. Workers load this file again and inherit the runner's environment.
@@ -109,20 +137,11 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: { ...devices["Desktop Chrome"], trace: "retain-on-failure" },
-  projects: [
-    ...layerProjects.map(({ name, testMatch, layer }) => ({
-      name,
-      testMatch,
-      use: { baseURL: originOf(layer) },
-    })),
-    ...(!coldRender && layers.includes("react")
-      ? waves.map((wave) => ({
-          name: `${wave}-react-strict`,
-          testMatch: `${wave}/**/*.spec.ts`,
-          use: { baseURL: origin(2) },
-        }))
-      : []),
-  ],
+  projects: activeProjects.map(({ name, testMatch, layer, mode }) => ({
+    name,
+    testMatch,
+    use: { baseURL: originOf(layer, mode) },
+  })),
   webServer,
   // Runs once the servers answer and before any worker starts.
   globalSetup: coldRender ? undefined : "./tests/browser/warm-up.ts",
