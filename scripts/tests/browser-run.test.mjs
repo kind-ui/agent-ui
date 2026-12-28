@@ -83,6 +83,14 @@ test("local runs keep the selected tests and default to two workers unless overr
   }
 });
 
+test("local preflight counts a literal -- grep value without running test bodies", (t) => {
+  const { run } = fixture(t);
+  const result = run(["--repeat-each=251", "-j", "1", "-x", "--grep", "--", "guard.spec.mjs"]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /selected 251 tests.*limit is 250/);
+  assert.doesNotMatch(result.stdout + result.stderr, /Running 251 tests|This test should not run/);
+});
+
 test("preflight refuses focused tests instead of counting a potentially different shard", (t) => {
   const { cwd, run } = fixture(t);
   writeFileSync(
