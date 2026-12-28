@@ -72,7 +72,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run audit
-      - run: npm run check:fast
+      # Three typechecks at a time after the build; the pre-push hook keeps them in order.
+      - env:
+          KIND_CHECK_JOBS: "3"
+        run: npm run check:fast
 
   packed:
     name: Packed

@@ -69,7 +69,6 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    /* A line after a choice's rows, like what a model's cost means. */
     & [data-menu-note] {
       display: block;
       max-width: 18rem;

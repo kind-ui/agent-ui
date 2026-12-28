@@ -7,7 +7,7 @@
 | Job | Runs when | Pull request | Push to `main` |
 | --- | --- | --- | --- |
 | Changes | always | ✓ | ✓ |
-| Fast (`audit`, `check:fast`) | anything but prose changed | ✓ | ✓ |
+| Fast (`audit`, `check:fast` with `KIND_CHECK_JOBS=3`, so its typechecks run three at a time) | anything but prose changed | ✓ | ✓ |
 | Packed (`check:packed`) | anything but prose changed | ✓ | ✓ |
 | Docs (`build:docs`, `check:docs`) | `apps/docs/`, Markdown, or the lockfile changed | ✓ | – |
 | Browser (Chromium, every affected layer) | sources, fixtures, browser tests, or the lockfile changed; skipped for a full run | ✓ | – |

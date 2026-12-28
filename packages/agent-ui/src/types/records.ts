@@ -371,6 +371,8 @@ export interface SettingsToggle<Icon = unknown> {
   label: string;
   description?: string;
   icon?: Icon;
+  /** Nonempty text that locks this setting and explains why. */
+  lockedReason?: string;
 }
 
 /** A value a choice setting can take. Options with a `group` are listed under its label, in first-seen order. */
@@ -381,6 +383,8 @@ export interface SettingsOption<Icon = unknown> {
   group?: string;
   /** Shown dimmed: it can be focused but not chosen. Defaults to `false`. */
   disabled?: boolean;
+  /** Shown under the label when disabled, if supplied. */
+  disabledReason?: string;
   /** Trailing text, like a model's cost. */
   meta?: string;
   /** What screen readers hear in place of `meta`, after the label, like ", 3 times the cost". */
@@ -394,6 +398,8 @@ export interface SettingsChoice<Icon = unknown> {
   label: string;
   icon?: Icon;
   options: SettingsOption<Icon>[];
+  /** Nonempty text that locks this setting and explains why. */
+  lockedReason?: string;
 }
 
 /** A row of a settings menu. */
@@ -418,12 +424,16 @@ export interface ApprovalModeOption {
 export interface EffortLevel {
   value: string;
   label: string;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** A context window a model can run with, like "200K" or "1M", in order from smallest to largest. */
 export interface ContextWindowOption {
   value: string;
   label: string;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** A file, selection or other context attached to the next message. */
