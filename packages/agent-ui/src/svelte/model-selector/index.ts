@@ -8,6 +8,7 @@ export type ModelSelectorModel = Omit<NonNullable<ModelSelectorOptions["models"]
 
 export { default as ModelSelectorItem } from "../picker/PickerItem.svelte";
 export { default as ModelSelectorList } from "../picker/PickerList.svelte";
+export { default as ModelSelectorNote } from "../picker/PickerNote.svelte";
 export { default as ModelSelectorRowItem } from "../picker/PickerRowItem.svelte";
 export { default as ModelSelectorSectionRows } from "../picker/PickerSectionRows.svelte";
 export { default as ModelSelectorTrigger } from "../picker/PickerTrigger.svelte";

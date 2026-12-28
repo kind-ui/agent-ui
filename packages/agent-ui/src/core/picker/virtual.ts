@@ -3,7 +3,7 @@ import type { CommandController, CommandValueChangeDetails } from "@ui-sdk/core/
 import { fuzzyScore, matchRanges, matchSegments } from "@ui-sdk/core/text-match";
 import type { ComposedHandler } from "../composed-events.js";
 import { memo } from "../memo.js";
-import type { PickerBaseState, PickerCommandState, PickerItemState } from "./base.js";
+import type { PickerBaseState, PickerCommandState, PickerItemState, PickerValue } from "./base.js";
 import { type PickerRow, type PickerSection, pickerVirtualizes } from "./pages.js";
 
 /** The section label's and footer separator's heights in picker.css, and a row's until the list reads its own. */
@@ -114,28 +114,28 @@ export type PickerVirtualState = { sections: VirtualSection[]; size: number };
 /** The virtualized list a picker adds through its config's `virtual`, so a picker without one bundles none of it. */
 export type PickerVirtual = {
   /** Adds `virtual` to the command's state while the list is long and has no pages. */
-  decorate: (all: PickerCommandState, state: PickerBaseState) => PickerCommandState;
+  decorate: (all: PickerCommandState, state: PickerBaseState<PickerValue>) => PickerCommandState;
   /** Marks a virtualized row's label, which Command doesn't render. */
-  itemState: (item: PickerItemState, state: PickerBaseState) => PickerItemState;
-  virtualState: (state: PickerBaseState) => PickerVirtualState;
+  itemState: (item: PickerItemState, state: PickerBaseState<PickerValue>) => PickerItemState;
+  virtualState: (state: PickerBaseState<PickerValue>) => PickerVirtualState;
   bindRows: (el: HTMLElement) => () => void;
   /** UI SDK Command's `valuechange` on Web Components, which scrolls the highlighted row into view. */
   composedEvents: Record<string, ComposedHandler>;
 };
 
-type Store = PrimitiveContext<object, PickerBaseState, string>["store"];
+type Store<Value extends PickerValue> = PrimitiveContext<object, PickerBaseState<Value>, string>["store"];
 
 /**
  * Renders only the rows near view in a long list without pages, while UI SDK Command filters, ranks and highlights
  * every row from data. Pass it as a `pickerBase` config's `virtual`.
  */
-export function pickerVirtual(
-  store: Store,
+export function pickerVirtual<Value extends PickerValue>(
+  store: Store<Value>,
   controller: CommandController,
-  listed: (state: PickerBaseState) => PickerCommandState,
+  listed: (state: PickerBaseState<Value>) => PickerCommandState,
 ): PickerVirtual {
   const isLarge = memo(pickerVirtualizes);
-  const isVirtual = (state: PickerBaseState) => isLarge(state.items);
+  const isVirtual = (state: PickerBaseState<PickerValue>) => isLarge(state.items);
 
   const onValueChange = (value: string | null, { reason }: CommandValueChangeDetails) => {
     if (reason === "item-hover" || value === null) return;
@@ -174,7 +174,7 @@ export function pickerVirtual(
       },
     };
   });
-  const decorate = (all: PickerCommandState, state: PickerBaseState) =>
+  const decorate = (all: PickerCommandState, state: PickerBaseState<PickerValue>) =>
     isVirtual(state) ? decorated(all, state.query, state.filter) : all;
 
   const lines = memo((sections: PickerSection[]) => virtualEntries(sections));

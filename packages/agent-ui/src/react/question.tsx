@@ -120,17 +120,20 @@ export function QuestionChoices({
       // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps UI SDK's radio or checkbox, which it names.
       <label key={option.value} data-question-option="">
         {state.kind === "single" ? (
-          <KindRadio value={option.value}>
+          <KindRadio value={option.value} disabled={option.disabled ?? false}>
             <KindRadioIndicator />
           </KindRadio>
         ) : (
-          <KindCheckbox value={option.value}>
+          <KindCheckbox value={option.value} disabled={option.disabled ?? false}>
             <KindCheckboxIndicator>{CHECK}</KindCheckboxIndicator>
           </KindCheckbox>
         )}
         <span data-question-option-text="">
           <span>{option.label}</span>
           {option.description ? <span data-question-option-description="">{option.description}</span> : null}
+          {option.disabledReason ? (
+            <span data-question-option-description="">{option.disabledReason}</span>
+          ) : null}
         </span>
         {index < 9 && (
           <span aria-hidden="true" data-question-digit="">
@@ -142,6 +145,7 @@ export function QuestionChoices({
     return state.kind === "single" ? (
       <KindRadioGroup
         aria-labelledby={state.labelledBy}
+        data-agent-hidden={state.agentHidden}
         controller={state.controller}
         defaultValue={state.defaultValue}
         readOnly={state.readOnly}
@@ -150,6 +154,7 @@ export function QuestionChoices({
       </KindRadioGroup>
     ) : (
       <KindCheckboxGroup
+        data-agent-hidden={state.agentHidden}
         controller={state.controller}
         defaultValue={state.defaultValue}
         readOnly={state.readOnly}

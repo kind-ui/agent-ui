@@ -6,7 +6,7 @@ import { type ModelSelectorLabels, type ModelSelectorLists, modelsOf } from "./l
 /** `"item-press"`: a person pinned with the pointer. `"shortcut"`: with Mod+D. `"restore"`: the saved list came back. */
 export type ModelSelectorListChangeReason = "item-press" | "shortcut" | "imperative" | "restore";
 
-export type ModelSelectorState = PickerBaseState &
+export type ModelSelectorState = PickerBaseState<string | string[]> &
   ModelSelectorLists & {
     /** The `recents` as the list opened, so choosing a model doesn't move rows while it closes. */
     shownRecents: string[];

@@ -226,6 +226,19 @@
     }
   }
 
+  [data-question-option]:has(:is([data-slot="radio"], [data-slot="checkbox"])[data-disabled]) {
+    color: var(--kind-color-muted);
+    cursor: not-allowed;
+
+    &:hover {
+      background-color: transparent;
+    }
+
+    & [data-question-digit] {
+      visibility: hidden;
+    }
+  }
+
   :where([data-slot="kind-question-choices"])
     :is([data-slot="radio-indicator"], [data-slot="checkbox-indicator"]) {
     transition:

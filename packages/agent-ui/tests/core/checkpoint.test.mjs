@@ -70,6 +70,71 @@ test("the label shows only when the host passes one; the name stays Checkpoint w
   assert.equal(named.label, "Checkpoint 3");
 });
 
+test("a disabled reason blocks opening, including an initial controlled open", () => {
+  const disabledReason = "This checkpoint no longer has a snapshot.";
+  const checkpoint = checkpointPrimitive({ ...host, disabledReason, open: true });
+
+  assert.equal(checkpoint.api.isOpen(), false);
+  assert.equal(checkpoint.api.restore, undefined);
+  assert.equal(checkpoint.api.setOpen(true), false);
+
+  const { slots } = checkpointPrimitive;
+  const state = checkpoint.get();
+  assert.equal(
+    slots["disabled-reason"].state(state, checkpoint.part("disabled-reason")).text,
+    disabledReason,
+  );
+  assert.equal(slots.restore.state(state, checkpoint.part("restore")).disabled, true);
+  assert.equal(slots.confirm.attrs(state, checkpoint.part("confirm"))["aria-disabled"], "true");
+});
+
+test("blocking an open checkpoint closes it without losing a later restore outcome", () => {
+  const checkpoint = checkpointPrimitive(host);
+  const restore = checkpoint.api.restore;
+  checkpoint.api.setOpen(true);
+  const disabledReason = "This checkpoint no longer has a snapshot.";
+  checkpoint.setOptions({ ...host, disabledReason });
+
+  assert.equal(checkpoint.api.isOpen(), false);
+  assert.equal(checkpoint.api.restore, undefined);
+  assert.equal(checkpoint.api.setScope, undefined);
+  restore();
+  assert.equal(checkpoint.api.isOpen(), false);
+
+  checkpoint.setOptions(host);
+  assert.equal(checkpoint.api.isOpen(), false);
+  assert.equal(typeof checkpoint.api.restore, "function");
+  checkpoint.api.setOpen(true);
+  assert.equal(checkpoint.api.isOpen(), true);
+
+  checkpoint.setOptions({ ...host, disabledReason, restored: true });
+  const state = checkpoint.get();
+  assert.equal(checkpoint.api.isOpen(), false);
+  assert.equal(checkpointPrimitive.slots["disabled-reason"].present(state), false);
+  assert.equal(checkpointPrimitive.slots.restored.present(state), true);
+  assert.equal(state.outcome, "Restored code and conversation");
+});
+
+test("a blank disabled reason still prevents restore", () => {
+  const checkpoint = checkpointPrimitive({ ...host, disabledReason: " " });
+  const part = checkpoint.part("disabled-reason");
+
+  assert.equal(checkpoint.api.restore, undefined);
+  assert.equal(
+    checkpointPrimitive.slots["disabled-reason"].state(checkpoint.get(), part).text,
+    "Restore unavailable",
+  );
+});
+
+test("a blank disabled reason uses the catalog, while a specific host reason wins", () => {
+  const messages = { checkpoint: { restoreUnavailable: "Restauration indisponible" } };
+  const checkpoint = checkpointPrimitive({ ...host, disabledReason: " ", messages });
+
+  assert.equal(checkpoint.get().disabledReason, "Restauration indisponible");
+  checkpoint.setOptions({ ...host, disabledReason: "Instantané expiré", messages });
+  assert.equal(checkpoint.get().disabledReason, "Instantané expiré");
+});
+
 test("an unavailable scope stays listed with its reason, and the choice skips it", () => {
   const unavailableScopes = { both: "The code snapshot expired." };
   const checkpoint = checkpointPrimitive({

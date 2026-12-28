@@ -5,6 +5,7 @@ import CheckpointCompare from "./CheckpointCompare.svelte";
 import CheckpointConfirm from "./CheckpointConfirm.svelte";
 import CheckpointDescription from "./CheckpointDescription.svelte";
 import CheckpointDialog from "./CheckpointDialog.svelte";
+import CheckpointDisabledReason from "./CheckpointDisabledReason.svelte";
 import CheckpointError from "./CheckpointError.svelte";
 import CheckpointLabel from "./CheckpointLabel.svelte";
 import CheckpointLoss from "./CheckpointLoss.svelte";
@@ -20,6 +21,7 @@ export {
   CheckpointConfirm,
   CheckpointDescription,
   CheckpointDialog,
+  CheckpointDisabledReason,
   CheckpointError,
   CheckpointLabel,
   CheckpointLoss,
@@ -31,6 +33,7 @@ export const CheckpointLine = parts.Line;
 export type CheckpointProps = ComponentProps<typeof Checkpoint>;
 export type CheckpointLabelProps = ComponentProps<typeof CheckpointLabel>;
 export type CheckpointDescriptionProps = ComponentProps<typeof CheckpointDescription>;
+export type CheckpointDisabledReasonProps = ComponentProps<typeof CheckpointDisabledReason>;
 export type CheckpointRestoreProps = ComponentProps<typeof CheckpointRestore>;
 export type CheckpointDialogProps = ComponentProps<typeof CheckpointDialog>;
 export type CheckpointRestoredProps = ComponentProps<typeof CheckpointRestored>;
