@@ -13,6 +13,7 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -33,6 +34,8 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const registryDir = join(root, "artifacts/registry/r");
+// Consumers that install and build at once: most of each one waits on npm or on one core.
+const CONCURRENCY = 4;
 const manifestFile = join(root, "artifacts/package/manifest.json");
 const evidenceFile = join(root, "artifacts/registry/consumer-evidence.json");
 // Set once the server listens on a free port.
@@ -120,12 +123,12 @@ export function checkRegistryIntegrity(dir) {
   return errors;
 }
 
-// Async, so the server keeps answering while the command runs. `stdout` takes a file descriptor because the
+// Async, so the server keeps answering while the command runs. `log` and `stdout` take file descriptors because the
 // shadcn CLI exits before a pipe drains, cutting long output short.
-function run(command, args, cwd, stdout = "inherit") {
-  console.log(`$ ${command} ${args.join(" ")}`);
+function run(command, args, cwd, log, stdout = log) {
+  writeSync(log, `$ ${command} ${args.join(" ")}\n`);
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ["ignore", stdout, "inherit"] });
+    const child = spawn(command, args, { cwd, stdio: ["ignore", stdout, log] });
     child.on("error", reject);
     child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${command} ${args[0]} failed`))));
   });
@@ -181,7 +184,7 @@ function serve(tarball) {
   });
 }
 
-async function install(layer, dir, path) {
+async function install(layer, dir, log, path) {
   const { entry, main = entry, plugin, jsx = { jsx: "react-jsx" }, devDependencies } = consumers[layer];
   const json = (file, value) => writeFileSync(join(dir, file), `${JSON.stringify(value, null, 2)}\n`);
   json("package.json", {
@@ -241,7 +244,7 @@ async function install(layer, dir, path) {
     }
   }
 
-  await run("npm", ["install", "--no-audit", "--no-fund"], dir);
+  await run("npm", ["install", "--no-audit", "--no-fund"], dir, log);
   const items = visibleItems(layer);
   await run(
     "npx",
@@ -254,11 +257,12 @@ async function install(layer, dir, path) {
       ...(path ? ["--path", path] : []),
     ],
     dir,
+    log,
   );
   return items;
 }
 
-async function checkInstalledTypes(dir, path) {
+async function checkInstalledTypes(dir, path, log) {
   writeFileSync(
     join(dir, "tsconfig.registry.json"),
     JSON.stringify({
@@ -273,7 +277,7 @@ async function checkInstalledTypes(dir, path) {
       include: [`${path}/**/*`],
     }),
   );
-  await run("npx", ["tsc", "-p", "tsconfig.registry.json"], dir);
+  await run("npx", ["tsc", "-p", "tsconfig.registry.json"], dir, log);
 }
 
 function checkInstall(layer, dir, items) {
@@ -368,58 +372,101 @@ async function check() {
   let browser;
   const dirs = [];
   const evidence = { shadcn: SHADCN, tarball: manifest.tarball, sha256: manifest.sha256, consumers: {} };
+  const logs = mkdtempSync(join(tmpdir(), "agent-ui-registry-logs-"));
+  dirs.push(logs);
+  const errors = [];
+  // Each consumer writes to its own log, printed whole once it ends, so consumers run side by side unmixed.
+  const consumer = (title, work) => async () => {
+    const file = join(logs, `${title}.log`);
+    const log = openSync(file, "w");
+    const started = performance.now();
+    let failure;
+    try {
+      await work(log);
+    } catch (error) {
+      failure = error;
+    } finally {
+      closeSync(log);
+    }
+    const seconds = Math.round((performance.now() - started) / 1000);
+    const heading = `${title} (${failure ? "failed" : "ok"}, ${seconds} s)`;
+    console.log(process.env.GITHUB_ACTIONS ? `::group::${heading}` : `--- ${heading}`);
+    process.stdout.write(readFileSync(file));
+    if (process.env.GITHUB_ACTIONS) console.log("::endgroup::");
+    if (failure) errors.push(`${title}: ${failure.message}`);
+  };
+  const consumerDir = (prefix) => {
+    // Outside the workspace, so nothing resolves from the repository's own node_modules.
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    dirs.push(dir);
+    mkdirSync(join(dir, "src"));
+    return dir;
+  };
   try {
-    const errors = [];
-    for (const layer of layers.filter((layer) => layer !== "svelte")) {
-      const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-custom-${layer}-`));
-      dirs.push(dir);
-      mkdirSync(join(dir, "src"));
-      const path = "src/chat-kit";
-      await install(layer, dir, path);
-      await run("npx", ["vite", "build"], dir);
-      if (layer === "react" || layer === "web") await checkInstalledTypes(dir, path);
-    }
+    // `npx --yes` installs shadcn into one shared folder, which consumers starting together would race to write.
+    const warm = openSync(join(logs, "shadcn.log"), "w");
+    await run("npx", ["--yes", SHADCN, "--version"], logs, warm);
+    closeSync(warm);
     if (!compileOnly) browser = await chromium.launch();
-    for (const layer of layers) {
-      // Outside the workspace, so nothing resolves from the repository's own node_modules.
-      const dir = mkdtempSync(join(tmpdir(), `agent-ui-registry-${layer}-`));
-      dirs.push(dir);
-      mkdirSync(join(dir, "src"));
-      const items = await install(layer, dir);
-      errors.push(...checkInstall(layer, dir, items));
-      const searchFile = join(dir, "search.json");
-      const searchOutput = openSync(searchFile, "w");
-      await run(
-        "npx",
-        ["--yes", SHADCN, "search", NAMESPACE, "--limit", String(catalog.items.length), "--json"],
-        dir,
-        searchOutput,
+    const custom = layers
+      .filter((layer) => layer !== "svelte")
+      .map((layer) =>
+        consumer(`${layer} at a custom path`, async (log) => {
+          const dir = consumerDir(`agent-ui-registry-custom-${layer}-`);
+          const path = "src/chat-kit";
+          await install(layer, dir, log, path);
+          await run("npx", ["vite", "build"], dir, log);
+          if (layer === "react" || layer === "web") await checkInstalledTypes(dir, path, log);
+        }),
       );
-      closeSync(searchOutput);
-      const listed = JSON.parse(readFileSync(searchFile, "utf8")).items.map((item) => item.name);
-      for (const name of items)
-        if (!listed.includes(name)) errors.push(`${layer}: shadcn search does not list ${name}`);
-      await run("npx", ["vite", "build"], dir);
-      if (consumers[layer].turbopack) {
-        cpSync(join(root, "registry/consumers/turbopack"), dir, { recursive: true });
-        await run("npx", ["next", "build"], dir);
-      }
-      if (!browser) continue;
-      server.sites[layer] = join(dir, "dist");
-      const { rendered, problems } = await render(browser, layer, items);
-      errors.push(...problems.map((problem) => `${layer}: ${problem}`));
-      for (const [name, ok] of Object.entries(rendered))
-        if (!ok) errors.push(`${layer}: ${name} did not render`);
-      evidence.consumers[layer] = {
-        installed: Object.fromEntries(
-          [pkg.name, "@ui-sdk/core", `@ui-sdk/${layer}`].map((name) => [
-            name,
-            JSON.parse(readFileSync(join(dir, "node_modules", name, "package.json"), "utf8")).version,
-          ]),
-        ),
-        rendered: Object.keys(rendered).filter((name) => rendered[name]),
-      };
-    }
+    const results = {};
+    const standard = layers.map((layer) =>
+      consumer(layer, async (log) => {
+        const dir = consumerDir(`agent-ui-registry-${layer}-`);
+        const items = await install(layer, dir, log);
+        errors.push(...checkInstall(layer, dir, items));
+        const searchFile = join(dir, "search.json");
+        const searchOutput = openSync(searchFile, "w");
+        await run(
+          "npx",
+          ["--yes", SHADCN, "search", NAMESPACE, "--limit", String(catalog.items.length), "--json"],
+          dir,
+          log,
+          searchOutput,
+        );
+        closeSync(searchOutput);
+        const listed = JSON.parse(readFileSync(searchFile, "utf8")).items.map((item) => item.name);
+        for (const name of items)
+          if (!listed.includes(name)) errors.push(`${layer}: shadcn search does not list ${name}`);
+        await run("npx", ["vite", "build"], dir, log);
+        if (consumers[layer].turbopack) {
+          cpSync(join(root, "registry/consumers/turbopack"), dir, { recursive: true });
+          await run("npx", ["next", "build"], dir, log);
+        }
+        if (!browser) return;
+        server.sites[layer] = join(dir, "dist");
+        const { rendered, problems } = await render(browser, layer, items);
+        errors.push(...problems.map((problem) => `${layer}: ${problem}`));
+        for (const [name, ok] of Object.entries(rendered))
+          if (!ok) errors.push(`${layer}: ${name} did not render`);
+        results[layer] = {
+          installed: Object.fromEntries(
+            [pkg.name, "@ui-sdk/core", `@ui-sdk/${layer}`].map((name) => [
+              name,
+              JSON.parse(readFileSync(join(dir, "node_modules", name, "package.json"), "utf8")).version,
+            ]),
+          ),
+          rendered: Object.keys(rendered).filter((name) => rendered[name]),
+        };
+      }),
+    );
+    // The longest consumers (React's Next build, then the full installs) start first.
+    const queue = [...standard, ...custom];
+    const next = async () => {
+      for (let task = queue.shift(); task; task = queue.shift()) await task();
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, next));
+    for (const layer of layers) if (results[layer]) evidence.consumers[layer] = results[layer];
     // Only a run over every layer writes the evidence, so a filtered run never replaces it with less.
     const complete = !compileOnly && !process.env.KIND_LAYERS?.trim();
     if (complete) writeFileSync(evidenceFile, `${JSON.stringify(evidence, null, 2)}\n`);
