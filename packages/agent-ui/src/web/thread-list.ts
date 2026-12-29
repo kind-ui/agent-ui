@@ -131,9 +131,7 @@ const drawTime = (row: Element, time: ThreadListTimeState) => {
 const newRow = (document: Document, id: string, card: string | undefined) => {
   const anchor = element(document, "a");
   anchor.append(
-    element(document, "kind-thread-list-row-icon", { value: id }),
     element(document, "span", { "data-thread-list-title": "" }),
-    element(document, "kind-thread-list-meta", { value: id }),
     element(document, "kind-thread-list-status", { value: id }),
     element(document, "kind-thread-list-unread", { value: id }),
   );
@@ -213,8 +211,25 @@ const drawEntry = (row: Element, entry: ThreadListEntry) => {
   }
   const text = row.querySelector("[data-thread-list-title]");
   if (text && text.textContent !== entry.thread.title) text.textContent = entry.thread.title;
-  drawIcon(row.querySelector("kind-thread-list-row-icon"), entry.thread.icon);
-  drawMeta(row.querySelector("kind-thread-list-meta"), entry.thread.meta);
+  const { id, icon, meta } = entry.thread;
+  drawIcon(titlePart(row, text, "kind-thread-list-row-icon", id, !!icon, "before"), icon);
+  drawMeta(titlePart(row, text, "kind-thread-list-meta", id, !!meta?.length, "after"), meta);
+};
+
+// Made the first time a thread needs it, since a part writes its attributes as it connects, on every row.
+const titlePart = (
+  row: Element,
+  title: Element | null,
+  tag: string,
+  id: string,
+  needed: boolean,
+  side: "before" | "after",
+) => {
+  const part = row.querySelector(tag);
+  if (part || !needed || !title) return part;
+  const made = element(row.ownerDocument, tag, { value: id });
+  title[side](made);
+  return made;
 };
 
 /** The image at a thread's `icon` URL, unless the host wrote the icon part's content. */

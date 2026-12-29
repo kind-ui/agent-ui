@@ -316,7 +316,14 @@ export const ThreadListRow = defineComponent({
                 link
                   ? {
                       default: ({ state }: { state: ThreadListLinkState }) =>
-                        link({ state: { value: state.value, title: state.title } }),
+                        link({
+                          state: {
+                            value: state.value,
+                            title: state.title,
+                            hasIcon: state.hasIcon,
+                            hasMeta: state.hasMeta,
+                          },
+                        }),
                     }
                   : undefined,
               ),

@@ -42,7 +42,8 @@ export const budgets: Partial<Budgets> = {
   // appending writes only the new rows in view (24 at 10, 1 at 1,000). No row renders again, nor is any part notified.
   // 2 layout reads since UI SDK 0.1.0-beta.25 (0 before), as on React.
   threadSelect: { writes: 4, renders: 0, notified: 0, layoutReads: 2 },
-  threadPin: { writes: 48, renders: 0, notified: 0, layoutReads: 2 },
+  // A pinned row writes its `data-group` as it moves to the Pinned group (#385).
+  threadPin: { writes: 49, renders: 0, notified: 0, layoutReads: 2 },
   threadAppend: { writes: 24, renders: 0, notified: 0, layoutReads: 2 },
 
   // At 100 messages the writes are the marks a character moves; at 5,000 every step holds a match, so only the count
