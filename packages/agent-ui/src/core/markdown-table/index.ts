@@ -1,4 +1,4 @@
-export type { MarkdownTableFormat } from "./formats.js";
+export type { MarkdownTableCopySource, MarkdownTableCustomFormat, MarkdownTableFormat } from "./formats.js";
 export {
   MARKDOWN_TABLE_FORMATS,
   type MarkdownTableApi,

@@ -10,8 +10,8 @@
 
 <parts.Hints {...props}>
   {#snippet children(state: Parameters<NonNullable<Props["children"]>>[0])}
-    {#if content}{@render content(state)}{:else}<span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span
-        ><kbd>Esc</kbd> Close</span
+    {#if content}{@render content(state)}{:else}<span><kbd>↑↓</kbd> {state.navigate}</span><span><kbd>↵</kbd> {state.open}</span><span
+        ><kbd>Esc</kbd> {state.close}</span
       >{/if}
   {/snippet}
 </parts.Hints>

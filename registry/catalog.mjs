@@ -685,12 +685,18 @@ const localized = new Set([
   "connection-status",
   "conversation",
   "diff",
+  "file-tree",
   "guardrail-notice",
   "markdown",
   "markdown-table",
   "model-selector",
   "notice",
+  "picker",
   "review-thread",
+  "share-dialog",
+  "shortcuts-sheet",
+  "terminal",
+  "thread-search",
   "toaster",
 ]);
 const messagesFile = (layer) =>

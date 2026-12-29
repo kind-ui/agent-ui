@@ -31,7 +31,17 @@ The copy button and its menu sit above the table, so they don't cover the column
 - **Copy as CSV** quotes cells that hold commas, quotes or line breaks.
 - **Copy as HTML** pastes as a table in a document or an email, and as markup in an editor.
 
-After any copy the button turns into a check for two seconds. Tab reaches both, and Enter or Space presses them. A copy tells screen readers "Copied", or "Copy failed" when the browser refuses the clipboard write.
+Pass `formats` to add rows of your own after those three. Each has a `value`, a `label` and a `copy` function, which gets the cells' text row by row (`cells`), the table's clean markup (`html`) and its Markdown (`markdown`), and returns the text to write, or `{ text, html }`. A format whose `value` is `markdown`, `csv` or `html` replaces that row. `copy(value)` copies in any of them, and agents see them as the menu's items.
+
+```ts
+const formats = [
+  { value: "json", label: "Copy as JSON", copy: ({ cells }) => JSON.stringify(cells) },
+];
+```
+
+In React, Vue, Svelte and Solid pass it as the `formats` prop; on `kind-markdown-table`, set the `formats` property.
+
+After any copy the button turns into a check for two seconds. Tab reaches both, and Enter or Space presses them. A copy tells screen readers "Copied", or "Copy failed" when the browser refuses the clipboard write. To write through your own clipboard, as a desktop shell does, see [Clipboard](./message.mdx#clipboard).
 
 ## API Reference
 

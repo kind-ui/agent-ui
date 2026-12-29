@@ -1,8 +1,8 @@
 {
-  "limit": 50440,
+  "limit": 50491,
   "coreDelta": {
     "eager": 1329,
     "total": 1330
   },
-  "notes": "Raised 46,000 to 47,350 (measured 47,303) for agent history items: resolved state, byline, decision feedback and the can't-respond state. Raised to 50,440 (measured 50,411 B) for the body slot, overflow menu, focus recovery and non-final decisions. Confirmation, Tool and foldApprovals together grew ./core from 379,191 to 380,520 B eager and from 412,318 to 413,648 B total against 5cea2a5b."
+  "notes": "Raised 46,000 to 47,350 (measured 47,303) for agent history items: resolved state, byline, decision feedback and the can't-respond state. Raised to 50,440 (measured 50,411 B) for the body slot, overflow menu, focus recovery and non-final decisions. Confirmation, Tool and foldApprovals together grew ./core from 379,191 to 380,520 B eager and from 412,318 to 413,648 B total against 5cea2a5b. Raised 50,440 to 50,491 (measured 50,461) for the configurable clipboard writer every copy button shares (configureClipboard)."
 }

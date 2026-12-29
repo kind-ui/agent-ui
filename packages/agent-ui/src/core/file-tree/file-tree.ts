@@ -11,9 +11,11 @@ import { createTreeController, type TreeController } from "@ui-sdk/core/tree";
 import type { FileTreeEntry } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import { cached, memo } from "../memo.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { holdTransitions } from "../step/base.js";
 import { compactFolders, parentFolders, pathItems, treeValues } from "../tree.js";
+import { FILE_TREE_MESSAGES, type FileTreeMessages } from "./messages.js";
 
 /** How a change touched a file: `"added"`, `"modified"`, `"deleted"` or `"renamed"`. */
 export type FileTreeChange = NonNullable<FileTreeEntry["change"]>;
@@ -30,7 +32,7 @@ export type FileTreeValueChangeReason = "item-press" | "imperative";
 /** `"item-press"`: a press or Enter on a file. `"imperative"`: an `api` call, like an agent's `select`. */
 export type FileTreeSelectReason = "item-press" | "imperative";
 
-export type FileTreeOptions = {
+export type FileTreeOptions = LabelOptions<FileTreeMessages> & {
   /**
    * The files, by relative path like `src/index.ts`, each with how the change touched it. Folders come from the
    * paths, sorted before files; a path ending in `/` is an empty folder.
@@ -128,6 +130,8 @@ export type FileTreeState = {
   canLoad: boolean;
   /** The `motion` option. */
   motion: MotionMode;
+  /** Reads the tree's words from `labels`, `messages` and the English defaults. */
+  t: Translate<FileTreeMessages>;
 };
 
 /** What the root hands the Tree: pass every key to it. */
@@ -304,27 +308,23 @@ const sameFolders = (a: readonly string[], b: readonly string[]) => {
   return shown.size === wanted.size && [...shown].every((path) => wanted.has(path));
 };
 
-const countsLabel = ({ additions, deletions }: FileTreeRow) =>
+const countsLabel = ({ additions, deletions }: FileTreeRow, t: Translate<FileTreeMessages>) =>
   [
-    additions === undefined ? "" : `${additions} ${additions === 1 ? "addition" : "additions"}`,
-    deletions === undefined ? "" : `${deletions} ${deletions === 1 ? "deletion" : "deletions"}`,
+    additions === undefined ? "" : t("additions", { count: additions }),
+    deletions === undefined ? "" : t("deletions", { count: deletions }),
   ]
     .filter(Boolean)
     .join(", ");
 
-const presentation = ({
-  entries = noEntries,
-  label,
-  onSelect,
-  compactFolders: compact = false,
-  loadChildren,
-  motion = "auto",
-}: FileTreeOptions) => {
+const presentation = (options: FileTreeOptions) => {
+  const { entries = noEntries, label, onSelect, compactFolders: compact = false, loadChildren, motion = "auto" } = options;
+  const t = translatorFor(FILE_TREE_MESSAGES, options);
   return {
+    t,
     entries,
     items: itemsOf(entries, compact),
     rows: rowsOf(entries, compact),
-    label: label ?? "Files",
+    label: label ?? t("label"),
     canSelect: onSelect !== undefined,
     compact,
     canLoad: loadChildren !== undefined,
@@ -340,6 +340,8 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
 >({
   name: "kind-file-tree",
   options: {
+    messages: "value",
+    labels: "value",
     entries: "value",
     label: "string",
     value: "value",
@@ -591,7 +593,7 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
       attrs: (state, { key }) => {
         const row = rowAt(state, key);
         return {
-          "aria-label": countsLabel(row),
+          "aria-label": countsLabel(row, state.t),
           "data-file-tree-part": "counts",
           "data-additions": row.additions === undefined ? undefined : `+${row.additions}`,
           "data-deletions": row.deletions === undefined ? undefined : `−${row.deletions}`,
@@ -606,7 +608,7 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
       attrs: (state, { key }) => {
         const row = rowAt(state, key);
         return {
-          "aria-label": row.change,
+          "aria-label": row.change && state.t(row.change),
           "data-file-tree-part": "badge",
           "data-kind-badge": row.change && tones[row.change],
           "data-change": row.change,

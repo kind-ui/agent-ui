@@ -1,5 +1,6 @@
 import {
   type AnsiLine,
+  elementMessages,
   type StepOpenChangeReason,
   type TerminalApi,
   type TerminalCopyReason,
@@ -21,13 +22,13 @@ import {
   writeApproval,
 } from "./confirmation.js";
 
-const SCREEN = `<div data-terminal-screen data-kind-code><div data-terminal-header><kind-terminal-command></kind-terminal-command><kind-terminal-copy><button></button></kind-terminal-copy></div><kind-terminal-viewport><kind-terminal-output></kind-terminal-output></kind-terminal-viewport><kind-terminal-jump><button hidden>Jump to latest</button></kind-terminal-jump></div>`;
+const SCREEN = `<div data-terminal-screen data-kind-code><div data-terminal-header><kind-terminal-command></kind-terminal-command><kind-terminal-copy><button></button></kind-terminal-copy></div><kind-terminal-viewport><kind-terminal-output></kind-terminal-output></kind-terminal-viewport><kind-terminal-jump><button hidden></button></kind-terminal-jump></div>`;
 const defaultParts = (deferred: boolean) =>
   `<kind-terminal-trigger><button><kind-terminal-icon></kind-terminal-icon><kind-terminal-title></kind-terminal-title><kind-terminal-exit></kind-terminal-exit><kind-terminal-meta></kind-terminal-meta></button></kind-terminal-trigger><kind-terminal-approval></kind-terminal-approval><kind-terminal-content>${deferred ? `<template>${SCREEN}</template>` : SCREEN}</kind-terminal-content>`;
 const defaultTerminals = new WeakSet<Element>();
 const mounted = new WeakSet<Element>();
 
-const RESIZABLE_PARTS = `<ui-resizable orientation="vertical" step="4" data-terminal-resize-track><ui-resizable-panel min-size="2.5rem" data-terminal-resize-panel></ui-resizable-panel><ui-resizable-handle aria-label="Resize output" data-terminal-resize-grip></ui-resizable-handle><ui-resizable-panel inert></ui-resizable-panel></ui-resizable>`;
+const RESIZABLE_PARTS = `<ui-resizable orientation="vertical" step="4" data-terminal-resize-track><ui-resizable-panel min-size="2.5rem" data-terminal-resize-panel></ui-resizable-panel><ui-resizable-handle data-terminal-resize-grip></ui-resizable-handle><ui-resizable-panel inert></ui-resizable-panel></ui-resizable>`;
 
 type Movable = Element & { moveBefore?: (node: Node, before: Node | null) => void };
 
@@ -156,6 +157,7 @@ export function defineTerminal(): void {
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => ({
         ...approvalOptions(el as KindTerminalElement),
+        messages: elementMessages(el),
         ...(mounted.has(el) && { lazy: false }),
       }),
       state: {
@@ -189,7 +191,8 @@ export function defineTerminal(): void {
             }
           }
           fillTitle(el.querySelector("kind-terminal-title"), api.titleSpans(state));
-          if (state.exitCode) fill(el.querySelector("kind-terminal-exit"), `Exit ${state.exitCode}`);
+          if (state.exitCode)
+            fill(el.querySelector("kind-terminal-exit"), state.t("exit", { code: String(state.exitCode) }));
           fill(el.querySelector("kind-terminal-meta"), state.meta);
           // Filled only once there's an approval, so a terminal without one holds no Confirmation.
           const part = state.approval && el.querySelector("kind-terminal-approval");
@@ -210,6 +213,14 @@ export function defineTerminal(): void {
             }
           }
           fill(outputStatus, state.outputMessage);
+          fill(el.querySelector("kind-terminal-jump > button"), state.t("jumpToLatest"));
+          const grip = el.querySelector(
+            ":scope > kind-terminal-content kind-terminal-resize > ui-resizable > [data-terminal-resize-grip]",
+          );
+          if (grip && OWNED_RESIZE.has(grip.closest("kind-terminal-resize") as Element)) {
+            const label = state.t("resizeOutput");
+            if (grip.ariaLabel !== label) grip.ariaLabel = label;
+          }
           const output = el.querySelector("kind-terminal-output");
           if (output) drawLines(output, state);
         };
@@ -270,7 +281,8 @@ export type KindTerminalEvents = {
 export interface KindTerminalElement
   extends UiElement<KindTerminalEvents>,
     ApprovalAttributes,
-    AttributeProperties<typeof terminalPrimitive, "api" | "open" | "approval"> {
+    AttributeProperties<typeof terminalPrimitive, "api" | "open" | "approval" | "messages" | "labels">,
+    Pick<TerminalOptions, "messages" | "labels"> {
   open: boolean;
   approval?: TerminalOptions["approval"];
   api: Pick<TerminalApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle" | "scrollToEnd">;

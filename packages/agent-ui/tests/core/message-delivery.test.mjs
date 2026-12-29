@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  messageDeliveryText,
   messagePrimitive,
   messageRetryText,
   retryText,
@@ -67,4 +68,17 @@ test("a running state is stalled once nothing arrives for stalledAfter seconds",
   assert.equal(stalledFor(at, now + 30_000, 30), 1);
   assert.equal(stalledFor(undefined, now), null);
   assert.equal(stalledText(5), "No update for 5 min");
+});
+
+test("unread and cancelled deliveries say so, and offer no Withdraw", () => {
+  for (const [delivery, text] of [
+    ["unread", "Sent"],
+    ["cancelled", "Cancelled"],
+  ]) {
+    const message = messagePrimitive({ messageRole: "user", delivery, onWithdraw: () => {} });
+    assert.equal(message.get().delivery, delivery);
+    assert.equal(messageDeliveryText(delivery), text);
+    assert.equal(message.api.withdraw, undefined);
+    message.destroy();
+  }
 });

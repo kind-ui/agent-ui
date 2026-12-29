@@ -237,3 +237,64 @@ test("Guardrail Notice titles and Why? read its words, over the ones it shares w
   notice.setOptions({ blocking: false, detail: "Policy" });
   assert.equal(notice.get().label, "Response filtered");
 });
+
+test("Shortcuts Sheet, File Tree and Share Dialog read their words from their catalogs", () => {
+  const sheet = core.shortcutsSheetPrimitive({
+    registered: false,
+    messages: { shortcutsSheet: { label: "Raccourcis", done: "Terminé", general: "Général" } },
+  });
+  assert.equal(sheet.get().label, "Raccourcis");
+  assert.equal(sheet.get().t("done"), "Terminé");
+  sheet.destroy();
+
+  const tree = core.fileTreePrimitive({ files: [], messages: { fileTree: { label: "Fichiers" } } });
+  assert.equal(tree.get().t("label"), "Fichiers");
+  assert.equal(tree.get().t("additions", { count: 2 }), "2 additions");
+  tree.destroy();
+
+  const share = core.shareDialogPrimitive({ labels: { label: "Partager", done: "OK" } });
+  assert.equal(share.get().label, "Partager");
+  assert.equal(slotState(core.shareDialogPrimitive, share, "close").label, "OK");
+  share.destroy();
+});
+
+test("Picker, Model Selector and Thread Search share the picker's words under their own catalogs", () => {
+  const picker = core.pickerPrimitive({ items: [], messages: { picker: { placeholder: "Rechercher…" } } });
+  assert.equal(picker.get().placeholder, "Rechercher…");
+  picker.destroy();
+
+  const models = core.modelSelectorPrimitive({
+    models: [],
+    messages: { modelSelector: { emptyText: "Aucun" } },
+  });
+  assert.equal(models.get().emptyText, "Aucun");
+  assert.equal(models.get().placeholder, "Search models…");
+  models.destroy();
+
+  const search = core.threadSearchPrimitive({
+    threads: [],
+    messages: { threadSearch: { label: "Chercher", navigate: "Naviguer" } },
+  });
+  assert.equal(search.get().label, "Chercher");
+  assert.equal(slotState(core.threadSearchPrimitive, search, "hints").navigate, "Naviguer");
+  search.destroy();
+});
+
+test("Terminal's question, status lines and buttons read its words, keeping the command as code", () => {
+  const approval = { approvalId: "run", generation: 1, state: "requested" };
+  const terminal = core.terminalPrimitive({
+    command: "npm test",
+    defaultOpen: true,
+    approval,
+    outputStatus: "loading",
+    messages: { terminal: { runCommand: "Lancer {command} ?", loadingOutput: "Chargement…", run: "Lancer" } },
+  });
+  const state = terminal.get();
+  assert.deepEqual(terminal.api.titleSpans(state), ["Lancer ", "npm test", " ?"]);
+  assert.equal(state.outputMessage, "Chargement…");
+  assert.equal(state.approveLabel, "Lancer");
+  assert.equal(terminal.api.resizeState(state).label, "Resize output");
+  terminal.setOptions({ command: "npm test", exitCode: 2, labels: { exit: "Code {code}" } });
+  assert.equal(slotState(core.terminalPrimitive, terminal, "exit").text, "Code 2");
+  terminal.destroy();
+});

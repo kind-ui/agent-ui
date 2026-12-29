@@ -1,4 +1,5 @@
 import {
+  elementMessages,
   type ShortcutOption,
   type ShortcutsSheetGroup,
   type ShortcutsSheetOptions,
@@ -16,7 +17,7 @@ const DEFAULT_PARTS = `
     <kind-shortcuts-sheet-title><h2></h2></kind-shortcuts-sheet-title>
     <kind-shortcuts-sheet-list></kind-shortcuts-sheet-list>
     <kind-shortcuts-sheet-empty><p></p></kind-shortcuts-sheet-empty>
-    <kind-shortcuts-sheet-close><button>Done</button></kind-shortcuts-sheet-close>
+    <kind-shortcuts-sheet-close><button></button></kind-shortcuts-sheet-close>
   </kind-shortcuts-sheet-content>`;
 
 // Parts this element filled in, and so writes. A part someone wrote keeps its own, as React's children do. Kept across
@@ -78,6 +79,7 @@ export function defineShortcutsSheet(): void {
     root: {
       tag: "kind-shortcuts-sheet",
       defaults: { registered: true },
+      options: (el) => ({ messages: elementMessages(el) }),
       state: {
         open: {
           get: (api) => api.isOpen(),
@@ -114,6 +116,7 @@ export function defineShortcutsSheet(): void {
           text(el.querySelector("kind-shortcuts-sheet-trigger > button"), state.label);
           text(el.querySelector("kind-shortcuts-sheet-title > h2"), state.label);
           text(el.querySelector("kind-shortcuts-sheet-empty > p"), state.emptyText);
+          text(el.querySelector("kind-shortcuts-sheet-close > button"), state.t("done"));
           const list = el.querySelector("kind-shortcuts-sheet-list");
           if (list && owns(list)) drawGroups(list, state.groups);
         };
@@ -140,8 +143,9 @@ export interface KindShortcutsSheetElement
   extends UiElement<KindShortcutsSheetEvents>,
     AttributeProperties<
       typeof shortcutsSheetPrimitive,
-      "api" | "open" | "items" | "groupLabels" | "shortcut"
-    > {
+      "api" | "open" | "items" | "groupLabels" | "shortcut" | "messages" | "labels"
+    >,
+    Pick<ShortcutsSheetOptions, "messages" | "labels"> {
   open: boolean;
   items?: ShortcutsSheetOptions["items"];
   /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */

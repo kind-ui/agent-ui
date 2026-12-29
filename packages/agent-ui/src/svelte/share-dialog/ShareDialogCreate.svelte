@@ -12,7 +12,7 @@
 <parts.Create {...props}>
   {#snippet children(state: ShareDialogActionState)}
     {#if content}{@render content(state)}{:else if state.pending}
-      <span aria-hidden="true" data-status-mark="" data-status="running" data-motion={state.motion}></span>Creating link
-    {:else}Create link{/if}
+      <span aria-hidden="true" data-status-mark="" data-status="running" data-motion={state.motion}></span>{state.label}
+    {:else}{state.label}{/if}
   {/snippet}
 </parts.Create>

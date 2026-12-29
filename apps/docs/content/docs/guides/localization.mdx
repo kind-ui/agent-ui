@@ -242,7 +242,32 @@ Review Thread's words. Diff's line threads read the same keys from `messages.dif
 | `replyError`, `updateFailed`, `deleteFailed` | Couldn't add reply, Couldn't update comment, Couldn't delete comment |
 | `resolveError`, `reopenError` | Couldn't resolve, Couldn't reopen |
 
+### picker
+
+Picker, Model Selector and Thread Search share these keys, each under its own catalog (`messages.picker`, `messages.modelSelector`, `messages.threadSearch`). The `label`, `placeholder` and `emptyText` options still win.
+
+| Key | Default |
+| --- | --- |
+| `label` | Choose; Model; Search chats |
+| `placeholder` | Search…; Search models…; Search chats… |
+| `emptyText` | No matches; No models found; No chats found |
+| `back` | Back, the row that returns from a page |
+| `searching` | Searching |
+| `searchFailed` | Search failed |
+
+### threadSearch
+
+Besides the picker keys above:
+
+| Key | Default |
+| --- | --- |
+| `newChat` | New chat, without `newLabel` |
+| `pinned` | Pinned, the pinned threads' heading |
+| `navigate`, `open`, `close` | Navigate, Open, Close: the key hints under the list |
+
 ### modelSelector
+
+Besides the picker keys above:
 
 | Key | Default |
 | --- | --- |
@@ -255,5 +280,41 @@ Review Thread's words. Diff's line threads read the same keys from `messages.dif
 | Key | Default |
 | --- | --- |
 | `restoreUnavailable` | Restore unavailable, shown when `disabledReason` is empty or only whitespace |
+
+### terminal
+
+| Key | Default |
+| --- | --- |
+| `runCommand` | Run `{command}`?, the title while the approval waits; the command shows as code wherever `{command}` sits |
+| `runThisCommand` | Run this command?, the same without a command |
+| `run` | Run, the approve button without `approveLabel` |
+| `loadingOutput`, `outputError`, `outputTruncated` | Loading output…, Output couldn’t be loaded., Output truncated. |
+| `exit` | Exit `{code}` |
+| `failed` | `{title}` failed, exit code `{code}`, announced |
+| `copyOutput` | Copy output |
+| `output`, `titledOutput` | Output; `{title}` output: the output's name |
+| `jumpToLatest` | Jump to latest |
+| `resizeOutput` | Resize output, the grip's name |
+
+### fileTree
+
+| Key | Default |
+| --- | --- |
+| `label` | Files |
+| `additions`, `deletions` | `{count}` additions, `{count}` deletions, with plural forms |
+| `added`, `modified`, `deleted`, `renamed` | A file's change, read after its name |
+
+### shareDialog
+
+Set Share Dialog's words under `messages.shareDialog`; `ShareDialogMessages` lists every key. They cover the trigger and dialog names (`label`, `dialogLabel`), the visibility control (`visibility`, `private`, `link`, `privateDescription`, `linkDescription`), the link (`linkLabel`, `copyLink`, `copied`), the actions and their pending words (`createLink`, `creatingLink`, `stopSharing`, `stopping`, `done`), the failures (`createFailed`, `revokeFailed`) and the agent confirmation (`agentConfirm`).
+
+### shortcutsSheet
+
+| Key | Default |
+| --- | --- |
+| `label` | Keyboard shortcuts |
+| `general` | General, the group for shortcuts without one |
+| `empty` | No shortcuts here. |
+| `done` | Done |
 
 <Caption>Runs in React, Vue, Svelte, Solid and Web Components.</Caption>

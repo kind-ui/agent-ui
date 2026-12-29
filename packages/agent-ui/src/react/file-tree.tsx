@@ -4,6 +4,7 @@ import { fileTreePrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { TreeItemData } from "@ui-sdk/react/tree";
 import { type ComponentProps, memo, type ReactNode } from "react";
+import { withMessages } from "./internal/messages.js";
 import {
   KindTree,
   KindTreeGroup,
@@ -26,6 +27,8 @@ const CHEVRON = (
   </svg>
 );
 
+const FileTreeRoot = withMessages(parts.Root);
+
 export type FileTreeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & { children?: ReactNode };
 
 /**
@@ -35,9 +38,9 @@ export type FileTreeProps = Omit<ComponentProps<typeof parts.Root>, "children"> 
  */
 export function FileTree({ children, ...props }: FileTreeProps) {
   return (
-    <parts.Root {...props}>
+    <FileTreeRoot {...props}>
       {(tree) => <KindTree {...tree}>{children ?? <FileTreeRows items={tree.items} />}</KindTree>}
-    </parts.Root>
+    </FileTreeRoot>
   );
 }
 

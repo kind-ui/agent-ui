@@ -1,3 +1,8 @@
 {
-  "limit": 48350
+  "limit": 49210,
+  "coreDelta": {
+    "eager": 80,
+    "total": 80
+  },
+  "notes": "Raised 48,350 to 49,210 (measured 49,180) for its catalog (SHARE_DIALOG_MESSAGES); coreDelta +80 toward the full ./core growing 1,336 B eager and 1,325 B total (383,925 and 417,052 measured)."
 }

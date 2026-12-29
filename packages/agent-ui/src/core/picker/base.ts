@@ -39,6 +39,7 @@ import { memo } from "../memo.js";
 import type { Label, Translate } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
+import type { PickerMessages } from "./messages.js";
 import {
   keyKind,
   keyValue,
@@ -422,6 +423,11 @@ export type PickerBaseConfig<Options, Value extends PickerValue = string> = {
   note?: (options: Options) => string;
   selectionText?: (options: Options) => Translate<PickerSelectionMessages>;
   /**
+   * The component's words, read whenever the options change: its `label`, `placeholder` and `emptyText` when the
+   * options have none, the Back row, the status line and, without `selectionText`, multiple selection.
+   */
+  messages?: (options: Options) => Translate<PickerMessages>;
+  /**
    * Makes each instance's rows for the first page from its state, in place of the items, to filter or regroup them.
    * The items stay what can be chosen.
    */
@@ -476,13 +482,13 @@ export const pickerBase = <
   // Whether choosing a row calls `onSelect` instead of choosing it.
   const selecting = (state: PickerBaseState<Value>) => select === true || state.canSelect;
   const searchOf = (options: Options) => options as Options & PickerSearchOptions;
-  const statusText = (options: Options): string | undefined => {
+  const statusText = (options: Options, t: Translate<PickerMessages> | undefined): string | undefined => {
     if (!config.search) return undefined;
     const { status, loadingText, errorText } = searchOf(options);
     return status === "loading"
-      ? (loadingText ?? "Searching")
+      ? (loadingText ?? t?.("searching") ?? "Searching")
       : status === "error"
-        ? (errorText ?? "Search failed")
+        ? (errorText ?? t?.("searchFailed") ?? "Search failed")
         : "";
   };
   // A web attribute can hold any word; one Command doesn't know reads as idle.
@@ -492,23 +498,25 @@ export const pickerBase = <
   };
   const presentation = (options: Options) => {
     const actions = config.actions ? config.actions.of(options) : (options.actions ?? noActions);
+    const t = config.messages?.(options);
+    const selectionText = config.selectionText?.(options) ?? t;
     return {
       items: config.toItems(options),
       emptyItems: config.emptyItems?.(options),
       actions,
-      label: options.label ?? config.label,
-      placeholder: options.placeholder ?? config.placeholder ?? "Search…",
-      emptyText: options.emptyText ?? config.emptyText ?? "No matches",
-      backLabel: options.backLabel ?? "Back",
+      label: options.label ?? t?.("label") ?? config.label,
+      placeholder: options.placeholder ?? t?.("placeholder") ?? config.placeholder ?? "Search…",
+      emptyText: options.emptyText ?? t?.("emptyText") ?? config.emptyText ?? "No matches",
+      backLabel: options.backLabel ?? t?.("back") ?? "Back",
       canRun: config.actions ? actions.length > 0 : typeof options.onAction === "function",
       canSelect: select !== false && typeof (options as PickerSelectOptions).onSelect === "function",
       filter: !config.search || searchOf(options).filter !== false,
       status: statusOf(options),
-      statusText: statusText(options),
+      statusText: statusText(options, t),
       disabled: options.disabled ?? false,
       motion: options.motion ?? "auto",
       note: config.note?.(options) ?? "",
-      ...(config.selectionText && { selectionText: config.selectionText(options) }),
+      ...(selectionText && { selectionText }),
       closeOnSelect: options.closeOnSelect ?? true,
     };
   };

@@ -68,7 +68,7 @@ export type MessageOutcomeDetails = {
 };
 
 /** Where a user message is on its way to the agent. Absent once delivered. */
-export type MessageDelivery = "queued" | "steering" | "not-sent";
+export type MessageDelivery = "queued" | "steering" | "not-sent" | "unread" | "cancelled";
 
 /** What Withdraw, Retry on "Not sent", Retry now and Cancel pass their callbacks. */
 export type MessageDeliveryDetails = {
@@ -210,10 +210,16 @@ export type MessageOptions = {
    */
   locale?: string;
   /**
-   * The IANA time zone times read in, like `"Europe/Paris"`.
+   * The IANA time zone times read in, like `"Europe/Paris"`. `"local"` reads the browser's zone once the time part
+   * binds; server markup reads UTC until then, so it hydrates.
    * @default "UTC"
    */
   timeZone?: string;
+  /**
+   * Whether the time reads on a 12-hour clock (`"h12"`, "9:41 PM") or a 24-hour one (`"h23"`, "21:41").
+   * @default the locale's
+   */
+  hourCycle?: "h11" | "h12" | "h23" | "h24";
   /**
    * What went wrong, shown while the status is `error`.
    * @default "Something went wrong"
@@ -231,8 +237,9 @@ export type MessageOptions = {
   onContinue?: ((details: MessageOutcomeDetails) => unknown) | undefined;
   /**
    * A user message that isn't with the agent yet: `"queued"` waits on the server (the bubble turns muted and dashed),
-   * `"steering"` was sent into the running turn and not yet read, `"not-sent"` failed to send. The footer says so,
-   * and is the message's accessible description. Leave it out once delivered.
+   * `"steering"` was sent into the running turn and not yet read, `"not-sent"` failed to send, `"unread"` reached the
+   * agent and waits to be read, and `"cancelled"` was called off before it was sent (the bubble turns muted and
+   * dashed, as queued). The footer says so, and is the message's accessible description. Leave it out once read.
    */
   delivery?: MessageDelivery;
   /**
@@ -283,8 +290,12 @@ export type MessageState = MenuBaseState & {
   durationSeconds: number | undefined;
   /** The `locale` option, or `undefined` for English. */
   locale: string | undefined;
-  /** The `timeZone` option, or `undefined` for UTC. */
+  /** The `timeZone` option, or `undefined` for UTC (and for `"local"`, until `localZone` is read). */
   timeZone: string | undefined;
+  /** The browser's zone, read as the time part binds while `timeZone` is `"local"`. */
+  localZone: string | undefined;
+  /** The `hourCycle` option, or `undefined` for the locale's. */
+  hourCycle: MessageOptions["hourCycle"];
   /** Today: the `now` option, else the browser's clock once bound, else `undefined`, as on a server. */
   now: string | undefined;
   /** `"stopped"` or `"failed"` once the response stopped or failed, else `null`. */
@@ -532,13 +543,17 @@ const DELIVERY_TEXT: Record<MessageDelivery, string> = {
   queued: WORDS.queuedNotSent,
   steering: WORDS.steering,
   "not-sent": WORDS.messageNotSent,
+  unread: WORDS.sentUnread,
+  cancelled: WORDS.cancelledStatus,
 };
-/** The footer's words: "Queued, not sent", "Steering…" or "Not sent". Empty once delivered. */
+/** The footer's words: "Queued, not sent", "Steering…", "Not sent", "Sent" or "Cancelled". Empty once delivered. */
 export const messageDeliveryText = (delivery: MessageDelivery | undefined): string =>
   delivery ? DELIVERY_TEXT[delivery] : "";
 const DELIVERY_DESCRIPTION: Record<MessageDelivery, string> = {
   ...DELIVERY_TEXT,
   steering: WORDS.steeringDescription,
+  unread: WORDS.sentUnreadDescription,
+  cancelled: WORDS.messageCancelledDescription,
 };
 const DELIVERIES: ReadonlySet<string> = new Set(Object.keys(DELIVERY_TEXT));
 const withdrawable = (state: MessageState) =>
@@ -643,6 +658,10 @@ const menu = menuBase<MessageOptions>({
   },
 });
 
+const LOCAL = "local";
+const HOUR_CYCLES: ReadonlySet<string> = new Set(["h11", "h12", "h23", "h24"]);
+const zoneOf = (state: Pick<MessageState, "timeZone" | "localZone">) => state.timeZone ?? state.localZone;
+
 const presentation = (options: MessageOptions) => {
   const role = options.messageRole ?? "assistant";
   const status = options.status ?? "complete";
@@ -652,7 +671,8 @@ const presentation = (options: MessageOptions) => {
     createdAt: options.createdAt || undefined,
     durationSeconds: options.durationSeconds,
     locale: options.locale || undefined,
-    timeZone: options.timeZone || undefined,
+    timeZone: options.timeZone === LOCAL ? undefined : options.timeZone || undefined,
+    hourCycle: HOUR_CYCLES.has(options.hourCycle ?? "") ? options.hourCycle : undefined,
     // A web `status` attribute can hold any string.
     outcome: outcomeOf(status),
     errorText: options.error || "Something went wrong",
@@ -717,6 +737,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     durationSeconds: "number",
     locale: "string",
     timeZone: "string",
+    hourCycle: "string",
     error: "string",
     onRetry: "action",
     onContinue: "action",
@@ -733,6 +754,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     editNote: "",
     ...presentation(options),
     now: options.now || undefined,
+    localZone: undefined,
     outcomePending: false,
     deliveryPending: false,
     retryPending: false,
@@ -763,7 +785,7 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
     let streamed = !settled(store.get().status);
     let clock = false;
     const today = (options: MessageOptions) =>
-      options.now || (clock ? todayKey(options.timeZone || undefined) : undefined);
+      options.now || (clock ? todayKey(zoneOf(store.get())) : undefined);
     const pendingOutcome = createPendingAction(context, { state: "outcomePending" });
     const pendingDelivery = createPendingAction(context, { state: "deliveryPending" });
     const pendingRetry = createPendingAction(context, { state: "retryPending" });
@@ -866,8 +888,14 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       }),
     );
     const timeState = memo(
-      (createdAt: string, locale?: string, timeZone?: string, now?: string): MessageTimeState => ({
-        label: timeLabel(createdAt, { locale, timeZone, now }),
+      (
+        createdAt: string,
+        locale?: string,
+        timeZone?: string,
+        now?: string,
+        hourCycle?: MessageOptions["hourCycle"],
+      ): MessageTimeState => ({
+        label: timeLabel(createdAt, { locale, timeZone, now, hourCycle }),
         dateTime: createdAt,
       }),
     );
@@ -1083,6 +1111,8 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       }),
       readClock: () => {
         clock = true;
+        if (context.options().timeZone === LOCAL && !store.get().localZone)
+          store.set({ localZone: Intl.DateTimeFormat().resolvedOptions().timeZone || undefined });
         const read = () => {
           const now = today(context.options());
           if (now !== store.get().now) store.set({ now });
@@ -1101,7 +1131,8 @@ export const messagePrimitive: MessagePrimitive = definePrimitive({
       }),
       avatarState: (state) =>
         state.author ? avatarState(state.author.name, state.author.avatarUrl || undefined) : NO_AVATAR,
-      timeState: (state) => timeState(state.createdAt ?? "", state.locale, state.timeZone, state.now),
+      timeState: (state) =>
+        timeState(state.createdAt ?? "", state.locale, zoneOf(state), state.now, state.hourCycle),
       inlineEdit,
       // React renders the toolbar back after the recovery has looked for Edit, so Edit takes focus once it's there.
       editKeydown: (event) => {

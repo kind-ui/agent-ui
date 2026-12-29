@@ -11,3 +11,4 @@ export {
   type FileTreeValueChangeReason,
   fileTreePrimitive,
 } from "./file-tree.js";
+export { FILE_TREE_MESSAGES, type FileTreeMessages } from "./messages.js";

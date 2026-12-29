@@ -85,7 +85,7 @@ Pass `author`, with an `id`, a `name`, optionally an `avatarUrl` and a `kind` (`
   <ExampleCode example="message/author" />
 </Example>
 
-The time reads "9:41 AM" for a message from today, and "Nov 17, 9:41 AM" for one from another day. Server markup has no clock, so it shows the date and time, and the browser reads today from its clock once the page loads. Pass `now` to set today yourself. Times read in `timeZone`, UTC by default, and dates and durations in `locale`, English by default.
+The time reads "9:41 AM" for a message from today, and "Nov 17, 9:41 AM" for one from another day. Server markup has no clock, so it shows the date and time, and the browser reads today from its clock once the page loads. Pass `now` to set today yourself. Times read in `timeZone`, UTC by default, and dates and durations in `locale`, English by default. Set `timeZone` to `"local"` to read times in the browser's own zone: server markup reads UTC, and the time changes to the browser's zone once the page loads, so it hydrates. Set `hourCycle` to `"h12"` for "9:41 PM" or `"h23"` for "21:41"; without it, the time follows the `locale`. On `kind-message` these are the `time-zone` and `hour-cycle` attributes.
 
 Set `continued` on a message that follows its author's previous one, to leave out its avatar and name. The avatar keeps its space, so the messages stay lined up. `isContinuation(previous, next)` from `@kind-ui/agent-ui/core` says whether two messages have the same author `id` and were written within five minutes of each other; pass `{ withinMinutes }` to change that.
 
@@ -110,6 +110,8 @@ A message the person sends while a turn runs isn't with the agent at once. Set `
 - `"steering"`: sent into the running turn, not yet read. The footer reads "Steering…".
 - `"queued"`: in your store, waiting on the server, like a follow-up to a background run. The bubble turns muted with a dashed edge, and the footer reads "Queued, not sent". A message still in the browser belongs in a [Queue](../(composer)/queue.mdx) docked in the [Composer](../(composer)/composer.mdx), never in both.
 - `"not-sent"`: sending failed. The footer reads "Not sent", and the message announces it.
+- `"unread"`: the agent has it but hasn't read it yet, like a message waiting for a busy run to pick it up. The footer reads "Sent".
+- `"cancelled"`: called off before it was sent. The bubble turns muted with a dashed edge, as when queued, and the footer reads "Cancelled".
 
 Leave `delivery` out once the agent has the message: nothing says it was steered after the fact. `MessageDelivery` is what describes the message, so render it whenever you pass `delivery`.
 
@@ -136,6 +138,21 @@ When the attempts run out, set `status` to `error` and keep `retry`: the outcome
 ### Copy
 
 Pass the message's `text`, which copy writes to the clipboard. The icon turns into a check for two seconds, and the message tells screen readers "Copied" politely, or "Copy failed". To copy something else, like Markdown converted to HTML, cancel `onCopy` and write it yourself.
+
+#### Clipboard
+
+Every copy button writes through `navigator.clipboard` unless you configure another writer: Message, Code Block, Markdown Table, Terminal, Stack Trace, Diff and the rest. Call `configureClipboard` from `@kind-ui/agent-ui/core` once, in any framework, to write through your own clipboard (a desktop shell's, say) and hear failures:
+
+```ts
+import { configureClipboard } from "@kind-ui/agent-ui/core";
+
+const restore = configureClipboard({
+  write: ({ text, html }) => window.desktop.clipboard.write({ text, html }),
+  onError: (error) => report(error),
+});
+```
+
+`write` gets the plain text and, for a rich copy like a table's HTML, `html` beside it. Throw or reject to report a failed copy: the button announces "Copy failed" and `onError` gets what was thrown. `restore()` puts the previous configuration back.
 
 When `text` is the plain text of a message written in Markdown, pass the Markdown as `markdown`. `MessageMore`, wrapping a `KindToolbarButton` like the other actions, then opens a menu with **Copy as Markdown** and **Download as Markdown**, which saves `message.md`. Pass `onDownloadChat` to add **Download chat**, and save the conversation in it.
 

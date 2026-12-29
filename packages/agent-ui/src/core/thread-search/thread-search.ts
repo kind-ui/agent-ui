@@ -12,6 +12,7 @@ import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import { fuzzyScore, matchRanges } from "@ui-sdk/core/text-match";
 import type { PickerAction, PickerItem, Thread } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import {
   type PickerBaseApi,
   type PickerBaseOptions,
@@ -25,24 +26,26 @@ import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } fr
 import { threadGroups } from "../thread-groups.js";
 import { type ThreadMark, threadMark } from "../thread-mark.js";
 import { type DateGroupKey, dateGroup, dayKey, todayKey } from "../time.js";
+import { THREAD_SEARCH_MESSAGES, type ThreadSearchMessages } from "./messages.js";
 
 /** `"item-press"`: a person chose a row. `"imperative"`: an `api` call, like an agent's `select` or `newThread`. */
 export type ThreadSearchSelectReason = PickerValueChangeReason;
 
 /** Thread Search's options: Picker's, less the value and footer actions, with its search and the threads. */
-export type ThreadSearchOptions = Omit<
-  PickerBaseOptions,
-  | "actions"
-  | "closeOnSelect"
-  | "onAction"
-  | "value"
-  | "defaultValue"
-  | "onValueChange"
-  | "backLabel"
-  | "label"
-  | "placeholder"
-  | "emptyText"
-> &
+export type ThreadSearchOptions = LabelOptions<ThreadSearchMessages> &
+  Omit<
+    PickerBaseOptions,
+    | "actions"
+    | "closeOnSelect"
+    | "onAction"
+    | "value"
+    | "defaultValue"
+    | "onValueChange"
+    | "backLabel"
+    | "label"
+    | "placeholder"
+    | "emptyText"
+  > &
   PickerSearchOptions & {
     /**
      * The threads to search. While the search is empty the newest 20 show; while it filters, every one does, grouped
@@ -95,6 +98,8 @@ export type ThreadSearchOptions = Omit<
 
 /** Picker's state, with the `shortcut` and how this platform shows it. */
 export type ThreadSearchState = PickerBaseState & {
+  /** Reads a message from the `labels`, the `messages`, then the English default. */
+  t: Translate<ThreadSearchMessages>;
   /** The `shortcut` option. */
   shortcut: string | undefined;
   /** The `shortcut` as this platform shows it, like `⌘K`. Empty until the root binds, so a server renders none. */
@@ -119,7 +124,12 @@ export type ThreadSearchApi = PickerBaseApi & {
 type ThreadSearchSlots = PickerBaseSlots<ThreadSearchState, ThreadSearchApi> & {
   backdrop: SlotDefinition<ThreadSearchState, ThreadSearchApi, BaseSlotProps, PopupPartState>;
   shortcut: SlotDefinition<ThreadSearchState, ThreadSearchApi, BaseSlotProps, { text: string }>;
-  hints: SlotDefinition<ThreadSearchState, ThreadSearchApi, BaseSlotProps>;
+  hints: SlotDefinition<
+    ThreadSearchState,
+    ThreadSearchApi,
+    BaseSlotProps,
+    { navigate: string; open: string; close: string }
+  >;
   status: SlotDefinition<ThreadSearchState, ThreadSearchApi, BaseSlotProps & { value?: string }>;
 };
 
@@ -139,12 +149,17 @@ type Grouping = {
   groupLabels: ThreadSearchOptions["groupLabels"] | undefined;
 };
 
-const groupingOf = ({ now, locale, timeZone, groupLabels }: ThreadSearchOptions): Grouping => ({
-  now: now ?? todayKey(timeZone),
-  locale,
-  timeZone,
-  groupLabels,
-});
+const textOf = (options: ThreadSearchOptions) => translatorFor(THREAD_SEARCH_MESSAGES, options);
+
+const groupingOf = (options: ThreadSearchOptions): Grouping => {
+  const { now, locale, timeZone, groupLabels } = options;
+  return {
+    now: now ?? todayKey(timeZone),
+    locale,
+    timeZone,
+    groupLabels: { pinned: textOf(options)("pinned"), ...groupLabels },
+  };
+};
 
 const iconOf = (thread: Thread): { icon?: ThreadMark } => {
   const icon = threadMark(thread);
@@ -194,11 +209,7 @@ const groupedItems = (threads: readonly Thread[], grouping: Grouping) =>
 /** In the host's order and ungrouped, so pinning and dates show in each row's `meta`. */
 const hostItems = (threads: readonly Thread[], grouping: Grouping) =>
   threads.map((thread) =>
-    itemOf(
-      thread,
-      undefined,
-      thread.pinned ? (grouping.groupLabels?.pinned ?? "Pinned") : dateOf(thread, grouping),
-    ),
+    itemOf(thread, undefined, thread.pinned ? grouping.groupLabels?.pinned : dateOf(thread, grouping)),
   );
 
 const time = (thread: Thread) => {
@@ -267,6 +278,7 @@ const base = pickerBase<ThreadSearchOptions>({
   label: "Search chats",
   placeholder: "Search chats…",
   emptyText: "No chats found",
+  messages: textOf,
   popup: "dialog",
   sharedTrigger: true,
   select: true,
@@ -275,7 +287,8 @@ const base = pickerBase<ThreadSearchOptions>({
   toItems: (options) => rows(options).items,
   emptyItems: (options) => rows(options).recent,
   actions: {
-    of: (options) => (typeof options.onNew === "function" ? newAction(options.newLabel ?? "New chat") : []),
+    of: (options) =>
+      typeof options.onNew === "function" ? newAction(options.newLabel ?? textOf(options)("newChat")) : [],
     run: (context, _id, details) => dispatch(context, "onNew", context.store.get().query, details),
   },
 });
@@ -320,14 +333,17 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
     locale: "string",
     timeZone: "string",
     groupLabels: "value",
+    messages: "value",
+    labels: "value",
   },
   state: (options) => ({
     ...base.state(options),
     ...shortcutOf(options),
+    t: textOf(options),
     shortcutText: "",
     keyshortcuts: undefined,
   }),
-  sync: (options) => ({ ...base.sync(options), ...shortcutOf(options) }),
+  sync: (options) => ({ ...base.sync(options), ...shortcutOf(options), t: textOf(options) }),
   controlled: ["open", "query"],
   api: (context) => {
     const api = base.api(context);
@@ -414,6 +430,7 @@ export const threadSearchPrimitive: ThreadSearchPrimitive = definePrimitive<
       }),
       // The keys a pointer user may not know, shown to the eye only: UI SDK Command handles them.
       hints: slot({
+        state: (state) => ({ navigate: state.t("navigate"), open: state.t("open"), close: state.t("close") }),
         attrs: () => ({ "aria-hidden": "true", "data-thread-search-part": "hints" }),
       }),
       // A row's status mark, by its row key: named in words, since a status needs them.

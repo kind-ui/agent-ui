@@ -1,7 +1,8 @@
 {
-  "limit": 18000,
+  "limit": 18080,
   "lazy": {
     "window": 3200,
     "findable-rows": 2400
-  }
+  },
+  "notes": "Raised 18,000 to 18,080 (measured 18,051) for the configurable clipboard writer (configureClipboard)."
 }

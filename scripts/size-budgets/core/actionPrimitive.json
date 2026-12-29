@@ -1,4 +1,4 @@
 {
-  "limit": 13200,
-  "notes": "Raised 12,450 to 13,050 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 13,050 to 13,200 (measured 13,174) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles."
+  "limit": 13239,
+  "notes": "Raised 12,450 to 13,050 for the work rows' motion scope (inheritMotion, data-kind-motion, one observer per document or shadow root) and the opening transition started in the press's frame. Raised 13,050 to 13,200 (measured 13,174) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles. Raised 13,200 to 13,239 (measured 13,209) for the configurable clipboard writer every copy button shares (configureClipboard)."
 }

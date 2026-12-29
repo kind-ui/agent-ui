@@ -314,7 +314,7 @@ const base = pickerBase<ModelSelectorOptions, string | string[]>({
   emptyText: "No models found",
   sharedTrigger: true,
   virtual: pickerVirtual,
-  selectionText: (options) => translatorFor(MODEL_SELECTOR_MESSAGES, options),
+  messages: (options) => translatorFor(MODEL_SELECTOR_MESSAGES, options),
   initialValue: ({ value, defaultValue, multiple }) => {
     const selected = selectionOf((value === undefined ? defaultValue : value) ?? null, multiple);
     if (!Array.isArray(selected)) return selected;

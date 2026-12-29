@@ -20,9 +20,11 @@ import { type DialogOpenChangeReason, dialogPreset } from "@ui-sdk/core/dialog";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { ariaKeyshortcuts, formatShortcut, shortcuts } from "@ui-sdk/core/shortcuts";
 import { definePrimitive } from "../define-primitive.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
 import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } from "../shortcut.js";
+import { SHORTCUTS_SHEET_MESSAGES, type ShortcutsSheetMessages } from "./messages.js";
 
 export type ShortcutsSheetPresentation = "auto" | "dialog" | "sheet";
 
@@ -42,7 +44,7 @@ export type ShortcutsSheetEntry = { keys: string; hint: string; description: str
 /** The shortcuts of one group, in the order they were registered. */
 export type ShortcutsSheetGroup = { id: string; label: string; entries: ShortcutsSheetEntry[] };
 
-export type ShortcutsSheetOptions = {
+export type ShortcutsSheetOptions = LabelOptions<ShortcutsSheetMessages> & {
   /**
    * Names the trigger, the dialog and the sheet for assistive technology and agents.
    * @default "Keyboard shortcuts"
@@ -63,7 +65,7 @@ export type ShortcutsSheetOptions = {
   registered?: boolean;
   /**
    * The names of groups, by a shortcut's UI SDK `scope` or an item's `group`. A group without one is named by its key.
-   * Shortcuts with neither are under "General".
+   * Shortcuts with neither are under "General" (`labels.general`).
    */
   groupLabels?: Record<string, string>;
   /**
@@ -105,6 +107,8 @@ export type ShortcutsSheetState = PopupState & {
   motion: MotionMode;
   /** What the sheet lists, read from UI SDK's registered shortcuts each time it opens. */
   groups: ShortcutsSheetGroup[];
+  /** Reads the sheet's words from `labels`, `messages` and the English defaults. */
+  t: Translate<ShortcutsSheetMessages>;
   /** The `shortcut` for `aria-keyshortcuts`. Unset until the root binds, since it depends on the platform. */
   keyshortcuts: string | undefined;
 };
@@ -136,7 +140,7 @@ type ShortcutsSheetSlots = {
   title: Slot<BaseSlotProps, { label: string }>;
   list: Slot<BaseSlotProps, { groups: ShortcutsSheetGroup[] }>;
   empty: Slot<BaseSlotProps, { text: string }>;
-  close: Slot;
+  close: Slot<BaseSlotProps, { label: string }>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -159,6 +163,7 @@ export const shortcutsSheetGroups = (
   }[],
   items: readonly ShortcutsSheetItem[] = [],
   groupLabels: Record<string, string> = {},
+  generalLabel = "General",
 ): ShortcutsSheetGroup[] => {
   const groups = new Map<string, ShortcutsSheetGroup>();
   const seen = new Set<string>();
@@ -170,7 +175,7 @@ export const shortcutsSheetGroups = (
     if (!group) {
       group = {
         id,
-        label: (Object.hasOwn(groupLabels, id) && groupLabels[id]) || (id === GENERAL ? "General" : id),
+        label: (Object.hasOwn(groupLabels, id) && groupLabels[id]) || (id === GENERAL ? generalLabel : id),
         entries: [],
       };
       groups.set(id, group);
@@ -187,13 +192,17 @@ export const shortcutsSheetGroups = (
   return general ? [general, ...groups.values()] : [...groups.values()];
 };
 
-const presentation = (options: ShortcutsSheetOptions) => ({
-  label: options.label || "Keyboard shortcuts",
-  shortcut: shortcutKeys(options.shortcut),
-  emptyText: options.emptyText || "No shortcuts here.",
-  disabled: options.disabled ?? false,
-  motion: options.motion ?? "auto",
-});
+const presentation = (options: ShortcutsSheetOptions) => {
+  const t = translatorFor(SHORTCUTS_SHEET_MESSAGES, options);
+  return {
+    t,
+    label: options.label || t("label"),
+    shortcut: shortcutKeys(options.shortcut),
+    emptyText: options.emptyText || t("empty"),
+    disabled: options.disabled ?? false,
+    motion: options.motion ?? "auto",
+  };
+};
 
 /**
  * A dialog that lists the page's keyboard shortcuts: every one registered with UI SDK's `registerShortcut` that has a
@@ -208,6 +217,8 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
 >({
   name: "kind-shortcuts-sheet",
   options: {
+    messages: "value",
+    labels: "value",
     label: "string",
     shortcut: shortcutAttribute,
     items: "value",
@@ -243,7 +254,12 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
       // Only a browser has shortcuts to list.
       if (typeof document === "undefined") return;
       store.set({
-        groups: shortcutsSheetGroups(registered === false ? [] : shortcuts.list(), items, groupLabels),
+        groups: shortcutsSheetGroups(
+          registered === false ? [] : shortcuts.list(),
+          items,
+          groupLabels,
+          store.get().t("general"),
+        ),
       });
     };
     let shortcut: ReturnType<typeof bindShortcut> | undefined;
@@ -369,6 +385,7 @@ export const shortcutsSheetPrimitive: ShortcutsSheetPrimitive = definePrimitive<
       }),
       close: slot({
         ...close,
+        state: (state) => ({ label: state.t("done") }),
         attrs: (state, part) => ({
           ...close.attrs?.(state, part),
           type: "button",

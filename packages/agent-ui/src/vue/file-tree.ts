@@ -2,6 +2,7 @@ import { type FileTreeRow, type FileTreeTreeState, fileTreePrimitive } from "@ki
 import { createParts } from "@ui-sdk/vue/primitive";
 import type { TreeItemData } from "@ui-sdk/vue/tree";
 import { type Component, defineComponent, h, type PropType, type Slots } from "vue";
+import { withMessages } from "./internal/messages.js";
 import {
   KindTree,
   KindTreeGroup,
@@ -74,6 +75,8 @@ export const FileTreeRows: Component<{ items: TreeItemData[] }> = defineComponen
   },
 });
 
+const FileTreeRoot = withMessages(parts.Root, "FileTreeRoot");
+
 /**
  * Changed files as a folder tree: each file shows its change as a badge and its added and removed lines; a folder
  * shows the most significant change inside it as a dot. The arrow keys, Home and End, and typing a name move
@@ -84,7 +87,7 @@ export const FileTree = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
     return () =>
-      h(parts.Root, attrs, {
+      h(FileTreeRoot, attrs, {
         ...slots,
         default: ({ state }: { state: FileTreeTreeState }) =>
           // The slot's state is a proxy that lists no keys, so the Tree's props are read one by one.

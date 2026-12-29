@@ -27,6 +27,7 @@ import {
   KindCommandStatus,
 } from "./internal/command.js";
 import { iconElement } from "./internal/kind-class.js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(pickerPrimitive, {
   root: "div",
@@ -347,13 +348,15 @@ export function pickerParts(
 
 const picker = pickerParts(parts);
 
+const PickerRoot = withMessages(parts.Root);
+
 /**
  * A button that shows the chosen item and opens a searchable list of them, with groups, two-line rows, pages,
  * shortcuts, toggles and footer actions. With `popup="dialog"` and `onSelect` it's a command palette. Any `children`
  * replace the trigger and the list, so a palette opened by a shortcut can leave the trigger out.
  */
 export function Picker(props: PickerProps) {
-  return <parts.Root {...omit(props, "children")}>{props.children ?? <picker.Default />}</parts.Root>;
+  return <PickerRoot {...omit(props, "children")}>{props.children ?? <picker.Default />}</PickerRoot>;
 }
 
 /** Opens the list. Shows the chosen item's icon and label, or the `label` while none is chosen, unless you pass children. */

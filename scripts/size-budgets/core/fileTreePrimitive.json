@@ -1,8 +1,8 @@
 {
-  "limit": 44330,
-  "notes": "Raised 43,850 to 44,330 (measured 44,285) for compactFolders, loadChildren, reveal and revealSelected (WS6b).",
+  "limit": 44410,
+  "notes": "Raised 43,850 to 44,330 (measured 44,285) for compactFolders, loadChildren, reveal and revealSelected (WS6b). Raised for its catalog (FILE_TREE_MESSAGES); coreDelta +80 toward the full ./core growing 1,336 B eager and 1,325 B total.",
   "coreDelta": {
-    "eager": 690,
-    "total": 690
+    "eager": 770,
+    "total": 770
   }
 }

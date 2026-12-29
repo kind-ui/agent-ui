@@ -6,8 +6,8 @@
   let { children, ...props }: ComponentProps<typeof parts.Close> = $props();
 </script>
 
-{#snippet fallback()}
-  Done
+{#snippet fallback({ label }: { label: string })}
+  {label}
 {/snippet}
 
 <parts.Close {...props} children={children ?? fallback} />

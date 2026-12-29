@@ -2,6 +2,7 @@ import { type ShortcutsSheetGroup, shortcutsSheetPrimitive } from "@kind-ui/agen
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(shortcutsSheetPrimitive, {
   root: "div",
@@ -82,9 +83,13 @@ export function ShortcutsSheetEmpty(props: ShortcutsSheetEmptyProps) {
   );
 }
 
-/** Closes the sheet and returns focus to the trigger. "Done", unless you pass children. */
+/** Closes the sheet and returns focus to the trigger. "Done" (`labels.done`), unless you pass children. */
 export function ShortcutsSheetClose(props: ShortcutsSheetCloseProps) {
-  return <parts.Close {...omit(props, "children")}>{props.children ?? "Done"}</parts.Close>;
+  return (
+    <parts.Close {...omit(props, "children")}>
+      {props.children ?? ((state: { label: string }) => state.label)}
+    </parts.Close>
+  );
 }
 
 type Render = (props: Record<string, unknown>, state: { presentation?: string }) => JSX.Element;
@@ -120,6 +125,8 @@ export function ShortcutsSheetContent(props: ShortcutsSheetContentProps) {
   );
 }
 
+const ShortcutsSheetRoot = withMessages(parts.Root);
+
 /**
  * A Keyboard shortcuts button whose dialog lists the page's shortcuts: every one registered with UI SDK's
  * `registerShortcut` with a `description`, grouped by `scope`, and the `items` you add. Any `children` replace the
@@ -127,7 +134,7 @@ export function ShortcutsSheetContent(props: ShortcutsSheetContentProps) {
  */
 export function ShortcutsSheet(props: ShortcutsSheetProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <ShortcutsSheetRoot {...omit(props, "children")}>
       {props.children ?? (
         <>
           <ShortcutsSheetTrigger />
@@ -135,6 +142,6 @@ export function ShortcutsSheet(props: ShortcutsSheetProps) {
           <ShortcutsSheetContent />
         </>
       )}
-    </parts.Root>
+    </ShortcutsSheetRoot>
   );
 }

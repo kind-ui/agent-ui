@@ -3,6 +3,19 @@ import { sanitizeUrl } from "../markdown/url.js";
 
 export type MarkdownTableFormat = "markdown" | "csv" | "html";
 
+/** What a host's own format gets to write from: the cells' text, row by row, the table's clean markup and its Markdown. */
+export type MarkdownTableCopySource = { cells: string[][]; html: string; markdown: string };
+
+/** A row the host adds to the formats menu, after Markdown, CSV and HTML. */
+export type MarkdownTableCustomFormat = {
+  /** Names the format to `copy(value)`; one of the built-in values replaces that row. */
+  value: string;
+  /** The row's words, like "Copy as JSON". */
+  label: string;
+  /** What to write: plain text, or `{ text, html }` for apps that paste rich text. */
+  copy: (table: MarkdownTableCopySource) => string | { text: string; html?: string };
+};
+
 const kept = new Set(["align", "alt", "colspan", "href", "rowspan", "scope", "src", "title"]);
 
 /** The table as it reads: controls give way to what they hold, a formula to its TeX, and only content attributes stay. */
@@ -40,17 +53,24 @@ function toMarkdown(rows: string[][]): string {
   return [head, head.map(() => "---"), ...body].map(markdownRow).join("\n");
 }
 
+// Svelte and Vue leave placeholder comments between nodes.
+const markupOf = (plain: HTMLTableElement) => plain.outerHTML.replace(/<!--.*?-->/gs, "");
+
 /** What a copy writes: plain text, with `html` beside it for apps that paste a table as one. */
 export function tableCopy(
   table: HTMLTableElement,
-  format: MarkdownTableFormat | undefined,
+  format: MarkdownTableFormat | MarkdownTableCustomFormat | undefined,
   markdown: string | undefined,
 ): { text: string; html?: string } {
   const plain = plainTable(table);
+  if (typeof format === "object") {
+    const cells = cellsOf(plain);
+    const written = format.copy({ cells, html: markupOf(plain), markdown: markdown ?? toMarkdown(cells) });
+    return typeof written === "string" ? { text: written } : written;
+  }
   switch (format) {
     case "html": {
-      // Svelte and Vue leave placeholder comments between nodes.
-      const html = plain.outerHTML.replace(/<!--.*?-->/gs, "");
+      const html = markupOf(plain);
       return { text: html, html };
     }
     case "csv":

@@ -1,18 +1,21 @@
 import { type PickerRow, pickerPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
 import { getContext, type Snippet, setContext } from "svelte";
+import { withMessages } from "../internal/messages.js";
 
-export const parts = createParts(pickerPrimitive, {
-  root: "div",
-  trigger: "button",
-  backdrop: "div",
-  content: "div",
-  viewport: "div",
-  command: "div",
-  item: "span",
-  note: "p",
-  rows: "div",
-});
+export const parts = withMessages(
+  createParts(pickerPrimitive, {
+    root: "div",
+    trigger: "button",
+    backdrop: "div",
+    content: "div",
+    viewport: "div",
+    command: "div",
+    item: "span",
+    note: "p",
+    rows: "div",
+  }),
+);
 
 /**
  * The parts a picker renders through: Picker's, or those of a component that spreads `pickerBase`. With `Rows`, a

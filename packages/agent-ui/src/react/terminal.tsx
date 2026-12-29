@@ -5,6 +5,7 @@ import { createParts } from "@ui-sdk/react/primitive";
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
 import { type ComponentProps, Fragment, memo, useState } from "react";
 import { Confirmation } from "./confirmation.js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(terminalPrimitive, {
   root: "div",
@@ -25,6 +26,8 @@ const parts = createParts(terminalPrimitive, {
   jump: "button",
 });
 
+const TerminalRoot = withMessages(parts.Root);
+
 export type TerminalProps = ComponentProps<typeof parts.Root>;
 
 /**
@@ -34,9 +37,9 @@ export type TerminalProps = ComponentProps<typeof parts.Root>;
 export function Terminal({ children, ...props }: TerminalProps) {
   const [resizable] = useState(props.resizable);
   return (
-    <parts.Root {...props}>
+    <TerminalRoot {...props}>
       {children !== undefined ? children : resizable ? RESIZABLE_PARTS : DEFAULT_PARTS}
-    </parts.Root>
+    </TerminalRoot>
   );
 }
 
@@ -165,7 +168,9 @@ export const TerminalLine = memo(function TerminalLine({
 export type TerminalJumpProps = ComponentProps<typeof parts.Jump>;
 
 /** Shown while the reader has scrolled away from the end. "Jump to latest", unless you pass children. */
-export function TerminalJump({ children = "Jump to latest", ...props }: TerminalJumpProps) {
+const DEFAULT_JUMP_CHILDREN = (state: { label: string }) => state.label;
+
+export function TerminalJump({ children = DEFAULT_JUMP_CHILDREN, ...props }: TerminalJumpProps) {
   return <parts.Jump {...props}>{children}</parts.Jump>;
 }
 
@@ -194,7 +199,7 @@ const defaultParts = (resizable: boolean) => (
         <TerminalOutputStatus />
         {resizable ? (
           <parts.Resize>
-            {({ defaultSize, onLayoutCommit }) => (
+            {({ defaultSize, label, onLayoutCommit }) => (
               <Resizable
                 orientation="vertical"
                 step={4}
@@ -204,7 +209,7 @@ const defaultParts = (resizable: boolean) => (
                 <ResizablePanel defaultSize={defaultSize} minSize="2.5rem" data-terminal-resize-panel="">
                   {DEFAULT_VIEWPORT}
                 </ResizablePanel>
-                <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
+                <ResizableHandle aria-label={label} data-terminal-resize-grip="" />
                 <ResizablePanel inert />
               </Resizable>
             )}

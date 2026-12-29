@@ -8,6 +8,7 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { Input } from "@ui-sdk/solid/input";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 import {
   KindSegmentedControl,
   KindSegmentedControlIndicator,
@@ -114,38 +115,30 @@ export function ShareDialogLink(props: ShareDialogLinkProps) {
   return <parts.Link {...omit(props, "children")}>{props.children ?? linkInput}</parts.Link>;
 }
 
-const pendingLabel = (label: string, pending: string) => (state: ShareDialogActionState) => (
-  <Show when={state.pending} fallback={label}>
+const pendingLabel = (state: ShareDialogActionState) => (
+  <Show when={state.pending} fallback={state.label}>
     <span aria-hidden="true" data-status-mark="" data-status="running" data-motion={state.motion} />
-    {pending}
+    {state.label}
   </Show>
 );
 
 /** Calls `onCreateLink`. "Create link", or "Creating link" with a running mark while pending, unless you pass children. */
 export function ShareDialogCreate(props: ShareDialogCreateProps) {
-  return (
-    <parts.Create {...omit(props, "children")}>
-      {props.children ?? pendingLabel("Create link", "Creating link")}
-    </parts.Create>
-  );
+  return <parts.Create {...omit(props, "children")}>{props.children ?? pendingLabel}</parts.Create>;
 }
 
 /** Copies the `link`. "Copy link", then "Copied" for 2 s, unless you pass children. */
 export function ShareDialogCopy(props: ShareDialogCopyProps) {
   return (
     <parts.Copy {...omit(props, "children")}>
-      {props.children ?? ((state: { copied: boolean }) => (state.copied ? "Copied" : "Copy link"))}
+      {props.children ?? ((state: { label: string }) => state.label)}
     </parts.Copy>
   );
 }
 
 /** Calls `onRevoke`. "Stop sharing", or "Stopping" with a running mark while pending, unless you pass children. */
 export function ShareDialogRevoke(props: ShareDialogRevokeProps) {
-  return (
-    <parts.Revoke {...omit(props, "children")}>
-      {props.children ?? pendingLabel("Stop sharing", "Stopping")}
-    </parts.Revoke>
-  );
+  return <parts.Revoke {...omit(props, "children")}>{props.children ?? pendingLabel}</parts.Revoke>;
 }
 
 /** Why the last create or revoke failed, unless you pass children. */
@@ -159,7 +152,11 @@ export function ShareDialogError(props: ShareDialogErrorProps) {
 
 /** Closes the dialog and returns focus to the trigger. "Done", unless you pass children. */
 export function ShareDialogClose(props: ShareDialogCloseProps) {
-  return <parts.Close {...omit(props, "children")}>{props.children ?? "Done"}</parts.Close>;
+  return (
+    <parts.Close {...omit(props, "children")}>
+      {props.children ?? ((state: { label: string }) => state.label)}
+    </parts.Close>
+  );
 }
 
 type Render = (props: Record<string, unknown>, state: { presentation?: string }) => JSX.Element;
@@ -206,13 +203,15 @@ export function ShareDialogContent(props: ShareDialogContentProps) {
   );
 }
 
+const ShareDialogRoot = withMessages(parts.Root);
+
 /**
  * A Share button whose dialog chooses who can open the chat and shows the link the host makes, with Copy link and
  * Stop sharing. Any `children` replace the trigger and the dialog.
  */
 export function ShareDialog(props: ShareDialogProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <ShareDialogRoot {...omit(props, "children")}>
       {props.children ?? (
         <>
           <ShareDialogTrigger />
@@ -220,6 +219,6 @@ export function ShareDialog(props: ShareDialogProps) {
           <ShareDialogContent />
         </>
       )}
-    </parts.Root>
+    </ShareDialogRoot>
   );
 }

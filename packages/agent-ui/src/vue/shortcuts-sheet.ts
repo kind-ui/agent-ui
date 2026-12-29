@@ -1,6 +1,7 @@
 import { type ShortcutsSheetGroup, shortcutsSheetPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slots } from "vue";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(shortcutsSheetPrimitive, {
   root: "div",
@@ -71,8 +72,12 @@ export const ShortcutsSheetEmpty = withDefault(
   ({ state }: { state: { text: string } }) => state.text,
 );
 
-/** Closes the sheet and returns focus to the trigger. "Done", unless you fill its slot. */
-export const ShortcutsSheetClose = withDefault(parts.Close, "ShortcutsSheetClose", () => "Done");
+/** Closes the sheet and returns focus to the trigger. "Done" (`labels.done`), unless you fill its slot. */
+export const ShortcutsSheetClose = withDefault(
+  parts.Close,
+  "ShortcutsSheetClose",
+  ({ state }: { state: { label: string } }) => state.label,
+);
 
 const DEFAULT_PANEL = () => [
   h(ShortcutsSheetTitle),
@@ -107,8 +112,8 @@ export const ShortcutsSheetContent = defineComponent({
  * `registerShortcut` with a `description`, grouped by `scope`, and the `items` you add. A default slot replaces the
  * trigger and the dialog.
  */
-export const ShortcutsSheet = withDefault(parts.Root, "ShortcutsSheet", () => [
-  h(ShortcutsSheetTrigger),
-  h(ShortcutsSheetBackdrop),
-  h(ShortcutsSheetContent),
-]);
+export const ShortcutsSheet = withDefault(
+  withMessages(parts.Root, "ShortcutsSheetRoot"),
+  "ShortcutsSheet",
+  () => [h(ShortcutsSheetTrigger), h(ShortcutsSheetBackdrop), h(ShortcutsSheetContent)],
+);

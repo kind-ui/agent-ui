@@ -4,13 +4,19 @@ import type { CodeBlockMessages } from "./code-block/messages.js";
 import type { ConnectionStatusMessages } from "./connection-status/messages.js";
 import type { ConversationMessages } from "./conversation/messages.js";
 import type { DiffMessages } from "./diff/messages.js";
+import type { FileTreeMessages } from "./file-tree/messages.js";
 import type { FullScreenMessages } from "./full-screen.js";
 import type { GuardrailNoticeMessages } from "./guardrail-notice/messages.js";
 import type { MarkdownTableMessages } from "./markdown-table/messages.js";
 import type { MarkdownMessages } from "./markdown-view/messages.js";
 import type { ModelSelectorMessages } from "./model-selector/messages.js";
 import type { NoticeMessages } from "./notice/messages.js";
+import type { PickerMessages } from "./picker/messages.js";
 import type { ReviewThreadMessages } from "./review-thread/messages.js";
+import type { ShareDialogMessages } from "./share-dialog/messages.js";
+import type { ShortcutsSheetMessages } from "./shortcuts-sheet/messages.js";
+import type { TerminalMessages } from "./terminal/messages.js";
+import type { ThreadSearchMessages } from "./thread-search/messages.js";
 import type { ToasterMessages } from "./toaster.js";
 
 /** Values a message fills in for its `{name}` placeholders. Numbers are formatted for the messages' `locale`. */
@@ -48,12 +54,18 @@ export interface MessageCatalogs {
   connectionStatus: ConnectionStatusMessages;
   conversation: ConversationMessages;
   diff: DiffMessages;
+  fileTree: FileTreeMessages;
   guardrailNotice: GuardrailNoticeMessages;
   markdown: MarkdownMessages;
   markdownTable: MarkdownTableMessages;
   reviewThread: ReviewThreadMessages;
   toaster: ToasterMessages;
   modelSelector: ModelSelectorMessages;
+  picker: PickerMessages;
+  shareDialog: ShareDialogMessages;
+  shortcutsSheet: ShortcutsSheetMessages;
+  terminal: TerminalMessages;
+  threadSearch: ThreadSearchMessages;
 }
 
 /**

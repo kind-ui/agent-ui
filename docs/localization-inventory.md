@@ -135,7 +135,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 - "Dismiss"
 
-## Not yet localized (672 strings)
+## Not yet localized (677 strings)
 
 ### acp-chat
 
@@ -273,11 +273,13 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 - "Approves or denies the request for you"
 - "Feedback"
+- "More options"
 
 ### confirmation (React default children)
 
 - "Add a reason (optional)"
 - "Cancel"
+- "More options"
 
 ### connectors
 
@@ -723,36 +725,30 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### share-dialog
 
 - "Anyone with the link"
+- "Copied"
+- "Copy link"
 - "Couldn't create a link"
 - "Couldn't stop sharing"
+- "Create link"
+- "Creating link"
+- "Done"
 - "Link"
 - "Makes this chat visible to others"
 - "Only you"
 - "Share"
 - "Share a link to let others open this chat."
 - "Share chat"
+- "Stop sharing"
+- "Stopping"
 - "The link shows this chat up to now."
 - "Who can open this chat"
 
-### share-dialog (React default children)
-
-- "Copied"
-- "Copy link"
-- "Create link"
-- "Creating link"
-- "Done"
-- "Stop sharing"
-- "Stopping"
-
 ### shortcuts-sheet
 
+- "Done"
 - "General"
 - "Keyboard shortcuts"
 - "No shortcuts here."
-
-### shortcuts-sheet (React default children)
-
-- "Done"
 
 ### sidebar
 
@@ -819,19 +815,14 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### terminal
 
 - "Copy output"
-- "Exit {…}"
+- "Jump to latest"
 - "Loading output…"
 - "Output"
 - "Output couldn’t be loaded."
 - "Output truncated."
-- "Run"
-- "Run `{…}`?"
-- "Run this command?"
-
-### terminal (React default children)
-
-- "Jump to latest"
 - "Resize output"
+- "Run"
+- "Run this command?"
 
 ### test-results
 
@@ -912,18 +903,18 @@ These read their words from a messages catalog. The keys are listed on the Local
 
 ### thread-search
 
+- "Close"
+- "Navigate"
 - "New chat"
 - "No chats found"
+- "Open"
 - "Pinned"
 - "Search chats"
 - "Search chats…"
 
 ### thread-search (React default children)
 
-- "Close"
 - "Esc"
-- "Navigate"
-- "Open"
 
 ### time
 
@@ -944,6 +935,7 @@ These read their words from a messages catalog. The keys are listed on the Local
 ### tool (React default children)
 
 - "Input"
+- "Open"
 - "Output"
 - "Partial"
 - "Preliminary"
@@ -1020,7 +1012,9 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Approved"
 - "Approved automatically"
 - "Cancel sending"
+- "Cancelled"
 - "Cancelled before a decision"
+- "Cancelled, not sent"
 - "Compact"
 - "Compacting"
 - "Cost per request, relative to the default model."
@@ -1060,6 +1054,8 @@ These read their words from a messages catalog. The keys are listed on the Local
 - "Send into the current turn"
 - "Send now"
 - "Sending decision"
+- "Sent"
+- "Sent, not yet read"
 - "Steer"
 - "Steer now"
 - "Steer sent"

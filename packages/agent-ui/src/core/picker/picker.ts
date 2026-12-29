@@ -1,5 +1,6 @@
 import type { PickerItem } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import { type LabelOptions, translatorFor } from "../messages.js";
 import {
   type PickerBaseApi,
   type PickerBaseOptions,
@@ -9,8 +10,10 @@ import {
   type PickerSelectOptions,
   pickerBase,
 } from "./base.js";
+import { PICKER_MESSAGES, type PickerMessages } from "./messages.js";
 
-export type PickerOptions = PickerBaseOptions &
+export type PickerOptions = LabelOptions<PickerMessages> &
+  PickerBaseOptions &
   PickerSearchOptions &
   PickerSelectOptions & {
     /**
@@ -44,6 +47,7 @@ const noItems: PickerItem<unknown>[] = [];
 const base = pickerBase<PickerOptions>({
   kind: "picker",
   label: "Choose",
+  messages: (options) => translatorFor(PICKER_MESSAGES, options),
   sharedTrigger: true,
   search: true,
   select: "option",
@@ -79,6 +83,8 @@ export const pickerPrimitive: PickerPrimitive = definePrimitive<
     loadingText: "string",
     errorText: "string",
     onSelect: "callback",
+    messages: "value",
+    labels: "value",
   },
   state: base.state,
   sync: base.sync,

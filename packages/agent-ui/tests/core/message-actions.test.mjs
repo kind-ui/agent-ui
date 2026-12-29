@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatMarkdown, editNote } from "@kind-ui/agent-ui/adapters/ai-sdk/internal";
-import { messagePrimitive } from "@kind-ui/agent-ui/core";
+import { configureClipboard, markdownTablePrimitive, messagePrimitive } from "@kind-ui/agent-ui/core";
 
 const written = [];
 Object.defineProperty(globalThis, "navigator", {
@@ -33,6 +33,45 @@ test("Copy writes `text` and Copy as Markdown writes `markdown`", async () => {
   await message.api.copy();
   await message.api.copyMarkdown();
   assert.deepEqual(written, ["Hello", "**Hello**"]);
+});
+
+test("a configured clipboard writes in place of the browser's, and hears failures", async () => {
+  written.length = 0;
+  const writes = [];
+  const errors = [];
+  const restore = configureClipboard({
+    write: async (data) => {
+      if (data.text === "fail") throw new Error("denied");
+      writes.push(data);
+    },
+    onError: (error, data) => errors.push([error.message, data.text]),
+  });
+  try {
+    const message = messagePrimitive({ text: "Hello" });
+    assert.equal(await message.api.copy(), true);
+    message.setOptions({ text: "fail" });
+    assert.equal(await message.api.copy(), false);
+    assert.equal(message.get().copied, false);
+    assert.deepEqual(writes, [{ text: "Hello" }]);
+    assert.deepEqual(errors, [["denied", "fail"]]);
+    assert.deepEqual(written, []);
+  } finally {
+    restore();
+  }
+  await messagePrimitive({ text: "Back" }).api.copy();
+  assert.deepEqual(written, ["Back"]);
+});
+
+test("Markdown Table's formats menu adds a host's formats, and one with a built-in value replaces its row", () => {
+  const json = { value: "json", label: "Copy as JSON", copy: ({ cells }) => JSON.stringify(cells) };
+  const csv = { value: "csv", label: "Copy as spreadsheet", copy: ({ cells }) => cells.join("\n") };
+  const table = markdownTablePrimitive({ formats: [json, csv] });
+  assert.deepEqual(
+    table.get().formats.map(({ value, label }) => `${value}:${label}`),
+    ["markdown:Copy as Markdown", "csv:Copy as spreadsheet", "html:Copy as HTML", "json:Copy as JSON"],
+  );
+  assert.deepEqual(table.api.getFormats(), table.get().formats);
+  table.destroy();
 });
 
 test("an unknown actions visibility reads as the default", () => {

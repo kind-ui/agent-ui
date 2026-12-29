@@ -15,6 +15,7 @@ export {
   type PickerValueChangeReason,
   pickerBase,
 } from "./base.js";
+export { PICKER_MESSAGES, PICKER_TEXT, type PickerMessages } from "./messages.js";
 export {
   type PickerOption,
   type PickerPage,

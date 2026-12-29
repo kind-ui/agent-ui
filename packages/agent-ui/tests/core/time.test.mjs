@@ -92,3 +92,11 @@ test("dateGroup buckets by days back, then month this year, then year", () => {
     "Gestern",
   );
 });
+
+test("timeLabel follows an hourCycle over the locale's own", () => {
+  assert.equal(timeLabel("2026-11-18T18:05:00Z", { now: "2026-11-18", hourCycle: "h23" }), "18:05");
+  assert.equal(
+    timeLabel("2026-11-18T18:05:00Z", { now: "2026-11-18", locale: "fr", hourCycle: "h12" }),
+    "6:05 PM",
+  );
+});
