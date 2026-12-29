@@ -51,6 +51,12 @@ export type ChangeReviewOptions = {
    * @default false
    */
   collapsible?: boolean;
+  /**
+   * Shows only the header line, "3 files changed +12 −3", with no Review button and no files: a summary for a
+   * place where the files show elsewhere, like a list of turns linking to their review. Wins over `collapsible`.
+   * @default false
+   */
+  summaryOnly?: boolean;
   /** Whether a collapsible review shows its files. Passing it controls it: change it in `onExpandedChange`. */
   expanded?: boolean;
   /**
@@ -114,6 +120,8 @@ export type ChangeReviewState = {
   folders: string[];
   /** Whether the review folds to its header, with Review to show it. */
   collapsible: boolean;
+  /** Whether the review shows only its header. */
+  summaryOnly: boolean;
   /** Whether a collapsible review shows its files. */
   expanded: boolean;
   /** "3 files changed", the header's title. */
@@ -280,6 +288,7 @@ const presentation = (options: ChangeReviewOptions) => {
   return {
     ...countsOf(entries),
     collapsible: options.collapsible ?? false,
+    summaryOnly: options.summaryOnly ?? false,
     label: options.label ?? "Review changes",
     files,
     perChange: options.perChange ?? true,
@@ -309,6 +318,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
     defaultSelected: "value",
     onSelectedChange: "callback",
     collapsible: "boolean",
+    summaryOnly: "boolean",
     expanded: "boolean",
     defaultExpanded: "boolean",
     onExpandedChange: "callback",
@@ -378,10 +388,10 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       const path = paths[(at + by + paths.length) % paths.length] as string;
       return select(path, event ? "shortcut" : "imperative", event);
     };
-    const several = () => store.get().paths.length > 1;
+    const several = () => store.get().paths.length > 1 && !store.get().summaryOnly;
     const setExpanded = (expanded: boolean, reason: ChangeReviewExpandedChangeReason, event?: Event) => {
       const state = store.get();
-      if (!state.collapsible) return false;
+      if (!state.collapsible || state.summaryOnly) return false;
       return (
         expanded === state.expanded || change("expanded", expanded, event ? { reason, event } : { reason })
       );
@@ -474,11 +484,11 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       get previous() {
         return several() ? () => step(-1) : undefined;
       },
-      isExpanded: () => !store.get().collapsible || store.get().expanded,
+      isExpanded: () => !store.get().summaryOnly && (!store.get().collapsible || store.get().expanded),
       setExpanded: (expanded) => setExpanded(expanded, "imperative"),
       get expand() {
-        const { collapsible, expanded } = store.get();
-        return collapsible && !expanded ? () => setExpanded(true, "imperative") : undefined;
+        const { collapsible, summaryOnly, expanded } = store.get();
+        return collapsible && !summaryOnly && !expanded ? () => setExpanded(true, "imperative") : undefined;
       },
       get collapse() {
         const { collapsible, expanded } = store.get();
@@ -535,17 +545,18 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
       role: "region",
       attrs: (state) => ({
         "aria-label": state.label,
-        "aria-keyshortcuts": state.paths.length > 1 ? "] [" : undefined,
+        "aria-keyshortcuts": state.paths.length > 1 && !state.summaryOnly ? "] [" : undefined,
         "data-change-review-part": "root",
         "data-collapsible": state.collapsible ? "" : undefined,
         "data-expanded": state.collapsible && state.expanded ? "" : undefined,
+        "data-summary-only": state.summaryOnly ? "" : undefined,
         "data-motion": state.motion,
       }),
       on: { keydown: (event, { api }) => api.keydown(event as KeyboardEvent) },
     }),
     header: slot({
       selects: outside,
-      present: (state) => state.collapsible,
+      present: (state) => state.collapsible || state.summaryOnly,
       attrs: () => ({ "data-change-review-part": "header" }),
     }),
     title: slot<BaseSlotProps, Text>({
@@ -562,6 +573,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
     }),
     trigger: slot<BaseSlotProps, Text>({
       selects: outside,
+      present: (state) => !state.summaryOnly,
       role: "button",
       focus: "native",
       press: ({ api }, event) => api.toggle(event),
@@ -581,7 +593,7 @@ export const changeReviewPrimitive: ChangeReviewPrimitive = definePrimitive<
         closed: [],
         current: [],
       }),
-      present: (state) => !state.collapsible || state.expanded,
+      present: (state) => !state.summaryOnly && (!state.collapsible || state.expanded),
       attrs: (_, { id }) => ({ id: `${id}-body`, "data-change-review-part": "body" }),
       on: { keydown: (event, { api }) => api.escape(event as KeyboardEvent) },
       bind: (el, part) => part.api.recovery.bind(el, part),

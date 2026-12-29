@@ -97,6 +97,7 @@ export const FileTree = defineComponent({
               defaultExpanded: state.defaultExpanded,
               "aria-label": state["aria-label"],
               hiddenUntilFound: state.hiddenUntilFound,
+              loadChildren: state.loadChildren,
             },
             () => slots.default?.() ?? h(FileTreeRows, { items: state.items }),
           ),

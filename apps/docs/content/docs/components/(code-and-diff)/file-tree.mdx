@@ -56,6 +56,28 @@ Pressing a row, or Enter or Space on it, selects it. Pass `onSelect` to open a f
 <FileTree entries={entries} onSelect={(path) => openFile(path)} />
 ```
 
+### Compact Folders
+
+Pass `compactFolders` to join each chain of folders that hold only one folder into one row, like `src/lib/util`, as editors do. The row's path is the innermost folder's, so `value`, `expanded` and `onExpandedChange` use `src/lib/util`; `expand` and `reveal` also take `src` or `src/lib`.
+
+### Loading Folders
+
+For a large tree, pass a folder you haven't listed yet as `path/` and pass `loadChildren`. The first time that folder opens while it holds nothing, `loadChildren(path, { signal })` runs: add the folder's entries, then resolve. The folder opens once they're in, and `onExpandedChange` hears it. If a person closes it first, `signal` aborts. A rejection leaves it closed, and opening it again retries. This is UI SDK Tree's own `loadChildren`, so its row shows the loading and failed states as a Tree's does.
+
+```tsx
+<FileTree
+  entries={entries}
+  loadChildren={async (path, { signal }) => {
+    const files = await listFolder(path, { signal });
+    setEntries((entries) => [...entries.filter((entry) => entry.path !== `${path}/`), ...files]);
+  }}
+/>
+```
+
+### Revealing a File
+
+Pass `revealSelected` to open the folders around the selected file and scroll it into view whenever `value` changes, like when a person picks the file in an editor beside the tree. Focus stays where it is. In Web Components, `element.api.reveal(path, { focus })` does the same for any path, and focuses the row with `focus: true`; it returns `false` for an unknown path.
+
 ### Keyboard
 
 The tree is one Tab stop. Up and Down move between the rows that show, Home and End go to the first and last, Right opens a folder or moves into it, and Left closes it or moves to its folder. Typing moves to the next row whose name starts with what you typed. Closed folders stay in the page, so the browser's find in page reaches the files inside and opens their folders.
@@ -73,5 +95,5 @@ An agent connected with `createAgent` finds the tree by its `label`, "Files" by 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/file-tree/file-tree.ts" name="FileTreeAgentActions" type='Pick<FileTreeApi, "expand" | "collapse" | "select">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-file-tree>`, set `entries`, `defaultExpanded` and `expanded` as properties; the other props are kebab-case attributes. `onValueChange` is the `pathchange` event and `onExpandedChange` is `expandchange`. Add `can-select` to fire `fileselect` when a file is pressed.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-file-tree>`, set `entries`, `defaultExpanded`, `expanded` and `loadChildren` as properties; the other props are kebab-case attributes. `onValueChange` is the `pathchange` event and `onExpandedChange` is `expandchange`. Add `can-select` to fire `fileselect` when a file is pressed.
 </Caption>

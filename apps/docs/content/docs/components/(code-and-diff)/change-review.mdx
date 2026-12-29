@@ -60,6 +60,10 @@ Press ] for the next file and [ for the previous one, from the list or the lines
 
 Pass `collapsible` to fold the review to one line, "3 files changed +12 −3" with **Review**, as [ChatConversation](../../guides/coding-agents.mdx#review-what-a-turn-changed) does under each turn that changed files. Review shows the files under the line; Escape inside them folds them again, and focus returns to Review. Folded, the list and the lines aren't mounted. Pass `defaultExpanded`, or `expanded` with `onExpandedChange`, to choose; `details.reason` is `"trigger-press"`, `"escape-key"` or `"imperative"`.
 
+### Summary Only
+
+Pass `summaryOnly` to show only the header line, "3 files changed +12 −3", with no **Review** button and no files: a summary for a place where the files show elsewhere, like a list of turns that each link to a full review. It wins over `collapsible`, offers no `expand`, and ] and [ do nothing.
+
 ### Narrow Screens
 
 Below 40rem of its own width, the list sits above the lines, at most 12rem tall, and scrolls.
