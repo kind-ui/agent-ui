@@ -49,8 +49,8 @@ export const budgets = {
   aiChatScroll: { writes: 41, renders: 168, notified: 3, layoutReads: 160 },
   // Switching back remounts the conversation (the fixture keys it by thread), so it renders its frame and the rows
   // around the reader's place, and the earlier part: the same at 50 and 1,000 messages. Rows cost what they do in
-  // `aiChatScroll`.
-  aiChatSwitch: { frames: 2, writes: 131, renders: 1749, notified: 17 },
+  // `aiChatScroll`. Mounting Conversation includes its messages-provider consumer.
+  aiChatSwitch: { frames: 2, writes: 131, renders: 1750, notified: 17 },
   // A typed character moves at most a few marks; nothing else renders.
   aiChatFind: { writes: 8, renders: 0, notified: 0, layoutReads: 0 },
   // Change Review mounts only the selected file's Diff: the next file's parts render (a 4-line file here) and two list
