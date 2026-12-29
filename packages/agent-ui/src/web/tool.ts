@@ -235,6 +235,9 @@ const drawInput = (input: Element, view: ToolInputView | undefined) => {
   return true;
 };
 
+// The input's own code block, never one a renderer drew.
+const INPUT_CODE = ":scope > kind-code-block:not([data-tool-input-view])";
+
 // Inputs this element filled in, which it may empty for a renderer or a hidden input and fill again.
 const filledInputs = new WeakSet<Element>();
 
@@ -246,7 +249,7 @@ const drawInputPart = (input: Element | null, state: ToolState) => {
   if (!input || !(filledInputs.has(input) || !input.firstElementChild)) return input;
   filledInputs.add(input);
   if (!state.inputHidden && !drawInput(input, state.inputView)) {
-    if (!input.querySelector(":scope > kind-code-block")) {
+    if (!input.querySelector(INPUT_CODE)) {
       input.replaceChildren();
       return fillParts(input, INPUT_PARTS);
     }
@@ -326,7 +329,7 @@ export function defineTool(): void {
           fill(el.querySelector("kind-tool-error"), state.errorMessage);
           fill(el.querySelector("kind-tool-retry > button"), "Retry");
           const input = drawInputPart(el.querySelector("kind-tool-input"), state);
-          const inputCode = input?.querySelector<KindCodeBlockElement>(":scope > kind-code-block");
+          const inputCode = input?.querySelector<KindCodeBlockElement>(INPUT_CODE);
           if (
             state.command &&
             inputCode &&
