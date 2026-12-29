@@ -26,6 +26,7 @@
       defaultExpanded={tree.defaultExpanded}
       aria-label={tree["aria-label"]}
       hiddenUntilFound={tree.hiddenUntilFound}
+      loadChildren={tree.loadChildren}
     >
       {#if content}
         {@render content(tree)}

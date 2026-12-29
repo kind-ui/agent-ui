@@ -855,7 +855,7 @@ export {
   type TranscriptState,
   transcriptPrimitive,
 } from "./transcript/transcript.js";
-export { pathItems, treeValues } from "./tree.js";
+export { compactFolders, pathItems, treeValues } from "./tree.js";
 export { typingIndicatorPrimitive } from "./typing-indicator/index.js";
 export {
   type UploaderApi,

@@ -43,6 +43,7 @@ export function FileTree(props: FileTreeProps) {
           defaultExpanded={tree.defaultExpanded}
           aria-label={tree["aria-label"]}
           hiddenUntilFound={tree.hiddenUntilFound}
+          loadChildren={tree.loadChildren}
         >
           {props.children ?? <FileTreeRows items={tree.items} />}
         </KindTree>

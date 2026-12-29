@@ -121,7 +121,7 @@ export function defineFileTree(): void {
       // The inner Tree fires `valuechange` and `expandedchange` of its own, which a capture listener would hear first,
       // and a native `select` bubbles from text fields.
       events: { onValueChange: "pathchange", onExpandedChange: "expandchange", onSelect: "fileselect" },
-      api: ["getValue", "setValue", "getExpanded", "setExpanded", "expand", "collapse"],
+      api: ["getValue", "setValue", "getExpanded", "setExpanded", "expand", "collapse", "reveal"],
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       // The handlers of a Change Review, which hears the File Tree inside it without events.
       properties: ["valueHandler", "expandedHandler"],
@@ -160,8 +160,12 @@ export function defineFileTree(): void {
             drawRows(tree, current.items, current.rows);
           }
           // UI SDK builds a new instance, with a new controller, when the element returns to the page.
-          const { "aria-label": label, items, controller } = api.treeState(current);
+          const { "aria-label": label, items, controller, loadChildren } = api.treeState(current);
           if (tree.controller !== controller) tree.controller = controller;
+          if (tree.loadChildren !== loadChildren) {
+            if (loadChildren) tree.loadChildren = loadChildren;
+            else delete tree.loadChildren;
+          }
           if (tree.items !== items) tree.items = items;
           if (tree.ariaLabel !== label) tree.ariaLabel = label;
           api.syncTree();
@@ -186,7 +190,14 @@ export interface KindFileTreeElement
   extends UiElement<KindFileTreeEvents>,
     AttributeProperties<
       typeof fileTreePrimitive,
-      "api" | "entries" | "value" | "defaultValue" | "expanded" | "defaultExpanded"
+      | "api"
+      | "entries"
+      | "value"
+      | "defaultValue"
+      | "expanded"
+      | "defaultExpanded"
+      | "loadChildren"
+      | "compactFolders"
     > {
   entries?: FileTreeOptions["entries"];
   get value(): string | null;
@@ -195,6 +206,11 @@ export interface KindFileTreeElement
   get expanded(): string[];
   set expanded(paths: string[]);
   defaultExpanded?: string[];
+  /** Loads a folder's files the first time it opens while it holds none. */
+  loadChildren?: FileTreeOptions["loadChildren"];
+  /** Joins chains of single folders into one row, like `src/lib`. */
+  compactFolders: boolean;
+  revealSelected: boolean;
   /** Whether a press or Enter on a file fires `fileselect`, and agents may `select`. */
   canSelect: boolean;
   /** Called in place of `pathchange`, by a component the File Tree sits in. */

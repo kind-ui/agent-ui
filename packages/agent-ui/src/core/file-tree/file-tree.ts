@@ -13,7 +13,7 @@ import { definePrimitive } from "../define-primitive.js";
 import { cached, memo } from "../memo.js";
 import { enter, type MotionMode } from "../motion/index.js";
 import { holdTransitions } from "../step/base.js";
-import { parentFolders, pathItems, treeValues } from "../tree.js";
+import { compactFolders, parentFolders, pathItems, treeValues } from "../tree.js";
 
 /** How a change touched a file: `"added"`, `"modified"`, `"deleted"` or `"renamed"`. */
 export type FileTreeChange = NonNullable<FileTreeEntry["change"]>;
@@ -66,6 +66,24 @@ export type FileTreeOptions = {
    */
   onSelect?: ((path: string, details: ChangeDetails<FileTreeSelectReason>) => void) | undefined;
   /**
+   * Joins each chain of folders that hold only one folder into one row, like `src/lib`. The row's path is the
+   * innermost folder's, which `value`, `expanded` and `onExpandedChange` use; `expand` and `reveal` take any of them.
+   * @default false
+   */
+  compactFolders?: boolean;
+  /**
+   * Opens the folders around the selected path and scrolls it into view whenever `value` changes, like when a
+   * person picks the file in an editor beside the tree. Focus stays where it is.
+   * @default false
+   */
+  revealSelected?: boolean;
+  /**
+   * Loads a folder's files the first time it opens while it holds none, like a folder passed as `path/`. Add its
+   * entries, then resolve: the folder opens once they're in. `signal` aborts when a person closes it first. A
+   * rejection leaves it closed, and opening it again retries. Handed to UI SDK Tree as its `loadChildren`.
+   */
+  loadChildren?: ((path: string, details: { signal: AbortSignal }) => void | Promise<unknown>) | undefined;
+  /**
    * How folders open and close, and how files added after the first frame come in. `"auto"` follows
    * `prefers-reduced-motion`.
    * @default "auto"
@@ -104,6 +122,10 @@ export type FileTreeState = {
   expanded: string[];
   /** Whether `onSelect` is set. */
   canSelect: boolean;
+  /** Whether `compactFolders` joins single folders. */
+  compact: boolean;
+  /** Whether `loadChildren` is set. */
+  canLoad: boolean;
   /** The `motion` option. */
   motion: MotionMode;
 };
@@ -122,6 +144,8 @@ export type FileTreeTreeState = {
   "aria-label": string;
   /** Closed folders stay in the page, so find in page matches the names inside and rows only enter once. */
   hiddenUntilFound: true;
+  /** Loads an empty folder's files through the `loadChildren` option; left out without it. */
+  loadChildren?: (value: string, details: { signal: AbortSignal }) => Promise<unknown>;
 };
 
 export type FileTreeApi = {
@@ -131,6 +155,8 @@ export type FileTreeApi = {
   getExpanded: () => string[];
   /** The `entries`. */
   getEntries: () => FileTreeEntry[];
+  /** The tree's data, folders joined when `compactFolders` is on. */
+  getItems: () => TreeItemData[];
   /** Selects a file or folder, or nothing with `null`. Returns `false` for an unknown path or a refused change. */
   setValue: (path: string | null) => boolean;
   /** Opens exactly these folders. Returns `false` when one isn't a folder, or for a refused change. */
@@ -144,6 +170,12 @@ export type FileTreeApi = {
    * when the host cancels. Offered only while `onSelect` is set.
    */
   readonly select: ((path: string) => boolean) | undefined;
+  /**
+   * Opens the folders a file or folder is in and scrolls it into view. With `focus`, UI SDK Tree's `reveal` also
+   * focuses it. Without a path, reveals the selected one. Returns `false` for an unknown path, nothing selected, or a refused
+   * change.
+   */
+  reveal: (path?: string, options?: { focus?: boolean }) => boolean;
   /** Reports what a person changed in the Tree. Called as presses, keys and find in page bubble to the root. */
   read: (event: Event) => void;
   /** Writes the selection and the open folders into the Tree once it has attached the controller. */
@@ -196,10 +228,18 @@ const tones: Record<FileTreeChange, string> = {
 const significance: FileTreeChange[] = ["deleted", "added", "modified", "renamed"];
 
 const itemsCache = new WeakMap<FileTreeEntry[], TreeItemData[]>();
+const compactCache = new WeakMap<FileTreeEntry[], { items: TreeItemData[]; aliases: Map<string, string> }>();
 const valuesCache = new WeakMap<TreeItemData[], { branches: string[]; leaves: string[] }>();
 const rowsCache = new WeakMap<FileTreeEntry[], Record<string, FileTreeRow>>();
+const compactRowsCache = new WeakMap<FileTreeEntry[], Record<string, FileTreeRow>>();
 const fileRows = new WeakMap<FileTreeEntry, FileTreeRow>();
-const itemsOf = (entries: FileTreeEntry[]) => cached(itemsCache, entries, pathItems);
+const noAliases = new Map<string, string>();
+const compactedOf = (entries: FileTreeEntry[]) =>
+  cached(compactCache, entries, () => compactFolders(cached(itemsCache, entries, pathItems)));
+const itemsOf = (entries: FileTreeEntry[], compact = false) =>
+  compact ? compactedOf(entries).items : cached(itemsCache, entries, pathItems);
+const aliasesOf = (entries: FileTreeEntry[], compact: boolean) =>
+  compact ? compactedOf(entries).aliases : noAliases;
 const valuesOf = (items: TreeItemData[]) => cached(valuesCache, items, treeValues);
 
 const fileRow = (entry: FileTreeEntry, name: string): FileTreeRow => ({
@@ -213,8 +253,8 @@ const fileRow = (entry: FileTreeEntry, name: string): FileTreeRow => ({
 });
 
 // A file's row keeps its object while the host keeps its entry, so only a changed file's parts have new state.
-const rowsOf = (entries: FileTreeEntry[]) =>
-  cached(rowsCache, entries, () => {
+const rowsOf = (entries: FileTreeEntry[], compact = false) =>
+  cached(compact ? compactRowsCache : rowsCache, entries, () => {
     const byPath = new Map(entries.map((entry) => [entry.path, entry]));
     const folderChanges = new Map<string, FileTreeChange>();
     for (const { path, change } of entries) {
@@ -240,7 +280,7 @@ const rowsOf = (entries: FileTreeEntry[]) =>
         } else if (entry) rows[item.value] = cached(fileRows, entry, () => fileRow(entry, item.label));
       }
     };
-    visit(itemsOf(entries));
+    visit(itemsOf(entries, compact));
     return rows;
   });
 
@@ -272,13 +312,22 @@ const countsLabel = ({ additions, deletions }: FileTreeRow) =>
     .filter(Boolean)
     .join(", ");
 
-const presentation = ({ entries = noEntries, label, onSelect, motion = "auto" }: FileTreeOptions) => {
+const presentation = ({
+  entries = noEntries,
+  label,
+  onSelect,
+  compactFolders: compact = false,
+  loadChildren,
+  motion = "auto",
+}: FileTreeOptions) => {
   return {
     entries,
-    items: itemsOf(entries),
-    rows: rowsOf(entries),
+    items: itemsOf(entries, compact),
+    rows: rowsOf(entries, compact),
     label: label ?? "Files",
     canSelect: onSelect !== undefined,
+    compact,
+    canLoad: loadChildren !== undefined,
     motion,
   };
 };
@@ -300,6 +349,9 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
     defaultExpanded: "value",
     onExpandedChange: "callback",
     onSelect: "callback",
+    compactFolders: "boolean",
+    revealSelected: "boolean",
+    loadChildren: "value",
     motion: "string",
   },
   state: (options) => ({
@@ -319,18 +371,32 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
       if (resync) cancelAnimationFrame(resync);
     });
 
+    // A folder opened for the selection renders its rows in the next frame, so the scroll waits for them.
+    let revealing = 0;
+    const revealLater = (path: string) => {
+      if (typeof requestAnimationFrame !== "function") return;
+      cancelAnimationFrame(revealing);
+      revealing = requestAnimationFrame(() => api.reveal(path));
+    };
+    context.onDestroy(() => {
+      if (revealing) cancelAnimationFrame(revealing);
+    });
+
     // Web hosts can only set `entries` once the element exists, so rows in the first frame count as known and don't
     // play the entrance.
     let mounting = true;
     const known = new Set<string>();
-    context.onOptions(({ entries = noEntries, value, expanded }) => {
-      const rows = rowsOf(entries);
+    context.onOptions(({ entries = noEntries, value, expanded, compactFolders: compact = false }) => {
+      const rows = rowsOf(entries, compact);
       // Forgotten, so a file added again plays its entrance.
       for (const path of known) if (!Object.hasOwn(rows, path)) known.delete(path);
       // Controlled values reach state here rather than through `sync`, since a synced key that changes renders every
       // React part, and a selection would render every row.
       const state = store.get();
-      if (value !== undefined && value !== state.value) store.set({ value });
+      if (value !== undefined && value !== state.value) {
+        store.set({ value });
+        if (context.options().revealSelected && value !== null) revealLater(value);
+      }
       if (expanded !== undefined && expanded !== state.expanded) store.set({ expanded });
     });
 
@@ -348,6 +414,12 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
     store.subscribe(syncTree);
 
     const isFolder = (path: string) => valuesOf(store.get().items).branches.includes(path);
+    // A folder compaction joined into another row is that row.
+    const folderOf = (path: string) => {
+      const { entries, compact } = store.get();
+      return aliasesOf(entries, compact).get(path) ?? path;
+    };
+    const foldersAround = (path: string) => parentFolders(path).map(folderOf).filter(isFolder);
     const isFile = (path: string) => valuesOf(store.get().items).leaves.includes(path);
     const setExpanded = (expanded: string[]) =>
       sameFolders(expanded, store.get().expanded) || change("expanded", expanded, { reason: "imperative" });
@@ -361,26 +433,55 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
         event ? { reason: "item-press", event } : { reason: "imperative" },
       );
 
+    // The Tree opens a folder once its files have loaded; the open folders follow here, since its callbacks don't
+    // reach the root on web.
+    const load = async (path: string, details: { signal: AbortSignal }) => {
+      await context.options().loadChildren?.(path, details);
+      if (!details.signal.aborted && !store.get().expanded.includes(path))
+        change("expanded", [...store.get().expanded, path], { reason: "item-press" });
+    };
+
     const treeState = memo(
-      (label: string, items: TreeItemData[]): FileTreeTreeState => ({
+      (label: string, items: TreeItemData[], canLoad: boolean): FileTreeTreeState => ({
         controller,
         items,
         defaultValue: initial.value,
         defaultExpanded: initial.expanded,
         "aria-label": label,
         hiddenUntilFound: true,
+        ...(canLoad ? { loadChildren: load } : {}),
       }),
     );
 
-    return {
+    const api: FileTreeApi = {
       getValue: () => store.get().value,
       getExpanded: () => store.get().expanded,
       getEntries: () => store.get().entries,
+      getItems: () => store.get().items,
       setValue: (path) => (path === null || isFolder(path) || isFile(path)) && setValue(path),
       setExpanded: (paths) => paths.every(isFolder) && setExpanded(paths),
-      expand: (path) =>
-        isFolder(path) && setExpanded([...new Set([...store.get().expanded, ...parentFolders(path), path])]),
-      collapse: (path) => isFolder(path) && setExpanded(store.get().expanded.filter((open) => open !== path)),
+      expand: (name) => {
+        const path = folderOf(name);
+        return (
+          isFolder(path) && setExpanded([...new Set([...store.get().expanded, ...foldersAround(path), path])])
+        );
+      },
+      collapse: (name) => {
+        const path = folderOf(name);
+        return isFolder(path) && setExpanded(store.get().expanded.filter((open) => open !== path));
+      },
+      reveal: (name, { focus = false } = {}) => {
+        const target = name ?? store.get().value;
+        if (target == null) return false;
+        const path = isFile(target) ? target : folderOf(target);
+        if (!isFile(path) && !isFolder(path)) return false;
+        const around = foldersAround(path);
+        if (!setExpanded([...new Set([...store.get().expanded, ...around])])) return false;
+        // The controller reads `undefined` until the Tree attaches it, and has nothing to show without a page.
+        if (focus && controller.getExpanded() !== undefined) controller.reveal(path);
+        else context.element("item", path)?.scrollIntoView({ block: "nearest" });
+        return true;
+      },
       get select() {
         if (!store.get().canSelect) return undefined;
         return (path: string) => {
@@ -424,7 +525,7 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
         if (opened && path && path === value && isFile(path)) select(path, event);
       },
       syncTree,
-      treeState: (state) => treeState(state.label, state.items),
+      treeState: (state) => treeState(state.label, state.items, state.canLoad),
       bindItem: (el, path) => {
         if (known.has(path)) return;
         known.add(path);
@@ -442,6 +543,7 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
         };
       },
     };
+    return api;
   },
   slots: (slot) => ({
     root: slot<BaseSlotProps, FileTreeTreeState>({
@@ -517,7 +619,7 @@ export const fileTreePrimitive: FileTreePrimitive = definePrimitive<
   agent: {
     actions: ["expand", "collapse", "select"],
     items: (api: FileTreeApi) => {
-      const { branches, leaves } = valuesOf(itemsOf(api.getEntries()));
+      const { branches, leaves } = valuesOf(api.getItems());
       return [...branches, ...leaves].map((path) => ({ value: path, label: path }));
     },
     closed: true,

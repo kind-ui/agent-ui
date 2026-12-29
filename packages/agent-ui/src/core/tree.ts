@@ -27,3 +27,29 @@ export const treeValues = (items: readonly TreeItemData[]): { branches: string[]
   }
   return { branches, leaves };
 };
+
+/**
+ * Tree data with each chain of folders that hold only one folder joined into one row, as editors show `src/lib`:
+ * the row's value is the innermost folder's path and its label the joined names. `aliases` maps each folder joined
+ * away to the row that holds it. A folder with no children yet stays its own row, since what it holds isn't known.
+ */
+export const compactFolders = (
+  items: readonly TreeItemData[],
+): { items: TreeItemData[]; aliases: Map<string, string> } => {
+  const aliases = new Map<string, string>();
+  const compact = (level: readonly TreeItemData[]): TreeItemData[] =>
+    level.map((item) => {
+      if (!item.children) return item;
+      let row = item;
+      const joined: string[] = [];
+      for (let only = row.children?.[0]; row.children?.length === 1 && only?.children?.length; ) {
+        joined.push(row.value);
+        row = { ...only, label: `${row.label}/${only.label}` };
+        only = row.children?.[0];
+      }
+      for (const path of joined) aliases.set(path, row.value);
+      const children = compact(row.children ?? []);
+      return { ...row, children };
+    });
+  return { items: compact(items), aliases };
+};
