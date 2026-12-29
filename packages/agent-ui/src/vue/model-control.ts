@@ -16,13 +16,14 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
+import { Kbd } from "./kbd.js";
 import { SettingsMenuRows } from "./settings-menu.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
 // `onAction`, whose presence offers the `actions` and `run`, is declared a function prop instead, which `@action` binds.
 const primitive = Object.defineProperty(
   Object.assign((options: never) => modelControlPrimitive(options), modelControlPrimitive, {
-    options: { ...modelControlPrimitive.options, onAction: "action" },
+    options: { ...modelControlPrimitive.options, onAction: "action", onMultipleChange: "action" },
   }),
   "name",
   { value: modelControlPrimitive.name },
@@ -42,10 +43,14 @@ export type ModelControlAction = Omit<NonNullable<ModelControlOptions["actions"]
   icon?: Icon;
 };
 
-const triggerContent = ({ model, effort }: Pick<ModelControlTriggerState, "model" | "effort">) => [
+const triggerContent = ({ model, effort, shortcut }: ModelControlTriggerState) => [
   model.icon !== undefined ? h(KindMenuItemIcon, null, () => kindIcon(model.icon)) : null,
+  model.harness
+    ? h("span", { "data-kind-badge": "", "data-model-control-harness": "" }, model.harness)
+    : null,
   h("span", { "data-model-control-model": "" }, model.label),
   ...(effort ? [" ", h("span", { "data-model-control-effort": "" }, effort.label)] : []),
+  shortcut ? h(Kbd, { keys: shortcut, "aria-hidden": "true" }) : null,
   h("span", { "data-menu-chevron": "" }),
 ];
 
@@ -65,11 +70,17 @@ export const ModelControlTrigger = defineComponent({
       h(parts.Trigger, null, {
         default: ({ state }: { state: ModelControlTriggerState }) => {
           const trigger = menuTriggerProps(state);
-          const shown: ModelControlTriggerState = { ...trigger, model: state.model, effort: state.effort };
+          const shown: ModelControlTriggerState = {
+            ...trigger,
+            model: state.model,
+            effort: state.effort,
+            attributes: state.attributes,
+            shortcut: state.shortcut,
+          };
           // Hidden from agents, which use the Model Control's own actions.
           return h(
             MenuTrigger,
-            { ...trigger, "data-agent-hidden": "", ...attrs },
+            { ...state.attributes, ...trigger, "data-agent-hidden": "", ...attrs },
             {
               render: slots.render,
               default: () => (slots.default ? slots.default({ state: shown }) : triggerContent(shown)),
@@ -94,13 +105,13 @@ export const ModelControlContent = defineComponent({
         default: ({ state }: { state: SettingsMenuContentState }) =>
           h(
             KindMenuContent,
-            { align: "start", sideOffset: 6, ...attrs },
+            { align: "start", sideOffset: 6, "aria-label": state.menuLabel, ...attrs },
             {
               render: slots.render,
               default: () =>
                 slots.default
                   ? slots.default({ state })
-                  : h(SettingsMenuRows, { rows: state.rows, notes: state.notes }),
+                  : h(SettingsMenuRows, { rows: state.rows, notes: state.notes, options: state }),
             },
           ),
       });
@@ -117,12 +128,23 @@ const defaultParts = () => [h(ModelControlTrigger), h(ModelControlContent)];
 export const ModelControl = defineComponent({
   name: "ModelControl",
   inheritAttrs: false,
-  setup(_, { attrs, slots }) {
+  setup(_, { attrs, slots, emit }) {
+    const updateMultiple: NonNullable<ModelControlOptions["onMultipleChange"]> = (value) =>
+      emit("update:multiple", value);
     return () =>
-      h(parts.Root, attrs, {
-        ...slots,
-        default: ({ state }: { state: MenuPartState }) =>
-          h(KindMenu, menuProps(state), { default: slots.default ?? defaultParts }),
-      });
+      h(
+        parts.Root,
+        {
+          ...attrs,
+          ...(attrs.onMultipleChange == null && attrs["onUpdate:multiple"]
+            ? { onMultipleChange: updateMultiple }
+            : {}),
+        },
+        {
+          ...slots,
+          default: ({ state }: { state: MenuPartState }) =>
+            h(KindMenu, menuProps(state), { default: slots.default ?? defaultParts }),
+        },
+      );
   },
 }) as unknown as typeof parts.Root;

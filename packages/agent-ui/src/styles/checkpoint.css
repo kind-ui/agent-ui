@@ -133,9 +133,11 @@
     }
   }
 
-  /* Why a scope can't be restored, under its label: a flex item, so its words join the radio's name after a space. */
+  :where([data-slot="kind-checkpoint"]) [data-checkpoint-option-description],
   :where([data-slot="kind-checkpoint"]) [data-checkpoint-option-reason] {
     flex-basis: 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     padding-inline-start: calc(1rem + 10px);
     padding-block-end: 4px;
     font-size: var(--kind-text-xs);

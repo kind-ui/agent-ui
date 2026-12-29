@@ -13,7 +13,7 @@ import { costModels } from "../../shared/model-selector.js";
 const { host, record } = controlHost();
 
 const page =
-  ({ refusing = false }: { refusing?: boolean } = {}) =>
+  ({ refusing = false, controlled = false }: { refusing?: boolean; controlled?: boolean } = {}) =>
   (root: HTMLElement) => {
     defineModelControl();
     const wrapper = Object.assign(document.createElement("div"), { className: "p-6" });
@@ -29,6 +29,19 @@ const page =
     control.defaultValues = { fast: false };
     control.actions = modelActions;
     control.canRun = true;
+    if (controlled) {
+      const button = Object.assign(document.createElement("button"), {
+        type: "button",
+        textContent: "Open effort",
+      });
+      button.addEventListener("click", () => {
+        control.openRow = "effort";
+      });
+      wrapper.append(button);
+      control.shortcut = "mod+k";
+      control.rowShortcuts = { effort: "mod+e" };
+      control.triggerProps = { id: "model-button", "data-host-trigger": "model" };
+    }
     control.addEventListener("modelchange", (event) => {
       record("model")(event.detail.value, event.detail);
       if (refusing) event.preventDefault();
@@ -61,4 +74,9 @@ const cost = (root: HTMLElement) => {
   root.append(wrapper);
 };
 
-export const cases = { cost, all: page(), refusing: page({ refusing: true }) };
+export const cases = {
+  cost,
+  all: page(),
+  controlled: page({ controlled: true }),
+  refusing: page({ refusing: true }),
+};

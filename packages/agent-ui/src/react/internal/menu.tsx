@@ -88,6 +88,7 @@ export function kindIcon(icon: unknown): ReactNode {
 }
 
 export type KindMenuItemContentProps = {
+  badge?: string | undefined;
   /** An image URL, an `SvgIcon` such as a model's mark, or an element such as an inline `svg`. */
   icon?: unknown;
   label: string;
@@ -102,10 +103,22 @@ export type KindMenuItemContentProps = {
  * A data row's icon and text, the label over an optional description, then its trailing `meta`, as menus built on
  * `menuBase` draw them.
  */
-export function KindMenuItemContent({ icon, label, description, meta, metaLabel }: KindMenuItemContentProps) {
+export function KindMenuItemContent({
+  icon,
+  badge,
+  label,
+  description,
+  meta,
+  metaLabel,
+}: KindMenuItemContentProps) {
   return (
     <>
       {icon !== undefined ? <KindMenuItemIcon>{kindIcon(icon)}</KindMenuItemIcon> : null}
+      {badge ? (
+        <span data-kind-badge="" data-model-control-harness="">
+          {badge}
+        </span>
+      ) : null}
       <span data-menu-text="">
         <span>{label}</span>
         {description ? <span data-menu-description="">{description}</span> : null}

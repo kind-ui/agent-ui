@@ -1,5 +1,6 @@
 import {
   type CheckpointApi,
+  type CheckpointChoiceOptions,
   type CheckpointOptions,
   type CheckpointRestoreDetails,
   type CheckpointScopeState,
@@ -37,50 +38,83 @@ const write = <Target extends object, Key extends keyof Target>(
 };
 
 type DialogElement = Element & { controller?: unknown; dismissible?: boolean };
-type GroupElement = HTMLElement & { controller?: unknown; defaultValue?: string | null };
+type GroupElement = HTMLElement & { controller?: unknown; defaultValue?: string | null; readOnly?: boolean };
 
-// The scope's label and radios, built from its data and before the group connects, since a Radio group reads
-// `defaultValue` as it connects. Drawn again only for a new list of scopes.
 const drawn = new WeakMap<Element, CheckpointScopeState["options"]>();
+const ownedGroups = new WeakSet<Element>();
 const drawScope = (part: Element | null, scope: CheckpointScopeState) => {
-  if (!part || drawn.get(part) === scope.options || !(drawn.has(part) || !part.firstElementChild)) return;
-  drawn.set(part, scope.options);
-  const document = part.ownerDocument;
-  const template = document.createElement("template");
-  template.innerHTML = '<span aria-hidden="true" data-checkpoint-scope-label></span>';
-  const label = template.content.firstElementChild as Element;
-  label.textContent = scope.label;
-  const group = document.createElement("ui-radio-group") as GroupElement;
-  group.controller = scope.controller;
-  group.defaultValue = scope.defaultValue;
-  group.ariaLabel = scope.label;
-  group.setAttribute("data-agent-hidden", "");
-  for (const option of scope.options) {
-    const row = document.createElement("label");
-    row.setAttribute("data-checkpoint-option", "");
-    const radio = document.createElement("ui-radio");
-    radio.setAttribute("value", option.value);
-    radio.toggleAttribute("disabled", option.disabled);
-    radio.append(document.createElement("ui-radio-indicator"));
-    row.append(radio, option.label);
-    if (option.reason) {
-      const reason = document.createElement("span");
-      reason.setAttribute("data-checkpoint-option-reason", "");
-      reason.textContent = option.reason;
-      row.append(reason);
-    }
-    group.append(row);
+  if (!part) return;
+  let group = part.querySelector<GroupElement>("ui-radio-group");
+  if (!group && !part.firstElementChild) {
+    const document = part.ownerDocument;
+    group = document.createElement("ui-radio-group") as GroupElement;
+    group.controller = scope.controller;
+    group.defaultValue = scope.defaultValue;
+    group.ariaLabel = scope.label;
+    group.setAttribute("data-agent-hidden", "");
+    ownedGroups.add(group);
+    const label = document.createElement("span");
+    label.ariaHidden = "true";
+    label.setAttribute("data-checkpoint-scope-label", "");
+    label.textContent = scope.label;
+    const wrapper = document.createElement("kind-internal-radio");
+    wrapper.append(group);
+    part.append(label, wrapper);
   }
-  const wrapper = document.createElement("kind-internal-radio");
-  wrapper.append(group);
-  part.replaceChildren(label, wrapper);
+  if (!group) return;
+  write(group, "controller", scope.controller);
+  if (ownedGroups.has(group) && drawn.get(group) !== scope.options) {
+    drawn.set(group, scope.options);
+    const document = part.ownerDocument;
+    const rows = new Map(
+      [...group.querySelectorAll(":scope > [data-checkpoint-option]")].map((row) => [
+        row.firstElementChild?.getAttribute("value"),
+        row,
+      ]),
+    );
+    let next = group.firstElementChild;
+    for (const option of scope.options) {
+      const row = rows.get(option.value) ?? document.createElement("label");
+      rows.delete(option.value);
+      row.setAttribute("data-checkpoint-option", "");
+      let radio = row.firstElementChild;
+      if (!radio) {
+        radio = document.createElement("ui-radio");
+        radio.setAttribute("value", option.value);
+        radio.append(document.createElement("ui-radio-indicator"));
+        row.append(radio, document.createTextNode(""));
+      }
+      radio.toggleAttribute("disabled", option.disabled);
+      if (radio.nextSibling && radio.nextSibling.textContent !== option.label)
+        radio.nextSibling.textContent = option.label;
+      for (const [attribute, text] of [
+        ["data-checkpoint-option-description", option.description],
+        ["data-checkpoint-option-reason", option.reason],
+      ] as const) {
+        const current = row.querySelector(`[${attribute}]`);
+        if (text) {
+          const detail = current ?? document.createElement("span");
+          detail.setAttribute(attribute, "");
+          if (detail.textContent !== text) detail.textContent = text;
+          if (!current) row.append(detail);
+        } else current?.remove();
+      }
+      if (row !== next) group.insertBefore(row, next);
+      next = row.nextElementSibling;
+    }
+    for (const row of rows.values()) row.remove();
+  }
+  write(group, "readOnly", scope.readOnly);
+  if (!scope.readOnly && scope.controller.getValue() !== scope.defaultValue)
+    scope.controller.setValue(scope.defaultValue);
 };
-type ContentElement = Element & { initialFocus?: string; ariaBusy: string | null };
+type ContentElement = Element & { initialFocus?: string };
 
 /**
  * `<kind-checkpoint label="Checkpoint" description="Before editing auth.ts">` fills in its parts when it has no
  * children. The `can-restore` attribute shows Restore, which opens a dialog; the dialog's Restore fires `restore`
- * with the chosen `scope`: call `event.detail.waitUntil(promise)` to keep the dialog open until it settles.
+ * with the chosen `scope`, or `restorechoice` with the ID when `restoreChoices` is set. Call
+ * `event.detail.waitUntil(promise)` to keep the dialog open until it settles.
  * `can-compare` shows Compare in the dialog, which fires `compare`. `scopes`, `changes` and the counts are properties.
  */
 export function defineCheckpoint(): void {
@@ -91,14 +125,34 @@ export function defineCheckpoint(): void {
   createParts(checkpointPrimitive, {
     root: {
       tag: "kind-checkpoint",
-      kinds: { canRestore: "boolean", canCompare: "boolean" },
+      kinds: {
+        canRestore: "boolean",
+        canCompare: "boolean",
+        // Unlike a reflected boolean, false opts in and does not remove the attribute.
+        restoring: (attribute) => (attribute === null ? undefined : attribute !== "false"),
+      },
       defaults: { agentConfirm: true },
       // Without the attribute, the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
-        const { canRestore, canCompare } = el as KindCheckpointElement;
+        const { canRestore, canCompare, restoreChoices } = el as KindCheckpointElement;
         return {
           messages: elementMessages(el),
-          ...(canRestore ? {} : { onRestore: undefined }),
+          ...(!canRestore
+            ? { onRestore: undefined }
+            : restoreChoices
+              ? {
+                  onRestore: (value: string) => {
+                    const promises: Promise<unknown>[] = [];
+                    el.dispatchEvent(
+                      new CustomEvent("restorechoice", {
+                        composed: true,
+                        detail: { value, waitUntil: (promise: Promise<unknown>) => promises.push(promise) },
+                      }),
+                    );
+                    return Promise.all(promises);
+                  },
+                }
+              : {}),
           ...(canCompare ? {} : { onCompare: undefined }),
         };
       },
@@ -145,7 +199,7 @@ export function defineCheckpoint(): void {
           fill(el.querySelector("[data-checkpoint-point]"), point);
           fill(el.querySelector("[data-checkpoint-loss-text]"), description);
           fill(el.querySelector("[data-checkpoint-note]"), note);
-          if (state.scopes.length > 1)
+          if (state.choices ? state.choices.length > 0 : state.scopes.length > 1)
             drawScope(el.querySelector("kind-checkpoint-scope"), api.scopeState(state));
           fill(el.querySelector("[data-checkpoint-outcome]"), state.outcome);
           fill(el.querySelector("[data-checkpoint-outcome-meta]"), state.outcomeMeta);
@@ -180,17 +234,23 @@ export function defineCheckpoint(): void {
 export type KindCheckpointEvents = {
   openchange: UiChangeEvent<boolean, AlertDialogOpenChangeReason>;
   restore: CustomEvent<{ value: CheckpointRestoreDetails } & Pick<UiActionDetail, "waitUntil">>;
+  restorechoice: CustomEvent<{ value: string } & Pick<UiActionDetail, "waitUntil">>;
   compare: CustomEvent<{ value: ActionDetails } & Pick<UiActionDetail, "waitUntil">>;
 };
 
 export interface KindCheckpointElement
   extends UiElement<KindCheckpointEvents>,
-    AttributeProperties<typeof checkpointPrimitive, "api" | "open" | "followController"> {
+    AttributeProperties<
+      typeof checkpointPrimitive,
+      "api" | "open" | "followController" | "restoring" | "restoreChoices"
+    > {
   messages?: CheckpointOptions["messages"];
   labels?: CheckpointOptions["labels"];
   canRestore: boolean;
   canCompare: boolean;
   open: boolean;
+  restoring?: boolean;
+  restoreChoices?: CheckpointChoiceOptions["restoreChoices"];
   followController?: FollowController;
   api: Pick<CheckpointApi, "isOpen" | "setOpen">;
 }

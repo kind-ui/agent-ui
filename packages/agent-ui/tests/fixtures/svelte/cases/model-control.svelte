@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["all", "refusing", "cost"];
+  export const variants = ["all", "refusing", "cost", "controlled"];
 </script>
 
 <script lang="ts">
@@ -20,6 +20,8 @@
   import { costModels } from "../../shared/model-selector.js";
 
   let { variant }: { variant: string; params: URLSearchParams } = $props();
+  let open = $state(false);
+  let openRow = $state<string | null>(null);
 
   const { host, record } = controlHost();
   expose({ kindHost: host });
@@ -31,8 +33,16 @@
   </div>
 {:else}
   <div class="p-6">
+    {#if variant === "controlled"}<button type="button" onclick={() => { open = true; openRow = "effort"; }}>Open effort</button>{/if}
     <ModelControl
       id="control"
+      open={variant === "controlled" ? open : undefined}
+      openRow={variant === "controlled" ? openRow : undefined}
+      onOpenChange={(next) => { open = next; if (!next) openRow = null; }}
+      onOpenRowChange={(next) => { openRow = next; }}
+      shortcut={variant === "controlled" ? "mod+k" : undefined}
+      rowShortcuts={variant === "controlled" ? { effort: "mod+e" } : undefined}
+      triggerProps={variant === "controlled" ? { id: "model-button", "data-host-trigger": "model" } : undefined}
       models={moreModels}
       {levels}
       {contextWindows}

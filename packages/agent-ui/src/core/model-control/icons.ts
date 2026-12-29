@@ -43,22 +43,29 @@ export const MODEL_MARKS = {
   },
 } as const satisfies Record<string, SvgIcon>;
 
-const FAMILIES: [RegExp, SvgIcon][] = [
-  [/claude|anthropic/, MODEL_MARKS.claude],
-  [/openai|codex|(^|[^a-z0-9])(chat)?gpt|(^|[^a-z0-9])o\d/, MODEL_MARKS.gpt],
-  [/gemini/, MODEL_MARKS.gemini],
-  [/grok|(^|[^a-z0-9])x-?ai([^a-z0-9]|$)/, MODEL_MARKS.grok],
-  [/(^|[^a-z0-9])mai([^a-z0-9]|$)/, MODEL_MARKS.mai],
-  [/mistral|mixtral|pixtral|codestral|devstral|magistral|ministral/, MODEL_MARKS.mistral],
+export type ModelFamily = keyof typeof MODEL_MARKS;
+
+const FAMILIES: [RegExp, ModelFamily][] = [
+  [/claude|anthropic/i, "claude"],
+  [/openai|codex|(^|[^a-z0-9])(chat)?gpt|(^|[^a-z0-9])o\d/i, "gpt"],
+  [/gemini/i, "gemini"],
+  [/grok|(^|[^a-z0-9])x-?ai([^a-z0-9]|$)/i, "grok"],
+  [/(^|[^a-z0-9])mai([^a-z0-9]|$)/i, "mai"],
+  [/mistral|mixtral|pixtral|codestral|devstral|magistral|ministral/i, "mistral"],
 ];
+
+/** The known family of a model slug or display name, or `undefined` when it isn't recognized. */
+export function modelFamily(slug: string): ModelFamily | undefined {
+  return FAMILIES.find(([pattern]) => pattern.test(slug))?.[1];
+}
 
 /**
  * The mark of a model's family, read from its `id`, `name` and `group`: Claude, GPT (and the o-series), Gemini,
  * Grok, MAI or Mistral. `undefined` for any other.
  */
 export function modelIcon(model: Pick<ModelOption<unknown>, "id" | "name" | "group">): SvgIcon | undefined {
-  const text = `${model.id} ${model.name} ${model.group ?? ""}`.toLowerCase();
-  return FAMILIES.find(([pattern]) => pattern.test(text))?.[1];
+  const family = modelFamily(`${model.id} ${model.name} ${model.group ?? ""}`);
+  return family && MODEL_MARKS[family];
 }
 
 /**

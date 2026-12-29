@@ -2,7 +2,7 @@ import { type CheckpointOptions, createFollowController } from "@kind-ui/agent-u
 import type { AgentAction } from "@ui-sdk/react/agent";
 import { useEffect, useRef, useState } from "react";
 import { Checkpoint } from "../../../../src/react/checkpoint.js";
-import { checkpointHost, SCOPED } from "../../shared/checkpoint.js";
+import { checkpointHost, RESTORE_CHOICES, SCOPED } from "../../shared/checkpoint.js";
 
 const { host, restore, compare } = checkpointHost();
 
@@ -48,9 +48,34 @@ function Checkpoints({
   );
 }
 
+function CustomChoices() {
+  const [choice, setChoice] = useState("");
+  const [restoring, setRestoring] = useState(false);
+  const [restored, setRestored] = useState(false);
+  return (
+    <div className="flex w-[28rem] flex-col gap-4 p-6">
+      <Checkpoint
+        id="checkpoint"
+        restoreChoices={RESTORE_CHOICES}
+        restoring={restoring}
+        restored={restored}
+        onRestore={(choiceId) => {
+          setChoice(choiceId);
+          setRestoring(true);
+        }}
+      />
+      <p data-choice>{choice}</p>
+      <button type="button" onClick={() => setRestored(true)} data-finish>
+        Finish restore
+      </button>
+    </div>
+  );
+}
+
 export const cases = {
   all: () => <Checkpoints />,
   reduced: () => <Checkpoints motion="reduced" />,
   scoped: () => <Checkpoints scoped />,
   "outside-conversation": () => <Checkpoints scoped outside />,
+  choices: () => <CustomChoices />,
 };

@@ -41,6 +41,7 @@ export const menuIcon = (document: Document, icon: unknown): HTMLElement => {
 
 /** A data row's icon, label and description. An `icon` is an image URL, an `SvgIcon`, or an element that is copied. */
 export type MenuItemContent = {
+  badge?: string | undefined;
   label: string;
   description?: string | undefined;
   icon?: unknown;
@@ -64,7 +65,8 @@ export const drawMenuItemContent = (target: Element, row: MenuItemContent, extra
     last.description === row.description &&
     last.icon === row.icon &&
     last.meta === row.meta &&
-    last.metaLabel === row.metaLabel
+    last.metaLabel === row.metaLabel &&
+    last.badge === row.badge
   )
     return;
   drawnContent.set(target, {
@@ -73,6 +75,7 @@ export const drawMenuItemContent = (target: Element, row: MenuItemContent, extra
     icon: row.icon,
     meta: row.meta,
     metaLabel: row.metaLabel,
+    badge: row.badge,
   });
   const document = target.ownerDocument;
   const text = menuElement(document, "span", { "data-menu-text": "" });
@@ -80,6 +83,9 @@ export const drawMenuItemContent = (target: Element, row: MenuItemContent, extra
   if (row.description)
     text.append(menuElement(document, "span", { "data-menu-description": "" }, row.description));
   const icon = row.icon === undefined ? [] : [menuIcon(document, row.icon)];
+  const badge = row.badge
+    ? [menuElement(document, "span", { "data-kind-badge": "", "data-model-control-harness": "" }, row.badge)]
+    : [];
   const meta = row.meta
     ? [
         menuElement(
@@ -93,7 +99,7 @@ export const drawMenuItemContent = (target: Element, row: MenuItemContent, extra
           : []),
       ]
     : [];
-  target.replaceChildren(...icon, text, ...meta, ...extra);
+  target.replaceChildren(...icon, ...badge, text, ...meta, ...extra);
 };
 
 // A Kind menu's own trigger, inside its `[data-menu-part=trigger]`, takes its look from the component's stylesheet.

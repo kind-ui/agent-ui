@@ -20,6 +20,7 @@ import {
   menuElement as element,
   placeMenuChild as place,
 } from "./internal/menu.js";
+import { defineKbd } from "./kbd.js";
 
 const DEFAULT_PARTS = `<kind-internal-menu><ui-menu><kind-settings-menu-trigger><ui-menu-trigger><button type="button" data-agent-hidden><span data-menu-trigger-icon aria-hidden="true"></span></button></ui-menu-trigger></kind-settings-menu-trigger><kind-settings-menu-content><ui-menu-content side-offset="6" align="start"></ui-menu-content></kind-settings-menu-content></ui-menu></kind-internal-menu>`;
 
@@ -221,12 +222,16 @@ const drawChoice = (
  * person's focus and highlight survive a change of `settings` or `values` while the menu is open. Model Control draws
  * its rows with it too.
  */
-export const drawSettingsRows = (parent: Element, { rows, notes }: SettingsMenuContentState) => {
+export const drawSettingsRows = (
+  parent: Element,
+  { rows, notes, actions, openRow, shortcuts }: SettingsMenuContentState,
+) => {
   const document = parent.ownerDocument;
   const existing = new Map<string, Element>();
   for (const row of parent.querySelectorAll(":scope > [data-row]"))
     existing.set(row.getAttribute("data-row") ?? "", row);
   let previous: Element | null = null;
+  let active: HTMLElementTagNameMap["ui-menu-sub"] | undefined;
   for (const row of rows) {
     let el = existing.get(row.id);
     existing.delete(row.id);
@@ -238,8 +243,61 @@ export const drawSettingsRows = (parent: Element, { rows, notes }: SettingsMenuC
     el = row.type === "toggle" ? drawToggle(document, el, row) : drawChoice(document, el, row);
     place(parent, el, previous ? previous.nextElementSibling : parent.firstElementChild);
     previous = el;
+    const trigger = row.type === "choice" ? el.querySelector(":scope > ui-menu-sub-trigger") : el;
+    if (trigger) {
+      const hint = shortcuts?.get(row.id);
+      if (trigger.ariaKeyShortcuts !== (hint?.aria ?? null)) trigger.ariaKeyShortcuts = hint?.aria ?? null;
+      const existingKbd = trigger.querySelector(":scope > kind-kbd");
+      if (hint) {
+        const kbd = existingKbd ?? element(document, "kind-kbd", { "aria-hidden": "true" });
+        if (kbd.getAttribute("keys") !== hint.keys) kbd.setAttribute("keys", hint.keys);
+        if (!existingKbd) {
+          kbd.append(document.createElement("kbd"));
+          trigger.insertBefore(
+            kbd,
+            trigger.querySelector(":scope > [data-menu-chevron], :scope > [data-menu-switch]"),
+          );
+        }
+      } else existingKbd?.remove();
+    }
+    if (openRow !== undefined && el.localName === "ui-menu-sub") {
+      const submenu = el as HTMLElementTagNameMap["ui-menu-sub"];
+      const content = submenu.querySelector(":scope > ui-menu-sub-content");
+      if (content?.getAttribute("data-model-control-row") !== row.id)
+        content?.setAttribute("data-model-control-row", row.id);
+      if (row.id === openRow) active = submenu;
+      else if (submenu.open) submenu.open = false;
+    }
   }
   for (const row of existing.values()) row.remove();
+  if (active && !active.open) active.open = true;
+  const actionSeparator = parent.querySelector(":scope > [data-model-control-actions]");
+  const actionItems = new Map(
+    [...parent.querySelectorAll(":scope > [data-model-control-action]")].map((item) => [
+      item.getAttribute("value"),
+      item,
+    ]),
+  );
+  if (actions?.length) {
+    previous = next(
+      parent,
+      actionSeparator ?? element(document, "ui-menu-separator", { "data-model-control-actions": "" }),
+      previous,
+    );
+    for (const action of actions) {
+      const item =
+        actionItems.get(action.value) ??
+        element(document, "ui-menu-item", {
+          value: action.value,
+          "data-model-control-action": "",
+        });
+      actionItems.delete(action.value);
+      if (item.getAttribute("label") !== action.label) item.setAttribute("label", action.label);
+      drawMenuItemContent(item, action);
+      previous = next(parent, item, previous);
+    }
+  } else actionSeparator?.remove();
+  for (const item of actionItems.values()) item.remove();
   const separator = parent.querySelector(":scope > ui-menu-separator[data-menu-note-separator]");
   const existingNotes = parent.querySelectorAll(":scope > [data-menu-note]");
   if (notes.length) {
@@ -269,6 +327,7 @@ export const drawSettingsRows = (parent: Element, { rows, notes }: SettingsMenuC
 export function defineSettingsMenu(): void {
   if (customElements.get("kind-settings-menu")) return;
   defineInternalMenu();
+  defineKbd();
   createParts(settingsMenuPrimitive, {
     root: {
       tag: "kind-settings-menu",

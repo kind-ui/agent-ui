@@ -10,6 +10,7 @@ import {
   MODEL_MARKS,
   modelControlPrimitive,
   modelEffort,
+  modelFamily,
   modelIcon,
   settingsMenuPrimitive,
   svgIconBody,
@@ -24,6 +25,12 @@ const models = [
   { id: "big", name: "Big" },
   { id: "small", name: "Small", efforts: ["low", "medium"] },
 ];
+
+test("modelFamily resolves provider-qualified and case-insensitive slugs", () => {
+  assert.equal(modelFamily("anthropic/CLAUDE-opus-5.5"), "claude");
+  assert.equal(modelFamily("openai/codex-mini"), "gpt");
+  assert.equal(modelFamily("vendor/custom-model"), undefined);
+});
 
 test("locked settings keep their value and refuse changes with the host's reason", () => {
   const options = {
@@ -91,6 +98,122 @@ test("the trigger describes a host-supplied effort label without adding a select
   assert.equal(trigger.effort?.label, "Prompt override");
   const effort = instance.api.getSettings().find((row) => row.id === "effort");
   assert.ok(effort.options.every((option) => option.value !== "prompt"));
+  instance.destroy();
+});
+
+test("Model Control opens a requested choice row, and keeps a controlled choice until the host updates it", () => {
+  const changes = [];
+  const options = {
+    models,
+    levels,
+    defaultOpen: true,
+    openRow: "effort",
+    onOpenRowChange: (row, details) => changes.push([row, details.reason]),
+  };
+  const instance = modelControlPrimitive(options);
+  assert.equal(instance.api.getOpenRow(), "effort");
+  assert.equal(instance.api.setOpenRow("missing"), false);
+  assert.equal(instance.api.setOpenRow("model"), true);
+  assert.deepEqual(changes, [["model", "imperative"]]);
+  assert.equal(instance.api.getOpenRow(), "effort");
+  instance.setOptions({ ...options, openRow: "model" });
+  assert.equal(instance.api.getOpenRow(), "model");
+  instance.api.setOpen(false);
+  assert.equal(instance.api.getOpenRow(), null);
+  instance.destroy();
+});
+
+test("Model Control starts in a default row and clears it when the menu closes", () => {
+  const instance = modelControlPrimitive({ models, levels, defaultOpenRow: "effort" });
+  assert.equal(instance.api.getOpenRow(), null);
+  instance.api.setOpen(true);
+  assert.equal(instance.api.getOpenRow(), "effort");
+  instance.api.setOpen(false);
+  instance.api.setOpen(true);
+  assert.equal(instance.api.getOpenRow(), null);
+  instance.destroy();
+});
+
+test("fan-out changes only the selected model's settings and can return to a single target", () => {
+  const targets = [
+    { model: "big", effort: "high" },
+    {
+      model: "small",
+      effort: "medium",
+      settings: [{ type: "toggle", id: "fast", label: "Fast mode" }],
+    },
+  ];
+  const changes = [];
+  const instance = modelControlPrimitive({
+    models,
+    levels,
+    multiple: targets,
+    onMultipleChange: (value) => changes.push(value),
+  });
+  const rows = instance.api.getSettings();
+  const effort = rows.find((row) => row.label === "Effort: Small");
+  const fast = rows.find((row) => row.label === "Fast mode: Small");
+  assert.equal(instance.api.setValue(effort.id, "high"), false);
+  assert.equal(instance.api.setValue(effort.id, "low"), true);
+  assert.equal(instance.api.toggle(fast.id, true), true);
+  assert.deepEqual(changes, [
+    [targets[0], { ...targets[1], effort: "low" }],
+    [targets[0], { ...targets[1], values: { fast: true } }],
+  ]);
+  assert.equal(instance.api.getSettings().find((row) => row.id === effort.id).value, "medium");
+  assert.equal(instance.api.run("use-one-model"), true);
+  assert.deepEqual(changes[2], [targets[0]]);
+  instance.destroy();
+});
+
+test("fan-out without a change handler keeps each target read-only", () => {
+  const instance = modelControlPrimitive({
+    models,
+    levels,
+    lockedRows: { effort: "" },
+    multiple: [
+      { model: "big", effort: "high" },
+      {
+        model: "small",
+        effort: "medium",
+        settings: [{ type: "toggle", id: "fast", label: "Fast mode" }],
+      },
+    ],
+  });
+  const rows = instance.api.getSettings();
+  const effort = rows.find((row) => row.label === "Effort: Small");
+  const fast = rows.find((row) => row.label === "Fast mode: Small");
+  assert.ok(effort.lockedReason);
+  assert.ok(fast.lockedReason);
+  assert.equal(instance.api.run, undefined);
+  instance.destroy();
+});
+
+test("setValues groups fan-out edits and keeps their IDs out of shared settings", () => {
+  const target = {
+    model: "small",
+    effort: "medium",
+    settings: [{ type: "toggle", id: "fast", label: "Fast mode" }],
+  };
+  const targetChanges = [];
+  const sharedChanges = [];
+  const sharedId = 'target:["small","setting","fast"]';
+  const instance = modelControlPrimitive({
+    models,
+    levels,
+    multiple: [{ model: "big" }, target],
+    settings: [{ type: "toggle", id: sharedId, label: "Shared fast mode" }],
+    onMultipleChange: (value) => targetChanges.push(value),
+    onValuesChange: (values) => sharedChanges.push(values),
+  });
+  const rows = instance.api.getSettings();
+  const effort = rows.find((row) => row.label === "Effort: Small").id;
+  const fast = rows.find((row) => row.label === "Fast mode: Small").id;
+  assert.notEqual(fast, sharedId);
+  assert.equal(instance.api.setValues({ [effort]: "medium", [sharedId]: true }), true);
+  assert.deepEqual(sharedChanges, [{ [sharedId]: true }]);
+  assert.equal(instance.api.setValues({ [effort]: "low", [fast]: true }), true);
+  assert.deepEqual(targetChanges, [[{ model: "big" }, { ...target, effort: "low", values: { fast: true } }]]);
   instance.destroy();
 });
 

@@ -1,4 +1,5 @@
 {
-  "limit": 18300,
-  "notes": "18,270 B measured with shared footer state, built-in locks, disabled level reasons and a display-only effort label. Raised 18,275 to 18,300 (measured 18,283) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles."
+  "limit": 21040,
+  "coreDelta": { "eager": 2370, "total": 2369 },
+  "notes": "21,002 B measured for controlled submenus, shortcut hints, and per-model controls. In ./core the Model Control changes add 2,370 B eager and 2,369 B total."
 }

@@ -5,8 +5,9 @@ import {
   type PrimitiveContext,
   type SlotDefinition,
 } from "@ui-sdk/core";
-import type { MenuData } from "@ui-sdk/core/menu";
+import type { MenuData, MenuOpenChangeReason } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { ariaKeyshortcuts } from "@ui-sdk/core/shortcuts";
 import type {
   ContextWindowOption,
   EffortLevel,
@@ -14,6 +15,7 @@ import type {
   PickerAction,
   SettingsEntry,
   SettingsOption,
+  SettingsValues,
 } from "../../types/index.js";
 import { costNoteOf, costName as defaultCostName } from "../cost.js";
 import { definePrimitive } from "../define-primitive.js";
@@ -26,14 +28,14 @@ import {
   type SettingsBaseState,
   type SettingsMenuAction,
   type SettingsMenuChangeReason,
-  type SettingsMenuChoiceRow,
+  type SettingsMenuContentState,
   type SettingsMenuRow,
   settingsBase,
   settingsChoiceRow,
-  settingsData,
   settingsMenuRows,
 } from "../settings-menu/base.js";
 import { modelIcon } from "./icons.js";
+import { focusOpenRow } from "./open-row.js";
 
 /** `"item-press"`: a person chose in the menu. `"imperative"`: an `api` call, like an agent's `setModel`. */
 export type ModelControlChangeReason = SettingsMenuChangeReason;
@@ -56,6 +58,22 @@ export const MODEL_CONTROL_MODEL = "model";
 export const MODEL_CONTROL_EFFORT = "effort";
 /** The Context window row's id, which Model Control keeps for itself: a host setting with it is left out. */
 export const MODEL_CONTROL_CONTEXT_WINDOW = "context-window";
+
+export type ModelControlTarget = {
+  /** A model's `id`. Use each model at most once. */
+  model: string;
+  /** The effort this model uses, independently of the other models. */
+  effort?: string;
+  /** Settings for this model alone. */
+  settings?: SettingsEntry<unknown>[];
+  /** Values of this model's settings. */
+  values?: SettingsValues;
+};
+
+export type ModelControlTriggerAttributes = {
+  id?: string;
+  [name: `data-${string}`]: string | number | boolean | undefined;
+};
 
 export type ModelControlOptions = SettingsBaseOptions & {
   /**
@@ -172,6 +190,24 @@ export type ModelControlOptions = SettingsBaseOptions & {
    * @default ", 3 times the cost" for "3×", ", the same cost" for "1×", else ", " and the cost
    */
   costName?: (cost: string) => string;
+  /** The submenu to open by row id (such as `"effort"`), or `null` for the main menu. Also set `open` to open the menu. */
+  openRow?: string | null;
+  /** The submenu to open the first time the menu opens, when `openRow` isn't controlled. */
+  defaultOpenRow?: string;
+  /** Called when the open submenu changes. Set `openRow` to take a controlled change. */
+  onOpenRowChange?: (row: string | null, details: ChangeDetails<MenuOpenChangeReason>) => void;
+  /** Key hint on the trigger, in UI SDK shortcut syntax (such as `"mod+k"`). The host handles the shortcut. */
+  shortcut?: string;
+  /** Key hints by row id, in UI SDK shortcut syntax. The host handles the shortcuts. */
+  rowShortcuts?: Record<string, string>;
+  /** `id` and app-owned `data-*` attributes on the default trigger button. */
+  triggerProps?: ModelControlTriggerAttributes;
+  /** Models to run together. With two or more, show each model's own Effort and settings instead of the single-model rows. */
+  multiple?: ModelControlTarget[];
+  /** Proposes new targets after a row changes. “Use one model” proposes the first target alone. */
+  onMultipleChange?:
+    | ((targets: ModelControlTarget[], details: ChangeDetails<ModelControlChangeReason>) => void)
+    | undefined;
 };
 
 export type ModelControlState = SettingsBaseState & {
@@ -205,14 +241,24 @@ export type ModelControlState = SettingsBaseState & {
   costNote: string;
   /** The `costName`, else the default. */
   costName: (cost: string) => string;
+  openRow: string | null;
+  defaultRowPending: boolean;
+  shortcut: string | undefined;
+  rowShortcuts: ModelControlOptions["rowShortcuts"];
+  triggerProps: ModelControlTriggerAttributes | undefined;
+  multiple: ModelControlTarget[];
+  canChangeTargets: boolean;
+  bound: boolean;
 };
 
 /** What the trigger shows beside UI SDK `MenuTrigger`'s props: the model and its current effort. */
 export type ModelControlTriggerState = MenuTriggerState & {
   /** The chosen model's name and icon, or the `label` while none is chosen. */
-  model: { label: string; icon: unknown };
+  model: { label: string; icon: unknown; harness: string | undefined };
   /** The effort's display `label`, available levels and chosen `value`; `undefined` without effort. */
   effort: { label: string; options: SettingsOption<unknown>[]; value: string } | undefined;
+  shortcut: string | undefined;
+  attributes: ModelControlTriggerAttributes & { "aria-keyshortcuts"?: string };
 };
 
 export type ModelControlApi = SettingsBaseApi & {
@@ -222,6 +268,11 @@ export type ModelControlApi = SettingsBaseApi & {
   getEffort: () => string | null;
   /** The context window the chosen model uses, or `null` without context windows. */
   getContextWindow: () => string | null;
+  /** The visible submenu's row id, or `null` while closed. */
+  getOpenRow: () => string | null;
+  /** Opens the menu at a choice row, or closes just the submenu with `null`. */
+  setOpenRow: (row: string | null) => boolean;
+  bindOpenRow: (element: HTMLElement) => () => void;
   /**
    * Chooses a model by its `id`. Offered only while enabled. Returns `false` for an unknown or disabled model, or a
    * refused change. Throws with the reason if the row is locked.
@@ -259,6 +310,11 @@ const NO_LEVELS: EffortLevel[] = [];
 const NO_WINDOWS: ContextWindowOption[] = [];
 const NO_ACTIONS: PickerAction<unknown>[] = [];
 const NO_SETTINGS: SettingsEntry<unknown>[] = [];
+const NO_TARGETS: ModelControlTarget[] = [];
+const USE_ONE_MODEL = "use-one-model";
+const USE_ONE_ACTION = [
+  { value: actionValue(USE_ONE_MODEL), label: "Use one model", icon: undefined },
+] satisfies [SettingsMenuAction];
 
 type Level = EffortLevel | ContextWindowOption;
 
@@ -341,6 +397,7 @@ const modelLists = (models: ModelOption<unknown>[], costName: (cost: string) => 
         value: model.id,
         label: model.name,
         ...(icon !== undefined && { icon }),
+        ...(model.harness && { badge: model.harness }),
         ...(model.disabled && { disabled: true }),
         ...(model.cost && { meta: model.cost, metaLabel: costName(model.cost) }),
       });
@@ -371,7 +428,15 @@ const hostSettings = (settings: SettingsEntry<unknown>[]) =>
       : settings,
   );
 
-const actionValue = (id: string) => `action:${id}`;
+function actionValue(id: string) {
+  return `action:${id}`;
+}
+
+const targetRow = (entries: SettingsEntry<unknown>[], model: string, kind: "effort" | "setting", id = "") => {
+  let key = `target:${JSON.stringify([model, kind, id])}`;
+  while (entries.some((entry) => entry.id === key)) key += ":";
+  return key;
+};
 
 const radios = (name: string, options: SettingsOption<unknown>[]) => ({
   type: "radio-group" as const,
@@ -380,33 +445,33 @@ const radios = (name: string, options: SettingsOption<unknown>[]) => ({
 });
 
 /** The rows as UI SDK Menu data, as `getItems` reads them: the host's rows, and a submenu for each of Model Control's. */
-const toData = (rows: SettingsMenuRow[], settings: SettingsEntry<unknown>[]): MenuData => {
-  const host = settingsData(settings);
-  return rows.map((row) => {
-    const index = settings.findIndex((setting) => setting.id === row.id);
-    if (index !== -1) return host[index] as MenuData[number];
-    const choice = row as SettingsMenuChoiceRow;
+const toData = (rows: SettingsMenuRow[], actions: SettingsMenuAction[]): MenuData => {
+  const data: MenuData = rows.map((row) => {
+    if (row.type === "toggle")
+      return { type: "checkbox", value: row.id, label: row.label, disabled: !!row.lockedReason };
     return {
       type: "submenu" as const,
-      label: choice.label,
+      label: row.label,
+      disabled: !!row.lockedReason,
       items: [
         radios(
-          choice.id,
-          choice.groups.flatMap((group) => group.options),
+          row.id,
+          row.groups.flatMap((group) => group.options),
         ),
-        ...(choice.more
+        ...(row.more
           ? [
               {
                 type: "submenu" as const,
-                label: choice.more.label,
-                items: [radios(choice.id, choice.more.options)],
+                label: row.more.label,
+                items: [radios(row.id, row.more.options)],
               },
             ]
           : []),
-        ...choice.actions.map(({ value, label }) => ({ value, label })),
+        ...row.actions.map(({ value, label }) => ({ value, label })),
       ],
     };
   });
+  return [...data, ...actions.map(({ value, label }) => ({ value, label }))];
 };
 
 const own = (options: ModelControlOptions) => ({
@@ -423,6 +488,11 @@ const own = (options: ModelControlOptions) => ({
   lockedRows: options.lockedRows,
   costNote: costNoteOf(options.costNote, options.models ?? NO_MODELS),
   costName: options.costName ?? defaultCostName,
+  shortcut: options.shortcut,
+  rowShortcuts: options.rowShortcuts,
+  triggerProps: options.triggerProps,
+  multiple: options.multiple ?? NO_TARGETS,
+  canChangeTargets: typeof options.onMultipleChange === "function",
 });
 
 type Context = PrimitiveContext<ModelControlOptions, ModelControlState, string>;
@@ -445,6 +515,8 @@ const ROW_KEYS = [
   "icons",
   "lockedRows",
   "costName",
+  "multiple",
+  "canChangeTargets",
 ] as const;
 
 type RowsInput = Pick<ModelControlState, (typeof ROW_KEYS)[number]>;
@@ -460,6 +532,36 @@ const windowOf = (state: RowsInput) =>
 /** The rows: the host's toggles, then Model, Effort and Context window, each a submenu, then the host's choices. */
 const modelControlRows = (input: RowsInput): SettingsMenuRow[] => {
   const host = settingsMenuRows(hostSettings(input.entries), input.values);
+  if (input.multiple.length > 1) {
+    return [
+      ...host,
+      ...input.multiple.flatMap((target) => {
+        const model = chosenModel({ models: input.models, model: target.model });
+        const name = model?.harness ? `${model.name} (${model.harness})` : (model?.name ?? target.model);
+        const readOnlyReason = input.canChangeTargets ? undefined : "Managed by the host";
+        const rows = settingsMenuRows(target.settings ?? NO_SETTINGS, target.values ?? {}).map((row) => ({
+          ...row,
+          id: targetRow(input.entries, target.model, "setting", row.id),
+          label: `${row.label}: ${name}`,
+          lockedReason: row.lockedReason ?? readOnlyReason,
+        }));
+        if (input.levels.length) {
+          rows.unshift(
+            settingsChoiceRow(
+              {
+                id: targetRow(input.entries, target.model, "effort"),
+                label: `${input.effortLabel}: ${name}`,
+                options: levelOptions(input.levels, model?.efforts),
+                lockedReason: input.lockedRows?.effort || readOnlyReason,
+              },
+              modelEffort(input.levels, model, target.effort),
+            ),
+          );
+        }
+        return rows;
+      }),
+    ];
+  }
   const chosen = chosenModel(input);
   const { main, more } = modelLists(input.models, input.costName, input.icons);
   const actions: SettingsMenuAction[] = input.actions.map(({ id, label, icon }) => ({
@@ -511,6 +613,8 @@ const modelControlRows = (input: RowsInput): SettingsMenuRow[] => {
   return [...rows, ...host.filter((row) => row.type === "choice")];
 };
 
+const targetBatches = new WeakMap<object, ModelControlState["multiple"]>();
+
 const base = settingsBase<ModelControlOptions>({
   kind: "model-control",
   label: "Model",
@@ -527,7 +631,7 @@ const base = settingsBase<ModelControlOptions>({
         effort: options.effort ?? options.defaultEffort ?? null,
         contextWindow: options.contextWindow ?? options.defaultContextWindow ?? null,
       }),
-      hostSettings(entries),
+      (options.multiple?.length ?? 0) > 1 && options.onMultipleChange ? USE_ONE_ACTION : [],
     );
   },
   rows: () => {
@@ -538,6 +642,33 @@ const base = settingsBase<ModelControlOptions>({
   },
   stored: (id, state) => (reserved(id) ? (state as ModelControlState)[OWN[id]] : undefined),
   commit: (id, value, { reason, event, source }, context) => {
+    const state = context.store.get() as ModelControlState;
+    if (state.multiple.length > 1) {
+      const batch = targetBatches.get(context);
+      const targets = batch ?? state.multiple;
+      for (const target of targets) {
+        const setting = target.settings?.find(
+          (setting) => targetRow(state.entries, target.model, "setting", setting.id) === id,
+        );
+        const next =
+          id === targetRow(state.entries, target.model, "effort") && typeof value === "string"
+            ? { ...target, effort: value }
+            : setting && { ...target, values: { ...target.values, [setting.id]: value } };
+        if (next) {
+          if (!context.options().onMultipleChange) return false;
+          const updated = targets.map((each) => (each === target ? next : each));
+          if (batch) {
+            targetBatches.set(context, updated);
+            return true;
+          }
+          return !dispatch(context, "onMultipleChange", updated, {
+            reason: reason as ModelControlChangeReason,
+            ...(event && { event }),
+            ...(source && { source }),
+          });
+        }
+      }
+    }
     if (!reserved(id)) return undefined;
     const change = createChange(context as unknown as Context);
     return change(OWN[id], value as string, {
@@ -547,13 +678,23 @@ const base = settingsBase<ModelControlOptions>({
     });
   },
   onAction: (value, { event, source, keepOpen }, context) => {
-    if ((context.store.get() as ModelControlState).lockedRows?.model) {
+    const state = context.store.get() as ModelControlState;
+    if (state.multiple.length > 1 && value === actionValue(USE_ONE_MODEL)) {
+      if (
+        dispatch(context, "onMultipleChange", state.multiple.slice(0, 1), {
+          reason: "item-press",
+          source,
+          ...(event && { event }),
+        })
+      )
+        keepOpen();
+      return;
+    }
+    if (state.lockedRows?.model) {
       keepOpen();
       return;
     }
-    const action = (context.store.get() as ModelControlState).actions.find(
-      (each) => actionValue(each.id) === value,
-    );
+    const action = state.actions.find((each) => actionValue(each.id) === value);
     if (
       action &&
       dispatch(context, "onAction", action.id, { reason: "item-press", source, ...(event && { event }) })
@@ -599,13 +740,30 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     lockedRows: "value",
     costNote: "string",
     costName: "value",
+    openRow: "value",
+    defaultOpenRow: "string",
+    onOpenRowChange: "callback",
+    shortcut: "string",
+    rowShortcuts: "value",
+    triggerProps: "value",
+    multiple: "value",
+    onMultipleChange: "callback",
   },
   state: (options) => {
     const shown = own(options);
     const model = options.model ?? options.defaultModel ?? null;
     const effort = options.effort ?? options.defaultEffort ?? null;
     const contextWindow = options.contextWindow ?? options.defaultContextWindow ?? null;
-    const state = { ...base.state(options), ...shown, model, effort, contextWindow };
+    const state = {
+      ...base.state(options),
+      ...shown,
+      model,
+      effort,
+      contextWindow,
+      openRow: options.openRow === undefined ? (options.defaultOpenRow ?? null) : options.openRow,
+      defaultRowPending: options.openRow === undefined && options.defaultOpenRow != null,
+      bound: false,
+    };
     // Uncontrolled, each starts on the one the chosen model uses, so the snapshot and the menu agree.
     return {
       ...state,
@@ -619,6 +777,7 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     ...(options.model === undefined ? {} : { model: options.model }),
     ...(options.effort === undefined ? {} : { effort: options.effort }),
     ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
+    ...(options.openRow === undefined ? {} : { openRow: options.openRow, defaultRowPending: false }),
   }),
   controlled: [...base.controlled, "model", "effort", "contextWindow"],
   api: (context) => {
@@ -626,8 +785,103 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     const api = base.api(
       context as unknown as PrimitiveContext<ModelControlOptions, SettingsBaseState, string>,
     );
+    const setValues = api.setValues;
+    api.setValues = (values) => {
+      const { multiple } = store.get();
+      if (multiple.length < 2) return setValues(values);
+      const outer = targetBatches.get(context);
+      targetBatches.set(context, multiple);
+      let accepted: boolean;
+      let updates: ModelControlState["multiple"] | undefined;
+      try {
+        accepted = setValues(values);
+        updates = targetBatches.get(context);
+      } finally {
+        if (outer) targetBatches.set(context, outer);
+        else targetBatches.delete(context);
+      }
+      const canceled =
+        updates &&
+        updates !== multiple &&
+        dispatch(context, "onMultipleChange", updates, { reason: "imperative" });
+      return accepted && !canceled;
+    };
     const change = createChange(context);
     const choose = (id: string, value: string) => api.setValue?.(id, value) ?? false;
+    const choiceRow = (id: string) =>
+      api.getSettings().some((row) => row.id === id && row.type === "choice" && !row.lockedReason);
+    const getOpenRow = () => {
+      const { open, openRow } = store.get();
+      return open && openRow !== null && choiceRow(openRow) ? openRow : null;
+    };
+    let hoverRow: string | null = null;
+    const setOpenRow = (row: string | null) => {
+      if (row !== null && (!choiceRow(row) || !api.setOpen(true))) return false;
+      hoverRow = null;
+      if (store.get().defaultRowPending) store.set({ defaultRowPending: false });
+      return store.get().openRow === row || change("openRow", row, { reason: "imperative" });
+    };
+    const onOpenRow = (id: string, open: boolean, details: ChangeDetails<MenuOpenChangeReason>) => {
+      if (!store.get().open || (!open && store.get().openRow !== id)) return;
+      if (open && !choiceRow(id)) return details.cancel();
+      const next = open ? id : null;
+      const { reason, source, event } = details;
+      if (open) hoverRow = reason === "trigger-hover" ? id : null;
+      if (
+        store.get().openRow !== next &&
+        !change("openRow", next, { reason, source, ...(event && { event }) })
+      )
+        details.cancel();
+    };
+    const rootOpenChange = api.composedEvents.openchange;
+    api.composedEvents.openchange = (detail, event) => {
+      const sub = event.target as Element;
+      const id = sub.localName === "ui-menu-sub" ? sub.getAttribute("data-row") : null;
+      if (id === null) return rootOpenChange?.(detail, event);
+      const { value, ...rest } = detail as ChangeDetails<MenuOpenChangeReason> & { value: boolean };
+      onOpenRow(id, value, { ...rest, cancel: () => event.preventDefault() });
+    };
+    const baseContent = api.contentState;
+    const content = memo(
+      (
+        state: SettingsMenuContentState,
+        openRow: string | null,
+        shortcuts: SettingsMenuContentState["shortcuts"],
+        actions: SettingsMenuAction[] | undefined,
+        menuLabel: string | undefined,
+      ): SettingsMenuContentState => ({
+        ...state,
+        openRow,
+        onOpenRow,
+        shortcuts,
+        ...(actions && { actions }),
+        ...(menuLabel && { menuLabel }),
+      }),
+    );
+    const rowShortcuts = memo(
+      (shortcuts: ModelControlOptions["rowShortcuts"], bound: boolean) =>
+        shortcuts &&
+        new Map(
+          Object.entries(shortcuts).map(([id, keys]) => [
+            id,
+            { keys, aria: bound ? ariaKeyshortcuts(keys) : undefined },
+          ]),
+        ),
+    );
+    const targetsCanChange = () => {
+      const { multiple, canChangeTargets } = store.get();
+      return multiple.length > 1 && canChangeTargets;
+    };
+    api.contentState = (state) => {
+      const shown = state as ModelControlState;
+      return content(
+        baseContent(state),
+        shown.defaultRowPending ? null : getOpenRow(),
+        rowShortcuts(shown.rowShortcuts, shown.bound),
+        targetsCanChange() ? USE_ONE_ACTION : undefined,
+        shown.triggerProps?.id ? name(shown) : undefined,
+      );
+    };
 
     // A model that doesn't support the effort or context window falls back to one at or below it, and says so.
     let previous = store.get();
@@ -642,7 +896,11 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
         modelChanged ||
         state.contextWindows !== previous.contextWindows ||
         (previous.lockedRows?.["context-window"] && !state.lockedRows?.["context-window"]);
+      const closed = previous.open && !state.open;
       previous = state;
+      if (closed) hoverRow = null;
+      if (closed && state.openRow !== null && context.options().openRow === undefined)
+        store.set({ openRow: null });
       if (effortChanged) {
         const level = effortOf(state);
         if (level !== null && level !== state.effort) change("effort", level, { reason: "model-change" });
@@ -661,21 +919,45 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
         disabled: boolean,
         modelText: string,
         icon: unknown,
+        harness: string | undefined,
         options: SettingsOption<unknown>[],
         selected: SettingsOption<unknown> | undefined,
+        shortcut: string | undefined,
+        attributes: ModelControlTriggerAttributes,
+        bound: boolean,
       ): ModelControlTriggerState => ({
         "aria-label": label,
         disabled,
         "data-kind-trigger": "",
-        model: { label: modelText, icon },
+        model: { label: modelText, icon, harness },
         effort: selected && { label: selected.label, options, value: selected.value },
+        shortcut,
+        attributes: {
+          ...attributes,
+          ...(shortcut && bound && { "aria-keyshortcuts": ariaKeyshortcuts(shortcut) }),
+        },
       }),
     );
 
     const displayOptions = memo((label: string) => [{ value: "", label }]);
+    const triggerAttributes = memo((props: ModelControlTriggerAttributes | undefined) =>
+      Object.fromEntries(
+        Object.entries(props ?? {}).filter(
+          ([key]) =>
+            key === "id" ||
+            (key.startsWith("data-") &&
+              !/^data-(?:(?:agent|kind|menu|model-control|ui-sdk)-|(?:slot|open|closed|disabled|popup-open)$)/.test(
+                key,
+              )),
+        ),
+      ),
+    );
     const name = (state: ModelControlState) => {
+      if (state.multiple.length > 1) return `${state.label}, ${state.multiple.length} models`;
       const chosen = chosenModel(state);
-      const modelName = chosen ? `${state.label}, ${chosen.name}` : state.label;
+      const modelName = chosen
+        ? `${state.label}, ${chosen.harness ? `${chosen.harness} ` : ""}${chosen.name}`
+        : state.label;
       const label =
         state.effortDisplayLabel ||
         (chosen && state.levels.find((each) => each.value === effortOf(state))?.label);
@@ -684,11 +966,49 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
 
     const extra: Pick<
       ModelControlApi,
-      "getModel" | "getEffort" | "getContextWindow" | "name" | "triggerState"
+      | "getModel"
+      | "getEffort"
+      | "getContextWindow"
+      | "getOpenRow"
+      | "setOpenRow"
+      | "bindOpenRow"
+      | "name"
+      | "triggerState"
     > = {
       getModel: () => store.get().model,
       getEffort: () => effortOf(store.get()),
       getContextWindow: () => windowOf(store.get()),
+      getOpenRow,
+      setOpenRow,
+      bindOpenRow: (element) => {
+        store.set({ bound: true });
+        let frame: number | undefined;
+        const openDefaultRow = () => {
+          const { defaultRowPending, open } = store.get();
+          if (defaultRowPending && open && frame === undefined) {
+            // Let Menu place its initial focus before opening the default submenu.
+            frame = requestAnimationFrame(() => {
+              frame = undefined;
+              if (store.get().open) store.set({ defaultRowPending: false });
+            });
+          }
+        };
+        const unsubscribe = store.subscribe(openDefaultRow);
+        openDefaultRow();
+        const cleanup = focusOpenRow(
+          element,
+          () => {
+            const row = getOpenRow();
+            return row === hoverRow || store.get().defaultRowPending ? null : row;
+          },
+          store.subscribe,
+        );
+        return () => {
+          unsubscribe();
+          cleanup();
+          if (frame !== undefined) cancelAnimationFrame(frame);
+        };
+      },
       name,
       triggerState: (state) => {
         const chosen = chosenModel(state);
@@ -699,15 +1019,21 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
         return trigger(
           name(state),
           state.disabled,
-          chosen?.name ?? state.label,
-          chosen && iconOf(chosen, state.icons),
+          state.multiple.length > 1 ? `${state.multiple.length} models` : (chosen?.name ?? state.label),
+          state.multiple.length > 1 ? undefined : chosen && iconOf(chosen, state.icons),
+          state.multiple.length > 1 ? undefined : chosen?.harness,
           options,
-          options.find((option) => option.value === level),
+          state.multiple.length > 1 ? undefined : options.find((option) => option.value === level),
+          state.shortcut,
+          triggerAttributes(state.triggerProps),
+          state.bound,
         );
       },
     };
     const offered = (id: string, available: boolean) =>
-      store.get().disabled || !available ? undefined : (value: string) => choose(id, value);
+      store.get().disabled || store.get().multiple.length > 1 || !available
+        ? undefined
+        : (value: string) => choose(id, value);
     // `api` has getters (`open`, `toggle`, …), which a spread would read once. Added ones are enumerable, as the
     // agent snapshot reads them.
     Object.defineProperties(api, {
@@ -734,7 +1060,13 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
       run: {
         enumerable: true,
         get: () => {
-          const { actions, disabled } = store.get();
+          const { actions, disabled, multiple } = store.get();
+          if (multiple.length > 1)
+            return !disabled && targetsCanChange()
+              ? (id: string) =>
+                  id === USE_ONE_MODEL &&
+                  !dispatch(context, "onMultipleChange", multiple.slice(0, 1), { reason: "imperative" })
+              : undefined;
           return disabled || !actions.length
             ? undefined
             : (id: string) => {
@@ -758,6 +1090,14 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
       root: slot({
         ...slots.root,
         attrs: (state, part) => ({ ...slots.root.attrs?.(state, part), "aria-label": part.api.name(state) }),
+        bind: (el, part) => {
+          const unbind = slots.root.bind?.(el, part);
+          const unfocus = part.api.bindOpenRow(el);
+          return () => {
+            unbind?.();
+            unfocus();
+          };
+        },
       }),
       trigger: slot<BaseSlotProps, ModelControlTriggerState>({
         ...slots.trigger,
@@ -772,7 +1112,7 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
     items: (api: ModelControlApi) => {
       const rows = api.getSettings();
       const ids = new Set(rows.map((row) => row.id));
-      return rows.flatMap((row) => [
+      const items = rows.flatMap((row) => [
         { value: row.id, label: row.label },
         ...(row.type === "choice"
           ? [
@@ -785,6 +1125,15 @@ export const modelControlPrimitive: ModelControlPrimitive = definePrimitive<
             ]
           : []),
       ]);
+      if (
+        api
+          .getItems()
+          .some(
+            (item) => typeof item !== "string" && "value" in item && item.value === USE_ONE_ACTION[0].value,
+          )
+      )
+        items.push({ value: USE_ONE_MODEL, label: USE_ONE_ACTION[0].label });
+      return items;
     },
   },
 });

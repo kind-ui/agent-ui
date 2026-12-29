@@ -99,6 +99,58 @@ test("Restore asks first, starting on Cancel, and Escape and Cancel close withou
   expect(await restores(page)).toEqual([]);
 });
 
+test("a custom restore passes the choice ID and stays busy until the host finishes", async ({ page }) => {
+  await open(page, "choices");
+  await trigger(page).click();
+  await expect(dialog(page).getByRole("radio", { name: "Save point" })).toBeChecked();
+  await dialog(page)
+    .getByRole("radio", { name: /Local history/ })
+    .click();
+  await confirm(page).click();
+  await expect(page.locator("[data-choice]")).toHaveText("local");
+  await expect(dialog(page)).toHaveAttribute("aria-busy", "true");
+  await expect(confirm(page)).toBeDisabled();
+  await dialog(page).getByRole("radio", { name: "Save point" }).click();
+  await expect(dialog(page).getByRole("radio", { name: /Local history/ })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeVisible();
+  await page.locator("[data-finish]").evaluate((button: HTMLButtonElement) => button.click());
+  await expect(dialog(page)).toBeHidden();
+  await expect(checkpoint(page)).toContainText("Restored");
+});
+
+test("an authored Web radio group confirms the choice it shows", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "web");
+  await open(page, "choices");
+  await page.locator("kind-checkpoint-scope").evaluate((scope) => {
+    scope.innerHTML = `<ui-radio-group default-value="local">
+      <ui-radio value="snapshot">Save point</ui-radio>
+      <ui-radio value="local">Local history</ui-radio>
+    </ui-radio-group>`;
+  });
+  await trigger(page).click();
+  const checked = dialog(page).locator('[role="radio"][aria-checked="true"]');
+  await expect(checked).toHaveCount(1);
+  const value = await checked.getAttribute("value");
+  await confirm(page).click();
+  await expect(page.locator("[data-choice]")).toHaveText(value ?? "");
+});
+
+test("replacement choices select a visible retry target after restoring", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "solid");
+  await open(page, "choices");
+  await trigger(page).click();
+  await dialog(page)
+    .getByRole("radio", { name: /Local history/ })
+    .click();
+  await confirm(page).click();
+  await expect(page.locator("[data-choice]")).toHaveText("local");
+  await page.locator("[data-retry]").evaluate((button: HTMLButtonElement) => button.click());
+  await expect(dialog(page).getByRole("radio", { name: "Latest revision" })).toBeChecked();
+  await confirm(page).click();
+  await expect(page.locator("[data-choice]")).toHaveText("latest");
+});
+
 test("only a successful conversation restore pins an external scroller", async ({ page }, testInfo) => {
   test.skip(layerOf(testInfo) !== "react", "The external follow controller fixture is in React.");
   await open(page, "outside-conversation");

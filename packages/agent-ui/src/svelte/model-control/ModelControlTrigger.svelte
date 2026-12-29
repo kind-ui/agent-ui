@@ -5,6 +5,7 @@
   import type { ComponentProps, Snippet } from "svelte";
   import { KindMenuItemIcon } from "../internal/menu/index.js";
   import KindIcon from "../internal/menu/KindIcon.svelte";
+  import { Kbd } from "../kbd/index.js";
   import { parts } from "./parts.js";
 
   type TriggerProps = ComponentProps<typeof MenuTrigger>;
@@ -20,6 +21,7 @@
   {#snippet children(trigger: ModelControlTriggerState)}
     <!-- Hidden from agents, which use the Model Control's own actions. -->
     <MenuTrigger
+      {...trigger.attributes}
       aria-label={trigger["aria-label"]}
       disabled={trigger.disabled}
       data-kind-trigger={trigger["data-kind-trigger"]}
@@ -32,9 +34,9 @@
         {const effort = $derived(trigger.effort)}
         {#if icon !== undefined}
           <KindMenuItemIcon><KindIcon {icon} /></KindMenuItemIcon>
-        {/if}<span data-model-control-model="">{trigger.model.label}</span
+        {/if}{#if trigger.model.harness}<span data-kind-badge="" data-model-control-harness="">{trigger.model.harness}</span>{/if}<span data-model-control-model="">{trigger.model.label}</span
         >{#if effort}{" "}<span data-model-control-effort="">{effort.label}</span>
-        {/if}<span data-menu-chevron=""></span>
+        {/if}{#if trigger.shortcut}<Kbd keys={trigger.shortcut} aria-hidden="true" />{/if}<span data-menu-chevron=""></span>
       {/if}
     </MenuTrigger>
   {/snippet}

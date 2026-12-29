@@ -83,6 +83,7 @@ export function kindIcon(icon: unknown): JSX.Element {
 }
 
 export type KindMenuItemContentProps = {
+  badge?: string | undefined;
   /** An image URL, an `SvgIcon`, an element such as an inline `svg`, or a function returning one. */
   icon?: unknown;
   label: string;
@@ -103,6 +104,13 @@ export function KindMenuItemContent(props: KindMenuItemContentProps) {
     <>
       <Show when={icon() !== undefined}>
         <KindMenuItemIcon>{kindIcon(icon())}</KindMenuItemIcon>
+      </Show>
+      <Show when={props.badge}>
+        {(badge) => (
+          <span data-kind-badge="" data-model-control-harness="">
+            {badge()}
+          </span>
+        )}
       </Show>
       <span data-menu-text="">
         <span>{props.label}</span>

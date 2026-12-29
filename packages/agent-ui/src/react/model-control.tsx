@@ -10,6 +10,7 @@ import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { KindMenu, KindMenuContent, KindMenuItemIcon, kindIcon } from "./internal/menu.js";
+import { Kbd } from "./kbd.js";
 import { SettingsMenuRows, type SettingsMenuSetting } from "./settings-menu.js";
 
 const parts = createParts(modelControlPrimitive, { root: "div", trigger: "span", content: "div" });
@@ -42,9 +43,14 @@ export function ModelControl({ children = DEFAULT_PARTS, ...props }: ModelContro
   return <parts.Root {...props}>{(menu) => <KindMenu {...menu}>{children}</KindMenu>}</parts.Root>;
 }
 
-const triggerContent = ({ model, effort }: ModelControlTriggerState) => (
+const triggerContent = ({ model, effort, shortcut }: ModelControlTriggerState) => (
   <>
     {model.icon !== undefined ? <KindMenuItemIcon>{kindIcon(model.icon)}</KindMenuItemIcon> : null}
+    {model.harness ? (
+      <span data-kind-badge="" data-model-control-harness="">
+        {model.harness}
+      </span>
+    ) : null}
     <span data-model-control-model="">{model.label}</span>
     {effort ? (
       <>
@@ -52,6 +58,7 @@ const triggerContent = ({ model, effort }: ModelControlTriggerState) => (
         <span data-model-control-effort="">{effort.label}</span>
       </>
     ) : null}
+    {shortcut ? <Kbd keys={shortcut} aria-hidden="true" /> : null}
     <span data-menu-chevron="" />
   </>
 );
@@ -65,10 +72,12 @@ export type ModelControlTriggerProps = Omit<ComponentProps<typeof MenuTrigger>, 
 export function ModelControlTrigger({ children = triggerContent, ...props }: ModelControlTriggerProps) {
   return (
     <parts.Trigger>
-      {({ model, effort, ...trigger }) => (
+      {({ model, effort, attributes, shortcut, ...trigger }) => (
         // Hidden from agents, which use the Model Control's own actions.
-        <MenuTrigger {...trigger} data-agent-hidden="" {...props}>
-          {typeof children === "function" ? children({ model, effort, ...trigger }) : children}
+        <MenuTrigger {...attributes} {...trigger} data-agent-hidden="" {...props}>
+          {typeof children === "function"
+            ? children({ model, effort, attributes, shortcut, ...trigger })
+            : children}
         </MenuTrigger>
       )}
     </parts.Trigger>
@@ -85,7 +94,7 @@ export function ModelControlContent({ children = DEFAULT_ROWS, ...props }: Model
   return (
     <parts.Content>
       {(state) => (
-        <KindMenuContent align="start" sideOffset={6} {...props}>
+        <KindMenuContent align="start" sideOffset={6} aria-label={state.menuLabel} {...props}>
           {typeof children === "function" ? children(state) : children}
         </KindMenuContent>
       )}
@@ -93,8 +102,17 @@ export function ModelControlContent({ children = DEFAULT_ROWS, ...props }: Model
   );
 }
 
-const DEFAULT_ROWS = ({ rows, notes }: SettingsMenuContentState) => (
-  <SettingsMenuRows rows={rows} notes={notes} />
+const DEFAULT_ROWS = ({ rows, notes, openRow, onOpenRow, shortcuts, actions }: SettingsMenuContentState) => (
+  <SettingsMenuRows
+    rows={rows}
+    notes={notes}
+    options={{
+      ...(openRow !== undefined && { openRow }),
+      ...(onOpenRow && { onOpenRow }),
+      shortcuts,
+      ...(actions && { actions }),
+    }}
+  />
 );
 
 // Shared, so an update doesn't render the default parts' wrappers again.

@@ -17,8 +17,8 @@
 
 <parts.Content>
   {#snippet children(state: SettingsMenuContentState)}
-    <KindMenuContent align="start" sideOffset={6} {...props}>
-      {#if content}{@render content(state)}{:else}<SettingsMenuRows rows={state.rows} notes={state.notes} />{/if}
+    <KindMenuContent align="start" sideOffset={6} aria-label={state.menuLabel} {...props}>
+      {#if content}{@render content(state)}{:else}<SettingsMenuRows rows={state.rows} notes={state.notes} options={state} />{/if}
     </KindMenuContent>
   {/snippet}
 </parts.Content>

@@ -88,6 +88,7 @@ export const kindIcon = (icon: unknown): VNode =>
       : (icon as VNode);
 
 export type KindMenuItemContentProps = {
+  badge?: string | undefined;
   /** An image URL, an `SvgIcon` such as a model's mark, or a node such as an inline `svg`. */
   icon?: unknown;
   label: string;
@@ -104,6 +105,7 @@ export type KindMenuItemContentProps = {
  */
 export const KindMenuItemContent: FunctionalComponent<KindMenuItemContentProps> = (props) => [
   props.icon !== undefined ? h(KindMenuItemIcon, null, { default: () => kindIcon(props.icon) }) : null,
+  props.badge ? h("span", { "data-kind-badge": "", "data-model-control-harness": "" }, props.badge) : null,
   h("span", { "data-menu-text": "" }, [
     h("span", props.label),
     props.description ? h("span", { "data-menu-description": "" }, props.description) : null,
@@ -113,7 +115,7 @@ export const KindMenuItemContent: FunctionalComponent<KindMenuItemContentProps> 
     : null,
   props.meta && props.metaLabel ? h("span", { "data-menu-meta-label": "" }, props.metaLabel) : null,
 ];
-KindMenuItemContent.props = ["icon", "label", "description", "meta", "metaLabel"];
+KindMenuItemContent.props = ["icon", "label", "description", "meta", "metaLabel", "badge"];
 
 // `@ui-sdk/vue` hands a part's state as a proxy that tracks each key read and has no keys of its own, so a spread
 // copies nothing: these read what `menuBase`'s parts hand UI SDK Menu key by key.
