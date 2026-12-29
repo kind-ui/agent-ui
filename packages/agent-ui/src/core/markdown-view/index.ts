@@ -1,13 +1,19 @@
 export {
   type MarkdownCode,
   type MarkdownComponentMap,
+  type MarkdownHeading,
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownList,
+  type MarkdownTableNode,
   markdownCode,
+  markdownHeading,
   markdownImage,
   markdownInlineCode,
   markdownLink,
+  markdownList,
+  markdownTable,
 } from "./components.js";
 export {
   type MarkdownOptions,

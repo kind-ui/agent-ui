@@ -32,6 +32,26 @@ The copy button copies the code and turns into a check for two seconds. It tells
 
 With a `diagram`, like [Markdown](../(chat)/markdown.mdx)'s `mermaid()`, the block shows the drawing with a button for its code. **Full screen** shows the drawing over the whole window, fitted to it, and Escape puts it back. There, **Zoom out**, the zoom level and **Zoom in** step from 50% to 400%; `+`, `-` and `0` do the same, Ctrl and a scroll or a trackpad pinch zoom smoothly, and the drawing scrolls when it's larger than the window. A diagram that fails to draw shows its code with **Retry**, which loads the library again if it was the library that failed.
 
+The view button switches between the drawing and its code. Pass `defaultShowCode` to start on the code, or `showCode` with `onShowCodeChange` to control it, for example to keep one choice for every diagram in a conversation. In Vue use `v-model:showCode`, in Svelte `bind:showCode`, and on `<kind-code-block>` the `showCode` property and the `showcodechange` event.
+
+### Your Own Header Buttons
+
+Pass `actions` to put your own buttons in the header, after the language and before the block's own, such as **Open in editor** or **Insert**. In Vue it's the `actions` slot, in Svelte the `actions` snippet, and in Solid the `actions` prop. On Web Components, write your buttons in a `<kind-code-block-actions>` as the block's only child, and the block moves it into the header it fills in.
+
+```tsx
+<CodeBlock code={code} language="ts" aria-label="Code" actions={<button data-kind-icon-button aria-label="Open in editor" onClick={open} />} />
+```
+
+```html
+<kind-code-block code="…" language="ts" aria-label="Code">
+  <kind-code-block-actions><button data-kind-icon-button aria-label="Open in editor"></button></kind-code-block-actions>
+</kind-code-block>
+```
+
+### Full Height
+
+By default the code scrolls inside a block at most `--kind-code-block-max-height` (28rem) tall. Pass `bounded={false}` to make the block as tall as its code, for a file viewer or a long answer you read top to bottom; its header then sticks to the top of the page's scroller, so the copy button stays in reach.
+
 ### Without the Header
 
 Pass `header={false}` to leave out the language, the wrap button, the copy button, Full screen and Retry, when the code sits under your own controls. On `<kind-code-block>`, add the `headerless` attribute instead.

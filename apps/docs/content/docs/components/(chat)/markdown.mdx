@@ -45,9 +45,9 @@ Each block takes its direction from its own text, so an Arabic or Hebrew paragra
 
 No highlighter ships with Markdown. Pass a `highlight` function and every code block uses it to color its code; [Code Block](../(code-and-diff)/code-block.mdx#highlighting) explains what it returns.
 
-### Your Own Links, Images and Code
+### Your Own Links, Images, Code, Headings, Lists and Tables
 
-Pass `components` to render links, images, inline code or code blocks yourself. This one turns the agent's file paths into links to the repository:
+Pass `components` to render links, images, inline code, code blocks, headings, lists or tables yourself. This one turns the agent's file paths into links to the repository:
 
 <Example caption="Both the link and the path in code go to the file on GitHub.">
   <MarkdownComponentsExample />
@@ -61,8 +61,25 @@ Pass `components` to render links, images, inline code or code blocks yourself. 
 | `image` | `src`, `source`, `alt`, `title` and `linked` |
 | `inlineCode` | `code` and `linked` |
 | `code` | [Code Block](../(code-and-diff)/code-block.mdx)'s `code`, `language`, `highlight`, `streaming` and `diagram`, and the fence's other words as `meta` |
+| `heading` | `depth` (the number of `#`s), its plain `text` and its children |
+| `list` | `ordered`, `start` when it isn't 1, and its items as children |
+| `table` | `markdown`, `columns` and `label`, and its `thead` and `tbody` as children |
 
 `href` and `src` are left out when the default renderer wouldn't use the URL. `source` is the target as the agent wrote it, unchecked, like `src/auth.ts:42` or `thread:42`. Match it to something you know, and never use it as a URL as is.
+
+A `heading` component can add an anchor from its `text`, or render a level that fits your page. A `table` component usually wraps the rows in a [Markdown Table](./markdown-table.mdx) of its own, to pass it `formats` or put something beside it; give it `aria-label={label}`, `markdown` and `--kind-markdown-table-columns` set to `columns`:
+
+```tsx
+const components = {
+  table: ({ label, markdown, columns, children }: MarkdownTableNodeProps) => (
+    <MarkdownTable aria-label={label} markdown={markdown} formats={formats} style={{ "--kind-markdown-table-columns": columns }}>
+      {children}
+    </MarkdownTable>
+  ),
+};
+```
+
+In Vue a heading's, list's or table's children are its default slot, in Svelte its `children` snippet, and in Web Components an array of nodes: the drawn content, items, or one `<table>` for a `kind-markdown-table` to hold.
 
 To open images in a viewer, pass an `image` component that wraps the image in a button. When `linked` is true, the image or code sits inside a link or a details summary, so show it without a link or button of its own.
 

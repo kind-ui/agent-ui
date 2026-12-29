@@ -4,6 +4,7 @@ import { planPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@ui-sdk/react/progress";
 import type { ComponentProps } from "react";
+import { Markdown } from "./markdown.js";
 
 const parts = createParts(planPrimitive, {
   root: "div",
@@ -13,6 +14,7 @@ const parts = createParts(planPrimitive, {
   title: "span",
   meta: "span",
   content: "div",
+  body: "div",
   progress: "div",
   list: "ol",
   item: "li",
@@ -78,6 +80,16 @@ const DEFAULT_PLAN_PROGRESS_CHILDREN: PlanProgressProps["children"] = ({ value, 
  */
 export function PlanProgress({ children = DEFAULT_PLAN_PROGRESS_CHILDREN, ...props }: PlanProgressProps) {
   return <parts.Progress {...props}>{children}</parts.Progress>;
+}
+
+export type PlanBodyProps = ComponentProps<typeof parts.Body>;
+const DEFAULT_PLAN_BODY_CHILDREN: PlanBodyProps["children"] = ({ body, streaming }) => (
+  <Markdown source={body} streaming={streaming} />
+);
+
+/** The `body` as markdown, above the items, unless you pass children. Rendered only while the plan has one. */
+export function PlanBody({ children = DEFAULT_PLAN_BODY_CHILDREN, ...props }: PlanBodyProps) {
+  return <parts.Body {...props}>{children}</parts.Body>;
 }
 
 export type PlanListProps = ComponentProps<typeof parts.List>;
@@ -167,6 +179,7 @@ const SUMMARY = (
 const BODY = (
   <>
     <PlanContent>
+      <PlanBody />
       <PlanList />
     </PlanContent>
     <PlanAccept />

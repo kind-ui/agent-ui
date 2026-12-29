@@ -251,6 +251,19 @@
     color: var(--kind-color-warning-text);
   }
 
+  /* A running subagent's elapsed time follows its words, "Working · GPT-5 · 1 min 12 sec", rather than replacing them
+     as a step's does. */
+  [data-step-part="meta"][data-slot="kind-subagent-meta"]:where([data-elapsed]:not([data-stalled])) {
+    display: inline;
+    font-size: var(--kind-text-xs);
+    line-height: inherit;
+
+    &::after {
+      content: " · " attr(data-elapsed) / "";
+      min-inline-size: 0;
+    }
+  }
+
   [data-step-part="cancel"] {
     align-self: flex-start;
     margin-block: 4px 2px;

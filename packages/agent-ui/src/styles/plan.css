@@ -10,6 +10,20 @@
     color: var(--kind-color-fg);
   }
 
+  /* A plan written out as markdown, above any items, at the items' indent. */
+  [data-step-part="body"] {
+    display: block;
+    padding-block: 2px 4px;
+    padding-inline: var(--kind-step-indent) 6px;
+    --kind-markdown-font-size: var(--kind-text-md);
+    --kind-markdown-line-height: 1.5;
+
+    &[hidden],
+    &:empty {
+      display: none;
+    }
+  }
+
   [data-step-part="progress"] {
     padding-block: 0 4px;
     padding-inline: var(--kind-step-indent) 6px;

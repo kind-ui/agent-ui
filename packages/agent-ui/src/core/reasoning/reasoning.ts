@@ -4,9 +4,10 @@ import type { StepStatus } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import type { MarkdownExtension } from "../markdown/index.js";
 import type { MarkdownComponentMap } from "../markdown-view/index.js";
-import { type StepApi, type StepOptions, type StepState, stepBase } from "../step/base.js";
+import type { StepApi } from "../step/base.js";
+import { type LazyStepOptions, type LazyStepState, lazyStepBase } from "../step/lazy.js";
 
-export type ReasoningOptions = Omit<StepOptions, "label" | "durationSeconds"> & {
+export type ReasoningOptions = Omit<LazyStepOptions, "label" | "durationSeconds"> & {
   /** The model's thoughts so far, as markdown. Appending parses only the blocks that changed. */
   text?: string;
   /** Syntax beyond GitHub Flavored Markdown for the thoughts, as Markdown's `extensions`: read when the content mounts. */
@@ -26,7 +27,7 @@ export type ReasoningOptions = Omit<StepOptions, "label" | "durationSeconds"> & 
   durationSeconds?: number;
 };
 
-export type ReasoningState = StepState & {
+export type ReasoningState = LazyStepState & {
   /** The `label`, or "Thinking" until the step is done and then "Thought for N s", "Thinking failed" or "Thinking stopped". */
   title: string;
   /** The markdown the content renders, from `text`. */
@@ -85,7 +86,7 @@ export const reasoningTitle = (status: StepStatus, durationSeconds?: number): st
     : `Thought for ${Math.max(1, Math.round(durationSeconds))} s`;
 };
 
-const base = stepBase<ReasoningState>({
+const base = lazyStepBase<ReasoningState>({
   kind: "reasoning",
   announcement: (status, _title, state) => (status === "complete" ? state.title : ENDED[status]),
 });

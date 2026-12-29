@@ -1,6 +1,7 @@
 import type { ComponentProps } from "svelte";
 import Plan from "./Plan.svelte";
 import PlanAccept from "./PlanAccept.svelte";
+import PlanBody from "./PlanBody.svelte";
 import PlanItem from "./PlanItem.svelte";
 import PlanItemDescription from "./PlanItemDescription.svelte";
 import PlanItemTitle from "./PlanItemTitle.svelte";
@@ -14,6 +15,7 @@ import { parts } from "./parts.js";
 export {
   Plan,
   PlanAccept,
+  PlanBody,
   PlanItem,
   PlanItemDescription,
   PlanItemTitle,
@@ -34,6 +36,7 @@ export type PlanProps = ComponentProps<typeof Plan>;
 export type PlanTitleProps = ComponentProps<typeof PlanTitle>;
 export type PlanMetaProps = ComponentProps<typeof PlanMeta>;
 export type PlanProgressProps = ComponentProps<typeof PlanProgress>;
+export type PlanBodyProps = ComponentProps<typeof PlanBody>;
 export type PlanListProps = ComponentProps<typeof PlanList>;
 export type PlanItemProps = ComponentProps<typeof PlanItem>;
 export type PlanItemTitleProps = ComponentProps<typeof PlanItemTitle>;

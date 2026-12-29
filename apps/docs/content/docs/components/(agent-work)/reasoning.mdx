@@ -45,6 +45,10 @@ When the status turns `complete`, the title becomes "Thought for N s", from `dur
 
 A reasoning that goes straight from `pending` to `complete`, like a cached answer, stays closed.
 
+### Mounting the Thoughts on First Open
+
+Pass `lazy` to keep a closed Reasoning from rendering its thoughts. The Markdown mounts the first time it opens, including when it starts open or a running step opens it, and stays mounted on later closes, so find in page reaches the thoughts after that. A long conversation of finished, closed Reasoning rows then parses none of them. `<kind-reasoning lazy>` adds its `kind-markdown` only then; in React, Vue, Svelte and Solid, `ReasoningContent` isn't rendered until then. Read once at mount.
+
 ### Announcements
 
 When the model finishes, screen readers hear the title, like "Thought for 4 s", once. A failure says "Thinking failed" and a cancelled run "Thinking stopped". Streamed text is quiet. On Web Components, set `duration-seconds` before `status`, so the announced summary has the duration.

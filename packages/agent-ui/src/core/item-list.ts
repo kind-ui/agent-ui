@@ -112,6 +112,7 @@ export const itemList = <
   title: defaultTitle,
   done,
   nextOpen,
+  status,
 }: {
   kind: string;
   /** The title without a `label`. */
@@ -120,13 +121,16 @@ export const itemList = <
   done: readonly string[];
   /** Replaces the Step base's `nextOpen`. */
   nextOpen?: StepBaseConfig<State, Options>["nextOpen"];
+  /** Replaces what the items add up to, when the host passes no `status`. */
+  status?: (options: Options, items: Item[]) => StepStatus;
 }) => {
   const noItems: Item[] = [];
   const byId = memo((items: Item[]) => Object.fromEntries(items.map((item) => [item.id, item])));
   const progressOf = memo((items: Item[]) => itemProgress(items, done));
   const base = stepBase<State, Api, Options>({
     kind,
-    status: (options) => itemsStatus(options.items ?? noItems, done),
+    status: (options) =>
+      status ? status(options, options.items ?? noItems) : itemsStatus(options.items ?? noItems, done),
     announcement: () => undefined,
     label: (options) => options.label ?? defaultTitle,
     ...(nextOpen ? { nextOpen } : {}),

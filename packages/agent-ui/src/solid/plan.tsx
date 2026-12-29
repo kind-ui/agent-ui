@@ -3,6 +3,7 @@ import type { ComponentProps } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@ui-sdk/solid/progress";
 import { For, omit, Show } from "solid-js";
+import { Markdown } from "./markdown.js";
 
 const parts = createParts(planPrimitive, {
   root: "div",
@@ -12,6 +13,7 @@ const parts = createParts(planPrimitive, {
   title: "span",
   meta: "span",
   content: "div",
+  body: "div",
   progress: "div",
   list: "ol",
   item: "li",
@@ -82,6 +84,20 @@ export function PlanProgress(props: PlanProgressProps) {
           </Progress>
         ))}
     </parts.Progress>
+  );
+}
+
+export type PlanBodyProps = ComponentProps<typeof parts.Body>;
+
+/** The `body` as markdown, above the items, unless you pass children. Rendered only while the plan has one. */
+export function PlanBody(props: PlanBodyProps) {
+  return (
+    <parts.Body {...omit(props, "children")}>
+      {props.children ??
+        ((state: { body: string; streaming: boolean }) => (
+          <Markdown source={state.body} streaming={state.streaming} />
+        ))}
+    </parts.Body>
   );
 }
 
@@ -201,6 +217,7 @@ function DefaultParts(props: { collapsible: boolean }) {
         </PlanTrigger>
       </Show>
       <PlanContent>
+        <PlanBody />
         <PlanList />
       </PlanContent>
       <PlanAccept />

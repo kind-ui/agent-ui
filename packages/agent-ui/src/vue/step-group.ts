@@ -46,10 +46,17 @@ const withDefault = <State, Part extends Component = Component>(
 const withCode = (text: string) =>
   codeSpans(text).map((piece, index) => (index % 2 ? h("code", piece) : piece));
 
-const HeaderTitle = withDefault<{ title: string }>(header.Title, "StepGroupHeaderTitle", ({ state }) =>
-  withCode(state.title),
+export const StepGroupHeaderTrigger = header.Trigger;
+/** The header's status mark. Leave it out for an icon of your own. */
+export const StepGroupHeaderIcon = header.Icon;
+/** The work in words, with code as `code`, unless you fill the default slot. */
+export const StepGroupHeaderTitle = withDefault<{ title: string }>(
+  header.Title,
+  "StepGroupHeaderTitle",
+  ({ state }) => withCode(state.title),
 );
-const HeaderMeta = withDefault<{ meta: string }>(
+/** "3 of 5", "1 waiting" or the duration, unless you fill the default slot. */
+export const StepGroupHeaderMeta = withDefault<{ meta: string }>(
   header.Meta,
   "StepGroupHeaderMeta",
   ({ state }) => state.meta,
@@ -57,7 +64,10 @@ const HeaderMeta = withDefault<{ meta: string }>(
 
 export type StepGroupHeaderProps = InstanceType<typeof header.Root>["$props"];
 
-/** A disclosure for work rows rendered elsewhere by the host. */
+/**
+ * A disclosure for work rows rendered elsewhere by the host. Fill the default slot, a `StepGroupHeaderTrigger` holding
+ * the parts, your own icon or a trailing time among them, to arrange it yourself.
+ */
 export const StepGroupHeader = defineComponent({
   name: "StepGroupHeader",
   inheritAttrs: false,
@@ -65,7 +75,14 @@ export const StepGroupHeader = defineComponent({
     return () =>
       h(header.Root, attrs, {
         ...slots,
-        default: () => h(header.Trigger, null, () => [h(header.Icon), h(HeaderTitle), h(HeaderMeta)]),
+        default:
+          slots.default ??
+          (() =>
+            h(StepGroupHeaderTrigger, null, () => [
+              h(StepGroupHeaderIcon),
+              h(StepGroupHeaderTitle),
+              h(StepGroupHeaderMeta),
+            ])),
       });
   },
 }) as unknown as typeof header.Root;

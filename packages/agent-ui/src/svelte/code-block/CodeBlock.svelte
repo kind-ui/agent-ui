@@ -3,7 +3,7 @@
   zoom and offers Retry when it fails to draw. Name it with `aria-label`.
 -->
 <script lang="ts">
-  import type { ComponentProps } from "svelte";
+  import type { ComponentProps, Snippet } from "svelte";
   import CodeBlockContent from "./CodeBlockContent.svelte";
   import { parts } from "./parts.js";
 
@@ -13,15 +13,17 @@
      * @default true
      */
     header?: boolean;
+    /** Your own buttons in the header, before the wrap toggle and the copy button. */
+    actions?: Snippet;
   };
 
-  let { header = true, wrap = $bindable(), ...props }: Props = $props();
+  let { header = true, actions, wrap = $bindable(), showCode = $bindable(), ...props }: Props = $props();
 </script>
 
-<parts.Root {...props} bind:wrap><parts.Surface
+<parts.Root {...props} bind:wrap bind:showCode><parts.Surface
   >{#if header}<parts.Header
     ><parts.Language>{#snippet children({ language })}{language}{/snippet}</parts.Language
-    ><parts.Retry>{#snippet children({ label }: { label: string })}{label}{/snippet}</parts.Retry
+    >{#if actions}<parts.Actions>{@render actions()}</parts.Actions>{/if}<parts.Retry>{#snippet children({ label }: { label: string })}{label}{/snippet}</parts.Retry
     ><parts.ZoomOut
     /><parts.ZoomReset
     /><parts.ZoomIn

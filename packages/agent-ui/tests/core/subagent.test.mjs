@@ -6,6 +6,7 @@ import {
   subagentPanelDetails,
   subagentPanelPrimitive,
   subagentPreviewPrimitive,
+  subagentPrimitive,
   subagentStatus,
 } from "@kind-ui/agent-ui/core";
 import { checkServer } from "@ui-sdk/core/testing";
@@ -100,4 +101,15 @@ test("the meta says what needs attention before the status, then the model", () 
     subagentMeta({ status: "running", attention: "Waiting for approval", model: "" }),
     "Waiting for approval",
   );
+});
+
+test("an avatar element shows the avatar part without an avatarSrc", () => {
+  const { slots } = subagentPrimitive;
+  const avatar = { kind: "node" };
+  const subagent = subagentPrimitive({ agentName: "Explorer", avatar });
+  const state = subagent.get();
+  assert.equal(slots.avatar.present(state, subagent.part("avatar")), true);
+  assert.equal(slots.avatar.state(state, subagent.part("avatar")).avatar, avatar);
+  subagent.setOptions({ agentName: "Explorer" });
+  assert.equal(slots.avatar.present(subagent.get(), subagent.part("avatar")), false);
 });

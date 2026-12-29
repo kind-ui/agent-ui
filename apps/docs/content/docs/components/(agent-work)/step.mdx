@@ -40,6 +40,8 @@ Set `status` as the work moves along: `pending`, `running`, `awaiting-input`, `c
 
 When a step completes, fails, is cancelled or needs input, it tells screen readers politely. The content stays in the page while it's closed, so the browser's find in page still reaches it.
 
+A running step's spinner pauses while the step is out of view: the step, like every Step-based component, marks itself `data-kind-offscreen` until it scrolls back. Write `data-kind-offscreen` on any element yourself, like a hidden tab's panel, to pause the loops inside it.
+
 ### Mounting Content on First Open
 
 Pass `lazy` when a closed step has details you don't need to render yet. `StepContent` mounts the first time the step opens, including if it starts open or opens automatically. It stays mounted on later closes, so inputs keep their values and find in page can reach the details after that first open. `StepChildren` stays outside the panel.
@@ -54,6 +56,22 @@ In Web Components, put the deferred children in a native `<template>` inside `<k
   </kind-step-content>
 </kind-step>
 ```
+
+### A Row That Doesn't Open
+
+Pass `static` for a settled line that has nothing to show, like a status line, a divider or "Context compacted", and render `StepRow` in place of `StepTrigger`. The row lines up with the steps around it, but it's not a button and has no chevron: it never opens, so the step leaves out `StepContent`, and agents aren't offered `expand` or `collapse`. The step still has its status mark, title, meta and announcements. Read once at mount.
+
+```tsx
+<Step static status="complete">
+  <StepRow>
+    <StepIcon />
+    <StepTitle>Context compacted</StepTitle>
+    <StepMeta>12K tokens freed</StepMeta>
+  </StepRow>
+</Step>
+```
+
+In Web Components, write `<kind-step static>` with a `<kind-step-row>` holding the same parts.
 
 ### Elapsed Time
 

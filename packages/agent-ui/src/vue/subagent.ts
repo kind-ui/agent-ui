@@ -47,11 +47,14 @@ export const SubagentIcon = parts.Icon;
 export const SubagentContent = parts.Content;
 export const SubagentChildren = parts.Children;
 
-/** A UI SDK Avatar of `avatarSrc`, unless you fill the slot. Rendered only with an `avatarSrc`. */
-export const SubagentAvatar = withDefault<{ src: string | undefined }>(
+/** Your `avatar`, else a UI SDK Avatar of `avatarSrc`, unless you fill the slot. Rendered only with one of them. */
+export const SubagentAvatar = withDefault<{ src: string | undefined; avatar: unknown }>(
   parts.Avatar,
   "SubagentAvatar",
-  ({ state }) => h(Avatar, null, () => h(AvatarImage, { src: state.src, alt: "" })),
+  ({ state }) =>
+    state.avatar !== undefined
+      ? (state.avatar as VNodeChild)
+      : h(Avatar, null, () => h(AvatarImage, { src: state.src, alt: "" })),
 );
 
 /** The `label`, else the `agentName`, unless you fill the slot. */

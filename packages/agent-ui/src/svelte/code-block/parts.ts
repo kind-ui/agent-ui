@@ -7,6 +7,7 @@ export const parts = withMessages(
     root: "div",
     surface: "div",
     header: "div",
+    actions: "span",
     language: "span",
     view: "button",
     wrap: "button",

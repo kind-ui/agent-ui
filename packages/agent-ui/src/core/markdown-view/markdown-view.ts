@@ -76,8 +76,10 @@ export type MarkdownViewPrimitive = ReturnType<
 >;
 
 const NO_COMPONENTS: MarkdownComponentMap = {};
+const COMPONENT_KEYS = ["link", "image", "inlineCode", "code", "heading", "list", "table"] as const;
+
 const sameComponents = (a: MarkdownComponentMap, b: MarkdownComponentMap) =>
-  a.link === b.link && a.image === b.image && a.inlineCode === b.inlineCode && a.code === b.code;
+  COMPONENT_KEYS.every((key) => a[key] === b[key]);
 
 const labelsOf = (options: MarkdownOptions) => {
   const t = translatorFor(MARKDOWN_MESSAGES, options);

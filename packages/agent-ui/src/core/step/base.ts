@@ -12,6 +12,7 @@ import {
 import type { StepStatus } from "../../types/index.js";
 import type { MotionMode } from "../motion/index.js";
 import { inheritMotion, MOTION_SCOPE } from "../motion/scope.js";
+import { pauseOffscreen } from "../offscreen.js";
 import {
   NOT_STALLED,
   STALLED_OPTIONS,
@@ -451,11 +452,13 @@ export const stepBase = <
           const unwatch = api.bindStalled();
           const unbindTitle = api.bindTitle(false);
           const unscope = api.bindMotion(el);
+          const unpause = pauseOffscreen(el);
           return () => {
             release();
             unwatch();
             unbindTitle();
             unscope();
+            unpause();
           };
         },
       }),

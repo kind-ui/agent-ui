@@ -2,6 +2,7 @@ export {
   type CodeBlockApi,
   type CodeBlockOptions,
   type CodeBlockPrimitive,
+  type CodeBlockShowCodeChangeReason,
   type CodeBlockState,
   type CodeBlockWrapChangeReason,
   codeBlockPrimitive,

@@ -3,16 +3,22 @@ import {
   type Highlight,
   type MarkdownBlock,
   type MarkdownCode,
+  type MarkdownHeading,
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownList,
+  type MarkdownTableNode,
   type MdNode,
   markdownCode,
   markdownDetailsPrimitive,
+  markdownHeading,
   markdownImage,
   markdownInlineCode,
   markdownLink,
+  markdownList,
   markdownMathPrimitive,
+  markdownTable,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
@@ -37,6 +43,10 @@ export type MarkdownLinkProps = MarkdownLink & { children: JSX.Element };
 export type MarkdownImageProps = MarkdownImage;
 export type MarkdownInlineCodeProps = MarkdownInlineCode;
 export type MarkdownCodeProps = MarkdownCode;
+export type MarkdownHeadingProps = MarkdownHeading & { children: JSX.Element };
+export type MarkdownListProps = MarkdownList & { children: JSX.Element };
+/** Its children are the `thead` and `tbody`, for a `MarkdownTable`. */
+export type MarkdownTableNodeProps = MarkdownTableNode & { children: JSX.Element };
 
 /** What renders each kind of node instead of the default. */
 export type MarkdownComponents = {
@@ -44,6 +54,9 @@ export type MarkdownComponents = {
   image?: Component<MarkdownImageProps>;
   inlineCode?: Component<MarkdownInlineCodeProps>;
   code?: Component<MarkdownCodeProps>;
+  heading?: Component<MarkdownHeadingProps>;
+  list?: Component<MarkdownListProps>;
+  table?: Component<MarkdownTableNodeProps>;
 };
 
 type Context = {
@@ -126,16 +139,57 @@ function customView(component: CustomComponent, props: { node: MdNode; context: 
         return markdownImage(node);
       case "code":
         return markdownCode(node, context);
+      case "heading":
+        return markdownHeading(node);
+      case "list":
+        return markdownList(node);
+      case "table":
+        return markdownTable(node, context.tableLabel);
       default:
         return markdownInlineCode(node as Of<"inlineCode">);
     }
   });
-  return props.node.type === "link" ? (
-    <Dynamic component={component} {...data()}>
-      <Children node={props.node as Parent} context={props.context} />
-    </Dynamic>
-  ) : (
-    <Dynamic component={component} {...data()} />
+  switch (props.node.type) {
+    case "link":
+    case "heading":
+    case "list":
+      return (
+        <Dynamic component={component} {...data()}>
+          <Children node={props.node as Parent} context={props.context} />
+        </Dynamic>
+      );
+    case "table":
+      return (
+        <Dynamic component={component} {...data()}>
+          <TableRows node={() => props.node as Of<"table">} context={props.context} />
+        </Dynamic>
+      );
+    default:
+      return <Dynamic component={component} {...data()} />;
+  }
+}
+
+function TableRows(props: { node: () => Of<"table">; context: Context }) {
+  return (
+    <>
+      <thead>
+        {props.node().children[0] && (
+          <Row
+            node={props.node().children[0] as Parent}
+            align={props.node().align}
+            header
+            context={props.context}
+          />
+        )}
+      </thead>
+      <tbody>
+        <For each={props.node().children.slice(1)} keyed={false}>
+          {(row) => (
+            <Row node={row() as Parent} align={props.node().align} header={false} context={props.context} />
+          )}
+        </For>
+      </tbody>
+    </>
   );
 }
 
@@ -223,28 +277,7 @@ function view(kind: string, props: { node: MdNode; context: Context }): JSX.Elem
           markdown={node<"table">().markdown}
           style={{ "--kind-markdown-table-columns": node<"table">().align.length }}
         >
-          <thead>
-            {node<"table">().children[0] && (
-              <Row
-                node={node<"table">().children[0] as Parent}
-                align={node<"table">().align}
-                header
-                context={props.context}
-              />
-            )}
-          </thead>
-          <tbody>
-            <For each={node<"table">().children.slice(1)} keyed={false}>
-              {(row) => (
-                <Row
-                  node={row() as Parent}
-                  align={node<"table">().align}
-                  header={false}
-                  context={props.context}
-                />
-              )}
-            </For>
-          </tbody>
+          <TableRows node={node<"table">} context={props.context} />
         </MarkdownTable>
       );
     case "thematicBreak":

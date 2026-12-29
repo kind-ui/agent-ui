@@ -58,13 +58,16 @@ export const SubagentContent = parts.Content;
 export const SubagentChildren = parts.Children;
 
 export type SubagentAvatarProps = ComponentProps<typeof parts.Avatar>;
-const DEFAULT_SUBAGENT_AVATAR_CHILDREN: SubagentAvatarProps["children"] = ({ src }) => (
-  <Avatar>
-    <AvatarImage src={src} alt="" />
-  </Avatar>
-);
+const DEFAULT_SUBAGENT_AVATAR_CHILDREN: SubagentAvatarProps["children"] = ({ src, avatar }) =>
+  avatar !== undefined ? (
+    (avatar as ReactNode)
+  ) : (
+    <Avatar>
+      <AvatarImage src={src} alt="" />
+    </Avatar>
+  );
 
-/** A UI SDK Avatar of `avatarSrc`, unless you pass children. Rendered only with an `avatarSrc`. */
+/** Your `avatar`, else a UI SDK Avatar of `avatarSrc`, unless you pass children. Rendered only with one of them. */
 export function SubagentAvatar({
   children = DEFAULT_SUBAGENT_AVATAR_CHILDREN,
   ...props

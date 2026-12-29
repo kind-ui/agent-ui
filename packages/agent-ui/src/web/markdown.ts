@@ -4,18 +4,24 @@ import {
   type Highlight,
   type MarkdownBlock,
   type MarkdownCode,
+  type MarkdownHeading,
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownList,
   type MarkdownOptions,
   type MarkdownState,
+  type MarkdownTableNode,
   type MdNode,
   markdownCode,
   markdownDetailsPrimitive,
+  markdownHeading,
   markdownImage,
   markdownInlineCode,
   markdownLink,
+  markdownList,
   markdownMathPrimitive,
+  markdownTable,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
@@ -34,6 +40,10 @@ export type MarkdownLinkProps = MarkdownLink & { children: Node[] };
 export type MarkdownImageProps = MarkdownImage;
 export type MarkdownInlineCodeProps = MarkdownInlineCode;
 export type MarkdownCodeProps = MarkdownCode;
+export type MarkdownHeadingProps = MarkdownHeading & { children: Node[] };
+export type MarkdownListProps = MarkdownList & { children: Node[] };
+/** Its one child is the `<table>`, which a `kind-markdown-table` takes as its only child. */
+export type MarkdownTableNodeProps = MarkdownTableNode & { children: Node[] };
 
 /** What makes each kind of node instead of the default. Keep each function: a new one makes every block again. */
 export type MarkdownComponents = {
@@ -41,6 +51,9 @@ export type MarkdownComponents = {
   image?: MarkdownComponent<MarkdownImageProps>;
   inlineCode?: MarkdownComponent<MarkdownInlineCodeProps>;
   code?: MarkdownComponent<MarkdownCodeProps>;
+  heading?: MarkdownComponent<MarkdownHeadingProps>;
+  list?: MarkdownComponent<MarkdownListProps>;
+  table?: MarkdownComponent<MarkdownTableNodeProps>;
 };
 
 type Context = {
@@ -108,10 +121,15 @@ function drawCustom(node: MdNode, context: Context, current: ChildNode | undefin
   const last = entry?.component === component ? entry : undefined;
   const own = last && (current as Element);
   const from = JSON.stringify([node, node.type === "code" && context.streaming]);
-  const children =
-    node.type === "link"
-      ? node.children.map((child, index) => draw(child, context, last?.children[index]))
-      : [];
+  let children: ChildNode[] = [];
+  if (node.type === "link" || node.type === "heading" || node.type === "list")
+    children = node.children.map((child, index) => draw(child, context, last?.children[index]));
+  else if (node.type === "table") {
+    const table =
+      last?.children[0] instanceof HTMLTableElement ? last.children[0] : document.createElement("table");
+    drawTable(table, node, context);
+    children = [table];
+  }
   if (last?.from === from && children.every((child, index) => child === last.children[index])) return own;
   let el: Element | undefined;
   switch (node.type) {
@@ -126,6 +144,15 @@ function drawCustom(node: MdNode, context: Context, current: ChildNode | undefin
       break;
     case "code":
       el = components.code?.(markdownCode(node, context), own);
+      break;
+    case "heading":
+      el = components.heading?.({ ...markdownHeading(node), children }, own);
+      break;
+    case "list":
+      el = components.list?.({ ...markdownList(node), children }, own);
+      break;
+    case "table":
+      el = components.table?.({ ...markdownTable(node, context.tableLabel), children }, own);
   }
   if (el) made.set(el, { component, from, children });
   return el;
@@ -190,6 +217,21 @@ function drawBlocks(parent: Element, blocks: MarkdownBlock[], context: Context):
   });
   while (parent.children.length > blocks.length) parent.lastElementChild?.remove();
   drawnBlocks.set(parent, { blocks, components: context.components, labels });
+}
+
+function drawTable(
+  table: HTMLTableElement,
+  node: Extract<MdNode, { type: "table" }>,
+  context: Context,
+): void {
+  if (!table.tHead) table.append(document.createElement("thead"), document.createElement("tbody"));
+  const [head, ...body] = node.children;
+  patchChildren(table.tHead as HTMLElement, head ? [head] : [], { ...context, cell: "th" });
+  patchChildren(table.tBodies[0] as HTMLElement, body, { ...context, cell: "td" });
+  for (const row of table.rows) {
+    for (const [index, cell] of [...row.cells].entries())
+      attribute(cell, "data-align", node.align[index] ?? undefined);
+  }
 }
 
 function update(el: Element, node: MdNode, context: Context): void {
@@ -263,18 +305,7 @@ function update(el: Element, node: MdNode, context: Context): void {
       attribute(el, "aria-label", context.tableLabel);
       (el as HTMLElement & { markdown?: string }).markdown = node.markdown;
       (el as HTMLElement).style.setProperty("--kind-markdown-table-columns", String(node.align.length));
-      let table = el.querySelector("table");
-      if (!table) {
-        table = el.appendChild(document.createElement("table"));
-        table.append(document.createElement("thead"), document.createElement("tbody"));
-      }
-      const [head, ...body] = node.children;
-      patchChildren(table.tHead as HTMLElement, head ? [head] : [], { ...context, cell: "th" });
-      patchChildren(table.tBodies[0] as HTMLElement, body, { ...context, cell: "td" });
-      for (const row of table.rows) {
-        for (const [index, cell] of [...row.cells].entries())
-          attribute(cell, "data-align", node.align[index] ?? undefined);
-      }
+      drawTable(el.querySelector("table") ?? el.appendChild(document.createElement("table")), node, context);
       return;
     }
     case "text":

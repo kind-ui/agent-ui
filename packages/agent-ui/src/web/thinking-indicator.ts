@@ -4,7 +4,13 @@ import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
 
 const parts = `<kind-thinking-indicator-dots><kind-thinking-indicator-dot></kind-thinking-indicator-dot><kind-thinking-indicator-dot></kind-thinking-indicator-dot><kind-thinking-indicator-dot></kind-thinking-indicator-dot></kind-thinking-indicator-dots><kind-thinking-indicator-label></kind-thinking-indicator-label>`;
 
-/** `<kind-thinking-indicator label="…">` fills in its label and dots when it has no children. */
+// Labels this element filled in. A label someone wrote into keeps it, as React's `ThinkingIndicatorLabel` children do.
+const owned = new WeakSet<Element>();
+
+/**
+ * `<kind-thinking-indicator label="…">` fills in its label and dots when it has no children, and writes its words into
+ * an empty `<kind-thinking-indicator-label>`. Write your own children, an icon among them, to replace the dots.
+ */
 export function defineThinkingIndicator(): void {
   if (customElements.get("kind-thinking-indicator")) return;
   createParts(thinkingIndicatorPrimitive, {
@@ -15,7 +21,9 @@ export function defineThinkingIndicator(): void {
         const label = el.querySelector("kind-thinking-indicator-label");
         const draw = () => {
           const text = indicatorLabel(instance.get());
-          if (label && label.textContent !== text) label.textContent = text;
+          if (!label || !(owned.has(label) || !label.firstChild)) return;
+          owned.add(label);
+          if (label.textContent !== text) label.textContent = text;
         };
         draw();
         return instance.subscribe(draw);

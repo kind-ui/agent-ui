@@ -9,9 +9,12 @@
     type Highlight,
     type MdNode,
     markdownCode,
+    markdownHeading,
     markdownImage,
     markdownInlineCode,
     markdownLink,
+    markdownList,
+    markdownTable,
     type Typeset,
   } from "@kind-ui/agent-ui/core";
   import { CodeBlock } from "../code-block/index.js";
@@ -60,12 +63,20 @@
   >
 {/snippet}
 
+{#snippet table(node: Extract<MdNode, { type: "table" }>)}
+<thead
+    >{#each rows(node).slice(0, 1) as headRow}{@render row(headRow.children, node.align, true)}{/each}</thead
+  ><tbody>{#each rows(node).slice(1) as bodyRow}{@render row(bodyRow.children, node.align, false)}{/each}</tbody>
+{/snippet}
+
 {#snippet one(node: MdNode, highlight: Highlight | undefined, streaming: boolean)}
   {#if node.type === "text"}{node.value}{:else if node.type === "paragraph"}<p
       >{@render nodes(node.children, highlight, streaming)}</p
-    >{:else if node.type === "heading"}<svelte:element this={`h${node.depth}`}
-      >{@render nodes(node.children, highlight, streaming)}</svelte:element
-    >{:else if node.type === "emphasis"}<em>{@render nodes(node.children, highlight, streaming)}</em
+    >{:else if node.type === "heading"}{#if components.heading}<components.heading {...markdownHeading(node)}
+        >{@render nodes(node.children, highlight, streaming)}</components.heading
+      >{:else}<svelte:element this={`h${node.depth}`}
+        >{@render nodes(node.children, highlight, streaming)}</svelte:element
+      >{/if}{:else if node.type === "emphasis"}<em>{@render nodes(node.children, highlight, streaming)}</em
     >{:else if node.type === "strong"}<strong>{@render nodes(node.children, highlight, streaming)}</strong
     >{:else if node.type === "delete"}<del>{@render nodes(node.children, highlight, streaming)}</del
     >{:else if node.type === "blockquote"}<blockquote
@@ -110,7 +121,9 @@
             />{/each}</div
         ></details.Content
       ></details.Root
-    >{:else if node.type === "list"}{#if node.ordered}<ol start={node.start}
+    >{:else if node.type === "list"}{#if components.list}<components.list {...markdownList(node)}
+        >{@render nodes(node.children, highlight, streaming)}</components.list
+      >{:else if node.ordered}<ol start={node.start}
         >{@render nodes(node.children, highlight, streaming)}</ol
       >{:else}<ul>{@render nodes(node.children, highlight, streaming)}</ul>{/if}{:else if node.type === "listItem"}<li
       data-task={node.checked === undefined ? undefined : ""}
@@ -120,14 +133,15 @@
           disabled
           readonly
         />{/if}{@render nodes(node.children, highlight, streaming)}</li
-    >{:else if node.type === "table"}{const [head, ...body] = $derived(rows(node))}<MarkdownTable
-      aria-label={tableLabel}
-      markdown={node.markdown}
-      style="--kind-markdown-table-columns: {node.align.length}"
-      ><thead>{#if head}{@render row(head.children, node.align, true)}{/if}</thead><tbody
-        >{#each body as bodyRow}{@render row(bodyRow.children, node.align, false)}{/each}</tbody
-      ></MarkdownTable
-    >{:else if node.type === "thematicBreak"}<hr />{:else if node.type === "break"}<br />{/if}
+    >{:else if node.type === "table"}{#if components.table}<components.table
+        {...markdownTable(node, tableLabel)}
+        >{@render table(node)}</components.table
+      >{:else}<MarkdownTable
+        aria-label={tableLabel}
+        markdown={node.markdown}
+        style="--kind-markdown-table-columns: {node.align.length}"
+        >{@render table(node)}</MarkdownTable
+      >{/if}{:else if node.type === "thematicBreak"}<hr />{:else if node.type === "break"}<br />{/if}
 {/snippet}
 
 <!-- Svelte emits DIR as dir without rewriting it when the block key changes. -->

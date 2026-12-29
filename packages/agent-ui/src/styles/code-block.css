@@ -30,6 +30,33 @@
     line-height: var(--kind-text-xs-leading);
   }
 
+  /* Your own buttons, before the block's. */
+  [data-slot="kind-code-block-actions"] {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  /* Unbounded, the block is as tall as its code, and its header sticks to the top of the page's scroller. `clip`
+     rounds the corners without making the block a scroller the header would stick inside. */
+  [data-slot="kind-code-block"][data-unbounded] {
+    overflow: clip;
+
+    & [data-slot="kind-code-block-header"] {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background-color: var(--kind-code-surface);
+    }
+    & [data-slot="scroll-area-viewport"] {
+      max-height: none;
+    }
+  }
+
   [data-slot="kind-code-block-language"] {
     flex: 1;
     min-width: 0;

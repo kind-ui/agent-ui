@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import PlanAccept from "./PlanAccept.svelte";
+  import PlanBody from "./PlanBody.svelte";
   import PlanList from "./PlanList.svelte";
   import PlanMeta from "./PlanMeta.svelte";
   import PlanOutcome from "./PlanOutcome.svelte";
@@ -21,7 +22,8 @@
         /><PlanMeta
       /></parts.Trigger
       ><parts.Content
-        ><PlanList
+        ><PlanBody
+        /><PlanList
       /></parts.Content
       ><PlanAccept
       /><PlanOutcome
@@ -31,7 +33,8 @@
         /><PlanMeta
       /></parts.Header
       ><parts.Content
-        ><PlanList
+        ><PlanBody
+        /><PlanList
       /></parts.Content
       ><PlanAccept
       /><PlanOutcome

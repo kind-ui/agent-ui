@@ -1,6 +1,7 @@
 import {
   type CodeBlockApi,
   type CodeBlockOptions,
+  type CodeBlockShowCodeChangeReason,
   type CodeBlockState,
   type CodeBlockWrapChangeReason,
   codeBlockPrimitive,
@@ -27,6 +28,7 @@ const parts = `
   <kind-code-block-surface>
     <kind-code-block-header>
       <kind-code-block-language></kind-code-block-language>
+      <kind-code-block-actions></kind-code-block-actions>
       <kind-code-block-retry><button></button></kind-code-block-retry>
       <kind-code-block-zoom-out><button></button></kind-code-block-zoom-out>
       <kind-code-block-zoom-reset><button></button></kind-code-block-zoom-reset>
@@ -60,7 +62,8 @@ const ownedRetry = new WeakSet<Element>();
 
 /**
  * `<kind-code-block code="…" language="ts" aria-label="Code">` fills in its header, scroll area and diagram when it
- * has no children, or leaves out the header (and with it Full screen and Retry) with the `headerless` attribute. Set `highlight` and `diagram` as
+ * has no children, or only a `kind-code-block-actions` holding your own buttons, which it puts in the header. It leaves
+ * out the header (and with it Full screen and Retry) with the `headerless` attribute. Set `highlight` and `diagram` as
  * properties.
  */
 export function defineCodeBlock(): void {
@@ -74,15 +77,23 @@ export function defineCodeBlock(): void {
           get: (api) => api.isWrapped(),
           set: (api, wrap) => api.setWrap(!!wrap),
         },
+        showCode: {
+          get: (api) => api.isShowingCode(),
+          set: (api, showCode) => api.setShowCode(!!showCode),
+        },
       },
-      api: ["copy", "isWrapped", "setWrap", "toggleWrap"],
+      api: ["copy", "isWrapped", "setWrap", "toggleWrap", "isShowingCode", "setShowCode"],
       options: (el) => ({ messages: elementMessages(el) }),
       render: (el, instance) => {
-        const filled = !el.firstElementChild;
-        if (filled)
+        const actions = el.querySelector(":scope > kind-code-block-actions");
+        const filled = !el.firstElementChild || (el.childElementCount === 1 && !!actions);
+        if (filled) {
+          actions?.remove();
           el.innerHTML = el.hasAttribute("headerless")
             ? `<kind-code-block-surface>${scrollAreaParts}</kind-code-block-surface>`
             : parts;
+          if (actions) el.querySelector("kind-code-block-actions")?.replaceWith(actions);
+        }
         const retry = el.querySelector("kind-code-block-retry > button");
         if (filled && retry) ownedRetry.add(retry);
         const label = el.querySelector("kind-code-block-language");
@@ -111,6 +122,7 @@ export function defineCodeBlock(): void {
     },
     surface: "kind-code-block-surface",
     header: "kind-code-block-header",
+    actions: "kind-code-block-actions",
     retry: { tag: "kind-code-block-retry", target: wrappedButton, display: "contents" },
     "full-screen": { tag: "kind-code-block-full-screen", target: wrappedButton, display: "contents" },
     "zoom-out": { tag: "kind-code-block-zoom-out", target: wrappedButton, display: "contents" },
@@ -125,15 +137,19 @@ export function defineCodeBlock(): void {
   });
 }
 
-export type KindCodeBlockEvents = { wrapchange: UiChangeEvent<boolean, CodeBlockWrapChangeReason> };
+export type KindCodeBlockEvents = {
+  wrapchange: UiChangeEvent<boolean, CodeBlockWrapChangeReason>;
+  showcodechange: UiChangeEvent<boolean, CodeBlockShowCodeChangeReason>;
+};
 
 export interface KindCodeBlockElement
   extends UiElement<KindCodeBlockEvents>,
-    AttributeProperties<typeof codeBlockPrimitive, "api" | "highlight" | "wrap" | "diagram"> {
+    AttributeProperties<typeof codeBlockPrimitive, "api" | "highlight" | "wrap" | "showCode" | "diagram"> {
   wrap: boolean;
+  showCode: boolean;
   highlight?: CodeBlockOptions["highlight"];
   diagram?: CodeBlockOptions["diagram"];
-  api: Pick<CodeBlockApi, "copy" | "isWrapped" | "setWrap" | "toggleWrap">;
+  api: Pick<CodeBlockApi, "copy" | "isWrapped" | "setWrap" | "toggleWrap" | "isShowingCode" | "setShowCode">;
 }
 
 declare global {
@@ -141,6 +157,7 @@ declare global {
     "kind-code-block": KindCodeBlockElement;
     "kind-code-block-surface": HTMLElement;
     "kind-code-block-header": HTMLElement;
+    "kind-code-block-actions": HTMLElement;
     "kind-code-block-retry": HTMLElement;
     "kind-code-block-full-screen": HTMLElement;
     "kind-code-block-zoom-out": HTMLElement;

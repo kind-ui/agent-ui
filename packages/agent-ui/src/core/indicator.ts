@@ -1,6 +1,7 @@
 import type { definePrimitive, PrimitiveContext, SlotDefinition, SlotFactory } from "@ui-sdk/core";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import { cancel, enter, flow, type MotionMode, onReducedMotionChange } from "./motion/index.js";
+import { pauseOffscreen } from "./offscreen.js";
 import {
   NOT_STALLED,
   STALLED_OPTIONS,
@@ -97,7 +98,14 @@ export const indicator = (defaultLabel: string, { css = false }: { css?: boolean
           "data-motion": state.motion,
           "data-stalled": state.stalled ? "" : undefined,
         }),
-        bind: (_el, { api }) => api.bindStalled(),
+        bind: (el, { api }) => {
+          const unwatch = api.bindStalled();
+          const unpause = pauseOffscreen(el);
+          return () => {
+            unwatch();
+            unpause();
+          };
+        },
       }),
       label: slot<BaseSlotProps, { label: string }>({
         attrs: (state) => ({ "data-motion": state.motion }),

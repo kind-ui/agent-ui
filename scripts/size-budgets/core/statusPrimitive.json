@@ -1,4 +1,4 @@
 {
-  "limit": 7250,
-  "notes": "Raised 7,200 to 7,250 (measured 7,205) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles."
+  "limit": 7587,
+  "notes": "Raised 7,200 to 7,250 (measured 7,205) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles. Raised 7,250 to 7,587 (measured 7,557) for the timeline polish (WS6a): pausing its running mark while off screen."
 }

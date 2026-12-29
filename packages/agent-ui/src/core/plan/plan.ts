@@ -9,6 +9,7 @@ import {
   type ItemListState,
   type ItemPartProps,
   itemList,
+  itemsStatus,
   ownItem,
 } from "../item-list.js";
 import { createPendingAction } from "../pending.js";
@@ -38,6 +39,12 @@ export type PlanOptions = ItemListOptions<PlanItem> & {
    * @default true
    */
   agentConfirm?: boolean;
+  /**
+   * The plan as markdown, shown above the items, for an agent that writes its plan out rather than as a list. A plan
+   * with a `body` and no items reads as `complete` unless you pass `status`, and shows no count. Streams while the
+   * status is `running`.
+   */
+  body?: string;
 };
 
 export type PlanState = ItemListState<PlanItem> & {
@@ -51,6 +58,8 @@ export type PlanState = ItemListState<PlanItem> & {
   agentConfirm: boolean;
   /** The `collapsible` option. */
   collapsible: boolean;
+  /** The `body` option, or empty. */
+  body: string;
 };
 
 export type PlanApi = ItemListApi<PlanItem, PlanState> & {
@@ -79,6 +88,7 @@ type PlanSlots = {
   title: Slot<BaseSlotProps, { title: string }>;
   meta: Slot<BaseSlotProps, { done: number; total: number }>;
   content: Slot;
+  body: Slot<BaseSlotProps, { body: string; streaming: boolean }>;
   progress: Slot<BaseSlotProps, { value: number; label: string }>;
   list: Slot<BaseSlotProps, { items: PlanItem[] }>;
   item: Slot<{ value: string } & BaseSlotProps, { status: string }>;
@@ -93,18 +103,23 @@ type PlanSlots = {
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type PlanPrimitive = ReturnType<typeof definePrimitive<PlanOptions, PlanState, PlanApi, PlanSlots>>;
 
+const PLAN_DONE = ["complete", "skipped"];
+
 const list = itemList<PlanItem, PlanState, PlanApi, PlanOptions>({
   kind: "plan",
   title: "Plan",
-  done: ["complete", "skipped"],
+  done: PLAN_DONE,
   // A plan that can't fold stays open whatever its status.
   nextOpen: (input, options) => options.collapsible === false || nextOpen(input),
+  // A plan written out as markdown has nothing left to count.
+  status: (options, items) => (options.body && !items.length ? "complete" : itemsStatus(items, PLAN_DONE)),
 });
 
 const presentation = (options: PlanOptions) => ({
   canAccept: options.onAccept !== undefined,
   agentConfirm: options.agentConfirm ?? true,
   collapsible: options.collapsible ?? true,
+  body: options.body ?? "",
 });
 
 // A plan is the same plan while its item ids are, so an accept of an earlier one doesn't count for it.
@@ -119,6 +134,7 @@ export const planPrimitive: PlanPrimitive = definePrimitive<PlanOptions, PlanSta
     accepted: "boolean",
     collapsible: "boolean",
     agentConfirm: "boolean",
+    body: "value",
   },
   state: (options) => ({
     ...list.state(options),
@@ -175,10 +191,18 @@ export const planPrimitive: PlanPrimitive = definePrimitive<PlanOptions, PlanSta
     };
   },
   slots: (slot) => {
-    const { root, trigger, content, ...slots } = list.slots(slot);
+    const { root, trigger, content, meta, list: items, ...slots } = list.slots(slot);
     return {
       ...slots,
       trigger: slot({ ...trigger, present: (state) => state.collapsible }),
+      // A plan with only a body has no count to show.
+      meta: slot({ ...meta, present: (state) => state.items.length > 0 || !state.body }),
+      list: slot({ ...items, present: (state) => state.items.length > 0 || !state.body }),
+      body: slot<BaseSlotProps, { body: string; streaming: boolean }>({
+        present: (state) => state.body !== "",
+        state: (state) => ({ body: state.body, streaming: state.status === "running" }),
+        attrs: (state) => ({ "data-step-part": "body", "data-motion": state.motion }),
+      }),
       // Takes the trigger's place in a plan that can't fold, holding the same icon, title and meta.
       header: slot({
         present: (state) => !state.collapsible,

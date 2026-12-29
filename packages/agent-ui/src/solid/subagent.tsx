@@ -119,15 +119,27 @@ export const SubagentChildren = parts.Children;
 
 export type SubagentAvatarProps = ComponentProps<typeof parts.Avatar>;
 
-/** A UI SDK Avatar of `avatarSrc`, unless you pass children. Rendered only with an `avatarSrc`. */
+/**
+ * Your `avatar` (an element, or a function that returns one), else a UI SDK Avatar of `avatarSrc`, unless you pass
+ * children. Rendered only with one of them.
+ */
 export function SubagentAvatar(props: SubagentAvatarProps) {
   return (
     <parts.Avatar {...omit(props, "children")}>
       {props.children ??
-        ((state: { src: string | undefined }) => (
-          <Avatar>
-            <AvatarImage src={state.src} alt="" />
-          </Avatar>
+        ((state: { src: string | undefined; avatar: unknown }) => (
+          <Show
+            when={state.avatar !== undefined}
+            fallback={
+              <Avatar>
+                <AvatarImage src={state.src} alt="" />
+              </Avatar>
+            }
+          >
+            {typeof state.avatar === "function"
+              ? (state.avatar as () => JSX.Element)()
+              : (state.avatar as JSX.Element)}
+          </Show>
         ))}
     </parts.Avatar>
   );

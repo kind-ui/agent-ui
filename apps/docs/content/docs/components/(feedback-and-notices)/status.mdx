@@ -46,7 +46,7 @@ When the status changes to `awaiting-input`, `complete`, `error` or `cancelled`,
 
 ### Motion
 
-The mark morphs from one status to the next. Under `prefers-reduced-motion`, or with `motion="reduced"`, it fades over 120 ms instead, and with `motion="none"` it changes at once.
+The mark morphs from one status to the next. Under `prefers-reduced-motion`, or with `motion="reduced"`, it fades over 120 ms instead, and with `motion="none"` it changes at once. Out of view, it marks itself `data-kind-offscreen` and the running mark's spin pauses until it scrolls back, so a long transcript of finished and running rows draws no frames nobody sees. Write `data-kind-offscreen` on any element yourself, like a hidden tab's panel, to pause the loops inside it.
 
 ## API Reference
 

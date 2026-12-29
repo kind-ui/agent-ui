@@ -26,6 +26,7 @@ Plan
 │   ├── PlanTitle
 │   └── PlanMeta
 ├── PlanContent
+│   ├── PlanBody
 │   └── PlanList
 │       └── PlanItem
 │           ├── PlanItemIcon
@@ -45,6 +46,14 @@ Plan
 Pass the steps as `items`, each with an `id`, a `status` of `pending`, `running`, `complete` or `skipped`, a `title` and an optional `description`. Update an item's `status` as it runs, and keep its `id`: focus follows the id. Complete and skipped steps count as done, and a skipped step's title is struck through.
 
 Without a `status` of its own, the plan's status is what the items add up to: `complete` once all are done, `running` once one runs or is done, and `pending` before that. Pass `status="awaiting-input"` while the plan waits to be accepted.
+
+### A Plan Written as Markdown
+
+Some agents write their plan out rather than as a list. Pass it as `body`, and `PlanBody` shows it as markdown above any items. A plan with a `body` and no items reads as `complete` and shows no count, so it never says "pending" for steps it doesn't have; pass `status="running"` while the body streams in and `status="awaiting-input"` while it waits to be accepted. On Web Components, set `body` as a property.
+
+```tsx
+<Plan label="Plan" body={planMarkdown} status="awaiting-input" onAccept={accept} />
+```
 
 ### Accepting
 

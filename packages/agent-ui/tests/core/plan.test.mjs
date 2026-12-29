@@ -53,3 +53,23 @@ test("a plan that isn't collapsible always shows its items under a plain header"
   assert.equal(plan.api.collapse(), true);
   plan.destroy();
 });
+
+test("a plan written as markdown reads as complete, shows its body and no count", () => {
+  const { slots } = planPrimitive;
+  const plan = planPrimitive({ body: "1. Read the code\n2. Fix it" });
+  const state = plan.get();
+  assert.equal(state.status, "complete");
+  assert.equal(slots.body.present(state, plan.part("body")), true);
+  assert.deepEqual(slots.body.state(state, plan.part("body")), {
+    body: "1. Read the code\n2. Fix it",
+    streaming: false,
+  });
+  assert.equal(slots.meta.present(state, plan.part("meta")), false);
+  assert.equal(slots.list.present(state, plan.part("list")), false);
+  plan.setOptions({ body: "1. Read", status: "running" });
+  assert.equal(slots.body.state(plan.get(), plan.part("body")).streaming, true);
+  plan.setOptions({ items: items("a") });
+  assert.equal(plan.get().status, "pending");
+  assert.equal(slots.body.present(plan.get(), plan.part("body")), false);
+  assert.equal(slots.meta.present(plan.get(), plan.part("meta")), true);
+});

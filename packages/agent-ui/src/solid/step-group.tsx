@@ -24,19 +24,47 @@ const header = createParts(stepGroupHeaderPrimitive, {
   meta: "span",
 });
 
-export type StepGroupHeaderProps = Omit<ComponentProps<typeof header.Root>, "children">;
+export type StepGroupHeaderProps = ComponentProps<typeof header.Root>;
 
-/** A disclosure for work rows rendered elsewhere by the host. */
+/**
+ * A disclosure for work rows rendered elsewhere by the host. Pass `children`, a `StepGroupHeaderTrigger` holding the
+ * parts, your own icon or a trailing time among them, to arrange it yourself.
+ */
 export function StepGroupHeader(props: StepGroupHeaderProps) {
   return (
-    <header.Root {...props}>
-      <header.Trigger>
-        <header.Icon />
-        <header.Title>{(state) => <Code text={state.title} />}</header.Title>
-        <header.Meta>{(state) => state.meta}</header.Meta>
-      </header.Trigger>
+    <header.Root {...omit(props, "children")}>
+      {(() => {
+        const children = props.children;
+        return children !== undefined ? (
+          children
+        ) : (
+          <StepGroupHeaderTrigger>
+            <StepGroupHeaderIcon />
+            <StepGroupHeaderTitle />
+            <StepGroupHeaderMeta />
+          </StepGroupHeaderTrigger>
+        );
+      })()}
     </header.Root>
   );
+}
+
+export const StepGroupHeaderTrigger = header.Trigger;
+/** The header's status mark. Leave it out for an icon of your own. */
+export const StepGroupHeaderIcon = header.Icon;
+
+export type StepGroupHeaderTitleProps = ComponentProps<typeof header.Title>;
+
+/** The work in words, with code as `code`, unless you pass children. */
+export function StepGroupHeaderTitle(props: StepGroupHeaderTitleProps) {
+  return <header.Title {...props}>{props.children ?? ((state) => <Code text={state.title} />)}</header.Title>;
+}
+
+export type StepGroupHeaderMetaProps = ComponentProps<typeof header.Meta>;
+
+/** "3 of 5", "1 waiting" or the duration, unless you pass children. */
+export function StepGroupHeaderMeta(props: StepGroupHeaderMetaProps) {
+  return <header.Meta {...props}>{props.children ?? ((state) => state.meta)}</header.Meta>;
 }
 
 export type StepGroupProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {

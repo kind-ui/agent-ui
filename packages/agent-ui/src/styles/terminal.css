@@ -337,6 +337,9 @@
     [data-slot="kind-terminal-line"]:where([data-slot="kind-terminal-content"][data-motion="auto"] *)::after {
       animation: kind-terminal-blink 1s steps(1) infinite;
     }
+    [data-slot="kind-terminal-line"]:where([data-kind-offscreen] *)::after {
+      animation-play-state: paused;
+    }
   }
 
   [data-slot="kind-terminal-jump"] {

@@ -42,6 +42,7 @@ export function defineStep(): void {
       },
     },
     trigger: { tag: "kind-step-trigger", target: wrappedButton, display: "contents" },
+    row: "kind-step-row",
     icon: "kind-step-icon",
     title: "kind-step-title",
     meta: "kind-step-meta",
@@ -76,6 +77,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "kind-step": KindStepElement;
     "kind-step-trigger": HTMLElement;
+    "kind-step-row": HTMLElement;
     "kind-step-icon": HTMLElement;
     "kind-step-title": HTMLElement;
     "kind-step-meta": HTMLElement;
