@@ -147,44 +147,46 @@ export const ToolResults = defineComponent({
   },
 });
 
-const ToolInputBody = defineComponent({
-  name: "ToolInputBody",
-  props: { view: { type: Object as PropType<ToolInputView | undefined> } },
-  setup(props, { slots }) {
-    const renderers = inject(toolResultsKey, () => NO_RENDERERS);
-    return () => {
-      const { view } = props;
-      const { inputs } = renderers();
-      const render = view && Object.hasOwn(inputs, view.kind) ? inputs[view.kind] : undefined;
-      return render && view ? render(view) : slots.default?.();
-    };
-  },
-});
-
-/**
- * The input as code, labeled "Partial" while it streams, with its copy button, unless you fill the slot or
- * `ToolResults` gives its kind an input renderer. The code block is named by the tool, like "search_docs input".
- */
-export const ToolInput = withDefault<{
+type ToolInputState = {
   label: string;
   code: string;
   streaming: boolean;
   highlight: Highlight | undefined;
   hasCommand: boolean;
   view: ToolInputView | undefined;
-}>(parts.Input, "ToolInput", ({ state }) =>
-  h(ToolInputBody, { view: state.view }, () => [
-    heading("Input", "Partial", ToolInputCopy),
-    ...(state.hasCommand ? [h(ToolCommand), h(ToolCommandToggle)] : []),
-    h(toolCodeBlock, {
-      "aria-label": state.label,
-      code: state.code,
-      language: "json",
-      streaming: state.streaming,
-      highlight: state.highlight,
-    }),
-  ]),
-);
+};
+
+/**
+ * The input as code, labeled "Partial" while it streams, with its copy button, unless you fill the slot or
+ * `ToolResults` gives its kind an input renderer. The code block is named by the tool, like "search_docs input".
+ */
+// The renderer is chosen inside the part's own slot, so a streamed chunk updates no component between the part and
+// its code block.
+export const ToolInput = defineComponent({
+  name: "ToolInput",
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    const renderers = inject(toolResultsKey, () => NO_RENDERERS);
+    const fallback = ({ state }: { state: ToolInputState }): VNodeChild => {
+      const { view } = state;
+      const { inputs } = renderers();
+      const render = view && Object.hasOwn(inputs, view.kind) ? inputs[view.kind] : undefined;
+      if (render && view) return render(view);
+      return [
+        heading("Input", "Partial", ToolInputCopy),
+        ...(state.hasCommand ? [h(ToolCommand), h(ToolCommandToggle)] : []),
+        h(toolCodeBlock, {
+          "aria-label": state.label,
+          code: state.code,
+          language: "json",
+          streaming: state.streaming,
+          highlight: state.highlight,
+        }),
+      ];
+    };
+    return () => h(parts.Input, attrs, { ...slots, default: slots.default ?? (fallback as Slot) });
+  },
+}) as unknown as typeof parts.Input;
 
 /**
  * Each changed file's path and line counts, with its diff under it when there is one. Tool draws a `"file-change"`
