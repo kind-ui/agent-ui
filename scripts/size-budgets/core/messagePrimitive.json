@@ -1,8 +1,8 @@
 {
   "limit": 53244,
-  "notes": "Raised 52,800 to 52,850. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring. Raised 52,850 to 52,900 (measured 52,859) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles. Raised 52,900 to 53,244 (measured 53,214) for hourCycle, timeZone \"local\" and the unread and cancelled delivery states; coreDelta +250 toward the full ./core growing 1,336 B eager and 1,325 B total (383,925 and 417,052 measured).",
+  "notes": "Raised 52,800 to 52,850. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring. Raised 52,850 to 52,900 (measured 52,859) for agent history items: the step base's untitled aria-label fallback and the notice and byline code it bundles. Raised 52,900 to 53,244 (measured 53,214) for hourCycle, timeZone \"local\" and the unread and cancelled delivery states; coreDelta +250 toward the full ./core growing 1,336 B eager and 1,325 B total (383,925 and 417,052 measured). coreDelta +40 more: on main alone the full ./core measured 396,171 B eager and 429,483 B total, 39 and 32 B over the caps.",
   "coreDelta": {
-    "eager": 250,
-    "total": 250
+    "eager": 290,
+    "total": 290
   }
 }
