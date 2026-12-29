@@ -8,6 +8,7 @@ import {
   css,
   definePrimitive as defineUiSdkPrimitive,
   type FocusRecovery,
+  keepFocus,
   type SlotDefinition,
   type StickToBottom,
   selects,
@@ -1063,7 +1064,19 @@ export const conversationPrimitive: ConversationPrimitive = definePrimitive({
       stopTrackingControl = undefined;
       if (!el || !content) return;
       const controlRecovery = createFocusRecovery({
-        fallback: () => (content?.contains(el) ? undefined : focusFallback()),
+        fallback: () => {
+          if (content?.contains(el)) return undefined;
+          // A component in the row may move focus itself (a Diff's question, a Change Review folding), a microtask
+          // or two after the removal, so the conversation steps in a task later, and only if focus is still lost.
+          setTimeout(() =>
+            keepFocus(() => {
+              const active = el.ownerDocument.activeElement;
+              const lost = !active || active === el.ownerDocument.body || !active.isConnected;
+              return lost ? focusFallback() : undefined;
+            }),
+          );
+          return undefined;
+        },
       });
       const unbind = controlRecovery.bind(el, { key: "", props: {} });
       // A row can stay mounted while the control that held focus is removed.
