@@ -393,8 +393,11 @@ export type ThreadListInstructionsState = { text: string };
 /** What a row's time hands render functions: how long ago the thread changed, like "2h". */
 export type ThreadListTimeState = { label: string };
 
-/** What the link hands render functions: its thread's id and title. */
-export type ThreadListLinkState = { value: string; title: string };
+/**
+ * What the link hands render functions: its thread's id and title, and whether it has an `icon` and `meta` to show, so
+ * a row without them renders no icon or meta part.
+ */
+export type ThreadListLinkState = { value: string; title: string; hasIcon: boolean; hasMeta: boolean };
 
 /**
  * What a row's second line hands render functions: what it waits on or how it ended when grouped by status
@@ -2276,7 +2279,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         const marks = api.reorderMarks(state, props.value);
         return {
           ...rowAttrs(state, props.value),
-          id: rowId(id, props.value),
+          // Only a group toggle's `aria-controls` names a row.
+          id: state.collapsible ? rowId(id, props.value) : undefined,
           ...threadListRowAttrs({
             current: state.value === props.value,
             unread: threadOf(state, props.value)?.unread,
@@ -2313,7 +2317,15 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       props: { value: "string" },
       selects: ownRow(0),
       present: (state, { props }) => state.renaming !== props.value,
-      state: (state, { props }) => ({ value: props.value, title: threadOf(state, props.value)?.title ?? "" }),
+      state: (state, { props }) => {
+        const thread = threadOf(state, props.value);
+        return {
+          value: props.value,
+          title: thread?.title ?? "",
+          hasIcon: !!thread?.icon,
+          hasMeta: (thread?.meta?.length ?? 0) > 0,
+        };
+      },
       attrs: (state, { props, api, id }) => ({
         href: threadOf(state, props.value)?.href,
         "aria-current": state.value === props.value ? "page" : undefined,

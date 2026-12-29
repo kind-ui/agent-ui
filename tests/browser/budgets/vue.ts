@@ -7,8 +7,8 @@ export const budgets: Partial<Budgets> = {
   // Not a count budget: timing in ms (`timing-budgets.spec.ts`), as React's, measured headless on macOS, where a
   // later open moved at 13 to 16 ms on every layer.
   disclosureOpen: { firstMove: 32, longestFrame: 50 },
-  // A streamed token updates only the last row's components, as many at 10 rows as at 500.
-  conversationStream: { writes: 1, renders: 11, notified: 0 },
+  // A streamed token updates the last row and Conversation's messages-provider consumer, at 10 rows as at 500.
+  conversationStream: { writes: 1, renders: 12, notified: 0 },
   // UI SDK's stick to bottom runs its pass on both the content's MutationObserver and its ResizeObserver
   // (`0.1.0-beta.17`), as on React.
   conversationFollow: { layoutReads: 18 },
@@ -51,11 +51,13 @@ export const budgets: Partial<Budgets> = {
   // change and those that come into view, at 10 threads as at 1,000.
   // 2 layout reads since UI SDK 0.1.0-beta.25 (0 before), as on React.
   threadSelect: { writes: 4, renders: 12, notified: 0, layoutReads: 2 },
-  threadPin: { writes: 46, renders: 52, notified: 0, layoutReads: 2 },
+  // A pinned row moves into the Pinned group, so it writes its `data-group` (#385).
+  threadPin: { writes: 47, renders: 52, notified: 0, layoutReads: 2 },
   threadAppend: { writes: 24, renders: 50, notified: 0, layoutReads: 2 },
   // A search renders the rows whose marks changed; at 5,000 messages the mark track is already full. Scrolling to the
   // current match releases the stick to bottom, which finds the row in view to keep still (10 reads).
-  conversationSearchType: { writes: 51, renders: 24, notified: 0, layoutReads: 14 },
+  // The Conversation messages-provider consumer updates for the query and the resulting marks.
+  conversationSearchType: { writes: 51, renders: 26, notified: 0, layoutReads: 14 },
   // Only the selected file's Diff is mounted, so the next file and Keep all cost the same at 5 files as at 50. Keep all
   // writes 3 more nodes than React: Vue swaps a comment anchor for each part that leaves or enters (Undo, Keep, outcome).
   changeReviewSelect: { writes: 14, renders: 62, notified: 0, layoutReads: 0 },

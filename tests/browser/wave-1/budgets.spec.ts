@@ -476,7 +476,7 @@ test("scrolling an AI SDK chat of 1,000 messages", async ({ page }) => {
     el.scrollTop -= 700;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  await page.evaluate(frames);
+  await page.evaluate(quiet);
   const counts = await most(
     page,
     3,
@@ -511,7 +511,7 @@ for (const size of [50, 1000]) {
     });
     await cell("Plan the launch").click();
     await expect(conversation).toHaveAttribute("data-following", "");
-    await page.evaluate(frames);
+    await page.evaluate(quiet);
     await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
     // Frames from the press until the row is back in place.
     const frameCount = await page.evaluate(async (row) => {

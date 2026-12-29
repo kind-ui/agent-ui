@@ -49,13 +49,14 @@ export const budgets = {
   aiChatScroll: { writes: 41, renders: 168, notified: 3, layoutReads: 160 },
   // Switching back remounts the conversation (the fixture keys it by thread), so it renders its frame and the rows
   // around the reader's place, and the earlier part: the same at 50 and 1,000 messages. Rows cost what they do in
-  // `aiChatScroll`.
-  aiChatSwitch: { frames: 2, writes: 131, renders: 1749, notified: 17 },
+  // `aiChatScroll`. Mounting Conversation includes its messages-provider consumer.
+  aiChatSwitch: { frames: 2, writes: 131, renders: 1750, notified: 17 },
   // A typed character moves at most a few marks; nothing else renders.
   aiChatFind: { writes: 8, renders: 0, notified: 0, layoutReads: 0 },
   // Change Review mounts only the selected file's Diff: the next file's parts render (a 4-line file here) and two list
-  // rows, the same at 5 and 50 files. Keep all renders the Diff's summary and the shown file's parts.
-  changeReviewSelect: { writes: 14, renders: 94, notified: 93, layoutReads: 0 },
+  // rows, the same at 5 and 50 files. Keep all renders the Diff's summary and the shown file's parts. On Web, the
+  // Diff's viewport reads a host's `tabindex` attribute (#360), so a host's own scroller can leave the Tab order.
+  changeReviewSelect: { writes: 14, renders: 94, notified: 96, layoutReads: 0 },
   changeReviewKeepAll: { writes: 10, renders: 57, notified: 11 },
 
   // A virtualized model list renders only the rows near view, so an arrow key and a typed character cost the same at
@@ -70,10 +71,11 @@ export const budgets = {
   // Rows are 36px in a 600px column, so as many are in view at 10 threads as at 1,000, whatever the fonts. Pinning
   // moves every row in view down one; appending to 10 threads fills the column with new rows. A row's time is one more
   // part per row: a render, a re-read and two writes (its `aria-hidden` and text) for each row a change reaches. The
-  // second line and Unarchive are two more, rendered with the link and More even while absent.
+  // second line and Unarchive are two more, rendered with the link and More even while absent. On Web a row writes its
+  // `data-group` as it mounts and when pinning or unpinning moves it to another group (#385).
   threadSelect: { writes: 5, renders: 13, notified: 16, layoutReads: 2 },
-  threadPin: { writes: 125, renders: 43, notified: 233, layoutReads: 2 },
-  threadAppend: { writes: 249, renders: 98, notified: 99, layoutReads: 2 },
+  threadPin: { writes: 127, renders: 43, notified: 233, layoutReads: 2 },
+  threadAppend: { writes: 256, renders: 98, notified: 99, layoutReads: 2 },
 
   // wave-6-task-11: Conversation Search
 

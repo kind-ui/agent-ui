@@ -246,11 +246,11 @@ export function ThreadListLink({ children = DEFAULT_LINK, ...props }: ThreadList
   return preview ? <HoverCardTrigger payload={props.value} render={link} /> : link;
 }
 
-const DEFAULT_LINK = ({ value, title }: ThreadListLinkState) => (
+const DEFAULT_LINK = ({ value, title, hasIcon, hasMeta }: ThreadListLinkState) => (
   <>
-    <ThreadListRowIcon value={value} />
+    {hasIcon && <ThreadListRowIcon value={value} />}
     <span data-thread-list-title="">{title}</span>
-    <ThreadListMeta value={value} />
+    {hasMeta && <ThreadListMeta value={value} />}
     <parts.Status value={value} />
     <parts.Unread value={value} />
     <parts.Summary value={value}>{SUMMARY}</parts.Summary>
@@ -261,20 +261,27 @@ export type ThreadListRowIconProps = ComponentProps<typeof parts.RowIcon>;
 
 /**
  * Before a thread's title while it has an `icon`: the image at that URL unless you pass children, a function of
- * `{ value, icon }` that can turn a name into an icon, like a model's mark.
+ * `{ value, icon }` that can turn a name into an icon, like a model's mark. Memoized, so a link that renders again
+ * doesn't render it.
  */
-export function ThreadListRowIcon({ children = ROW_ICON, ...props }: ThreadListRowIconProps) {
+export const ThreadListRowIcon = memo(function ThreadListRowIcon({
+  children = ROW_ICON,
+  ...props
+}: ThreadListRowIconProps) {
   return <parts.RowIcon {...props}>{children}</parts.RowIcon>;
-}
+});
 
 const ROW_ICON = ({ icon }: ThreadListRowIconState) => <img src={icon} alt="" />;
 
 export type ThreadListMetaProps = ComponentProps<typeof parts.Meta>;
 
-/** After a thread's title while it has `meta`: a badge for each, unless you pass children. */
-export function ThreadListMeta({ children = META, ...props }: ThreadListMetaProps) {
+/** After a thread's title while it has `meta`: a badge for each, unless you pass children. Memoized, as the icon is. */
+export const ThreadListMeta = memo(function ThreadListMeta({
+  children = META,
+  ...props
+}: ThreadListMetaProps) {
   return <parts.Meta {...props}>{children}</parts.Meta>;
-}
+});
 
 const META = ({ items }: ThreadListMetaState) =>
   items.map((item, index) => (
