@@ -4,6 +4,7 @@
 
   export const variants = [
     "all",
+    "custom",
     "no-confirm",
     "ten",
     "thousand",
@@ -14,7 +15,8 @@
     "background",
   ];
 
-  const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
+  const { host, select, newThread, rename, pin, share, rowAction, remove, loadMore, archive, move } =
+    threadListHost();
 
   export const allow = (step: AgentAction) => !step.confirm || host.permit;
 </script>
@@ -27,6 +29,7 @@
   import { expose } from "../../shared/expose.js";
   import {
     archivedThreads,
+    customRowActions,
     doneThreads,
     threads as fixed,
     INBOX_NOW,
@@ -119,6 +122,8 @@
     onRename={rename}
     onPinChange={pin}
     onShare={share}
+    rowActions={variant === "custom" ? customRowActions : undefined}
+    onRowAction={variant === "custom" ? rowAction : undefined}
     onDelete={remove}
     confirmDelete={variant === "no-confirm" ? false : undefined}
     hasMore={initial.length > 100}

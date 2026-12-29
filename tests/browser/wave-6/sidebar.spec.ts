@@ -86,6 +86,20 @@ test("the responsive panel and inset keep their DOM and panel scroll position", 
   await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBe(150);
 });
 
+test("the drawer honors the top offset", async ({ page }) => {
+  await page.setViewportSize(narrow);
+  await load(page);
+  await page.locator('[data-sidebar-part="root"]').evaluate((root: HTMLElement) => {
+    root.style.setProperty("--kind-sidebar-offset", "40px");
+  });
+  await trigger(page).click();
+  await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
+  await settled(page);
+  await expect
+    .poll(() => page.getByRole("dialog", { name: "Chats" }).evaluate((el) => el.getBoundingClientRect().top))
+    .toBe(40);
+});
+
 test.describe("beside the page", () => {
   test.use({ viewport: wide });
 
@@ -168,6 +182,116 @@ test.describe("beside the page", () => {
     await expect.poll(() => panelWidth(page)).toBeGreaterThanOrEqual(219.5);
     await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
     expect(await reasons(page)).toEqual([]);
+  });
+
+  test("layout changes report the resized panel", async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.endsWith("-react"), "The layout callback fixture is React.");
+    await load(page, "layout");
+    await handle(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { sidebarLayouts: { reason: string }[] }).sidebarLayouts),
+      )
+      .toContainEqual(expect.objectContaining({ reason: "step-key" }));
+    const before = await panelWidth(page);
+    await page.evaluate(() => (window as unknown as { sidebarRejectLayout(): void }).sidebarRejectLayout());
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => panelWidth(page)).toBe(before);
+  });
+
+  test("Web Components report and can cancel a layout change", async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.endsWith("-web"), "Web Components event.");
+    await load(page);
+    await page.locator("kind-sidebar").evaluate((root) => {
+      root.addEventListener("layoutchange", (event) => {
+        Object.assign(window, { sidebarLayout: (event as CustomEvent).detail });
+        event.preventDefault();
+      });
+    });
+    const before = await panelWidth(page);
+    await handle(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => panelWidth(page)).toBe(before);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { sidebarLayout?: { reason: string } }).sidebarLayout?.reason,
+        ),
+      )
+      .toBe("step-key");
+  });
+
+  test("double-click restores the default size without collapsing", async ({ page }) => {
+    await load(page);
+    await handle(page).focus();
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+    await expect.poll(() => panelWidth(page)).toBeGreaterThan(300);
+    await handle(page).dblclick();
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(280, 0);
+    await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a sidebar handle resets its size", async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.endsWith("-react"), "The handle fixture is React.");
+    await load(page, "reset");
+    await handle(page).focus();
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+    await page.evaluate(() => (window as unknown as { sidebarReset(): void }).sidebarReset());
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(280, 0);
+    await trigger(page).click();
+    await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+    await settled(page);
+    await page.evaluate(() => (window as unknown as { sidebarReset(): void }).sidebarReset());
+    await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
+    await settled(page);
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(280, 0);
+  });
+
+  test("changing size bounds refits the panel", async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.endsWith("-react"), "The bounds fixture is React.");
+    await load(page, "bounds");
+    const bounds = (min: string, max: string) =>
+      page.evaluate(
+        ([min, max]) => {
+          (window as unknown as { sidebarBounds(min: string, max: string): void }).sidebarBounds(min, max);
+        },
+        [min, max] as const,
+      );
+    await bounds("320px", "420px");
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(320, 0);
+    await bounds("220px", "240px");
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(240, 0);
+  });
+
+  test("Web Components refit when size attributes change", async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.endsWith("-web"), "Web Components attributes.");
+    await load(page);
+    await page.locator("kind-sidebar").evaluate((root) => root.setAttribute("min-size", "320px"));
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(320, 0);
+    await page.locator("kind-sidebar").evaluate((root) => {
+      root.setAttribute("min-size", "220px");
+      root.setAttribute("max-size", "240px");
+    });
+    await expect.poll(() => panelWidth(page)).toBeCloseTo(240, 0);
+  });
+
+  test("inset spacing and collapsed handle hit area are configurable", async ({ page }) => {
+    await load(page);
+    await page.locator('[data-sidebar-part="root"]').evaluate((root: HTMLElement) => {
+      root.style.setProperty("--kind-sidebar-inset", "12px");
+      root.style.setProperty("--kind-sidebar-handle-hit-area", "24px");
+    });
+    await expect
+      .poll(() =>
+        page.locator('[data-sidebar-part="inset"]').evaluate((el) => getComputedStyle(el).paddingTop),
+      )
+      .toBe("12px");
+    await trigger(page).click();
+    await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+    await settled(page);
+    const hitWidth = await handle(page).evaluate((el) => getComputedStyle(el, "::before").width);
+    expect(Number.parseFloat(hitWidth)).toBeGreaterThanOrEqual(24);
   });
 
   test("a saved width comes back on reload", async ({ page, context }) => {

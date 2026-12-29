@@ -30,8 +30,10 @@ const parts = createParts(threadListPrimitive, {
   new: "button",
   viewport: "div",
   grid: "div",
+  group: "div",
   heading: "div",
   "heading-cell": "div",
+  "heading-toggle": "button",
   row: "div",
   "link-cell": "div",
   link: "a",
@@ -131,16 +133,31 @@ export function ThreadListGrid(props: ThreadListGridProps) {
         <PreviewContext value={() => state.preview}>
           {ownChildren(props.children, state) ?? (
             // Keyed by row key, so a row keeps its element as it scrolls or moves.
-            <For each={state.visible} keyed={(item) => item.key}>
-              {(item) => (
-                <Switch fallback={<ThreadListRow value={item().key} />}>
-                  <Match when={state.rows[item().index]?.type === "heading"}>
-                    <ThreadListHeading value={item().key} />
-                  </Match>
-                  <Match when={state.rows[item().index]?.type === "fold"}>
-                    <ThreadListFold value={item().key} />
-                  </Match>
-                </Switch>
+            <For each={state.groups} keyed={(group) => group.key}>
+              {(group) => (
+                <>
+                  <For each={group().items} keyed={(item) => item.key}>
+                    {(item) => (
+                      <Show when={state.rows[item().index]?.type === "heading"}>
+                        <ThreadListHeading value={item().key} />
+                      </Show>
+                    )}
+                  </For>
+                  <parts.Group value={group().key}>
+                    <For each={group().items} keyed={(item) => item.key}>
+                      {(item) => (
+                        <Switch>
+                          <Match when={state.rows[item().index]?.type === "fold"}>
+                            <ThreadListFold value={item().key} />
+                          </Match>
+                          <Match when={state.rows[item().index]?.type === "thread"}>
+                            <ThreadListRow value={item().key} />
+                          </Match>
+                        </Switch>
+                      )}
+                    </For>
+                  </parts.Group>
+                </>
               )}
             </For>
           )}
@@ -151,6 +168,16 @@ export function ThreadListGrid(props: ThreadListGridProps) {
 }
 
 export type ThreadListHeadingProps = ComponentProps<typeof parts.Heading>;
+export type ThreadListGroupToggleProps = ComponentProps<typeof parts.HeadingToggle>;
+
+/** A group's virtualized rows, keyed by its heading row key. */
+export const ThreadListGroup = parts.Group;
+/** A heading row without default contents. */
+export const ThreadListHeadingRoot = parts.Heading;
+/** The heading's row header, which holds its toggle. */
+export const ThreadListHeadingCell = parts.HeadingCell;
+/** Expands or collapses the group named by its heading row key. */
+export const ThreadListGroupToggle = parts.HeadingToggle;
 
 /** A group's heading, by its row key, with its count when grouped by status. */
 export function ThreadListHeading(props: ThreadListHeadingProps) {
@@ -158,13 +185,13 @@ export function ThreadListHeading(props: ThreadListHeadingProps) {
     <parts.Heading {...props}>
       <parts.HeadingCell value={props.value}>
         {(state: { label: string; count: string }) => (
-          <>
+          <ThreadListGroupToggle value={props.value}>
             {state.label}
             <Show when={state.count}>
               {" "}
               <span data-thread-list-count="">{state.count}</span>
             </Show>
-          </>
+          </ThreadListGroupToggle>
         )}
       </parts.HeadingCell>
     </parts.Heading>
@@ -198,7 +225,7 @@ export type ThreadListRowProps = Omit<ComponentProps<typeof parts.Row>, "childre
 
 /**
  * A thread's row, by its id: its link, which also opens the row's menu on a right-click or Shift+F10, how long ago it
- * changed, and its More button, or Unarchive in the archived view, which takes the time's place on hover and focus.
+ * changed, and its More button, or Unarchive in the archived view without Delete, in the time's place on hover and focus.
  */
 export function ThreadListRow(props: ThreadListRowProps) {
   return (
@@ -231,7 +258,11 @@ export function ThreadListLink(props: ThreadListLinkProps) {
       {props.children ??
         ((state: ThreadListLinkState) => (
           <>
+            <Show when={state.icon}>{(icon) => <img data-thread-list-leading="" src={icon()} alt="" />}</Show>
             <span data-thread-list-title="">{state.title}</span>
+            <For each={state.meta ?? []} keyed={false}>
+              {(label) => <span data-thread-list-meta="">{label()}</span>}
+            </For>
             <parts.Status value={state.value} />
             <parts.Unread value={state.value} />
             <parts.Summary value={state.value}>
@@ -369,7 +400,12 @@ export function ThreadListMenuContent(props: ThreadListMenuContentProps) {
                   value={action().value}
                   data-destructive={action().value === "delete" ? "" : undefined}
                 >
-                  <span data-thread-list-icon={action().value} aria-hidden="true" />
+                  <Show
+                    when={action().icon}
+                    fallback={<span data-thread-list-icon={action().value} aria-hidden="true" />}
+                  >
+                    {(icon) => <img data-thread-list-leading="" src={icon()} alt="" />}
+                  </Show>
                   {action().label}
                 </KindMenuItem>
               )}

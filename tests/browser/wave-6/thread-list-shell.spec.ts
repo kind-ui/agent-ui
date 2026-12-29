@@ -99,6 +99,18 @@ test("Space picks a pinned thread up, arrows move it, and the host gets the new 
   expect(await host(page, "moves")).toHaveLength(1);
 });
 
+test("focus follows a thread when it moves between groups", async ({ page }) => {
+  await load(page);
+  const thread = link(page, "Draft the launch post");
+  await thread.focus();
+  await change(page, "t3", { pinned: true });
+  await expect(thread).toBeFocused();
+  const actions = more(page, "Draft the launch post");
+  await actions.focus();
+  await change(page, "t3", { pinned: false });
+  await expect(actions).toBeFocused();
+});
+
 test("dragging a pinned row moves it without opening it", async ({ page }) => {
   await load(page);
   await drag(page, "Incident follow-up", "Release checklist");

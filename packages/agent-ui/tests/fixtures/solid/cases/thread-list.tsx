@@ -6,6 +6,7 @@ import { createToaster, Toaster } from "../../../../src/solid/toaster.js";
 import { expose } from "../../shared/expose.js";
 import {
   archivedThreads,
+  customRowActions,
   doneThreads,
   threads as fixed,
   INBOX_NOW,
@@ -17,12 +18,19 @@ import {
   threadListHost,
 } from "../../shared/thread-list.js";
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
+const { host, select, newThread, rename, pin, share, rowAction, remove, loadMore, archive, move } =
+  threadListHost();
 const queue = createToaster();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
-function Threads(props: { initial: Thread[]; confirmDelete?: boolean; inbox?: boolean; view?: "archived" }) {
+function Threads(props: {
+  initial: Thread[];
+  confirmDelete?: boolean;
+  inbox?: boolean;
+  view?: "archived";
+  custom?: boolean;
+}) {
   const [threads, setThreads] = createSignal(props.initial);
   const [value, setValue] = createSignal<string | null>(props.inbox ? null : (props.initial[1]?.id ?? null));
   const [loadStatus, setLoadStatus] = createSignal<"idle" | "loading" | "error">();
@@ -49,6 +57,8 @@ function Threads(props: { initial: Thread[]; confirmDelete?: boolean; inbox?: bo
         onRename={rename}
         onPinChange={pin}
         onShare={share}
+        rowActions={props.custom ? customRowActions : undefined}
+        onRowAction={props.custom ? rowAction : undefined}
         onDelete={remove}
         confirmDelete={props.confirmDelete}
         hasMore={props.initial.length > 100}
@@ -98,6 +108,7 @@ export const cases = {
   pinned: () => <Shell toasts />,
   background: () => <Shell />,
   all: () => <Threads initial={fixed} />,
+  custom: () => <Threads initial={fixed} custom />,
   "no-confirm": () => <Threads initial={fixed} confirmDelete={false} />,
   ten: () => <Threads initial={manyThreads(10)} />,
   thousand: () => <Threads initial={manyThreads(1000)} />,

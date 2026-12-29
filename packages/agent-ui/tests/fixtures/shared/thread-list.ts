@@ -1,6 +1,7 @@
 import type { Thread } from "@kind-ui/agent-ui";
 
 export const NOW = "2026-11-18T12:00:00Z";
+export const customRowActions = [{ id: "delete", label: "Export", icon: "/export.svg" }];
 
 export const threads: Thread[] = [
   { id: "t1", title: "Release checklist", updatedAt: "2026-11-10T09:00:00Z", pinned: true, href: "#t1" },
@@ -194,6 +195,8 @@ export function threadListHost() {
     pin: (id: string, details: { reason: string; source?: string; pinned: boolean }) =>
       record("pin", id, details),
     share: (id: string, details: { reason: string; source?: string }) => record("share", id, details),
+    rowAction: (actionId: string, threadId: string, details: { source: string }) =>
+      record(actionId, threadId, details),
     remove: (id: string, details: { source: string }) =>
       new Promise<void>((resolve, reject) => deletes.push({ id, source: details.source, resolve, reject })),
     loadMore: (details: { reason: string }) => record("loadMore", undefined, details),

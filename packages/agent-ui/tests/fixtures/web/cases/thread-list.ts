@@ -4,6 +4,7 @@ import { defineThreadList } from "../../../../src/web/thread-list.js";
 import { createToaster, defineToaster } from "../../../../src/web/toaster.js";
 import {
   archivedThreads,
+  customRowActions,
   doneThreads,
   threads as fixed,
   INBOX_NOW,
@@ -15,7 +16,8 @@ import {
   threadListHost,
 } from "../../shared/thread-list.js";
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
+const { host, select, newThread, rename, pin, share, rowAction, remove, loadMore, archive, move } =
+  threadListHost();
 const queue = createToaster();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
@@ -26,11 +28,13 @@ const threadList =
     confirmDelete,
     inbox,
     view,
+    custom,
   }: {
     initial: Thread[];
     confirmDelete?: boolean;
     inbox?: boolean;
     view?: "archived";
+    custom?: boolean;
   }) =>
   (root: HTMLElement) => {
     defineThreadList();
@@ -39,6 +43,13 @@ const threadList =
     const list = document.createElement("kind-thread-list");
     list.id = "threads";
     list.threads = initial;
+    if (custom) {
+      list.rowActions = customRowActions;
+      list.canRowAction = true;
+      list.addEventListener("threadrowaction", (event) =>
+        rowAction(event.detail.value, event.detail.threadId, event.detail),
+      );
+    }
     list.value = inbox ? null : (initial[1]?.id ?? null);
     list.now = inbox ? INBOX_NOW : NOW;
     list.timeZone = "UTC";
@@ -172,6 +183,7 @@ export const cases = {
   pinned: shell({ toasts: true }),
   background: shell(),
   all: threadList({ initial: fixed }),
+  custom: threadList({ initial: fixed, custom: true }),
   "no-confirm": threadList({ initial: fixed, confirmDelete: false }),
   ten: threadList({ initial: manyThreads(10) }),
   thousand: threadList({ initial: manyThreads(1000) }),

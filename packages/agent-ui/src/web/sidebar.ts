@@ -6,6 +6,7 @@ import {
   type SidebarState,
   sidebarPrimitive,
 } from "@kind-ui/agent-ui/core";
+import type { ResizableLayoutChangeReason } from "@ui-sdk/core/resizable";
 import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineInternalResizable } from "./internal/resizable.js";
@@ -117,7 +118,7 @@ export function defineSidebar(): void {
           set: (api, open) => api.setExpanded(!!open),
         },
       },
-      api: ["isExpanded", "setExpanded"],
+      api: ["isExpanded", "setExpanded", "resetSize"],
       render: (el, instance) => {
         const api = instance.api as SidebarApi;
         const redraw = () => draw(el, api, instance.get() as SidebarState);
@@ -150,6 +151,7 @@ export function defineSidebar(): void {
 
 export type KindSidebarEvents = {
   openchange: UiChangeEvent<boolean, SidebarOpenChangeReason>;
+  layoutchange: UiChangeEvent<number[], ResizableLayoutChangeReason>;
 };
 
 export interface KindSidebarElement
@@ -159,7 +161,7 @@ export interface KindSidebarElement
   storage?: SidebarOptions["storage"];
   /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */
   shortcut?: ShortcutOption | undefined;
-  api: Pick<SidebarApi, "isExpanded" | "setExpanded">;
+  api: Pick<SidebarApi, "isExpanded" | "setExpanded" | "resetSize">;
 }
 
 declare global {

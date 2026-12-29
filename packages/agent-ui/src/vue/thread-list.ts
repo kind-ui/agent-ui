@@ -17,6 +17,7 @@ import { createParts } from "@ui-sdk/vue/primitive";
 import {
   type Component,
   defineComponent,
+  Fragment,
   h,
   type InjectionKey,
   inject,
@@ -47,6 +48,7 @@ const primitive = Object.defineProperty(
       onNew: "action",
       onPinChange: "action",
       onShare: "action",
+      onRowAction: "action",
       onLoadMore: "action",
       onReorder: "action",
     },
@@ -60,8 +62,10 @@ const parts = createParts(primitive, {
   new: "button",
   viewport: "div",
   grid: "div",
+  group: "div",
   heading: "div",
   "heading-cell": "div",
+  "heading-toggle": "button",
   row: "div",
   "link-cell": "div",
   link: "a",
@@ -128,6 +132,15 @@ export const ThreadListEmpty = withDefault(
 const heading = ({ state }: { state: { label: string; count: string } }) =>
   state.count ? [state.label, " ", h("span", { "data-thread-list-count": "" }, state.count)] : state.label;
 
+/** A group's virtualized rows, keyed by its heading row key. */
+export const ThreadListGroup = parts.Group;
+/** A heading row without default contents. */
+export const ThreadListHeadingRoot = parts.Heading;
+/** The heading's row header, which holds its toggle. */
+export const ThreadListHeadingCell = parts.HeadingCell;
+/** Expands or collapses the group named by its heading row key. */
+export const ThreadListGroupToggle = parts.HeadingToggle;
+
 /**
  * A group's heading, by its row key, with its count when grouped by status. A Vue component updates only when its
  * props change, as React's `memo` does.
@@ -139,7 +152,18 @@ export const ThreadListHeading = defineComponent({
   slots: Object as SlotsType<{ render?: Record<string, unknown> }>,
   setup(props, { attrs, slots }) {
     return () => {
-      const cell = () => h(parts.HeadingCell, { value: props.value }, stable(heading));
+      const cell = () =>
+        h(
+          parts.HeadingCell,
+          { value: props.value },
+          stable((scope: Parameters<typeof heading>[0]) =>
+            h(
+              ThreadListGroupToggle,
+              { value: props.value },
+              stable(() => heading(scope)),
+            ),
+          ),
+        );
       // A host's `#render` slot may change, so the heading renders again with it.
       return h(
         parts.Heading,
@@ -188,7 +212,11 @@ const summary = ({ state }: { state: ThreadListSummaryState }) => {
 };
 
 const linkContent = ({ state }: { state: ThreadListLinkState }) => [
+  state.icon && h("img", { "data-thread-list-leading": "", src: state.icon, alt: "" }),
   h("span", { "data-thread-list-title": "" }, state.title),
+  ...(state.meta ?? []).map((label, index) =>
+    h("span", { "data-thread-list-meta": "", key: `${label}:${index}` }, label),
+  ),
   h(parts.Status, { value: state.value }),
   h(parts.Unread, { value: state.value }),
   h(parts.Summary, { value: state.value }, stable(summary)),
@@ -237,7 +265,7 @@ const unarchive = ({ state }: { state: { label: string } }) => state.label;
 
 /**
  * A thread's row, by its id: its link, which also opens the row's menu on a right-click or Shift+F10, how long ago it
- * changed, and its More button, or Unarchive in the archived view, which takes the time's place on hover and focus. The default slot, given
+ * changed, and its More button, or Unarchive in the archived view without Delete, in the time's place on hover and focus. The default slot, given
  * `{ state: { value, title } }`, replaces what the link shows. A Vue component updates only when its props change,
  * as React's `memo` does; a slot passed from a render function counts as a change, so leave it out of rows you
  * render in bulk, or mark it `$stable`.
@@ -269,7 +297,14 @@ export const ThreadListRow = defineComponent({
                 link
                   ? {
                       default: ({ state }: { state: ThreadListLinkState }) =>
-                        link({ state: { value: state.value, title: state.title } }),
+                        link({
+                          state: {
+                            value: state.value,
+                            title: state.title,
+                            icon: state.icon,
+                            meta: state.meta,
+                          },
+                        }),
                     }
                   : undefined,
               ),
@@ -292,12 +327,21 @@ export const ThreadListRow = defineComponent({
 });
 
 const rows = ({ state }: { state: ThreadListGridState }) =>
-  state.visible.map((item) => {
-    const type = state.rows[item.index]?.type;
-    if (type === "heading") return h(ThreadListHeading, { key: item.key, value: item.key });
-    if (type === "fold") return h(ThreadListFold, { key: item.key, value: item.key });
-    return h(ThreadListRow, { key: item.key, value: item.key });
-  });
+  state.groups.map((group) =>
+    h(Fragment, { key: group.key }, [
+      ...group.items
+        .filter((item) => state.rows[item.index]?.type === "heading")
+        .map((item) => h(ThreadListHeading, { key: item.key, value: item.key })),
+      h(parts.Group, { value: group.key }, () =>
+        group.items.flatMap((item) => {
+          const type = state.rows[item.index]?.type;
+          if (type === "heading") return [];
+          if (type === "fold") return [h(ThreadListFold, { key: item.key, value: item.key })];
+          return [h(ThreadListRow, { key: item.key, value: item.key })];
+        }),
+      ),
+    ]),
+  );
 
 /**
  * A `ThreadListHeading`, `ThreadListRow` or `ThreadListFold` for each row in view, unless you pass a slot, which gets
@@ -327,7 +371,12 @@ const items = (state: ThreadListMenuContentState) =>
         value: action.value,
         "data-destructive": action.value === "delete" ? "" : undefined,
       },
-      () => [h("span", { "data-thread-list-icon": action.value, "aria-hidden": "true" }), action.label],
+      () => [
+        action.icon
+          ? h("img", { "data-thread-list-leading": "", src: action.icon, alt: "" })
+          : h("span", { "data-thread-list-icon": action.value, "aria-hidden": "true" }),
+        action.label,
+      ],
     ),
   );
 

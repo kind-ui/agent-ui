@@ -28,7 +28,10 @@
       {#if content}{@render content(state)}{:else}
         {#each state.actions as action (action.value)}
           <KindMenuItem value={action.value} data-destructive={action.value === "delete" ? "" : undefined}>
-            <span data-thread-list-icon={action.value} aria-hidden="true"></span>{action.label}
+            {#if action.icon}<img data-thread-list-leading="" src={action.icon} alt="" />{:else}<span
+                data-thread-list-icon={action.value}
+                aria-hidden="true"
+              ></span>{/if}{action.label}
           </KindMenuItem>
         {/each}
       {/if}

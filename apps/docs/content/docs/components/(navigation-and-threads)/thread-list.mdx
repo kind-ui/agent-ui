@@ -28,9 +28,11 @@ ThreadList
 ├── ThreadListViewport
 │   ├── ThreadListGrid
 │   │   ├── ThreadListHeading
-│   │   ├── ThreadListRow
-│   │   │   └── ThreadListLink
-│   │   └── ThreadListFold
+│   │   │   └── ThreadListGroupToggle
+│   │   └── ThreadListGroup
+│   │       ├── ThreadListRow
+│   │       │   └── ThreadListLink
+│   │       └── ThreadListFold
 │   └── ThreadListEnd
 │       └── ThreadListRetry
 ├── ThreadListMenu
@@ -52,6 +54,12 @@ ThreadList
 
 Pass `threads`, each with an `id` and a `title`, and optionally an `href`, an `updatedAt` (an ISO date-time), `pinned`, a `group`, a `status`, `unread` and a `summary`. With an `href`, a chat's row is a real link, so it opens in a new tab like any other. A `status` shows the status mark, named "Running", "Needs input", "Failed" and so on, and `unread` shows a dot named "Unread". A row shows one mark at most: a status mark replaces the dot, and `complete` marks only while unread. A `summary` is a second line under the title, joined to the link's name; text in backticks shows as code. A long title is cut short with an ellipsis, and the link's name is the whole title.
 
+Set a thread's `icon` to an image URL to show a decorative image before its title. Pass `meta` as an array of short labels to show chips beside the title; their text is part of the link's name. A custom row's link state also includes `icon` and `meta`.
+
+For a custom row element, keep `ThreadListRow` and forward the props its `render` callback receives: those props include the grid role, handlers, ref, row index and virtual position. The callback's state is `ThreadListRowAttributeState`. `threadListRowAttrs(state)` from `@kind-ui/agent-ui/core` returns the row index, virtual position and visual state attributes for a host that needs them separately. Its `style` is a CSS string; use the framework's style form when applying it. The helper doesn't attach the row's focus, measurement or reorder bindings, so it doesn't replace the row part.
+
+Pass `rowActions` and `onRowAction` to add actions to every row's menu. Each action has a unique `id`, a `label` and an optional decorative image URL in `icon`. The callback receives `(id, threadId, details)`. On Web Components, set `rowActions` as a property and `can-row-action` to receive the `threadrowaction` event, whose `detail.value` is the action id and `detail.threadId` is the thread id.
+
 Each row ends in how long ago its `updatedAt` was, in a few characters: "now", "5m", "2h", "3d", then the date, like "Nov 2". The time is for the eye only, since the row's group already says when, so a screen reader reads the title alone. On hover, on focus and while its menu is open, the row's More button takes the time's place, and on touch screens More always shows instead.
 
 Pass the current chat's `id` as `value`, and its link gets `aria-current="page"`. You own `value`, as your router owns the route.
@@ -61,6 +69,10 @@ Pass the current chat's `id` as `value`, and its link gets `aria-current="page"`
 Pinned chats come first, under **Pinned**. Then chats with a `group` gather under it, in the order each group first appears, like a project or a folder. The rest gather by `updatedAt`: **Today**, **Yesterday**, **Previous 7 days**, **Previous 30 days**, then each month this year, then each year. Inside a group, chats keep the order you pass.
 
 Groups and times depend on the clock, so pass `now` (an ISO date or date-time) when the server renders the list, or its markup and the browser's may group the chats apart. Without `now`, server markup shows each row's date, and the browser counts from its own clock once the list mounts, again each minute. Set `timeZone` to decide which day a chat falls on (UTC by default), `locale` for the month and year names, and `groupLabels` to replace the fixed words, like `{ today: "Aujourd'hui" }`.
+
+Press a heading to hide or show its chats. Use `defaultCollapsedGroups` to start groups closed, or control them with `collapsedGroups` and `onCollapsedGroupsChange`. The array contains group keys, not labels: `pinned`, `today`, `yesterday`, `previous-7-days`, `previous-30-days`, a month (`2026-10`), a year (`2025`), `older`, `group:` followed by a host group name, `archived`, or the status keys `needs-you`, `running` and `done`. Hidden chats are skipped by keyboard navigation.
+
+For a custom grid, use `ThreadListHeadingRoot`, `ThreadListHeadingCell` and `ThreadListGroupToggle` for the heading, followed by `ThreadListGroup` for its visible rows. Give all four the heading row's key, such as `heading:pinned`, as `value`. The toggle identifies its row group with `aria-controls`; the group stays present while its heading is rendered, even when collapsed. `ThreadListGrid`'s state supplies `groups`, each with a `key` and its visible `items`. On Web Components the toggle is `kind-thread-list-group-toggle` and the group is `kind-thread-list-group`.
 
 ### Background Runs
 
@@ -80,7 +92,7 @@ Each heading ends in its count. The second line leads with what the run needs or
 
 ### Archiving
 
-Pass `onArchive` to add **Archive** to the row menu. It moves the chat out of the list at once and calls `onArchive`; set the chat's `archived` to keep it out. If the promise it returns rejects, the chat comes back and screen readers hear it was restored, by its title ("Refactor the router was restored"). Archived chats never show in the list, unless you pass `view="archived"`, which lists only them, newest first. There, `onUnarchive` shows **Unarchive** in the time's place on hover and focus, and always on touch screens, and works the same way.
+Pass `onArchive` to add **Archive** to the row menu. It moves the chat out of the list at once and calls `onArchive`; set the chat's `archived` to keep it out. If the promise it returns rejects, the chat comes back and screen readers hear it was restored, by its title ("Refactor the router was restored"). Archived chats never show in the list, unless you pass `view="archived"`, which lists only them. Archived chats keep their host `group`, with ungrouped chats under **Archived**; each group is newest first. There, `onUnarchive` offers **Unarchive** and works the same way. When `onDelete` is also set, a More button offers **Unarchive** and **Delete** in a menu; otherwise **Unarchive** takes the time's place on hover and focus, and always on touch screens.
 
 ```tsx
 <ThreadList threads={threads} view="archived" onUnarchive={(id) => update(id, { archived: false })} />
@@ -145,7 +157,7 @@ Set `confirmDelete={false}` to skip the dialog when you offer Undo instead. Eith
 
 ### Keyboard
 
-The list is one Tab stop. Up Arrow and Down Arrow move between chats and "N more done", skipping headings, and Left Arrow and Right Arrow move between a chat's link and its More button, mirrored in right-to-left. Home and End go to either end of the row, Ctrl+Home and Ctrl+End (Cmd on a Mac) to the first and last chat, and Page Up and Page Down by a screenful. Typing the first letters of a title moves to it. With `onReorder`, Space on a pinned chat picks it up.
+The list is one Tab stop. Up Arrow and Down Arrow move between headings, chats and "N more done". Enter or Space opens or closes a heading. Left Arrow and Right Arrow move between a chat's link and its More button, mirrored in right-to-left. Home and End go to either end of the row, Ctrl+Home and Ctrl+End (Cmd on a Mac) to the first and last row, and Page Up and Page Down by a screenful. Typing the first letters of a title moves to it. With `onReorder`, Space on a pinned chat picks it up.
 
 ### Long Histories
 
@@ -164,5 +176,5 @@ An agent connected with `createAgent` finds the list by its label and reads `val
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/thread-list/thread-list.ts" name="ThreadListAgentActions" type='Pick<ThreadListApi, "select" | "newThread" | "rename" | "pin" | "share" | "archive" | "unarchive" | "showMoreDone" | "delete" | "reorder">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-thread-list>`, set `threads` as a property, and props are kebab-case attributes, so `confirmDelete` is `confirm-delete`. Each callback needs its attribute (`can-select`, `can-new`, `can-rename`, `can-pin`, `can-share`, `can-archive`, `can-unarchive`, `can-delete`, `can-load-more`, `can-reorder`) and fires an event: `threadselect`, `threadnew`, `threadrename`, `pinchange`, `threadshare`, `threadarchive`, `threadunarchive`, `threaddelete`, `loadmore` and `threadreorder`, whose `detail.order` is the pinned chats' new order. Set `toaster` as a property, and `hover-preview` for the card. In a `threadrename`, `threadarchive`, `threadunarchive` or `threaddelete` listener, call `event.detail.waitUntil(promise)` to hold the rename, bring the chat back on a rejection, or keep the dialog open.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-thread-list>`, set `threads`, `collapsedGroups` and `defaultCollapsedGroups` as properties. Other props are kebab-case attributes, so `confirmDelete` is `confirm-delete`. A group toggle fires `collapsedgroupschange`, with the new keys in `detail.value`. Each action callback needs its attribute (`can-select`, `can-new`, `can-rename`, `can-pin`, `can-share`, `can-archive`, `can-unarchive`, `can-delete`, `can-load-more`, `can-reorder`) and fires an event: `threadselect`, `threadnew`, `threadrename`, `pinchange`, `threadshare`, `threadarchive`, `threadunarchive`, `threaddelete`, `loadmore` and `threadreorder`, whose `detail.order` is the pinned chats' new order. Set `toaster` as a property, and `hover-preview` for the card. In a `threadrename`, `threadarchive`, `threadunarchive` or `threaddelete` listener, call `event.detail.waitUntil(promise)` to hold the rename, bring the chat back on a rejection, or keep the dialog open.
 </Caption>

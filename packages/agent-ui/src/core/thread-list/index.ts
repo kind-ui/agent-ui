@@ -17,10 +17,12 @@ export {
   type ThreadListReason,
   type ThreadListReorderDetails,
   type ThreadListRow,
+  type ThreadListRowAttributeState,
   type ThreadListRowsOptions,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
+  threadListRowAttrs,
   threadListRows,
 } from "./thread-list.js";

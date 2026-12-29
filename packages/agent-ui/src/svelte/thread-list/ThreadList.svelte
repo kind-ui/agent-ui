@@ -18,10 +18,10 @@
 
   type RootProps = ComponentProps<typeof parts.Root>;
 
-  let { children: content, ...props }: RootProps = $props();
+  let { collapsedGroups = $bindable(), children: content, ...props }: RootProps = $props();
 </script>
 
-<parts.Root {...props}>
+<parts.Root bind:collapsedGroups {...props}>
   {#snippet children(state: Parameters<NonNullable<RootProps["children"]>>[0])}
     <!-- Around the whole list: a trigger outside its Hover Card renders unconnected on the server, so hydration would
          replace its link. -->

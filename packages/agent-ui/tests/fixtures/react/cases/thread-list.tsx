@@ -7,6 +7,7 @@ import { ThreadList } from "../../../../src/react/thread-list.js";
 import { createToaster, Toaster } from "../../../../src/react/toaster.js";
 import {
   archivedThreads,
+  customRowActions,
   doneThreads,
   threads as fixed,
   INBOX_NOW,
@@ -18,7 +19,8 @@ import {
   threadListHost,
 } from "../../shared/thread-list.js";
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = threadListHost();
+const { host, select, newThread, rename, pin, share, rowAction, remove, loadMore, archive, move } =
+  threadListHost();
 const queue = createToaster();
 
 export const allow = (step: AgentAction) => !step.confirm || host.permit;
@@ -28,11 +30,13 @@ function Threads({
   confirmDelete,
   inbox,
   view,
+  custom,
 }: {
   initial: Thread[];
   confirmDelete?: boolean;
   inbox?: boolean;
   view?: "archived";
+  custom?: boolean;
 }) {
   const [threads, setThreads] = useState(initial);
   const [value, setValue] = useState<string | null>(inbox ? null : (initial[1]?.id ?? null));
@@ -60,6 +64,8 @@ function Threads({
         onRename={rename}
         onPinChange={pin}
         onShare={share}
+        rowActions={custom ? customRowActions : undefined}
+        onRowAction={custom ? rowAction : undefined}
         onDelete={remove}
         confirmDelete={confirmDelete}
         hasMore={initial.length > 100}
@@ -145,6 +151,7 @@ export const cases = {
   hydrate: () => <Hydrated />,
   background: () => <Shell />,
   all: () => <Threads initial={fixed} />,
+  custom: () => <Threads initial={fixed} custom />,
   "no-confirm": () => <Threads initial={fixed} confirmDelete={false} />,
   ten: () => <Threads initial={manyThreads(10)} />,
   thousand: () => <Threads initial={manyThreads(1000)} />,

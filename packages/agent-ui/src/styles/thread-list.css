@@ -65,7 +65,7 @@
     &:where([data-thread-list-icon="share"]) {
       --kind-thread-list-icon: var(--kind-thread-list-icon-share);
     }
-    &:where([data-thread-list-icon="archive"]) {
+    &:where([data-thread-list-icon="archive"], [data-thread-list-icon="unarchive"]) {
       --kind-thread-list-icon: var(--kind-thread-list-icon-archive);
     }
     &:where([data-thread-list-icon="fold"]) {
@@ -94,6 +94,10 @@
     height: var(--kind-thread-list-size);
   }
 
+  [data-slot="kind-thread-list-group"] {
+    display: contents;
+  }
+
   /* Rows that move between groups slide to their new place. */
   :is(
     [data-slot="kind-thread-list-heading"],
@@ -118,7 +122,7 @@
   [data-slot="kind-thread-list-heading-cell"] {
     display: block;
     align-self: end;
-    padding: 0 10px 6px;
+    width: 100%;
     overflow: hidden;
     font-size: var(--kind-text-xs);
     font-weight: var(--kind-font-weight-medium);
@@ -129,8 +133,36 @@
     white-space: nowrap;
 
     /* Date group names are lower case where `Intl` writes them so; the host's own names are left as written. */
-    &:not([data-group^="group:"])::first-letter {
+    &:not([data-group^="group:"]) button::first-letter {
       text-transform: uppercase;
+    }
+  }
+
+  [data-slot="kind-thread-list-heading-toggle"] {
+    width: 100%;
+    padding: 0 10px 6px;
+    text-align: start;
+    cursor: pointer;
+    &::before {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-inline-end: 8px;
+      border-inline-end: 1px solid currentColor;
+      border-bottom: 1px solid currentColor;
+      content: "";
+      transform: rotate(45deg);
+      vertical-align: 2px;
+    }
+    &[aria-expanded="false"]::before {
+      transform: rotate(-45deg);
+    }
+    &:dir(rtl)[aria-expanded="false"]::before {
+      transform: rotate(135deg);
+    }
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset-inset);
     }
   }
 
@@ -263,6 +295,27 @@
 
   [data-thread-list-title]:where([data-unread] *) {
     font-weight: var(--kind-font-weight-semibold);
+  }
+
+  [data-thread-list-leading] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+  }
+
+  [data-thread-list-meta] {
+    flex: none;
+    max-width: 6rem;
+    overflow: hidden;
+    padding-inline: 0.375rem;
+    border-radius: var(--kind-radius-full);
+    background: var(--kind-color-hover);
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* What the run waits on or how it ended, then its summary: muted, wrapping once on a narrow screen. */

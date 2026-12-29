@@ -1,5 +1,7 @@
 export {
+  createSidebarHandle,
   type SidebarApi,
+  type SidebarHandle,
   type SidebarHandleState,
   type SidebarInsetState,
   type SidebarOpenChangeReason,

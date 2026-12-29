@@ -14,7 +14,13 @@
   const joined = $derived(!!preview?.());
 </script>
 
-{#snippet fallback({ value, title }: ThreadListLinkState)}<span data-thread-list-title="">{title}</span><parts.Status
+{#snippet fallback({ value, title, icon, meta }: ThreadListLinkState)}{#if icon}<img
+    data-thread-list-leading=""
+    src={icon}
+    alt=""
+  />{/if}<span data-thread-list-title="">{title}</span>{#each meta ?? [] as label}<span
+    data-thread-list-meta="">{label}</span
+  >{/each}<parts.Status
     {value}
   /><parts.Unread {value} /><parts.Summary {value} children={summary} />{/snippet}
 

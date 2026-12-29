@@ -88,6 +88,17 @@ test("Done folds behind a disclosure that pages, then folds again", async ({ pag
   await expect(grid).toHaveAttribute("aria-rowcount", "11");
 });
 
+test("closing Done moves focus from its disclosure to its heading", async ({ page }) => {
+  await load(page);
+  const heading = page.getByRole("button", { name: "Done 13" });
+  await page.getByRole("button", { name: "12 more done" }).focus();
+  await heading.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole("button", { name: "12 more done" })).toHaveCount(0);
+  await expect(link(page, /^Refactor the router/)).toHaveCount(0);
+});
+
 test("with nothing waiting and nothing running, the list says so above Done", async ({ page }) => {
   await load(page, "nothing-waiting");
   await expect(page.getByText("Nothing is waiting on you.")).toBeVisible();
@@ -122,9 +133,7 @@ test("an archive the host takes stays out once the thread is archived", async ({
   await expect(link(page, /^Bump dependencies/)).toHaveCount(0);
 });
 
-test("the archived view lists archived threads; Unarchive takes the time's place on hover", async ({
-  page,
-}) => {
+test("the archived view offers Unarchive and Delete in its row menu", async ({ page }) => {
   await load(page, "archived");
   await expect(page.getByRole("rowheader")).toHaveText(["Archived"]);
   await expect(page.locator("[data-thread-list-title]")).toHaveText([
@@ -134,12 +143,18 @@ test("the archived view lists archived threads; Unarchive takes the time's place
   const first = row(page, "Refactor the router");
   await first.hover();
   await expect(first.locator('[data-slot="kind-thread-list-time"]')).toHaveCSS("opacity", "0");
-  const unarchive = page.getByRole("button", { name: "Unarchive Refactor the router" });
-  await expect(unarchive).toBeVisible();
+  const more = page.getByRole("button", { name: "More actions for Refactor the router" });
+  await expect(more).toBeVisible();
   await link(page, /^Spike: edge runtime/).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("button", { name: "Unarchive Spike: edge runtime" })).toBeFocused();
-  await unarchive.click();
+  await expect(page.getByRole("button", { name: "More actions for Spike: edge runtime" })).toBeFocused();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete chat?" });
+  await expect(dialog).toContainText("Refactor the router");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Unarchive" }).click();
   await expect(link(page, /^Refactor the router/)).toHaveCount(0);
   expect(await archives(page)).toEqual([{ id: "r7", source: "mouse" }]);
 });

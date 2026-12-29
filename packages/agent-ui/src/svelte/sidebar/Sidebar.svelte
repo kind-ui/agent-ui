@@ -23,6 +23,7 @@
       controller={resizable.controller}
       autoSaveId={resizable.autoSaveId}
       storage={resizable.storage}
+      onLayoutChange={resizable.onLayoutChange}
       onLayoutCommit={resizable.onLayoutCommit}
     >
       {@render content?.()}

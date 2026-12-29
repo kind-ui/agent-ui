@@ -27,8 +27,10 @@ const parts = createParts(threadListPrimitive, {
   new: "button",
   viewport: "div",
   grid: "div",
+  group: "div",
   heading: "div",
   "heading-cell": "div",
+  "heading-toggle": "button",
   row: "div",
   "link-cell": "div",
   link: "a",
@@ -118,15 +120,35 @@ export function ThreadListGrid({ children = DEFAULT_ROWS, ...props }: ThreadList
   );
 }
 
-const DEFAULT_ROWS = ({ visible, rows }: ThreadListGridState) =>
-  visible.map((item) => {
-    const type = rows[item.index]?.type;
-    if (type === "heading") return <ThreadListHeading key={item.key} value={item.key} />;
-    if (type === "fold") return <ThreadListFold key={item.key} value={item.key} />;
-    return <ThreadListRow key={item.key} value={item.key} />;
-  });
+const DEFAULT_ROWS = ({ groups, rows }: ThreadListGridState) =>
+  groups.map((group) => (
+    <Fragment key={group.key}>
+      {group.items.map((item) =>
+        rows[item.index]?.type === "heading" ? <ThreadListHeading key={item.key} value={item.key} /> : null,
+      )}
+      <parts.Group value={group.key}>
+        {group.items.map((item) =>
+          rows[item.index]?.type === "heading" ? null : rows[item.index]?.type === "fold" ? (
+            <ThreadListFold key={item.key} value={item.key} />
+          ) : (
+            <ThreadListRow key={item.key} value={item.key} />
+          ),
+        )}
+      </parts.Group>
+    </Fragment>
+  ));
 
 export type ThreadListHeadingProps = ComponentProps<typeof parts.Heading>;
+export type ThreadListGroupToggleProps = ComponentProps<typeof parts.HeadingToggle>;
+
+/** A group's virtualized rows, keyed by its heading row key. */
+export const ThreadListGroup = parts.Group;
+/** A heading row without default contents. */
+export const ThreadListHeadingRoot = parts.Heading;
+/** The heading's row header, which holds its toggle. */
+export const ThreadListHeadingCell = parts.HeadingCell;
+/** Expands or collapses the group named by its heading row key. */
+export const ThreadListGroupToggle = parts.HeadingToggle;
 
 /**
  * A group's heading, by its row key, with its count when grouped by status. Memoized, so rows that didn't change aren't
@@ -135,7 +157,9 @@ export type ThreadListHeadingProps = ComponentProps<typeof parts.Heading>;
 export const ThreadListHeading = memo(function ThreadListHeading(props: ThreadListHeadingProps) {
   return (
     <parts.Heading {...props}>
-      <parts.HeadingCell value={props.value}>{HEADING}</parts.HeadingCell>
+      <parts.HeadingCell value={props.value}>
+        {(state) => <ThreadListGroupToggle value={props.value}>{HEADING(state)}</ThreadListGroupToggle>}
+      </parts.HeadingCell>
     </parts.Heading>
   );
 });
@@ -184,7 +208,7 @@ export type ThreadListRowProps = Omit<ComponentProps<typeof parts.Row>, "childre
 
 /**
  * A thread's row, by its id: its link, which also opens the row's menu on a right-click or Shift+F10, how long ago it
- * changed, and its More button, or Unarchive in the archived view, which takes the time's place on hover and focus.
+ * changed, and its More button, or Unarchive in the archived view without Delete, in the time's place on hover and focus.
  * Memoized, so rows that didn't change aren't rendered again.
  */
 export const ThreadListRow = memo(function ThreadListRow({ children, ...props }: ThreadListRowProps) {
@@ -220,9 +244,15 @@ export function ThreadListLink({ children = DEFAULT_LINK, ...props }: ThreadList
   return preview ? <HoverCardTrigger payload={props.value} render={link} /> : link;
 }
 
-const DEFAULT_LINK = ({ value, title }: ThreadListLinkState) => (
+const DEFAULT_LINK = ({ value, title, icon, meta }: ThreadListLinkState) => (
   <>
+    {icon && <img data-thread-list-leading="" src={icon} alt="" />}
     <span data-thread-list-title="">{title}</span>
+    {meta?.map((label, index) => (
+      <span data-thread-list-meta="" key={`${label}:${index}`}>
+        {label}
+      </span>
+    ))}
     <parts.Status value={value} />
     <parts.Unread value={value} />
     <parts.Summary value={value}>{SUMMARY}</parts.Summary>
@@ -335,7 +365,11 @@ const DEFAULT_ITEMS = ({ actions }: ThreadListMenuContentState) =>
       value={action.value}
       data-destructive={action.value === "delete" ? "" : undefined}
     >
-      <span data-thread-list-icon={action.value} aria-hidden="true" />
+      {action.icon ? (
+        <img data-thread-list-leading="" src={action.icon} alt="" />
+      ) : (
+        <span data-thread-list-icon={action.value} aria-hidden="true" />
+      )}
       {action.label}
     </KindMenuItem>
   ));

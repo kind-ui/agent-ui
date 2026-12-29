@@ -890,11 +890,13 @@ export {
   type ThreadListReason,
   type ThreadListReorderDetails,
   type ThreadListRow,
+  type ThreadListRowAttributeState,
   type ThreadListRowsOptions,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
+  threadListRowAttrs,
   threadListRows,
 } from "./thread-list/index.js";
 
@@ -913,7 +915,9 @@ export {
 // wave-6-task-4: Sidebar
 
 export {
+  createSidebarHandle,
   type SidebarApi,
+  type SidebarHandle,
   type SidebarHandleState,
   type SidebarInsetState,
   type SidebarOpenChangeReason,

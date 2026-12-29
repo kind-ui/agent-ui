@@ -23,6 +23,15 @@ import ThreadListRow from "./ThreadListRow.svelte";
 /** Scrolls the rows, of which it renders only those in view. Holds a `ThreadListGrid` and a `ThreadListEnd`. */
 export const ThreadListViewport = parts.Viewport;
 
+/** A group's virtualized rows, keyed by its heading row key. */
+export const ThreadListGroup = parts.Group;
+/** A heading row without default contents. */
+export const ThreadListHeadingRoot = parts.Heading;
+/** The heading's row header, which holds its toggle. */
+export const ThreadListHeadingCell = parts.HeadingCell;
+/** Expands or collapses the group named by its heading row key. */
+export const ThreadListGroupToggle = parts.HeadingToggle;
+
 export {
   ThreadList,
   ThreadListDialog,
@@ -49,6 +58,7 @@ export type ThreadListNewProps = ComponentProps<typeof ThreadListNew>;
 export type ThreadListEmptyProps = ComponentProps<typeof ThreadListEmpty>;
 export type ThreadListGridProps = ComponentProps<typeof ThreadListGrid>;
 export type ThreadListHeadingProps = ComponentProps<typeof ThreadListHeading>;
+export type ThreadListGroupToggleProps = ComponentProps<typeof ThreadListGroupToggle>;
 export type ThreadListFoldProps = ComponentProps<typeof ThreadListFold>;
 export type ThreadListRowProps = ComponentProps<typeof ThreadListRow>;
 export type ThreadListLinkProps = ComponentProps<typeof ThreadListLink>;

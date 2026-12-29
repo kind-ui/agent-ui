@@ -1,5 +1,5 @@
-import type { SidebarOptions } from "@kind-ui/agent-ui/core";
-import { useEffect } from "react";
+import { createSidebarHandle, type SidebarOptions } from "@kind-ui/agent-ui/core";
+import { useEffect, useState } from "react";
 import { Composer, ComposerInput, ComposerSubmit } from "../../../../src/react/composer.js";
 import {
   Sidebar,
@@ -49,6 +49,52 @@ function Chats(props: SidebarOptions) {
   );
 }
 
+function Layout() {
+  const changes: { layout: number[]; reason: string }[] = [];
+  let reject = false;
+  useEffect(() => {
+    Object.assign(window, {
+      sidebarLayouts: changes,
+      sidebarRejectLayout: () => {
+        reject = true;
+      },
+    });
+  }, []);
+  return (
+    <Chats
+      onLayoutChange={(layout, details) => {
+        changes.push({ layout, reason: details.reason });
+        if (reject) details.cancel();
+      }}
+    />
+  );
+}
+
+function Bounds() {
+  const [minSize, setMinSize] = useState<NonNullable<SidebarOptions["minSize"]>>("220px");
+  const [maxSize, setMaxSize] = useState<NonNullable<SidebarOptions["maxSize"]>>("420px");
+  useEffect(() => {
+    Object.assign(window, {
+      sidebarBounds: (
+        min: NonNullable<SidebarOptions["minSize"]>,
+        max: NonNullable<SidebarOptions["maxSize"]>,
+      ) => {
+        setMinSize(min);
+        setMaxSize(max);
+      },
+    });
+  }, []);
+  return <Chats minSize={minSize} maxSize={maxSize} />;
+}
+
+function Reset() {
+  const [controller] = useState(createSidebarHandle);
+  useEffect(() => {
+    Object.assign(window, { sidebarReset: () => controller.resetSize() });
+  }, [controller]);
+  return <Chats controller={controller} />;
+}
+
 function Assistant() {
   useHost();
   return (
@@ -76,6 +122,9 @@ function Assistant() {
 
 export const cases = {
   all: () => <Chats />,
+  layout: () => <Layout />,
+  bounds: () => <Bounds />,
+  reset: () => <Reset />,
   end: () => <Assistant />,
   saved: () => <Chats storageKey="fixture-sidebar" storage={cookieStorage} />,
 };

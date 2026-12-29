@@ -8,8 +8,8 @@
 
 <parts.Heading {...props}>
   <parts.HeadingCell value={props.value}>
-    {#snippet children({ label, count }: { label: string; count: string })}{label}{#if count}{" "}<span
-          data-thread-list-count="">{count}</span
-        >{/if}{/snippet}
+    {#snippet children({ label, count }: { label: string; count: string })}<parts.HeadingToggle value={props.value}
+        >{label}{#if count}{" "}<span data-thread-list-count="">{count}</span>{/if}</parts.HeadingToggle
+      >{/snippet}
   </parts.HeadingCell>
 </parts.Heading>

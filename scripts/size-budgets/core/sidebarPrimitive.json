@@ -1,5 +1,9 @@
 {
-  "limit": 17530,
+  "limit": 17730,
+  "coreDelta": {
+    "eager": 249,
+    "total": 250
+  },
   "coreLazy": {
     "overlay": 2100
   },
@@ -7,5 +11,5 @@
     "overlay": 21700,
     "sheet-presentation": 37000
   },
-  "notes": "Raised 17,400 to 17,530: the shortcut accepts false or a host binding."
+  "notes": "Raised 17,400 to 17,530: the shortcut accepts false or a host binding. Raised to 17,730 (measured 17,700 B) for layout callbacks and reset; full core grew 249 B eager and 250 B total."
 }

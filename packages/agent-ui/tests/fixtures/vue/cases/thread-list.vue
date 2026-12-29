@@ -4,6 +4,7 @@ import { threadListHost } from "../../shared/thread-list.js";
 
 export const variants = [
   "all",
+  "custom",
   "no-confirm",
   "ten",
   "thousand",
@@ -27,6 +28,7 @@ import { createToaster, Toaster } from "../../../../src/vue/toaster.js";
 import { expose } from "../../shared/expose.js";
 import {
   archivedThreads,
+  customRowActions,
   doneThreads,
   threads as fixed,
   INBOX_NOW,
@@ -39,7 +41,7 @@ import {
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
 
-const { host, select, newThread, rename, pin, share, remove, loadMore, archive, move } = handlers;
+const { host, select, newThread, rename, pin, share, rowAction, remove, loadMore, archive, move } = handlers;
 
 const sets: Record<string, () => Thread[]> = {
   ten: () => manyThreads(10),
@@ -132,6 +134,8 @@ onMounted(() =>
       :status="loadStatus"
       :on-rename="rename"
       :on-delete="remove"
+      :row-actions="variant === 'custom' ? customRowActions : undefined"
+      :on-row-action="variant === 'custom' ? rowAction : undefined"
       @select="select"
       @new="newThread"
       @pin-change="pin"

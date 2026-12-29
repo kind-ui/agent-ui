@@ -78,7 +78,11 @@ const finalFocusSelector = (root: Element, popup: "menu" | "dialog", pick: () =>
 
 const newHeading = (document: Document, key: string) => {
   const heading = element(document, "kind-thread-list-heading", { value: key });
-  heading.append(element(document, "kind-thread-list-heading-cell", { value: key }));
+  const cell = element(document, "kind-thread-list-heading-cell", { value: key });
+  const toggle = element(document, "kind-thread-list-group-toggle", { value: key });
+  toggle.append(element(document, "button"));
+  cell.append(toggle);
+  heading.append(cell);
   return heading;
 };
 
@@ -163,10 +167,13 @@ const drawnEntries = new WeakMap<Element, ThreadListEntry>();
 
 /** Writes a row's label, count or title, as text so no title is parsed as markup. */
 const drawEntry = (row: Element, entry: ThreadListEntry) => {
-  if (drawnEntries.get(row) === entry) return;
+  const previous = drawnEntries.get(row);
+  if (previous === entry) return;
   drawnEntries.set(row, entry);
   if (entry.type === "heading") {
-    const cell = row.querySelector(":scope > kind-thread-list-heading-cell");
+    const cell = row.querySelector(
+      ":scope > kind-thread-list-heading-cell > kind-thread-list-group-toggle > button",
+    );
     if (!cell) return;
     const count = entry.count === undefined ? "" : String(entry.count);
     if (cell.textContent === (count ? `${entry.label} ${count}` : entry.label)) return;
@@ -188,10 +195,39 @@ const drawEntry = (row: Element, entry: ThreadListEntry) => {
   }
   const text = row.querySelector("[data-thread-list-title]");
   if (text && text.textContent !== entry.thread.title) text.textContent = entry.thread.title;
+  if (!text) return;
+  const before = previous?.type === "thread" ? previous.thread : undefined;
+  if (before?.icon !== entry.thread.icon) {
+    row.querySelector("[data-thread-list-leading]")?.remove();
+    if (entry.thread.icon) {
+      text.before(
+        element(text.ownerDocument, "img", {
+          "data-thread-list-leading": "",
+          src: entry.thread.icon,
+          alt: "",
+        }),
+      );
+    }
+  }
+  if (
+    before?.meta !== entry.thread.meta &&
+    JSON.stringify(before?.meta ?? []) !== JSON.stringify(entry.thread.meta ?? [])
+  ) {
+    for (const chip of row.querySelectorAll("[data-thread-list-meta]")) chip.remove();
+    const status = text.nextElementSibling;
+    for (const label of entry.thread.meta ?? [])
+      text.parentElement?.insertBefore(
+        element(text.ownerDocument, "span", { "data-thread-list-meta": "" }, label),
+        status,
+      );
+  }
 };
 
 // Each grid's row elements by key, so drawing reads no attributes, and the preview card they were made for.
-const gridRows = new WeakMap<Element, { card: string | undefined; rows: Map<string, Element> }>();
+const gridRows = new WeakMap<
+  Element,
+  { card: string | undefined; rows: Map<string, Element>; groups: Map<string, Element> }
+>();
 
 /** Draws a heading or a row for each row in view, reusing each key's element and removing those that left. */
 const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi, card: string | undefined) => {
@@ -200,11 +236,12 @@ const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi, car
   // Turning `hoverPreview` on or off makes the rows again.
   if (drawn?.card !== card) {
     for (const row of drawn?.rows.values() ?? []) row.remove();
+    for (const group of drawn?.groups.values() ?? []) group.remove();
     drawn = undefined;
   }
-  drawn ??= { card, rows: new Map() };
+  drawn ??= { card, rows: new Map(), groups: new Map() };
   gridRows.set(grid, drawn);
-  const { rows } = drawn;
+  const { rows, groups } = drawn;
   const wanted = new Set(state.visible.map((item) => item.key));
   // Rows that left go first, so the rest are already in order.
   for (const [key, row] of rows) {
@@ -212,10 +249,16 @@ const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi, car
     row.remove();
     rows.delete(key);
   }
-  let previous: Element | null = null;
-  for (const item of state.visible) {
+  const visible = api.groups(state);
+  const wantedGroups = new Set(visible.map((group) => group.key));
+  for (const [key, group] of groups) {
+    if (wantedGroups.has(key)) continue;
+    group.remove();
+    groups.delete(key);
+  }
+  const draw = (item: (typeof state.visible)[number]) => {
     const entry = state.entries[item.key];
-    if (!entry) continue;
+    if (!entry) return null;
     let row = rows.get(item.key);
     if (!row) {
       row =
@@ -233,8 +276,35 @@ const drawRows = (grid: Element, state: ThreadListState, api: ThreadListApi, car
       const unarchive = row.querySelector("kind-thread-list-unarchive > button");
       if (unarchive && !unarchive.firstChild) unarchive.textContent = WORDS.unarchive;
     }
-    place(grid, row, previous ? previous.nextElementSibling : grid.firstElementChild);
-    previous = row;
+    return row;
+  };
+  let previous: Element | null = null;
+  for (const group of visible) {
+    let wrapper = groups.get(group.key);
+    if (!wrapper) {
+      wrapper = element(document, "kind-thread-list-group", { value: group.key });
+      wrapper.append(element(document, "div"));
+      groups.set(group.key, wrapper);
+    }
+    for (const item of group.items) {
+      if (state.entries[item.key]?.type !== "heading") continue;
+      const heading = draw(item);
+      if (!heading) continue;
+      place(grid, heading, previous ? previous.nextElementSibling : grid.firstElementChild);
+      previous = heading;
+    }
+    place(grid, wrapper, previous ? previous.nextElementSibling : grid.firstElementChild);
+    previous = wrapper;
+    const target = wrapper.firstElementChild;
+    if (!target) continue;
+    let before: Element | null = null;
+    for (const item of group.items) {
+      if (state.entries[item.key]?.type === "heading") continue;
+      const row = draw(item);
+      if (!row) continue;
+      place(target, row, before ? before.nextElementSibling : target.firstElementChild);
+      before = row;
+    }
   }
 };
 
@@ -242,7 +312,8 @@ const drawnActions = new WeakMap<Element, ThreadListMenuContentState["actions"]>
 
 /** Draws a menu item for each action, reusing each value's element, so Pin turning into Unpin keeps the highlight. */
 const drawActions = (content: Element, actions: ThreadListMenuContentState["actions"]) => {
-  if (drawnActions.get(content) === actions) return;
+  const before = drawnActions.get(content);
+  if (before === actions) return;
   drawnActions.set(content, actions);
   const document = content.ownerDocument;
   const items = new Map<string, Element>();
@@ -256,9 +327,14 @@ const drawActions = (content: Element, actions: ThreadListMenuContentState["acti
       item = element(document, "ui-menu-item", { value: action.value });
       item.toggleAttribute("data-destructive", action.value === "delete");
     }
-    if (item.textContent !== action.label)
+    if (
+      item.textContent !== action.label ||
+      before?.find((old) => old.value === action.value)?.icon !== action.icon
+    )
       item.replaceChildren(
-        element(document, "span", { "data-thread-list-icon": action.value, "aria-hidden": "true" }),
+        action.icon
+          ? element(document, "img", { "data-thread-list-leading": "", src: action.icon, alt: "" })
+          : element(document, "span", { "data-thread-list-icon": action.value, "aria-hidden": "true" }),
         action.label,
       );
     place(content, item, previous ? previous.nextElementSibling : content.firstElementChild);
@@ -287,6 +363,7 @@ const drawEnd = (end: Element | null, status: ThreadListState["loadStatus"]) => 
 };
 
 const drawnPreviews = new WeakMap<Element, ThreadListPreviewState>();
+const collapsedGroups = new WeakMap<Element, string[]>();
 
 const drawPreview = (part: Element, preview: ThreadListPreviewState) => {
   if (!ownedOrEmpty(part) || drawnPreviews.get(part) === preview) return;
@@ -372,6 +449,7 @@ export function defineThreadList(): void {
         canRename: "boolean",
         canPin: "boolean",
         canShare: "boolean",
+        canRowAction: "boolean",
         canArchive: "boolean",
         canUnarchive: "boolean",
         canDelete: "boolean",
@@ -380,12 +458,14 @@ export function defineThreadList(): void {
       },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
+        const savedGroups = collapsedGroups.get(el);
         const {
           canSelect,
           canNew,
           canRename,
           canPin,
           canShare,
+          canRowAction,
           canArchive,
           canUnarchive,
           canDelete,
@@ -393,11 +473,14 @@ export function defineThreadList(): void {
           canReorder,
         } = el as KindThreadListElement;
         return {
+          ...(savedGroups !== undefined && { defaultCollapsedGroups: savedGroups }),
           ...(!canSelect && { onSelect: undefined }),
           ...(!canNew && { onNew: undefined }),
           ...(!canRename && { onRename: undefined }),
           ...(!canPin && { onPinChange: undefined }),
           ...(!canShare && { onShare: undefined }),
+          onRowAction: undefined,
+          ...(!canRowAction && { onRowActionEvent: undefined }),
           ...(!canArchive && { onArchive: undefined }),
           ...(!canUnarchive && { onUnarchive: undefined }),
           ...(!canDelete && { onDelete: undefined }),
@@ -412,6 +495,7 @@ export function defineThreadList(): void {
         onRename: "threadrename",
         onPinChange: "pinchange",
         onShare: "threadshare",
+        onRowActionEvent: "threadrowaction",
         onArchive: "threadarchive",
         onUnarchive: "threadunarchive",
         onDelete: "threaddelete",
@@ -423,6 +507,7 @@ export function defineThreadList(): void {
         const api = instance.api as ThreadListApi;
         const draw = () => {
           const state = instance.get() as ThreadListState;
+          collapsedGroups.set(el, state.collapsedGroups);
           const menu = el.querySelector<MenuElement>("kind-thread-list-menu ui-menu");
           if (menu) {
             const { controller, presentation, open } = api.menu.partState.menu(state);
@@ -469,8 +554,10 @@ export function defineThreadList(): void {
     viewport: "kind-thread-list-viewport",
     // A native `div`, so the grid is a block as tall as its rows.
     grid: { tag: "kind-thread-list-grid", target: wrappedChild("div"), display: "contents" },
+    group: { tag: "kind-thread-list-group", target: wrappedChild("div"), display: "contents" },
     heading: "kind-thread-list-heading",
     "heading-cell": "kind-thread-list-heading-cell",
+    "heading-toggle": { tag: "kind-thread-list-group-toggle", target: wrappedButton, display: "contents" },
     row: "kind-thread-list-row",
     "link-cell": "kind-thread-list-link-cell",
     // The `a` sits in a `ui-hover-card-trigger` with `hover-preview`.
@@ -507,6 +594,7 @@ export function defineThreadList(): void {
 }
 
 export type KindThreadListEvents = {
+  collapsedgroupschange: UiChangeEvent<string[], ThreadListReason>;
   threadselect: UiChangeEvent<string, ThreadListReason>;
   threadnew: CustomEvent<{ value: ActionDetails }>;
   threadrename: CustomEvent<
@@ -514,6 +602,9 @@ export type KindThreadListEvents = {
   >;
   pinchange: UiDetailedChangeEvent<string, ChangeDetails<ThreadListReason> & { pinned: boolean }>;
   threadshare: UiChangeEvent<string, ThreadListReason>;
+  threadrowaction: CustomEvent<
+    { value: string; threadId: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">
+  >;
   threadarchive: CustomEvent<{ value: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">>;
   threadunarchive: CustomEvent<{ value: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">>;
   threaddelete: CustomEvent<{ value: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">>;
@@ -524,8 +615,14 @@ export type KindThreadListEvents = {
 
 export interface KindThreadListElement
   extends UiElement<KindThreadListEvents>,
-    AttributeProperties<typeof threadListPrimitive, "threads" | "groupLabels" | "toaster"> {
+    AttributeProperties<
+      typeof threadListPrimitive,
+      "threads" | "groupLabels" | "toaster" | "collapsedGroups" | "defaultCollapsedGroups" | "rowActions"
+    > {
   threads?: ThreadListOptions["threads"];
+  rowActions?: ThreadListOptions["rowActions"];
+  collapsedGroups?: ThreadListOptions["collapsedGroups"];
+  defaultCollapsedGroups?: ThreadListOptions["defaultCollapsedGroups"];
   groupLabels?: ThreadListOptions["groupLabels"];
   toaster?: ThreadListOptions["toaster"];
   /** Whether following a link fires `threadselect`, and agents may `select`. */
@@ -548,6 +645,8 @@ export interface KindThreadListElement
   canLoadMore: boolean;
   /** Lets pinned threads be moved, which fires `threadreorder`. */
   canReorder: boolean;
+  /** Enables `threadrowaction` for custom row actions. */
+  canRowAction: boolean;
 }
 
 declare global {
@@ -556,8 +655,10 @@ declare global {
     "kind-thread-list-new": HTMLElement;
     "kind-thread-list-viewport": HTMLElement;
     "kind-thread-list-grid": HTMLElement;
+    "kind-thread-list-group": HTMLElement;
     "kind-thread-list-heading": HTMLElement;
     "kind-thread-list-heading-cell": HTMLElement;
+    "kind-thread-list-group-toggle": HTMLElement;
     "kind-thread-list-row": HTMLElement;
     "kind-thread-list-link-cell": HTMLElement;
     "kind-thread-list-link": HTMLElement;

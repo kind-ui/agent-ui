@@ -121,6 +121,10 @@ export type DiffCommentAnchor =
 export interface Thread {
   id: string;
   title: string;
+  /** A decorative image URL shown before the title in Thread List. */
+  icon?: string;
+  /** Short labels shown beside the title in Thread List. */
+  meta?: string[];
   /** ISO 8601. Picks the thread's date group. */
   updatedAt?: string;
   pinned?: boolean;

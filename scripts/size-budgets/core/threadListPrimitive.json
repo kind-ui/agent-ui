@@ -1,4 +1,8 @@
 {
-  "limit": 39820,
-  "notes": "Raised 39,450 to 39,820: toasts through a host ToastAdapter (add, update, close, promise)."
+  "limit": 40960,
+  "coreDelta": {
+    "eager": 1256,
+    "total": 1257
+  },
+  "notes": "Raised 39,450 to 39,820: toasts through a host ToastAdapter (add, update, close, promise). Raised to 40,960 (measured 40,927 B) for collapsible groups and row customization; full core grew 1,256 B eager and 1,257 B total beyond the Sidebar change."
 }

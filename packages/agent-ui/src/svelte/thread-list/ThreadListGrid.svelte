@@ -23,14 +23,21 @@
   {#snippet children(state: ThreadListGridState)}
     <PreviewProvider preview={state.preview}
       >{#if content}{@render content(state)}{:else}
-      {#each state.visible as item (item.key)}
-        {#if state.rows[item.index]?.type === "heading"}
-          <ThreadListHeading value={String(item.key)} />
-        {:else if state.rows[item.index]?.type === "fold"}
-          <ThreadListFold value={String(item.key)} />
-        {:else}
-          <ThreadListRow value={String(item.key)} />
-        {/if}
+      {#each state.groups as group (group.key)}
+        {#each group.items as item (item.key)}
+          {#if state.rows[item.index]?.type === "heading"}
+            <ThreadListHeading value={String(item.key)} />
+          {/if}
+        {/each}
+        <parts.Group value={group.key}>
+          {#each group.items as item (item.key)}
+            {#if state.rows[item.index]?.type === "fold"}
+              <ThreadListFold value={String(item.key)} />
+            {:else if state.rows[item.index]?.type !== "heading"}
+              <ThreadListRow value={String(item.key)} />
+            {/if}
+          {/each}
+        </parts.Group>
       {/each}
     {/if}</PreviewProvider
     >

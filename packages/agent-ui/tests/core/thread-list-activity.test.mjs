@@ -110,3 +110,27 @@ test("reordering alone still offers a row menu, for Move up and Move down", () =
   assert.equal(typeof threadListPrimitive({ threads, onReorder: () => {} }).api.menu.open, "function");
   assert.equal(threadListPrimitive({ threads }).api.menu.open, undefined);
 });
+
+test("archived rows offer only their available unarchive and delete actions", () => {
+  const threads = [thread("a", { archived: true })];
+  const list = threadListPrimitive({
+    threads,
+    view: "archived",
+    onDelete: () => {},
+    onUnarchive: () => {},
+    onRename: () => {},
+  });
+  assert.equal(typeof list.api.menu.open, "function");
+  assert.deepEqual(
+    list.api.menuContentState(list.get()).actions.map(({ value }) => value),
+    ["unarchive", "delete"],
+  );
+  list.setOptions({ threads, view: "archived", onDelete: () => {} });
+  assert.deepEqual(
+    list.api.menuContentState(list.get()).actions.map(({ value }) => value),
+    ["delete"],
+  );
+  list.setOptions({ threads, view: "archived", onUnarchive: () => {} });
+  assert.equal(list.api.menu.open, undefined);
+  list.destroy();
+});

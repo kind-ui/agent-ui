@@ -53,7 +53,7 @@ Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` in reading order. With 
 
 ### Opening and Closing
 
-The panel starts open. Pass `defaultOpen={false}` to start it closed, or `open` and `onOpenChange` to control it. The trigger toggles it, and so do Enter on the handle and a double-click on it. Dragging the handle past the panel's midpoint closes it too. `onOpenChange` gets why: `trigger-press`, `handle`, `drag` (the handle, or a swipe that shuts the drawer), `shortcut`, `outside-press` or `escape-key` from the drawer, `breakpoint` when the window crosses `overlayBelow`, or `imperative` from the api, like an agent's `expand`.
+The panel starts open. Pass `defaultOpen={false}` to start it closed, or `open` and `onOpenChange` to control it. The trigger and Enter on the handle toggle it. Dragging the handle past the panel's midpoint closes it too. `onOpenChange` gets why: `trigger-press`, `handle`, `drag` (the handle, or a swipe that shuts the drawer), `shortcut`, `outside-press` or `escape-key` from the drawer, `breakpoint` when the window crosses `overlayBelow`, or `imperative` from the api, like an agent's `expand`.
 
 ```tsx
 const [open, setOpen] = useState(true);
@@ -72,6 +72,12 @@ The panel starts at `defaultSize`, 280px, and resizes between `minSize`, 220px, 
 ```tsx
 <Sidebar label="Chats" defaultSize="260px" minSize="200px" maxSize="360px" collapsedSize="48px">
 ```
+
+Changing `minSize` or `maxSize` refits the panel. Double-click the handle to return to `defaultSize`. To reset it from code, create a handle with `createSidebarHandle()`, pass it as `controller`, and call `handle.resetSize()`. On Web Components, call `sidebar.api.resetSize()` instead, or set `controller` as a property. A closed panel opens when reset; a controlled `open` must accept that change.
+
+`onLayoutChange(layout, details)` reports the panel widths as percentages in reading order, including changes during a drag. Call `details.cancel()` to refuse a change. React and Solid take `onLayoutChange`, Vue takes `@layout-change`, Svelte takes `onLayoutChange`, and Web Components fire `layoutchange` with the layout in `event.detail.value`; prevent the event to refuse it.
+
+Set `--kind-sidebar-inset` for padding inside the page, `--kind-sidebar-offset` for the drawer's top offset, and `--kind-sidebar-handle-hit-area` for the collapsed handle's grab width (16px by default).
 
 ### Narrow Screens
 

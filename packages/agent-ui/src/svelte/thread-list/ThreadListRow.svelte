@@ -1,6 +1,6 @@
 <!--
   A thread's row, by its id: its link, which also opens the row's menu on a right-click or Shift+F10, how long ago it
-  changed, and its More button, or Unarchive in the archived view, which takes the time's place on hover and focus.
+  changed, and its More button, or Unarchive in the archived view without Delete, in the time's place on hover and focus.
 -->
 <script lang="ts">
   import type { ThreadListLinkState, ThreadListTimeState } from "@kind-ui/agent-ui/core";

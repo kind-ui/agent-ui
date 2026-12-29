@@ -63,6 +63,47 @@ test("groups read Pinned, the host's group, then dates, each under a row header"
   await expect(link(page, "Draft the launch post Unread")).toBeVisible();
 });
 
+test("each group toggle controls its virtualized row group", async ({ page }) => {
+  await load(page);
+  const toggle = page.getByRole("button", { name: "Pinned", exact: true });
+  const id = await toggle.getAttribute("aria-controls");
+  expect(id).toBeTruthy();
+  const group = page.locator(`[id="${id}"]`);
+  await expect(group).toHaveAttribute("role", "rowgroup");
+  await expect(group.getByRole("link", { name: "Release checklist" })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(group.getByRole("link", { name: "Release checklist" })).toHaveCount(0);
+  await toggle.click();
+  await expect(group.getByRole("link", { name: "Release checklist" })).toBeVisible();
+});
+
+test("virtualized group references stay valid as rows enter and leave view", async ({ page }) => {
+  await load(page, "thousand");
+  const viewport = page.locator('[data-slot="kind-thread-list-viewport"]');
+  await expect(page.getByRole("link", { name: "Thread 1", exact: true })).toBeVisible();
+  await viewport.evaluate((el) => {
+    el.scrollTop = 5000;
+  });
+  await expect(page.getByRole("link", { name: "Thread 1", exact: true })).toHaveCount(0);
+  const checkGroups = () =>
+    page.locator('[data-slot="kind-thread-list-heading-toggle"]').evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const id = button.getAttribute("aria-controls");
+        const group = id ? button.ownerDocument.getElementById(id) : null;
+        return group?.getAttribute("role") === "rowgroup";
+      }),
+    );
+  await expect.poll(checkGroups).toBe(true);
+  const groups = page.getByRole("rowgroup");
+  await expect(groups.first().getByRole("row").first()).toBeVisible();
+  await viewport.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(page.getByRole("link", { name: "Thread 1", exact: true })).toBeVisible();
+  await expect.poll(checkGroups).toBe(true);
+});
+
 test("each row ends in how long ago it changed, hidden from assistive technology, which More covers on hover", async ({
   page,
 }) => {
@@ -76,13 +117,77 @@ test("each row ends in how long ago it changed, hidden from assistive technology
   await expect(row.locator('[data-slot="kind-thread-list-more-cell"]')).toHaveCSS("opacity", "1");
 });
 
-test("one Tab stop: arrows skip headings, Right reaches More, the context menu key opens the same menu", async ({
+test("a thread's icon and metadata update with its data", async ({ page }) => {
+  await load(page);
+  const row = page.locator('[data-slot="kind-thread-list-row"]').filter({ hasText: "Atlas roadmap" });
+  await page.evaluate(() => {
+    (window as unknown as Fixture).kindThreadList.setThreads((threads) =>
+      threads.map((thread) =>
+        thread.id === "t4" ? { ...thread, icon: "/project.svg", meta: ["Team", "Active"] } : thread,
+      ),
+    );
+  });
+  await expect(row.locator("img")).toHaveAttribute("src", "/project.svg");
+  await expect(row.locator("[data-thread-list-meta]")).toHaveText(["Team", "Active"]);
+  await expect(row.getByRole("link")).toHaveAccessibleName(/Atlas roadmap.*Team.*Active/);
+  await page.evaluate(() => {
+    (window as unknown as Fixture).kindThreadList.setThreads((threads) =>
+      threads.map((thread) => (thread.id === "t4" ? { ...thread, icon: undefined, meta: ["Done"] } : thread)),
+    );
+  });
+  await expect(row.locator("img")).toHaveCount(0);
+  await expect(row.locator("[data-thread-list-meta]")).toHaveText(["Done"]);
+});
+
+test("web custom actions report the chosen thread and action", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("-web"));
+  await load(page);
+  await page.evaluate(() => {
+    const list = document.querySelector("kind-thread-list");
+    if (!list) throw new Error("Missing thread list");
+    list.rowActions = [{ id: "delete", label: "Export", icon: "/export.svg" }];
+    list.canRowAction = true;
+    list.addEventListener("threadrowaction", (event) => {
+      list.dataset.action = JSON.stringify(event.detail);
+    });
+  });
+  await more(page, "Atlas roadmap").click();
+  const action = item(page, "Export");
+  await expect(action.locator("img")).toHaveAttribute("src", "/export.svg");
+  await action.click();
+  await expect
+    .poll(async () =>
+      JSON.parse((await page.locator("kind-thread-list").getAttribute("data-action")) ?? "{}"),
+    )
+    .toMatchObject({ value: "delete", threadId: "t4", source: "mouse" });
+});
+
+test("custom actions render their icon and call back for the selected row", async ({ page }) => {
+  await load(page, "custom");
+  await more(page, "Atlas roadmap").click();
+  const action = item(page, "Export");
+  await expect(action.locator("img")).toHaveAttribute("src", "/export.svg");
+  await action.click();
+  await expect
+    .poll(async () => (await host(page)).calls)
+    .toContainEqual({
+      name: "delete",
+      id: "t4",
+      source: "mouse",
+    });
+});
+
+test("one Tab stop: arrows reach headings and More, the context menu key opens the same menu", async ({
   page,
 }) => {
   await load(page);
   await page.getByRole("button", { name: "New chat" }).focus();
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Pinned" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(link(page, "Release checklist")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Atlas", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(link(page, "Atlas roadmap")).toBeFocused();
   await page.keyboard.press("ArrowRight");
@@ -103,6 +208,69 @@ test("one Tab stop: arrows skip headings, Right reaches More, the context menu k
   await expect(link(page, "Fix the login redirect Running")).toBeFocused();
   await page.keyboard.press("w");
   await expect(link(page, "Why the build is slow")).toBeFocused();
+});
+
+test("group toggles hide rows and recover focus without navigating into them", async ({ page }) => {
+  await load(page);
+  const pinned = page.getByRole("button", { name: "Pinned" });
+  await expect(pinned).toHaveAttribute("aria-expanded", "true");
+  await link(page, "Release checklist").focus();
+  await pinned.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(pinned).toHaveAttribute("aria-expanded", "false");
+  await expect(link(page, "Release checklist")).toHaveCount(0);
+  await expect(pinned).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Atlas", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(pinned).toHaveAttribute("aria-expanded", "true");
+  await expect(link(page, "Release checklist")).toBeVisible();
+  await more(page, "Release checklist").focus();
+  await pinned.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(pinned).toBeFocused();
+});
+
+test("web controlled group changes wait for the owner and report the proposed keys", async ({
+  page,
+}, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("-web"));
+  await load(page);
+  await page.evaluate(() => {
+    const list = document.querySelector("kind-thread-list");
+    if (!list) throw new Error("Missing thread list");
+    list.collapsedGroups = [];
+    list.addEventListener("collapsedgroupschange", (event) => {
+      list.dataset.proposedGroups = JSON.stringify(event.detail.value);
+    });
+  });
+  const pinned = page.getByRole("button", { name: "Pinned" });
+  await pinned.click();
+  await expect(page.locator("kind-thread-list")).toHaveAttribute("data-proposed-groups", '["pinned"]');
+  await expect(pinned).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => {
+    const list = document.querySelector("kind-thread-list");
+    if (!list) throw new Error("Missing thread list");
+    list.collapsedGroups = ["pinned"];
+  });
+  await expect(pinned).toHaveAttribute("aria-expanded", "false");
+  await expect(link(page, "Release checklist")).toHaveCount(0);
+});
+
+test("web retains uncontrolled collapsed groups when reconnected", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("-web"));
+  await load(page);
+  const pinned = page.getByRole("button", { name: "Pinned" });
+  await pinned.click();
+  await expect(pinned).toHaveAttribute("aria-expanded", "false");
+  await page.evaluate(async () => {
+    const list = document.querySelector("kind-thread-list");
+    if (!list?.parentElement) throw new Error("Missing thread list");
+    const parent = list.parentElement;
+    list.remove();
+    await Promise.resolve();
+    parent.append(list);
+  });
+  await expect(pinned).toHaveAttribute("aria-expanded", "false");
 });
 
 test("Left reaches More under right-to-left", async ({ page }) => {

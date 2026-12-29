@@ -347,8 +347,10 @@ const cases = {
       hoverPreview: true,
     },
     keys: {
+      group: ["heading:pinned", "heading:done"],
       heading: ["heading:pinned", "heading:done"],
       "heading-cell": ["heading:pinned", "heading:done"],
+      "heading-toggle": ["heading:pinned", "heading:done"],
       ...Object.fromEntries(
         ["row", "link-cell", "link", "status", "summary", "time", "editor", "more-cell", "more"].map(
           (slot) => [slot, ["a"]],
