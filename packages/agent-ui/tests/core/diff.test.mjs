@@ -465,3 +465,55 @@ test("a line that didn't change keeps its object when another file changes", () 
   assert.equal(line(), before);
   instance.destroy();
 });
+
+test("a patch beside the full text folds the unchanged lines between and after its changes", () => {
+  const before = `${Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n")}\n`;
+  const after = before.replace("line 15\n", "line fifteen\n");
+  const patch =
+    "@@ -12,7 +12,7 @@\n line 12\n line 13\n line 14\n-line 15\n+line fifteen\n line 16\n line 17\n line 18\n";
+  const plain = diffRows({ patch });
+  assert.deepEqual(plain.hunks[0].gap, []);
+  assert.deepEqual(plain.end, []);
+  const full = diffRows({ patch, after });
+  assert.deepEqual(full.hunks[0].span, { oldStart: 12, oldLines: 7, newStart: 12, newLines: 7 });
+  assert.deepEqual(
+    full.hunks[0].gap.map((row) => [row.kind, row.lines?.length]),
+    [["collapsed", 11]],
+  );
+  assert.equal(full.hunks[0].gap[0].lines[0].newLine, 1);
+  assert.deepEqual(
+    full.end.map((row) => [row.kind, row.lines?.length]),
+    [["collapsed", 12]],
+  );
+  assert.equal(full.added, 1);
+  assert.equal(full.removed, 1);
+  // Text that doesn't match the patch leaves its rows as they were.
+  assert.deepEqual(diffRows({ patch, after: "other\n" }).hunks[0].gap, []);
+});
+
+test("Keep and Undo hand back a file's id, and reveal finds a file by its id", () => {
+  const kept = [];
+  const files = [{ id: "f1", path: "a.ts", before: "a\n", after: "b\n" }];
+  const instance = diffPrimitive({
+    files,
+    open: [],
+    onKeep: (target) => kept.push(target),
+    onOpenChange() {},
+  });
+  instance.api.keep("a.ts");
+  assert.deepEqual(kept, [{ path: "a.ts", id: "f1" }]);
+  assert.equal(instance.api.reveal("missing"), false);
+  let requested;
+  instance.setOptions({ files, open: [], onOpenChange: (open) => (requested = open) });
+  assert.equal(instance.api.reveal("f1"), true);
+  assert.deepEqual(requested, ["a.ts"]);
+  instance.destroy();
+});
+
+test("an outer scroller marks the Diff, so its files don't scroll on their own", () => {
+  const instance = diffPrimitive({ files: [], scroller: {} });
+  assert.equal(instance.get().outerScroll, true);
+  instance.setOptions({ files: [] });
+  assert.equal(instance.get().outerScroll, false);
+  instance.destroy();
+});

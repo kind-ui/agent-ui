@@ -17,6 +17,8 @@
   [data-slot="kind-diff"] {
     --kind-diff-max-height: 32rem;
     --kind-diff-actions-width: 8.5rem;
+    /* The room a row with one of Keep and Undo keeps for it. */
+    --kind-diff-action-width: 4.75rem;
     --kind-diff-added: color-mix(in oklab, var(--kind-color-success) 14%, transparent);
     --kind-diff-removed: color-mix(in oklab, var(--kind-color-danger) 12%, transparent);
     --kind-diff-added-word: color-mix(in oklab, var(--kind-color-success) 34%, transparent);
@@ -304,6 +306,17 @@
     }
   }
 
+  /* A row offering only Keep or only Undo keeps room for one button. */
+  [data-slot="kind-diff-file"]:has(> [data-slot="kind-diff-file-actions"][data-actions="1"]) {
+    --kind-diff-actions-width: var(--kind-diff-action-width);
+  }
+
+  /* The header's own actions share the trigger's hover and open fill, so the row reads as one. */
+  [data-slot="kind-diff-file"]:has([data-slot="kind-diff-file-trigger"]:is(:hover, [data-open]))
+    > [data-slot="kind-diff-file-header-actions"] {
+    background-color: var(--kind-color-hover);
+  }
+
   [data-slot="kind-diff-file-header-actions"] {
     grid-row: 1;
     grid-column: 3;
@@ -440,9 +453,16 @@
     background-color: var(--kind-code-surface);
   }
 
+  /* The host's scroller scrolls the lines, so a file is as tall as its rows. */
+  [data-slot="kind-diff"][data-outer-scroll] [data-slot="kind-diff-viewport"] {
+    max-height: none;
+    overflow-y: hidden;
+  }
+
   [data-slot="kind-diff-viewport"] {
     max-height: var(--kind-diff-max-height);
     overflow: auto;
+
     overscroll-behavior: contain;
     background-color: var(--kind-code-surface);
     scrollbar-width: thin;
@@ -759,6 +779,7 @@
   @container kind-diff (width < 32rem) {
     [data-slot="kind-diff-file"] {
       --kind-diff-actions-width: 5.75rem;
+      --kind-diff-action-width: 2.75rem;
     }
     /* Beside the view's toggles, whose line the review's progress would otherwise take. */
     [data-diff-heading] {

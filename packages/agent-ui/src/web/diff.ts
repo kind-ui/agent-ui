@@ -468,7 +468,16 @@ export function defineDiff(): void {
       },
       state: { view: { get: (api) => api.getView(), set: (api, view) => api.setView(view as DiffView) } },
       // The actions are getters, offered only while available, which a copied list of methods would freeze.
-      api: ["setOpen", "expand", "setView", "writeComment", "submitComment"],
+      api: [
+        "setOpen",
+        "expand",
+        "setView",
+        "writeComment",
+        "submitComment",
+        "reveal",
+        "startComment",
+        "pressFileComment",
+      ],
       render: (el, instance) => {
         if (!el.firstElementChild) fillWith(el, DEFAULT_PARTS);
         const paint = () => {

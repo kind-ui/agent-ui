@@ -35,6 +35,8 @@ export interface DiffHunk {
   rows: readonly DiffRow[];
   added: number;
   removed: number;
+  /** Where a patch's change sits in each file, which places the unchanged lines from a full text around it. */
+  span?: Pick<DiffHunkInput, "oldStart" | "oldLines" | "newStart" | "newLines">;
 }
 
 export interface DiffRowsInput {
@@ -240,7 +242,14 @@ function hunkRows(hunk: DiffHunkInput, index: number): Omit<DiffHunk, "offset" |
       rows.push({ key, kind: "context", change: index, oldLine: oldLine++, newLine: newLine++, text });
     }
   });
-  return { line: startLine(hunk), rows: foldRuns(rows), added, removed };
+  const { oldStart, oldLines, newStart, newLines } = hunk;
+  return {
+    line: startLine(hunk),
+    rows: foldRuns(rows),
+    added,
+    removed,
+    span: { oldStart, oldLines, newStart, newLines },
+  };
 }
 
 /** Rows with every folded run's lines in its place. */
@@ -589,7 +598,7 @@ export function diffRows(input: DiffRowsInput, previous?: DiffRows): DiffRows {
   ) {
     return previous;
   }
-  if (input.patch !== undefined) return { input, ...fromPatch(input.patch, previous) };
+  if (input.patch !== undefined) return withText({ input, ...fromPatch(input.patch, previous) });
   if (input.hunks !== undefined) {
     const hunks = input.hunks.map((hunk, offset) => {
       const known = previous?.hunks[offset];
@@ -597,7 +606,7 @@ export function diffRows(input: DiffRowsInput, previous?: DiffRows): DiffRows {
         ? known
         : { offset, gap: [], ...hunkRows(hunk, offset) };
     });
-    return {
+    return withText({
       input,
       file: {},
       binary: false,
@@ -606,12 +615,59 @@ export function diffRows(input: DiffRowsInput, previous?: DiffRows): DiffRows {
       end: [],
       added: total(hunks, "added"),
       removed: total(hunks, "removed"),
-    };
+    });
   }
   if (input.before === undefined && input.after === undefined) {
     return { input, file: {}, binary: true, approximate: false, hunks: [], end: [], added: 0, removed: 0 };
   }
   return { input, ...fromFiles(input.before ?? "", input.after ?? "") };
+}
+
+/** The line after a change on one side: a change that adds or removes nothing there sits after its start line. */
+const after = (start: number, count: number) => (count === 0 ? start + 1 : start + count);
+
+/**
+ * A patch's changes with the unchanged lines between and after them taken from the file's full text, folded as
+ * `before` and `after` fold them. Text that doesn't hold the lines the changes number leaves the changes as they are.
+ */
+function withText(rows: DiffRows): DiffRows {
+  const { before, after: text = before } = rows.input;
+  if (text === undefined || rows.binary || rows.hunks.length === 0) return rows;
+  const onNew = rows.input.after !== undefined;
+  const lines = text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  let oldNext = 1;
+  let newNext = 1;
+  const run = (count: number, key: string, edge: boolean): DiffRow[] | undefined => {
+    const shown: DiffRow[] = [];
+    for (let i = 0; i < count; i++) {
+      const line = lines[(onNew ? newNext : oldNext) + i - 1];
+      if (line === undefined) return undefined;
+      shown.push({
+        key: `${key}.${i}`,
+        kind: "context",
+        oldLine: oldNext + i,
+        newLine: newNext + i,
+        text: line,
+      });
+    }
+    return shown.length === 0 || (edge && shown.length <= CONTEXT) ? shown : [collapse(key, shown)];
+  };
+  const hunks: DiffHunk[] = [];
+  for (const [i, hunk] of rows.hunks.entries()) {
+    if (!hunk.span) return rows;
+    const { oldStart, oldLines, newStart, newLines } = hunk.span;
+    const count = (newLines === 0 ? newStart : newStart - 1) - newNext + 1;
+    if (count < 0 || count !== (oldLines === 0 ? oldStart : oldStart - 1) - oldNext + 1) return rows;
+    const gap = run(count, `g${i}`, i === 0);
+    if (!gap) return rows;
+    hunks.push(gap.length === 0 && hunk.gap.length === 0 ? hunk : { ...hunk, gap });
+    oldNext = after(oldStart, oldLines);
+    newNext = after(newStart, newLines);
+  }
+  const end = run(lines.length - (onNew ? newNext : oldNext) + 1, "end", true);
+  if (!end) return rows;
+  return { ...rows, hunks, end };
 }
 
 const fileCache = new WeakMap<DiffFile, DiffRows>();
