@@ -223,6 +223,25 @@ Set Diff's words under `messages.diff`, or set `labels` on one Diff. The `DiffMe
 | Review actions | `keep`, `undo`, `keepAll`, `undoAll`, `cancel`; `undoQuestion` takes `{count}`. |
 | Comments | `commentPlaceholder`: Leave a comment; `commentOn` and `replyOn` take `{range}`. |
 
+### reviewThread
+
+Review Thread's words. Diff's line threads read the same keys from `messages.diff`.
+
+| Key | Default |
+| --- | --- |
+| `label` | Comments, the title of a thread without one |
+| `comments` | `{count}` comment, `{count}` comments (plural forms) |
+| `resolved`, `resolving`, `reopening` | Resolved, Resolving…, Reopening… |
+| `reply`, `resolve`, `reopen` | Reply, Resolve, Reopen |
+| `edit`, `delete`, `cancel`, `save`, `sending` | Edit, Delete, Cancel, Save, Sending… |
+| `replyTo` | Reply to `{title}`, the reply box's name |
+| `editComment` | Edit comment, the box's name while editing |
+| `placeholder` | Leave a reply |
+| `replyAdded`, `commentUpdated`, `commentDeleted` | Reply added, Comment updated, Comment deleted, announced |
+| `resolvedThread`, `reopenedThread` | Resolved, Reopened, announced |
+| `replyError`, `updateFailed`, `deleteFailed` | Couldn't add reply, Couldn't update comment, Couldn't delete comment |
+| `resolveError`, `reopenError` | Couldn't resolve, Couldn't reopen |
+
 ### modelSelector
 
 | Key | Default |

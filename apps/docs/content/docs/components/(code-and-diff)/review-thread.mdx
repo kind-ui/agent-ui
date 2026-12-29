@@ -1,0 +1,95 @@
+---
+title: Review Thread
+description: A thread of review comments that isn't tied to a line, with replies, edits and Resolve.
+---
+
+import ReviewThreadExample from "../../../../examples/review-thread/basic";
+
+Use a review thread to discuss something that has no line in a diff: a plan, a file as a whole, a step an agent took or a run's result. It's the thread Diff shows under a line, on its own, so it looks and behaves the same: comments read as Markdown, a person can reply, edit or delete their own comments, and resolving folds it.
+
+<Example caption="Press Reply, write something and press Reply again. Edit or delete the second comment, then press Resolve to fold the thread.">
+  <ReviewThreadExample />
+
+  <ExampleCode example="review-thread/basic" />
+</Example>
+
+## Installation
+
+<Install name="review-thread" />
+
+## Composition
+
+```text
+ReviewThread
+├── ReviewThreadToggle
+├── ReviewThreadComments
+│   └── ReviewThreadComment
+│       ├── ReviewThreadCommentEdit
+│       └── ReviewThreadCommentDelete
+├── ReviewThreadError
+├── ReviewThreadComposer
+│   ├── ReviewThreadComposerCancel
+│   └── ReviewThreadComposerSubmit
+└── ReviewThreadActions
+    ├── ReviewThreadReply
+    └── ReviewThreadResolve
+```
+
+`ReviewThread` renders these parts: a group named by the thread's `title`. `ReviewThreadToggle` is a button that shows the title, the comment count and whether it's resolved, and folds or opens the thread. `ReviewThreadComments` lists each comment with its author, its body as Markdown, and **Edit** and **Delete** where the comment allows them. `ReviewThreadComposer` is the reply box, which also edits a comment. To arrange the parts yourself, render them inside `ReviewThreadRoot`.
+
+## Usage
+
+### Thread
+
+Pass `thread`, a `ReviewThread`: `{ id, title?, comments, resolved? }`. Each comment is `{ id, body, author?, canEdit?, canDelete? }`, with `author` a `MessageAuthor`. The title says what the thread is about, like "Migration plan"; without it, the thread is titled "Comments". The thread keeps nothing: replies, edits and resolves go out through its callbacks, and you change `thread` once they're saved.
+
+```tsx
+<ReviewThread
+  thread={{ id: "plan", title: "Migration plan", comments }}
+  onReply={(body) => save(body)}
+/>
+```
+
+### Reply
+
+Pass `onReply` to show **Reply**, which opens a box under the comments. Its **Reply**, or Control+Enter or Command+Enter, calls `onReply` with the text and `details`, whose `reason` is `"reply-press"`, `"shortcut"` or `"imperative"`. Return a promise: the box shows **Sending…** until it settles, then closes once it resolves, so add the comment to `thread.comments` then. If it rejects, the box says "Couldn't add reply" and keeps what was written. Escape or **Cancel** closes it, and focus goes back to **Reply**.
+
+### Edit and Delete
+
+Set `canEdit` or `canDelete` on a comment and pass `onEditComment` or `onDeleteComment` to show **Edit** or **Delete** on it. **Edit** opens the same box holding the comment's text, and **Save** calls `onEditComment` with `{ commentId, body }`. **Delete** calls `onDeleteComment` with the comment's id. Change `thread.comments` once either is saved; a rejection shows "Couldn't update comment" or "Couldn't delete comment".
+
+### Resolve
+
+Pass `onResolve` to offer **Resolve** and **Reopen**. It gets `true` to resolve and `false` to reopen, and stays locked, saying **Resolving…** or **Reopening…**, until you change `thread.resolved`. A resolved thread folds to its title, "Migration plan · Resolved · 2 comments", which opens it again.
+
+### Inside a Diff
+
+Diff draws its line threads from the same code, so a review thread beside a diff reads the same as one under a line. Use Diff's `threads` for comments on lines, and a review thread for everything else.
+
+### Words
+
+Set the thread's words under `messages.reviewThread`, or set `labels` on one thread; see [Localization](../../guides/localization.mdx#reviewthread).
+
+### Keyboard
+
+**Reply**, **Resolve** and each comment's **Edit** and **Delete** are buttons in Tab order. In the reply box, Control+Enter or Command+Enter sends and Escape closes it, returning focus to the button that opened it.
+
+### Motion
+
+The reply box and a folding thread fade and slide. Under `prefers-reduced-motion`, or with `motion="reduced"`, they only fade, and with `motion="none"` nothing animates.
+
+## API Reference
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/review-thread/review-thread.ts" name="ReviewThreadOptions" />
+
+<FrameworkNames name="review-thread" />
+
+### Agent
+
+An agent connected with `createAgent` finds the thread by its title and can run these actions, each offered only while it can run.
+
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/review-thread/review-thread.ts" name="ReviewThreadAgentActions" type='Pick<ReviewThreadApi, "reply" | "openReply" | "resolve" | "reopen" | "expand" | "collapse">' />
+
+<Caption>
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-review-thread>`, `thread` is a property; the `can-reply`, `can-resolve`, `can-edit-comment` and `can-delete-comment` attributes offer those actions, which fire `reply`, `resolve`, `editcomment` and `deletecomment` with the text, `resolved`, the edit or the comment's id as `detail.value` (call `event.detail.waitUntil(promise)` to show Sending… until it settles).
+</Caption>

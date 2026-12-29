@@ -214,6 +214,14 @@ export const components = {
       "One file's changes or a run's, with Keep and Undo for each file and change, Keep all and Undo all, and comment threads on lines.",
     uses: ["internal-textarea", "markdown"],
   },
+  "review-thread": {
+    group: "output",
+    when: "a person discusses something outside a diff's lines, like a file, a message or a plan, in a resolvable thread.",
+    title: "Review Thread",
+    description:
+      "A review comment thread on its own, with replies, Edit and Delete on each comment, and Resolve and Reopen.",
+    uses: ["internal-textarea", "markdown"],
+  },
   "change-review": {
     group: "output",
     when: "a person reviews a run's changed files one by one: a file list beside the selected file's Diff.",
@@ -682,6 +690,7 @@ const localized = new Set([
   "markdown-table",
   "model-selector",
   "notice",
+  "review-thread",
   "toaster",
 ]);
 const messagesFile = (layer) =>

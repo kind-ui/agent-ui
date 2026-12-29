@@ -1,0 +1,8 @@
+{
+  "limit": 11110,
+  "coreDelta": {
+    "eager": 3535,
+    "total": 3534
+  },
+  "notes": "Measured 11,067 B: the standalone thread with its reply and edit composer, two pending locks and the messages.reviewThread catalog. coreDelta: Review Thread, the shared thread base (core/review-thread/base.ts) and Diff drawing on it add 3,535 B eager (384,505 to 388,040) and 3,534 B total (417,817 to 421,351) to the full ./core bundle."
+}

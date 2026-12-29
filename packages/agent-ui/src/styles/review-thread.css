@@ -1,0 +1,97 @@
+/* Review Thread, shared by every render layer through `data-review-thread-part`. Its buttons are the shared controls
+   (`data-kind-button`), which this file only places. */
+@layer components {
+  [data-review-thread-part="root"] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--kind-color-hairline);
+    border-radius: var(--kind-radius-md);
+    background-color: var(--kind-color-surface);
+    color: var(--kind-color-fg);
+    font-family: var(--kind-font-sans, inherit);
+    font-size: var(--kind-text-sm);
+    line-height: var(--kind-text-sm-leading);
+
+    /* A resolved thread reads quieter; a folded one is its title alone. */
+    &[data-resolved] {
+      background-color: var(--kind-color-hover);
+    }
+  }
+  [data-review-thread-part="toggle"] {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--kind-color-muted);
+    font: inherit;
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+    text-align: start;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset);
+      border-radius: var(--kind-radius-sm);
+    }
+  }
+  [data-review-thread-title] {
+    font-weight: 500;
+    color: var(--kind-color-fg);
+  }
+  [data-review-thread-part="comments"] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  [data-review-thread-part="comment"] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    overflow-wrap: anywhere;
+  }
+  [data-review-thread-author] {
+    font-weight: 500;
+
+    &:empty {
+      display: none;
+    }
+  }
+  :is(
+    [data-review-thread-part="actions"],
+    [data-review-thread-composer-actions],
+    [data-review-thread-comment-actions]
+  ) {
+    display: flex;
+    gap: 0.25rem;
+  }
+  [data-review-thread-part="composer"] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+
+    & > :not([data-review-thread-composer-actions], [data-review-thread-error]) {
+      width: 100%;
+    }
+  }
+  [data-review-thread-composer-actions] {
+    align-self: flex-end;
+  }
+  :is([data-review-thread-part="error"], [data-review-thread-error]) {
+    margin: 0;
+    color: var(--kind-color-danger);
+    font-size: var(--kind-text-xs);
+    line-height: var(--kind-text-xs-leading);
+  }
+}

@@ -623,6 +623,18 @@ export {
   type ReasoningEffortValueChangeReason,
   reasoningEffortPrimitive,
 } from "./reasoning-effort/index.js";
+export {
+  type ReviewCommentView,
+  type ReviewThreadApi,
+  type ReviewThreadComposerView,
+  type ReviewThreadDetails,
+  type ReviewThreadInputState,
+  type ReviewThreadMessages,
+  type ReviewThreadOptions,
+  type ReviewThreadPrimitive,
+  type ReviewThreadState,
+  reviewThreadPrimitive,
+} from "./review-thread/index.js";
 export type { SandboxCsp } from "./sandbox.js";
 export {
   type SelectionActionReason,

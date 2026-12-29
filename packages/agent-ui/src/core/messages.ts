@@ -10,6 +10,7 @@ import type { MarkdownTableMessages } from "./markdown-table/messages.js";
 import type { MarkdownMessages } from "./markdown-view/messages.js";
 import type { ModelSelectorMessages } from "./model-selector/messages.js";
 import type { NoticeMessages } from "./notice/messages.js";
+import type { ReviewThreadMessages } from "./review-thread/messages.js";
 import type { ToasterMessages } from "./toaster.js";
 
 /** Values a message fills in for its `{name}` placeholders. Numbers are formatted for the messages' `locale`. */
@@ -50,6 +51,7 @@ export interface MessageCatalogs {
   guardrailNotice: GuardrailNoticeMessages;
   markdown: MarkdownMessages;
   markdownTable: MarkdownTableMessages;
+  reviewThread: ReviewThreadMessages;
   toaster: ToasterMessages;
   modelSelector: ModelSelectorMessages;
 }

@@ -26,6 +26,13 @@ import { definePrimitive } from "../define-primitive.js";
 import { createListFocus, type ListFocus } from "../list-focus.js";
 import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
+import {
+  composerKey,
+  SUBMIT_SHORTCUT,
+  submitText,
+  threadButton,
+  threadStatus,
+} from "../review-thread/base.js";
 import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 import { bindStepPanel } from "../step/base.js";
 import { plainText } from "../words.js";
@@ -568,12 +575,7 @@ const ofView = selects<DiffState, DiffApi, BaseSlotProps>({ ...unread, ...unread
 const lineKey = (key: string) => key.slice(0, key.lastIndexOf("#"));
 const NO_RUNS: ReadonlySet<string> = new Set();
 
-const buttonAttrs = (variant: string, disabled = false) => ({
-  type: "button",
-  "data-kind-button": variant,
-  "data-kind-size": "sm",
-  "aria-disabled": disabled ? "true" : undefined,
-});
+const buttonAttrs = threadButton;
 
 const toggleAttrs = (label: string, icon: string, pressed: boolean) => ({
   type: "button",
@@ -974,6 +976,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           announce,
           actionSource,
           plainText,
+          threadStatus,
           createInputController,
           context,
           createListFocus,
@@ -2438,14 +2441,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
             api.comments?.writeComment(event.target.value, false);
         },
         keydown: (event, { api }) => {
-          const key = event as KeyboardEvent;
-          if (key.key === "Enter" && (key.metaKey || key.ctrlKey)) {
-            key.preventDefault();
-            api.comments?.submitComment(key, true);
-          } else if (key.key === "Escape") {
-            key.preventDefault();
-            api.comments?.closeComposer();
-          }
+          const action = composerKey(event);
+          if (action === "submit") api.comments?.submitComment(event as KeyboardEvent, true);
+          else if (action === "close") api.comments?.closeComposer();
         },
       },
       bind: (el, part) => {
@@ -2475,19 +2473,15 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       focus: "native",
       press: ({ api }, event) => api.comments?.submitComment(event),
       state: (state) => ({
-        text: state.t(
-          state.composer?.working
-            ? "sending"
-            : state.composer?.editing
-              ? "save"
-              : state.composer?.thread
-                ? "reply"
-                : "comment",
+        text: submitText(
+          state.t,
+          { working: state.composer?.working === true, editing: state.composer?.editing === true },
+          state.t(state.composer?.thread ? "reply" : "comment"),
         ),
       }),
       attrs: (state) => ({
         ...buttonAttrs("primary", !state.composer || state.composer.empty || state.composer.working),
-        "aria-keyshortcuts": "Control+Enter Meta+Enter",
+        "aria-keyshortcuts": SUBMIT_SHORTCUT,
       }),
     }),
   }),
