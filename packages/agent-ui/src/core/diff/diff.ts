@@ -1348,7 +1348,8 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           const row = context.element("line", entry.kind === "pair" ? `${entry.key}|${side}` : entry.key);
           if (row) return row.scrollIntoView({ block: "center" });
         }
-        if (left > 0 && typeof requestAnimationFrame === "function") requestAnimationFrame(() => attempt(left - 1));
+        if (left > 0 && typeof requestAnimationFrame === "function")
+          requestAnimationFrame(() => attempt(left - 1));
       };
       attempt(30);
     };
