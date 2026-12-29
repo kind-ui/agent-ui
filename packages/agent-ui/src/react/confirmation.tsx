@@ -1,8 +1,16 @@
 "use client";
 
-import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
+import {
+  type ConfirmationOverflowState,
+  codeSpans,
+  confirmationMorePrimitive,
+  confirmationPrimitive,
+  WORDS,
+} from "@kind-ui/agent-ui/core";
+import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, Fragment } from "react";
+import { KindMenu, KindMenuContent, KindMenuItem } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -13,6 +21,8 @@ const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  body: "div",
+  more: "div",
   option: "button",
   approve: "button",
   always: "button",
@@ -26,6 +36,12 @@ const parts = createParts(confirmationPrimitive, {
   note: "div",
 });
 
+const moreParts = createParts(confirmationMorePrimitive, {
+  root: "div",
+  trigger: "span",
+  content: "div",
+});
+
 export type ConfirmationProps = ComponentProps<typeof parts.Root>;
 
 /**
@@ -37,13 +53,13 @@ export function Confirmation({ children, ...props }: ConfirmationProps) {
 }
 
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
 
 /** Text with its backticks as `code`. */
 export const withCode = (text: string) =>
   codeSpans(text).map((piece, index) =>
-    // biome-ignore lint/suspicious/noArrayIndexKey: the pieces never move.
     index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
   );
 
@@ -118,6 +134,38 @@ export type ConfirmationOptionProps = ComponentProps<typeof parts.Option>;
 
 export function ConfirmationOption({ children = withPendingMark, ...props }: ConfirmationOptionProps) {
   return <parts.Option {...props}>{children}</parts.Option>;
+}
+
+function ConfirmationMoreMenu(props: ComponentProps<typeof moreParts.Root>) {
+  return (
+    <moreParts.Root {...props}>
+      {(menu) => (
+        <KindMenu {...menu}>
+          <moreParts.Trigger>
+            {(trigger) => <MenuTrigger {...trigger}>{WORDS.moreOptions}</MenuTrigger>}
+          </moreParts.Trigger>
+          <moreParts.Content>
+            <KindMenuContent align="start" sideOffset={6}>
+              {props.options?.map((option) => (
+                <KindMenuItem
+                  key={option.id}
+                  value={option.id}
+                  label={option.label}
+                  {...(option.disabled !== undefined && { disabled: option.disabled })}
+                >
+                  {option.label}
+                </KindMenuItem>
+              ))}
+            </KindMenuContent>
+          </moreParts.Content>
+        </KindMenu>
+      )}
+    </moreParts.Root>
+  );
+}
+
+export function ConfirmationMore() {
+  return <parts.More>{(state: ConfirmationOverflowState) => <ConfirmationMoreMenu {...state} />}</parts.More>;
 }
 
 /** Calls `onApprove`. Reads the `approveLabel` unless you pass children. Rendered only while `onApprove` is set. */
@@ -230,6 +278,7 @@ const DEFAULT_PARTS = (
     <ConfirmationMeta />
     <ConfirmationRisk />
     <ConfirmationReason />
+    <ConfirmationBody />
     <ConfirmationChoices>
       {({ decisionOptions }) => (
         <>
@@ -240,6 +289,7 @@ const DEFAULT_PARTS = (
           {decisionOptions.map(({ id }) => (
             <ConfirmationOption key={id} value={id} />
           ))}
+          <ConfirmationMore />
           <ConfirmationError />
         </>
       )}

@@ -1,0 +1,8 @@
+{
+  "limit": 1310,
+  "coreDelta": {
+    "eager": 18,
+    "total": 12
+  },
+  "notes": "Budgets the shared call/approval folding helper; its new export adds 18 B eager and 12 B total to ./core."
+}

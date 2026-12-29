@@ -67,6 +67,7 @@ export default function ToolExample() {
           <Tool
             call={entry().step.call}
             error={entry().step.error}
+            detail={entry().step.call.name === "search_docs" ? "3 pages" : undefined}
             durationSeconds={entry().durationSeconds}
             onApprove={() => setApproved(true)}
             onDeny={() => setApproved(false)}

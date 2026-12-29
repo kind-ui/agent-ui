@@ -121,5 +121,16 @@ export const moreConfirmations = (): { id: string; options: Shown }[] => {
         ],
       },
     },
+    {
+      id: "overflow",
+      options: {
+        label: "Choose an access level?",
+        approval: { ...request("requested"), approvalId: "overflow" },
+        decisionOptions: Array.from({ length: 6 }, (_, index) => ({
+          id: `access-${index + 1}`,
+          label: `Access level ${index + 1}`,
+        })),
+      },
+    },
   ];
 };

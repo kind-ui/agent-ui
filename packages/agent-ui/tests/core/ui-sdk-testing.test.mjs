@@ -97,6 +97,9 @@ const cases = {
     },
     keys: { option: ["run"] },
   },
+  confirmationMore: {
+    options: { options: [{ id: "run", label: "Run again" }], onSelect: noop },
+  },
   contextBar: {
     options: {
       label: "Context",

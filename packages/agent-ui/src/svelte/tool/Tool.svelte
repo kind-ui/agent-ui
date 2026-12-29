@@ -7,6 +7,7 @@
   import { parts } from "./parts.js";
   import { inputRenderer, toolResultRenderers } from "./results.js";
   import ToolApproval from "./ToolApproval.svelte";
+  import ToolDetail from "./ToolDetail.svelte";
   import ToolError from "./ToolError.svelte";
   import ToolInput from "./ToolInput.svelte";
   import ToolMeta from "./ToolMeta.svelte";
@@ -22,11 +23,16 @@
 </script>
 
 <parts.Root {...props} {inputHidden} bind:open
-  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<parts.Trigger
+  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<div data-tool-header=""
+        ><parts.Trigger
         ><parts.Icon
-        /><ToolTitle
-        /><ToolMeta
+        /><span data-tool-title-group=""
+          ><ToolTitle
+          /><ToolDetail
+        /></span><ToolMeta
       /></parts.Trigger
+      ><parts.TitleLink
+      /></div
       ><parts.Content
         ><ToolInput
         /><ToolOutput

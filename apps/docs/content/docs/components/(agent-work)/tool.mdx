@@ -24,6 +24,8 @@ Tool
 ├── ToolTrigger
 │   ├── ToolIcon
 │   ├── ToolTitle
+│   ├── ToolDetail
+│   ├── ToolTitleLink
 │   └── ToolMeta
 ├── ToolContent
 │   ├── ToolInput
@@ -35,7 +37,7 @@ Tool
 └── ToolApproval
 ```
 
-`Tool` renders these parts when you pass no children; any children you pass replace them. The trigger is a native button that shows or hides the content. `ToolTitle` shows the title and `ToolMeta` how long the call took, like "2 s", once you pass `durationSeconds`; `ToolInput` and `ToolOutput` the values as a [Code Block](../(code-and-diff)/code-block.mdx) or [Markdown](../(chat)/markdown.mdx), `ToolError` the error and `ToolRetry` its **Retry**. `ToolApproval` renders a [Confirmation](./confirmation.mdx) while the call has an approval, after the content, so it shows while the tool is closed. Each takes its own children instead.
+`Tool` renders these parts when you pass no children; any children you pass replace them. The trigger is a native button that shows or hides the content. `ToolTitle` shows the title, `ToolDetail` adds secondary text beneath it, and `ToolMeta` shows how long the call took, like "2 s", once you pass `durationSeconds`. `ToolTitleLink` is an empty slot beside the title for a link you provide when composing the parts yourself. `ToolInput` and `ToolOutput` show values as a [Code Block](../(code-and-diff)/code-block.mdx) or [Markdown](../(chat)/markdown.mdx), `ToolError` shows the error and `ToolRetry` its **Retry**. `ToolApproval` renders a [Confirmation](./confirmation.mdx) while the call has an approval, after the content, so it shows while the tool is closed. Each takes its own children instead.
 
 ## Usage
 
@@ -44,7 +46,7 @@ Tool
 Pass the call as `call` and update it as the host does. With the [AI SDK](../../adapters/ai-sdk.mdx), `fromUIMessagePart` maps each tool part to a step whose `call` and `error` you pass on. Key each tool by its `toolCallId`: updating one call never closes another tool or clears its copied state.
 
 ```tsx
-<Tool key={step.id} call={step.call} error={step.error} />
+<Tool key={step.id} call={step.call} error={step.error} detail="3 pages" />
 ```
 
 ### Titles
@@ -56,6 +58,14 @@ The title says what the call does, in words. Pass `heading`, a string or a funct
   call={call}
   heading={({ status, input }) => `${status === "complete" ? "Read" : "Reading"} \`${input.path}\``}
 />
+```
+
+Pass `detail` for a second line under the title, such as a result count or `+4 −1` file summary. `ToolTitleLink` is an empty slot, not a URL option; when you provide Tool's children yourself, place your link in it beside `ToolTrigger`:
+
+```tsx
+<ToolTitleLink>
+  <a href={resultUrl}>Open result</a>
+</ToolTitleLink>
 ```
 
 ### Status
@@ -74,13 +84,15 @@ Each has a copy button, shown once there's a value while the pointer is over its
 
 Some calls have results with their own shape, like a web search's pages or a file read's lines. Wrap your tools in `ToolResults` and give it a renderer for each kind, and every Tool inside renders its output through the renderer for its kind, in place of the code block. The kind is the call's `name`, unless you pass `resultKind`, so calls each backend names differently, like `web_search` and `search_web`, can share one renderer. The renderer gets the output's `value`, the `call`, and whether it's `preliminary`. A Tool whose kind has no renderer shows its output as before, and a nested `ToolResults` adds renderers to the ones around it.
 
+Pass a renderer directly or use `{ render, chrome: false }` when its content owns the whole output section. This omits the built-in Output heading, Preliminary badge and copy control, so a file-change renderer can show only a Diff.
+
 ```tsx
 <ToolResults renderers={{ "web-search": ({ value }) => <Sources sources={value} defaultOpen /> }}>
   <Tool call={call} resultKind="web-search" />
 </ToolResults>
 ```
 
-In Vue a renderer returns a VNode, in Svelte it's a snippet that takes the result, and in Solid it returns JSX. On Web Components, call `registerToolResult(kind, render)`, which returns a function that removes it: `render(result, current)` returns the element to show, and gets the one it returned last so it can update it in place.
+In Vue a renderer returns a VNode, in Svelte it's a snippet that takes the result, and in Solid it returns JSX. On Web Components, call `registerToolResult(kind, renderer)`, which returns a function that removes it. `renderer` can be a function or `{ render, chrome: false }`; the `render(result, current)` function returns the element to show and gets the one it returned last so it can update it in place.
 
 Give `ToolResults` `inputs` to do the same for inputs. An input renderer gets the input's `value`, its `kind`, the `call` and whether it's `streaming`, and replaces the heading and code. Pass `false` for a kind to leave its input out, as for a file edit whose input is an id that says nothing to a person; its copy button goes with it. Pass `inputHidden` to leave one Tool's input out.
 

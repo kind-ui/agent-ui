@@ -11,6 +11,7 @@
   import ConfirmationDetail from "./ConfirmationDetail.svelte";
   import ConfirmationError from "./ConfirmationError.svelte";
   import ConfirmationMeta from "./ConfirmationMeta.svelte";
+  import ConfirmationMore from "./ConfirmationMore.svelte";
   import ConfirmationNote from "./ConfirmationNote.svelte";
   import ConfirmationOption from "./ConfirmationOption.svelte";
   import ConfirmationOutcome from "./ConfirmationOutcome.svelte";
@@ -22,19 +23,20 @@
   let { children: content, ...props }: ComponentProps<typeof parts.Root> = $props();
 </script>
 
-<parts.Root {...props}
-  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<ConfirmationTitle
-      /><ConfirmationMeta
-      /><ConfirmationRisk
-      /><ConfirmationReason
-      /><parts.Choices
-        >{#snippet children(state)}<ConfirmationCancel
-          /><ConfirmationDeny
-          /><ConfirmationAlways
-          /><ConfirmationApprove
-          />{#each state.decisionOptions as option (option.id)}<ConfirmationOption value={option.id}
-          />{/each}<ConfirmationError />{/snippet}</parts.Choices
-      ><ConfirmationDetail
-      /><ConfirmationNote
-      /><ConfirmationOutcome
-    />{/if}{/snippet}</parts.Root>
+<parts.Root {...props}>
+  {#snippet children(state)}
+    {#if content}
+      {@render content(state)}
+    {:else}
+      <ConfirmationTitle /><ConfirmationMeta /><ConfirmationRisk /><ConfirmationReason /><parts.Body />
+      <parts.Choices>
+        {#snippet children(state)}
+          <ConfirmationCancel /><ConfirmationDeny /><ConfirmationAlways /><ConfirmationApprove />
+          {#each state.decisionOptions as option (option.id)}<ConfirmationOption value={option.id} />{/each}
+          <ConfirmationMore /><ConfirmationError />
+        {/snippet}
+      </parts.Choices>
+      <ConfirmationDetail /><ConfirmationNote /><ConfirmationOutcome />
+    {/if}
+  {/snippet}
+</parts.Root>

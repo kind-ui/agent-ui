@@ -61,6 +61,8 @@ export type ToolOptions = Omit<LazyStepOptions, "status" | "label"> &
     onRetry?: ((details: ToolRetryDetails) => unknown) | undefined;
     /** Colors the input and output code, as Code Block's `highlight` does. */
     highlight?: Highlight;
+    /** Secondary text shown under the title, such as a file-change summary. */
+    detail?: string;
     /**
      * The name a result renderer is registered under, like "web-search", so calls named differently by each backend
      * render their results the same way. Defaults to the call's `name`.
@@ -101,6 +103,7 @@ export type ToolState = LazyStepState &
   ApprovalState & {
     /** The `heading`, else the `label`, else the call's `title`, else its name as words. Code is in backticks. */
     title: string;
+    detail: string;
     /** The `label`, else the tool's name, which copy buttons, code blocks and the approval use. */
     name: string;
     command: string;
@@ -169,6 +172,8 @@ type ToolSlots = {
   trigger: ToolSlot;
   icon: ToolSlot;
   title: ToolSlot<{ title: string }>;
+  detail: ToolSlot<{ text: string }>;
+  "title-link": ToolSlot;
   meta: ToolSlot<{ duration: string }>;
   approval: ToolSlot<ToolApprovalState>;
   content: ToolSlot;
@@ -245,7 +250,7 @@ const resultOf = (call: ToolCall & { output: NonNullable<ToolCall["output"]> }, 
 
 // Reads options by name, since on Web Components `@ui-sdk/web` fills in the callbacks on read.
 const presentation = (options: ToolOptions) => {
-  const { call, label, heading, error, highlight } = options;
+  const { call, label, heading, error, highlight, detail } = options;
   const output = call && hasOutput(call) ? toolValue(call.output.value) : undefined;
   const name = label ?? call?.name ?? "";
   const worded =
@@ -255,6 +260,7 @@ const presentation = (options: ToolOptions) => {
   return {
     ...approvalPart.presentation(call?.approval, options),
     title: worded || label || call?.title || (call ? humanizeToolName(call.name) : ""),
+    detail: detail ?? "",
     name,
     command: options.command ?? "",
     // Named by the tool, so agents and screen readers can tell one tool's input from another's.
@@ -294,6 +300,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     command: "string",
     error: "value",
     highlight: "value",
+    detail: "string",
     onRetry: "action",
     ...approvalPart.options,
   },
@@ -366,6 +373,11 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
       trigger,
       icon,
       title: slot<BaseSlotProps, { title: string }>({ ...title, state: (state) => ({ title: state.title }) }),
+      detail: slot<BaseSlotProps, { text: string }>({
+        present: (state) => state.detail !== "",
+        state: (state) => ({ text: state.detail }),
+      }),
+      "title-link": slot({}),
       meta: slot<BaseSlotProps, { duration: string }>({
         ...meta,
         present: (state) =>

@@ -7,12 +7,30 @@ import {
   codeSpans,
   countdownText,
   createCountdown,
+  foldApprovals,
   isActionable,
   isSettled,
   plainText,
 } from "@kind-ui/agent-ui/core";
 
 const approval = (state, generation = 1) => ({ approvalId: "a", generation, state });
+
+test("fold approvals onto matching calls without changing call order", () => {
+  const calls = [
+    { id: "call-1", input: "one" },
+    { id: "call-2", input: "two" },
+    { id: "call-3", input: "three" },
+  ];
+  const approvals = [
+    { callId: "call-2", id: "approval-2", state: "requested" },
+    { callId: "orphan", id: "approval-orphan", state: "responded" },
+  ];
+
+  assert.deepEqual(
+    foldApprovals({ calls, approvals }, { callKey: (call) => call.id, approvalKey: (item) => item.callId }),
+    [{ ...calls[0] }, { ...calls[1], approval: approvals[0] }, { ...calls[2] }],
+  );
+});
 
 test("a replaced request has a new key", () => {
   assert.equal(approvalKey(approval("requested")), "a:1");

@@ -1,6 +1,21 @@
 import type { Approval } from "../types/index.js";
 import { WORDS } from "./words.js";
 
+export const foldApprovals = <TCall extends object, TApproval extends object>(
+  { calls, approvals }: { calls: readonly TCall[]; approvals: readonly TApproval[] },
+  {
+    callKey,
+    approvalKey,
+  }: { callKey: (call: TCall) => string; approvalKey: (approval: TApproval) => string },
+): (Omit<TCall, "approval"> & { approval?: TApproval })[] => {
+  const approvalsByKey = new Map(approvals.map((approval) => [approvalKey(approval), approval]));
+  return calls.map((call) => {
+    const { approval: _previous, ...fields } = call as TCall & { approval?: unknown };
+    const approval = approvalsByKey.get(callKey(call));
+    return approval === undefined ? fields : { ...fields, approval };
+  });
+};
+
 /** Names one request: a replaced request keeps its `approvalId` and gets a new `generation`. */
 export const approvalKey = (approval: Approval): string => `${approval.approvalId}:${approval.generation}`;
 

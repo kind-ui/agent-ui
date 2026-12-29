@@ -29,6 +29,8 @@ const parts = createParts(toolPrimitive, {
   trigger: "button",
   icon: "span",
   title: "span",
+  detail: "span",
+  "title-link": "span",
   meta: "span",
   approval: "span",
   content: "div",
@@ -61,10 +63,18 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+export const ToolTitleLink = parts.TitleLink;
 
 /** The `heading`, the `label`, the call's `title` or the tool's name as words, with code as `code`, unless you fill the slot. */
 export const ToolTitle = withDefault<{ title: string }>(parts.Title, "ToolTitle", ({ state }) =>
   withCode(state.title),
+);
+
+/** Secondary text shown beneath the title, unless you fill the slot. */
+export const ToolDetail = withDefault<{ text: string }>(
+  parts.Detail,
+  "ToolDetail",
+  ({ state }) => state.text,
 );
 
 /**
@@ -113,11 +123,19 @@ export const ToolCommandToggle = withDefault<{ label: string }>(
 
 /** Renders a call's result in place of its output code, like a web search's results as Sources. */
 export type ToolResultRenderer = (result: ToolResult) => VNodeChild;
+export type ToolResultRendererEntry = ToolResultRenderer | { render: ToolResultRenderer; chrome?: false };
+
+type ResolvedToolResultRenderer = { render: ToolResultRenderer; chrome: boolean };
+
+const resolveResultRenderer = (entry: ToolResultRendererEntry): ResolvedToolResultRenderer =>
+  typeof entry === "function"
+    ? { render: entry, chrome: true }
+    : { render: entry.render, chrome: entry.chrome !== false };
 
 /** Renders a call's input in place of its input code, like a search's query in words. */
 export type ToolInputRenderer = (input: ToolInputView) => VNodeChild;
 
-type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+type ToolResultRenderers = Readonly<Record<string, ToolResultRendererEntry>>;
 type ToolInputRenderers = Readonly<Record<string, ToolInputRenderer | false>>;
 type ToolRenderers = { results: ToolResultRenderers; inputs: ToolInputRenderers };
 
@@ -232,10 +250,20 @@ const ToolOutputBody = defineComponent({
     return () => {
       const { result } = props;
       const { results } = renderers();
-      if (result && Object.hasOwn(results, result.kind)) return results[result.kind]?.(result);
+      const entry = result && Object.hasOwn(results, result.kind) ? results[result.kind] : undefined;
+      const renderer = entry && resolveResultRenderer(entry);
+      if (renderer && result) {
+        return [
+          ...(renderer.chrome ? [heading("Output", "Preliminary", ToolOutputCopy)] : []),
+          renderer.render(result),
+        ];
+      }
       if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
-        return h(ToolFileChanges, { value: result.value });
-      return slots.default?.();
+        return [
+          heading("Output", "Preliminary", ToolOutputCopy),
+          h(ToolFileChanges, { value: result.value }),
+        ];
+      return [heading("Output", "Preliminary", ToolOutputCopy), slots.default?.()];
     };
   },
 });
@@ -253,8 +281,7 @@ export const ToolOutput = withDefault<{
   preliminary: boolean;
   highlight: Highlight | undefined;
   result: ToolResult | undefined;
-}>(parts.Output, "ToolOutput", ({ state }) => [
-  heading("Output", "Preliminary", ToolOutputCopy),
+}>(parts.Output, "ToolOutput", ({ state }) =>
   h(ToolOutputBody, { result: state.result }, () =>
     state.kind === "markdown"
       ? h(Markdown, { source: state.text, streaming: state.preliminary, highlight: state.highlight })
@@ -266,7 +293,7 @@ export const ToolOutput = withDefault<{
           highlight: state.highlight,
         }),
   ),
-]);
+);
 
 /** How long the call took, as "N s", unless you fill the slot. Rendered only with `durationSeconds`. */
 export const ToolMeta = withDefault<{ duration: string }>(
@@ -286,7 +313,14 @@ export const ToolError = withDefault<{ message: string }>(
 export const ToolRetry = withDefault(parts.Retry, "ToolRetry", () => "Retry");
 
 const defaultParts = () => [
-  h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
+  h("div", { "data-tool-header": "" }, [
+    h(ToolTrigger, null, () => [
+      h(ToolIcon),
+      h("span", { "data-tool-title-group": "" }, [h(ToolTitle), h(ToolDetail)]),
+      h(ToolMeta),
+    ]),
+    h(ToolTitleLink),
+  ]),
   h(ToolContent, null, () => [h(ToolInput), h(ToolOutput), h(ToolError), h(ToolRetry)]),
   h(ToolApproval),
 ];

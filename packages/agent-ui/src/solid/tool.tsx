@@ -18,6 +18,8 @@ const parts = createParts(toolPrimitive, {
   trigger: "button",
   icon: "span",
   title: "span",
+  detail: "span",
+  "title-link": "span",
   meta: "span",
   approval: "span",
   content: "div",
@@ -53,6 +55,7 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+export const ToolTitleLink = parts.TitleLink;
 
 export function ToolCommand(props: ComponentProps<typeof parts.Command>) {
   return (
@@ -72,7 +75,7 @@ export function ToolCommandToggle(props: ComponentProps<typeof parts.CommandTogg
 function Code(props: { text: string }) {
   return (
     <For each={codeSpans(props.text)} keyed={false}>
-      {(piece, index) => (index % 2 ? <code>{piece()}</code> : <>{piece()}</>)}
+      {(piece, index) => (index % 2 ? <code>{piece()}</code> : piece())}
     </For>
   );
 }
@@ -85,6 +88,17 @@ export function ToolTitle(props: ToolTitleProps) {
     <parts.Title {...omit(props, "children")}>
       {props.children ?? ((state: { title: string }) => <Code text={state.title} />)}
     </parts.Title>
+  );
+}
+
+export type ToolDetailProps = ComponentProps<typeof parts.Detail>;
+
+/** Secondary text shown beneath the title, unless you pass children. */
+export function ToolDetail(props: ToolDetailProps) {
+  return (
+    <parts.Detail {...omit(props, "children")}>
+      {props.children ?? ((state: { text: string }) => state.text)}
+    </parts.Detail>
   );
 }
 
@@ -159,11 +173,19 @@ export function ToolInput(props: ToolInputProps) {
 
 /** Renders a call's result in place of its output code, like a web search's results as Sources. */
 export type ToolResultRenderer = (result: ToolResult) => JSX.Element;
+export type ToolResultRendererEntry = ToolResultRenderer | { render: ToolResultRenderer; chrome?: false };
+
+type ResolvedToolResultRenderer = { render: ToolResultRenderer; chrome: boolean };
+
+const resolveResultRenderer = (entry: ToolResultRendererEntry): ResolvedToolResultRenderer =>
+  typeof entry === "function"
+    ? { render: entry, chrome: true }
+    : { render: entry.render, chrome: entry.chrome !== false };
 
 /** Renders a call's input in place of its input code, like a search's query in words. */
 export type ToolInputRenderer = (input: ToolInputView) => JSX.Element;
 
-type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+type ToolResultRenderers = Readonly<Record<string, ToolResultRendererEntry>>;
 type ToolInputRenderers = Readonly<Record<string, ToolInputRenderer | false>>;
 type ToolRenderers = { results: ToolResultRenderers; inputs: ToolInputRenderers };
 
@@ -245,28 +267,41 @@ export function ToolFileChanges(props: ToolFileChangesProps) {
 
 function ToolOutputBody(props: { result: ToolResult | undefined; children: JSX.Element }) {
   const renderers = useContext(ToolResultContext);
-  const render = createMemo(() =>
-    props.result && Object.hasOwn(renderers().results, props.result.kind)
-      ? renderers().results[props.result.kind]
-      : undefined,
-  );
+  const renderer = createMemo(() => {
+    const entry =
+      props.result && Object.hasOwn(renderers().results, props.result.kind)
+        ? renderers().results[props.result.kind]
+        : undefined;
+    return entry && resolveResultRenderer(entry);
+  });
   const fileChanges = createMemo(
     () =>
-      !render() &&
+      !renderer() &&
       props.result?.kind === TOOL_FILE_CHANGE &&
       toolFileChanges(props.result.value) !== undefined,
   );
   return (
-    <Show
-      when={render()}
-      fallback={
-        <Show when={fileChanges()} fallback={props.children}>
-          <ToolFileChanges value={props.result?.value} />
-        </Show>
-      }
-    >
-      {(renderer) => <>{props.result && renderer()(props.result)}</>}
-    </Show>
+    <>
+      <Show when={renderer()?.chrome !== false}>
+        <div data-tool-heading="">
+          Output
+          <span data-tool-badge="" data-kind-badge="">
+            Preliminary
+          </span>
+          <ToolOutputCopy />
+        </div>
+      </Show>
+      <Show
+        when={renderer()}
+        fallback={
+          <Show when={fileChanges()} fallback={props.children}>
+            <ToolFileChanges value={props.result?.value} />
+          </Show>
+        }
+      >
+        {(entry) => <>{props.result && entry().render(props.result)}</>}
+      </Show>
+    </>
   );
 }
 
@@ -283,31 +318,22 @@ export function ToolOutput(props: ToolOutputProps) {
     <parts.Output {...omit(props, "children")}>
       {props.children ??
         ((state) => (
-          <>
-            <div data-tool-heading="">
-              Output
-              <span data-tool-badge="" data-kind-badge="">
-                Preliminary
-              </span>
-              <ToolOutputCopy />
-            </div>
-            <ToolOutputBody result={state.result}>
-              <Show
-                when={state.kind === "markdown"}
-                fallback={
-                  <ToolCodeBlock
-                    aria-label={state.label}
-                    code={state.text}
-                    language="json"
-                    streaming={state.preliminary}
-                    highlight={state.highlight}
-                  />
-                }
-              >
-                <Markdown source={state.text} streaming={state.preliminary} highlight={state.highlight} />
-              </Show>
-            </ToolOutputBody>
-          </>
+          <ToolOutputBody result={state.result}>
+            <Show
+              when={state.kind === "markdown"}
+              fallback={
+                <ToolCodeBlock
+                  aria-label={state.label}
+                  code={state.text}
+                  language="json"
+                  streaming={state.preliminary}
+                  highlight={state.highlight}
+                />
+              }
+            >
+              <Markdown source={state.text} streaming={state.preliminary} highlight={state.highlight} />
+            </Show>
+          </ToolOutputBody>
         ))}
     </parts.Output>
   );
@@ -345,11 +371,17 @@ export function ToolRetry(props: ToolRetryProps) {
 function DefaultParts() {
   return (
     <>
-      <ToolTrigger>
-        <ToolIcon />
-        <ToolTitle />
-        <ToolMeta />
-      </ToolTrigger>
+      <div data-tool-header="">
+        <ToolTrigger>
+          <ToolIcon />
+          <span data-tool-title-group="">
+            <ToolTitle />
+            <ToolDetail />
+          </span>
+          <ToolMeta />
+        </ToolTrigger>
+        <ToolTitleLink />
+      </div>
       <ToolContent>
         <ToolInput />
         <ToolOutput />

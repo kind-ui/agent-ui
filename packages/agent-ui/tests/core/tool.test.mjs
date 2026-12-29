@@ -163,6 +163,19 @@ test("inputHidden leaves the input and its copy out", () => {
   tool.destroy();
 });
 
+test("detail is shown only when set and title-link accepts host content", () => {
+  const tool = toolPrimitive({ call: call(), detail: "+4 −1" });
+  const detail = toolPrimitive.slots.detail;
+  assert.ok(detail);
+  assert.equal(detail.present(tool.get(), tool.part("detail")), true);
+  assert.equal(detail.state(tool.get(), tool.part("detail")).text, "+4 −1");
+
+  tool.setOptions({ call: call(), detail: "" });
+  assert.equal(detail.present(tool.get(), tool.part("detail")), false);
+  assert.ok(toolPrimitive.slots["title-link"]);
+  tool.destroy();
+});
+
 test("file changes read one change or a list, counting lines from the diff when the counts are missing", () => {
   const diff = "--- a/auth.ts\n+++ b/auth.ts\n@@ -1,2 +1,3 @@\n-old\n+new\n+more\n same";
   assert.deepEqual(toolFileChanges({ path: "auth.ts", diff }), [

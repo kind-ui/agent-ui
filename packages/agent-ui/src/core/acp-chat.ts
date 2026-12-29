@@ -8,6 +8,7 @@ import { RequestError } from "@agentclientprotocol/sdk/unstable";
 import type { PlanItem } from "../types/records.js";
 import type { StepStatus } from "../types/step.js";
 import { type AcpBackendOptions, createAcpBackend } from "./acp.js";
+import { foldApprovals } from "./approval.js";
 
 type TextPart =
   | { type: "text"; text: string; state: "streaming" | "done" }
@@ -366,6 +367,14 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
     )
       return;
     const { base } = toolPart({ ...tools.get(id), ...toolCall }, id);
+    const withApproval = <const TApproval extends { id: string }>(approval: TApproval) => {
+      const [call] = foldApprovals(
+        { calls: [base], approvals: [approval] },
+        { callKey: (call) => call.toolCallId, approvalKey: (item) => item.id },
+      );
+      if (!call) throw new Error("ACP permission call was not folded");
+      return { ...call, approval };
+    };
     const offered = (...kinds: string[]) =>
       kinds.map((kind) => choices.find((option) => option.kind === kind)).find(Boolean)?.optionId;
     const reject = offered("reject_once", "reject_always");
@@ -384,13 +393,13 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
       if (!approved) denied.add(id);
       put(
         approved
-          ? { ...base, state: "approval-responded", approval: { id, approved } }
-          : { ...base, state: "output-denied", approval: { id, approved } },
+          ? { ...withApproval({ id, approved: true }), state: "approval-responded" }
+          : { ...withApproval({ id, approved: false }), state: "output-denied" },
       );
       resolve(approved ? offered("allow_once") : reject);
     });
     signal.addEventListener("abort", abort, { once: true });
-    put({ ...base, state: "approval-requested", approval: { id } });
+    put({ ...withApproval({ id }), state: "approval-requested" });
     return promise.finally(() => {
       signal.removeEventListener("abort", abort);
       permissions.delete(id);

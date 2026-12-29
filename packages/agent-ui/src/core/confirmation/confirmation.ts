@@ -48,6 +48,8 @@ export type ConfirmationDecisionOption = {
   /** What choosing this option could do, available on hover and to assistive technology. */
   warning?: string;
   disabled?: boolean;
+  /** Opens a host-owned dialog without resolving the approval. */
+  keepsOpen?: boolean;
   /**
    * Asks for feedback first: a person's first press opens the reason box, and pressing the option again sends what
    * they wrote as `reason`.
@@ -83,6 +85,11 @@ export type ConfirmationOptions = {
   decisionOptions?: readonly ConfirmationDecisionOption[];
   /** Called when a person chooses one of `decisionOptions`. Return a promise as with `onApprove`. */
   onDecision?: ((decision: ConfirmationOptionDecision, details: ActionDetails) => unknown) | undefined;
+  /**
+   * Maximum number of decision options shown inline. Remaining choices are in the More options menu.
+   * @default 3
+   */
+  maxVisibleOptions?: number;
   /**
    * Asks for the reason Deny sends, while `onDeny` is set: a person's first Deny opens a box for it above the
    * choices, and Deny then sends it. It keeps its text through a new `generation` of the same request, and empties
@@ -181,6 +188,10 @@ export type ConfirmationState = {
   pressed: ConfirmationChoice | undefined;
   /** The host-supplied choices, while `onDecision` is set. */
   decisionOptions: readonly ConfirmationDecisionOption[];
+  /** The first `maxVisibleOptions` choices. */
+  inlineDecisionOptions: readonly ConfirmationDecisionOption[];
+  /** Choices after `inlineDecisionOptions`, shown in More options. */
+  overflowDecisionOptions: readonly ConfirmationDecisionOption[];
   /** The host option that was pressed, while its decision is pending or sent. */
   pressedOption: string | undefined;
   /** Whether `onApprove` is set. */
@@ -226,6 +237,12 @@ export type ConfirmationReasonState = {
   readOnly: boolean;
   /** The box's name: "Reason for denying", or "Feedback" for a decision option that asks for it. */
   label: string;
+};
+
+export type ConfirmationOverflowState = {
+  options: readonly ConfirmationDecisionOption[];
+  disabled: boolean;
+  onSelect: (id: string, event?: Event) => void;
 };
 
 export type ConfirmationApi = {
@@ -285,6 +302,8 @@ type ConfirmationSlots = {
   "risk-icon": Slot;
   reason: Slot<ConfirmationReasonState>;
   choices: Slot<{ decisionOptions: readonly ConfirmationDecisionOption[] }>;
+  body: Slot;
+  more: Slot<ConfirmationOverflowState>;
   option: Slot<ChoiceState, OptionProps>;
   approve: Slot<ChoiceState>;
   always: Slot<ChoiceState>;
@@ -305,10 +324,11 @@ export type ConfirmationPrimitive = ReturnType<
 
 // Reads `options` rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
 const presentation = (options: ConfirmationOptions) => {
-  const { approval, alwaysTarget, alwaysScope, decisionOptions } = options;
-  const builtIn = decisionOptions === undefined;
+  const { approval, alwaysTarget, alwaysScope } = options;
+  const builtIn = options.decisionOptions === undefined;
+  const decisionOptions = options.onDecision ? (options.decisionOptions ?? noOptions) : noOptions;
   const decision = approval?.decision;
-  const chosen = decision?.optionId && decisionOptions?.find((option) => option.id === decision.optionId);
+  const chosen = decision?.optionId && decisionOptions.find((option) => option.id === decision.optionId);
   const alwaysLabel = [
     options.alwaysLabel ?? WORDS.alwaysAllow,
     alwaysTarget && `\`${alwaysTarget}\``,
@@ -316,6 +336,8 @@ const presentation = (options: ConfirmationOptions) => {
   ]
     .filter(Boolean)
     .join(" ");
+  const inlineCount = Math.max(0, options.maxVisibleOptions ?? 3);
+  const inlineDecisionOptions = decisionOptions.slice(0, inlineCount);
   return {
     label: options.label ? plainText(options.label) : WORDS.approvalRequest,
     title: options.label,
@@ -339,7 +361,9 @@ const presentation = (options: ConfirmationOptions) => {
     canApprove: builtIn && options.onApprove !== undefined,
     canDeny: builtIn && options.onDeny !== undefined,
     canAlwaysAllow: builtIn && options.onAlwaysAllow !== undefined && options.risk !== "danger",
-    decisionOptions: options.onDecision ? (decisionOptions ?? noOptions) : noOptions,
+    decisionOptions,
+    inlineDecisionOptions,
+    overflowDecisionOptions: decisionOptions.slice(inlineDecisionOptions.length),
     alwaysLabel,
     alwaysName: plainText(alwaysLabel),
     alwaysDetail: options.alwaysDetail,
@@ -406,6 +430,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     onAlwaysAllow: "action",
     decisionOptions: "value",
     onDecision: "action",
+    maxVisibleOptions: "number",
     reason: "boolean",
     approveLabel: "string",
     denyLabel: "string",
@@ -492,12 +517,16 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         announce([plainText(outcome), outcomeReason].filter(Boolean).join(" "), { priority: "polite" });
     });
 
-    const send = (mark: Pick<ConfirmationState, "pressed" | "pressedOption">, run: () => unknown) => {
+    const send = (
+      mark: Pick<ConfirmationState, "pressed" | "pressedOption">,
+      run: () => unknown,
+      keepsOpen = false,
+    ) => {
       const asked = reported;
       void pending.run(run, {
         start: mark,
         settle: (outcome) =>
-          outcome === "done" && reported === asked
+          outcome === "done" && reported === asked && !keepsOpen
             ? { sent: true }
             : { pressed: undefined, pressedOption: undefined },
       });
@@ -568,8 +597,10 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         }
         const reason = option.reason ? state.reasonText.trim() : "";
         const { approvalId, generation } = approval;
-        send({ pressed: undefined, pressedOption: id }, () =>
-          onDecision({ approvalId, generation, optionId: id, ...(reason && { reason }) }, { source }),
+        send(
+          { pressed: undefined, pressedOption: id },
+          () => onDecision({ approvalId, generation, optionId: id, ...(reason && { reason }) }, { source }),
+          option.keepsOpen,
         );
       },
       cancelReason: () => {
@@ -723,14 +754,26 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       },
       bind: (el, { api }) => api.bindReason(el),
     }),
+    body: slot({
+      attrs: () => ({ "data-confirmation-part": "body" }),
+    }),
     choices: slot<BaseSlotProps, { decisionOptions: readonly ConfirmationDecisionOption[] }>({
       present: showsChoices,
-      state: (state) => ({ decisionOptions: state.decisionOptions }),
+      state: (state) => ({ decisionOptions: state.inlineDecisionOptions }),
       attrs: (state) => ({ "data-stacked": state.stacked ? "" : undefined }),
       bind: (el, { api }) => {
         api.enterSwap(el);
         return api.bindChoices(el);
       },
+    }),
+    more: slot<BaseSlotProps, ConfirmationOverflowState>({
+      present: (state) => showsChoices(state) && state.overflowDecisionOptions.length > 0,
+      state: (state, { api }) => ({
+        options: state.overflowDecisionOptions,
+        disabled: !isOpen(state),
+        onSelect: api.pressOption,
+      }),
+      attrs: () => ({ "data-agent-hidden": "" }),
     }),
     option: slot<OptionProps, ChoiceState>({
       role: "button",
@@ -739,7 +782,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       // While an option's reason box is open, only that option stays, and sends it.
       present: (state, { props }) =>
         showsChoices(state) &&
-        optionFor(state, props.value) !== undefined &&
+        state.inlineDecisionOptions.some(({ id }) => id === props.value) &&
         (!showsReason(state) || state.composingOption === props.value),
       press: ({ api, props }, event) => {
         if (props.value !== undefined) api.pressOption(props.value, event);

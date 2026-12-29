@@ -296,6 +296,21 @@ test("a danger request warns in words, has a danger Approve and no Always allow"
   expect(await choiceNames(page, "danger")).toEqual(["Deny", "Approve"]);
 });
 
+test("six decision options show three inline and the rest in More options", async ({ page }) => {
+  await open(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  const root = confirmation(page, "overflow");
+  await expect(
+    root.locator('[data-slot="kind-confirmation-choices"] [data-kind-button]:visible'),
+  ).toHaveCount(3);
+
+  await root.getByRole("button", { name: "More options" }).click();
+  await expect(root.getByRole("menuitem")).toHaveCount(3);
+  await root.getByRole("menuitem", { name: "Access level 4" }).click();
+  expect((await decisions(page)).at(-1)?.decision).toMatchObject({ optionId: "access-4" });
+});
+
 test("a deadline reads in minutes, and past it Expired, with the choices kept", async ({ page }) => {
   await open(page);
   await expect(part(page, "meta", "deadline")).toHaveText("Decide in 4 min");

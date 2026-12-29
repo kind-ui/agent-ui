@@ -22,6 +22,7 @@ export {
   approvalKey,
   approvalLabel,
   approvalMark,
+  foldApprovals,
   isActionable,
   isSettled,
 } from "./approval.js";
@@ -151,12 +152,19 @@ export {
   type ConfirmationChoice,
   type ConfirmationDecision,
   type ConfirmationDecisionOption,
+  type ConfirmationMoreApi,
+  type ConfirmationMoreOption,
+  type ConfirmationMoreOptions,
+  type ConfirmationMorePrimitive,
+  type ConfirmationMoreState,
   type ConfirmationOptionDecision,
   type ConfirmationOptions,
+  type ConfirmationOverflowState,
   type ConfirmationPrimitive,
   type ConfirmationReasonState,
   type ConfirmationState,
   confirmationMeta,
+  confirmationMorePrimitive,
   confirmationPrimitive,
 } from "./confirmation/index.js";
 export {

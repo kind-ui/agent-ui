@@ -1,4 +1,8 @@
 {
-  "limit": 47350,
-  "notes": "Raised 46,000 to 47,350 (measured 47,303) for agent history items: resolved state, byline, decision feedback and the can't-respond state."
+  "limit": 47560,
+  "coreDelta": {
+    "eager": 231,
+    "total": 225
+  },
+  "notes": "Raised 46,000 to 47,350 (measured 47,303) for agent history items: resolved state, byline, decision feedback and the can't-respond state. Raised to 47,560 (measured 47,516) for the body, overflow choices and host-kept approvals. coreDelta adds 231 B eager and 225 B total for the Confirmation changes."
 }

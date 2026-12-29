@@ -251,6 +251,51 @@ test("host choices render with accessible names and warnings while built-in choi
   assert.doesNotMatch(html, /data-slot="kind-confirmation-approve"/);
 });
 
+test("the body slot sits between the title and choices with a stable styling hook", () => {
+  const html = checkServer(
+    confirmationPrimitive,
+    {
+      approval: request("requested"),
+      label: "Permission",
+      decisionOptions: [{ id: "allow", label: "Allow" }],
+      onDecision: () => {},
+    },
+    "<root><title></title><body>Details</body><choices></choices></root>",
+  );
+  const title = html.indexOf('data-slot="kind-confirmation-title"');
+  const body = html.indexOf('data-slot="kind-confirmation-body"');
+  const choices = html.indexOf('data-slot="kind-confirmation-choices"');
+  assert.ok(title < body && body < choices);
+  assert.match(html, /data-confirmation-part="body"/);
+});
+
+test("decision options default to three inline, with the rest in overflow", () => {
+  const decisionOptions = Array.from({ length: 6 }, (_, index) => ({
+    id: `option-${index + 1}`,
+    label: `Option ${index + 1}`,
+  }));
+  const options = { approval: request("requested"), decisionOptions, onDecision: () => {} };
+  const confirmation = confirmationPrimitive(options);
+  assert.deepEqual(
+    confirmation.get().inlineDecisionOptions.map(({ id }) => id),
+    ["option-1", "option-2", "option-3"],
+  );
+  assert.deepEqual(
+    confirmation.get().overflowDecisionOptions.map(({ id }) => id),
+    ["option-4", "option-5", "option-6"],
+  );
+
+  confirmation.setOptions({ ...options, maxVisibleOptions: 2 });
+  assert.deepEqual(
+    confirmation.get().inlineDecisionOptions.map(({ id }) => id),
+    ["option-1", "option-2"],
+  );
+  assert.deepEqual(
+    confirmation.get().overflowDecisionOptions.map(({ id }) => id),
+    ["option-3", "option-4", "option-5", "option-6"],
+  );
+});
+
 test("host choices share one lock and a rejected decision can be retried", async () => {
   const calls = [];
   const reply = deferred();
@@ -276,6 +321,30 @@ test("host choices share one lock and a rejected decision can be retried", async
   await tick();
   confirmation.api.pressOption("once");
   assert.deepEqual(calls, ["once", "cancel"]);
+});
+
+test("keepsOpen choices unlock after the host callback without settling the approval", async () => {
+  const reply = deferred();
+  const calls = [];
+  const confirmation = confirmationPrimitive({
+    approval: request("requested"),
+    decisionOptions: [{ id: "open-dialog", label: "Open settings", keepsOpen: true }],
+    onDecision: (decision) => {
+      calls.push(decision.optionId);
+      return reply.promise;
+    },
+  });
+
+  confirmation.api.pressOption("open-dialog");
+  assert.equal(confirmation.get().pending, true);
+  reply.resolve();
+  await tick();
+
+  assert.equal(confirmation.get().sent, false);
+  assert.equal(confirmation.get().approvalState, "requested");
+  assert.equal(typeof confirmation.api.pressOption, "function");
+  confirmation.api.pressOption("open-dialog");
+  assert.deepEqual(calls, ["open-dialog", "open-dialog"]);
 });
 
 for (const phase of ["press", "settle"]) {

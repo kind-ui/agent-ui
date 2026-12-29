@@ -64,6 +64,7 @@
     <Tool
       call={step.call}
       error={step.error}
+      detail={step.call.name === "search_docs" ? "3 pages" : undefined}
       durationSeconds={duration}
       onApprove={() => {
         approved = true;

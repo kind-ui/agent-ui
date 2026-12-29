@@ -1,11 +1,18 @@
 import {
+  type ConfirmationMoreOption,
+  type ConfirmationOverflowState,
   type ConfirmationReasonState,
   codeSpans,
+  confirmationMorePrimitive,
   confirmationPrimitive,
+  type MenuPartState,
+  type MenuTriggerState,
   WORDS,
 } from "@kind-ui/agent-ui/core";
+import { MenuTrigger } from "@ui-sdk/vue/menu";
 import { createParts } from "@ui-sdk/vue/primitive";
-import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
+import { type Component, defineComponent, h, type PropType, type Slot, type VNodeChild } from "vue";
+import { KindMenu, KindMenuContent, KindMenuItem, menuProps, menuTriggerProps } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -16,6 +23,8 @@ const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  body: "div",
+  more: "div",
   option: "button",
   approve: "button",
   always: "button",
@@ -27,6 +36,12 @@ const parts = createParts(confirmationPrimitive, {
   "outcome-icon": "span",
   byline: "span",
   note: "div",
+});
+
+const moreParts = createParts(confirmationMorePrimitive, {
+  root: "div",
+  trigger: "span",
+  content: "div",
 });
 
 // A part whose default slot falls back to `fallback`, as React's default `children` do.
@@ -59,8 +74,68 @@ const withPendingMark = ({ state }: { state: { label: string } }) => [
 ];
 
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
+
+const ConfirmationMoreMenu = defineComponent({
+  name: "ConfirmationMoreMenu",
+  props: {
+    options: { type: Array as PropType<readonly ConfirmationMoreOption[]>, required: true },
+    disabled: Boolean,
+    onSelect: Function as PropType<ConfirmationOverflowState["onSelect"]>,
+  },
+  setup(props) {
+    return () =>
+      h(
+        moreParts.Root,
+        { options: props.options, disabled: props.disabled, onSelect: props.onSelect },
+        {
+          default: ({ state }: { state: MenuPartState }) =>
+            h(KindMenu, menuProps(state), {
+              default: () => [
+                h(moreParts.Trigger, null, {
+                  default: ({ state }: { state: MenuTriggerState }) =>
+                    h(MenuTrigger, menuTriggerProps(state), () => WORDS.moreOptions),
+                }),
+                h(moreParts.Content, null, {
+                  default: () =>
+                    h(KindMenuContent, { align: "start", sideOffset: 6 }, () =>
+                      props.options.map((option) =>
+                        h(
+                          KindMenuItem,
+                          {
+                            key: option.id,
+                            value: option.id,
+                            label: option.label,
+                            disabled: option.disabled,
+                          },
+                          () => option.label,
+                        ),
+                      ),
+                    ),
+                }),
+              ],
+            }),
+        },
+      );
+  },
+});
+
+export const ConfirmationMore = defineComponent({
+  name: "ConfirmationMore",
+  setup() {
+    return () =>
+      h(parts.More, null, {
+        default: ({ state }: { state: ConfirmationOverflowState }) =>
+          h(ConfirmationMoreMenu, {
+            options: state.options,
+            disabled: state.disabled,
+            onSelect: state.onSelect,
+          }),
+      });
+  },
+});
 
 /** The `label`, unless you fill the slot. Rendered only while `label` is set, and hidden inside a Tool. */
 export const ConfirmationTitle = withDefault<{ label: string }>(
@@ -163,6 +238,7 @@ const defaultParts = () => [
   h(ConfirmationMeta),
   h(ConfirmationRisk),
   h(ConfirmationReason),
+  h(parts.Body),
   h(ConfirmationChoices, null, {
     default: ({ state }: { state: { decisionOptions: readonly { id: string }[] } }) => [
       h(ConfirmationCancel),
@@ -170,6 +246,7 @@ const defaultParts = () => [
       h(ConfirmationAlways),
       h(ConfirmationApprove),
       ...state.decisionOptions.map(({ id }) => h(ConfirmationOption, { key: id, value: id })),
+      h(ConfirmationMore),
       h(ConfirmationError),
     ],
   }),

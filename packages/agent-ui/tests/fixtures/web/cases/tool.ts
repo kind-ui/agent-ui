@@ -1,5 +1,7 @@
 import type { ToolCall } from "@kind-ui/agent-ui";
-import { defineTool } from "../../../../src/web/tool.js";
+import { TOOL_FILE_CHANGE } from "@kind-ui/agent-ui/core";
+import { defineDiff } from "../../../../src/web/diff.js";
+import { defineTool, registerToolResult } from "../../../../src/web/tool.js";
 import { confirmationHost } from "../../shared/confirmation.js";
 
 const { host, approve, deny } = confirmationHost();
@@ -91,4 +93,19 @@ export const cases = {
   all: tools(initial),
   "many-10": tools(many(10)),
   "many-500": tools(many(500)),
+  "result-chrome": (root: HTMLElement) => {
+    defineTool();
+    defineDiff();
+    registerToolResult(TOOL_FILE_CHANGE, {
+      render: () => document.createElement("kind-diff"),
+      chrome: false,
+    });
+    const result = document.createElement("kind-tool");
+    result.id = "result-chrome";
+    result.resultKind = TOOL_FILE_CHANGE;
+    result.call = call("change_file", {
+      output: { state: "preliminary", value: { path: "src/example.ts" } },
+    });
+    root.append(result);
+  },
 };

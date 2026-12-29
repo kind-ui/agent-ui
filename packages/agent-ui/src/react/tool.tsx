@@ -18,6 +18,8 @@ const parts = createParts(toolPrimitive, {
   trigger: "button",
   icon: "span",
   title: "span",
+  detail: "span",
+  "title-link": "span",
   meta: "span",
   approval: "span",
   content: "div",
@@ -54,6 +56,7 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+export const ToolTitleLink = parts.TitleLink;
 const DEFAULT_TOOL_COMMAND_CHILDREN: ComponentProps<typeof parts.Command>["children"] = ({ command }) =>
   command;
 
@@ -80,6 +83,14 @@ const DEFAULT_TOOL_TITLE_CHILDREN: ToolTitleProps["children"] = ({ title }) => w
 /** The `heading`, the `label`, the call's `title` or the tool's name as words, with code as `code`, unless you pass children. */
 export function ToolTitle({ children = DEFAULT_TOOL_TITLE_CHILDREN, ...props }: ToolTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
+}
+
+export type ToolDetailProps = ComponentProps<typeof parts.Detail>;
+const DEFAULT_TOOL_DETAIL_CHILDREN: ToolDetailProps["children"] = ({ text }) => text;
+
+/** Secondary text shown beneath the title, unless you pass children. */
+export function ToolDetail({ children = DEFAULT_TOOL_DETAIL_CHILDREN, ...props }: ToolDetailProps) {
+  return <parts.Detail {...props}>{children}</parts.Detail>;
 }
 
 export type ToolApprovalProps = ComponentProps<typeof parts.Approval>;
@@ -141,12 +152,20 @@ export function ToolInput({ children = DEFAULT_TOOL_INPUT_CHILDREN, ...props }: 
  * render, so return elements rather than calling hooks.
  */
 export type ToolResultRenderer = (result: ToolResult) => ReactNode;
+export type ToolResultRendererEntry = ToolResultRenderer | { render: ToolResultRenderer; chrome?: false };
+
+type ResolvedToolResultRenderer = { render: ToolResultRenderer; chrome: boolean };
+
+const resolveResultRenderer = (entry: ToolResultRendererEntry): ResolvedToolResultRenderer =>
+  typeof entry === "function"
+    ? { render: entry, chrome: true }
+    : { render: entry.render, chrome: entry.chrome !== false };
 
 /** Renders a call's input in place of its input code, like a search's query in words. Called during render. */
 export type ToolInputRenderer = (input: ToolInputView) => ReactNode;
 
 type ToolRenderers = {
-  results: Readonly<Record<string, ToolResultRenderer>>;
+  results: Readonly<Record<string, ToolResultRendererEntry>>;
   inputs: Readonly<Record<string, ToolInputRenderer | false>>;
 };
 
@@ -154,7 +173,7 @@ const ToolResultContext = createContext<ToolRenderers>({ results: {}, inputs: {}
 
 export type ToolResultsProps = {
   /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
-  renderers?: Readonly<Record<string, ToolResultRenderer>>;
+  renderers?: Readonly<Record<string, ToolResultRendererEntry>>;
   /** Input renderers by the same kind, or `false` to leave that kind's input out. */
   inputs?: Readonly<Record<string, ToolInputRenderer | false>>;
   children?: ReactNode;
@@ -210,10 +229,28 @@ export function ToolFileChanges({ value }: ToolFileChangesProps) {
 
 function ToolOutputBody({ result, fallback }: { result: ToolResult | undefined; fallback: ReactNode }) {
   const { results } = useContext(ToolResultContext);
-  if (result && Object.hasOwn(results, result.kind)) return results[result.kind]?.(result);
-  if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
-    return <ToolFileChanges value={result.value} />;
-  return fallback;
+  const entry = result && Object.hasOwn(results, result.kind) ? results[result.kind] : undefined;
+  const renderer = entry && resolveResultRenderer(entry);
+  return (
+    <>
+      {renderer?.chrome !== false && (
+        <div data-tool-heading="">
+          Output
+          <span data-tool-badge="" data-kind-badge="">
+            Preliminary
+          </span>
+          <ToolOutputCopy />
+        </div>
+      )}
+      {renderer && result ? (
+        renderer.render(result)
+      ) : result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value) ? (
+        <ToolFileChanges value={result.value} />
+      ) : (
+        fallback
+      )}
+    </>
+  );
 }
 
 export type ToolOutputProps = ComponentProps<typeof parts.Output>;
@@ -225,31 +262,22 @@ const DEFAULT_TOOL_OUTPUT_CHILDREN: ToolOutputProps["children"] = ({
   highlight,
   result,
 }) => (
-  <>
-    <div data-tool-heading="">
-      Output
-      <span data-tool-badge="" data-kind-badge="">
-        Preliminary
-      </span>
-      <ToolOutputCopy />
-    </div>
-    <ToolOutputBody
-      result={result}
-      fallback={
-        kind === "markdown" ? (
-          <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
-        ) : (
-          <ToolCodeBlock
-            aria-label={label}
-            code={text}
-            language="json"
-            streaming={preliminary}
-            {...(highlight ? { highlight } : {})}
-          />
-        )
-      }
-    />
-  </>
+  <ToolOutputBody
+    result={result}
+    fallback={
+      kind === "markdown" ? (
+        <Markdown source={text} streaming={preliminary} {...(highlight ? { highlight } : {})} />
+      ) : (
+        <ToolCodeBlock
+          aria-label={label}
+          code={text}
+          language="json"
+          streaming={preliminary}
+          {...(highlight ? { highlight } : {})}
+        />
+      )
+    }
+  />
 );
 
 /**
@@ -286,11 +314,17 @@ export function ToolRetry({ children = "Retry", ...props }: ComponentProps<typeo
 // Shared, so an update to the call doesn't render the default parts' wrappers again.
 const DEFAULT_PARTS = (
   <>
-    <ToolTrigger>
-      <ToolIcon />
-      <ToolTitle />
-      <ToolMeta />
-    </ToolTrigger>
+    <div data-tool-header="">
+      <ToolTrigger>
+        <ToolIcon />
+        <span data-tool-title-group="">
+          <ToolTitle />
+          <ToolDetail />
+        </span>
+        <ToolMeta />
+      </ToolTrigger>
+      <ToolTitleLink />
+    </div>
     <ToolContent>
       <ToolInput />
       <ToolOutput />

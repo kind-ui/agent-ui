@@ -4,7 +4,7 @@
   import {
     provideToolResultRenderers,
     type ToolInputRenderer,
-    type ToolResultRenderer,
+    type ToolResultRendererEntry,
     toolResultRenderers,
   } from "./results.js";
 
@@ -14,7 +14,7 @@
     children,
   }: {
     /** Renderers by result kind: a Tool's `resultKind`, else its call's name. */
-    renderers?: Readonly<Record<string, ToolResultRenderer>>;
+    renderers?: Readonly<Record<string, ToolResultRendererEntry>>;
     /** Input renderers by the same kind, or `false` to leave that kind's input out. */
     inputs?: Readonly<Record<string, ToolInputRenderer | false>>;
     children?: Snippet;

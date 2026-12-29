@@ -1,7 +1,17 @@
-import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
+import {
+  type ConfirmationOverflowState,
+  codeSpans,
+  confirmationMorePrimitive,
+  confirmationPrimitive,
+  type MenuPartState,
+  type MenuTriggerState,
+  WORDS,
+} from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
+import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
+import { KindMenu, KindMenuContent, KindMenuItem, menuProps, menuTriggerProps } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -12,6 +22,8 @@ const parts = createParts(confirmationPrimitive, {
   "risk-icon": "span",
   reason: "div",
   choices: "div",
+  body: "div",
+  more: "div",
   option: "button",
   approve: "button",
   always: "button",
@@ -25,6 +37,12 @@ const parts = createParts(confirmationPrimitive, {
   note: "div",
 });
 
+const moreParts = createParts(confirmationMorePrimitive, {
+  root: "div",
+  trigger: "span",
+  content: "div",
+});
+
 export type ConfirmationProps = ComponentProps<typeof parts.Root>;
 
 /**
@@ -36,8 +54,46 @@ export function Confirmation(props: ConfirmationProps) {
 }
 
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
+
+function ConfirmationMoreMenu(props: ConfirmationOverflowState) {
+  return (
+    <moreParts.Root {...props}>
+      {(menu: MenuPartState) => (
+        <KindMenu {...menuProps(menu)}>
+          <moreParts.Trigger>
+            {(trigger: MenuTriggerState) => (
+              <MenuTrigger {...menuTriggerProps(trigger)}>{WORDS.moreOptions}</MenuTrigger>
+            )}
+          </moreParts.Trigger>
+          <moreParts.Content>
+            <KindMenuContent align="start" sideOffset={6}>
+              <For each={props.options} keyed={(option) => option.id}>
+                {(option) => (
+                  <KindMenuItem value={option().id} label={option().label} disabled={option().disabled}>
+                    {option().label}
+                  </KindMenuItem>
+                )}
+              </For>
+            </KindMenuContent>
+          </moreParts.Content>
+        </KindMenu>
+      )}
+    </moreParts.Root>
+  );
+}
+
+export function ConfirmationMore() {
+  return (
+    <parts.More>
+      {(state: ConfirmationOverflowState) => (
+        <ConfirmationMoreMenu options={state.options} disabled={state.disabled} onSelect={state.onSelect} />
+      )}
+    </parts.More>
+  );
+}
 
 // Text with its backticks as `code`.
 function Code(props: { text: string }) {
@@ -234,6 +290,7 @@ function DefaultParts() {
       <ConfirmationMeta />
       <ConfirmationRisk />
       <ConfirmationReason />
+      <ConfirmationBody />
       <ConfirmationChoices>
         {(state) => (
           <>
@@ -244,6 +301,7 @@ function DefaultParts() {
             <For each={state.decisionOptions} keyed={(option) => option.id}>
               {(option) => <ConfirmationOption value={option().id} />}
             </For>
+            <ConfirmationMore />
             <ConfirmationError />
           </>
         )}

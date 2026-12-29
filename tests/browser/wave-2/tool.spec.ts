@@ -75,6 +75,15 @@ test("output of 0 shows 0, and agents can copy it", async ({ page }) => {
   await expectAgentActions(page, "Search docs", ["collapse", "copyInput", "copyOutput", "expand", "press"]);
 });
 
+test("a result renderer can replace the built-in output chrome", async ({ page }) => {
+  await page.goto("/?c=tool&case=result-chrome");
+  const output = page.locator("#result-chrome [data-slot='kind-tool-output']");
+  await expect(output.locator("[data-slot='kind-diff']")).toBeAttached();
+  await expect(output.locator("[data-tool-heading]")).toHaveCount(0);
+  await expect(output.locator("[data-tool-badge]")).toHaveCount(0);
+  await expect(output.locator("[data-slot='kind-tool-output-copy']")).toHaveCount(0);
+});
+
 test("collapses into a compact summary when complete, and shows text output as markdown", async ({
   page,
 }) => {

@@ -56,8 +56,20 @@
   }
 
   /* Custom elements on Web Components are inline until styled. */
-  :is([data-slot="kind-confirmation-reason"], [data-slot="kind-confirmation-detail"]) {
+  :is(
+    [data-slot="kind-confirmation-reason"],
+    [data-slot="kind-confirmation-body"],
+    [data-slot="kind-confirmation-detail"]
+  ) {
     display: block;
+  }
+
+  [data-slot="kind-confirmation-more"] {
+    display: contents;
+  }
+
+  [data-slot="kind-confirmation-more"][hidden] {
+    display: none;
   }
 
   [data-slot="kind-confirmation-note"] {

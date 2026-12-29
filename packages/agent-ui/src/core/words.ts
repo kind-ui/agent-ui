@@ -34,6 +34,7 @@ export const WORDS = {
   deadlinePassed: "Expired",
   decide: "Decide",
   denyReason: "Reason for denying",
+  moreOptions: "More options",
   allowThisTool: "Allow this tool?",
   steer: "Steer",
   steerNow: "Steer now",

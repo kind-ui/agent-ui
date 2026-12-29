@@ -342,6 +342,7 @@ test("ACP work and child permissions reach the shared chat view", async (t) => {
         const request = chat.messages.at(-1)?.parts.find((part) => part.state === "approval-requested");
         if (!request) return;
         off();
+        assert.equal(request.approval.id, request.toolCallId);
         resolve(request.approval.id);
       });
     });

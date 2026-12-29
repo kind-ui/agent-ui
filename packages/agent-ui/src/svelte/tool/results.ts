@@ -3,12 +3,20 @@ import { getContext, type Snippet, setContext } from "svelte";
 
 /** Renders a call's result in place of its output code, like a web search's results as Sources. */
 export type ToolResultRenderer = Snippet<[ToolResult]>;
+export type ToolResultRendererEntry = ToolResultRenderer | { render: ToolResultRenderer; chrome?: false };
+
+export type ResolvedToolResultRenderer = { render: ToolResultRenderer; chrome: boolean };
+
+export const resolveResultRenderer = (entry: ToolResultRendererEntry): ResolvedToolResultRenderer =>
+  typeof entry === "function"
+    ? { render: entry, chrome: true }
+    : { render: entry.render, chrome: entry.chrome !== false };
 
 /** Renders a call's input in place of its input code, like a search's query in words. */
 export type ToolInputRenderer = Snippet<[ToolInputView]>;
 
 type Renderers = {
-  results: Readonly<Record<string, ToolResultRenderer>>;
+  results: Readonly<Record<string, ToolResultRendererEntry>>;
   inputs: Readonly<Record<string, ToolInputRenderer | false>>;
 };
 

@@ -62,6 +62,7 @@ export default function ToolExample() {
             key={step.id}
             call={step.call}
             error={step.error}
+            detail={step.call.name === "search_docs" ? "3 pages" : undefined}
             durationSeconds={durations[part.toolCallId]}
             onApprove={() => setApproved(true)}
             onDeny={() => setApproved(false)}

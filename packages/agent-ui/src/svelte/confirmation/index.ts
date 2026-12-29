@@ -8,6 +8,7 @@ import ConfirmationDeny from "./ConfirmationDeny.svelte";
 import ConfirmationDetail from "./ConfirmationDetail.svelte";
 import ConfirmationError from "./ConfirmationError.svelte";
 import ConfirmationMeta from "./ConfirmationMeta.svelte";
+import ConfirmationMore from "./ConfirmationMore.svelte";
 import ConfirmationNote from "./ConfirmationNote.svelte";
 import ConfirmationOption from "./ConfirmationOption.svelte";
 import ConfirmationOutcome from "./ConfirmationOutcome.svelte";
@@ -26,6 +27,7 @@ export {
   ConfirmationDetail,
   ConfirmationError,
   ConfirmationMeta,
+  ConfirmationMore,
   ConfirmationNote,
   ConfirmationOption,
   ConfirmationOutcome,
@@ -34,6 +36,7 @@ export {
   ConfirmationTitle,
 };
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
 

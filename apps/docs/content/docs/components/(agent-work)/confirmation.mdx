@@ -5,6 +5,7 @@ description: Ask a person to approve or deny what the agent wants to do, and kee
 
 import ConfirmationExample from "../../../../examples/confirmation/basic";
 import ConfirmationAlwaysExample from "../../../../examples/confirmation/always";
+import ConfirmationOptionsExample from "../../../../examples/confirmation/options";
 
 Use a confirmation when the agent needs a person's go-ahead before it acts, like deleting a file or sending an email. It names the request, offers the choices the host supplies, then shows the recorded outcome in their place.
 
@@ -27,12 +28,14 @@ Confirmation
 ├── ConfirmationRisk
 │   └── ConfirmationRiskIcon
 ├── ConfirmationReason
+├── ConfirmationBody
 ├── ConfirmationChoices
 │   ├── ConfirmationCancel
 │   ├── ConfirmationDeny
 │   ├── ConfirmationAlways
 │   ├── ConfirmationApprove
 │   ├── ConfirmationOption (one per host choice)
+│   ├── ConfirmationMore
 │   └── ConfirmationError
 ├── ConfirmationDetail
 ├── ConfirmationNote
@@ -41,7 +44,7 @@ Confirmation
     └── ConfirmationByline
 ```
 
-`Confirmation` renders these parts when you pass no children. It's a group named by its `label`, which `ConfirmationTitle` shows above the choices and keeps above the outcome; inside a [Tool](./tool.mdx) the title is hidden, since the tool already names the request. Text in backticks shows as code, as in ``"Allow `search_docs`?"``. `ConfirmationMeta` sits at the title's end, `ConfirmationRisk` says what could go wrong, and `ConfirmationReason` is a text box for the reason Deny sends. The choices are native buttons, Deny first and Approve, the primary, last; `ConfirmationCancel` closes the reason box, and `ConfirmationError` says "Decision not sent. Try again." beside them. `ConfirmationDetail` says what Always allow covers. `ConfirmationNote` says why no one can decide here, and `ConfirmationOutcome` takes the choices' place once they're gone, with a status mark, where the request stands, and `ConfirmationByline`: who decided and when.
+`Confirmation` renders these parts when you pass no children. It's a group named by its `label`, which `ConfirmationTitle` shows above the choices and keeps above the outcome; inside a [Tool](./tool.mdx) the title is hidden, since the tool already names the request. Text in backticks shows as code, as in ``"Allow `search_docs`?"``. `ConfirmationMeta` sits at the title's end, `ConfirmationRisk` says what could go wrong, and `ConfirmationReason` is a text box for the reason Deny sends. `ConfirmationBody` is an empty slot between the title and choices for details about the request; `data-confirmation-part="body"` is its styling hook. The choices are native buttons, Deny first and Approve, the primary, last; `ConfirmationCancel` closes the reason box, and `ConfirmationError` says "Decision not sent. Try again." beside them. `ConfirmationMore` opens the overflow menu when host choices don't fit inline. `ConfirmationDetail` says what Always allow covers. `ConfirmationNote` says why no one can decide here, and `ConfirmationOutcome` takes the choices' place once they're gone, with a status mark, where the request stands, and `ConfirmationByline`: who decided and when.
 
 ## Usage
 
@@ -80,6 +83,42 @@ Pass `decisionOptions` and `onDecision` when your host offers choices other than
 ```
 
 Set `reason` on an option to ask for feedback first: a person's first press opens the text box, labeled "Feedback", and pressing the option again sends what they wrote as `decision.reason`, like **Revise the plan** with what to change. The options replace Deny, Always allow, and Approve, even when the list is empty. Omit `decisionOptions` to keep the built-in choices. Confirmation returns the selected ID and locks the choices while the host responds. Your host decides what each ID does and reports the new `approval` state to show the recorded outcome.
+
+Set `maxVisibleOptions` to limit how many choices appear as buttons. It defaults to three; the rest move into **More options**. If you provide children to customize the layout, include `ConfirmationMore` inside `ConfirmationChoices` to keep that menu.
+
+<Example caption="Choose More options to open the remaining decisions. Select an option to record the outcome.">
+  <ConfirmationOptionsExample />
+
+  <ExampleCode example="confirmation/options" />
+</Example>
+
+Set `keepsOpen` on a decision option that opens a host-owned dialog. The callback still runs and locks the choices while its promise is pending, but resolving it doesn't settle Confirmation. Report the resulting approval state after the dialog finishes; if the host dialog is dismissed without an update, the choice is available again.
+
+```tsx
+<Confirmation
+  approval={approval}
+  decisionOptions={[{ id: "project", label: "Allow for this project", keepsOpen: true }]}
+  onDecision={({ optionId }) => openProjectDialog(optionId)}
+/>
+```
+
+`ConfirmationBody` is a part, so adding content means providing your own parts. Include the title, choices, overflow menu and outcome you want to keep:
+
+```tsx
+<Confirmation label="Sync account preferences?" approval={approval} decisionOptions={options} onDecision={decide}>
+  <ConfirmationTitle />
+  <ConfirmationBody>Choose how long the permission should apply.</ConfirmationBody>
+  <ConfirmationChoices>
+    {({ decisionOptions }) => (
+      <>
+        {decisionOptions.map(({ id }) => <ConfirmationOption key={id} value={id} />)}
+        <ConfirmationMore />
+      </>
+    )}
+  </ConfirmationChoices>
+  <ConfirmationOutcome />
+</Confirmation>
+```
 
 ### Always Allow
 
@@ -146,5 +185,5 @@ An agent connected with `createAgent` finds a confirmation with built-in choices
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/confirmation/confirmation.ts" name="ConfirmationAgentActions" type='Pick<ConfirmationApi, "approve" | "alwaysAllow" | "deny">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-confirmation>`, `approval`, `decisionOptions` and `focusFallback` are properties only. Other props are kebab-case attributes, so `approveLabel` is `approve-label`. Deny, Always allow and Approve need the `can-deny`, `can-always-allow` and `can-approve` attributes and fire `deny`, `alwaysallow` and `approve`. For host options, set `can-decide` and listen for `decision`. Each event carries the decision as `detail.value`: call `event.detail.waitUntil(promise)` to keep the choices disabled. The element fills in its parts when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-confirmation>`, `approval`, `decisionOptions` and `focusFallback` are properties only. Other props are kebab-case attributes, so `maxVisibleOptions` is `max-visible-options` and `approveLabel` is `approve-label`. Deny, Always allow and Approve need the `can-deny`, `can-always-allow` and `can-approve` attributes and fire `deny`, `alwaysallow` and `approve`. For host options, set `can-decide` and listen for `decision`. Each event carries the decision as `detail.value`: call `event.detail.waitUntil(promise)` to keep the choices disabled. For custom markup, place content in `<kind-confirmation-body>` and include `<kind-confirmation-more><kind-confirmation-more-menu></kind-confirmation-more-menu></kind-confirmation-more>` inside the choices when overflow is needed. The element fills in its parts when it has no children.
 </Caption>

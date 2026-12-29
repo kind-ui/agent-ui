@@ -70,6 +70,7 @@ const steps = computed(() =>
       :key="step.id"
       :call="step.call"
       :error="step.error"
+      :detail="step.call.name === 'search_docs' ? '3 pages' : undefined"
       :duration-seconds="durationSeconds"
       @approve="approved = true"
       @deny="approved = false"
