@@ -111,6 +111,7 @@ export {
   type Token,
 } from "./code-block/index.js";
 export { type ComposedHandler, hearComposed } from "./composed-events.js";
+export { composerControlBoxes } from "./composer/grid.js";
 export {
   type ComposerApi,
   type ComposerAttachment,
@@ -120,6 +121,7 @@ export {
   type ComposerCommandArgument,
   type ComposerController,
   type ComposerDraft,
+  type ComposerEditor,
   type ComposerInputState,
   type ComposerKeys,
   type ComposerMentionCategory,

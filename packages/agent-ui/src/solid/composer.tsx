@@ -154,6 +154,7 @@ export function ComposerTriggerMenu(props: ComposerTriggerMenuProps) {
       {(menu) => (
         <KindTriggerMenu
           triggers={menu.triggers}
+          editor={menu.editor}
           controller={menu.controller}
           onOpenChange={menu.onOpenChange}
           onSelect={menu.onSelect}

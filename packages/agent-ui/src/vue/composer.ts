@@ -186,6 +186,7 @@ export const ComposerTriggerMenu = defineComponent({
             KindTriggerMenu,
             {
               triggers: state.triggers,
+              editor: state.editor,
               controller: state.controller,
               onOpenChange: state.onOpenChange,
               onSelect: state.onSelect,

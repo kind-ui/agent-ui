@@ -460,6 +460,55 @@ test("host editor commands edit at the selection, move the caret and append lite
   });
 });
 
+test("reads a DOM selection in Token Input before the editor has focused", async ({ page }) => {
+  const editor = await open(page);
+  const result = await editor.evaluate((el) => {
+    el.setAttribute("contenteditable", "false");
+    const text = document.createTextNode("abc");
+    el.replaceChildren(text);
+    const range = document.createRange();
+    range.setStart(text, 1);
+    range.setEnd(text, 2);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    const { composerEditor } = window as unknown as Fixture;
+    return { range: composerEditor.getSelection(), focused: document.activeElement === el };
+  });
+  expect(result).toEqual({ range: { start: 1, end: 2 }, focused: false });
+});
+
+test("host textarea sends and stops, with a full-width host row and wrapped controls", async ({
+  page,
+}, info) => {
+  test.skip(layerOf(info) !== "react", "Host textarea fixture uses React");
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning" && message.text().startsWith("Composer: place"))
+      warnings.push(message.text());
+  });
+  const editor = await open(page, "case=host-editor");
+  const host = page.locator("[data-host-row]");
+  const areas = await host.evaluate(
+    (el) => getComputedStyle(el.closest('[data-slot="file-input-dropzone"]') ?? el).gridTemplateAreas,
+  );
+  expect(areas).toContain('"host host host"');
+  await expect(page.getByRole("button", { name: "Scope" })).toBeVisible();
+  await page.getByRole("button", { name: "More controls" }).click();
+  await expect(page.getByRole("button", { name: "Prompt settings" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await editor.click();
+  await page.keyboard.type("Review @retr");
+  await expect(page.getByRole("option", { name: "retry.ts" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveValue("Review retry.ts");
+  expect(await drafts(page)).toEqual([]);
+  await editor.press("Enter");
+  expect(await drafts(page)).toEqual(["Review retry.ts"]);
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  expect(await stops(page)).toHaveLength(1);
+  expect(warnings).toEqual([]);
+});
+
 test("host attachments block during upload, retry through the host and send alone", async ({
   page,
 }, info) => {

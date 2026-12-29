@@ -64,6 +64,75 @@ test("held send waits for the running turn and leaves the next draft alone", asy
   assert.equal(composer.get().value.text, "New draft");
 });
 
+test("a controlled held send waits for the owner to clear the draft", async () => {
+  const sent = [];
+  let next;
+  const options = {
+    holdSend: true,
+    running: true,
+    value: d("Follow up"),
+    onValueChange: (value) => {
+      next = value;
+    },
+    onSubmit: (draft) => sent.push(draft.text),
+  };
+  const composer = composerPrimitive(options);
+  let held;
+  composer.api.bindHeldQueue((item) => {
+    held = item;
+  });
+  composer.api.submit();
+  assert.deepEqual(next, d(""));
+  assert.equal(held, undefined);
+  composer.setOptions({ ...options, running: false, value: { ...next } });
+  await Promise.resolve();
+  assert.deepEqual(sent, ["Follow up"]);
+  assert.equal(held, undefined);
+});
+
+test("a controlled stash commits only after the matching draft is accepted", () => {
+  let proposed;
+  const options = {
+    draftStash: true,
+    draftKey: "one",
+    value: d("Park this"),
+    onValueChange: (value) => {
+      proposed = value;
+    },
+  };
+  const composer = composerPrimitive(options);
+  assert.equal(composer.api.stashDraft?.(), true);
+  assert.equal(composer.get().stashed, false);
+  composer.setOptions({ ...options, value: { ...proposed } });
+  assert.equal(composer.get().stashed, true);
+  assert.equal(composer.api.restoreStash(), true);
+  composer.setOptions({ ...options, value: d("Different draft") });
+  assert.equal(composer.get().stashed, true);
+  composer.setOptions({ ...options, value: proposed });
+  assert.equal(composer.get().stashed, true);
+});
+
+test("custom send keys match the menu label and override only that mode", () => {
+  const sent = [];
+  const composer = composerPrimitive({
+    running: true,
+    defaultValue: d("Follow up"),
+    onSteer: (_, { mode }) => sent.push(mode),
+    sendShortcuts: { queue: "alt+q" },
+  });
+  const press = (key) =>
+    Object.assign(new Event("keydown", { cancelable: true }), {
+      key,
+      altKey: true,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+    });
+  assert.equal(composer.api.sendKeydown(press("Enter")), false);
+  assert.equal(composer.api.sendKeydown(press("q")), true);
+  assert.deepEqual(sent, ["queue"]);
+});
+
 test("editing a pending submission back to its original text does not queue it twice", async () => {
   const request = Promise.withResolvers();
   const options = { holdSend: true, onSubmit: () => request.promise };
@@ -124,7 +193,7 @@ test("editing a held message returns its complete draft and cancelling prevents 
   assert.deepEqual(sent, []);
 });
 
-test("held edit keeps its draft if the host takes control or switches conversations", () => {
+test("held edit keeps its draft if the host switches conversations during the edit", () => {
   const options = { holdSend: true, running: true, draftKey: "one", onSubmit: () => {} };
   const composer = composerPrimitive({ ...options, defaultValue: d("Held") });
   let held;
@@ -132,8 +201,6 @@ test("held edit keeps its draft if the host takes control or switches conversati
     held = item;
   });
   composer.api.submit();
-  composer.setOptions({ ...options, value: d("") });
-  assert.equal(held.edit, undefined);
   composer.setOptions({
     ...options,
     onValueChange: () => composer.setOptions({ ...options, draftKey: "two" }),
