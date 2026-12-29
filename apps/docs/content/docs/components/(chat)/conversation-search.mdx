@@ -70,6 +70,23 @@ The search starts on the first match in the newest message that holds one, and m
 
 Matches are painted with the CSS Custom Highlight API, as `::highlight(kind-search)` and `::highlight(kind-search-current)`, so no markup is written into the messages. A browser without the API still counts, moves and marks the scrollbar.
 
+### Host Search Results
+
+If your app searches outside the Conversation, pass `count` and the zero-based `current` match. The bar stops searching `messages`; `onNavigate` receives the zero-based match to show, including when an agent calls `next` or `previous`. Pass `status="busy"` while searching or `status="error"` when it fails. In either state navigation is disabled. Your app scrolls to and highlights the result.
+
+```tsx
+<ConversationSearch
+  query={query}
+  onQueryChange={setQuery}
+  count={results.length}
+  current={current}
+  status={status}
+  onNavigate={goToResult}
+/>
+```
+
+In Vue use `:count`, `:current`, `:status` and `@navigate`; in Svelte use `count`, `current`, `status` and `onNavigate`; in Solid use the same prop names as React. On Web Components, set `count`, `current` and `status` and listen for `navigate`, whose `detail.value` is the index. Set `--kind-conversation-search-z-index` to change the bar's stacking order.
+
 ### Opening and Closing
 
 The bar is closed until you open it: pass `defaultOpen`, control it with `open` and `onOpenChange`, or give it a `shortcut`. Opening moves focus to the field. Closing keeps the search, takes the marks and highlights away, and moves focus back to what had it before the bar opened. Pass `defaultQuery` to start with a search, or control it with `query` and `onQueryChange`.

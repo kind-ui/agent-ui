@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  followTurnStarts,
   minimapLines,
   minimapWindow,
   rowAt,
   rowStarts,
   toLayout,
 } from "../../dist/core/conversation/minimap.js";
+
+test("host turns use measured offsets when available and item indexes otherwise", () => {
+  const turns = [{ index: 0 }, { index: 5 }, { index: 9, offset: 910 }];
+  assert.deepEqual(
+    [...followTurnStarts(turns, 10, 1000, (index) => (index === 5 ? 480 : undefined))],
+    [0, 480, 910, 1000],
+  );
+  assert.deepEqual(
+    [...followTurnStarts([{ index: 0 }, { index: 5 }, { index: 9 }], 10, 2000)],
+    [0, 1000, 1800, 2000],
+  );
+  assert.deepEqual(
+    [...followTurnStarts([{ index: 2, offset: 800 }, { index: 5 }, { index: 9, offset: 1200 }], 10, 1000)],
+    [800, 800, 1000, 1000],
+  );
+});
 
 test("row starts add the sizes up, with the total last", () => {
   assert.deepEqual([...rowStarts(3, (index) => [10, 20, 30][index])], [0, 10, 30, 60]);

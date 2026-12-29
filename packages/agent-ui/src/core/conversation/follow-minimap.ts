@@ -22,7 +22,7 @@ export type FollowMinimapTurn = {
   /** The row index passed to the host virtualizer. */
   index: number;
   /** The row's start, in pixels from the top of the scrollable content. */
-  offset: number;
+  offset?: number;
   preview?: TurnPreview;
 };
 
