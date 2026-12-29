@@ -22,7 +22,8 @@ export const budgets = {
   terminalChunk: { writes: 6, renders: 6, notified: 4, layoutReads: 28 },
   // A new line in a full viewport reads layout 36 times (37 under StrictMode, which binds the new line twice): the
   // virtualizer adds a row and drops one, and UI SDK's stick to bottom runs its pass on each mutation and each resize.
-  terminalLine: { writes: 8, renders: 8, notified: 5, layoutReads: 37 },
+  // Terminal's messages provider (#395) renders once more.
+  terminalLine: { writes: 8, renders: 9, notified: 5, layoutReads: 37 },
   // The fixture's segments fit on one line and their header has a set height, so how many are in view doesn't depend
   // on the platform's fonts.
   // A streamed line adds its row and renders its file's parts. Past 400 rows, the table also grows and the rows leaving
