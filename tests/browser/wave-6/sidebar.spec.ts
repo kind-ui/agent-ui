@@ -223,14 +223,14 @@ test.describe("beside the page", () => {
 
   test("an agent closes an open sidebar", async ({ page }) => {
     await load(page);
-    await expectAgentActions(page, "Chats", ["collapse"]);
+    await expectAgentActions(page, "Chats", ["collapse", "resetSize"]);
     await page.evaluate(() =>
       (window as unknown as { agent: { act(input: unknown): Promise<unknown> } }).agent.act({
         steps: [{ ref: "Chats", action: "collapse" }],
       }),
     );
     await expect(trigger(page)).toHaveAccessibleName("Show Chats");
-    await expectAgentActions(page, "Chats", ["expand"]);
+    await expectAgentActions(page, "Chats", ["expand", "resetSize"]);
     expect(
       await page.evaluate(() => (window as unknown as Fixture).kindHost.changes.map(({ source }) => source)),
     ).toEqual(["agent"]);

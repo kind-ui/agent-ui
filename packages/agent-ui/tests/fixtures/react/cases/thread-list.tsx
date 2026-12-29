@@ -60,7 +60,7 @@ function Threads({
         onRename={rename}
         onPinChange={pin}
         onShare={share}
-        onDelete={remove}
+        onDelete={view ? undefined : remove}
         confirmDelete={confirmDelete}
         hasMore={initial.length > 100}
         onLoadMore={loadMore}

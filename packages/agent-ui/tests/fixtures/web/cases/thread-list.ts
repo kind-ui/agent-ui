@@ -54,7 +54,7 @@ const threadList =
       canShare: true,
       canArchive: !!inbox,
       canUnarchive: !!inbox,
-      canDelete: true,
+      canDelete: !view,
       canLoadMore: true,
     });
     list.addEventListener("threadselect", (event) => {
