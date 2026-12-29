@@ -51,7 +51,8 @@ export const budgets: Partial<Budgets> = {
   // change and those that come into view, at 10 threads as at 1,000.
   // 2 layout reads since UI SDK 0.1.0-beta.25 (0 before), as on React.
   threadSelect: { writes: 4, renders: 12, notified: 0, layoutReads: 2 },
-  threadPin: { writes: 46, renders: 52, notified: 0, layoutReads: 2 },
+  // A pinned row moves into the Pinned group, so it writes its `data-group` (#385).
+  threadPin: { writes: 47, renders: 52, notified: 0, layoutReads: 2 },
   threadAppend: { writes: 24, renders: 50, notified: 0, layoutReads: 2 },
   // A search renders the rows whose marks changed; at 5,000 messages the mark track is already full. Scrolling to the
   // current match releases the stick to bottom, which finds the row in view to keep still (10 reads).
