@@ -23,7 +23,12 @@ import {
   KindMenuSubTrigger,
 } from "./internal/menu.js";
 
-const parts = createParts(addMenuPrimitive, { root: "div", trigger: "span", content: "div" });
+const parts = createParts(addMenuPrimitive, {
+  root: "div",
+  trigger: "span",
+  direct: "button",
+  content: "div",
+});
 
 /** An entry, whose `icon` is an image URL or an element such as an inline `svg`. */
 export type AddMenuEntry = Omit<NonNullable<AddMenuOptions["items"]>[number], "icon" | "items"> & {
@@ -90,14 +95,32 @@ export type AddMenuTriggerProps = ComponentProps<typeof MenuTrigger>;
 
 /** Opens the menu: UI SDK's `MenuTrigger`, named by the `label`, showing a plus unless you pass children. */
 export function AddMenuTrigger({ children = PLUS, ...props }: AddMenuTriggerProps) {
+  const {
+    id,
+    controller: _controller,
+    focusableWhenDisabled,
+    payload: _payload,
+    shortcut,
+    ...directProps
+  } = props;
   return (
     <parts.Trigger>
-      {(trigger) => (
-        // Hidden from agents, which use the Add Menu's own actions.
-        <MenuTrigger {...trigger} data-agent-hidden="" {...props}>
-          {children}
-        </MenuTrigger>
-      )}
+      {({ direct, ...trigger }) =>
+        direct ? (
+          <parts.Direct
+            {...directProps}
+            {...(id === undefined ? {} : { id })}
+            {...(focusableWhenDisabled === undefined ? {} : { focusableWhenDisabled })}
+            {...(shortcut === undefined ? {} : { shortcut })}
+          >
+            {children}
+          </parts.Direct>
+        ) : (
+          <MenuTrigger {...trigger} data-agent-hidden="" {...props}>
+            {children}
+          </MenuTrigger>
+        )
+      }
     </parts.Trigger>
   );
 }

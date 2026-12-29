@@ -3,9 +3,9 @@ import {
   type AddMenuOptions,
   type AddMenuRow,
   type AddMenuSection,
+  type AddMenuTriggerState,
   addMenuPrimitive,
   type MenuPartState,
-  type MenuTriggerState,
 } from "@kind-ui/agent-ui/core";
 import { MenuTrigger } from "@ui-sdk/vue/menu";
 import { createParts } from "@ui-sdk/vue/primitive";
@@ -35,7 +35,7 @@ const primitive = Object.defineProperty(
   { value: addMenuPrimitive.name },
 ) as typeof addMenuPrimitive;
 
-const parts = createParts(primitive, { root: "div", trigger: "span", content: "div" });
+const parts = createParts(primitive, { root: "div", trigger: "span", direct: "button", content: "div" });
 
 /** An entry, whose `icon` is an image URL or a node such as an inline `svg`. */
 export type AddMenuEntry = Omit<NonNullable<AddMenuOptions["items"]>[number], "icon" | "items"> & {
@@ -85,13 +85,13 @@ export const AddMenuTrigger = defineComponent({
   setup(_, { attrs, slots }) {
     return () =>
       h(parts.Trigger, null, {
-        default: ({ state }: { state: MenuTriggerState }) =>
-          // Hidden from agents, which use the Add Menu's own actions.
-          h(
-            MenuTrigger,
-            { ...menuTriggerProps(state), "data-agent-hidden": "", ...attrs },
-            { ...slots, default: slots.default ?? plus },
-          ),
+        default: ({ state }: { state: AddMenuTriggerState }) => {
+          const children = { ...slots, default: slots.default ?? plus };
+          const { controller: _controller, payload: _payload, ...directAttrs } = attrs;
+          return state.direct
+            ? h(parts.Direct, directAttrs, children)
+            : h(MenuTrigger, { ...menuTriggerProps(state), "data-agent-hidden": "", ...attrs }, children);
+        },
       });
   },
 });

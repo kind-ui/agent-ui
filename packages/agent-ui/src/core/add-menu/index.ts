@@ -7,6 +7,7 @@ export {
   type AddMenuRow,
   type AddMenuSection,
   type AddMenuState,
+  type AddMenuTriggerState,
   addMenuPrimitive,
   addMenuSections,
 } from "./add-menu.js";

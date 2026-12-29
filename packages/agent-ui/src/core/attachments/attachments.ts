@@ -25,6 +25,12 @@ export type AttachmentItem = {
   mediaType?: string;
   url?: string;
   file?: File;
+  /** Detail text to show instead of the type and size, when there is no error or upload progress. */
+  status?: string;
+  /** Image URL for a decorative icon in place of the default icon or thumbnail. */
+  icon?: string;
+  /** Opens this attachment. Without it the chip is not actionable. */
+  onOpen?: (id: string, details: ChangeDetails<"open-press" | "imperative">) => void;
   /** From 0 to 100 while the file uploads. */
   progress?: number;
   /** `"upload"` marks an upload that failed, which `onRetry` can start again. */
@@ -47,9 +53,10 @@ export const attachmentDetail = (item: AttachmentItem): string =>
     ? ATTACHMENT_ERRORS[item.error]
     : item.progress !== undefined
       ? `Uploading ${Math.round(item.progress)}%`
-      : [fileExtension(item.name).toUpperCase(), item.size === undefined ? "" : fileSize(item.size)]
+      : (item.status ??
+        [fileExtension(item.name).toUpperCase(), item.size === undefined ? "" : fileSize(item.size)]
           .filter(Boolean)
-          .join(" · ");
+          .join(" · "));
 
 export type AttachmentsOptions = {
   /**
@@ -113,6 +120,8 @@ export type AttachmentsApi = {
    * takes no second request until the host changes its `error` or `progress`.
    */
   readonly retry: ((id: string, event?: Event) => void) | undefined;
+  /** Opens a chip by its id, if the item defines `onOpen`. */
+  readonly openAttachment: ((id: string, event?: Event) => boolean) | undefined;
   roving: ReturnType<typeof createRovingFocus<AttachmentsState, ItemProps>>;
   recovery: ReturnType<typeof createFocusRecovery<ItemProps>>;
   /** A host `url`, else the object URL made for an image file once its item bound. */
@@ -145,6 +154,8 @@ export type AttachmentsPrimitive = ReturnType<
       item: AttachmentsSlot<ItemProps & BaseSlotProps, AttachmentState>;
       image: AttachmentsSlot<BaseSlotProps>;
       video: AttachmentsSlot<BaseSlotProps>;
+      icon: AttachmentsSlot<BaseSlotProps>;
+      open: AttachmentsSlot<ItemProps & BaseSlotProps>;
       remove: AttachmentsSlot<ItemProps & BaseSlotProps>;
       retry: AttachmentsSlot<ItemProps & BaseSlotProps>;
     }
@@ -177,6 +188,8 @@ function showVideo(el: HTMLElement) {
 }
 
 const rowOf = (state: AttachmentsState, id: string) => state.rows.find((row) => row.item.id === id);
+const openableItem = (state: AttachmentsState, id: string) =>
+  state.items.find((item) => item.id === id && item.onOpen);
 
 const removable = (item: AttachmentItem) => item.removable !== false;
 const retryable = (item: AttachmentItem) => item.error === "upload" && item.retryable !== false;
@@ -279,6 +292,17 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
       dispatch(context, "onRetry", id, event ? { reason: "retry-press", event } : { reason: "imperative" });
     };
 
+    const openAttachment = (id: string, event?: Event) => {
+      const onOpen = openableItem(store.get(), id)?.onOpen;
+      if (!onOpen) return false;
+      return !dispatch(
+        { options: () => ({ onOpen }) },
+        "onOpen",
+        id,
+        event ? { reason: "open-press", event } : { reason: "imperative" },
+      );
+    };
+
     return {
       getItems: () => store.get().items,
       get remove() {
@@ -289,10 +313,15 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
         const state = store.get();
         return state.canRetry && state.items.some(retryable) ? retry : undefined;
       },
+      get openAttachment() {
+        return store.get().items.some((item) => item.onOpen) ? openAttachment : undefined;
+      },
       roving,
       recovery,
-      previewOf: (item) => (isImage(item) ? (item.url ?? store.get().previews[item.id]) : undefined),
-      videoOf: (item) => (isVideo(item) ? (item.url ?? store.get().previews[item.id]) : undefined),
+      previewOf: (item) =>
+        !item.icon && isImage(item) ? (item.url ?? store.get().previews[item.id]) : undefined,
+      videoOf: (item) =>
+        !item.icon && isVideo(item) ? (item.url ?? store.get().previews[item.id]) : undefined,
       bindPreview: (id) => {
         const item = store.get().items.find((entry) => entry.id === id);
         if (
@@ -363,12 +392,13 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
           style: css({
             "--kind-attachment-progress": item?.progress === undefined ? undefined : `${item.progress}%`,
           }),
-          "data-image": item && (isImage(item) || (isVideo(item) && api.videoOf(item))) ? "" : undefined,
+          "data-image":
+            item && !item.icon && (isImage(item) || (isVideo(item) && api.videoOf(item))) ? "" : undefined,
           "data-file-kind": item && fileKind(item.name, item.mediaType),
           "aria-keyshortcuts":
             [
               canRemoveItem(state, part.props.value) && "Delete",
-              canRetryItem(state, part.props.value) && "Enter",
+              (canRetryItem(state, part.props.value) || openableItem(state, part.props.value)) && "Enter",
             ]
               .filter(Boolean)
               .join(" ") || undefined,
@@ -378,8 +408,8 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
         const item = rowOf(state, props.value)?.item;
         return {
           item,
-          preview: item && api.previewOf(item),
-          video: item && api.videoOf(item),
+          preview: item && !item.icon ? api.previewOf(item) : undefined,
+          video: item && !item.icon ? api.videoOf(item) : undefined,
           detail: item ? attachmentDetail(item) : "",
         };
       },
@@ -390,9 +420,12 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
           if ((key.key === "Delete" || key.key === "Backspace") && canRemoveItem(state, props.value)) {
             key.preventDefault();
             api.remove?.(props.value, key);
-          } else if (key.key === "Enter" && canRetryItem(state, props.value)) {
+          } else if (key.key === "Enter" && key.target === el && canRetryItem(state, props.value)) {
             key.preventDefault();
             api.retry?.(props.value, key);
+          } else if (key.key === "Enter" && key.target === el && openableItem(state, props.value)) {
+            key.preventDefault();
+            api.openAttachment?.(props.value, key);
           } else if (el) {
             api.roving.keydown(key, el);
           }
@@ -417,6 +450,17 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
         error: hideThumbnail,
       },
     }),
+    icon: slot({
+      attrs: () => ({ "data-attachment-icon": "", alt: "" }),
+    }),
+    open: slot<ItemProps>({
+      props: { value: { kind: "string", from: "item" } },
+      role: "button",
+      focus: { none: "The chip takes focus and handles Enter." },
+      present: (state, { props }) => !!openableItem(state, props.value),
+      press: ({ api, props }, event) => api.openAttachment?.(props.value, event),
+      attrs: (state, { props }) => ({ "aria-label": `Open ${rowOf(state, props.value)?.item.name ?? ""}` }),
+    }),
     // Pointer only, like Token Input's remove part: keyboard users press Delete on the item.
     remove: slot<ItemProps>({
       props: { value: { kind: "string", from: "item" } },
@@ -436,7 +480,7 @@ export const attachmentsPrimitive: AttachmentsPrimitive = definePrimitive({
     }),
   }),
   agent: {
-    actions: ["remove", "retry"],
+    actions: ["remove", "retry", "openAttachment"],
     // `act` resolves a file's name or id against these, and refuses any other (`closed`). Without them the bridge
     // read the host's items as `{ value, label }` and threw on every step that named a component by its label.
     closed: true,

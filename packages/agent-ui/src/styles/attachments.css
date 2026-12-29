@@ -38,11 +38,18 @@
     }
 
     & > [data-icon],
+    & [data-attachment-icon],
     & [data-preview] {
       grid-area: 1 / 1 / span 2;
       width: 2.25rem;
       height: 2.25rem;
       border-radius: var(--kind-radius-md);
+    }
+
+    & [data-attachment-icon] {
+      box-sizing: border-box;
+      padding: 0.5rem;
+      object-fit: contain;
     }
 
     & [data-preview] {
@@ -94,9 +101,12 @@
     }
 
     & > [data-detail] {
+      overflow: hidden;
       color: var(--kind-color-muted);
       font-size: var(--kind-text-xs);
       font-variant-numeric: tabular-nums;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     &[data-error] > [data-detail] {
@@ -129,8 +139,16 @@
     }
   }
 
+  [data-slot="kind-attachments-open"] {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    cursor: pointer;
+  }
+
   /* A failed upload's mark turns into Retry, over the file's mark. */
   [data-slot="kind-attachments-retry"] {
+    z-index: 1;
     grid-area: 1 / 1 / span 2;
     display: grid;
     place-items: center;
@@ -171,6 +189,7 @@
 
   [data-slot="kind-attachments-remove"] {
     position: absolute;
+    z-index: 1;
     top: -0.4375rem;
     inset-inline-end: -0.4375rem;
     display: grid;

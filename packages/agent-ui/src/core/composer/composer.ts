@@ -1220,19 +1220,21 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         items: readonly AttachmentItem[],
         onRemove: ComposerAttachmentsProps["onRemove"],
         onRetry: ComposerAttachmentsProps["onRetry"],
+        disabled: boolean,
       ): ComposerAttachmentsState => {
         const mixed = own.items.length > 0;
+        const hostItems = disabled ? items.map(({ onOpen: _onOpen, ...item }) => item) : items;
         return {
           items: mixed
             ? [
                 ...own.items.map((item) => (own.onRetry ? item : { ...item, retryable: false })),
-                ...items.map((item) => ({
+                ...hostItems.map((item) => ({
                   ...item,
                   removable: !!onRemove && item.removable !== false,
                   retryable: !!onRetry && item.retryable !== false,
                 })),
               ]
-            : items,
+            : hostItems,
           motion: own.motion,
           focusFallback: own.focusFallback,
           ...((own.onRemove && mixed) || onRemove
@@ -1982,6 +1984,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
             props.items,
             state.disabled ? undefined : props.onRemove,
             state.disabled ? undefined : props.onRetry,
+            state.disabled,
           );
         },
         steer: (state) => steerState(state.canSteer ? state.steerMode : "queue"),

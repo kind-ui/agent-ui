@@ -1,13 +1,15 @@
-import { type ChangeDetails, dispatch, type SlotDefinition } from "@ui-sdk/core";
-import type { MenuData } from "@ui-sdk/core/menu";
+import { ariaKeyshortcuts, type ChangeDetails, dispatch, keepFocus, type SlotDefinition } from "@ui-sdk/core";
+import type { MenuData, MenuTriggerState as SdkTriggerState } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { MenuEntry } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import { memo } from "../memo.js";
 import {
   type MenuBaseApi,
   type MenuBaseOptions,
   type MenuBaseSlots,
   type MenuBaseState,
+  type MenuTriggerState,
   menuBase,
   menuItems,
 } from "../menu-base.js";
@@ -19,7 +21,7 @@ export type AddMenuOptions = MenuBaseOptions & {
   /**
    * What the menu offers, grouped by their `group` in the order groups first appear, each group under its label. An
    * entry with `items` opens a submenu of them. Every `id` is unique across all levels. The primitive passes each
-   * `icon` through to the render layer untouched.
+   * `icon` through to the render layer untouched. A sole enabled leaf runs from the trigger instead of opening a menu.
    * @default []
    */
   items?: MenuEntry<unknown>[];
@@ -56,11 +58,14 @@ export type AddMenuSection = { label: string | undefined; rows: AddMenuRow[] };
 /** What the content slot hands render functions: the rows to draw inside UI SDK's `MenuContent`. */
 export type AddMenuContentState = { sections: AddMenuSection[] };
 
+export type AddMenuTriggerState = MenuTriggerState & { direct: boolean };
+
 export type AddMenuState = MenuBaseState & {
   /** The host's `items` as passed, icons included. */
   entries: MenuEntry<unknown>[];
   /** Whether `onAction` is set; without it every item is disabled. */
   canRun: boolean;
+  direct: string | undefined;
 };
 
 export type AddMenuApi = MenuBaseApi & {
@@ -69,12 +74,23 @@ export type AddMenuApi = MenuBaseApi & {
    * Returns whether it ran: `false` for an unknown, disabled or submenu id, or one the owner cancelled.
    */
   readonly run: ((id: string) => boolean) | undefined;
+  pressDirect: (event?: Event) => void;
+  triggerState: (state: AddMenuState) => AddMenuTriggerState;
+  keepTriggerFocus: (el: Element) => void;
   /** The content slot's state, memoized. */
   contentState: (state: AddMenuState) => AddMenuContentState;
 };
 
-type AddMenuSlots = Omit<MenuBaseSlots<AddMenuState, AddMenuApi>, "content"> & {
+type AddMenuSlots = Omit<MenuBaseSlots<AddMenuState, AddMenuApi>, "content" | "trigger"> & {
   content: SlotDefinition<AddMenuState, AddMenuApi, BaseSlotProps, AddMenuContentState>;
+  trigger: SlotDefinition<AddMenuState, AddMenuApi, BaseSlotProps, AddMenuTriggerState>;
+  direct: SlotDefinition<AddMenuState, AddMenuApi, DirectProps, SdkTriggerState>;
+};
+
+type DirectProps = BaseSlotProps & {
+  disabled?: boolean;
+  focusableWhenDisabled?: boolean;
+  shortcut?: string;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -149,10 +165,24 @@ const toData = (sections: AddMenuSection[]) => {
 
 const canRunOf = (options: AddMenuOptions) => typeof options.onAction === "function";
 
+function directItem(options: AddMenuOptions): string | undefined {
+  const [item] = options.items ?? NO_ENTRIES;
+  if (
+    options.items?.length === 1 &&
+    item &&
+    !options.disabled &&
+    !item.disabled &&
+    !item.items &&
+    canRunOf(options)
+  )
+    return item.id;
+}
+
 const base = menuBase<AddMenuOptions>({
   sharedTrigger: "icon-button",
   kind: "add-menu",
   label: "Add",
+  canOpen: (options) => directItem(options) === undefined,
   toData: (options) => toData(sectionsOf(options.items ?? NO_ENTRIES, canRunOf(options))),
   onAction: (id, { event, source, keepOpen }, context) => {
     if (!canRunOf(context.options())) return;
@@ -164,7 +194,10 @@ const base = menuBase<AddMenuOptions>({
 const own = (options: AddMenuOptions) => ({
   entries: options.items ?? NO_ENTRIES,
   canRun: canRunOf(options),
+  direct: directItem(options),
 });
+
+const isDirect = (state: AddMenuState) => !state.open && state.direct !== undefined;
 
 export const addMenuPrimitive: AddMenuPrimitive = definePrimitive<
   AddMenuOptions,
@@ -185,6 +218,9 @@ export const addMenuPrimitive: AddMenuPrimitive = definePrimitive<
       if (!item || item.disabled) return false;
       return !dispatch(context, "onAction", id, { reason: "imperative" });
     };
+    const triggerState = memo(
+      (trigger: MenuTriggerState, direct: boolean): AddMenuTriggerState => ({ ...trigger, direct }),
+    );
     let last: { entries: MenuEntry<unknown>[]; canRun: boolean; value: AddMenuContentState } | undefined;
     return {
       controller: menu.controller,
@@ -203,6 +239,21 @@ export const addMenuPrimitive: AddMenuPrimitive = definePrimitive<
         const { canRun, disabled } = store.get();
         return canRun && !disabled ? run : undefined;
       },
+      pressDirect: (event) => {
+        const state = store.get();
+        if (isDirect(state) && state.direct !== undefined)
+          dispatch(context, "onAction", state.direct, { reason: "item-press", ...(event && { event }) });
+      },
+      triggerState: (state) => triggerState(menu.partState.trigger(state), isDirect(state)),
+      keepTriggerFocus: (el) => {
+        if (el.matches(":focus-within"))
+          keepFocus(
+            () =>
+              el.querySelector<HTMLElement>(
+                '[data-slot="menu-trigger"], [data-slot="kind-add-menu-direct"]',
+              ) ?? undefined,
+          );
+      },
       contentState: ({ entries, canRun }) => {
         if (last?.entries !== entries || last.canRun !== canRun)
           last = { entries, canRun, value: { sections: sectionsOf(entries, canRun) } };
@@ -214,6 +265,37 @@ export const addMenuPrimitive: AddMenuPrimitive = definePrimitive<
     const slots = base.slots(slot);
     return {
       ...slots,
+      trigger: slot<BaseSlotProps, AddMenuTriggerState>({
+        ...slots.trigger,
+        state: (state, { api }) => api.triggerState(state),
+        bind: (el, { api, store }) => {
+          let direct = isDirect(store.get());
+          return store.subscribe(() => {
+            const next = isDirect(store.get());
+            if (next !== direct) api.keepTriggerFocus(el);
+            direct = next;
+          });
+        },
+      }),
+      direct: slot<DirectProps, SdkTriggerState>({
+        props: { disabled: "boolean", focusableWhenDisabled: "boolean", shortcut: "string" },
+        role: "button",
+        focus: "native",
+        attrs: (state, { props }) => ({
+          type: "button",
+          "aria-label": state.label,
+          disabled: props.disabled && !props.focusableWhenDisabled ? "" : undefined,
+          "aria-disabled": props.disabled ? "true" : undefined,
+          "aria-keyshortcuts": props.shortcut ? ariaKeyshortcuts(props.shortcut) : undefined,
+          "data-kind-icon-button": "",
+        }),
+        state: (_, { props }) => ({ open: false, disabled: !!props.disabled }),
+        present: isDirect,
+        press: ({ api, props }, event) => {
+          if (props.disabled) event?.preventDefault();
+          else api.pressDirect(event);
+        },
+      }),
       content: slot<BaseSlotProps, AddMenuContentState>({
         ...slots.content,
         state: (state, { api }) => api.contentState(state),

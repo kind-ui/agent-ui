@@ -3,9 +3,9 @@ import {
   type AddMenuOptions,
   type AddMenuRow,
   type AddMenuSection,
+  type AddMenuTriggerState,
   addMenuPrimitive,
   type MenuPartState,
-  type MenuTriggerState,
 } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { MenuTrigger } from "@ui-sdk/solid/menu";
@@ -27,7 +27,12 @@ import {
   menuTriggerProps,
 } from "./internal/menu.js";
 
-const parts = createParts(addMenuPrimitive, { root: "div", trigger: "span", content: "div" });
+const parts = createParts(addMenuPrimitive, {
+  root: "div",
+  trigger: "span",
+  direct: "button",
+  content: "div",
+});
 
 /** An entry, whose `icon` is an image URL or an element such as an inline `svg`. */
 export type AddMenuEntry = Omit<NonNullable<AddMenuOptions["items"]>[number], "icon" | "items"> & {
@@ -123,11 +128,19 @@ export type AddMenuTriggerProps = ComponentProps<typeof MenuTrigger>;
 export function AddMenuTrigger(props: AddMenuTriggerProps) {
   return (
     <parts.Trigger>
-      {(trigger: MenuTriggerState) => (
-        // Hidden from agents, which use the Add Menu's own actions.
-        <MenuTrigger {...menuTriggerProps(trigger)} data-agent-hidden="" {...omit(props, "children")}>
-          {props.children ?? <span data-menu-trigger-icon="" aria-hidden="true" />}
-        </MenuTrigger>
+      {(trigger: AddMenuTriggerState) => (
+        <Show
+          when={trigger.direct}
+          fallback={
+            <MenuTrigger {...menuTriggerProps(trigger)} data-agent-hidden="" {...omit(props, "children")}>
+              {props.children ?? <span data-menu-trigger-icon="" aria-hidden="true" />}
+            </MenuTrigger>
+          }
+        >
+          <parts.Direct {...omit(props, "children", "controller", "payload")}>
+            {props.children ?? <span data-menu-trigger-icon="" aria-hidden="true" />}
+          </parts.Direct>
+        </Show>
       )}
     </parts.Trigger>
   );

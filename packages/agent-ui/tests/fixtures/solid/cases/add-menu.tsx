@@ -6,13 +6,13 @@ import { expose } from "../../shared/expose.js";
 
 const { host, action } = addMenuHost();
 
-function Page(props: { motion?: MotionMode; refusing?: boolean; inert?: boolean }) {
+function Page(props: { motion?: MotionMode; refusing?: boolean; inert?: boolean; single?: boolean }) {
   onSettled(() => expose({ kindHost: host }));
   return (
     <div class="p-6">
       <AddMenu
         id="add"
-        items={addItems}
+        items={props.single ? addItems.slice(0, 1) : addItems}
         onAction={
           props.inert
             ? undefined
@@ -32,4 +32,5 @@ export const cases = {
   reduced: () => <Page motion="reduced" />,
   refusing: () => <Page refusing />,
   inert: () => <Page inert />,
+  single: () => <Page single refusing />,
 };

@@ -22,6 +22,8 @@ const parts = createParts(primitive, {
   item: "li",
   image: "img",
   video: "video",
+  icon: "img",
+  open: "span",
   remove: "span",
   retry: "span",
 });
@@ -39,7 +41,7 @@ export const Attachment = defineComponent({
         {
           ...slots,
           default: ({ state }: { state: AttachmentState }) => [
-            h("span", { "data-icon": "" }),
+            state.item?.icon ? h(parts.Icon, { src: state.item.icon }) : h("span", { "data-icon": "" }),
             state.video
               ? h(parts.Video, {
                   key: state.video,
@@ -53,6 +55,7 @@ export const Attachment = defineComponent({
                 : null,
             h("span", { "data-name": "" }, state.item?.name),
             h("span", { "data-detail": "" }, state.detail),
+            h(parts.Open, { value: props.value }),
             h(parts.Retry, { value: props.value }),
             h(parts.Remove, { value: props.value }),
           ],

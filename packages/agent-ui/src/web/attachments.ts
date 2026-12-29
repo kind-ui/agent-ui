@@ -44,13 +44,21 @@ function fill(
     visual.setAttribute("src", src);
     thumbnail.append(visual);
   }
-  const part = (tag: "kind-attachments-remove" | "kind-attachments-retry") =>
+  let icon = el.querySelector(":scope > kind-attachments-icon");
+  if (item.icon && !icon) {
+    icon = document.createElement("kind-attachments-icon");
+    icon.append(document.createElement("img"));
+  }
+  const image = icon?.firstElementChild;
+  if (item.icon && image && image.getAttribute("src") !== item.icon) image.setAttribute("src", item.icon);
+  const part = (tag: "kind-attachments-open" | "kind-attachments-remove" | "kind-attachments-retry") =>
     el.querySelector(`:scope > ${tag}`) ?? document.createElement(tag);
   el.replaceChildren(
-    text("data-icon", ""),
+    item.icon && icon ? icon : text("data-icon", ""),
     ...(thumbnail ? [thumbnail] : []),
     text("data-name", item.name),
     text("data-detail", attachmentDetail(item)),
+    ...(item.onOpen ? [part("kind-attachments-open")] : []),
     part("kind-attachments-retry"),
     part("kind-attachments-remove"),
   );
@@ -113,6 +121,8 @@ export function defineAttachments(): void {
     item: "kind-attachments-item",
     image: { tag: "kind-attachments-image", target: wrappedChild("img"), display: "contents" },
     video: { tag: "kind-attachments-video", target: wrappedChild("video"), display: "contents" },
+    icon: { tag: "kind-attachments-icon", target: wrappedChild("img"), display: "contents" },
+    open: "kind-attachments-open",
     remove: "kind-attachments-remove",
     retry: "kind-attachments-retry",
   });

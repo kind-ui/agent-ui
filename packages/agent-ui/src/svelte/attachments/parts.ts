@@ -6,6 +6,8 @@ export const parts = createParts(attachmentsPrimitive, {
   item: "li",
   image: "img",
   video: "video",
+  icon: "img",
+  open: "span",
   remove: "span",
   retry: "span",
 });
