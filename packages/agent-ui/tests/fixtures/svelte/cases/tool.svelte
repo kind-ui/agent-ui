@@ -1,15 +1,16 @@
 <script module lang="ts">
   import { confirmationHost } from "../../shared/confirmation.js";
 
-  export const variants = ["all", "many-10", "many-500"];
+  export const variants = ["all", "many-10", "many-500", "result-chrome"];
 
   const { host, approve, deny } = confirmationHost();
 </script>
 
 <script lang="ts">
   import type { ToolCall } from "@kind-ui/agent-ui";
-  import type { ToolOptions } from "@kind-ui/agent-ui/core";
-  import { Tool } from "../../../../src/svelte/tool/index.js";
+  import { TOOL_FILE_CHANGE, type ToolOptions, type ToolResult } from "@kind-ui/agent-ui/core";
+  import { Diff } from "../../../../src/svelte/diff/index.js";
+  import { Tool, ToolResults } from "../../../../src/svelte/tool/index.js";
   import { expose } from "../../shared/expose.js";
 
   type Row = Pick<ToolOptions, "status" | "error" | "motion" | "label" | "onApprove" | "onDeny" | "onRetry"> & {
@@ -85,6 +86,18 @@
   });
 </script>
 
+{#snippet resultRenderer(_result: ToolResult)}
+  <Diff id="result-diff" />
+{/snippet}
+
 <div class="flex w-[28rem] flex-col gap-2 p-6"
-  >{#each Object.entries(rows) as [id, box] (id)}<Tool {id} {...box.row}
-  />{/each}</div>
+  >{#if variant === "result-chrome"}<ToolResults
+    renderers={{ [TOOL_FILE_CHANGE]: { render: resultRenderer, chrome: false } }}
+  >
+    <Tool
+      id="result-chrome"
+      resultKind={TOOL_FILE_CHANGE}
+      call={call("change_file", { output: { state: "preliminary", value: { path: "src/example.ts" } } })}
+    />
+  </ToolResults>{:else}{#each Object.entries(rows) as [id, box] (id)}<Tool {id} {...box.row}
+  />{/each}{/if}</div>

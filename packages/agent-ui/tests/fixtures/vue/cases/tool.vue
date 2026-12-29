@@ -1,16 +1,17 @@
 <script lang="ts">
 import { confirmationHost } from "../../shared/confirmation.js";
 
-export const variants = ["all", "many-10", "many-500"] as const;
+export const variants = ["all", "many-10", "many-500", "result-chrome"] as const;
 
 const { host, approve, deny } = confirmationHost();
 </script>
 
 <script setup lang="ts">
 import type { ToolCall } from "@kind-ui/agent-ui";
-import type { ToolOptions } from "@kind-ui/agent-ui/core";
-import { onMounted, shallowRef } from "vue";
-import { Tool } from "../../../../src/vue/tool.js";
+import { TOOL_FILE_CHANGE, type ToolOptions } from "@kind-ui/agent-ui/core";
+import { h, onMounted, shallowRef } from "vue";
+import { Diff } from "../../../../src/vue/diff.js";
+import { Tool, ToolResults } from "../../../../src/vue/tool.js";
 import { expose } from "../../shared/expose.js";
 
 const props = defineProps<{ variant: string; params: URLSearchParams }>();
@@ -55,6 +56,13 @@ const all: Record<string, Row> = {
 const many = (size: number) =>
   Object.fromEntries(Array.from({ length: size }, (_, i) => [`tool-${i}`, { call: call(`tool_${i}`) }]));
 
+const resultRenderers = {
+  [TOOL_FILE_CHANGE]: {
+    render: () => h(Diff, { id: "result-diff" }),
+    chrome: false as const,
+  },
+};
+
 const rows = shallowRef<Record<string, Row>>(
   props.variant === "all" ? all : many(Number(props.variant.slice("many-".length))),
 );
@@ -78,6 +86,13 @@ onMounted(() =>
 
 <template>
   <div class="flex w-[28rem] flex-col gap-2 p-6">
-    <Tool v-for="(row, id) in rows" :id="id" :key="id" v-bind="row" />
+    <ToolResults v-if="props.variant === 'result-chrome'" :renderers="resultRenderers">
+      <Tool
+        id="result-chrome"
+        :result-kind="TOOL_FILE_CHANGE"
+        :call="call('change_file', { output: { state: 'preliminary', value: { path: 'src/example.ts' } } })"
+      />
+    </ToolResults>
+    <Tool v-else v-for="(row, id) in rows" :id="id" :key="id" v-bind="row" />
   </div>
 </template>

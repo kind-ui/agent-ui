@@ -1,7 +1,8 @@
 import type { ToolCall } from "@kind-ui/agent-ui";
-import type { ToolOptions } from "@kind-ui/agent-ui/core";
+import { TOOL_FILE_CHANGE, type ToolOptions } from "@kind-ui/agent-ui/core";
 import { createSignal, For, onSettled } from "solid-js";
-import { Tool } from "../../../../src/solid/tool.js";
+import { Diff } from "../../../../src/solid/diff.js";
+import { Tool, ToolResults } from "../../../../src/solid/tool.js";
 import { confirmationHost } from "../../shared/confirmation.js";
 import { expose } from "../../shared/expose.js";
 
@@ -87,4 +88,22 @@ export const cases = {
   all: () => <Tools rows={initial} />,
   "many-10": () => <Tools rows={many(10)} />,
   "many-500": () => <Tools rows={many(500)} />,
+  "result-chrome": () => (
+    <ToolResults
+      renderers={{
+        [TOOL_FILE_CHANGE]: {
+          render: () => <Diff id="result-diff" />,
+          chrome: false,
+        },
+      }}
+    >
+      <Tool
+        id="result-chrome"
+        resultKind={TOOL_FILE_CHANGE}
+        call={call("change_file", {
+          output: { state: "preliminary", value: { path: "src/example.ts" } },
+        })}
+      />
+    </ToolResults>
+  ),
 };
