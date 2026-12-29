@@ -181,6 +181,8 @@ const resultRenderer = (result: ToolResult | undefined) => {
   if (result.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value)) return drawFileChanges;
 };
 
+const outputNodes = new WeakSet<Node>();
+
 const drawnResults = new WeakMap<
   Element,
   { result: ToolResult; render: ToolResultRenderer; element: Element }
@@ -205,6 +207,7 @@ const drawResult = (output: Element, result: ToolResult | undefined) => {
     return true;
   const element = render(result, drawn?.element);
   element.setAttribute("data-tool-result", "");
+  outputNodes.add(element);
   if (element !== drawn?.element) {
     if (drawn) drawn.element.replaceWith(element);
     else output.append(element);
@@ -267,10 +270,17 @@ const drawInputPart = (input: Element | null, state: ToolState) => {
 
 const filledOutputs = new WeakSet<Element>();
 
+// An output stays this element's while it holds only what this element drew; a host's own content takes it over.
+const ownsOutput = (output: Element) =>
+  filledOutputs.has(output)
+    ? [...output.childNodes].every((node) => outputNodes.has(node))
+    : !output.firstElementChild && !output.textContent?.trim();
+
 const drawOutputPart = (output: Element | null, state: ToolState) => {
   if (!output) return;
   let rendered = false;
-  if (filledOutputs.has(output) || (!output.firstElementChild && !output.textContent?.trim())) {
+  if (!ownsOutput(output)) filledOutputs.delete(output);
+  else {
     filledOutputs.add(output);
     rendered = drawResult(output, state.result);
     if (!state.outputChrome) {
@@ -284,6 +294,7 @@ const drawOutputPart = (output: Element | null, state: ToolState) => {
       template.innerHTML = OUTPUT_PARTS;
       const code = template.content.querySelector("kind-code-block");
       if (code) owned.add(code);
+      for (const node of template.content.childNodes) outputNodes.add(node);
       output.prepend(template.content);
     }
   }
