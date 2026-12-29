@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ComposerTokenKinds,
   type ComposerTriggerRow,
   type ComposerTriggerSection,
   composerPrimitive,
@@ -72,20 +73,26 @@ export function Composer({ children, ...props }: ComposerProps) {
   );
 }
 
-const renderToken = (token: Token) => (
-  <TokenInputToken>
-    {token.label}
-    <TokenInputTokenRemove />
-  </TokenInputToken>
-);
-
-export type ComposerInputProps = ComponentProps<typeof TokenInputEditor> & { children?: ReactNode };
+export type ComposerInputProps = ComponentProps<typeof TokenInputEditor> & {
+  children?: ReactNode;
+  tokenKinds?: ComposerTokenKinds<ReactNode>;
+};
 
 /**
  * The prompt, a Token Input. Props go to its editor: name it with `aria-label`. Put `ComposerTriggerMenu` inside.
  * To cancel a key, like Enter, use `onKeyDownCapture`: the Token Input handles keys before `onKeyDown` runs.
  */
-export function ComposerInput({ children, ...props }: ComposerInputProps) {
+export function ComposerInput({ children, tokenKinds, ...props }: ComposerInputProps) {
+  const renderToken = (token: Token) => {
+    const kind = tokenKinds?.[token.type];
+    return (
+      <TokenInputToken>
+        {kind?.icon}
+        {kind?.render ? kind.render(token) : token.label}
+        <TokenInputTokenRemove />
+      </TokenInputToken>
+    );
+  };
   return (
     <parts.Input>
       {({ tokenInput, hasLengthLimit }) => (
@@ -101,7 +108,7 @@ export function ComposerInput({ children, ...props }: ComposerInputProps) {
   );
 }
 
-const triggerItem = (item: ComposerTriggerRow) => (
+const triggerItem = (item: ComposerTriggerRow, renderItem: ComposerTriggerMenuProps["renderItem"]) => (
   <KindTriggerMenuItem
     key={item.value}
     value={item.value}
@@ -109,9 +116,15 @@ const triggerItem = (item: ComposerTriggerRow) => (
     aria-label={item.label}
     title={item.description}
   >
-    <span data-composer-trigger-label="">{item.label}</span>
-    {item.description ? <span data-description="">{item.description}</span> : null}
-    {item.category ? <span data-composer-category="" aria-hidden="true" /> : null}
+    {renderItem ? (
+      renderItem(item)
+    ) : (
+      <>
+        <span data-composer-trigger-label="">{item.label}</span>
+        {item.description ? <span data-description="">{item.description}</span> : null}
+        {item.category ? <span data-composer-category="" aria-hidden="true" /> : null}
+      </>
+    )}
   </KindTriggerMenuItem>
 );
 
@@ -119,7 +132,12 @@ const triggerItem = (item: ComposerTriggerRow) => (
  * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
  * A category lists its own items under its name, with Back.
  */
-export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenuContent>) {
+export type ComposerTriggerMenuProps = ComponentProps<typeof KindTriggerMenuContent> & {
+  /** Replaces a suggestion's contents without replacing its selectable item. */
+  renderItem?: (item: ComposerTriggerRow) => ReactNode;
+};
+
+export function ComposerTriggerMenu({ renderItem, ...props }: ComposerTriggerMenuProps) {
   return (
     <parts.TriggerMenu>
       {(menu) => (
@@ -143,10 +161,10 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
                     // Group labels are unique: `group` names one section.
                     <TriggerMenuGroup key={`group:${entry.label}`}>
                       <TriggerMenuGroupLabel>{entry.label}</TriggerMenuGroupLabel>
-                      {entry.items.map(triggerItem)}
+                      {entry.items.map((item) => triggerItem(item, renderItem))}
                     </TriggerMenuGroup>
                   ) : (
-                    triggerItem(entry)
+                    triggerItem(entry, renderItem)
                   ),
                 )
               }

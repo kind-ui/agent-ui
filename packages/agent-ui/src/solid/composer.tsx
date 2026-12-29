@@ -2,6 +2,7 @@ import {
   type ComposerSendMenuState,
   type ComposerSendMenuTriggerState,
   type ComposerSteerState,
+  type ComposerTokenKinds,
   type ComposerTriggerRow,
   type ComposerTriggerSection,
   composerPrimitive,
@@ -80,26 +81,31 @@ export function Composer(props: ComposerProps) {
   );
 }
 
-const renderToken = (token: Token) => (
-  <TokenInputToken>
-    {token.label}
-    <TokenInputTokenRemove />
-  </TokenInputToken>
-);
-
-export type ComposerInputProps = ComponentProps<typeof TokenInputEditor> & { children?: JSX.Element };
+export type ComposerInputProps = ComponentProps<typeof TokenInputEditor> & {
+  children?: JSX.Element;
+  tokenKinds?: ComposerTokenKinds<JSX.Element, () => JSX.Element>;
+};
 
 /**
  * The prompt, a Token Input. Props go to its editor: name it with `aria-label`. Put `ComposerTriggerMenu` inside.
  * To cancel a key, like Enter, listen in the capture phase: the Token Input handles keys on its editor first.
  */
 export function ComposerInput(props: ComposerInputProps) {
+  const renderToken = (token: Token) => (
+    <TokenInputToken>
+      {props.tokenKinds?.[token.type]?.icon?.()}
+      <Show when={props.tokenKinds?.[token.type]?.render} fallback={token.label}>
+        {(render) => render()(token)}
+      </Show>
+      <TokenInputTokenRemove />
+    </TokenInputToken>
+  );
   return (
     <parts.Input>
       {(state) => (
         <>
           <TokenInput {...state.tokenInput} renderToken={renderToken}>
-            <TokenInputEditor {...omit(props, "children")} />
+            <TokenInputEditor {...omit(props, "children", "tokenKinds")} />
             {props.children}
           </TokenInput>
           <Show when={state.hasLengthLimit}>
@@ -111,19 +117,24 @@ export function ComposerInput(props: ComposerInputProps) {
   );
 }
 
-const TriggerItem = (props: { row: ComposerTriggerRow }) => (
+const TriggerItem = (props: {
+  row: ComposerTriggerRow;
+  renderItem: ComposerTriggerMenuProps["renderItem"];
+}) => (
   <KindTriggerMenuItem
     value={props.row.value}
     label={props.row.label}
     aria-label={props.row.label}
     title={props.row.description}
   >
-    <span data-composer-trigger-label="">{props.row.label}</span>
-    <Show when={props.row.description}>
-      <span data-description="">{props.row.description}</span>
-    </Show>
-    <Show when={props.row.category}>
-      <span data-composer-category="" aria-hidden="true" />
+    <Show when={!props.renderItem} fallback={props.renderItem?.(props.row)}>
+      <span data-composer-trigger-label="">{props.row.label}</span>
+      <Show when={props.row.description}>
+        <span data-description="">{props.row.description}</span>
+      </Show>
+      <Show when={props.row.category}>
+        <span data-composer-category="" aria-hidden="true" />
+      </Show>
     </Show>
   </KindTriggerMenuItem>
 );
@@ -132,7 +143,12 @@ const TriggerItem = (props: { row: ComposerTriggerRow }) => (
  * Suggests `mentions` after `@` and `commands` after `/` under their groups' headings; choosing one inserts a token.
  * A category lists its own items under its name, with Back.
  */
-export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenuContent>) {
+export type ComposerTriggerMenuProps = ComponentProps<typeof KindTriggerMenuContent> & {
+  /** Replaces a suggestion's contents without replacing its selectable item. */
+  renderItem?: (item: ComposerTriggerRow) => JSX.Element;
+};
+
+export function ComposerTriggerMenu(props: ComposerTriggerMenuProps) {
   return (
     <parts.TriggerMenu>
       {(menu) => (
@@ -140,10 +156,11 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
           triggers={menu.triggers}
           controller={menu.controller}
           onOpenChange={menu.onOpenChange}
+          onSelect={menu.onSelect}
         >
           <TriggerMenuHint data-composer-trigger-hint="" />
           <TriggerMenuStatus data-composer-trigger-status="" />
-          <KindTriggerMenuContent {...props} data-composer-trigger-popup="">
+          <KindTriggerMenuContent {...omit(props, "renderItem")} data-composer-trigger-popup="">
             <parts.TriggerHeading>
               {(heading) => (
                 <>
@@ -162,13 +179,15 @@ export function ComposerTriggerMenu(props: ComponentProps<typeof KindTriggerMenu
                   {(entry) => (
                     <Show
                       when={"type" in entry() && (entry() as ComposerTriggerSection)}
-                      fallback={<TriggerItem row={entry() as ComposerTriggerRow} />}
+                      fallback={
+                        <TriggerItem row={entry() as ComposerTriggerRow} renderItem={props.renderItem} />
+                      }
                     >
                       {(section) => (
                         <TriggerMenuGroup>
                           <TriggerMenuGroupLabel>{section().label}</TriggerMenuGroupLabel>
                           <For each={section().items} keyed={(row) => row.value}>
-                            {(row) => <TriggerItem row={row()} />}
+                            {(row) => <TriggerItem row={row()} renderItem={props.renderItem} />}
                           </For>
                         </TriggerMenuGroup>
                       )}

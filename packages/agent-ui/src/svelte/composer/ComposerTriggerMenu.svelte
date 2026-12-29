@@ -10,7 +10,7 @@
     TriggerMenuHint,
     TriggerMenuStatus,
   } from "@ui-sdk/svelte/trigger-menu";
-  import type { ComponentProps } from "svelte";
+  import type { ComponentProps, Snippet } from "svelte";
   import {
     KindTriggerMenu,
     KindTriggerMenuContent,
@@ -20,19 +20,22 @@
   } from "../internal/trigger-menu/index.js";
   import { parts } from "./parts.js";
 
-  let props: ComponentProps<typeof KindTriggerMenuContent> = $props();
+  let { renderItem, ...props }: ComponentProps<typeof KindTriggerMenuContent> & {
+    renderItem?: Snippet<[ComposerTriggerRow]>;
+  } = $props();
 </script>
 
 {#snippet item(row: ComposerTriggerRow)}
   <KindTriggerMenuItem value={row.value} label={row.label} aria-label={row.label} title={row.description}>
-    <span data-composer-trigger-label="">{row.label}</span>{#if row.description}<span data-description="">{row.description}</span
-      >{/if}{#if row.category}<span data-composer-category="" aria-hidden="true"></span>{/if}
+    {#if renderItem}{@render renderItem(row)}{:else}<span data-composer-trigger-label="">{row.label}</span
+      >{#if row.description}<span data-description="">{row.description}</span
+      >{/if}{#if row.category}<span data-composer-category="" aria-hidden="true"></span>{/if}{/if}
   </KindTriggerMenuItem>
 {/snippet}
 
 <parts.TriggerMenu>
   {#snippet children(menu)}
-    <KindTriggerMenu triggers={menu.triggers} controller={menu.controller} onOpenChange={menu.onOpenChange}>
+    <KindTriggerMenu triggers={menu.triggers} controller={menu.controller} onOpenChange={menu.onOpenChange} onSelect={menu.onSelect}>
       <TriggerMenuHint data-composer-trigger-hint="" /><TriggerMenuStatus data-composer-trigger-status="" />
       <KindTriggerMenuContent {...props} data-composer-trigger-popup="">
         <parts.TriggerHeading>

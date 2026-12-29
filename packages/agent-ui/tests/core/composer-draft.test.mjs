@@ -7,6 +7,43 @@ const { composerPrimitive, draftAfterSettle, isSubmittable } = core;
 
 const d = (text, attachments = []) => ({ text, tokens: [], attachments });
 
+test("custom triggers keep their boundary and do not replace configured mentions", () => {
+  const picked = [];
+  const skill = { value: "format", label: "Format skill" };
+  const composer = composerPrimitive({
+    mentions: [{ value: "file", label: "File" }],
+    triggers: [
+      {
+        char: "@",
+        boundary: "any",
+        items: [skill],
+        onPick: () => assert.fail("built-in mention was replaced"),
+      },
+      { char: "$", boundary: "word", items: [skill], onPick: (item) => void picked.push(item) },
+      { char: "#", boundary: "any", items: [] },
+    ],
+  });
+  const { triggers, onSelect } = composer.api.partState.triggerMenu(composer.get());
+  assert.deepEqual(
+    triggers.map(({ char, type, boundary }) => [char, type, boundary]),
+    [
+      ["@", "mention", undefined],
+      ["$", undefined, "word"],
+      ["#", undefined, "anywhere"],
+    ],
+  );
+  let prevented = false;
+  onSelect("file", { trigger: "@", preventDefault: () => assert.fail("built-in mention was cancelled") });
+  onSelect("format", {
+    trigger: "$",
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
+  assert.deepEqual(picked, [skill]);
+  assert.equal(prevented, true);
+});
+
 test("held send waits for the running turn and leaves the next draft alone", async () => {
   const sent = [];
   const options = { holdSend: true, onSubmit: (draft) => sent.push(draft.text) };

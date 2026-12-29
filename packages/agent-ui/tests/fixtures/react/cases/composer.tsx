@@ -29,6 +29,7 @@ import {
   fixtureMentions,
   history,
   recorder,
+  skillTriggers,
   uploadOptions,
 } from "../../shared/composer.js";
 
@@ -67,6 +68,7 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         controller={controller}
         mentions={fixtureMentions(params)}
         commands={fixtureCommands(params)}
+        {...(params.has("skill-trigger") && { triggers: skillTriggers(params) })}
         history={history}
         accept="image/*,.txt,.md"
         maxSize={3072}
@@ -80,6 +82,8 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         {...(params.has("controlled") ? { value: draft } : {})}
         onValueChange={(value, details) => {
           if ((window as { refuseEdits?: boolean }).refuseEdits) details.cancel();
+          else if (params.has("defer-skill") && value.tokens.length)
+            Object.assign(window, { acceptSkillDraft: () => setDraft(value) });
           else setDraft(value);
         }}
         {...(params.has("stop") ? { onStop } : {})}
@@ -98,12 +102,20 @@ function Full({ params, submitOn, drafts, onSubmit, onStop }: FullProps) {
         <ComposerInput
           aria-label="Prompt"
           placeholder="Ask anything. Type @ to mention, / for commands"
+          {...(params.has("submit-skill") && {
+            tokenKinds: { mention: { render: ({ label }: { label: string }) => `Skill: ${label}` } },
+          })}
           onKeyDownCapture={(event) => {
             if (event.key === "Enter" && (window as { blockEnter?: boolean }).blockEnter)
               event.preventDefault();
           }}
         >
-          <ComposerTriggerMenu container={portal ?? undefined} />
+          <ComposerTriggerMenu
+            container={portal ?? undefined}
+            {...(params.has("skill-trigger") && {
+              renderItem: ({ label }: { label: string }) => <strong>{label} (custom row)</strong>,
+            })}
+          />
         </ComposerInput>
         <ComposerAttach />
         <ComposerRestored />

@@ -1,4 +1,10 @@
 import type { ValueStorage } from "@ui-sdk/core";
+import type { Token } from "@ui-sdk/core/token-input";
+
+/** Custom contents for the chip of each Token Input type. The editor still owns removal. */
+export type ComposerTokenKinds<Node, Icon = Node> = Readonly<
+  Record<string, { icon?: Icon; render?: (token: Token) => Node }>
+>;
 
 /** A mention, command, or a placeholder for text removed from a paste. */
 export type ComposerToken = {
@@ -41,7 +47,7 @@ export const isSubmittable = (draft: ComposerDraft): boolean =>
   draft.attachments.some((attachment) => attachment.error === undefined);
 
 // Tokens are part of `text`, so comparing text compares them too.
-const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
+export const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
   a.text === b.text &&
   a.attachments.length === b.attachments.length &&
   a.attachments.every((attachment, index) => attachment.id === b.attachments[index]?.id);
