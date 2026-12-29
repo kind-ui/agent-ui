@@ -149,12 +149,12 @@ Pass `onNew` to show **New chat**, which calls it with `details.source` saying h
 
 The More button opens the row's menu, and so do a right-click or a long press on its link, Shift+F10 and the context-menu key. It offers **Rename** with `onRename`, **Pin** or **Unpin** with `onPinChange`, **Move up** and **Move down** on a pinned chat with `onReorder`, **Share** with `onShare`, **Archive** with `onArchive` and **Delete** with `onDelete`, each only while its callback is set. Without any of them, rows have no More button.
 
-Pass `rowActions` to add your own items, each with an `id`, a `label`, and optionally an `icon` and `destructive`, after the built-in ones and before **Delete**. Choosing one calls `onRowAction` with the action's `id` and the chat's in `details.threadId`. Define the array once, outside a render.
+Pass `rowActions` to add your own items, each with an `id`, a `label`, and optionally an `icon` and `destructive`, after the built-in ones and before **Delete**. Choosing one calls `onRowAction(id, threadId, details)` with the action's `id` and the chat's. Define the array once, outside a render.
 
 ```tsx
 const rowActions = [{ id: "duplicate", label: "Duplicate" }];
 
-<ThreadList threads={threads} rowActions={rowActions} onRowAction={(id, { threadId }) => run(id, threadId)} />
+<ThreadList threads={threads} rowActions={rowActions} onRowAction={(id, threadId) => run(id, threadId)} />
 ```
 
 **Rename** turns the title into a text field. Enter saves and Escape cancels, and an empty title doesn't save. `onRename` gets the chat's `id` and `details.title`, and the row keeps showing your `title` until you change it. Return a promise to keep renaming locked until it settles; a rejection is announced as "Chat not renamed". F2 on a focused link renames it too.

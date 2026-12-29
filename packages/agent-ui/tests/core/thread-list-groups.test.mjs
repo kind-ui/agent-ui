@@ -101,7 +101,7 @@ test("row actions join the menu and report the thread", () => {
     now: "2026-11-18",
     onArchive: () => {},
     rowActions: [{ id: "copy-id", label: "Copy ID" }],
-    onRowAction: (id, details) => void ran.push([id, details.threadId]),
+    onRowAction: (id, threadId, details) => void ran.push([id, threadId, details.reason, details.source]),
   });
   const { actions } = list.api.menuContentState({ ...list.get(), menuFor: "a" });
   assert.deepEqual(
@@ -111,7 +111,7 @@ test("row actions join the menu and report the thread", () => {
   assert.equal(list.api.rowAction("b", "copy-id"), true);
   assert.equal(list.api.rowAction("b", "missing"), false);
   assert.equal(list.api.rowAction("nobody", "copy-id"), false);
-  assert.deepEqual(ran, [["copy-id", "b"]]);
+  assert.deepEqual(ran, [["copy-id", "b", "imperative", "programmatic"]]);
   list.destroy();
 });
 

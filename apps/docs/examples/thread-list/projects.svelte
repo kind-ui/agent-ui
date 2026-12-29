@@ -30,7 +30,7 @@
     collapsedGroups={folded}
     onCollapsedGroupsChange={(groups: string[]) => (folded = groups)}
     {rowActions}
-    onRowAction={(_: string, { threadId }: { threadId: string }) => {
+    onRowAction={(_: string, threadId: string) => {
       const source = threads.find((thread) => thread.id === threadId);
       if (!source) return;
       const id = crypto.randomUUID();

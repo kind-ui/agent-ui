@@ -219,11 +219,11 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
    */
   rowActions?: ThreadListRowAction[];
   /**
-   * Called by a row action with its `id`; `details.threadId` names the thread. On Web Components it's the `rowaction`
-   * event, whose `detail.value` is the action's id.
+   * Called by a row action with its `id` and the thread's. On Web Components it's the `rowaction` event, whose
+   * `detail.value` is the action's id and `detail.threadId` the thread's.
    */
   onRowAction?:
-    | ((id: string, details: ChangeDetails<ThreadListReason> & { threadId: string }) => void)
+    | ((id: string, threadId: string, details: ChangeDetails<ThreadListReason>) => void)
     | undefined;
 };
 
@@ -1592,10 +1592,21 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       return true;
     };
 
+    // `dispatch` passes a value and its details, so the thread joins them on the way to the host's callback.
     const runRowAction = (actionId: string, threadId: string, event?: Event) =>
       store.get().rowActions.some((action) => action.id === actionId) &&
       known(threadId) &&
-      !dispatch(context, "onRowAction", actionId, { ...details(event), threadId });
+      !dispatch(
+        {
+          options: () => ({
+            onRowAction: (id: string, rest: ChangeDetails<ThreadListReason>) =>
+              context.options().onRowAction?.(id, threadId, rest),
+          }),
+        },
+        "onRowAction",
+        actionId,
+        details(event),
+      );
 
     const toggleGroup = (group: string, collapsed?: boolean, event?: Event) => {
       const { collapsible, collapsedGroups, entries } = store.get();

@@ -33,7 +33,7 @@ export default function ThreadListProjectsExample() {
         collapsedGroups={folded}
         onCollapsedGroupsChange={setFolded}
         rowActions={rowActions}
-        onRowAction={(_, { threadId }) => {
+        onRowAction={(_, threadId) => {
           const source = threads.find((thread) => thread.id === threadId);
           if (!source) return;
           const id = crypto.randomUUID();

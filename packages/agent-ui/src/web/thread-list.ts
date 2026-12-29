@@ -449,6 +449,17 @@ export function defineThreadList(): void {
           ...(!canDelete && { onDelete: undefined }),
           ...(!canLoadMore && { onLoadMore: undefined }),
           ...(!canReorder && { onReorder: undefined }),
+          // `@ui-sdk/web` makes an event of a value and its details, so the thread, the callback's second argument,
+          // joins the details here.
+          onRowAction: (id: string, threadId: string, details: ChangeDetails<ThreadListReason>) => {
+            const { cancel, canceled: _, ...rest } = details;
+            const event = new CustomEvent("rowaction", {
+              detail: { ...rest, value: id, threadId },
+              cancelable: true,
+              composed: true,
+            });
+            if (!el.dispatchEvent(event)) cancel();
+          },
         };
       },
       // Native `select` bubbles from the rename field, and the inner menu and dialog fire events of their own.
@@ -463,7 +474,6 @@ export function defineThreadList(): void {
         onDelete: "threaddelete",
         onLoadMore: "loadmore",
         onReorder: "threadreorder",
-        onRowAction: "rowaction",
         onCollapsedGroupsChange: "collapsedgroupschange",
       },
       render: (el, instance) => {

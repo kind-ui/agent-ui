@@ -21,7 +21,7 @@ const rowActions = [{ id: "duplicate", label: "Duplicate" }];
 const threads = shallowRef(initialThreads);
 const folded = ref(["group:api"]);
 
-function onRowAction(_: string, { threadId }: { threadId: string }) {
+function onRowAction(_: string, threadId: string) {
   const source = threads.value.find((thread) => thread.id === threadId);
   if (!source) return;
   const id = crypto.randomUUID();
