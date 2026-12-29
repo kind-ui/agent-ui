@@ -49,7 +49,7 @@ function Threads(props: { initial: Thread[]; confirmDelete?: boolean; inbox?: bo
         onRename={rename}
         onPinChange={pin}
         onShare={share}
-        onDelete={remove}
+        onDelete={props.view ? undefined : remove}
         confirmDelete={props.confirmDelete}
         hasMore={props.initial.length > 100}
         onLoadMore={loadMore}

@@ -119,7 +119,7 @@
     onRename={rename}
     onPinChange={pin}
     onShare={share}
-    onDelete={remove}
+    onDelete={variant === "archived" ? undefined : remove}
     confirmDelete={variant === "no-confirm" ? false : undefined}
     hasMore={initial.length > 100}
     onLoadMore={loadMore}
