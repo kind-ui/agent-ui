@@ -112,6 +112,48 @@ test("a controlled stash commits only after the matching draft is accepted", () 
   assert.equal(composer.get().stashed, true);
 });
 
+test("ordinary Send abandons an unaccepted controlled stash", () => {
+  const sent = [];
+  const composer = composerPrimitive({
+    value: d("Send this"),
+    draftStash: true,
+    onValueChange: () => {},
+    onSubmit: (draft) => sent.push(draft.text),
+  });
+  assert.equal(composer.api.stashDraft?.(), true);
+  composer.api.submit();
+  assert.deepEqual(sent, ["Send this"]);
+  assert.equal(composer.get().stashed, false);
+});
+
+test("a held message cannot send or be removed while its controlled edit is pending", async () => {
+  const sent = [];
+  const options = {
+    value: d("Follow up"),
+    running: true,
+    holdSend: true,
+    onValueChange: () => {},
+    onSubmit: (draft) => sent.push(draft.text),
+  };
+  const composer = composerPrimitive(options);
+  let held;
+  composer.api.bindHeldQueue((item) => {
+    held = item;
+  });
+  composer.api.submit();
+  composer.setOptions({ ...options, value: d("") });
+  const remove = held.remove;
+  assert.equal(held.edit("keyboard"), true);
+  assert.equal(remove(), false);
+  composer.setOptions({ ...options, running: false, value: d("") });
+  assert.equal(held.send, undefined);
+  await Promise.resolve();
+  assert.deepEqual(sent, []);
+  composer.setOptions({ ...options, running: false });
+  assert.equal(held, undefined);
+  assert.equal(composer.get().value.text, "Follow up");
+});
+
 test("custom send keys match the menu label and override only that mode", () => {
   const sent = [];
   const composer = composerPrimitive({

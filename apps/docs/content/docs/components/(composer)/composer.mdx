@@ -79,7 +79,7 @@ Put your editor in the `input` grid area instead of rendering `ComposerInput`. P
   <ExampleCode example="composer/host-editor" />
 </Example>
 
-Use `textFieldAdapter` from `@ui-sdk/core/trigger-menu` for a textarea or text input. For a rich editor, implement the same adapter with the editor's APIs. Report edits synchronously, with `user: false` and the replaced range when the menu inserts a choice. If your adapter sets `submit`, have it call the Composer form's `requestSubmit()`.
+Use `textFieldAdapter` from `@ui-sdk/core/trigger-menu` for a textarea or text input. For a rich editor, implement the same adapter with the editor's APIs. Report programmatic edits with `user: false` when the menu inserts a choice. If your adapter sets `submit`, have it call the Composer form's `requestSubmit()`. Set the field's disabled state when you disable Composer.
 
 | Layer | Connect the adapter once the editor element exists |
 | --- | --- |
@@ -109,7 +109,7 @@ Enter sends in `steerMode`, Alt+Enter in the other mode, and Shift+Ctrl+Enter or
 
 Pass `stopAndSend={false}` to leave Stop and send out of the menu. It's on by default when `onStop` and `onSteer` are both set.
 
-Set `sendShortcuts={{ queue: "alt+q" }}` to change a send-menu item's key and its label. The keys are `steer`, `queue` and `stop-and-send`. The form still uses `submitOn` for its normal submission shortcut. On Web Components, assign the map to `composer.sendShortcuts`.
+Set `sendShortcuts={{ queue: "alt+q" }}` to change a send-menu item's key and its label. The keys are `steer`, `queue` and `stop-and-send`. Choose a shortcut other than the form's `submitOn` key, which is reserved for normal submission. On Web Components, assign the map to `composer.sendShortcuts`.
 
 A Queue inside the composer docks to its top edge, with **Send now**, **Edit** and **Remove** on each row. Edit and Alt+Up give the text back to the prompt, on its own line, with the reason `queue-edit`.
 
@@ -234,7 +234,7 @@ Pass `suggestion` to preview a prompt in the empty, focused editor. Press Tab to
 
 ### Pasted Secrets
 
-Set `redactSecrets` to check pasted text for supported GitHub tokens, AWS secret access key assignments and private key blocks. Matches become **Secret redacted** chips before the editor stores them, and screen readers hear that a secret was removed. This also checks text taken through `focusOnPaste`. If the scanner hasn't loaded, scanning fails, or the paste is over 256 Ki UTF-16 code units, the composer inserts a placeholder instead of the original text and announces why.
+Set `redactSecrets` to check text pasted into `ComposerInput` or taken through `focusOnPaste` for supported GitHub tokens, AWS secret access key assignments and private key blocks. Matches become **Secret redacted** chips before the editor stores them, and screen readers hear that a secret was removed. If the scanner hasn't loaded, scanning fails, or the paste is over 256 Ki UTF-16 code units, the composer inserts a placeholder instead of the original text and announces why. A host editor must redact its own paste input before reporting it to Composer.
 
 This only checks pasted text and can miss credentials. It doesn't inspect attachments, text someone types, or drafts your app supplies.
 
@@ -297,7 +297,7 @@ The composer measures its own width, not the screen's, so give it one when it si
 
 To keep the row to one line instead, put the controls in `ComposerControls` rather than an element of your own. When they don't fit, the ones at the end move into a popover that **More controls** opens, and come back when there's room. In Svelte, pass them as `items`, a list of snippets; in Web Components, write them inside a `kind-composer-controls`. In React, Vue and Svelte a control mounts anew as it moves, so keep its value in your state, as below, rather than in a `default` prop. Pass one as `ChatComposer`'s `controls` to use it there.
 
-Wrappers with `display: contents` don't add a box to the row. In Web Components, put controls inside such a wrapper only if they can move out of it into More.
+Wrappers with `display: contents` don't add a box to the row. Composer measures the controls inside them and moves each wrapped group together into More.
 
 ```tsx
 <ComposerControls>

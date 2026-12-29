@@ -492,10 +492,20 @@ test("host textarea sends and stops, with a full-width host row and wrapped cont
     (el) => getComputedStyle(el.closest('[data-slot="file-input-dropzone"]') ?? el).gridTemplateAreas,
   );
   expect(areas).toContain('"host host host"');
+  const rowBox = await host.boundingBox();
+  const editorBox = await editor.boundingBox();
+  const gridBox = await editor.locator("..").boundingBox();
+  if (!rowBox || !editorBox || !gridBox) throw new Error("Composer grid did not render");
+  expect(rowBox.y).toBeGreaterThanOrEqual(editorBox.y + editorBox.height);
+  expect(rowBox.width).toBeCloseTo(gridBox.width, -1);
   await expect(page.getByRole("button", { name: "Scope" })).toBeVisible();
   await page.getByRole("button", { name: "More controls" }).click();
   await expect(page.getByRole("button", { name: "Prompt settings" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Scope" }).evaluate((button) => {
+    button.setAttribute("hidden", "");
+  });
+  await expect(page.getByRole("button", { name: "More controls" })).toBeVisible();
   await editor.click();
   await page.keyboard.type("Review @retr");
   await expect(page.getByRole("option", { name: "retry.ts" })).toBeVisible();
@@ -507,6 +517,28 @@ test("host textarea sends and stops, with a full-width host row and wrapped cont
   await page.getByRole("button", { name: "Stop generating" }).click();
   expect(await stops(page)).toHaveLength(1);
   expect(warnings).toEqual([]);
+});
+
+test("a host trigger submits even when the adapter reports only the changed prefix", async ({
+  page,
+}, info) => {
+  test.skip(layerOf(info) !== "react", "Host textarea fixture uses React");
+  const editor = await open(page, "case=host-editor");
+  await editor.pressSequentially("$format");
+  await expect(page.getByRole("option", { name: "format" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => drafts(page)).toEqual(["format"]);
+});
+
+test("a host slash command can send through the form without an adapter submit hook", async ({
+  page,
+}, info) => {
+  test.skip(layerOf(info) !== "react", "Host textarea fixture uses React");
+  const editor = await open(page, "case=host-editor");
+  await editor.pressSequentially("/stat");
+  await expect(page.getByRole("option", { name: "status" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => drafts(page)).toEqual(["/status "]);
 });
 
 test("host attachments block during upload, retry through the host and send alone", async ({
@@ -678,6 +710,40 @@ test("a stashed draft returns only to an empty editor", async ({ page }) => {
   await restore.click();
   await expect(editor).toHaveText("Park this");
   await expect(editor).toBeFocused();
+  expect(await drafts(page)).toEqual([]);
+});
+
+test("Web moves an initially hidden stash control into More without losing its binding", async ({
+  page,
+}, info) => {
+  test.skip(layerOf(info) !== "web", "Uses authored Web control wrappers");
+  const editor = await open(page, "case=full&engine&motion=none");
+  await page.locator("ui-file-input-dropzone").evaluate((grid) => {
+    grid.insertAdjacentHTML(
+      "beforeend",
+      `<kind-composer-controls style="width: 150px">
+        <div style="display: contents"><button type="button" style="width: 75px">Scope</button></div>
+        <div style="display: contents" data-stash-group>
+          <kind-composer-stash hidden style="display: none"><button style="width: 220px">Stash here</button></kind-composer-stash>
+        </div>
+      </kind-composer-controls>`,
+    );
+  });
+  const more = page.getByRole("button", { name: "More controls" });
+  await expect(more).toBeHidden();
+  await page.locator("[data-stash-group] kind-composer-stash").evaluate((el) => {
+    el.removeAttribute("hidden");
+    el.removeAttribute("style");
+  });
+  await editor.pressSequentially("Park this");
+  await more.click();
+  const stash = page
+    .getByRole("dialog", { name: "More controls" })
+    .getByRole("button", { name: "Stash draft" });
+  await expect(stash).toBeVisible();
+  await stash.click();
+  await expect(editor).toHaveText("");
+  await expect(page.getByRole("button", { name: "Restore stashed draft" })).toBeEnabled();
   expect(await drafts(page)).toEqual([]);
 });
 

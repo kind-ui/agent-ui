@@ -6,6 +6,7 @@ import {
   createController,
   createFocusRecovery,
   createInputHistory,
+  isComposing,
   matchesShortcut,
   type SlotDefinition,
   type ValueStorage,
@@ -490,7 +491,7 @@ export type ComposerTriggerDriver = {
 /** Props for the Trigger Menu. */
 export type ComposerTriggerMenuState = {
   triggers: TriggerDefinition[];
-  editor?: TextEditorAdapter | undefined;
+  editor?: TextEditorAdapter;
   controller: TriggerMenuController;
   onOpenChange: (open: boolean) => void;
   onSelect: (value: string, details: TriggerMenuSelectDetails) => void;
@@ -633,12 +634,18 @@ const sendShortcuts = (submitOn: ComposerState["submitOn"], mode: ComposerState[
   } satisfies Record<ComposerSteerMode, string>;
 };
 
+const sendOverride = (shortcut: string | undefined, submitOn: ComposerState["submitOn"]) =>
+  shortcut &&
+  ariaKeyshortcuts(shortcut) !== ariaKeyshortcuts(submitOn === "mod-enter" ? "mod+Enter" : "Enter")
+    ? shortcut
+    : undefined;
+
 const keysOf = (
   submitOn: ComposerState["submitOn"],
   mode: ComposerState["steerMode"],
   overrides: ComposerOptions["sendShortcuts"],
 ): ComposerKeys => {
-  const shortcuts = { ...sendShortcuts(submitOn, mode), ...overrides };
+  const shortcuts = sendShortcuts(submitOn, mode);
   // The Return symbol reads as an arrow, or as an emoji in some fonts, so the key is spelled out: "⌥ Enter".
   const keys = (shortcut: string) => ({
     label: formatShortcut(shortcut)
@@ -647,9 +654,9 @@ const keysOf = (
     aria: ariaKeyshortcuts(shortcut),
   });
   return {
-    steer: keys(shortcuts.steer),
-    queue: keys(shortcuts.queue),
-    "stop-and-send": keys(shortcuts["stop-and-send"]),
+    steer: keys(sendOverride(overrides?.steer, submitOn) ?? shortcuts.steer),
+    queue: keys(sendOverride(overrides?.queue, submitOn) ?? shortcuts.queue),
+    "stop-and-send": keys(sendOverride(overrides?.["stop-and-send"], submitOn) ?? shortcuts["stop-and-send"]),
   };
 };
 
@@ -782,9 +789,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     const editorValue = () => store.get().editor?.getValue() ?? controller.getValue();
     const selection = () => {
       const target = editor();
-      return (
-        target.selection() ?? (!store.get().editor && target.element ? tokenSelection(target.element) : null)
-      );
+      if (!target.element) return null;
+      return target.selection() ?? (!store.get().editor ? tokenSelection(target.element) : null);
     };
     const focusAt = (at: "start" | "end" | number) => {
       if (store.get().disabled || !editor().element) return;
@@ -1014,6 +1020,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     let returningFromStop = false;
     let triggerChoice: TextRange | undefined;
     let triggerSubmit: TextRange | undefined;
+    let hostTriggerText: string | undefined;
     let awaitingTriggerDraft:
       | { before: ComposerDraft; next: ComposerDraft; key: string | undefined }
       | undefined;
@@ -1037,9 +1044,10 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           submitEditor();
       });
     };
-    const submitEditor = () => {
+    const submitEditor = (event?: Event) => {
+      if (store.get().disabled) return;
       const target = editor();
-      if (target.submit) target.submit();
+      if (target.submit) target.submit(event);
       else if (store.get().editor) {
         const form = context.element("root");
         if (form instanceof HTMLFormElement) form.requestSubmit();
@@ -1090,8 +1098,19 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         if (writingInput || edit.type !== "input" || editor() !== target || !target.element) return;
         const range = triggerSubmit;
         triggerSubmit = undefined;
+        const expected = hostTriggerText;
+        hostTriggerText = undefined;
         awaitingTriggerDraft = undefined;
-        readInput(!edit.user && range?.start === edit.range.start && range.end === edit.range.end);
+        if (store.get().disabled) {
+          writeEditor(store.get().value.text);
+          return;
+        }
+        const replaced =
+          range &&
+          (target === tokenInput.editor || target.tokens
+            ? range.start === edit.range.start && range.end === edit.range.end
+            : expected !== undefined && toText(editorValue()) === expected);
+        readInput(!edit.user && !!replaced);
         const query = !edit.user && category === undefined ? triggerController.getQuery() : "";
         const found = readCategory();
         if (!found || !query || matchRanges(found.label, query, "startsWith").length) return;
@@ -1121,6 +1140,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       return () => {
         triggerChoice = undefined;
         triggerSubmit = undefined;
+        hostTriggerText = undefined;
         awaitingTriggerDraft = undefined;
         unlisten();
         unsubscribe();
@@ -1241,13 +1261,23 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         triggerChoice = match;
         queueMicrotask(() => {
           if (triggerChoice === match) triggerChoice = undefined;
-          if (triggerSubmit === match) triggerSubmit = undefined;
+          if (triggerSubmit === match) {
+            triggerSubmit = undefined;
+            hostTriggerText = undefined;
+          }
         });
       }
     };
     const insertCustom: NonNullable<TriggerDefinition["insert"]> = (item, { match }) => {
       // UI SDK calls the rule's insert only if no listener canceled or replaced the default.
-      if (triggerChoice === match) triggerSubmit = match;
+      if (triggerChoice === match) {
+        triggerSubmit = match;
+        const host = store.get().editor;
+        if (host && !host.tokens) {
+          const before = toLabel(host.getValue());
+          hostTriggerText = before.slice(0, match.start) + item.label + before.slice(match.end);
+        }
+      }
       return {
         type: "mention",
         value: String(item.value),
@@ -1268,7 +1298,23 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         return {
           triggers: composerTriggers(mentions, commands, triggerScopes, triggers, insertCustom),
           controller: triggerController,
-          ...(host && { editor: host }),
+          ...(host && {
+            editor: {
+              get element() {
+                return host.element;
+              },
+              get tokens() {
+                return host.tokens ?? false;
+              },
+              textBefore: (length) => host.textBefore(length),
+              selection: () => host.selection(),
+              rectAt: (offset) => host.rectAt(offset),
+              replace: (range, content, options) => host.replace(range, content, options),
+              subscribe: (listener) => host.subscribe(listener),
+              composing: () => host.composing(),
+              submit: submitEditor,
+            },
+          }),
           onOpenChange: onTriggerOpen,
           onSelect: onTriggerSelect,
         };
@@ -1482,7 +1528,13 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       },
     });
     let parkedChange:
-      | { key: string | undefined; before: ComposerDraft; next: ComposerDraft; commit: () => void }
+      | {
+          key: string | undefined;
+          before: ComposerDraft;
+          next: ComposerDraft;
+          commit: () => void;
+          held?: HeldDraft;
+        }
       | undefined;
     const confirmParkedChange = () => {
       if (!parkedChange) return;
@@ -1501,14 +1553,16 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       next: ComposerDraft,
       details: { reason: ComposerValueChangeReason; event?: Event; source?: ChangeSource },
       commit: () => void,
+      held?: HeldDraft,
     ) => {
       if (parkedChange) return false;
       const key = draftKey();
       const before = context.options().value;
       if (!parkChange("value", next, details) || key !== draftKey()) return false;
       if (before) {
-        parkedChange = { key, before, next, commit };
+        parkedChange = { key, before, next, commit, ...(held && { held }) };
         confirmParkedChange();
+        if (held) updateHeld();
       } else {
         if (store.get().value !== next) return false;
         commit();
@@ -1535,7 +1589,13 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     let view: HeldMessage | undefined;
     let nextHeldId = 0;
     const removeHeld = (record: HeldDraft) => {
-      if (holds.get(draftKey()) !== record || record.sending || store.get().disabled) return false;
+      if (
+        holds.get(draftKey()) !== record ||
+        record.sending ||
+        parkedChange?.held === record ||
+        store.get().disabled
+      )
+        return false;
       holds.delete(draftKey());
       updateHeld();
       return true;
@@ -1551,11 +1611,16 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         !draftEmpty(state.value)
       )
         return false;
-      return park(record.draft, { reason: "queue-edit", source }, () => {
-        if (holds.get(draftKey()) === record) holds.delete(draftKey());
-        updateHeld();
-        focusAt("end");
-      });
+      return park(
+        record.draft,
+        { reason: "queue-edit", source },
+        () => {
+          if (holds.get(draftKey()) === record) holds.delete(draftKey());
+          updateHeld();
+          focusAt("end");
+        },
+        record,
+      );
     };
     const sendHeld = (record: HeldDraft) => {
       const { onSubmit } = context.options();
@@ -1565,6 +1630,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       if (
         holds.get(key) !== record ||
         record.sending ||
+        parkedChange?.held === record ||
         running ||
         pending ||
         steerPending ||
@@ -1617,14 +1683,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     const updateHeld = () => {
       const state = store.get();
       const record = holds.get(draftKey());
-      const canSend =
-        !!record &&
-        !record.sending &&
-        canHold(state) &&
-        !state.running &&
-        !state.pending &&
-        !state.steerPending &&
-        !state.disabled;
+      const actionable = !!record && !record.sending && parkedChange?.held !== record && !state.disabled;
+      const canSend = actionable && canHold(state) && !state.running && !state.pending && !state.steerPending;
       const next =
         record &&
         heldView(
@@ -1634,8 +1694,8 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
             record.sending ? "Sending" : record.armed ? "After this turn" : "Send when ready",
           ),
           canSend,
-          canHold(state) && !record.sending && !state.disabled && ownsDraft() && draftEmpty(state.value),
-          !record.sending && !state.disabled,
+          actionable && canHold(state) && ownsDraft() && draftEmpty(state.value),
+          actionable,
         );
       if (next !== view) {
         view = next;
@@ -1680,7 +1740,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       const { onSubmit } = context.options();
       const state = store.get();
       const { value, pending, steerPending, running, disabled } = state;
-      if (disabled || pending || steerPending || parkedChange || !onSubmit || !sendable(state)) return;
+      if (disabled || pending || steerPending || !onSubmit || !sendable(state)) return;
       if (running) {
         if (!canHold(state) || state.held || !ownsDraft()) return;
         const key = draftKey();
@@ -1702,6 +1762,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         return;
       }
       if (canHold(state) && state.held) return;
+      parkedChange = undefined;
       history.reset();
       const submission = onSubmit(value);
       if (!isThenable(submission)) return settle(value, "resolved");
@@ -1843,7 +1904,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     );
 
     const sendKeydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return false;
+      if (event.defaultPrevented || isComposing(event) || store.get().disabled) return false;
       const { canSteer, value, disabled, suggestion } = store.get();
       if (matchesShortcut(event, "Tab")) {
         if (disabled || triggerOpen || !suggestion || value.text !== "") return false;
@@ -1869,21 +1930,16 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       const state = store.get();
       const overrides = context.options().sendShortcuts;
       if (!canSteer) {
-        if (
-          !state.running ||
-          !canHold(state) ||
-          !overrides?.queue ||
-          !matchesShortcut(event, overrides.queue)
-        )
-          return false;
+        const shortcut = sendOverride(overrides?.queue, state.submitOn);
+        if (!state.running || !canHold(state) || !shortcut || !matchesShortcut(event, shortcut)) return false;
         event.preventDefault();
         submitEditor();
         return true;
       }
       const other = otherMode(state);
       const mode = (["stop-and-send", other, state.steerMode] as const).find((mode) => {
-        if (!mode) return false;
-        const shortcut = overrides?.[mode];
+        if (!mode || !offers(state, mode)) return false;
+        const shortcut = sendOverride(overrides?.[mode], state.submitOn);
         if (shortcut) return matchesShortcut(event, shortcut);
         if (mode === "stop-and-send") return matchesShortcut(event, "shift+mod+Enter");
         return (
@@ -1911,7 +1967,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         }
       },
       focusEditor: (at = "end") => focusAt(at),
-      getSelection: selection,
+      getSelection: () => (editor().element ? selection() : undefined),
       bindHostEditor: () => {
         const { submitOn, steerMode, holdSend } = store.get();
         store.set({
@@ -1924,8 +1980,9 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         if (
           !host?.element ||
           !event.composedPath().includes(host.element) ||
+          store.get().disabled ||
           host.composing() ||
-          event.isComposing ||
+          isComposing(event) ||
           event.defaultPrevented ||
           triggerOpen
         )
@@ -2045,20 +2102,33 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         // Each control keeps the width it last had in the row, by its index, so one in "More controls" knows when it
         // fits again; it mounts anew as it moves.
         const widths = new Map<number, number>();
+        const controls = () =>
+          Array.from(el.children)
+            .filter(
+              (child): child is HTMLElement =>
+                child instanceof HTMLElement && child.hasAttribute("data-composer-control"),
+            )
+            .map((control) => {
+              const { display } = getComputedStyle(control);
+              return {
+                index: Number(control.dataset.composerControl),
+                boxes:
+                  display === "contents"
+                    ? composerControlBoxes(control)
+                    : display === "none"
+                      ? []
+                      : [control],
+              };
+            });
         const fit = () => {
           const gap = Number.parseFloat(getComputedStyle(el).columnGap) || 0;
-          const measured = new Map<number, number>();
-          for (const control of controls()) {
-            const owner = control.closest<HTMLElement>("[data-composer-control]");
-            const index = Number(owner?.dataset.composerControl);
-            if (!Number.isInteger(index)) continue;
-            const before = measured.get(index);
-            measured.set(
+          for (const { index, boxes } of controls()) {
+            widths.set(
               index,
-              (before === undefined ? 0 : before + gap) + control.getBoundingClientRect().width,
+              boxes.reduce((width, box) => width + box.getBoundingClientRect().width, 0) +
+                Math.max(0, boxes.length - 1) * gap,
             );
           }
-          for (const [index, width] of measured) widths.set(index, width);
           const total = count();
           const { width, height } = el.getBoundingClientRect();
           // A control that has never been in the row goes there once, so it's measured.
@@ -2081,11 +2151,11 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           // width of 0 before this frame paints.
           release();
         };
-        const controls = () => composerControlBoxes(el);
+        const boxes = () => controls().flatMap((control) => control.boxes);
         const resizes = new ResizeObserver(fit);
         const watched = new Set<Element>();
         const release = () => {
-          const shown = new Set<Element>(controls());
+          const shown = new Set<Element>(boxes());
           for (const control of watched) {
             if (shown.has(control)) continue;
             resizes.unobserve(control);
@@ -2095,7 +2165,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         // Watched as they arrive rather than in `fit`, where a first notification would loop the observer.
         const watch = () => {
           release();
-          for (const control of controls()) {
+          for (const control of boxes()) {
             if (watched.has(control)) continue;
             resizes.observe(control);
             watched.add(control);
@@ -2117,7 +2187,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ["class", "style"],
+          attributeFilter: ["class", "style", "hidden", "data-composer-control"],
         });
         return () => {
           resizes.disconnect();

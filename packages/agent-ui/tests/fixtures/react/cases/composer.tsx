@@ -227,6 +227,15 @@ function HostEditorCase({ onSubmit, onStop }: ReturnType<typeof recorder>) {
         aria-label="Message"
         editor={editor}
         mentions={[{ value: "retry", label: "retry.ts" }]}
+        commands={[{ value: "status", label: "status", send: true }]}
+        triggers={[
+          {
+            char: "$",
+            boundary: "word",
+            items: [{ value: "format", label: "format" }],
+            onPick: () => "submit",
+          },
+        ]}
         onSubmit={onSubmit}
         onStop={onStop}
       >
