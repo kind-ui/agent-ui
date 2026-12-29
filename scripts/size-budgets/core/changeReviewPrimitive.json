@@ -1,4 +1,4 @@
 {
   "limit": 21810,
-  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting. Raised to 20,220 (measured 20,174): Change Review bundles Diff, whose strings moved into messages.diff. Raised 20,220 to 21,380 (measured 21,344) for jsdiff 10 in Diff row parsing. Raised 21,380 to 21,720 (measured 21,682) for Diff row parsing filling a patch from the full text. Raised 21,720 to MEASURED for summaryOnly and File Tree's compaction and reveal (WS6b)."
+  "notes": "Raised 18,450 to 18,551 (measured 18,511) because Change Review shares Diff's file row parser and count formatting. Raised to 20,220 (measured 20,174): Change Review bundles Diff, whose strings moved into messages.diff. Raised 20,220 to 21,380 (measured 21,344) for jsdiff 10 in Diff row parsing. Raised 21,380 to 21,720 (measured 21,682) for Diff row parsing filling a patch from the full text. Raised 21,720 to 21,810 (measured 21,763) for summaryOnly and File Tree's compaction and reveal (WS6b)."
 }
