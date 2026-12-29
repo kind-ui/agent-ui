@@ -95,6 +95,14 @@ Pass `layout="inline"` to put the details in the page without the ring, as on a 
   <ExampleCode example="context-meter/inline" />
 </Example>
 
+### Filling a Row
+
+Pass `block` to make the meter as wide as its row, with its trigger stretched to match, as in a sidebar's footer. The ring and percentage keep their place at the start. It's a boolean option in every layer: `block` in React, Vue, Svelte and Solid, and the `block` attribute on `<kind-context-meter>`.
+
+```tsx
+<ContextMeter used={57_600} size={128_000} block />
+```
+
 ### Where It Compacted
 
 To show where a conversation compacted, add a Status row to the transcript at that point. It's a recipe, not a part:

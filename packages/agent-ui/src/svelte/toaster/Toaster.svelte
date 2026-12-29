@@ -1,6 +1,6 @@
 <!-- Where toasts show: place one near your app's root, then call `toast()` from anywhere. -->
 <script lang="ts">
-  import { TOASTER_MESSAGES, toastRegionQueue, translate } from "@kind-ui/agent-ui/core";
+  import { TOASTER_MESSAGES, toastRegionQueue, toastRemovals, translate } from "@kind-ui/agent-ui/core";
   import {
     createToaster,
     Toast,
@@ -23,8 +23,22 @@
     loading: "running",
   } as const;
 
-  let { motion = "auto", toaster, shortcut, messages, labels, ...props }: ToasterProps = $props();
+  let {
+    motion = "auto",
+    toaster,
+    shortcut,
+    messages,
+    labels,
+    content: toastContent,
+    onRemove,
+    ...props
+  }: ToasterProps = $props();
   const provided = getMessages();
+  const removals = toastRemovals(() => onRemove);
+  const mounted = (id: string) => () => {
+    removals.mount(id);
+    return () => removals.unmount(id);
+  };
   const dismiss = $derived(translate(TOASTER_MESSAGES, { messages: messages ?? provided(), labels })("dismiss"));
 </script>
 
@@ -51,7 +65,9 @@
           data-status={MARKS[toast.type]}
           data-motion={motion}
           aria-hidden="true"
-        ></span>{/if}<div data-toast-text=""><ToastTitle /><ToastDescription /></div>{#if toast.action}<ToastAction
+        ></span>{/if}<div data-toast-text="" {@attach mounted(toast.id)}
+        >{#if toastContent}{@render toastContent(toast)}{:else}<ToastTitle /><ToastDescription />{/if}</div
+      >{#if toast.action}<ToastAction
           data-kind-button="secondary"
           data-kind-size="sm">{@render content(toast.action.label)}</ToastAction
         >{/if}{#if toast.cancel}<ToastClose action={toast.cancel.onCancel} data-kind-button="" data-kind-size="sm"

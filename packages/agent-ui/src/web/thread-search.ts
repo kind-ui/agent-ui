@@ -98,7 +98,10 @@ export function defineThreadSearch(): void {
     },
   );
   // A `false` property otherwise reads as a missing attribute.
-  createParts(threadSearchPrimitive, { ...elements, root: { ...elements.root, defaults: { filter: true } } });
+  createParts(threadSearchPrimitive, {
+    ...elements,
+    root: { ...elements.root, defaults: { filter: true, autoHighlight: true } },
+  });
 }
 
 export type KindThreadSearchEvents = {

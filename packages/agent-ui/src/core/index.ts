@@ -1020,7 +1020,7 @@ export {
 } from "./connection-status/index.js";
 export { CONVERSATION_MESSAGES, type ConversationMessages } from "./conversation/messages.js";
 export { MODEL_SELECTOR_MESSAGES, type ModelSelectorMessages } from "./model-selector/messages.js";
-export { toastRegionQueue } from "./toast-source.js";
+export { toastRegionQueue, toastRemovals } from "./toast-source.js";
 export {
   TOASTER_MESSAGES,
   type ToastAdapter,

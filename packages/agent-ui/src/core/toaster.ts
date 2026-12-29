@@ -140,4 +140,9 @@ export type ToasterOptions = Pick<
      * @default "auto"
      */
     motion?: MotionMode;
+    /**
+     * Called with a toast's id once it has left the page, after its exit animation, so you can drop it from your own
+     * store without cutting the animation short.
+     */
+    onRemove?: ((id: string) => void) | undefined;
   };

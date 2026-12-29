@@ -40,8 +40,8 @@ export type NoticePrimitive = ReturnType<
     NoticeApi,
     {
       root: Slot;
-      icon: Slot;
-      title: Slot<{ label: string }>;
+      icon: Slot<{ icon: unknown }>;
+      title: Slot<{ label: string; heading: unknown }>;
       description: Slot;
       reset: Slot<{ text: string }>;
       actions: Slot;

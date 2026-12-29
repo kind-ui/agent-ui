@@ -401,6 +401,8 @@ export interface PickerAction<Icon = unknown> {
   shortcut?: string;
   /** Whether running it closes the list, over the picker's own `closeOnSelect`. */
   closeOnSelect?: boolean;
+  /** Keeps it from running: the arrow keys skip it, and `run` refuses it. */
+  disabled?: boolean;
 }
 
 /** A tool an MCP server offers, on or off for the agent. */

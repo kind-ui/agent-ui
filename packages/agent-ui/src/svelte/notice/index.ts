@@ -18,10 +18,10 @@ export const parts = withMessages(
 export { default as Notice } from "./Notice.svelte";
 /** The bare root, for arranging the parts yourself. */
 export const NoticeRoot = parts.Root;
-export const NoticeIcon = parts.Icon;
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;
 export const NoticeCopy = parts.Copy;
 export const NoticeDismiss = parts.Dismiss;
+export { default as NoticeIcon } from "./NoticeIcon.svelte";
 export { default as NoticeReset } from "./NoticeReset.svelte";
 export { default as NoticeTitle } from "./NoticeTitle.svelte";

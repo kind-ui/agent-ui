@@ -28,6 +28,17 @@ export type NoticeOptions = LabelOptions<NoticeBaseMessages> & {
    */
   label?: string;
   /**
+   * A title of your own, like translated markup or a link, which each layer renders in the title in place of `label`
+   * (React and Solid an element, Vue a VNode, Svelte a snippet, Web Components a node or text). The title shows with
+   * either. Announcements read only `label`, so pass both for a notice added after the page loads.
+   */
+  heading?: unknown;
+  /**
+   * A mark of your own in place of the variant's status mark, like an icon from your app. The variant still names it.
+   * Types as `heading` does.
+   */
+  icon?: unknown;
+  /**
    * Called once Dismiss has faded the notice out: remove the notice then. Shows Dismiss while set and `dismissible`.
    * Return a promise to wait for it: a rejection brings the notice back.
    */
@@ -66,6 +77,10 @@ export type NoticeState = {
   variant: NoticeVariant;
   /** The title, or empty. */
   label: string;
+  /** The `heading` option. */
+  heading: unknown;
+  /** The `icon` option. */
+  icon: unknown;
   /** Whether `onDismiss` is set and the notice is `dismissible`. */
   canDismiss: boolean;
   /** The `resetsAt` option. */
@@ -109,6 +124,8 @@ export type NoticeBaseConfig<Options extends NoticeOptions, Catalog extends Noti
   /** Whether an `"error"` notice added after the page loaded takes `role="alert"`, in place of its announcement. */
   alertOnError?: boolean;
 };
+
+const titled = (state: NoticeState) => state.label !== "" || state.heading !== undefined;
 
 const MARKS: Record<NoticeVariant, string> = {
   info: "info",
@@ -159,6 +176,8 @@ export const noticeBase = <
     locale: options.messages?.locale,
     variant: variantOf(options),
     label: labelOf(options),
+    heading: options.heading ?? undefined,
+    icon: options.icon ?? undefined,
     canDismiss: options.onDismiss !== undefined && (options.dismissible ?? variantOf(options) !== "error"),
     resetsAt: options.resetsAt,
     compact: options.compact ?? false,
@@ -168,6 +187,8 @@ export const noticeBase = <
     options: {
       variant: "string",
       label: "string",
+      heading: "value",
+      icon: "value",
       onDismiss: "action",
       dismissible: "boolean",
       resetsAt: "string",
@@ -279,7 +300,7 @@ export const noticeBase = <
         attrs: (state, part) => ({
           ...(state.compact
             ? { "aria-label": state.label || state.t(state.variant) }
-            : { "aria-labelledby": state.label ? `${part.id}-title` : undefined }),
+            : { "aria-labelledby": titled(state) ? `${part.id}-title` : undefined }),
           "data-compact": state.compact ? "" : undefined,
           "data-notice-part": "root",
           "data-variant": state.variant,
@@ -288,20 +309,26 @@ export const noticeBase = <
         bind: (el, part) => part.api.bindRoot(el, part),
       }),
       // Named, so the variant has words and not only a color and a glyph.
-      icon: slot({
+      icon: slot<BaseSlotProps, { icon: unknown }>({
         role: "img",
         present: (state) => !state.compact,
-        attrs: (state) => ({
-          "aria-label": state.t(state.variant),
-          "data-notice-part": "icon",
-          "data-status-mark": "",
-          "data-status": MARKS[state.variant],
-          "data-motion": state.motion,
-        }),
+        state: (state) => ({ icon: state.icon }),
+        attrs: (state) => {
+          // A host's own mark replaces the status mark, which would draw over it.
+          const own = state.icon !== undefined;
+          return {
+            "aria-label": state.t(state.variant),
+            "data-notice-part": "icon",
+            "data-own-icon": own ? "" : undefined,
+            "data-status-mark": own ? undefined : "",
+            "data-status": own ? undefined : MARKS[state.variant],
+            "data-motion": state.motion,
+          };
+        },
       }),
-      title: slot<BaseSlotProps, { label: string }>({
-        present: (state) => state.label !== "" && !state.compact,
-        state: (state) => ({ label: state.label }),
+      title: slot<BaseSlotProps, { label: string; heading: unknown }>({
+        present: (state) => titled(state) && !state.compact,
+        state: (state) => ({ label: state.label, heading: state.heading }),
         attrs: (_state, part) => ({ id: `${part.id}-title`, "data-notice-part": "title" }),
       }),
       description: slot({ attrs: () => ({ "data-notice-part": "description" }) }),

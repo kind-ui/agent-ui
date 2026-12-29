@@ -15,10 +15,36 @@ import {
   pickerPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { OptionsOf, Primitive } from "@ui-sdk/core";
-import type { CommandQueryChangeReason } from "@ui-sdk/core/command";
+import type { CommandQueryChangeReason, CommandValueChangeReason } from "@ui-sdk/core/command";
 import { createParts, type PartOptions, type RootOptions, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import { defineInternalCommand } from "./internal/command.js";
+
+/** Elements a host writes into an empty `<kind-picker-command>` with these `slot`s join the parts it fills in. */
+const PICKER_SLOTS = new Set(["search-start", "search-end", "before-list", "footer"]);
+
+function placeSlots(command: Element, slotted: Element[]) {
+  const doc = command.ownerDocument;
+  const wrap = (slot: string) => {
+    const box = doc.createElement("div");
+    box.setAttribute(`data-picker-${slot}`, "");
+    box.append(...slotted.filter((child) => child.getAttribute("slot") === slot));
+    return box.childNodes.length ? box : undefined;
+  };
+  const start = wrap("search-start");
+  const end = wrap("search-end");
+  const input = command.querySelector<Element>("ui-command-input");
+  if (input && (start || end)) {
+    const line = doc.createElement("div");
+    line.setAttribute("data-picker-search", "");
+    input.replaceWith(line);
+    line.append(...[start, input, end].filter((node): node is Element => node !== undefined));
+  }
+  const before = wrap("before-list");
+  if (before) command.querySelector("ui-command-empty")?.before(before);
+  const footer = wrap("footer");
+  if (footer) command.querySelector("ui-command")?.append(footer);
+}
 
 const commandParts =
   "<kind-internal-command><ui-command><ui-command-input><input data-agent-hidden></ui-command-input><ui-command-empty></ui-command-empty><ui-command-list></ui-command-list></ui-command></kind-internal-command>";
@@ -475,8 +501,12 @@ export function pickerElements<P extends Primitive>(
             // Focus moves to the search field as the list opens.
             if (!content.hasAttribute("initial-focus")) content.setAttribute("initial-focus", PICKER_SEARCH);
           }
-          for (const command of el.querySelectorAll(`${tag}-content > ${tag}-command:empty`)) {
+          for (const command of el.querySelectorAll(`${tag}-content > ${tag}-command`)) {
+            if (owned.has(command) || command.querySelector("ui-command")) continue;
+            const slotted = [...command.children];
+            if (slotted.some((child) => !PICKER_SLOTS.has(child.getAttribute("slot") ?? ""))) continue;
             command.innerHTML = commandParts;
+            placeSlots(command, slotted);
             owned.add(command);
           }
           const button = el.querySelector(`${tag}-trigger > button`);
@@ -499,7 +529,9 @@ export function pickerElements<P extends Primitive>(
             else {
               if (!status) {
                 status = el.ownerDocument.createElement("ui-command-status");
-                command.querySelector("ui-command-input")?.after(status);
+                (
+                  command.querySelector("[data-picker-search]") ?? command.querySelector("ui-command-input")
+                )?.after(status);
               }
               if (status.textContent !== commandState.statusText)
                 status.textContent = commandState.statusText;
@@ -559,12 +591,13 @@ export function definePicker(): void {
         onAction: "pickeraction",
         onSelect: "pickerselect",
         onQueryChange: "pickerquerychange",
+        onHighlightChange: "pickerhighlightchange",
       },
       {
         api: ["isOpen", "setOpen", "getValue"],
         template: defaultParts("kind-picker", true),
         can: { canRun: "onAction", canSelect: "onSelect" },
-        defaults: { filter: true, closeOnSelect: true },
+        defaults: { filter: true, closeOnSelect: true, autoHighlight: true },
       },
     ),
   );
@@ -575,6 +608,7 @@ export type KindPickerEvents = {
   pickeraction: UiChangeEvent<string, PickerValueChangeReason>;
   pickerselect: UiChangeEvent<string, PickerValueChangeReason>;
   pickerquerychange: UiChangeEvent<string, CommandQueryChangeReason>;
+  pickerhighlightchange: UiChangeEvent<string | null, CommandValueChangeReason>;
   openchange: UiChangeEvent<boolean, PickerOpenChangeReason>;
 };
 
@@ -587,7 +621,7 @@ export interface KindPickerElement
   extends UiElement<KindPickerEvents>,
     AttributeProperties<
       typeof pickerPrimitive,
-      "api" | "items" | "actions" | "emptyItems" | "value" | "defaultValue" | "open"
+      "api" | "items" | "actions" | "emptyItems" | "value" | "defaultValue" | "open" | "highlight"
     > {
   /**
    * An item's `icon` is an image URL, or an element (such as an `svg`) copied into its row and the trigger. A copy
@@ -600,6 +634,8 @@ export interface KindPickerElement
   get value(): string | null;
   set value(value: string);
   defaultValue?: string | null;
+  /** The highlighted item's `value`, which Enter chooses. Setting it controls the highlight; `null` highlights nothing. */
+  highlight?: string | null;
   open: boolean;
   /** Whether a person can run the `actions`, which fires `pickeraction`. */
   canRun: boolean;
