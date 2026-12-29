@@ -317,7 +317,14 @@ const countsLabel = ({ additions, deletions }: FileTreeRow, t: Translate<FileTre
     .join(", ");
 
 const presentation = (options: FileTreeOptions) => {
-  const { entries = noEntries, label, onSelect, compactFolders: compact = false, loadChildren, motion = "auto" } = options;
+  const {
+    entries = noEntries,
+    label,
+    onSelect,
+    compactFolders: compact = false,
+    loadChildren,
+    motion = "auto",
+  } = options;
   const t = translatorFor(FILE_TREE_MESSAGES, options);
   return {
     t,

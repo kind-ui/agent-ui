@@ -1,8 +1,8 @@
 {
-  "limit": 77496,
+  "limit": 77531,
   "coreDelta": {
     "eager": 1513,
     "total": 1514
   },
-  "notes": "Raised 75,750 to 77,190 (77,152 B measured) for multi-selection, localized selection counts and descriptions, and provider-scoped keys. Those changes and disabled reasons for choice components grew full ./core from 365,433 to 366,946 B eager and from 398,476 to 399,990 B total. Raised to 77,240 (measured 77,197): the shared messages module grew with this PR's plural fallback. Raised to 77,370 (measured 77,329): the shared Picker base names an untitled dialog by its label and hands a virtualized Command every row beside its emptyItems. Raised 77,370 to 77,496 (measured 77,466) for Picker catalog through pickerBase."
+  "notes": "Raised 75,750 to 77,190 (77,152 B measured) for multi-selection, localized selection counts and descriptions, and provider-scoped keys. Those changes and disabled reasons for choice components grew full ./core from 365,433 to 366,946 B eager and from 398,476 to 399,990 B total. Raised to 77,240 (measured 77,197): the shared messages module grew with this PR's plural fallback. Raised to 77,370 (measured 77,329): the shared Picker base names an untitled dialog by its label and hands a virtualized Command every row beside its emptyItems. Raised 77,370 to 77,496 (measured 77,466) for Picker catalog through pickerBase. Raised 77,496 to 77,531 (measured 77,501) after rebasing the localization catalogs and clipboard writer onto main."
 }
