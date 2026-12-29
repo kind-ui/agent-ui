@@ -4,6 +4,7 @@ import type { DiffCommentAnchor, DiffThread } from "../../types/index.js";
 import type { actionSource } from "../action-source.js";
 import type { createListFocus } from "../list-focus.js";
 import type { Translate } from "../messages.js";
+import type { threadStatus } from "../review-thread/base.js";
 import type { plainText } from "../words.js";
 import type { DiffOptions, DiffState } from "./diff.js";
 import type { DiffMessages } from "./messages.js";
@@ -104,6 +105,7 @@ export interface CommentsHost {
   announce: typeof announce;
   actionSource: typeof actionSource;
   plainText: typeof plainText;
+  threadStatus: typeof threadStatus;
   createInputController: typeof createInputController;
   createListFocus: typeof createListFocus;
   createFocusRecovery: typeof createFocusRecovery;
@@ -607,16 +609,11 @@ export function createComments(host: CommentsHost) {
         const resolving = locks.get(key);
         const resolved = thread.resolved === true;
         const stale = outdated.get(thread.path)?.has(key) === true;
-        const status =
-          resolving === true
-            ? host.translate()("resolving")
-            : resolving === false
-              ? host.translate()("reopening")
-              : resolved
-                ? host.translate()("resolved")
-                : stale
-                  ? host.translate()("outdated")
-                  : "";
+        const status = host.threadStatus(
+          host.translate(),
+          { resolving, resolved },
+          stale ? host.translate()("outdated") : "",
+        );
         const error = errors.get(key);
         const lines = rangeOf(thread);
         const t = host.translate();

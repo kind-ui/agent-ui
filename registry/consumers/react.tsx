@@ -44,6 +44,7 @@ import { Question } from "./components/ui/question.js";
 import { Queue } from "./components/ui/queue.js";
 import { Reasoning } from "./components/ui/reasoning.js";
 import { ReasoningEffort } from "./components/ui/reasoning-effort.js";
+import { ReviewThread } from "./components/ui/review-thread.js";
 import { Selection } from "./components/ui/selection.js";
 import { SettingsMenu } from "./components/ui/settings-menu.js";
 import { Sources } from "./components/ui/sources.js";
@@ -184,6 +185,9 @@ const items = {
       label="Weather"
       resource={{ uri: "ui://weather/forecast", mimeType: "text/html;profile=mcp-app", text: "<p>21°C</p>" }}
     />
+  ),
+  "review-thread": (
+    <ReviewThread thread={{ id: "t1", title: "Plan", comments: [{ id: "c1", body: "Looks good." }] }} />
   ),
   diff: <Diff files={[{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }]} />,
   "step-group": (

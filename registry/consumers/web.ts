@@ -36,6 +36,7 @@ import { defineQuestion } from "./components/ui/web/question.js";
 import { defineQueue } from "./components/ui/web/queue.js";
 import { defineReasoning } from "./components/ui/web/reasoning.js";
 import { defineReasoningEffort } from "./components/ui/web/reasoning-effort.js";
+import { defineReviewThread } from "./components/ui/web/review-thread.js";
 import { defineSelection } from "./components/ui/web/selection.js";
 import { defineSettingsMenu } from "./components/ui/web/settings-menu.js";
 import { defineSources } from "./components/ui/web/sources.js";
@@ -133,6 +134,7 @@ for (const define of [
   defineDocument,
   defineGeneratedImage,
   defineDiff,
+  defineReviewThread,
   defineChangeReview,
   definePreviewFrame,
   defineToolFrame,
@@ -222,6 +224,7 @@ const items = {
   task: `<kind-task label="Migrating the users table" default-open></kind-task>`,
   plan: `<kind-plan label="Migration plan" default-open></kind-plan>`,
   diff: `<kind-diff></kind-diff>`,
+  "review-thread": `<kind-review-thread></kind-review-thread>`,
   "change-review": `<kind-change-review></kind-change-review>`,
   "preview-frame": `<kind-preview-frame html="<p>Hello from the preview.</p>"></kind-preview-frame>`,
   "tool-frame": `<kind-tool-frame label="Weather"></kind-tool-frame>`,
@@ -417,6 +420,9 @@ Object.assign(main.querySelector("kind-tool-frame") as HTMLElement, {
 });
 Object.assign(main.querySelector("kind-diff") as HTMLElement, {
   files: [{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }],
+});
+Object.assign(main.querySelector("kind-review-thread") as HTMLElement, {
+  thread: { id: "t1", title: "Plan", comments: [{ id: "c1", body: "Looks good." }] },
 });
 Object.assign(main.querySelector("kind-change-review") as HTMLElement, {
   files: [{ path: "src/app.ts", before: "const a = 1;\n", after: "const a = 2;\n" }],

@@ -35,6 +35,7 @@ export type {
   QueueItem,
   RegenerateOption,
   RetryState,
+  ReviewThread,
   SelectionActionItem,
   SettingsChoice,
   SettingsEntry,

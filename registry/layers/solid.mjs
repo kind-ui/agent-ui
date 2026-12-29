@@ -56,6 +56,7 @@ export default {
     "change-review",
     "file-tree",
     "diff",
+    "review-thread",
     "terminal",
     "stack-trace",
     "test-results",

@@ -198,6 +198,20 @@ const cases = {
     keys: { item: ["i:m1"], pin: ["i:m1"] },
   },
   notice: { options: { variant: "info", label: "Heads up", onDismiss: noop } },
+  reviewThread: {
+    options: {
+      thread: {
+        id: "t",
+        title: "Plan",
+        comments: [{ id: "c1", body: "Why?", canEdit: true, canDelete: true }],
+      },
+      onReply: noop,
+      onResolve: noop,
+      onEditComment: noop,
+      onDeleteComment: noop,
+    },
+    keys: { comment: ["c1"], "comment-edit": ["c1"], "comment-delete": ["c1"] },
+  },
   picker: {
     options: { items: [{ value: "a", label: "A" }], actions: [{ id: "more", label: "More" }], value: "a" },
     keys: { item: ["i:a"] },

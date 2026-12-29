@@ -115,6 +115,15 @@ export type DiffThread = {
   resolved?: boolean;
 } & DiffCommentAnchor;
 
+/** A review thread shown on its own, outside a diff: what Review Thread shows. */
+export interface ReviewThread {
+  id: string;
+  /** What it's about, like "src/cache.ts, line 12". */
+  title?: string;
+  comments: DiffComment[];
+  resolved?: boolean;
+}
+
 /** Omit the coordinates for a comment on the file itself. */
 export type DiffCommentAnchor =
   | { side?: never; line?: never; startLine?: never }
