@@ -100,11 +100,25 @@ Runs of more than 6 unchanged lines keep 3 on each side and fold into **Show N l
 
 If your host already parsed a patch, pass `hunks` instead. Each `DiffHunkInput` has `oldStart`, `oldLines`, `newStart`, `newLines` and `lines`. Keep each line's patch prefix, including the space on context lines. Diff keeps the supplied line numbers.
 
+A patch shows only the lines around its changes. Pass the file's full text beside it, `after` (or `before`), and the lines between and after its changes fold into **Show N lines** too, so a reader can open the whole file. If the text doesn't match the patch's line numbers, it's ignored.
+
+Paths name files in the diff, so they're how you open and decide them. If your files have ids of their own, pass `id` too: Keep, Undo and comment drafts hand it back beside `path`, and `reveal` and `startComment` take either.
+
 ### Load Files on Open
 
 For a large changeset, pass `{ path, loaded: false, additions, deletions }` for each file whose content you haven't fetched. Its counts still contribute to the summary. When an unloaded file opens, `onLoadFile(path)` runs in the browser. Replace the stub in `files` with the loaded file (omit `loaded` or set it to `true`); don't return the file from the callback.
 
 Return a promise to show **Loading changes…** while the request runs. If it rejects, the file shows an error and can be retried by closing and reopening it. In Web Components, set `can-load-file`, handle `loadfile` with the path in `event.detail.value`, and use `event.detail.waitUntil(promise)` to track loading.
+
+### Reveal a Line
+
+`controller.reveal(pathOrId, line?, side?)` opens a file, opens the folded run that holds the line, and scrolls the line into view, like when a person picks a file or a search result elsewhere on the page. Without a line it scrolls to the file's row. `side` is `"new"` by default; pass `"old"` for a line only in the old file. It returns `false` when there's no such file.
+
+`controller.startComment(pathOrId, line?, side?)` does the same and opens the composer on that line, or on the file without one, as pressing its + or **Comment** does. It needs `onComment`, and returns `false` when the line isn't in the file. `controller.pressFileComment(path)` opens a file's comment composer, as the header's **Comment** does. Pass a `createDiffController()` as `controller` to call them; Web Components expose all three on `element.api`.
+
+### Inside a Page That Scrolls
+
+A long file scrolls inside its own box, up to `--kind-diff-max-height`. When the Diff sits in a page or panel that scrolls already, pass that element as `scroller`: files then grow to their full height, the page scrolls them, and a long file still draws only the rows in view of it. In Web Components, `scroller` is a property.
 
 ### File Header Actions
 
@@ -156,7 +170,7 @@ A decided file or change shows **Kept** or **Undone** in its buttons' place, tak
 
 **Undo all** asks first, in place: "Undo all 4 files? This can't be undone." with **Cancel** and **Undo all**. Cancel takes focus. Pass `perChange={false}` when you can only apply whole files, and `keepLabel` and `undoLabel` to rename the buttons.
 
-With a mouse, a row's Keep and Undo show while you hover or focus it, in space that's always kept, so nothing moves. On touch screens and in a narrow diff they always show, as icon buttons named by the path, like "Keep src/app.ts".
+With a mouse, a row's Keep and Undo show while you hover or focus it, in space that's always kept, so nothing moves. A row offering only one of them keeps room for one, `--kind-diff-action-width`. On touch screens and in a narrow diff they always show, as icon buttons named by the path, like "Keep src/app.ts".
 
 ### Streaming
 
@@ -211,5 +225,5 @@ An agent connected with `createAgent` finds the diff by its name and can run the
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/diff/diff.ts" name="DiffAgentActions" type='Pick<DiffApi, "keep" | "undo" | "open" | "expandAll" | "copy" | "comment" | "reply" | "resolve" | "reopen">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-diff>`, `files` is a property; the `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value` (call `event.detail.waitUntil(promise)` to show Keeping… until it settles), and `onOpenChange` fires `openchange`. `view` and `defaultView` are properties too, and `onViewChange` fires `viewchange`. `threads` is a property, and the `can-comment` and `can-resolve` attributes offer comments and Resolve, which fire `comment` and `resolve` with the draft or target as `detail.value`.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-diff>`, `files` and `scroller` are properties; the `can-keep` and `can-undo` attributes offer Keep and Undo, which fire `keep` and `undo` with the target as `detail.value` (call `event.detail.waitUntil(promise)` to show Keeping… until it settles), and `onOpenChange` fires `openchange`. `view` and `defaultView` are properties too, and `onViewChange` fires `viewchange`. `threads` is a property, and the `can-comment` and `can-resolve` attributes offer comments and Resolve, which fire `comment` and `resolve` with the draft or target as `detail.value`.
 </Caption>

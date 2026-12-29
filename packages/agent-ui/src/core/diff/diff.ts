@@ -71,7 +71,12 @@ import {
 } from "./view.js";
 
 /** What Keep or Undo acts on: a file, one of its changes, or with no path every undecided file. */
-export type DiffTarget = { path?: string; change?: number };
+export type DiffTarget = {
+  path?: string;
+  change?: number;
+  /** The file's `id`, when it has one. */
+  id?: string;
+};
 
 /** What kept or undid: a button, K or U on a focused row or change, or a call to the api or an agent. */
 export type DiffActionDetails = ActionDetails & {
@@ -89,6 +94,12 @@ export type DiffOptions = LabelOptions<DiffMessages> & {
   controller?: DiffController;
   /** One file, or a run's changes. With several, a summary with Keep all and Undo all sits above them. */
   files?: DiffFile[];
+  /**
+   * The element that scrolls the Diff, like a review page's own scroller. A long file then draws the rows in that
+   * element's view and grows to its full height, rather than scrolling in a box of its own. Set it once, as the Diff
+   * mounts.
+   */
+  scroller?: HTMLElement | undefined;
   /**
    * Names the region.
    * @default "Changes", or the path of a one-file Diff
@@ -185,6 +196,8 @@ export type DiffState = {
   view: Required<DiffView>;
   /** Whether there's room for the split layout. */
   wide: boolean;
+  /** Whether `scroller` scrolls the files, so their boxes don't. */
+  outerScroll: boolean;
   canKeep: boolean;
   canUndo: boolean;
   keepLabel: string;
@@ -234,7 +247,10 @@ export type DiffPlace = {
   found: boolean;
 };
 
-export type DiffController = Pick<DiffApi, "writeComment" | "submitComment">;
+export type DiffController = Pick<
+  DiffApi,
+  "writeComment" | "submitComment" | "reveal" | "startComment" | "pressFileComment"
+>;
 
 /** Creates a handle for the Diff's `controller` option. */
 export const createDiffController = (): DiffController => createController<DiffController>();
@@ -244,8 +260,18 @@ export type DiffApi = {
   writeComment: (body: string) => void;
   /** Submits the open comment draft. */
   submitComment: () => void;
-  /** @internal */
+  /** Opens a file's comment composer, as its Comment button does, opening the file first. */
   pressFileComment: (path: string, event?: Event) => void;
+  /**
+   * Opens a file, by its path or `id`, shows the folded lines around `line` and scrolls it into view, or the file's
+   * row without a line. Returns whether the file is in the diff and open.
+   */
+  reveal: (path: string, line?: number, side?: "old" | "new") => boolean;
+  /**
+   * Opens the comment composer on a line, by the file's path or `id`, opening the file and showing its folded lines
+   * first; without a line, on the file. Returns whether it could: `onComment` is set and the line is in the diff.
+   */
+  startComment: (path: string, line?: number, side?: "old" | "new") => boolean;
   /** Keeps a file, a change, or with no path every undecided file. Offered while `onKeep` is set and nothing streams. */
   readonly keep: ((path?: string, change?: number, event?: Event) => void) | undefined;
   /** Undoes a file, a change, or with no path every undecided file, without asking. Offered as `keep` is. */
@@ -456,6 +482,7 @@ const flags = (options: DiffOptions, t = translatorFor(DIFF_MESSAGES, options)) 
   undoLabel: options.undoLabel ?? t("undo"),
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
+  outerScroll: options.scroller !== undefined,
 });
 
 /** Whether a patch only grew, so what it held before reads as it did. */
@@ -573,6 +600,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
   options: {
     controller: "value",
     files: "value",
+    scroller: "value",
     label: "string",
     onKeep: "action",
     onUndo: "action",
@@ -678,7 +706,14 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     let commentOnOpen: string | undefined;
 
     const fileOf = (path: string) => filesByPath.get(path);
+    // A line `startComment` named, waiting for its file to open and comments to load.
+    let lineOnOpen: { path: string; line: number; side: "old" | "new" } | undefined;
     function openFileComment() {
+      if (comments && lineOnOpen && store.get().open.includes(lineOnOpen.path)) {
+        const { path, line, side } = lineOnOpen;
+        lineOnOpen = undefined;
+        comments.pressAt(path, side, line);
+      }
       if (!comments || !commentOnOpen || !store.get().open.includes(commentOnOpen)) return;
       const path = commentOnOpen;
       commentOnOpen = undefined;
@@ -910,6 +945,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         if (!onLoadFile || !unloaded.has(path)) fileLoads.delete(path);
       }
       if (commentOnOpen && !filesByPath.has(commentOnOpen)) commentOnOpen = undefined;
+      if (lineOnOpen && !filesByPath.has(lineOnOpen.path)) lineOnOpen = undefined;
       for (const [path, rows] of before) {
         if (!parsed.has(path)) forget(path);
         else if (!continues(rows, parsed.get(path) as DiffRows)) outdate(path);
@@ -1118,7 +1154,9 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         releaseSettled();
         store.set(contents());
       };
-      new Promise((resolve) => resolve(handler(target, details))).then(
+      const id = path === undefined ? undefined : fileOf(path)?.id;
+      const given = id === undefined ? target : { ...target, id };
+      new Promise((resolve) => resolve(handler(given, details))).then(
         () => settle(false),
         () => settle(true),
       );
@@ -1270,9 +1308,82 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
 
     const list = createListFocus<DiffState, FileProps>(context, { slot: "file-trigger" });
 
-    return {
+    const pathOf = (name: string) =>
+      filesByPath.has(name) ? name : context.options().files?.find((file) => file.id === name)?.path;
+    const onLine = (row: DiffRow | undefined, side: "old" | "new", line: number) =>
+      row !== undefined &&
+      !row.lines &&
+      (side === "new"
+        ? row.kind !== "remove" && row.newLine === line
+        : row.kind !== "add" && row.oldLine === line);
+    /** Shows the folded run that holds a line, so its row is in the table. */
+    const unfoldLine = (path: string, side: "old" | "new", line: number) => {
+      const run = tableOf(path).entries.find(
+        ({ row }) => row?.lines && unfolded(row.lines).some((each) => onLine(each, side, line)),
+      );
+      if (run?.row) expandRun(path, run.row.key);
+    };
+    /** Scrolls to a line's row, or the file's, a frame at a time until its file's rows are in the page. */
+    const scrollToLine = (path: string, line: number | undefined, side: "old" | "new") => {
+      let jumped = false;
+      const attempt = (left: number) => {
+        if (destroyed) return;
+        if (line === undefined) {
+          const row = context.element("file", path);
+          if (row) return row.scrollIntoView({ block: "nearest" });
+        } else {
+          const entries = entriesOf(path);
+          const index = entries.findIndex(
+            (entry) =>
+              entry.kind !== "change" &&
+              [entry.row, entry.old, entry.new].some((row) => onLine(row, side, line)),
+          );
+          const entry = entries[index];
+          if (!entry) return;
+          const virtual = virtuals.get(path);
+          if (virtual && !jumped) {
+            jumped = true;
+            virtual.scrollToIndex(index, { align: "center" });
+          }
+          const row = context.element("line", entry.kind === "pair" ? `${entry.key}|${side}` : entry.key);
+          if (row) return row.scrollIntoView({ block: "center" });
+        }
+        if (left > 0 && typeof requestAnimationFrame === "function") requestAnimationFrame(() => attempt(left - 1));
+      };
+      attempt(30);
+    };
+    const reveal: DiffApi["reveal"] = (name, line, side = "new") => {
+      const path = pathOf(name);
+      if (path === undefined) return false;
+      if (!store.get().open.includes(path) && !setOpen(path, true)) return false;
+      if (line !== undefined) unfoldLine(path, side, line);
+      scrollToLine(path, line, side);
+      return true;
+    };
+
+    const api: DiffApi = {
       writeComment: (body: string) => comments?.writeComment(body),
       submitComment: () => comments?.submitComment(),
+      reveal,
+      startComment: (name, line, side = "new") => {
+        const path = pathOf(name);
+        if (path === undefined || !context.options().onComment) return false;
+        if (line === undefined) {
+          api.pressFileComment(path);
+          return store.get().open.includes(path);
+        }
+        if (fileOf(path)?.loaded !== false && !rowsOf(path, side).some((row) => onLine(row, side, line)))
+          return false;
+        lineOnOpen = { path, line, side };
+        if (!store.get().open.includes(path) && !setOpen(path, true)) {
+          lineOnOpen = undefined;
+          return false;
+        }
+        unfoldLine(path, side, line);
+        openFileComment();
+        scrollToLine(path, line, side);
+        return true;
+      },
       pressFileComment: (path, event) => {
         commentOnOpen = path;
         if (!store.get().open.includes(path) && !setOpen(path, true, { reason: "trigger-press", event })) {
@@ -1406,7 +1517,15 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         const stick = createStickToBottom();
         const isWindow = () => ownValue(store.get().windows, path) !== undefined;
         const entryAt = (index: number) => entriesOf(path)[index];
+        const outer = () => context.options().scroller;
         const virtual = createVirtualizer({
+          // In an outer scroller, the rows start where this file's box sits in it.
+          get scrollMargin() {
+            const scroller = outer();
+            if (!scroller) return 0;
+            // Layout offsets don't move as anything scrolls, so neither does the margin.
+            return pageTop(el) + el.clientTop - pageTop(scroller) - scroller.clientTop;
+          },
           count: () => (isWindow() ? entriesOf(path).length : 0),
           estimate: (index) => heightOf(entryAt(index)),
           key: (index) => entryAt(index)?.key ?? String(index),
@@ -1421,25 +1540,28 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
           },
         });
         let unstick: (() => void) | undefined;
-        let connected: { findable: boolean; disconnect: () => void } | undefined;
+        let connected: { findable: boolean; scroller: HTMLElement; disconnect: () => void } | undefined;
         const connect = () => {
+          // The host's scroller is the host's to follow.
           const streaming = store.get().files[path]?.streaming === true;
-          if (streaming && !unstick) unstick = stick.connect(el);
-          if (!streaming && unstick) {
+          const follows = streaming && !outer();
+          if (follows && !unstick) unstick = stick.connect(el);
+          if (!follows && unstick) {
             // A frame later, so it follows the lines that came with the end.
             requestAnimationFrame(unstick);
             unstick = undefined;
           }
           const window = ownValue(store.get().windows, path);
           const findable = window !== undefined && !streaming && window.rows <= FINDABLE_LIMIT;
-          if (connected && (!window || connected.findable !== findable)) {
+          const scroller = outer() ?? el;
+          if (connected && (!window || connected.findable !== findable || connected.scroller !== scroller)) {
             connected.disconnect();
             connected = undefined;
             virtuals.delete(path);
           }
           if (window && !connected) {
             virtuals.set(path, virtual);
-            connected = { findable, disconnect: virtual.connect(el, { findable }) };
+            connected = { findable, scroller, disconnect: virtual.connect(scroller, { findable }) };
             show();
           }
         };
@@ -1505,6 +1627,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         return comments;
       },
     };
+    return api;
   },
   slots: (slot) => ({
     root: slot({
@@ -1518,6 +1641,7 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
         "data-layout": layoutOf(state),
         "data-wrap": state.view.wrap || layoutOf(state) === "split" ? "" : undefined,
         "data-motion": state.motion,
+        "data-outer-scroll": state.outerScroll ? "" : undefined,
         // UI SDK marks a whole component, so every Diff action asks the person while Undo is offered.
         "data-agent-confirm": state.agentConfirm && state.canUndo ? state.t("undoConfirmation") : undefined,
       }),
@@ -1794,7 +1918,11 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
       props: fromFile,
       selects: ownFile,
       present: (state) => state.canKeep || state.canUndo,
-      attrs: (state, { key }) => ({ "data-actionable": state.files[key]?.actionable ? "" : undefined }),
+      attrs: (state, { key }) => ({
+        "data-actionable": state.files[key]?.actionable ? "" : undefined,
+        // How many buttons the row holds, which sizes the room it keeps for them.
+        "data-actions": String(Number(state.canKeep) + Number(state.canUndo)),
+      }),
     }),
     "file-undo": slot<FromFile, Text>({
       props: fromFile,
@@ -2371,6 +2499,14 @@ export const diffPrimitive: DiffPrimitive = definePrimitive<DiffOptions, DiffSta
     closed: true,
   },
 });
+
+/** An element's top in the page's layout, before anything scrolls or transforms it. */
+function pageTop(el: HTMLElement) {
+  let top = 0;
+  for (let node: Element | null = el; node instanceof HTMLElement; node = node.offsetParent)
+    top += node.offsetTop;
+  return top;
+}
 
 function countsOf(added: number, removed: number, name: string): Counts {
   return {

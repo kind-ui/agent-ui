@@ -56,6 +56,11 @@ export interface DiffHunkInput {
 /** One file a run changed, for Diff. Give `patch`, `hunks`, or `before` and `after`. */
 export interface DiffFile {
   path: string;
+  /**
+   * Your own stable name for the file, like a database id, handed back in Keep, Undo and comment targets. The path
+   * stays the key, so paths must still be unique; `reveal` and `startComment` take either.
+   */
+  id?: string;
   /** The path before a rename. */
   oldPath?: string;
   /** Defaults to what the patch's headers say, else `"modified"`. */
@@ -72,7 +77,12 @@ export interface DiffFile {
   additions?: number;
   /** The deletion count to show while `loaded` is `false`. */
   deletions?: number;
+  /**
+   * The file's text before the change. With a `patch` or `hunks`, the full text of either side fills in the
+   * unchanged lines between and after the changes, so they fold into runs a person can show.
+   */
   before?: string;
+  /** The file's text after the change. With a `patch` or `hunks`, it's preferred over `before` for the folded lines. */
   after?: string;
   /**
    * Whether the lines' numbers are real. `false` for changes cut from a snippet, like an agent's edit of a few lines,

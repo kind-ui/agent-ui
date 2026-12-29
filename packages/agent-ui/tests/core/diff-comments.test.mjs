@@ -434,3 +434,19 @@ test("the composer stops waiting for its Textarea after a while", async () => {
     instance.destroy();
   }
 });
+
+test("startComment opens the composer on a line of a file named by its id, and the draft carries the id", async () => {
+  const comments = [];
+  const instance = diffPrimitive({
+    files: [{ ...file, id: "file-1" }],
+    onComment: (comment) => comments.push(comment),
+  });
+  while (!instance.api.comments) await loaded();
+  assert.equal(instance.api.startComment("file-1", 99), false);
+  assert.equal(instance.api.startComment("file-1", 3), true);
+  assert.equal(instance.get().composer.label, "Comment on line 3");
+  instance.api.writeComment("Why?");
+  instance.api.submitComment();
+  assert.deepEqual(comments, [{ path: "a.ts", fileId: "file-1", side: "new", line: 3, body: "Why?" }]);
+  instance.destroy();
+});

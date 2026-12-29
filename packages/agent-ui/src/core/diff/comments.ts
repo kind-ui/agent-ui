@@ -13,6 +13,8 @@ import type { DiffAnchor, TableEntry } from "./table.js";
 /** A comment on a file, on lines of one side, or in a thread. */
 export type DiffCommentDraft = {
   path: string;
+  /** The file's `id`, when it has one. */
+  fileId?: string;
   /** The thread a reply is in. */
   threadId?: string;
   body: string;
@@ -319,6 +321,11 @@ export function createComments(host: CommentsHost) {
     return track(() => handler(draft, details));
   };
 
+  const fileIdOf = (path: string) => {
+    const id = host.context.options().files?.find((file) => file.path === path)?.id;
+    return id === undefined ? {} : { fileId: id };
+  };
+
   const draftOf = (
     lines: Omit<DiffSelection, "path"> | undefined,
     path: string,
@@ -326,6 +333,7 @@ export function createComments(host: CommentsHost) {
     threadId?: string,
   ): DiffCommentDraft => ({
     path,
+    ...fileIdOf(path),
     ...(lines && {
       side: lines.side,
       line: lines.end,
@@ -678,6 +686,22 @@ export function createComments(host: CommentsHost) {
         select(path, selection.side, number, true);
       } else if (target || !line.selected) select(path, line.anchor.side, line.anchor.line, false);
       open({ path }, key);
+    },
+
+    /** Opens the composer on a line of a file, by its number on one side. Returns whether the line is in the table. */
+    pressAt: (path: string, side: "old" | "new", line: number) => {
+      if (!host.context.options().onComment) return false;
+      const entries = host.entries(path);
+      const index = entries.findIndex((entry) =>
+        [...entryAnchors(entry)].some((anchor) => anchor.side === side && anchor.line === line),
+      );
+      const entry = entries[index];
+      if (!entry) return false;
+      saveDraft();
+      select(path, side, line, false);
+      open({ path }, entry.kind === "pair" ? `${entry.key}|${side}` : entry.key);
+      host.reveal(path, index);
+      return true;
     },
 
     /** Escape on a line: forgets lines selected without a composer open. */
