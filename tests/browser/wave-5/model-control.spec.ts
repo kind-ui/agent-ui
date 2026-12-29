@@ -74,7 +74,7 @@ test("the trigger reads the model and effort; the menu holds the toggle, then Mo
   page,
 }) => {
   await load(page);
-  await expect(trigger(page).locator("[data-current]")).toHaveText("Medium");
+  await expect(trigger(page).locator("[data-model-control-effort]")).toHaveText("Medium");
   await expect(page.getByRole("group", { name: NAME })).toBeVisible();
   await trigger(page).click();
   const menu = page.getByRole("menu").first();

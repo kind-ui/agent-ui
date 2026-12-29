@@ -70,16 +70,18 @@ export const settled = (page: Page) =>
   );
 
 // Every attribute and text in a component, so an agent's action and a person's can be compared. Inline styles
-// (motion, measurement) and `tabindex` (where focus went: a pointer moves it, an agent doesn't) are left out, and
-// so is whatever `ignore` matches.
+// (motion, measurement) and where focus went (`tabindex`, and `data-focus-recovered` on a viewport focus recovery
+// moved to: a pointer moves focus, an agent doesn't) are left out, and so is whatever `ignore` matches. A case
+// checks where a person's focus went through `after`.
+const FOCUS_STATE = new Set(["style", "tabindex", "data-focus-recovered"]);
 const signature = (scope: Locator, ignore = ":not(*)") =>
   scope.evaluate(
-    (root, ignored) =>
+    (root, [ignored, left]) =>
       [root, ...root.querySelectorAll("*")]
         .filter((el) => !el.closest(ignored))
         .map((el) => {
           const attributes = [...el.attributes]
-            .filter(({ name }) => name !== "style" && name !== "tabindex")
+            .filter(({ name }) => !left.includes(name))
             .map(({ name, value }) => `${name}=${value}`)
             .sort();
           const text = [...el.childNodes]
@@ -88,7 +90,7 @@ const signature = (scope: Locator, ignore = ":not(*)") =>
             .join("");
           return `${el.localName}[${attributes.join(" ")}]${text}`;
         }),
-    ignore,
+    [ignore, [...FOCUS_STATE]] as const,
   );
 
 export type Conformance = {
@@ -104,13 +106,15 @@ export type Conformance = {
    * closed element keeps the attributes UI SDK wrote when it first opened.
    */
   ignore?: string;
+  /** Checks the page after the person's input, such as where focus went, which the comparison leaves out. */
+  after?: (page: Page) => Promise<void>;
 };
 
 /** Runs the action through `act` and through a person's input on fresh pages, and compares the two. */
 export async function expectSameAsPerson(
   page: Page,
   open: (page: Page) => Promise<void>,
-  { target, action, args, before, pointer, ignore }: Conformance,
+  { target, action, args, before, pointer, ignore, after }: Conformance,
 ) {
   const scope = page.locator(`[id="${target.id}"]`);
   await open(page);
@@ -138,4 +142,5 @@ export async function expectSameAsPerson(
   await pointer(page);
   await expect.poll(() => signature(scope, ignore)).toEqual(byAgent);
   expect((await host(page)).calls).toEqual(calls);
+  await after?.(page);
 }

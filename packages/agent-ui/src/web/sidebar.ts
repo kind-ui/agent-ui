@@ -1,6 +1,7 @@
 import {
   type ShortcutOption,
   type SidebarApi,
+  type SidebarLayoutChangeDetails,
   type SidebarOpenChangeReason,
   type SidebarOptions,
   type SidebarState,
@@ -100,7 +101,8 @@ const draw = (el: HTMLElement, api: SidebarApi, state: SidebarState) => {
 /**
  * `<kind-sidebar label="Chats">` holds a `kind-sidebar-panel` and a `kind-sidebar-inset`, with a
  * `kind-sidebar-trigger` around a `button` anywhere inside. It puts them in a Resizable, with its resize handle, or
- * turns the panel into a modal drawer where it stands under `overlay-below`. Opening and closing fires `openchange`.
+ * turns the panel into a modal drawer where it stands under `overlay-below`. Opening and closing fires `openchange`,
+ * and a change of the panel's width `sidebarlayoutchange`.
  */
 export function defineSidebar(): void {
   if (customElements.get("kind-sidebar")) return;
@@ -109,6 +111,8 @@ export function defineSidebar(): void {
     root: {
       tag: "kind-sidebar",
       display: "block",
+      // The inner Resizable fires its own composed `layoutchange`.
+      events: { onLayoutChange: "sidebarlayoutchange" },
       // Without it, `defaultOpen = false` reads as a missing attribute.
       defaults: { defaultOpen: true },
       state: {
@@ -117,7 +121,7 @@ export function defineSidebar(): void {
           set: (api, open) => api.setExpanded(!!open),
         },
       },
-      api: ["isExpanded", "setExpanded"],
+      api: ["isExpanded", "setExpanded", "resetSize"],
       render: (el, instance) => {
         const api = instance.api as SidebarApi;
         const redraw = () => draw(el, api, instance.get() as SidebarState);
@@ -150,6 +154,9 @@ export function defineSidebar(): void {
 
 export type KindSidebarEvents = {
   openchange: UiChangeEvent<boolean, SidebarOpenChangeReason>;
+  sidebarlayoutchange: CustomEvent<
+    Omit<SidebarLayoutChangeDetails, "cancel" | "canceled"> & { value: number[] }
+  >;
 };
 
 export interface KindSidebarElement
@@ -159,7 +166,7 @@ export interface KindSidebarElement
   storage?: SidebarOptions["storage"];
   /** Keys that open it, `false` for none, or a `ShortcutBinding` your app's keymap runs. As an attribute, keys only. */
   shortcut?: ShortcutOption | undefined;
-  api: Pick<SidebarApi, "isExpanded" | "setExpanded">;
+  api: Pick<SidebarApi, "isExpanded" | "setExpanded" | "resetSize">;
 }
 
 declare global {

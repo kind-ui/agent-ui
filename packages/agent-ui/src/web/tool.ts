@@ -235,6 +235,30 @@ const drawInput = (input: Element, view: ToolInputView | undefined) => {
   return true;
 };
 
+// Inputs this element filled in, which it may empty for a renderer or a hidden input and fill again.
+const filledInputs = new WeakSet<Element>();
+
+/**
+ * Fills an empty input with its heading and code block, or, only over an input this element filled in, puts its
+ * kind's renderer in their place, or leaves it empty while `inputHidden`, as React's input renders only its children.
+ */
+const drawInputPart = (input: Element | null, state: ToolState) => {
+  if (!input || !(filledInputs.has(input) || !input.firstElementChild)) return input;
+  filledInputs.add(input);
+  if (!state.inputHidden && !drawInput(input, state.inputView)) {
+    if (!input.querySelector(":scope > kind-code-block")) {
+      input.replaceChildren();
+      return fillParts(input, INPUT_PARTS);
+    }
+    return input;
+  }
+  if (state.inputHidden) drawInput(input, undefined);
+  for (const child of [...input.children]) {
+    if (!child.hasAttribute("data-tool-input-view")) child.remove();
+  }
+  return input;
+};
+
 const toolKind = (tool: KindToolElement) => tool.resultKind ?? tool.call?.name;
 
 const mounted = new WeakSet<Element>();
@@ -301,7 +325,7 @@ export function defineTool(): void {
           if (approval) writeApproval(approval, api.approvalState(state));
           fill(el.querySelector("kind-tool-error"), state.errorMessage);
           fill(el.querySelector("kind-tool-retry > button"), "Retry");
-          const input = fillParts(el.querySelector("kind-tool-input"), INPUT_PARTS);
+          const input = drawInputPart(el.querySelector("kind-tool-input"), state);
           const inputCode = input?.querySelector<KindCodeBlockElement>(":scope > kind-code-block");
           if (
             state.command &&
@@ -316,15 +340,6 @@ export function defineTool(): void {
             el.querySelector("kind-tool-command-toggle > button"),
             state.commandExpanded ? "Show less" : "Show more",
           );
-          // Only over the input this element filled in, as results are.
-          const inputDrawn =
-            !!input && !!inputCode && owned.has(inputCode) && drawInput(input, state.inputView);
-          if (input && inputCode && owned.has(inputCode)) {
-            for (const child of input.children) {
-              if (child instanceof HTMLElement && !child.hasAttribute("data-tool-input-view"))
-                write(child, "hidden", inputDrawn);
-            }
-          }
           label(inputCode, state.inputLabel);
           if (inputCode) {
             write(inputCode, "code", state.input);
