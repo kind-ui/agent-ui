@@ -183,12 +183,13 @@ const startOpening = (el: HTMLElement) => {
   if (!el.hasAttribute("data-starting-style")) return;
   el.removeAttribute("data-starting-style");
   const now = el.ownerDocument.timeline?.currentTime;
-  // Some engines move the timeline only on frames, so after an idle spell it lags the press and would skip the
-  // transition ahead; it then starts in the next frame, as UI SDK would.
   const clock = el.ownerDocument.defaultView?.performance.now();
-  if (typeof now !== "number" || clock === undefined || clock - now > 20) return;
+  if (typeof now !== "number" || clock === undefined) return;
+  // The timeline moves only on frames, so it lags the press by up to a frame plus the press's own work, and after an
+  // idle spell by much more. Starting no earlier than a frame before now keeps the transition from skipping ahead.
+  const start = Math.max(now, clock - 16);
   for (const animation of el.getAnimations?.() ?? [])
-    if (animation.pending && "transitionProperty" in animation) animation.startTime = now;
+    if (animation.pending && "transitionProperty" in animation) animation.startTime = start;
 };
 
 export const bindStepPanel = (el: HTMLElement, options: StepPanelOptions): (() => void) => {
