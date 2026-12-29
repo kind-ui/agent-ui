@@ -913,9 +913,12 @@ export {
 // wave-6-task-4: Sidebar
 
 export {
+  createSidebarController,
   type SidebarApi,
+  type SidebarController,
   type SidebarHandleState,
   type SidebarInsetState,
+  type SidebarLayoutChangeDetails,
   type SidebarOpenChangeReason,
   type SidebarOptions,
   type SidebarPanelState,

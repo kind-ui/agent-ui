@@ -53,7 +53,7 @@ Write `SidebarPanel`, `SidebarHandle` and `SidebarInset` in reading order. With 
 
 ### Opening and Closing
 
-The panel starts open. Pass `defaultOpen={false}` to start it closed, or `open` and `onOpenChange` to control it. The trigger toggles it, and so do Enter on the handle and a double-click on it. Dragging the handle past the panel's midpoint closes it too. `onOpenChange` gets why: `trigger-press`, `handle`, `drag` (the handle, or a swipe that shuts the drawer), `shortcut`, `outside-press` or `escape-key` from the drawer, `breakpoint` when the window crosses `overlayBelow`, or `imperative` from the api, like an agent's `expand`.
+The panel starts open. Pass `defaultOpen={false}` to start it closed, or `open` and `onOpenChange` to control it. The trigger toggles it, and so does Enter on the handle. A double-click on the handle opens a closed panel, and gives an open one back its width (see [Sizes](#sizes)). Dragging the handle past the panel's midpoint closes it too. `onOpenChange` gets why: `trigger-press`, `handle`, `drag` (the handle, or a swipe that shuts the drawer), `shortcut`, `outside-press` or `escape-key` from the drawer, `breakpoint` when the window crosses `overlayBelow`, or `imperative` from the api, like an agent's `expand`.
 
 ```tsx
 const [open, setOpen] = useState(true);
@@ -71,6 +71,51 @@ The panel starts at `defaultSize`, 280px, and resizes between `minSize`, 220px, 
 
 ```tsx
 <Sidebar label="Chats" defaultSize="260px" minSize="200px" maxSize="360px" collapsedSize="48px">
+```
+
+A double-click on the open panel's handle gives it back `resetSize`, which is `defaultSize` unless you pass another. To do the same from your own button or menu, pass a `controller` from `createSidebarController()` and call `controller.resetSize()`. It returns `false` and changes nothing while the panel is closed, a drawer, or already that wide. The controller also has `isExpanded()` and `setExpanded(open)`.
+
+```tsx
+import { createSidebarController } from "@kind-ui/agent-ui/core";
+
+const [controller] = useState(createSidebarController);
+
+<Sidebar label="Chats" controller={controller} resetSize="280px">
+  …
+</Sidebar>
+<button type="button" onClick={() => controller.resetSize()}>Reset width</button>
+```
+
+In Vue, Svelte and Solid, make the controller once in the component's setup and pass it the same way; on a `kind-sidebar`, set it as the `controller` property.
+
+Change `minSize` or `maxSize` while the panel is open, like when your app's window or layout changes, and the panel fits into the new bounds in the next frame, rather than waiting for the next drag.
+
+### Layout Changes
+
+`onLayoutChange` runs before the panel and the page change width, with each one's share of the sidebar in percent, in the order you wrote them, and why: `drag`, `step-key` for the arrow keys, `collapse` for opening and closing, `handle-reset` for a double-click or `resetSize()`, `resize` when the window or the bounds change, or `imperative`. Call `details.cancel()` to keep the layout as it is. It runs on every step of a drag, so save a width once it settles, in `onOpenChange` or after the drag, rather than on each call. A double-click that resets the width doesn't report the collapse UI SDK Resizable would otherwise make.
+
+```tsx
+<Sidebar
+  label="Chats"
+  onLayoutChange={([panel], details) => {
+    if (details.reason === "drag") setWidth(panel);
+  }}
+>
+```
+
+### Insets and the Grab Area
+
+Three tokens, set on the sidebar or above it, fit the panel around your app's own chrome:
+
+- `--kind-sidebar-inset` is the panel's padding, beside the page and as a drawer, like `env(safe-area-inset-top) 0 0` under a notch or a title bar drawn over the window. It takes any `padding` value, 0 by default.
+- `--kind-sidebar-offset` is how far the drawer starts below the top of the window, for a header or title bar it shouldn't cover, 0 by default.
+- `--kind-sidebar-grab` is how far a closed panel's handle reaches into the page, 12px by default. Closed, the handle sits on the window's edge with half its hit area outside it, so the extra reach keeps it easy to grab.
+
+```css
+.app {
+  --kind-sidebar-inset: env(safe-area-inset-top) 0 0;
+  --kind-sidebar-offset: 48px;
+}
 ```
 
 ### Narrow Screens
@@ -134,10 +179,10 @@ The sidebar has no shortcut by default. Pass one, like `shortcut="mod+b"`, to op
 
 ### Agent
 
-An agent connected with `createAgent` finds the sidebar by its `label` and reads `expanded`, whether the panel shows, `open`, whether it shows as a drawer, and `overlay`, whether it's a drawer. `expand` is offered while the panel is closed, and `collapse` while it's open; the reason is `imperative`. Neither needs a person to confirm.
+An agent connected with `createAgent` finds the sidebar by its `label` and reads `expanded`, whether the panel shows, `open`, whether it shows as a drawer, and `overlay`, whether it's a drawer. `expand` is offered while the panel is closed, and `collapse` while it's open; the reason is `imperative`. `resetSize` gives the open panel its `resetSize` back, with the reason `handle-reset`, and fails with "changed nothing" while the panel is closed or already that wide. None needs a person to confirm.
 
-<auto-type-table path="../../../../../../packages/agent-ui/src/core/sidebar/sidebar.ts" name="SidebarAgentActions" type='Pick<SidebarApi, "expand" | "collapse">' />
+<auto-type-table path="../../../../../../packages/agent-ui/src/core/sidebar/sidebar.ts" name="SidebarAgentActions" type='Pick<SidebarApi, "expand" | "collapse" | "resetSize">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. Call `defineSidebar()`, then write a `<kind-sidebar>` holding a `kind-sidebar-panel` and a `kind-sidebar-inset` in reading order, with a `kind-sidebar-trigger` around a `button` anywhere inside. Each prop is a kebab-case attribute, so `defaultSize` is `default-size` and `overlayBelow` is `overlay-below`; set `storage` as a property, and `open` is a property too. Opening and closing fires `openchange`.
+  Runs in React, Vue, Svelte, Solid and Web Components. Call `defineSidebar()`, then write a `<kind-sidebar>` holding a `kind-sidebar-panel` and a `kind-sidebar-inset` in reading order, with a `kind-sidebar-trigger` around a `button` anywhere inside. Each prop is a kebab-case attribute, so `defaultSize` is `default-size` and `overlayBelow` is `overlay-below`; set `storage` and `controller` as properties, and `open` is a property too. Opening and closing fires `openchange`, and a layout change fires `sidebarlayoutchange`, with the layout as `detail.value` and the reason as `detail.reason`; `event.preventDefault()` cancels it. `element.api.resetSize()` resets the width, as `controller.resetSize()` does.
 </Caption>

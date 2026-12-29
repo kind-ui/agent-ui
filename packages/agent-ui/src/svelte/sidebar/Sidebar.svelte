@@ -24,6 +24,7 @@
       autoSaveId={resizable.autoSaveId}
       storage={resizable.storage}
       onLayoutCommit={resizable.onLayoutCommit}
+      onLayoutChange={resizable.onLayoutChange}
     >
       {@render content?.()}
     </KindResizable>

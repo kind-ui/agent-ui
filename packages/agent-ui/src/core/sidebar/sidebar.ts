@@ -3,6 +3,7 @@ import {
   bindViewport,
   type ChangeDetails,
   createChange,
+  createController,
   css,
   formatShortcut,
   type PopupState,
@@ -25,7 +26,7 @@ import { bindShortcut, type ShortcutOption, shortcutAttribute, shortcutKeys } fr
 
 /**
  * Why the sidebar opened or closed. `"trigger-press"`: its trigger. `"handle"`: Enter, Home or End on the resize
- * handle, or a double-click on it. `"drag"`: the handle dragged past the panel's midpoint, or the drawer swiped shut.
+ * handle, or a double-click on it while the panel is closed. `"drag"`: the handle dragged past the panel's midpoint, or the drawer swiped shut.
  * `"shortcut"`: the `shortcut`. `"outside-press"` and `"escape-key"`: the drawer dismissed. `"breakpoint"`: the
  * window crossed `overlayBelow`, which closes the drawer the panel turns into and gives the panel back its own
  * state. `"imperative"`: an `api` call, like an agent's `expand`.
@@ -42,6 +43,13 @@ export type SidebarOpenChangeReason =
 
 /** The edge a sidebar's panel sits on: `"start"` and `"end"` follow the writing direction. */
 export type SidebarSide = "start" | "end";
+
+/**
+ * What `onLayoutChange` gets beside the layout, UI SDK Resizable's: why it changes (`"drag"`, `"step-key"`,
+ * `"collapse"`, `"handle-reset"`, `"resize"` or `"imperative"`), the event behind it, and `cancel()` to keep the layout
+ * as it is.
+ */
+export type SidebarLayoutChangeDetails = ChangeDetails<ResizableLayoutChangeReason>;
 
 export type SidebarOptions = {
   /**
@@ -80,6 +88,18 @@ export type SidebarOptions = {
    */
   maxSize?: ResizableSize;
   /**
+   * The width a double-click on the open panel's handle, and `resetSize()`, give it back. Takes the same sizes as
+   * `defaultSize`.
+   * @default the `defaultSize`
+   */
+  resetSize?: ResizableSize;
+  /**
+   * Called before the panel and the page change width, with each one's share of the sidebar in percent, in the order
+   * you wrote them, and why. `details.cancel()` keeps the layout as it is. It runs on every step of a drag, so save a
+   * width once it settles rather than on each call.
+   */
+  onLayoutChange?: (layout: number[], details: SidebarLayoutChangeDetails) => void;
+  /**
    * The panel's width while closed: 0 hides it, a rail width like `"48px"` keeps its icons in view.
    * @default "0px"
    */
@@ -92,6 +112,8 @@ export type SidebarOptions = {
   storageKey?: string;
   /** Where `storageKey` saves: anything with `getItem` and `setItem`, like a cookie a server can read. */
   storage?: ResizableStorage;
+  /** A handle from `createSidebarController()`, to reset the panel's width or open and close it from outside. */
+  controller?: SidebarController;
   /**
    * The media query under which the panel turns into a modal drawer, read in the browser. An empty string keeps
    * the panel beside the page at every width.
@@ -154,6 +176,7 @@ export type SidebarState = Partial<Omit<PopupState, "open">> & {
 };
 
 type LayoutCommitDetails = { reason: ResizableLayoutChangeReason; event?: Event | undefined };
+type LayoutChangeDetails = SidebarLayoutChangeDetails;
 
 /** What the root hands UI SDK Resizable, which it renders around the parts while the panel is beside the page. */
 export type SidebarRootState = {
@@ -165,6 +188,7 @@ export type SidebarRootState = {
     autoSaveId: string | undefined;
     storage: ResizableStorage | undefined;
     onLayoutCommit: (layout: number[], details: LayoutCommitDetails) => void;
+    onLayoutChange: (layout: number[], details: LayoutChangeDetails) => void;
   };
 };
 
@@ -220,10 +244,20 @@ export type SidebarApi = {
    * bridge opens a component with `setOpen` and an `open` state that's false as a popup, then closes it again.
    */
   setExpanded: (open: boolean) => boolean;
+  /**
+   * Gives the open panel its `resetSize`, else its `defaultSize`, as a double-click on the handle does. Returns `false`
+   * while the panel is closed or a drawer, or when it's already that wide.
+   */
+  resetSize: (event?: Event) => boolean;
   /** Opens a closed panel and closes an open one. Called by the trigger and the shortcut. */
   toggle: (reason: "trigger-press" | "shortcut", event?: Event) => void;
   /** Reports a layout change a person made on the handle. Called by the Resizable's `onLayoutCommit`. */
   layoutCommit: (reason: ResizableLayoutChangeReason, event?: Event) => void;
+  /**
+   * Turns a double-click that would close the open panel into a reset, and passes every other change to
+   * `onLayoutChange`. Called by the Resizable's `onLayoutChange`.
+   */
+  layoutChange: (layout: number[], details: LayoutChangeDetails) => void;
   /** The modal drawer the panel becomes on a narrow screen, once its module has loaded. */
   overlay: () => SidebarOverlay | undefined;
   /** Follows `overlayBelow`, the shortcut and, on Web Components, the composed Resizable's events. */
@@ -318,6 +352,12 @@ const hasSaved = (key: string | undefined, storage: ResizableStorage | undefined
   }
 };
 
+/** What a `controller` from `createSidebarController()` calls, once its sidebar has attached it. */
+export type SidebarController = Pick<SidebarApi, "resetSize" | "isExpanded" | "setExpanded">;
+
+/** A handle for the `controller` option, to reset a sidebar's width or open and close it from outside. */
+export const createSidebarController = (): SidebarController => createController<SidebarController>();
+
 export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
   SidebarOptions,
   SidebarState,
@@ -335,7 +375,10 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     minSize: "string",
     maxSize: "string",
     collapsedSize: "string",
+    resetSize: "string",
+    onLayoutChange: "callback",
     storageKey: "string",
+    controller: "value",
     storage: "value",
     overlayBelow: "string",
     shortcut: shortcutAttribute,
@@ -460,6 +503,35 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
     };
     store.subscribe(sync);
 
+    const panelShare = () => controller.getLayout()?.[store.get().side === "end" ? 1 : 0];
+
+    // UI SDK Resizable reads the panels' bounds again only when something resizes them, so a new `minSize` or
+    // `maxSize` would wait for the next drag. Resizing the open panel to its width a frame later, once the
+    // Resizable panel has its new bounds, fits it into them.
+    let bounds = [store.get().minSize, store.get().maxSize];
+    const refit = () => {
+      const share = panelShare();
+      if (store.get().overlay || !attached() || !panelOpen() || share === undefined) return;
+      controller.resize(panelId, share, { reason: "resize" });
+    };
+    store.subscribe(() => {
+      const { minSize, maxSize } = store.get();
+      if (minSize === bounds[0] && maxSize === bounds[1]) return;
+      bounds = [minSize, maxSize];
+      later(refit);
+    });
+
+    const resetSize = (event?: Event) => {
+      const state = store.get();
+      if (state.overlay || !state.expanded || !attached() || !panelOpen()) return false;
+      const size = context.options().resetSize ?? state.defaultSize;
+      return controller.resize(
+        panelId,
+        size,
+        event ? { reason: "handle-reset", event } : { reason: "handle-reset" },
+      );
+    };
+
     // A Resizable that just attached starts at the panel's `defaultSize`, or the layout it saved.
     const attach = () => {
       if (store.get().overlay || !attached()) return;
@@ -511,6 +583,8 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
           storage,
           onLayoutCommit: (_layout: number[], details: LayoutCommitDetails) =>
             api.layoutCommit(details.reason, details.event),
+          onLayoutChange: (layout: number[], details: LayoutChangeDetails) =>
+            api.layoutChange(layout, details),
         },
       }),
     );
@@ -556,6 +630,7 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       },
       isExpanded: () => store.get().expanded,
       setExpanded: (open) => setOpen(open, { reason: "imperative" }),
+      resetSize,
       toggle: (reason, event) => void setOpen(!store.get().expanded, event ? { reason, event } : { reason }),
       layoutCommit: (reason, event) => {
         if (store.get().overlay || reason === "imperative" || reason === "resize") return;
@@ -565,6 +640,23 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         // A refused change is undone, and so is one a controlling owner didn't take by the next frame.
         if (!setOpen(open, event ? { reason: ours, event } : { reason: ours })) sync();
         else if (controlled()) later(sync);
+      },
+      layoutChange: (layout, details) => {
+        // UI SDK Resizable collapses the panel on a double-click; an open sidebar's resets its width instead.
+        const { event } = details;
+        if (
+          details.reason === "collapse" &&
+          event?.type === "dblclick" &&
+          !store.get().overlay &&
+          panelOpen()
+        ) {
+          details.cancel();
+          queueMicrotask(() => {
+            if (!destroyed) resetSize(event);
+          });
+          return;
+        }
+        context.options().onLayoutChange?.(layout, details);
       },
       overlay: () => drawer,
       bindRoot: (el) => {
@@ -583,6 +675,19 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
         const unhear = hearComposed(el, {
           layoutcommit: (detail, event) => {
             if (ours(event)) api.layoutCommit((detail as LayoutCommitDetails).reason, event);
+          },
+          layoutchange: (detail, event) => {
+            if (!ours(event)) return;
+            const { value, ...details } = detail as Omit<LayoutChangeDetails, "cancel" | "canceled"> & {
+              value: number[];
+            };
+            api.layoutChange(value, {
+              ...details,
+              cancel: () => event.preventDefault(),
+              get canceled() {
+                return event.defaultPrevented;
+              },
+            } as LayoutChangeDetails);
           },
         });
         return () => {
@@ -713,5 +818,5 @@ export const sidebarPrimitive: SidebarPrimitive = definePrimitive<
       }),
     };
   },
-  agent: { actions: ["expand", "collapse"] },
+  agent: { actions: ["expand", "collapse", "resetSize"] },
 });

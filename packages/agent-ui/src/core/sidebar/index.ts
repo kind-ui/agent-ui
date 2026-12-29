@@ -1,7 +1,10 @@
 export {
+  createSidebarController,
   type SidebarApi,
+  type SidebarController,
   type SidebarHandleState,
   type SidebarInsetState,
+  type SidebarLayoutChangeDetails,
   type SidebarOpenChangeReason,
   type SidebarOptions,
   type SidebarPanelState,

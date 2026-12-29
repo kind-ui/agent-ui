@@ -1,5 +1,9 @@
 {
-  "limit": 17530,
+  "limit": 17890,
+  "coreDelta": {
+    "eager": 392,
+    "total": 390
+  },
   "coreLazy": {
     "overlay": 2100
   },
@@ -7,5 +11,5 @@
     "overlay": 21700,
     "sheet-presentation": 37000
   },
-  "notes": "Raised 17,400 to 17,530: the shortcut accepts false or a host binding."
+  "notes": "Raised 17,400 to 17,530: the shortcut accepts false or a host binding. Raised 17,530 to 17,890 (measured 17,849, from 17,507) for layout control: onLayoutChange, resetSize and the double-click reset, createSidebarController, and fitting the open panel into new minSize or maxSize. coreDelta adds the same change's 392 B eager (378,799 to 379,191 B) and 390 B total (411,928 to 412,318 B) to full ./core."
 }
