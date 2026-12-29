@@ -141,6 +141,10 @@
   [data-slot="kind-thread-list-heading-toggle"] {
     width: 100%;
     padding: 0 10px 6px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
     text-align: start;
     cursor: pointer;
     &::before {
@@ -299,8 +303,8 @@
 
   [data-thread-list-leading] {
     flex: none;
-    width: 16px;
-    height: 16px;
+    width: var(--kind-icon-size);
+    height: var(--kind-icon-size);
     object-fit: contain;
   }
 

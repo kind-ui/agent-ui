@@ -2,10 +2,11 @@
 
 What is already decided, and what is known and open. The expert never re-raises a **Settled** item as a finding.
 
-Last reviewed: 9beb152a
+Last reviewed: cd6f075e
 
 ## Settled
 
+- Thread List metadata uses component-specific spacing and a width cap; no existing shared spacing token expresses those dimensions.
 - Diff's line comment button keeps its 1.5rem by line-height box under a coarse pointer: lines sit 20px apart, so a 44px hit area would take the neighbouring lines' taps (Wave 15).
 - Resolved and outdated Diff threads take `--kind-color-hover`, the quiet fill; `selected` or `current` would read as chosen (Wave 15).
 - **Stylesheets serve five render layers (framework layers plan, 2026-11-20):** Vue, Svelte and Solid parts write the same `data-*` attributes and Tailwind classes as React's, so a component stylesheet keys on attributes core writes, never on a framework's markup. The parity spec compares class lists against React.
