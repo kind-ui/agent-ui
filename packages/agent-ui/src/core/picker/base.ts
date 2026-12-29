@@ -839,7 +839,21 @@ export const pickerBase = <
           : undefined;
 
       const listed = (state: PickerBaseState<Value>) => commandStateOf(state);
-      let virtual = config.virtual?.(store, controller, listed);
+      // The whole first page while the empty search shows `emptyItems`, so a virtualized Command has every row to
+      // search as the first character is typed, before the new rows are listed.
+      const allPages = memo(
+        (
+          items: PickerItem<unknown>[],
+          actions: PickerAction<unknown>[],
+          value: Value | null,
+          backLabel: string,
+        ) => pickerPages(items, actions, { chosen: value, check: false, backLabel }),
+      );
+      const everything = (state: PickerBaseState<Value>) =>
+        state.emptyItems && !state.query.trim()
+          ? allPages(viewOf(state), state.actions, state.value, state.backLabel)[0]?.sections
+          : undefined;
+      let virtual = config.virtual?.(store, controller, listed, everything);
       const { loadVirtual } = config;
       if (loadVirtual) {
         const large = memo(pickerVirtualizes);
@@ -848,7 +862,7 @@ export const pickerBase = <
           if (!large(store.get().items)) return false;
           stop?.();
           void loadVirtual().then((create) => {
-            virtual = create(store, controller, listed);
+            virtual = create(store, controller, listed, everything);
             // A new array, so every part reads the list again, now with its virtual rows.
             store.set({ virtualItems: [] });
           });
@@ -1009,13 +1023,20 @@ export const pickerBase = <
         }),
         content: slot<PopupContentProps & BaseSlotProps, PopupContentState>({
           ...content,
-          attrs: (state, part) => ({
-            ...content.attrs?.(state, part),
-            "data-kind-popup": "",
-            "data-picker-part": "content",
-            "data-motion": state.motion,
-            "data-kind-dialog": state.dialog ? "" : undefined,
-          }),
+          attrs: (state, part) => {
+            const attrs = content.attrs?.(state, part);
+            return {
+              ...attrs,
+              // A dialog without a title is named by its trigger, so one opened from a shortcut takes the label.
+              "aria-label":
+                attrs?.["aria-label"] ??
+                (state.dialog && !attrs?.["aria-labelledby"] ? state.label : undefined),
+              "data-kind-popup": "",
+              "data-picker-part": "content",
+              "data-motion": state.motion,
+              "data-kind-dialog": state.dialog ? "" : undefined,
+            };
+          },
         }),
         // The full-screen element the content sits in while it presents as a sheet: render it around the content then.
         viewport: popupViewport(slot),

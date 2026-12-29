@@ -133,6 +133,7 @@ export function pickerVirtual<Value extends PickerValue>(
   store: Store<Value>,
   controller: CommandController,
   listed: (state: PickerBaseState<Value>) => PickerCommandState,
+  everything: (state: PickerBaseState<Value>) => PickerSection[] | undefined = () => undefined,
 ): PickerVirtual {
   const isLarge = memo(pickerVirtualizes);
   const isVirtual = (state: PickerBaseState<PickerValue>) => isLarge(state.items);
@@ -152,7 +153,7 @@ export function pickerVirtual<Value extends PickerValue>(
 
   // Command filters, ranks and highlights every row while only the ones near view render. It takes the rows in the
   // list's order, not the search's, so its highlight never lands on a row from the previous search.
-  const data = memo((sections: PickerSection[]) =>
+  const toData = (sections: PickerSection[]) =>
     sections.map(({ label, rows }) => {
       const items = rows.map(({ option: { value, label, keywords, disabled } }) => ({
         value,
@@ -161,21 +162,36 @@ export function pickerVirtual<Value extends PickerValue>(
         disabled,
       }));
       return { type: "group" as const, label: label ?? "", items };
-    }),
+    });
+  const data = memo(toData);
+  const emptyData = memo(toData);
+  const decorated = memo(
+    (
+      all: PickerCommandState,
+      query: string,
+      filter: boolean,
+      whole: PickerSection[] | undefined,
+    ): PickerCommandState => {
+      const sections = all.pages[0]?.sections ?? [];
+      // While the empty search shows other rows, Command gets every row too, so the first character typed searches
+      // them all rather than the rows shown before it.
+      const items: { items: unknown; emptyItems: unknown } = whole
+        ? { items: data(whole), emptyItems: emptyData(sections) }
+        : { items: data(sections), emptyItems: undefined };
+      return {
+        ...all,
+        virtual: {
+          // The host's results stay in its order.
+          pages: [{ page: undefined, sections: filter ? rankedSections(sections, query.trim()) : sections }],
+          props: { ...all.props, ...items, onValueChange } as PickerCommandState["props"],
+        },
+      };
+    },
   );
-  const decorated = memo((all: PickerCommandState, query: string, filter: boolean): PickerCommandState => {
-    const sections = all.pages[0]?.sections ?? [];
-    return {
-      ...all,
-      virtual: {
-        // The host's results stay in its order.
-        pages: [{ page: undefined, sections: filter ? rankedSections(sections, query.trim()) : sections }],
-        props: { ...all.props, items: data(sections), onValueChange } as PickerCommandState["props"],
-      },
-    };
-  });
   const decorate = (all: PickerCommandState, state: PickerBaseState<PickerValue>) =>
-    isVirtual(state) ? decorated(all, state.query, state.filter) : all;
+    isVirtual(state)
+      ? decorated(all, state.query, state.filter, everything(state as PickerBaseState<Value>))
+      : all;
 
   const lines = memo((sections: PickerSection[]) => virtualEntries(sections));
   const entries = () => {
