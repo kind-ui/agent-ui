@@ -17,11 +17,12 @@ import type { MotionMode } from "../motion/index.js";
 import { insertText } from "../text-target.js";
 
 /**
- * `"idle"`: the mic button. `"listening"`: the waveform, Stop and Cancel. `"transcribing"`: after Stop, until the
+ * `"idle"`: the mic button. `"loading"`: the host is starting its microphone. `"listening"`: the waveform, Stop
+ * and Cancel. `"transcribing"`: after Stop, until the
  * source has reported its last text, with the waveform holding its last levels. `"error"`: the mic button and why the
  * last dictation failed.
  */
-export type DictationPhase = "idle" | "listening" | "transcribing" | "error";
+export type DictationPhase = "idle" | "loading" | "listening" | "transcribing" | "error";
 
 /**
  * What ended the dictation: Stop (`"stop-press"`), an `api` call like an agent's (`"imperative"`), or the source ending
@@ -42,6 +43,8 @@ export type DictationOptions = {
    * source itself, so the host decides where audio goes. `createSpeechDictation` is the browser's.
    */
   source?: DictationSource;
+  /** Prevents starting a dictation. A dictation that's already active can still be stopped or canceled. */
+  disabled?: boolean;
   /**
    * The phase, when you record and transcribe yourself, like with your own speech service. Passing it controls
    * Dictation: the mic button, Stop and Cancel only ask for a phase through `onPhaseChange`, the `source` isn't
@@ -104,6 +107,7 @@ export type DictationState = {
   label: string;
   /** Whether a `source` is set, so the mic button shows. */
   hasSource: boolean;
+  disabled: boolean;
   /** Whether the host passes `phase`, so it records and the mic button shows. */
   controlled: boolean;
   /** The `agentConfirm` option. */
@@ -191,6 +195,7 @@ const silence = (bars: number) => Array<number>(bars).fill(0);
 const presentation = (options: DictationOptions) => ({
   label: options.label || "Dictate",
   hasSource: options.source !== undefined,
+  disabled: options.disabled ?? false,
   controlled: options.phase !== undefined,
   agentConfirm: options.agentConfirm ?? true,
   motion: options.motion ?? "auto",
@@ -202,10 +207,13 @@ const statusState = (state: DictationState): DictationStatusState => ({
       ? state.interim || "Listening"
       : state.phase === "transcribing"
         ? "Transcribing"
-        : (state.error ?? ""),
+        : state.phase === "loading"
+          ? "Starting microphone"
+          : (state.error ?? ""),
 });
 
-const isActive = (phase: DictationPhase) => phase === "listening" || phase === "transcribing";
+const isActive = (phase: DictationPhase) =>
+  phase === "loading" || phase === "listening" || phase === "transcribing";
 
 // What the host shows while it owns the phase.
 const hostState = (options: DictationOptions): Partial<DictationState> => {
@@ -232,6 +240,7 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
   name: "kind-dictation",
   options: {
     source: "value",
+    disabled: "boolean",
     phase: "string",
     onPhaseChange: "callback",
     // Values, so Web Components don't write an attribute for each frame's level or each word heard.
@@ -333,8 +342,8 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
     };
 
     const start = (reason: DictationPhaseChangeReason, event?: Event) => {
-      const { source, phase } = context.options();
-      if (isActive(store.get().phase)) return false;
+      const { source, phase, disabled } = context.options();
+      if (disabled || isActive(store.get().phase)) return false;
       if (phase !== undefined) {
         report("listening", reason, event);
         return true;
@@ -384,8 +393,10 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
 
     return {
       get start() {
-        const { hasSource, controlled, phase } = store.get();
-        return (hasSource || controlled) && !isActive(phase) ? () => start("imperative") : undefined;
+        const { hasSource, controlled, phase, disabled } = store.get();
+        return !disabled && (hasSource || controlled) && !isActive(phase)
+          ? () => start("imperative")
+          : undefined;
       },
       get stop() {
         return store.get().phase === "listening" ? () => stop("imperative") : undefined;
@@ -398,7 +409,10 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
       pressCancel: (event) => cancel("cancel-press", event),
       statusState,
       recovery: createFocusRecovery({
-        fallback: () => context.element(isActive(store.get().phase) ? "stop" : "start"),
+        fallback: () => {
+          const { phase } = store.get();
+          return context.element(phase === "loading" ? "cancel" : isActive(phase) ? "stop" : "start");
+        },
       }),
     };
   },
@@ -408,7 +422,7 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
       attrs: (state) => ({
         "aria-label": state.label,
         "data-dictation-part": "root",
-        "aria-busy": state.phase === "transcribing" ? "true" : undefined,
+        "aria-busy": state.phase === "loading" || state.phase === "transcribing" ? "true" : undefined,
         "data-phase": state.phase,
         "data-motion": state.motion,
         // Only starting opens the microphone, so Stop and Cancel don't ask.
@@ -429,6 +443,7 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
       attrs: (state) => ({
         type: "button",
         "aria-label": state.label,
+        "aria-disabled": state.disabled ? "true" : undefined,
         "data-dictation-part": "start",
         "data-kind-icon-button": "",
         "data-motion": state.motion,
@@ -464,7 +479,8 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
       attrs: (state) => ({ "data-dictation-part": "status", "data-phase": state.phase }),
     }),
     "status-icon": slot({
-      present: (state) => state.phase === "transcribing" || state.phase === "error",
+      present: (state) =>
+        state.phase === "loading" || state.phase === "transcribing" || state.phase === "error",
       attrs: (state) => ({
         "aria-hidden": "true",
         "data-dictation-part": "status-icon",
@@ -484,7 +500,7 @@ export const dictationButtonPrimitive: DictationPrimitive = definePrimitive<
         "aria-label": "Stop",
         "data-dictation-part": "stop",
         "data-kind-icon-button": "",
-        "aria-disabled": state.phase === "transcribing" ? "true" : undefined,
+        "aria-disabled": state.phase !== "listening" ? "true" : undefined,
         "data-pending": state.phase === "transcribing" ? "" : undefined,
         "data-motion": state.motion,
       }),

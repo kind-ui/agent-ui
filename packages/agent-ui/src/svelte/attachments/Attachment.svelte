@@ -10,11 +10,11 @@
 </script>
 
 <parts.Item {...props}>
-  {#snippet children({ item, preview, video, detail })}<span data-icon=""></span>{#if video}{#key video}<parts.Video
+  {#snippet children({ item, preview, video, detail })}{#if item?.icon}<parts.Icon src={item.icon} />{:else}<span data-icon=""></span>{/if}{#if video}{#key video}<parts.Video
         src={`${video}#t=0.1`}
         muted
         playsinline
         preload="metadata"
       />{/key}{:else if preview}{#key preview}<parts.Image src={preview} />{/key}{/if}<span data-name="">{item?.name}</span><span data-detail="">{detail}</span
-    ><parts.Retry value={props.value} /><parts.Remove value={props.value} />{/snippet}
+    ><parts.Open value={props.value} /><parts.Retry value={props.value} /><parts.Remove value={props.value} />{/snippet}
 </parts.Item>

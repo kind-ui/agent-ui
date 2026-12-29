@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attachmentsPrimitive } from "@kind-ui/agent-ui/core";
+import { attachmentDetail, attachmentsPrimitive } from "@kind-ui/agent-ui/core";
+
+test("attachment status fills the detail without hiding upload errors or progress", () => {
+  const item = { id: "a", name: "notes.pdf", status: "Scanning" };
+  assert.equal(attachmentDetail(item), "Scanning");
+  assert.equal(attachmentDetail({ ...item, progress: 50 }), "Uploading 50%");
+  assert.equal(attachmentDetail({ ...item, error: "upload" }), "Upload failed");
+});
+
+test("opening a chip only calls the current item's handler", () => {
+  const opened = [];
+  const item = { id: "a", name: "notes.pdf", onOpen: (id) => opened.push(id) };
+  const instance = attachmentsPrimitive({ items: [item] });
+  instance.api.openAttachment("missing");
+  instance.api.openAttachment("a");
+  instance.setOptions({ items: [{ id: "a", name: "notes.pdf" }] });
+  assert.equal(instance.api.openAttachment, undefined);
+  assert.deepEqual(opened, ["a"]);
+});
 
 test("a decorative thumbnail is only shown when it has pixels", () => {
   for (const [name, pending, loaded, event] of [

@@ -1,4 +1,9 @@
 import { addMenuPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/svelte/primitive";
 
-export const parts = createParts(addMenuPrimitive, { root: "div", trigger: "span", content: "div" });
+export const parts = createParts(addMenuPrimitive, {
+  root: "div",
+  trigger: "span",
+  direct: "button",
+  content: "div",
+});

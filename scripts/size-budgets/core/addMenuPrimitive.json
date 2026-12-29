@@ -1,3 +1,8 @@
 {
-  "limit": 8700
+  "limit": 12080,
+  "coreDelta": {
+    "eager": 855,
+    "total": 838
+  },
+  "notes": "Direct activation, trigger focus recovery and the SDK shortcut binding measure 12,033 B standalone. The combined Add Menu, Attachments, Dictation and Queue controls add 855 B eager and 838 B total to ./core versus main."
 }

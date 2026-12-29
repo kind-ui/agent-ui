@@ -94,7 +94,9 @@ It reports no levels, so its waveform stays flat; yield `{ level }` from Web Aud
 
 ### Recording Yourself
 
-When your app records and transcribes on its own, like with its own speech service, pass `phase` instead of a `source`: `"idle"`, `"listening"`, `"transcribing"` or `"error"`. Dictation then shows that phase, and its buttons only ask for another through `onPhaseChange`: the mic button asks for `"listening"`, Stop for `"transcribing"` and Cancel for `"idle"`, with the reason `start-press`, `stop-press`, `cancel-press`, or `imperative` from the api, like an agent's. While listening, pass the microphone's loudness as `level` (0 to 1) and each new value joins the waveform; pass the words heard so far as `interim`. With `"error"`, pass the reason as `error`. Dictation calls no `onText` here, so put the text where it goes yourself.
+When your app records and transcribes on its own, pass `phase` instead of a `source`: `"idle"`, `"loading"`, `"listening"`, `"transcribing"` or `"error"`. Dictation shows that phase, and its buttons ask for another through `onPhaseChange`: the mic button asks for `"listening"`, Stop for `"transcribing"` and Cancel for `"idle"`. Use `"loading"` while your microphone starts. Cancel remains available, and Stop becomes available once listening starts.
+
+While listening, pass the microphone's loudness as `level` (0 to 1) and the words heard so far as `interim`. With `"error"`, pass the reason as `error`. Dictation calls no `onText` here, so put the text where it goes yourself. Set `disabled` to prevent new dictations without blocking Stop or Cancel for one already active.
 
 ```tsx
 const [phase, setPhase] = useState<DictationPhase>("idle");
@@ -149,7 +151,7 @@ On its own, Dictation keeps one size in every phase, so nothing beside it moves:
 
 ### Agent
 
-An agent connected with `createAgent` finds Dictation by its `label`, "Dictate" by default, and reads its `phase`. `start` is offered with a `source` while idle or after an error, `stop` while listening, and `cancel` while listening or transcribing. Starting opens the microphone, so while `agentConfirm` is on, the default, `start` waits for a person to confirm: an agent never opens the microphone without one. `stop` and `cancel` don't ask.
+An agent connected with `createAgent` finds Dictation by its `label`, "Dictate" by default, and reads its `phase`. `start` is offered when enabled with a `source` or a controlled phase, while idle or after an error. `stop` is offered while listening and `cancel` while loading, listening or transcribing. Starting opens the microphone, so while `agentConfirm` is on, the default, `start` waits for a person to confirm. `stop` and `cancel` don't ask.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/dictation-button/dictation-button.ts" name="DictationAgentActions" type='Pick<DictationApi, "start" | "stop" | "cancel">' />
 

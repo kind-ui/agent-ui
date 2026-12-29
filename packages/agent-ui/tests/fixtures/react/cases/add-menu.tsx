@@ -5,7 +5,17 @@ import { addItems, addMenuHost } from "../../shared/add-menu.js";
 
 const { host, action } = addMenuHost();
 
-function Page({ motion, refusing, inert }: { motion?: MotionMode; refusing?: boolean; inert?: boolean }) {
+function Page({
+  motion,
+  refusing,
+  inert,
+  single,
+}: {
+  motion?: MotionMode;
+  refusing?: boolean;
+  inert?: boolean;
+  single?: boolean;
+}) {
   useEffect(() => {
     Object.assign(window, { kindHost: host });
   }, []);
@@ -13,7 +23,7 @@ function Page({ motion, refusing, inert }: { motion?: MotionMode; refusing?: boo
     <div className="p-6">
       <AddMenu
         id="add"
-        items={addItems}
+        items={single ? addItems.slice(0, 1) : addItems}
         onAction={
           inert
             ? undefined
@@ -33,4 +43,5 @@ export const cases = {
   reduced: () => <Page motion="reduced" />,
   refusing: () => <Page refusing />,
   inert: () => <Page inert />,
+  single: () => <Page single refusing />,
 };

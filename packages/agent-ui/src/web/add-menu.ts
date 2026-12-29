@@ -9,7 +9,7 @@ import {
   addMenuPrimitive,
 } from "@kind-ui/agent-ui/core";
 import type { MenuOpenChangeReason } from "@ui-sdk/core/menu";
-import { createParts } from "@ui-sdk/web";
+import { createParts, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement } from "@ui-sdk/web/events";
 import {
   defineInternalMenu,
@@ -136,6 +136,7 @@ export function defineAddMenu(): void {
       render: (el, instance) => {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
         const api = instance.api as AddMenuApi;
+        const wrappers = new WeakMap<Element, Element>();
         const draw = () => {
           const state = instance.get() as AddMenuState;
           const { controller, presentation, open } = api.partState.menu(state);
@@ -145,10 +146,41 @@ export function defineAddMenu(): void {
             if (menu.presentation !== presentation) menu.presentation = presentation;
             if (menu.open !== open) menu.open = open;
           }
-          const trigger = el.querySelector("kind-add-menu-trigger > ui-menu-trigger");
-          const props = api.partState.trigger(state);
+          let trigger = el.querySelector(
+            "kind-add-menu-trigger > :is(ui-menu-trigger, kind-add-menu-direct)",
+          );
+          const props = api.triggerState(state);
+          const tag = props.direct ? "kind-add-menu-direct" : "ui-menu-trigger";
+          let button = trigger?.querySelector("button");
+          if (trigger && button && trigger.localName !== tag) {
+            if (trigger.parentElement) api.keepTriggerFocus(trigger.parentElement);
+            let replacement = wrappers.get(trigger);
+            if (!replacement) {
+              replacement = el.ownerDocument.createElement(tag);
+              for (const attr of ["shortcut", "focusable-when-disabled"]) {
+                const value = trigger.getAttribute(attr);
+                if (value !== null) replacement.setAttribute(attr, value);
+              }
+              const copy = button.cloneNode(true) as HTMLButtonElement;
+              for (const attr of [
+                "id",
+                "aria-haspopup",
+                "aria-expanded",
+                "aria-controls",
+                "data-slot",
+                "data-state",
+              ])
+                copy.removeAttribute(attr);
+              replacement.append(copy);
+              wrappers.set(replacement, trigger);
+              wrappers.set(trigger, replacement);
+            }
+            trigger.replaceWith(replacement);
+            trigger = replacement;
+            button = replacement.querySelector("button");
+          }
           trigger?.toggleAttribute("disabled", props.disabled);
-          const button = trigger?.querySelector("button");
+          button?.toggleAttribute("data-agent-hidden", !props.direct);
           if (button && button.ariaLabel !== props["aria-label"]) button.ariaLabel = props["aria-label"];
           button?.toggleAttribute("data-kind-trigger", props["data-kind-trigger"] === "");
           button?.toggleAttribute("data-kind-icon-button", props["data-kind-icon-button"] === "");
@@ -166,6 +198,7 @@ export function defineAddMenu(): void {
       },
     },
     trigger: { tag: "kind-add-menu-trigger", display: "contents" },
+    direct: { tag: "kind-add-menu-direct", target: wrappedButton, display: "contents" },
     content: { tag: "kind-add-menu-content", display: "contents" },
   });
 }

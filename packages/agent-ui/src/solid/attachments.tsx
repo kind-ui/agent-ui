@@ -8,6 +8,8 @@ const parts = createParts(attachmentsPrimitive, {
   item: "li",
   image: "img",
   video: "video",
+  icon: "img",
+  open: "span",
   remove: "span",
   retry: "span",
 });
@@ -36,7 +38,9 @@ export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "child
     <parts.Item {...props}>
       {(state) => (
         <>
-          <span data-icon="" />
+          <Show when={state.item?.icon} keyed fallback={<span data-icon="" />}>
+            {(icon) => <parts.Icon src={icon} />}
+          </Show>
           <Show
             keyed
             when={state.video}
@@ -50,6 +54,7 @@ export function Attachment(props: Omit<ComponentProps<typeof parts.Item>, "child
           </Show>
           <span data-name="">{state.item?.name}</span>
           <span data-detail="">{state.detail}</span>
+          <parts.Open value={props.value} />
           <parts.Retry value={props.value} />
           <parts.Remove value={props.value} />
         </>

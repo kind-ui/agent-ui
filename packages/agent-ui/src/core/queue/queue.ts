@@ -460,10 +460,12 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       source: source ?? actionSource(event, reason),
     });
     const send = (id: string, event?: Event) => {
+      const { sending, sendDisabledReason } = store.get();
+      if (sending !== null || sendDisabledReason) return false;
       if (held?.item.id === id && context.options().items === undefined) return held.send?.() ?? false;
       const { onSend } = context.options();
       const item = queued(id);
-      if (!onSend || !item || store.get().sending !== null || store.get().sendDisabledReason) return false;
+      if (!onSend || !item || item.sendDisabled) return false;
       const call = details(event, event ? "send-press" : "imperative");
       sent = item;
       store.set({ sending: id });
@@ -505,8 +507,13 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
       ...listFocus,
       isHeld: (item) => heldRows.has(item),
       get send() {
-        const { canSend, sending, order, sendDisabledReason } = store.get();
-        return canSend && sending === null && !sendDisabledReason && order.length > 0 ? send : undefined;
+        const { canSend, sending, items, sendDisabledReason } = store.get();
+        return canSend &&
+          sending === null &&
+          !sendDisabledReason &&
+          items.some((item) => item.status === "pending" && !item.sendDisabled)
+          ? send
+          : undefined;
       },
       get edit() {
         const { canEdit, docked, order } = store.get();
@@ -837,7 +844,10 @@ export const queuePrimitive: QueuePrimitive = definePrimitive({
         tabindex: part.api.roving.tabIndex(state, { ...part, props: { value: part.key } }),
         "aria-label": WORDS.sendNow,
         title: state.sendDisabledReason ?? (state.running ? WORDS.steerTooltip : WORDS.sendNow),
-        "aria-disabled": state.sending !== null || state.sendDisabledReason ? "true" : undefined,
+        "aria-disabled":
+          state.sending !== null || state.sendDisabledReason || state.rowsById[part.key]?.item.sendDisabled
+            ? "true"
+            : undefined,
         "data-pending": state.sending === part.key && state.sendPending ? "" : undefined,
         "data-queue-action": "send",
       }),

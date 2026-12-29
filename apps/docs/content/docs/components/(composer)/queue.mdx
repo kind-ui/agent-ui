@@ -59,6 +59,8 @@ Pass `onRemove` to let people remove items. It gets the item's `id`, and you tak
 
 Pass `onSend` to show **Send now** on each queued item, and `onEdit` to show **Edit**. Both get the item's `id`; take it out of `items`. Send now sends the message into the running turn, or as the next message when none runs. Pass `sendDisabledReason`, like "Available after you answer the pending request", while it can't, and Send now is disabled and says why.
 
+Set `sendDisabled: true` on an item to disable just its Send now button. Other queued items remain sendable.
+
 ### In a Composer
 
 Put the queue inside a [Composer](./composer.mdx#while-a-turn-runs) and it docks to the composer's top edge, part of the same box: a header like "2 queued" that folds it, then each queued message on one line. Completed items don't show. Each row is named "Queued message 1 of 2, not sent". Its buttons show on hover and focus, and always on touch screens and in a narrow composer. Once `onEdit` resolves, the item's title goes back into the prompt, after a line break when there's text, with the caret at its end. Alt+Up in the empty prompt edits the last queued message. The queue grows from the composer's edge as its first item arrives, and folds away after its last leaves.

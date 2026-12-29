@@ -26,7 +26,7 @@ AddMenu
     └── AddMenuRows
 ```
 
-`AddMenu` is a group named by its `label`, around UI SDK's Menu. `AddMenuTrigger` is UI SDK's `MenuTrigger`, an icon button named by the `label` that shows a plus unless you pass children. `AddMenuContent` is UI SDK's `MenuContent`, and `AddMenuRows` draws one level of rows inside it: each group under its label, separated from the others, and a submenu for each item with `items`. `AddMenu` renders the trigger and content when you pass no children.
+`AddMenu` is a group named by its `label`. `AddMenuTrigger` is an icon button named by the `label` that shows a plus unless you pass children. It uses UI SDK's `MenuTrigger` when it opens a menu. `AddMenuContent` is UI SDK's `MenuContent`, and `AddMenuRows` draws one level of rows inside it: each group under its label, separated from the others, and a submenu for each item with `items`. `AddMenu` renders the trigger and content when you pass no children.
 
 ## Usage
 
@@ -40,14 +40,17 @@ In React, `icon` is an image URL or an element, like an inline `<svg>`. Icons ar
 
 Pressing an item calls `onAction` with its `id` and closes the menu, with the reason `item-press` and `details.source` saying how it was pressed. Cancel it with `details.cancel()` to keep the menu open. Without `onAction`, every item is disabled.
 
+If there is exactly one item, it is enabled, and it has no submenu, pressing the enabled trigger calls `onAction` directly. It runs only on activation, not on mount, and does not open a popup even if the action is canceled. Set `label` to the action's name in this case, so the button tells people what it does.
+
 ```tsx
 <AddMenu
+  label="Upload file"
   items={[{ id: "upload", label: "Upload file" }]}
   onAction={(id) => fileInput.current?.click()}
 />
 ```
 
-The Add Menu doesn't attach anything itself. In the example above, the composer's draft is controlled with `value` and `onValueChange`, so **Upload file** adds the files a hidden file input picked to its attachments, and the other items add text to it.
+The Add Menu doesn't attach anything itself. In the example above, **Upload file** opens a file input. Handle the chosen files in the input's change handler.
 
 ### Submenus
 
@@ -55,11 +58,11 @@ Give an item `items` to make it open a submenu of them, marked with a chevron, l
 
 ### Opening
 
-Pass `open` and `onOpenChange` to control whether the menu is open, or `defaultOpen` to start open. `onOpenChange` gets UI SDK Menu's reason, like `trigger-press` or `escape-key`. Set `disabled` to keep the button from opening the menu; it also closes an open one.
+Pass `open` and `onOpenChange` to control whether the menu is open, or `defaultOpen` to start open. A sole action replaces the menu trigger only while the menu is closed. `onOpenChange` gets UI SDK Menu's reason, like `trigger-press` or `escape-key`. Set `disabled` to disable the trigger; it also closes an open menu.
 
 ### Keyboard
 
-The button is one Tab stop. Enter, Space or Down Arrow opens the menu with focus on the first item, and the arrow keys move between items, skipping separators. Typing a letter moves to the next item whose label starts with it. Right Arrow opens a submenu, and Left Arrow or Escape closes only the submenu. Enter or Space runs an item, and Escape closes the menu, with focus back on the button.
+The button is one Tab stop. Enter or Space runs a sole action. Otherwise, Enter, Space or Down Arrow opens the menu with focus on the first item, and the arrow keys move between items, skipping separators. Typing a letter moves to the next item whose label starts with it. Right Arrow opens a submenu, and Left Arrow or Escape closes only the submenu. Enter or Space runs an item, and Escape closes the menu, with focus back on the button.
 
 ### Presentation and Motion
 
@@ -73,7 +76,7 @@ The menu opens as a popover below the button. With `presentation="auto"`, the de
 
 ### Agent
 
-An agent connected with `createAgent` finds the add menu by its label and reads `open`. It lists every item it could run, in submenus too, by `id` and label. `run` takes an item's `id` and refuses an unknown or disabled one, or one that opens a submenu. It's offered only while `onAction` is set and the menu is enabled, and it leaves the menu open or closed as it was. `open` is offered while the menu is closed and enabled, and `close` while it's open. None needs a person to confirm.
+An agent connected with `createAgent` finds the add menu by its label and reads `open`. It lists every item it could run, in submenus too, by `id` and label. `run` takes an item's `id` and refuses an unknown or disabled one, or one that opens a submenu. It's offered only while `onAction` is set and the menu is enabled, and it leaves the menu open or closed as it was. `open` is offered while the menu is closed and enabled and the trigger isn't a direct action. `close` is offered while the menu is open. None needs a person to confirm.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/add-menu/add-menu.ts" name="AddMenuAgentActions" type='Pick<AddMenuApi, "open" | "close" | "run">' />
 

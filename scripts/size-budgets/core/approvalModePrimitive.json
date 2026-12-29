@@ -1,3 +1,4 @@
 {
-  "limit": 9150
+  "limit": 9160,
+  "notes": "The Add Menu shortcut binding changes the minified output of the shared menu dependencies: 9,146 B on main, 9,152 B with the controls."
 }

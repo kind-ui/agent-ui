@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const variants = ["all", "reduced", "refusing", "inert"];
+  export const variants = ["all", "reduced", "refusing", "inert", "single"];
 </script>
 
 <script lang="ts">
@@ -18,12 +18,12 @@
 <div class="p-6">
   <AddMenu
     id="add"
-    items={addItems}
+    items={variant === "single" ? addItems.slice(0, 1) : addItems}
     onAction={variant === "inert"
       ? undefined
       : (id: string, details: ChangeDetails<AddMenuActionReason>) => {
           action(id, details);
-          if (variant === "refusing") details.cancel();
+          if (variant === "refusing" || variant === "single") details.cancel();
         }}
     motion={variant === "reduced" ? "reduced" : undefined}
   />

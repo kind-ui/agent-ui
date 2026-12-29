@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import type { KindAddMenuElement } from "../../../packages/agent-ui/src/web/add-menu.js";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { isWebElements } from "../layer.js";
 
@@ -71,6 +72,48 @@ test("an item the host cancels keeps the menu open", async ({ page }) => {
   await item(page, /^Upload file/).click();
   await expect(menu(page)).toBeVisible();
   expect(await actions(page)).toEqual([{ id: "upload", reason: "item-press", source: "mouse" }]);
+});
+
+test("the sole action runs on native keyboard activation without a popup, even when canceled", async ({
+  page,
+}) => {
+  await load(page, "single");
+  await expect.poll(() => actions(page)).toEqual([]);
+  await expect(trigger(page)).not.toHaveAttribute("aria-haspopup");
+  await trigger(page).press("ArrowDown");
+  expect(await actions(page)).toEqual([]);
+  await trigger(page).press("Enter");
+  await trigger(page).press("Space");
+  await expect(menu(page)).toBeHidden();
+  await expect(trigger(page)).toBeFocused();
+  expect(await actions(page)).toEqual([
+    { id: "upload", reason: "item-press", source: "keyboard" },
+    { id: "upload", reason: "item-press", source: "keyboard" },
+  ]);
+});
+
+test("Web keeps the focused trigger usable after both mode changes", async ({ page }, testInfo) => {
+  test.skip(!isWebElements(testInfo), "Changes the custom element's items property.");
+  await load(page);
+  await trigger(page).focus();
+  await page.locator("kind-add-menu").evaluate((element: KindAddMenuElement) => {
+    const items = element.items ?? [];
+    element.querySelector("ui-menu-trigger")?.setAttribute("shortcut", "mod+j");
+    element.items = items.slice(0, 1);
+    Object.assign(window, { restoreMenuItems: () => (element.items = items) });
+  });
+  await expect(trigger(page)).not.toHaveAttribute("aria-haspopup");
+  await expect(trigger(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect
+    .poll(() => actions(page))
+    .toEqual([{ id: "upload", reason: "item-press", source: "keyboard" }]);
+  await expect(menu(page)).toBeHidden();
+  await page.evaluate(() => (window as unknown as { restoreMenuItems: () => void }).restoreMenuItems());
+  await expect(trigger(page)).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu(page)).toBeVisible();
 });
 
 test("agent actions: open, close and run", async ({ page }) => {

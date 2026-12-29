@@ -77,6 +77,49 @@ test("an item the owner cancels keeps the menu open; any other closes it", () =>
   assert.equal(instance.get().open, false);
 });
 
+test("a sole enabled leaf runs from the trigger without opening a menu", () => {
+  const calls = [];
+  const instance = addMenuPrimitive({
+    items: [{ id: "upload", label: "Upload" }],
+    onAction: (id, details) => {
+      calls.push([id, details.reason]);
+      details.cancel();
+    },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(instance.api.open, undefined);
+  instance.api.pressDirect(new Event("click"));
+  assert.deepEqual(calls, [["upload", "item-press"]]);
+  assert.equal(instance.get().open, false);
+});
+
+test("the direct trigger does not run disabled, submenu or nonactionable entries", () => {
+  for (const options of [
+    { items: [items[0]], disabled: true },
+    { items: [items[3]] },
+    { items: [items[1]] },
+    { items: [items[0]], onAction: undefined },
+    { items },
+  ]) {
+    const { instance, calls } = menu({ defaultOpen: false, ...options });
+    assert.equal(instance.get().direct, undefined);
+    instance.api.pressDirect(new Event("click"));
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("a sole action does not replace a menu the owner keeps open", () => {
+  const { instance, calls } = menu({
+    items: [items[0]],
+    open: true,
+    onOpenChange: (_open, details) => details.cancel(),
+  });
+  assert.equal(instance.api.triggerState(instance.get()).direct, false);
+  instance.api.pressDirect(new Event("click"));
+  assert.deepEqual(calls, []);
+  assert.equal(instance.get().open, true);
+});
+
 test("two menus updating in turn keep their items, and notify nothing, when their options don't change", () => {
   const other = [{ id: "a", label: "A" }];
   const onAction = () => {};

@@ -182,6 +182,8 @@ export interface QueueItem {
   title: string;
   description?: string;
   status: "pending" | "complete";
+  /** Disable Send now for this item without blocking the rest of the queue. */
+  sendDisabled?: boolean;
 }
 
 export interface TestCase {

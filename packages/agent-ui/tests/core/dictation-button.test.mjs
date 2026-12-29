@@ -39,6 +39,19 @@ const setup = () => {
   return { fake, texts, instance };
 };
 
+test("disabled blocks starting, while a loading microphone can still be canceled", () => {
+  const phases = [];
+  const onPhaseChange = (phase) => phases.push(phase);
+  const instance = dictationButtonPrimitive({ phase: "idle", disabled: true, onPhaseChange });
+  assert.equal(instance.api.start, undefined);
+  assert.equal(instance.api.pressStart(), false);
+  instance.setOptions({ phase: "loading", disabled: true, onPhaseChange });
+  assert.equal(instance.api.statusState(instance.get()).text, "Starting microphone");
+  assert.equal(instance.api.stop, undefined);
+  assert.equal(instance.api.cancel(), true);
+  assert.deepEqual(phases, ["idle"]);
+});
+
 test("Stop sends the final text once, after the source ends, and never the interim text", async () => {
   const { fake, texts, instance } = setup();
   instance.api.start();

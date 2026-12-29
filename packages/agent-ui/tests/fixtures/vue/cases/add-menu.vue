@@ -1,5 +1,5 @@
 <script lang="ts">
-export const variants = ["all", "reduced", "refusing", "inert"] as const;
+export const variants = ["all", "reduced", "refusing", "inert", "single"] as const;
 </script>
 
 <script setup lang="ts">
@@ -14,7 +14,7 @@ const { host, action } = addMenuHost();
 
 function onAction(id: string, details: { reason: string; source?: string; cancel: () => void }) {
   action(id, details);
-  if (props.variant === "refusing") details.cancel();
+  if (props.variant === "refusing" || props.variant === "single") details.cancel();
 }
 
 onMounted(() => expose({ kindHost: host }));
@@ -24,7 +24,7 @@ onMounted(() => expose({ kindHost: host }));
   <div class="p-6">
     <AddMenu
       id="add"
-      :items="addItems"
+      :items="variant === 'single' ? addItems.slice(0, 1) : addItems"
       :on-action="variant === 'inert' ? undefined : onAction"
       :motion="variant === 'reduced' ? 'reduced' : undefined"
     />

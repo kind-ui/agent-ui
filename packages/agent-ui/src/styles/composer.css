@@ -155,7 +155,11 @@
      waveform where the editor was, Cancel where the controls were and Stop beside Send. What it covers stays in the
      grid, unseen, so the box keeps its size. Send stays where it is, under a root that lets presses through. */
   :where([data-slot="file-input-dropzone"])
-    > [data-dictation-part="root"][data-phase]:where([data-phase="listening"], [data-phase="transcribing"]) {
+    > [data-dictation-part="root"][data-phase]:where(
+      [data-phase="loading"],
+      [data-phase="listening"],
+      [data-phase="transcribing"]
+    ) {
     display: grid;
     grid-template-columns: subgrid;
     grid-template-rows: subgrid;
@@ -177,7 +181,11 @@
 
   :where(
     [data-slot="file-input-dropzone"]
-      > [data-dictation-part="root"]:is([data-phase="listening"], [data-phase="transcribing"])
+      > [data-dictation-part="root"]:is(
+        [data-phase="loading"],
+        [data-phase="listening"],
+        [data-phase="transcribing"]
+      )
   ) {
     & [data-dictation-part="waveform"] {
       grid-area: input;
@@ -216,7 +224,11 @@
 
   :where(
       [data-slot="file-input-dropzone"]:has(
-        > [data-dictation-part="root"]:is([data-phase="listening"], [data-phase="transcribing"])
+        > [data-dictation-part="root"]:is(
+            [data-phase="loading"],
+            [data-phase="listening"],
+            [data-phase="transcribing"]
+          )
       )
     )
     > :not(
