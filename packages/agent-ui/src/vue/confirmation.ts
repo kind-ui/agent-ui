@@ -1,22 +1,27 @@
 import {
+  type ConfirmationOverflowState,
   type ConfirmationReasonState,
   codeSpans,
   confirmationPrimitive,
   WORDS,
 } from "@kind-ui/agent-ui/core";
+import { MenuTrigger } from "@ui-sdk/vue/menu";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
+import { KindMenu, KindMenuContent, KindMenuItem, menuProps } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
   root: "div",
   title: "div",
+  body: "div",
   meta: "span",
   risk: "div",
   "risk-icon": "span",
   reason: "div",
   choices: "div",
   option: "button",
+  overflow: "div",
   approve: "button",
   always: "button",
   deny: "button",
@@ -59,6 +64,7 @@ const withPendingMark = ({ state }: { state: { label: string } }) => [
 ];
 
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
 
@@ -102,6 +108,40 @@ export const ConfirmationReason = withDefault<ConfirmationReasonState>(
 /** Calls `onApprove`. Reads the `approveLabel` unless you fill the slot. Rendered only while `onApprove` is set. */
 export const ConfirmationApprove = withDefault(parts.Approve, "ConfirmationApprove", withPendingMark);
 export const ConfirmationOption = withDefault(parts.Option, "ConfirmationOption", withPendingMark);
+
+export const ConfirmationOverflow = withDefault<ConfirmationOverflowState>(
+  parts.Overflow,
+  "ConfirmationOverflow",
+  ({ state }) =>
+    h(KindMenu, menuProps(state.menu), () => [
+      h(
+        MenuTrigger,
+        {
+          "data-agent-hidden": "",
+          "data-kind-button": "ghost",
+          disabled: state.disabled,
+          focusableWhenDisabled: true,
+        },
+        () => "More options",
+      ),
+      h(KindMenuContent, () =>
+        state.options.map(({ id, label, disabled, warning, variant }) =>
+          h(
+            KindMenuItem,
+            {
+              key: id,
+              value: id,
+              label,
+              disabled,
+              title: warning,
+              destructive: variant === "danger",
+            },
+            () => withCode(label),
+          ),
+        ),
+      ),
+    ]),
+);
 
 /**
  * Calls `onAlwaysAllow`, which approves and asks the host to remember. Reads the `alwaysLabel` and `alwaysTarget`
@@ -170,6 +210,7 @@ const defaultParts = () => [
       h(ConfirmationAlways),
       h(ConfirmationApprove),
       ...state.decisionOptions.map(({ id }) => h(ConfirmationOption, { key: id, value: id })),
+      h(ConfirmationOverflow),
       h(ConfirmationError),
     ],
   }),

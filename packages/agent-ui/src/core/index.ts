@@ -22,6 +22,7 @@ export {
   approvalKey,
   approvalLabel,
   approvalMark,
+  foldApprovals,
   isActionable,
   isSettled,
 } from "./approval.js";
@@ -153,6 +154,7 @@ export {
   type ConfirmationDecisionOption,
   type ConfirmationOptionDecision,
   type ConfirmationOptions,
+  type ConfirmationOverflowState,
   type ConfirmationPrimitive,
   type ConfirmationReasonState,
   type ConfirmationState,
@@ -820,6 +822,7 @@ export {
   type ToolOptions,
   type ToolPrimitive,
   type ToolResult,
+  type ToolResultEntry,
   type ToolRetryDetails,
   type ToolState,
   toolCode,

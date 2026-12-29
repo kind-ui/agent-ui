@@ -1,7 +1,7 @@
 import type { ToolCall } from "@kind-ui/agent-ui";
 import type { ToolOptions } from "@kind-ui/agent-ui/core";
 import { memo, useEffect, useState } from "react";
-import { Tool } from "../../../../src/react/tool.js";
+import { Tool, ToolResults } from "../../../../src/react/tool.js";
 import { confirmationHost } from "../../shared/confirmation.js";
 
 const { host, approve, deny } = confirmationHost();
@@ -76,6 +76,20 @@ function Tools({ rows: first }: { rows: Record<string, Row> }) {
 
 export const cases = {
   all: () => <Tools rows={initial} />,
+  "owned-output": () => (
+    <ToolResults
+      renderers={{
+        custom: { render: ({ value }) => <p>Rendered: {String(value)}</p>, chrome: false },
+      }}
+    >
+      <Tool
+        id="owned"
+        call={call("custom", { output: { state: "preliminary", value: "changes" } })}
+        detail="+4 −1"
+        titleHref="#file"
+      />
+    </ToolResults>
+  ),
   "many-10": () => <Tools rows={many(10)} />,
   "many-500": () => <Tools rows={many(500)} />,
 };

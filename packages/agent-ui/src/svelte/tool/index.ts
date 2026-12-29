@@ -4,6 +4,7 @@ import Tool from "./Tool.svelte";
 import ToolApproval from "./ToolApproval.svelte";
 import ToolCommand from "./ToolCommand.svelte";
 import ToolCommandToggle from "./ToolCommandToggle.svelte";
+import ToolDetail from "./ToolDetail.svelte";
 import ToolError from "./ToolError.svelte";
 import ToolFileChanges from "./ToolFileChanges.svelte";
 import ToolInput from "./ToolInput.svelte";
@@ -12,6 +13,7 @@ import ToolOutput from "./ToolOutput.svelte";
 import ToolResults from "./ToolResults.svelte";
 import ToolRetry from "./ToolRetry.svelte";
 import ToolTitle from "./ToolTitle.svelte";
+import ToolTitleLink from "./ToolTitleLink.svelte";
 
 export type { ToolInputRenderer, ToolResultRenderer } from "./results.js";
 export {
@@ -19,6 +21,7 @@ export {
   ToolApproval,
   ToolCommand,
   ToolCommandToggle,
+  ToolDetail,
   ToolError,
   ToolFileChanges,
   ToolInput,
@@ -27,6 +30,7 @@ export {
   ToolResults,
   ToolRetry,
   ToolTitle,
+  ToolTitleLink,
 };
 export const ToolTrigger = parts.Trigger;
 export const ToolIcon = parts.Icon;

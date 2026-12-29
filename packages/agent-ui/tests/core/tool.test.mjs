@@ -163,6 +163,17 @@ test("inputHidden leaves the input and its copy out", () => {
   tool.destroy();
 });
 
+test("a renderer-owned output is still present but cannot be copied through Tool", () => {
+  const output = { state: "preliminary", value: { path: "auth.ts" } };
+  const tool = toolPrimitive({ call: call({ output }), resultKind: "file-change" });
+  assert.equal(typeof tool.api.copyOutput, "function");
+  tool.setOptions({ call: call({ output }), resultKind: "file-change", outputChrome: false });
+  assert.equal(tool.get().result.value, output.value);
+  assert.equal(tool.get().outputChrome, false);
+  assert.equal(tool.api.copyOutput, undefined);
+  tool.destroy();
+});
+
 test("file changes read one change or a list, counting lines from the diff when the counts are missing", () => {
   const diff = "--- a/auth.ts\n+++ b/auth.ts\n@@ -1,2 +1,3 @@\n-old\n+new\n+more\n same";
   assert.deepEqual(toolFileChanges({ path: "auth.ts", diff }), [

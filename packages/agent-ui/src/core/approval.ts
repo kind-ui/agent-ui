@@ -1,6 +1,8 @@
 import type { Approval } from "../types/index.js";
 import { WORDS } from "./words.js";
 
+export { foldApprovals } from "./fold-approvals.js";
+
 /** Names one request: a replaced request keeps its `approvalId` and gets a new `generation`. */
 export const approvalKey = (approval: Approval): string => `${approval.approvalId}:${approval.generation}`;
 

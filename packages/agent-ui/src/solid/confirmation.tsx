@@ -1,18 +1,22 @@
 import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
+import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
+import { KindMenu, KindMenuContent, KindMenuItem, menuProps } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
   root: "div",
   title: "div",
+  body: "div",
   meta: "span",
   risk: "div",
   "risk-icon": "span",
   reason: "div",
   choices: "div",
   option: "button",
+  overflow: "div",
   approve: "button",
   always: "button",
   deny: "button",
@@ -36,6 +40,7 @@ export function Confirmation(props: ConfirmationProps) {
 }
 
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
 
@@ -114,6 +119,41 @@ export type ConfirmationOptionProps = ComponentProps<typeof parts.Option>;
 
 export function ConfirmationOption(props: ConfirmationOptionProps) {
   return <parts.Option {...omit(props, "children")}>{props.children ?? withPendingMark}</parts.Option>;
+}
+
+export function ConfirmationOverflow(props: ComponentProps<typeof parts.Overflow>) {
+  return (
+    <parts.Overflow {...props}>
+      {props.children ??
+        ((state) => (
+          <KindMenu {...menuProps(state.menu)}>
+            <MenuTrigger
+              data-kind-button="ghost"
+              data-agent-hidden=""
+              disabled={state.disabled}
+              focusableWhenDisabled
+            >
+              More options
+            </MenuTrigger>
+            <KindMenuContent>
+              <For each={state.options} keyed={(option) => option.id}>
+                {(option) => (
+                  <KindMenuItem
+                    value={option().id}
+                    label={option().label}
+                    disabled={option().disabled}
+                    title={option().warning}
+                    destructive={option().variant === "danger"}
+                  >
+                    <Code text={option().label} />
+                  </KindMenuItem>
+                )}
+              </For>
+            </KindMenuContent>
+          </KindMenu>
+        ))}
+    </parts.Overflow>
+  );
 }
 
 /** Calls `onApprove`. Reads the `approveLabel` unless you pass children. Rendered only while `onApprove` is set. */
@@ -244,6 +284,7 @@ function DefaultParts() {
             <For each={state.decisionOptions} keyed={(option) => option.id}>
               {(option) => <ConfirmationOption value={option().id} />}
             </For>
+            <ConfirmationOverflow />
             <ConfirmationError />
           </>
         )}

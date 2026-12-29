@@ -333,6 +333,8 @@ test("ACP work and child permissions reach the shared chat view", async (t) => {
   const call = parts[2].step.call;
   assert.equal(call.title, "Update `note.txt`");
   assert.equal(parts[2].step.status, "complete");
+  assert.equal(call.approval?.state, "responded");
+  assert.equal(call.approval?.decision?.approved, true);
   assert.deepEqual(call.output.value.files, [{ path: "/workspace/note.txt", before: "old", after: "new" }]);
   assert.equal(parts[4].text, "Updated");
 
@@ -440,6 +442,34 @@ test("a permission without a one-time approval is never answered with a lasting 
   const tool = chat.messages.at(-1).parts.find((part) => part.type === "dynamic-tool");
   assert.equal(tool.state, "output-error");
   assert.match(tool.errorText, /one-time/);
+});
+
+test("a later rejected permission does not reuse the same tool's earlier approval", async (t) => {
+  let outcome;
+  const chat = connect(t, async (update, client) => {
+    await update({ sessionUpdate: "tool_call", toolCallId: "run", title: "Run", status: "pending" });
+    const permission = { sessionId: "main", toolCall: { toolCallId: "run" } };
+    await client.request("session/request_permission", {
+      ...permission,
+      options: [{ kind: "allow_once", optionId: "yes", name: "Allow" }],
+    });
+    ({ outcome } = await client.request("session/request_permission", {
+      ...permission,
+      options: [{ kind: "reject_once", optionId: "no", name: "Deny" }],
+    }));
+    await update({ sessionUpdate: "tool_call_update", toolCallId: "run", status: "failed" });
+  });
+  const off = chat.subscribe(() => {
+    const tool = chat.messages.at(-1)?.parts.find((part) => part.state === "approval-requested");
+    if (!tool) return;
+    off();
+    chat.addToolApprovalResponse({ id: tool.approval.id, approved: true });
+  });
+  await chat.sendMessage({ text: "Run it" });
+  assert.deepEqual(outcome, { outcome: "selected", optionId: "no" });
+  const tool = chat.messages.at(-1).parts.find((part) => part.type === "dynamic-tool");
+  assert.equal(tool.state, "output-error");
+  assert.equal(tool.approval, undefined);
 });
 
 test("Deny falls back to reject always when the agent offers no reject once", async (t) => {

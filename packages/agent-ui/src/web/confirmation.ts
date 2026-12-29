@@ -13,6 +13,7 @@ import {
 import type { ActionDetails } from "@ui-sdk/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiElement } from "@ui-sdk/web/events";
+import { defineInternalMenu, menuElement, placeMenuChild } from "./internal/menu.js";
 import { defineInternalTextarea } from "./internal/textarea.js";
 
 const PENDING_MARK = `<span data-kind-pending-mark="" data-status-mark="" data-status="running" aria-hidden="true"></span>`;
@@ -22,6 +23,7 @@ const DEFAULT_PARTS = `<kind-confirmation-title></kind-confirmation-title><kind-
 // instances, because UI SDK rebuilds one when the element returns to the page.
 const owned = new WeakSet<Element>();
 const defaultChoices = new WeakSet<Element>();
+const OVERFLOW_PARTS = `<kind-internal-menu><ui-menu><ui-menu-trigger data-menu-part="trigger" focusable-when-disabled><button data-kind-button="ghost" data-agent-hidden="">More options</button></ui-menu-trigger><ui-menu-content></ui-menu-content></ui-menu></kind-internal-menu>`;
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 
 // The text each part was last filled with, backticks included.
@@ -95,6 +97,7 @@ export const writeApproval = (
 export function defineConfirmation(): void {
   if (customElements.get("kind-confirmation")) return;
   defineInternalTextarea();
+  defineInternalMenu();
   createParts(confirmationPrimitive, {
     root: {
       tag: "kind-confirmation",
@@ -117,7 +120,13 @@ export function defineConfirmation(): void {
         if (!el.firstElementChild) {
           el.innerHTML = DEFAULT_PARTS;
           const choices = el.querySelector("kind-confirmation-choices");
-          if (choices) defaultChoices.add(choices);
+          if (choices) {
+            defaultChoices.add(choices);
+            choices.insertBefore(
+              el.ownerDocument.createElement("kind-confirmation-overflow"),
+              choices.querySelector("kind-confirmation-error"),
+            );
+          }
         }
         const api = instance.api as ConfirmationApi;
         const draw = () => {
@@ -137,10 +146,11 @@ export function defineConfirmation(): void {
             const parts = [...choices.querySelectorAll(":scope > kind-confirmation-option")];
             if (defaultChoices.has(choices)) {
               const byId = new Map(parts.map((part) => [part.getAttribute("value"), part]));
-              const ids = new Set(state.decisionOptions.map((option) => option.id));
+              const options = api.choiceOptions(state);
+              const ids = new Set(options.map((option) => option.id));
               for (const [id, part] of byId) if (id === null || !ids.has(id)) part.remove();
-              let before: Element | null = choices.querySelector("kind-confirmation-error");
-              for (const option of [...state.decisionOptions].reverse()) {
+              let before: Element | null = choices.querySelector("kind-confirmation-overflow");
+              for (const option of [...options].reverse()) {
                 const part = byId.get(option.id) ?? document.createElement("kind-confirmation-option");
                 if (!part.firstElementChild) {
                   part.setAttribute("value", option.id);
@@ -158,6 +168,44 @@ export function defineConfirmation(): void {
               for (const part of parts) {
                 const option = state.decisionOptions.find(({ id }) => id === part.getAttribute("value"));
                 fill(label(part.querySelector("button")), option?.label ?? "");
+              }
+            }
+            const overflow = el.querySelector("kind-confirmation-overflow");
+            if (overflow && state.overflowOptions.length > 0) {
+              if (!overflow.firstElementChild) overflow.innerHTML = OVERFLOW_PARTS;
+              const {
+                menu: { controller, presentation, open },
+                options,
+                disabled,
+              } = api.overflowState(state);
+              const menu = overflow.querySelector("ui-menu");
+              write(menu, "controller", controller);
+              write(menu, "presentation", presentation);
+              write(menu, "open", open);
+              overflow.querySelector("ui-menu-trigger")?.toggleAttribute("disabled", disabled);
+              const content = menu?.querySelector("ui-menu-content");
+              if (content) {
+                const rows = new Map(
+                  [...content.querySelectorAll(":scope > ui-menu-item")].map((item) => [
+                    item.getAttribute("value"),
+                    item,
+                  ]),
+                );
+                const ids = new Set(options.map((option) => option.id));
+                for (const [id, row] of rows) if (id === null || !ids.has(id)) row.remove();
+                let before: Element | null = null;
+                for (const option of [...options].reverse()) {
+                  const item =
+                    rows.get(option.id) ??
+                    menuElement(el.ownerDocument, "ui-menu-item", { value: option.id });
+                  item.toggleAttribute("disabled", Boolean(option.disabled));
+                  item.toggleAttribute("data-destructive", option.variant === "danger");
+                  if (option.warning) item.setAttribute("title", option.warning);
+                  else item.removeAttribute("title");
+                  fill(item, option.label);
+                  placeMenuChild(content, item, before);
+                  before = item;
+                }
               }
             }
           }
@@ -203,9 +251,11 @@ export function defineConfirmation(): void {
       },
     },
     title: "kind-confirmation-title",
+    body: "kind-confirmation-body",
     reason: "kind-confirmation-reason",
     choices: "kind-confirmation-choices",
     option: { tag: "kind-confirmation-option", target: wrappedButton, display: "contents" },
+    overflow: "kind-confirmation-overflow",
     meta: "kind-confirmation-meta",
     risk: "kind-confirmation-risk",
     "risk-icon": "kind-confirmation-risk-icon",
@@ -252,6 +302,8 @@ declare global {
   interface HTMLElementTagNameMap {
     "kind-confirmation": KindConfirmationElement;
     "kind-confirmation-title": HTMLElement;
+    "kind-confirmation-body": HTMLElement;
+    "kind-confirmation-overflow": HTMLElement;
     "kind-confirmation-meta": HTMLElement;
     "kind-confirmation-risk": HTMLElement;
     "kind-confirmation-risk-icon": HTMLElement;

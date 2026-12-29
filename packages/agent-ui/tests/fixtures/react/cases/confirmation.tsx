@@ -12,12 +12,14 @@ export const allow = (step: AgentAction) => !step.confirm || host.permit;
 
 function Confirmations({ motion }: { motion?: ConfirmationOptions["motion"] }) {
   const [approvals, setApprovals] = useState({ confirm: request("requested"), reason: request("requested") });
+  const [overflowLimit, setOverflowLimit] = useState(1);
   useEffect(() => {
     Object.assign(window, {
       kindHost: host,
       kindApproval: {
         set: (next: Approval, id: "confirm" | "reason" = "confirm") =>
           setApprovals((all) => ({ ...all, [id]: next })),
+        setOverflowLimit,
       },
     });
   }, []);
@@ -59,6 +61,7 @@ function Confirmations({ motion }: { motion?: ConfirmationOptions["motion"] }) {
           key={id}
           id={id}
           {...options}
+          maxVisibleOptions={id === "overflow" ? overflowLimit : options.maxVisibleOptions}
           onApprove={approve}
           onDeny={deny}
           onAlwaysAllow={options.alwaysTarget ? always : undefined}

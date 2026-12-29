@@ -14,6 +14,7 @@ export {
   type ToolOptions,
   type ToolPrimitive,
   type ToolResult,
+  type ToolResultEntry,
   type ToolRetryDetails,
   type ToolState,
   toolPrimitive,

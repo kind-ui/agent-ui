@@ -6,6 +6,8 @@ export const parts = createParts(toolPrimitive, {
   trigger: "button",
   icon: "span",
   title: "span",
+  detail: "span",
+  "title-link": "a",
   meta: "span",
   approval: "span",
   content: "div",

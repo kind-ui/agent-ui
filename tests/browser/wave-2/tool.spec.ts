@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
 import { allowClipboard, readClipboard } from "../clipboard.js";
-import { isWebElements } from "../layer.js";
+import { isWebElements, layerOf } from "../layer.js";
 
 type Fixture = {
   kindTool: {
@@ -11,6 +11,7 @@ type Fixture = {
     setCall(id: string, next: Record<string, unknown>): void;
   };
   kindAnnounced: string[];
+  kindUnregisterToolResult(): void;
   kindHost: { decisions: { choice: string; decision: unknown; resolve(): void }[] };
 };
 
@@ -85,6 +86,33 @@ test("collapses into a compact summary when complete, and shows text output as m
   await trigger(page, "search").click();
   await expect(part(page, "search", "output").locator("strong")).toHaveText("2");
   await expect(part(page, "search", "output").locator('[data-slot="kind-code-block"]')).toBeHidden();
+});
+
+test("a renderer can own the output while the title link stays separate from the disclosure", async ({
+  page,
+}, info) => {
+  test.skip(!["react", "web"].includes(layerOf(info)), "Custom renderer fixture is React and Web only");
+  await page.goto("/?c=tool&case=owned-output");
+  const root = tool(page, "owned");
+  const output = part(page, "owned", "output");
+  await expect(output.getByText("Rendered: changes")).toBeVisible();
+  await expect(output.getByText("Preliminary")).toHaveCount(0);
+  await expect(output.locator("[data-tool-heading]")).toHaveCount(0);
+  await expect(output.locator('kind-markdown, [data-slot="kind-code-block"]')).toHaveCount(0);
+  await expect(part(page, "owned", "detail")).toHaveText("+4 −1");
+  const link = root.getByRole("link", { name: "Open" });
+  await expect(link).toHaveAttribute("href", "#file");
+  await link.click();
+  await expect(root).toHaveAttribute("data-open", "");
+
+  if (layerOf(info) === "web") {
+    const authored = part(page, "authored", "output");
+    await expect(authored).toHaveText("Host output");
+    await page.evaluate(() => (window as unknown as Fixture).kindUnregisterToolResult());
+    await expect(output.locator("[data-tool-heading]")).toHaveText("OutputPreliminary");
+    await expect(output.locator("kind-markdown")).toHaveText("changes");
+    await expect(authored).toHaveText("Host output");
+  }
 });
 
 test("updating one call leaves the others open and copied", async ({ page, context, browserName }) => {

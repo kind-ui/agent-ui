@@ -6,6 +6,7 @@ export {
   type ConfirmationDecisionOption,
   type ConfirmationOptionDecision,
   type ConfirmationOptions,
+  type ConfirmationOverflowState,
   type ConfirmationPrimitive,
   type ConfirmationReasonState,
   type ConfirmationState,

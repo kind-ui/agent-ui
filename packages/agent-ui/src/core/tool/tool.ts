@@ -12,6 +12,7 @@ import { stepDuration } from "../chain-of-thought/open-steps.js";
 import { createCopy } from "../clipboard.js";
 import type { Highlight } from "../code-block/index.js";
 import { definePrimitive } from "../define-primitive.js";
+import { sanitizeUrl } from "../markdown/url.js";
 import { createPendingAction } from "../pending.js";
 import { type StepApi, stepAnnouncement } from "../step/base.js";
 import { type LazyStepOptions, type LazyStepState, lazyStepBase } from "../step/lazy.js";
@@ -45,6 +46,10 @@ export type ToolOptions = Omit<LazyStepOptions, "status" | "label"> &
      * its name as words ("Search code"). Copy buttons, code blocks and the approval keep the tool's name.
      */
     heading?: string | ToolHeading;
+    /** Secondary text beside the title, such as "+4 −1". */
+    detail?: string;
+    /** Destination for the Open link beside (not inside) the disclosure button. Unsafe URLs are ignored. */
+    titleHref?: string;
     /**
      * Replaces the title and the tool's name in announcements, copy buttons, code blocks ("<label> input") and the
      * approval, so keep it a name. For a title in words, use `heading`.
@@ -66,6 +71,8 @@ export type ToolOptions = Omit<LazyStepOptions, "status" | "label"> &
      * render their results the same way. Defaults to the call's `name`.
      */
     resultKind?: string | undefined;
+    /** Whether Tool shows its output heading, badge and copy control. @default true */
+    outputChrome?: boolean;
     /** Leaves the input out, for a call whose input says nothing a person reads, like a file edit's wire item. */
     inputHidden?: boolean;
   };
@@ -94,6 +101,9 @@ export type ToolResult<Output = unknown> = {
   preliminary: boolean;
 };
 
+/** A plain renderer replaces the output content. `chrome: false` also replaces Tool's output controls. */
+export type ToolResultEntry<Render> = Render | { render: Render; chrome: false };
+
 /** The Confirmation the approval part renders. */
 export type ToolApprovalState = ApprovalPartState;
 
@@ -101,6 +111,8 @@ export type ToolState = LazyStepState &
   ApprovalState & {
     /** The `heading`, else the `label`, else the call's `title`, else its name as words. Code is in backticks. */
     title: string;
+    detail: string;
+    titleHref: string | undefined;
     /** The `label`, else the tool's name, which copy buttons, code blocks and the approval use. */
     name: string;
     command: string;
@@ -120,6 +132,7 @@ export type ToolState = LazyStepState &
     inputHidden: boolean;
     /** How the output shows, or `undefined` while there is none. */
     output: "markdown" | "code" | undefined;
+    outputChrome: boolean;
     /** The output as markdown or code, `0`, `false`, `""` and `null` included. */
     outputText: string;
     /** Whether the output may still change, labeled "Preliminary". */
@@ -169,6 +182,8 @@ type ToolSlots = {
   trigger: ToolSlot;
   icon: ToolSlot;
   title: ToolSlot<{ title: string }>;
+  detail: ToolSlot<{ text: string }>;
+  "title-link": ToolSlot;
   meta: ToolSlot<{ duration: string }>;
   approval: ToolSlot<ToolApprovalState>;
   content: ToolSlot;
@@ -188,6 +203,7 @@ type ToolSlots = {
     kind: "markdown" | "code";
     text: string;
     preliminary: boolean;
+    chrome: boolean;
     highlight: Highlight | undefined;
     result: ToolResult | undefined;
   }>;
@@ -255,6 +271,8 @@ const presentation = (options: ToolOptions) => {
   return {
     ...approvalPart.presentation(call?.approval, options),
     title: worded || label || call?.title || (call ? humanizeToolName(call.name) : ""),
+    detail: options.detail ?? "",
+    titleHref: options.titleHref ? (sanitizeUrl(options.titleHref) ?? undefined) : undefined,
     name,
     command: options.command ?? "",
     // Named by the tool, so agents and screen readers can tell one tool's input from another's.
@@ -265,6 +283,7 @@ const presentation = (options: ToolOptions) => {
     inputView: call ? inputOf(call, options.resultKind) : undefined,
     inputHidden: options.inputHidden === true,
     output: output?.kind,
+    outputChrome: options.outputChrome !== false,
     outputText: output ? (output.kind === "markdown" ? output.text : output.code) : "",
     outputPreliminary: call?.output?.state === "preliminary",
     result: call && hasOutput(call) ? resultOf(call, options.resultKind) : undefined,
@@ -289,7 +308,10 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
     ...base.options,
     call: "value",
     heading: "value",
+    detail: "string",
+    titleHref: "string",
     resultKind: "string",
+    outputChrome: "boolean",
     inputHidden: "boolean",
     command: "string",
     error: "value",
@@ -353,8 +375,8 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
         return input === "" || inputHidden ? undefined : () => copyInput(input);
       },
       get copyOutput() {
-        const { output, outputText } = store.get();
-        return output === undefined ? undefined : () => copyOutput(outputText);
+        const { output, outputText, outputChrome } = store.get();
+        return output === undefined || !outputChrome ? undefined : () => copyOutput(outputText);
       },
       approvalState,
     };
@@ -366,6 +388,15 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
       trigger,
       icon,
       title: slot<BaseSlotProps, { title: string }>({ ...title, state: (state) => ({ title: state.title }) }),
+      detail: slot<BaseSlotProps, { text: string }>({
+        present: (state) => state.detail !== "",
+        state: (state) => ({ text: state.detail }),
+        attrs: () => ({ "data-step-part": "meta" }),
+      }),
+      "title-link": slot({
+        present: (state) => !!state.titleHref,
+        attrs: (state) => ({ href: state.titleHref }),
+      }),
       meta: slot<BaseSlotProps, { duration: string }>({
         ...meta,
         present: (state) =>
@@ -460,6 +491,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           kind: "markdown" | "code";
           text: string;
           preliminary: boolean;
+          chrome: boolean;
           highlight: Highlight | undefined;
           result: ToolResult | undefined;
         }
@@ -470,15 +502,18 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           kind: state.output ?? "code",
           text: state.outputText,
           preliminary: state.outputPreliminary,
+          chrome: state.outputChrome,
           highlight: state.highlight,
           result: state.result,
         }),
         attrs: (state) => ({
           "data-state": state.outputPreliminary ? "preliminary" : "available",
           "data-kind": state.output,
+          "data-output-chrome": state.outputChrome ? undefined : "none",
         }),
       }),
       "output-copy": slot({
+        present: (state) => state.outputChrome && state.output !== undefined,
         role: "button",
         focus: "native",
         press: ({ api }) => void api.copyOutput?.(),
