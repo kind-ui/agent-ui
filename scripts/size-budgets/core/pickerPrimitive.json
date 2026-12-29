@@ -1,13 +1,13 @@
 {
-  "limit": 50263,
+  "limit": 50345,
   "lazy": {
     "findable-rows": 2300,
     "sheet-presentation": 17450,
     "virtual": 4250
   },
   "coreDelta": {
-    "eager": 1300,
-    "total": 1301
+    "eager": 1610,
+    "total": 1611
   },
-  "notes": "Lowered 64,200 to 48,950 (command palette): Picker loads its virtual rows (the virtualizer and the rows Model Selector shares) the first time a list passes 100 rows, so the entry now has lazy budgets and counts only what loads with it; sheet-presentation and findable-rows were counted here before. Every chunk together measures 72,805: about 450 for the palette's options (dialog, host search, onSelect, shortcuts, toggles), 4,200 for the virtual chunk, and about 1,600 for the shared chunk the split makes. coreDelta: full ./core grew 782 B eager (359,819 to 360,601) and 780 B total (389,120 to 389,900) for the palette options, row shortcuts and toggles, and the virtual-row loader. Raised the eager cap to 49,410 (49,374 B measured) for shared multi-selection and localized row descriptions. Raised the eager cap to 49,460 (49,459 B measured) and the virtual chunk to 4,250 (4,224 B measured): an untitled dialog takes the label as its name, and a virtualized list hands Command every row beside its emptyItems, so the first character typed searches them all. Full ./core grew 140 B eager (378,799 to 378,939) and 141 B total (411,928 to 412,069). Raised 49,460 to 50,263 (measured 50,233) for localized words (PICKER_MESSAGES); coreDelta +400 toward the full ./core growing 1,336 B eager and 1,325 B total (383,925 and 417,052 measured)."
+  "notes": "Lowered 64,200 to 48,950 (command palette): Picker loads its virtual rows (the virtualizer and the rows Model Selector shares) the first time a list passes 100 rows, so the entry now has lazy budgets and counts only what loads with it; sheet-presentation and findable-rows were counted here before. Every chunk together measures 72,805: about 450 for the palette's options (dialog, host search, onSelect, shortcuts, toggles), 4,200 for the virtual chunk, and about 1,600 for the shared chunk the split makes. coreDelta: full ./core grew 782 B eager (359,819 to 360,601) and 780 B total (389,120 to 389,900) for the palette options, row shortcuts and toggles, and the virtual-row loader. Raised the eager cap to 49,410 (49,374 B measured) for shared multi-selection and localized row descriptions. Raised the eager cap to 49,460 (49,459 B measured) and the virtual chunk to 4,250 (4,224 B measured): an untitled dialog takes the label as its name, and a virtualized list hands Command every row beside its emptyItems, so the first character typed searches them all. Full ./core grew 140 B eager (378,799 to 378,939) and 141 B total (411,928 to 412,069). Raised 49,460 to 50,263 (measured 50,233) for localized words (PICKER_MESSAGES); coreDelta +400 toward the full ./core growing 1,336 B eager and 1,325 B total (383,925 and 417,052 measured). Raised 50,263 to 50,345 (measured 50,315) for highlight, autoHighlight and disabled footer actions (shell polish); coreDelta +310 toward full ./core growing about 307 B eager and 305 B total with Notice heading and icon, Context Meter block, Toaster removals and the Picker highlight."
 }

@@ -92,3 +92,31 @@ function mirrorToasts<Queue extends Region>(source: ToastSource<any>, queue: Que
   };
   return queue;
 }
+
+/**
+ * Calls `onRemove` with a toast's id once its element has left the page, after its exit animation. Each layer marks a
+ * toast's element as it mounts and unmounts; a toast mounted again in the same task (React's StrictMode) isn't
+ * removed.
+ */
+export function toastRemovals(onRemove: () => ((id: string) => void) | undefined): {
+  mount(id: string): void;
+  unmount(id: string): void;
+} {
+  const mounted = new Map<string, number>();
+  return {
+    mount(id) {
+      mounted.set(id, (mounted.get(id) ?? 0) + 1);
+    },
+    unmount(id) {
+      const count = (mounted.get(id) ?? 1) - 1;
+      if (count > 0) {
+        mounted.set(id, count);
+        return;
+      }
+      mounted.delete(id);
+      queueMicrotask(() => {
+        if (!mounted.has(id)) onRemove()?.(id);
+      });
+    },
+  };
+}

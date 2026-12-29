@@ -63,6 +63,33 @@ Pass `actions`, each with an `id` and a `label`, for footer rows after the items
 />
 ```
 
+Set `disabled` on an action to keep it in the footer without letting it run, like **Import** while an import is under way. The arrow keys skip it, and `run` refuses it.
+
+### Highlight
+
+The highlighted row is the one Enter would choose. The list highlights its first row as you type; with `autoHighlight={false}` nothing is highlighted until the arrow keys move. To follow it, for a preview beside the list, pass `onHighlightChange`, which gets the highlighted item's `value`, or `null` when an action, the Back row or nothing is highlighted. Pass `highlight` too to move it yourself. Vue hears it as `@highlight-change`, and `<kind-picker>` fires `pickerhighlightchange` with the value as `detail.value`.
+
+### Around the Search and the List
+
+`PickerList` takes four places for your own controls: `searchStart` and `searchEnd` sit on the search field's line, like a scope chip or a filter button; `beforeList` sits between the search and the rows, like filter tabs; and `footer` sits under the rows, like a line of key hints. `searchProps` goes on the search field itself, for an `onKeyDown` of your own or an `aria-describedby` that points at your hints. The field keeps the picker's name and placeholder.
+
+```tsx
+<Picker items={files}>
+  <PickerTrigger />
+  <PickerContent>
+    <PickerList
+      searchStart={<ScopeChip />}
+      footer={<span id="hints">↑↓ to move, Enter to open</span>}
+      searchProps={{ "aria-describedby": "hints" }}
+    />
+  </PickerContent>
+</Picker>
+```
+
+In Vue these are the `#searchStart`, `#searchEnd`, `#beforeList` and `#footer` slots with a `searchProps` prop, in Svelte snippets of the same names, and in Solid the same props. In `<kind-picker>`, write elements with `slot="search-start"`, `slot="search-end"`, `slot="before-list"` or `slot="footer"` into an otherwise empty `<kind-picker-command>`, and the picker fills in the rest around them.
+
+A row has no second button of its own: a list row is one option, and a button inside it can't be reached the way the row is. Put a row's other actions in the footer, or open a page of them.
+
 ### Pages
 
 Give an item `items` to make it open a page of them, marked with a chevron. The search starts empty on the new page, and a **Back** row (`backLabel`) is its footer. Backspace in the empty search field, or Escape once it's empty, goes back and puts the previous page's search back. `setValue` reaches an item on any page.

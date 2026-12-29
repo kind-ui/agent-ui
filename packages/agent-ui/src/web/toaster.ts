@@ -109,6 +109,7 @@ const renderToast = (item: ToastItem, el: HTMLElement, motion: string) => {
  * `<kind-toaster side="top">` shows the toasts of `toast()`, or of a `createToaster()` queue or a `ToastSource` set
  * as its `toaster` property. Attributes are the region's own (`side`, `align`, `max-visible`, `expanded`, `shortcut`,
  * where `shortcut=""` leaves the key to your app, `pending-announcement`), plus `label` (its name) and `motion`.
+ * It fires `toastremove` with the toast's id as `detail.value` once a toast has left the page, after its exit.
  */
 export function defineToaster(): void {
   if (customElements.get("kind-toaster")) return;
@@ -120,6 +121,20 @@ export function defineToaster(): void {
       #toaster: ToastQueue | ToastSource<unknown> | undefined;
       #messages: ToasterOptions["messages"];
       #labels: ToasterOptions["labels"];
+      #removals = new MutationObserver((records) => {
+        for (const record of records)
+          for (const node of record.removedNodes) {
+            const id = node instanceof HTMLElement ? this.#shown.get(node) : undefined;
+            if (id === undefined) continue;
+            this.#shown.delete(node as HTMLElement);
+            queueMicrotask(() => {
+              if (!(node as HTMLElement).isConnected)
+                this.dispatchEvent(new CustomEvent("toastremove", { detail: { value: id } }));
+            });
+          }
+      });
+      #shown = new WeakMap<HTMLElement, string>();
+      declare renderContent: ((toast: ToastItem, container: HTMLElement) => void) | undefined;
 
       get messages() {
         return this.#messages;
@@ -195,12 +210,16 @@ export function defineToaster(): void {
         const dismiss = region.querySelector("template")?.content.querySelector("[data-toast-dismiss]");
         if (dismiss) dismiss.ariaLabel = this.#dismissLabel();
         region.renderToast = (item, el) => {
+          this.#shown.set(el, item.id);
           renderToast(item, el, region.dataset.motion ?? "auto");
+          const text = el.querySelector<HTMLElement>("[data-toast-text]");
+          if (text && this.renderContent) this.renderContent(item, text);
           const button = el.querySelector("[data-toast-dismiss]");
           if (button) button.ariaLabel = this.#dismissLabel();
         };
         if (this.#toaster) region.toaster = toastRegionQueue(this.#toaster, createToaster);
         this.append(region);
+        this.#removals.observe(region, { childList: true, subtree: true });
       }
 
       attributeChangedCallback(name: (typeof ATTRIBUTES)[number]): void {
@@ -223,6 +242,11 @@ export function defineToaster(): void {
 export interface KindToasterElement extends HTMLElement, Pick<ToasterOptions, "messages" | "labels"> {
   /** The queue it shows, or your app's own toast manager as a `ToastSource`. Defaults to the shared `toast`. */
   toaster: ToastQueue | ToastSource<unknown> | undefined;
+  /**
+   * Fills each toast's text in place of its title and description, like a progress bar or a link. It gets the toast
+   * and the toast's `[data-toast-text]` element, each time the toast renders.
+   */
+  renderContent: ((toast: ToastItem, container: HTMLElement) => void) | undefined;
 }
 
 declare global {

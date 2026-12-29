@@ -116,28 +116,54 @@ export function pickerParts<P extends PickerParts>(
     name: `${name}List`,
     inheritAttrs: false,
     /** What sits in the list, from the rows: every page by default. */
-    slots: Object as SlotsType<{ default?: { state: PickerCommandState } }>,
-    setup(_, { attrs, slots }) {
-      return () =>
-        h(Part.Command, attrs, {
-          ...slots,
+    slots: Object as SlotsType<{
+      default?: { state: PickerCommandState };
+      /** Shown before the search field, on its line, like a scope chip. */
+      searchStart?: Record<string, never>;
+      /** Shown after the search field, on its line, like a filter button. */
+      searchEnd?: Record<string, never>;
+      /** Shown between the search field and the rows, like filter tabs. */
+      beforeList?: Record<string, never>;
+      /** Shown under the rows, like a line of key hints. */
+      footer?: Record<string, never>;
+    }>,
+    props: {
+      /** Attributes and listeners for the search field, like `onKeydown` or `aria-describedby`. Its name and placeholder stay the picker's. */
+      searchProps: { type: Object as PropType<Record<string, unknown>>, default: undefined },
+    },
+    setup(props, { attrs, slots }) {
+      return () => {
+        const { default: _rows, searchStart, searchEnd, beforeList, footer, ...rest } = slots;
+        return h(Part.Command, attrs, {
+          ...rest,
           default: ({ state }: { state: PickerCommandState }) => {
             const virtual = !slots.default && Part.Rows ? state.virtual : undefined;
+            const input = h(KindCommandInput, {
+              "aria-keyshortcuts": state.keyshortcuts,
+              "data-agent-hidden": "",
+              ...props.searchProps,
+              "aria-label": state.label,
+              placeholder: state.placeholder,
+            });
             return h(KindCommand, (virtual ?? state).props, () => [
-              h(KindCommandInput, {
-                "aria-label": state.label,
-                "aria-keyshortcuts": state.keyshortcuts,
-                placeholder: state.placeholder,
-                "data-agent-hidden": "",
-              }),
+              searchStart || searchEnd
+                ? h("div", { "data-picker-search": "" }, [
+                    searchStart ? h("div", { "data-picker-search-start": "" }, searchStart({})) : null,
+                    input,
+                    searchEnd ? h("div", { "data-picker-search-end": "" }, searchEnd({})) : null,
+                  ])
+                : input,
               state.statusText !== undefined ? h(KindCommandStatus, null, () => state.statusText) : null,
+              beforeList ? h("div", { "data-picker-before-list": "" }, beforeList({})) : null,
               h(KindCommandEmpty, null, () => state.emptyText),
               h(KindCommandList, null, () =>
                 virtual ? h(VirtualRows) : slots.default ? slots.default({ state }) : defaultRows(state),
               ),
+              footer ? h("div", { "data-picker-footer": "" }, footer({})) : null,
             ]);
           },
         });
+      };
     },
   });
 

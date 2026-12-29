@@ -26,6 +26,7 @@ import {
   type CommandController,
   type CommandPagesChangeReason,
   type CommandQueryChangeReason,
+  type CommandValueChangeDetails,
   createCommandController,
 } from "@ui-sdk/core/command";
 import { type DialogOpenChangeReason, dialogPreset } from "@ui-sdk/core/dialog";
@@ -41,6 +42,7 @@ import type { MotionMode } from "../motion/index.js";
 import { withAutoPresentation } from "../presentation.js";
 import type { PickerMessages } from "./messages.js";
 import {
+  itemKey,
   keyKind,
   keyValue,
   type PickerPage,
@@ -145,6 +147,22 @@ export type PickerBaseOptions<Value extends PickerValue = string> = {
    * @default true
    */
   closeOnSelect?: boolean;
+  /**
+   * The highlighted item's `value`, which Enter chooses. Passing it controls the highlight: change it in
+   * `onHighlightChange`. `null` highlights nothing.
+   */
+  highlight?: string | null;
+  /**
+   * Called when the highlight moves: the arrow keys, the pointer, typing or a page change. Gets the item's `value`, or
+   * `null` while a footer action, the way back or nothing is highlighted.
+   */
+  onHighlightChange?: ((value: string | null, details: CommandValueChangeDetails) => void) | undefined;
+  /**
+   * Whether the first row is highlighted while nothing else is, and the best match as a person types, so Enter
+   * chooses it. `false` leaves the highlight to the arrow keys, the pointer or `highlight`.
+   * @default true
+   */
+  autoHighlight?: boolean;
 };
 
 /** The options a picker whose config sets `search` reads: a search the host can follow, control or run itself. */
@@ -226,6 +244,10 @@ export type PickerBaseState<Value extends PickerValue = string> = PopupState & {
   pages: string[];
   /** Whether choosing a row or running an action closes the list, unless the row says otherwise. */
   closeOnSelect: boolean;
+  /** The `highlight` option: the highlighted item's `value` while it's controlled, else `undefined`. */
+  highlight: string | null | undefined;
+  /** The `autoHighlight` option. */
+  autoHighlight: boolean;
   /** Whether the list is a modal dialog over the page, read as the picker mounts. */
   dialog: boolean;
   /** Whether a row has bound, so its `shortcut` can be written as this platform shows it. */
@@ -251,8 +273,12 @@ export type PickerCommandState = {
     status: AsyncOptionsStatus;
     /** What the search field holds as a Command mounts. */
     defaultQuery: string;
-    /** The best match is highlighted as a person types, so Enter chooses it. */
-    autoHighlight: true;
+    /** Whether the best match is highlighted as a person types, so Enter chooses it. */
+    autoHighlight: boolean;
+    /** The highlighted row's key, while the host controls `highlight`. */
+    value?: string | null;
+    /** Follows the highlight, for `onHighlightChange`. */
+    onValueChange: (value: string | null, details: CommandValueChangeDetails) => void;
     /** Chooses an item, runs an action or goes back, by the row's key. */
     onAction: (value: string, details: CommandActionDetails) => void;
     /** Follows the search, for the description's marks. */
@@ -518,6 +544,8 @@ export const pickerBase = <
       note: config.note?.(options) ?? "",
       ...(selectionText && { selectionText }),
       closeOnSelect: options.closeOnSelect ?? true,
+      highlight: options.highlight,
+      autoHighlight: options.autoHighlight ?? true,
     };
   };
   const leafOf = (state: PickerBaseState<Value>, value: string | null) =>
@@ -541,6 +569,9 @@ export const pickerBase = <
       disabled: "boolean",
       motion: "string",
       closeOnSelect: "boolean",
+      highlight: "value",
+      onHighlightChange: "callback",
+      autoHighlight: "boolean",
     } as const,
     state: (options: Options): PickerBaseState<Value> => ({
       ...popupState(options),
@@ -667,7 +698,11 @@ export const pickerBase = <
 
       const run = (id: string, event?: Event) => {
         const state = store.get();
-        if (!state.canRun || state.disabled || !state.actions.some((action) => action.id === id))
+        if (
+          !state.canRun ||
+          state.disabled ||
+          !state.actions.some((action) => action.id === id && !action.disabled)
+        )
           return false;
         const details = event ? { reason: "item-press" as const, event } : { reason: "imperative" as const };
         const canceled = config.actions
@@ -712,6 +747,10 @@ export const pickerBase = <
         else if (searchOf(context.options()).query !== undefined) requestAnimationFrame(syncQuery);
       };
       const onPagesChange = (pages: string[]) => store.set({ pages: pages.map(keyValue) });
+      const onValueChange = (key: string | null, details: CommandValueChangeDetails) =>
+        context
+          .options()
+          .onHighlightChange?.(key !== null && keyKind(key) === "item" ? keyValue(key) : null, details);
 
       const descriptionsOf = memo((selected: string, notSelected: string) => ({ selected, notSelected }));
       const translatedDescriptions = memo(
@@ -780,13 +819,17 @@ export const pickerBase = <
           status: AsyncOptionsStatus,
           statusText: string | undefined,
           defaultQuery: string,
+          autoHighlight: boolean,
+          highlight: string | null | undefined,
         ): PickerCommandState => ({
           props: {
             controller,
             filter: filter ? match : false,
             status,
             defaultQuery,
-            autoHighlight: true,
+            autoHighlight,
+            ...(highlight !== undefined && { value: highlight === null ? null : itemKey(highlight) }),
+            onValueChange,
             onAction,
             onQueryChange,
             onPagesChange,
@@ -895,13 +938,18 @@ export const pickerBase = <
             ? state.emptyText
             : state.statusText,
           openQuery,
+          state.autoHighlight,
+          state.highlight,
         );
 
       // Command fires each on `ui-command`, which carries the new value in `detail.value`.
       const composedEvents: Record<string, ComposedHandler> = {
-        ...(config.virtual || loadVirtual
-          ? { valuechange: (detail, event) => virtual?.composedEvents.valuechange?.(detail, event) }
-          : {}),
+        valuechange: (detail, event) => {
+          virtual?.composedEvents.valuechange?.(detail, event);
+          if ((event.target as Element).localName !== "ui-command") return;
+          const { value, ...details } = detail as { value: string | null } & CommandValueChangeDetails;
+          onValueChange(value, details);
+        },
         action: (detail, event) => {
           if ((event.target as Element).localName !== "ui-command") return;
           const { value, ...details } = detail as { value: string } & CommandActionDetails;

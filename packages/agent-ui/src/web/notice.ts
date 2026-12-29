@@ -23,7 +23,8 @@ const keepLast = (el: Movable, dismiss: Element | null) => {
 /**
  * `<kind-notice variant="…" label="…" resets-at="…">` takes its text inside a `<kind-notice-description>` and its buttons inside
  * a `<kind-notice-actions>`, and adds its mark and title before them and Dismiss after them, unless it has a mark
- * of its own. The `can-dismiss` attribute shows Dismiss, which fades the notice out and then fires `dismiss`:
+ * of its own. The `heading` property (text or a node) replaces the title's text, and the `icon` property (a node) the
+ * status mark: each node goes in as a copy. The `can-dismiss` attribute shows Dismiss, which fades the notice out and then fires `dismiss`:
  * remove the notice then, or call `event.detail.waitUntil(promise)` and reject it to bring the notice back.
  */
 export function defineNotice(): void {
@@ -54,9 +55,29 @@ export function defineNotice(): void {
           owned.add(part);
           if (part.textContent !== text) part.textContent = text;
         };
+        // A node of the host's, `heading` or `icon`, goes in as a copy, so the host can keep or reuse its own.
+        const drawn = new WeakMap<Element, unknown>();
+        const fillNode = (part: Element | null, node: Node) => {
+          if (!part || (!owned.has(part) && part.childNodes.length)) return;
+          owned.add(part);
+          if (drawn.get(part) === node) return;
+          drawn.set(part, node);
+          part.replaceChildren(node.cloneNode(true));
+        };
         const draw = () => {
           const state = instance.get();
-          fill(el.querySelector(":scope > kind-notice-title"), state.compact ? "" : state.label);
+          const title = el.querySelector(":scope > kind-notice-title");
+          if (state.heading instanceof Node && !state.compact) fillNode(title, state.heading);
+          else {
+            if (title) drawn.delete(title);
+            fill(title, state.compact ? "" : typeof state.heading === "string" ? state.heading : state.label);
+          }
+          const icon = el.querySelector(":scope > kind-notice-icon");
+          if (state.icon instanceof Node) fillNode(icon, state.icon);
+          else if (icon && drawn.has(icon)) {
+            drawn.delete(icon);
+            icon.replaceChildren();
+          }
           fill(el.querySelector(":scope > kind-notice-copy > button"), state.t("copyError"));
           fill(el.querySelector(":scope > kind-notice-reset"), (instance.api as NoticeApi).resetText(state));
         };
@@ -95,6 +116,10 @@ export interface KindNoticeElement
   extends UiElement<KindNoticeEvents>,
     AttributeProperties<typeof noticePrimitive> {
   canDismiss: boolean;
+  /** A title of your own, text or a node, which goes in as a copy. Announcements read only `label`. */
+  heading?: string | Node | undefined;
+  /** A mark of your own in place of the variant's status mark, as a node, which goes in as a copy. */
+  icon?: Node | undefined;
   /** Where focus goes when Dismiss is pressed. Defaults to the next element Tab reaches after the notice. */
   focusFallback?: NoticeOptions["focusFallback"];
 }

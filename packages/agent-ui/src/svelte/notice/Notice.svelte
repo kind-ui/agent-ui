@@ -13,8 +13,16 @@
   let {
     children,
     actions,
+    heading,
+    icon,
     ...props
-  }: { [Key in keyof RootProps as Key extends "children" ? never : Key]: RootProps[Key] } & {
+  }: {
+    [Key in keyof RootProps as Key extends "children" | "heading" | "icon" ? never : Key]: RootProps[Key];
+  } & {
+    /** A title of your own, like translated markup or a link, in place of `label`. Announcements read only `label`. */
+    heading?: string | Snippet;
+    /** A mark of your own in place of the variant's status mark. The variant still names it. */
+    icon?: Snippet;
     /** The notice's text. */
     children?: Snippet;
     /** Buttons that act on the notice, like "Retry". */
@@ -22,7 +30,7 @@
   } = $props();
 </script>
 
-<parts.Root {...props}>
+<parts.Root {...props} {heading} {icon}>
   <NoticeIcon
   /><NoticeTitle
   /><NoticeReset

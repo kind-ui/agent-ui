@@ -153,6 +153,7 @@ const actionRow = (action: PickerAction<unknown>, { keyshortcuts }: RowOptions):
   checked: undefined,
   closeOnSelect: action.closeOnSelect,
   option: option(actionKey(action.id), action.label, {
+    disabled: action.disabled ?? false,
     keywords: action.description ? [action.description] : undefined,
     "aria-keyshortcuts": action.shortcut && keyshortcuts ? keyshortcuts(action.shortcut) : undefined,
   }),

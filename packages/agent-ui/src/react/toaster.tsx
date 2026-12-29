@@ -1,16 +1,23 @@
 "use client";
 
-import { TOASTER_MESSAGES, type ToasterOptions, toastRegionQueue, translate } from "@kind-ui/agent-ui/core";
+import {
+  TOASTER_MESSAGES,
+  type ToasterOptions,
+  toastRegionQueue,
+  toastRemovals,
+  translate,
+} from "@kind-ui/agent-ui/core";
 import {
   createToaster,
   Toast,
   ToastAction,
   ToastClose,
+  type ToastData,
   ToastDescription,
   ToastRegion,
   ToastTitle,
 } from "@ui-sdk/react/toast";
-import type { ComponentProps } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useMessages } from "./internal/messages.js";
 
 export { createToaster, toast } from "@ui-sdk/react/toast";
@@ -24,7 +31,21 @@ const MARKS = {
 } as const;
 
 export type ToasterProps = Omit<ComponentProps<typeof ToastRegion>, "children" | "toaster" | "shortcut"> &
-  ToasterOptions;
+  ToasterOptions & {
+    /** What each toast shows in place of its title and description, like a progress bar or a link. */
+    content?: ((toast: ToastData<ReactNode>) => ReactNode) | undefined;
+  };
+
+type Removals = ReturnType<typeof toastRemovals>;
+
+// Marks a toast's element as mounted until it leaves the page.
+function Mounted({ id, removals }: { id: string; removals: Removals }) {
+  useEffect(() => {
+    removals.mount(id);
+    return () => removals.unmount(id);
+  }, [id, removals]);
+  return null;
+}
 
 // Shown only while the button's call is pending (controls.css).
 const PendingMark = ({ motion }: ToasterOptions) => (
@@ -38,7 +59,19 @@ const PendingMark = ({ motion }: ToasterOptions) => (
 );
 
 /** Where toasts show: place one near your app's root, then call `toast()` from anywhere. */
-export function Toaster({ motion = "auto", toaster, shortcut, messages, labels, ...props }: ToasterProps) {
+export function Toaster({
+  motion = "auto",
+  toaster,
+  shortcut,
+  messages,
+  labels,
+  content,
+  onRemove,
+  ...props
+}: ToasterProps) {
+  const removed = useRef(onRemove);
+  removed.current = onRemove;
+  const [removals] = useState(() => toastRemovals(() => removed.current));
   const queue = toastRegionQueue(toaster, createToaster);
   const provided = useMessages();
   const dismiss = translate(TOASTER_MESSAGES, { messages: messages ?? provided, labels })("dismiss");
@@ -52,6 +85,7 @@ export function Toaster({ motion = "auto", toaster, shortcut, messages, labels, 
     >
       {(toast) => (
         <Toast>
+          <Mounted id={toast.id} removals={removals} />
           {toast.type !== "default" && (
             <span
               data-toast-icon=""
@@ -62,8 +96,14 @@ export function Toaster({ motion = "auto", toaster, shortcut, messages, labels, 
             />
           )}
           <div data-toast-text="">
-            <ToastTitle />
-            <ToastDescription />
+            {content ? (
+              content(toast)
+            ) : (
+              <>
+                <ToastTitle />
+                <ToastDescription />
+              </>
+            )}
           </div>
           {toast.action && (
             <ToastAction data-kind-button="secondary" data-kind-size="sm">

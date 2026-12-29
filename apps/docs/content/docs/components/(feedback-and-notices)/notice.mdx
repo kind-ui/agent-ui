@@ -31,7 +31,7 @@ Notice
 └── NoticeDismiss
 ```
 
-`Notice` renders these parts: a note named by its `label`. `NoticeIcon` is the status mark, named **Info**, **Success**, **Warning** or **Error**, so the variant has words as well as a color. `NoticeTitle` shows the `label`, `NoticeReset` says when a limit resets, `NoticeDescription` holds the notice's `children`, `NoticeActions` holds its `actions`, and `NoticeDismiss` is the **Dismiss** button. To arrange the parts yourself, render them inside `NoticeRoot`.
+`Notice` renders these parts: a note named by its `label`. `NoticeIcon` is the status mark, named **Info**, **Success**, **Warning** or **Error**, so the variant has words as well as a color. `NoticeTitle` shows the `heading`, else the `label`, `NoticeReset` says when a limit resets, `NoticeDescription` holds the notice's `children`, `NoticeActions` holds its `actions`, and `NoticeDismiss` is the **Dismiss** button. To arrange the parts yourself, render them inside `NoticeRoot`.
 
 ## Usage
 
@@ -44,6 +44,30 @@ Pass `variant` as `"info"` (the default), `"success"`, `"warning"` or `"error"`.
   Check your connection and try again.
 </Notice>
 ```
+
+### Your Own Title and Icon
+
+Pass `heading` for a title that isn't plain text, like translated markup or a link: it shows in place of the `label`, and the title shows with either. Pass `icon` for a mark of your own in place of the status mark. It takes the variant's tone as its `color`, and the variant still names it. Announcements read only the `label`, so pass a `label` as well for a notice that appears after the page loads.
+
+```tsx
+<Notice
+  variant="warning"
+  label="Usage at 90%"
+  heading={<>Usage at 90%. <a href={billingUrl}>Upgrade</a></>}
+  icon={<GaugeIcon aria-hidden />}
+>
+  Requests may slow down until the limit resets.
+</Notice>
+```
+
+Each layer takes them in its own form:
+
+- **React** and **Solid** take elements.
+- **Vue** takes the `#heading` and `#icon` slots on `Notice`, or a string or VNode as props.
+- **Svelte** takes `heading` as a string or a snippet, and `icon` as a snippet.
+- **Web Components** take the `heading` property as text or a node and the `icon` property as a node. Each node goes in as a copy.
+
+`NoticeTitle` and `NoticeIcon` render the root's `heading` and `icon` when you compose the parts in `NoticeRoot`.
 
 ### Copy Error Details
 

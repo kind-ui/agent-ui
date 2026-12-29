@@ -292,3 +292,41 @@
     }
   }
 }
+
+@layer components {
+  /* The search field's line with what sits before and after it, sharing its bottom border. */
+  [data-picker-search] {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  :is([data-picker-search-start], [data-picker-search-end]) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid var(--kind-color-border);
+  }
+
+  [data-picker-search-start] {
+    padding-inline-start: 8px;
+  }
+
+  [data-picker-search-end] {
+    padding-inline-end: 6px;
+  }
+
+  [data-picker-before-list] {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--kind-color-hairline);
+  }
+
+  [data-picker-footer] {
+    padding: 8px 12px;
+    box-shadow: 0 -1px 0 var(--kind-color-hairline);
+    color: var(--kind-color-muted);
+    font-size: var(--kind-text-xs);
+    line-height: 1rem;
+  }
+}

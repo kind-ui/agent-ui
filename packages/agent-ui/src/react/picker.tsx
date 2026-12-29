@@ -65,6 +65,16 @@ export type PickerContentProps = ComponentProps<typeof parts.Content>;
 export type PickerListProps = Omit<ComponentProps<typeof parts.Command>, "children"> & {
   /** What sits in the list, from the rows: every page by default. */
   children?: (state: PickerCommandState) => ReactNode;
+  /** Props for the search field, like `onKeyDown` or `aria-describedby`. Its name and placeholder stay the picker's. */
+  searchProps?: Omit<ComponentProps<typeof KindCommandInput>, "aria-label" | "placeholder"> | undefined;
+  /** Shown before the search field, on its line, like a scope chip. */
+  searchStart?: ReactNode;
+  /** Shown after the search field, on its line, like a filter button. */
+  searchEnd?: ReactNode;
+  /** Shown between the search field and the rows, like filter tabs. */
+  beforeList?: ReactNode;
+  /** Shown under the rows, like a line of key hints. */
+  footer?: ReactNode;
 };
 export type PickerSectionRowsProps = {
   section: PickerSection;
@@ -144,24 +154,46 @@ export function pickerParts(
     );
   }
 
-  function List({ children = DEFAULT_ROWS, ...props }: PickerListProps) {
+  function List({
+    children = DEFAULT_ROWS,
+    searchProps,
+    searchStart,
+    searchEnd,
+    beforeList,
+    footer,
+    ...props
+  }: PickerListProps) {
     return (
       <parts.Command {...props}>
         {(state) => {
           const virtual = children === DEFAULT_ROWS && parts.Rows ? state.virtual : undefined;
+          const input = (
+            <KindCommandInput
+              aria-keyshortcuts={state.keyshortcuts}
+              data-agent-hidden=""
+              {...searchProps}
+              aria-label={state.label}
+              placeholder={state.placeholder}
+            />
+          );
           return (
             <KindCommand {...(virtual ?? state).props}>
-              <KindCommandInput
-                aria-label={state.label}
-                aria-keyshortcuts={state.keyshortcuts}
-                placeholder={state.placeholder}
-                data-agent-hidden=""
-              />
+              {searchStart != null || searchEnd != null ? (
+                <div data-picker-search="">
+                  {searchStart != null ? <div data-picker-search-start="">{searchStart}</div> : null}
+                  {input}
+                  {searchEnd != null ? <div data-picker-search-end="">{searchEnd}</div> : null}
+                </div>
+              ) : (
+                input
+              )}
               {state.statusText !== undefined ? (
                 <KindCommandStatus>{state.statusText}</KindCommandStatus>
               ) : null}
+              {beforeList != null ? <div data-picker-before-list="">{beforeList}</div> : null}
               <KindCommandEmpty>{state.emptyText}</KindCommandEmpty>
               <KindCommandList>{virtual ? <VirtualRows /> : children(state)}</KindCommandList>
+              {footer != null ? <div data-picker-footer="">{footer}</div> : null}
             </KindCommand>
           );
         }}

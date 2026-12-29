@@ -17,7 +17,11 @@ const parts = createParts(noticePrimitive, {
 });
 const Root = withMessages(parts.Root);
 
-export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
+export type NoticeProps = Omit<ComponentProps<typeof parts.Root>, "children" | "heading" | "icon"> & {
+  /** A title of your own, like translated markup or a link, in place of `label`. Announcements read only `label`. */
+  heading?: ReactNode;
+  /** A mark of your own in place of the variant's status mark. The variant still names it. */
+  icon?: ReactNode;
   /** The notice's text. */
   children?: ReactNode;
   /** Buttons that act on the notice, like "Retry". */
@@ -46,16 +50,24 @@ export function Notice({ children, actions, ...props }: NoticeProps) {
 
 /** The bare root, for arranging the parts yourself. */
 export const NoticeRoot = Root;
-export const NoticeIcon = parts.Icon;
+
+export type NoticeIconProps = ComponentProps<typeof parts.Icon>;
+const DEFAULT_NOTICE_ICON_CHILDREN: NoticeIconProps["children"] = ({ icon }) => icon as ReactNode;
+
+/** The variant's status mark, or the root's `icon`, unless you pass children. */
+export function NoticeIcon({ children = DEFAULT_NOTICE_ICON_CHILDREN, ...props }: NoticeIconProps) {
+  return <parts.Icon {...props}>{children}</parts.Icon>;
+}
 export const NoticeDescription = parts.Description;
 export const NoticeActions = parts.Actions;
 export const NoticeCopy = parts.Copy;
 export const NoticeDismiss = parts.Dismiss;
 
 export type NoticeTitleProps = ComponentProps<typeof parts.Title>;
-const DEFAULT_NOTICE_TITLE_CHILDREN: NoticeTitleProps["children"] = ({ label }) => label;
+const DEFAULT_NOTICE_TITLE_CHILDREN: NoticeTitleProps["children"] = ({ label, heading }) =>
+  (heading as ReactNode) ?? label;
 
-/** The `label`, unless you pass children. Rendered only with a `label`. */
+/** The root's `heading`, else its `label`, unless you pass children. Rendered only with one of them. */
 export function NoticeTitle({ children = DEFAULT_NOTICE_TITLE_CHILDREN, ...props }: NoticeTitleProps) {
   return <parts.Title {...props}>{children}</parts.Title>;
 }

@@ -72,6 +72,21 @@
     margin-block: 2px;
   }
 
+  /* A host's own mark: as big as the status mark it replaces, in the variant's tone. */
+  [data-own-icon] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 16px;
+    block-size: 16px;
+    color: var(--kind-notice-tone, var(--kind-color-muted));
+
+    & > :is(svg, img) {
+      inline-size: 100%;
+      block-size: 100%;
+    }
+  }
+
   [data-notice-part="title"],
   [data-notice-part="reset"],
   [data-notice-part="description"],

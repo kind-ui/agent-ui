@@ -17,6 +17,17 @@
     color: var(--kind-color-muted);
   }
 
+  /* `block`: the meter fills its row, and its trigger with it. */
+  :where([data-slot="kind-context-meter"])[data-block] {
+    display: flex;
+    inline-size: 100%;
+  }
+  :where([data-slot="kind-context-meter"][data-block])
+    [data-slot="kind-context-meter-trigger"][data-kind-trigger] {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   :where([data-slot="kind-context-meter"])[data-level="high"] {
     --kind-context-color: var(--kind-color-warning);
   }

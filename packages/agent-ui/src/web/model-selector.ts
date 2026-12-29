@@ -165,7 +165,7 @@ export function defineModelSelector(): void {
           rail: { tag: "kind-model-selector-rail" },
           pin: "kind-model-selector-pin",
         },
-        defaults: { closeOnSelect: true },
+        defaults: { closeOnSelect: true, autoHighlight: true },
         draw: (el, state, api) => {
           drawRail(el, state as ModelSelectorState, api as ModelSelectorApi);
           drawPins(el, state as ModelSelectorState, api as ModelSelectorApi);

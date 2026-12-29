@@ -78,6 +78,20 @@ Make it once, outside your components, and pass it as the Toaster's `toaster`: a
 
 `shortcut={false}` leaves F6 to your app, if your keymap moves focus between regions itself.
 
+### Your Own Content
+
+`content` draws each toast's text in place of its title and description, like a progress bar or a link. The mark, the action and Close stay where they are.
+
+```tsx
+<Toaster content={(toast) => <UploadProgress id={toast.id} label={toast.title} />} />
+```
+
+In Vue it's the `#content="{ toast }"` slot, in Svelte the `content` snippet, which gets the toast, and in Solid the same `content` function. On `<kind-toaster>`, set `renderContent` to a function of the toast and its `[data-toast-text]` element, which fills that element each time the toast renders.
+
+### When a Toast Is Gone
+
+`onRemove(id)` runs once a toast has left the page, after its exit animation, while a person's close, a timeout or `close` from your manager starts that animation. Drop a toast from your own store there, so it doesn't vanish mid-animation. Vue hears it as `@remove`, and `<kind-toaster>` fires `toastremove` with the id as `detail.value`.
+
 ### Accessibility
 
 Each toast is announced once, politely, and errors at once. While toasts show, the region is a landmark named **Notifications**: F6 moves focus into it and back, Tab moves through toasts and their buttons, and Escape dismisses the focused one.

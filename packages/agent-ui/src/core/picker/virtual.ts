@@ -183,7 +183,14 @@ export function pickerVirtual<Value extends PickerValue>(
         virtual: {
           // The host's results stay in its order.
           pages: [{ page: undefined, sections: filter ? rankedSections(sections, query.trim()) : sections }],
-          props: { ...all.props, ...items, onValueChange } as PickerCommandState["props"],
+          props: {
+            ...all.props,
+            ...items,
+            onValueChange: (value: string | null, details: CommandValueChangeDetails) => {
+              all.props.onValueChange(value, details);
+              onValueChange(value, details);
+            },
+          } as PickerCommandState["props"],
         },
       };
     },

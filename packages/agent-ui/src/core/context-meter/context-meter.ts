@@ -120,6 +120,12 @@ export type ContextMeterOptions = {
    */
   layout?: "popover" | "inline";
   /**
+   * Whether the meter fills its row, as in a sidebar's footer, with its trigger as wide as the row. Else it's as wide
+   * as its ring and percentage.
+   * @default false
+   */
+  block?: boolean;
+  /**
    * How the details present: `"auto"` is a sheet on small touch screens, else a popover.
    * @default "auto"
    */
@@ -179,6 +185,8 @@ export type ContextMeterState = PopupState & {
   ringLimit: string | null;
   /** The `layout` option. */
   layout: "popover" | "inline";
+  /** The `block` option. */
+  block: boolean;
   /** The `timeZone` option, else the page's once the meter is in the page. Null on the server. */
   timeZone: string | null;
   /** Now, in milliseconds, read once a minute once the meter is in the page. Null on the server. */
@@ -304,6 +312,7 @@ const presentation = (
     limits: options.limits,
     ringLimit: ring?.limit.id ?? null,
     layout: options.layout === "inline" ? "inline" : "popover",
+    block: options.block ?? false,
     input: options.usage?.input,
     output: options.usage?.output,
     reasoning: options.usage?.reasoning,
@@ -340,6 +349,7 @@ export const contextMeterPrimitive: ContextMeterPrimitive = definePrimitive<
     compacting: "boolean",
     limits: "value",
     layout: "string",
+    block: "boolean",
     presentation: "string",
     timeZone: "string",
   },
@@ -524,6 +534,7 @@ export const contextMeterPrimitive: ContextMeterPrimitive = definePrimitive<
           "aria-label": state.label,
           "data-level": state.level,
           "data-layout": state.layout,
+          "data-block": state.block ? "" : undefined,
           "data-summary": state.total > 0 ? "" : undefined,
           "data-motion": state.motion,
         }),
