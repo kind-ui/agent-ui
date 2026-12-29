@@ -3,17 +3,20 @@
 import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, Fragment } from "react";
+import { KindMenu, KindMenuContent, KindMenuItem, KindMenuTrigger } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
   root: "div",
   title: "div",
+  body: "div",
   meta: "span",
   risk: "div",
   "risk-icon": "span",
   reason: "div",
   choices: "div",
   option: "button",
+  overflow: "div",
   approve: "button",
   always: "button",
   deny: "button",
@@ -37,13 +40,13 @@ export function Confirmation({ children, ...props }: ConfirmationProps) {
 }
 
 export const ConfirmationChoices = parts.Choices;
+export const ConfirmationBody = parts.Body;
 export const ConfirmationOutcomeIcon = parts.OutcomeIcon;
 export const ConfirmationRiskIcon = parts.RiskIcon;
 
 /** Text with its backticks as `code`. */
 export const withCode = (text: string) =>
   codeSpans(text).map((piece, index) =>
-    // biome-ignore lint/suspicious/noArrayIndexKey: the pieces never move.
     index % 2 ? <code key={index}>{piece}</code> : <Fragment key={index}>{piece}</Fragment>,
   );
 
@@ -118,6 +121,38 @@ export type ConfirmationOptionProps = ComponentProps<typeof parts.Option>;
 
 export function ConfirmationOption({ children = withPendingMark, ...props }: ConfirmationOptionProps) {
   return <parts.Option {...props}>{children}</parts.Option>;
+}
+
+function overflowMenu({
+  menu,
+  options,
+  disabled,
+}: import("@kind-ui/agent-ui/core").ConfirmationOverflowState) {
+  return (
+    <KindMenu {...menu}>
+      <KindMenuTrigger data-agent-hidden="" disabled={disabled} focusableWhenDisabled>
+        More options
+      </KindMenuTrigger>
+      <KindMenuContent>
+        {options.map(({ id, label, disabled, warning, variant }) => (
+          <KindMenuItem
+            key={id}
+            value={id}
+            label={label}
+            disabled={!!disabled}
+            title={warning}
+            destructive={variant === "danger"}
+          >
+            {withCode(label)}
+          </KindMenuItem>
+        ))}
+      </KindMenuContent>
+    </KindMenu>
+  );
+}
+
+export function ConfirmationOverflow(props: ComponentProps<typeof parts.Overflow>) {
+  return <parts.Overflow {...props}>{props.children ?? overflowMenu}</parts.Overflow>;
 }
 
 /** Calls `onApprove`. Reads the `approveLabel` unless you pass children. Rendered only while `onApprove` is set. */
@@ -240,6 +275,7 @@ const DEFAULT_PARTS = (
           {decisionOptions.map(({ id }) => (
             <ConfirmationOption key={id} value={id} />
           ))}
+          <ConfirmationOverflow />
           <ConfirmationError />
         </>
       )}

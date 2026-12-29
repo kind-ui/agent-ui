@@ -3,6 +3,7 @@ import {
   TOOL_FILE_CHANGE,
   type ToolInputView,
   type ToolResult,
+  type ToolResultEntry,
   toolFileChanges,
   toolPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -18,6 +19,8 @@ const parts = createParts(toolPrimitive, {
   trigger: "button",
   icon: "span",
   title: "span",
+  detail: "span",
+  "title-link": "a",
   meta: "span",
   approval: "span",
   content: "div",
@@ -41,8 +44,15 @@ export function Tool(props: ToolProps) {
   const renderers = useContext(ToolResultContext);
   const inputHidden = () =>
     props.inputHidden ?? inputRenderer(renderers(), props.resultKind ?? props.call?.name) === false;
+  const outputChrome = () =>
+    props.outputChrome !== false &&
+    typeof resultEntry(renderers(), props.resultKind ?? props.call?.name) !== "object";
   return (
-    <parts.Root {...omit(props, "children", "inputHidden")} inputHidden={inputHidden()}>
+    <parts.Root
+      {...omit(props, "children", "inputHidden", "outputChrome")}
+      inputHidden={inputHidden()}
+      outputChrome={outputChrome()}
+    >
       {props.children ?? <DefaultParts />}
     </parts.Root>
   );
@@ -53,6 +63,14 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+export function ToolDetail(props: ComponentProps<typeof parts.Detail>) {
+  return (
+    <parts.Detail {...omit(props, "children")}>{props.children ?? ((state) => state.text)}</parts.Detail>
+  );
+}
+export function ToolTitleLink(props: ComponentProps<typeof parts.TitleLink>) {
+  return <parts.TitleLink {...omit(props, "children")}>{props.children ?? "Open"}</parts.TitleLink>;
+}
 
 export function ToolCommand(props: ComponentProps<typeof parts.Command>) {
   return (
@@ -72,7 +90,7 @@ export function ToolCommandToggle(props: ComponentProps<typeof parts.CommandTogg
 function Code(props: { text: string }) {
   return (
     <For each={codeSpans(props.text)} keyed={false}>
-      {(piece, index) => (index % 2 ? <code>{piece()}</code> : <>{piece()}</>)}
+      {(piece, index) => (index % 2 ? <code>{piece()}</code> : piece())}
     </For>
   );
 }
@@ -163,9 +181,12 @@ export type ToolResultRenderer = (result: ToolResult) => JSX.Element;
 /** Renders a call's input in place of its input code, like a search's query in words. */
 export type ToolInputRenderer = (input: ToolInputView) => JSX.Element;
 
-type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+type ToolResultRenderers = Readonly<Record<string, ToolResultEntry<ToolResultRenderer>>>;
 type ToolInputRenderers = Readonly<Record<string, ToolInputRenderer | false>>;
 type ToolRenderers = { results: ToolResultRenderers; inputs: ToolInputRenderers };
+
+const resultEntry = ({ results }: ToolRenderers, kind: string | undefined) =>
+  kind !== undefined && Object.hasOwn(results, kind) ? results[kind] : undefined;
 
 const ToolResultContext = createContext<() => ToolRenderers>(() => ({ results: {}, inputs: {} }));
 
@@ -245,11 +266,10 @@ export function ToolFileChanges(props: ToolFileChangesProps) {
 
 function ToolOutputBody(props: { result: ToolResult | undefined; children: JSX.Element }) {
   const renderers = useContext(ToolResultContext);
-  const render = createMemo(() =>
-    props.result && Object.hasOwn(renderers().results, props.result.kind)
-      ? renderers().results[props.result.kind]
-      : undefined,
-  );
+  const render = createMemo(() => {
+    const entry = resultEntry(renderers(), props.result?.kind);
+    return typeof entry === "function" ? entry : entry?.render;
+  });
   const fileChanges = createMemo(
     () =>
       !render() &&
@@ -345,11 +365,15 @@ export function ToolRetry(props: ToolRetryProps) {
 function DefaultParts() {
   return (
     <>
-      <ToolTrigger>
-        <ToolIcon />
-        <ToolTitle />
-        <ToolMeta />
-      </ToolTrigger>
+      <div data-tool-header="">
+        <ToolTrigger>
+          <ToolIcon />
+          <ToolTitle />
+          <ToolDetail />
+          <ToolMeta />
+        </ToolTrigger>
+        <ToolTitleLink />
+      </div>
       <ToolContent>
         <ToolInput />
         <ToolOutput />

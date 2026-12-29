@@ -7,6 +7,7 @@ import {
   type ToolInputView,
   type ToolOptions,
   type ToolResult,
+  type ToolResultEntry,
   type ToolRetryDetails,
   type ToolState,
   toolFileChanges,
@@ -28,7 +29,7 @@ import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
 const BODY = `<kind-tool-input></kind-tool-input><kind-tool-output></kind-tool-output><kind-tool-error></kind-tool-error><kind-tool-retry><button></button></kind-tool-retry>`;
 const defaultParts = (deferred: boolean) =>
-  `<kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-content>${deferred ? `<template>${BODY}</template>` : BODY}</kind-tool-content><kind-tool-approval></kind-tool-approval>`;
+  `<div data-tool-header><kind-tool-trigger><button><kind-tool-icon></kind-tool-icon><kind-tool-title></kind-tool-title><kind-tool-detail></kind-tool-detail><kind-tool-meta></kind-tool-meta></button></kind-tool-trigger><kind-tool-title-link><a>Open</a></kind-tool-title-link></div><kind-tool-content>${deferred ? `<template>${BODY}</template>` : BODY}</kind-tool-content><kind-tool-approval></kind-tool-approval>`;
 const INPUT_PARTS = `<div data-tool-heading>Input<span data-tool-badge data-kind-badge>Partial</span><kind-tool-input-copy><button></button></kind-tool-input-copy></div><kind-code-block headerless language="json"></kind-code-block>`;
 const COMMAND_PARTS = `<kind-tool-command><pre></pre></kind-tool-command><kind-tool-command-toggle><button></button></kind-tool-command-toggle>`;
 const OUTPUT_PARTS = `<div data-tool-heading>Output<span data-tool-badge data-kind-badge>Preliminary</span><kind-tool-output-copy><button></button></kind-tool-output-copy></div><kind-code-block headerless language="json"></kind-code-block><kind-markdown></kind-markdown>`;
@@ -89,7 +90,7 @@ export type ToolResultRenderer = (result: ToolResult, current: Element | undefin
 /** Draws an input of one kind. Gets the element it drew last time, to update in place or replace. */
 export type ToolInputRenderer = (input: ToolInputView, current: Element | undefined) => Element;
 
-const resultRenderers = new Map<string, ToolResultRenderer>();
+const resultRenderers = new Map<string, ToolResultEntry<ToolResultRenderer>>();
 const inputRenderers = new Map<string, ToolInputRenderer | false>();
 /**
  * Every connected tool and its draw, so a renderer registered or removed later reaches tools already on the page.
@@ -107,7 +108,7 @@ const redrawTools = () => {
  * Draws every Tool's output of `kind` (a Tool's `resultKind`, else its call's name) with `render`, in place of its
  * code block or Markdown, as React's `ToolResults` does. Returns a function that removes it.
  */
-export function registerToolResult(kind: string, render: ToolResultRenderer): () => void {
+export function registerToolResult(kind: string, render: ToolResultEntry<ToolResultRenderer>): () => void {
   resultRenderers.set(kind, render);
   redrawTools();
   return () => {
@@ -173,10 +174,12 @@ export function renderToolFileChanges(value: unknown, current?: Element): Elemen
 
 const drawFileChanges: ToolResultRenderer = (result, current) => renderToolFileChanges(result.value, current);
 
-const resultRenderer = (result: ToolResult | undefined) =>
-  result &&
-  (resultRenderers.get(result.kind) ??
-    (result.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value) ? drawFileChanges : undefined));
+const resultRenderer = (result: ToolResult | undefined) => {
+  if (!result) return;
+  const entry = resultRenderers.get(result.kind);
+  if (entry) return typeof entry === "function" ? entry : entry.render;
+  if (result.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value)) return drawFileChanges;
+};
 
 const drawnResults = new WeakMap<
   Element,
@@ -280,6 +283,7 @@ export function defineTool(): void {
   createParts(toolPrimitive, {
     root: {
       tag: "kind-tool",
+      defaults: { outputChrome: true },
       kinds: { ...APPROVAL_KINDS, canRetry: "boolean" },
       // Without the attribute the callback is left out; with it, `@ui-sdk/web` fills it in with an event.
       options: (el) => {
@@ -289,6 +293,7 @@ export function defineTool(): void {
           ...(!tool.canRetry && { onRetry: undefined }),
           ...(!tool.inputHidden &&
             inputRenderers.get(toolKind(tool) ?? "") === false && { inputHidden: true }),
+          ...(typeof resultRenderers.get(toolKind(tool) ?? "") === "object" && { outputChrome: false }),
           ...(mounted.has(el) && { lazy: false }),
         };
       },
@@ -314,6 +319,8 @@ export function defineTool(): void {
           }
           const { highlight } = state;
           fillTitle(el.querySelector("kind-tool-title"), state.title);
+          fill(el.querySelector("kind-tool-detail"), state.detail);
+          fill(el.querySelector("kind-tool-title-link > a"), "Open");
           fill(el.querySelector("kind-tool-meta"), stepDuration(state.durationSeconds));
           // Filled only once there's an approval, so a tool without one holds no Confirmation.
           const approval =
@@ -402,6 +409,8 @@ export function defineTool(): void {
     trigger: { tag: "kind-tool-trigger", target: wrappedButton, display: "contents" },
     icon: "kind-tool-icon",
     title: "kind-tool-title",
+    detail: "kind-tool-detail",
+    "title-link": { tag: "kind-tool-title-link", target: wrappedChild("a"), display: "contents" },
     meta: "kind-tool-meta",
     approval: "kind-tool-approval",
     content: "kind-tool-content",
@@ -445,6 +454,8 @@ declare global {
     "kind-tool-trigger": HTMLElement;
     "kind-tool-icon": HTMLElement;
     "kind-tool-title": HTMLElement;
+    "kind-tool-detail": HTMLElement;
+    "kind-tool-title-link": HTMLElement;
     "kind-tool-meta": HTMLElement;
     "kind-tool-approval": HTMLElement;
     "kind-tool-content": HTMLElement;

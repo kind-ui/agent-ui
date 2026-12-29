@@ -4,6 +4,7 @@ import {
   type ToolApprovalState,
   type ToolInputView,
   type ToolResult,
+  type ToolResultEntry,
   toolFileChanges,
   toolPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -29,6 +30,8 @@ const parts = createParts(toolPrimitive, {
   trigger: "button",
   icon: "span",
   title: "span",
+  detail: "span",
+  "title-link": "a",
   meta: "span",
   approval: "span",
   content: "div",
@@ -61,6 +64,12 @@ export const ToolIcon = parts.Icon;
 export const ToolContent = parts.Content;
 export const ToolInputCopy = parts.InputCopy;
 export const ToolOutputCopy = parts.OutputCopy;
+export const ToolDetail = withDefault<{ text: string }>(
+  parts.Detail,
+  "ToolDetail",
+  ({ state }) => state.text,
+);
+export const ToolTitleLink = withDefault(parts.TitleLink, "ToolTitleLink", () => "Open");
 
 /** The `heading`, the `label`, the call's `title` or the tool's name as words, with code as `code`, unless you fill the slot. */
 export const ToolTitle = withDefault<{ title: string }>(parts.Title, "ToolTitle", ({ state }) =>
@@ -117,7 +126,7 @@ export type ToolResultRenderer = (result: ToolResult) => VNodeChild;
 /** Renders a call's input in place of its input code, like a search's query in words. */
 export type ToolInputRenderer = (input: ToolInputView) => VNodeChild;
 
-type ToolResultRenderers = Readonly<Record<string, ToolResultRenderer>>;
+type ToolResultRenderers = Readonly<Record<string, ToolResultEntry<ToolResultRenderer>>>;
 type ToolInputRenderers = Readonly<Record<string, ToolInputRenderer | false>>;
 type ToolRenderers = { results: ToolResultRenderers; inputs: ToolInputRenderers };
 
@@ -232,7 +241,10 @@ const ToolOutputBody = defineComponent({
     return () => {
       const { result } = props;
       const { results } = renderers();
-      if (result && Object.hasOwn(results, result.kind)) return results[result.kind]?.(result);
+      if (result && Object.hasOwn(results, result.kind)) {
+        const entry = results[result.kind];
+        return (typeof entry === "function" ? entry : entry?.render)?.(result);
+      }
       if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
         return h(ToolFileChanges, { value: result.value });
       return slots.default?.();
@@ -285,11 +297,19 @@ export const ToolError = withDefault<{ message: string }>(
 /** Runs the failed call again: shown while the call failed and `onRetry` is set. "Retry", unless you fill the slot. */
 export const ToolRetry = withDefault(parts.Retry, "ToolRetry", () => "Retry");
 
-const defaultParts = () => [
-  h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), h(ToolMeta)]),
-  h(ToolContent, null, () => [h(ToolInput), h(ToolOutput), h(ToolError), h(ToolRetry)]),
+const drawParts = (extended: boolean) => [
+  h("div", { "data-tool-header": "" }, [
+    h(ToolTrigger, null, () => [h(ToolIcon), h(ToolTitle), extended ? h(ToolDetail) : null, h(ToolMeta)]),
+    extended ? h(ToolTitleLink) : null,
+  ]),
+  h(ToolContent, null, {
+    $stable: true,
+    default: () => [h(ToolInput), h(ToolOutput), h(ToolError), h(ToolRetry)],
+  }),
   h(ToolApproval),
 ];
+const defaultParts = () => drawParts(false);
+const headedParts = () => drawParts(true);
 
 /**
  * A tool call as a step: its name and status, then its input, output or error, and its approval. A default slot
@@ -304,18 +324,23 @@ export const Tool = defineComponent({
       const call = attrs.call as { name: string } | undefined;
       const kind = (attrs.resultKind ?? attrs["result-kind"] ?? call?.name) as string | undefined;
       const own = attrs.inputHidden ?? attrs["input-hidden"];
-      const { inputs } = renderers();
+      const { inputs, results } = renderers();
       const inputHidden =
         own === undefined
           ? kind !== undefined && Object.hasOwn(inputs, kind) && inputs[kind] === false
           : own !== false;
-      const { "input-hidden": _, ...rest } = attrs;
+      const { "input-hidden": _, "output-chrome": chrome, ...rest } = attrs;
+      const outputChrome =
+        (attrs.outputChrome ?? chrome) !== false &&
+        !(kind !== undefined && Object.hasOwn(results, kind) && typeof results[kind] === "object");
       return h(
         parts.Root as Component,
-        { ...rest, inputHidden },
+        { ...rest, inputHidden, outputChrome },
         {
           ...slots,
-          default: slots.default ?? defaultParts,
+          default:
+            slots.default ??
+            (attrs.detail || attrs.titleHref || attrs["title-href"] ? headedParts : defaultParts),
         },
       );
     };

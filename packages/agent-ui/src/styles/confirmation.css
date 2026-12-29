@@ -31,6 +31,12 @@
     overflow-wrap: anywhere;
   }
 
+  [data-slot="kind-confirmation-body"] {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   [data-slot="kind-confirmation-meta"] {
     display: block;
     grid-column: 2;
@@ -157,6 +163,7 @@
     [data-slot="kind-confirmation-risk"],
     [data-slot="kind-confirmation-reason"],
     [data-slot="kind-confirmation-choices"],
+    [data-slot="kind-confirmation-overflow"],
     [data-slot="kind-confirmation-option"],
     [data-slot="kind-confirmation-approve"],
     [data-slot="kind-confirmation-always"],

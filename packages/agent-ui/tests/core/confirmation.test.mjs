@@ -38,6 +38,59 @@ const setup = () => {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
+test("excess decision options are sorted into the overflow in host order", () => {
+  const decisionOptions = Array.from({ length: 6 }, (_, index) => ({
+    id: `option-${index}`,
+    label: `Option ${index}`,
+  }));
+  const confirmation = confirmationPrimitive({
+    approval: request("requested"),
+    decisionOptions,
+    maxVisibleOptions: 2,
+    onDecision: () => {},
+  });
+  assert.deepEqual(
+    confirmation.get().inlineOptions.map(({ id }) => id),
+    ["option-0", "option-1"],
+  );
+  assert.deepEqual(
+    confirmation.api.overflowMenu.getItems().map(({ value }) => value),
+    ["option-2", "option-3", "option-4", "option-5"],
+  );
+  confirmation.destroy();
+});
+
+test("a keepsOpen option releases the pending lock without recording a result", async () => {
+  const response = deferred();
+  const decisions = [];
+  const options = {
+    approval: request("requested"),
+    maxVisibleOptions: 1,
+    decisionOptions: [
+      { id: "approve", label: "Approve" },
+      { id: "inspect", label: "Inspect", keepsOpen: true },
+    ],
+    onDecision: (decision) => {
+      decisions.push(decision);
+      return response.promise;
+    },
+  };
+  const confirmation = confirmationPrimitive(options);
+  confirmation.api.overflowState(confirmation.get()).menu.onAction("inspect", { source: "keyboard" });
+  assert.equal(confirmation.get().pending, true);
+  response.resolve();
+  await tick();
+  assert.deepEqual(decisions, [{ approvalId: "a", generation: 1, optionId: "inspect" }]);
+  assert.equal(confirmation.get().sent, false);
+  assert.equal(confirmation.get().actionable, true);
+  confirmation.setOptions({
+    ...options,
+    approval: request("responded", 1, { approved: true, optionId: "inspect" }),
+  });
+  assert.equal(confirmation.get().outcome, "Inspect");
+  confirmation.destroy();
+});
+
 test("a decision locks both choices at once, and a second one calls nothing", () => {
   const { confirmation, calls, state } = setup();
   confirmation.api.approve();

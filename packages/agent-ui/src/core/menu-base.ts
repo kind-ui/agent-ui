@@ -44,7 +44,7 @@ export type MenuBaseOptions = {
    * Whether the trigger can't open the menu.
    * @default false
    */
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   /**
    * How the menu opens and closes. `"auto"` follows `prefers-reduced-motion`.
    * @default "auto"

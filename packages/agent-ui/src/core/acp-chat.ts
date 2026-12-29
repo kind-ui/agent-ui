@@ -8,6 +8,7 @@ import { RequestError } from "@agentclientprotocol/sdk/unstable";
 import type { PlanItem } from "../types/records.js";
 import type { StepStatus } from "../types/step.js";
 import { type AcpBackendOptions, createAcpBackend } from "./acp.js";
+import { foldApprovals } from "./approval.js";
 
 type TextPart =
   | { type: "text"; text: string; state: "streaming" | "done" }
@@ -55,9 +56,10 @@ type ToolPart = {
   | { state: "approval-requested"; approval: { id: string } }
   | { state: "approval-responded"; approval: { id: string; approved: boolean } }
   | { state: "output-denied"; approval: { id: string; approved: false } }
-  | { state: "output-error"; errorText: string }
-  | { state: "output-available"; output: unknown }
+  | { state: "output-error"; errorText: string; approval?: { id: string; approved: true } }
+  | { state: "output-available"; output: unknown; approval?: { id: string; approved: true } }
 );
+type Permission = { id: string; approved?: boolean };
 type AcpPart = TextPart | DataPart | ToolPart;
 
 export interface AcpChatMessage {
@@ -138,7 +140,7 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
   >();
   const finalMessages = new Map<string, string>();
   const permissions = new Map<string, (approved: boolean) => void>();
-  const denied = new Set<string>();
+  const approvals = new Map<string, Permission>();
   const tools = new Map<string, ToolCallUpdate>();
   const children = new Map<string, Map<string, SubagentData>>();
   const terminals = new Map<string, TerminalData>();
@@ -191,6 +193,45 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
       input: files?.length ? { files } : call.rawInput,
     } as const;
     return { base, files };
+  };
+  const putTool = (call: ToolCallUpdate, key: string) => {
+    const { base, files } = toolPart(call, key);
+    const permission = approvals.get(key);
+    const records = permission ? [base, permission] : [base];
+    const [folded] = foldApprovals(records, {
+      callKey: (item) => ("toolCallId" in item ? item.toolCallId : undefined),
+      approvalKey: (item) => ("id" in item ? item.id : undefined),
+    });
+    const approval = folded?.approval;
+    const decision = approval && "id" in approval ? approval : undefined;
+    if (decision) {
+      if (decision.approved === undefined)
+        return put({ ...base, state: "approval-requested", approval: { id: decision.id } });
+      if (!decision.approved)
+        return put({ ...base, state: "output-denied", approval: { id: decision.id, approved: false } });
+    }
+    const accepted = decision ? { id: decision.id, approved: true as const } : undefined;
+    if (call.status === "completed") {
+      put({
+        ...base,
+        state: "output-available",
+        output: files?.length ? { files } : (call.rawOutput ?? call.content),
+        ...(accepted && { approval: accepted }),
+      });
+    } else if (call.status === "failed") {
+      put({
+        ...base,
+        state: "output-error",
+        errorText: typeof call.rawOutput === "string" ? call.rawOutput : "Tool failed",
+        ...(accepted && { approval: accepted }),
+      });
+    } else {
+      put(
+        accepted
+          ? { ...base, state: "approval-responded", approval: accepted }
+          : { ...base, state: "input-available" },
+      );
+    }
   };
   const terminalChanged = (id: string) => {
     const terminal = terminals.get(id);
@@ -271,30 +312,13 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
         const previous = tools.get(key);
         const call = { ...previous, ...update };
         tools.set(key, call);
-        const { base, files } = toolPart(call, key);
-        if (denied.has(key)) {
-          put({ ...base, state: "output-denied", approval: { id: key, approved: false } });
-        } else if (call.status === "completed" && !permissions.has(key)) {
-          put({
-            ...base,
-            state: "output-available",
-            output: files?.length ? { files } : (call.rawOutput ?? call.content),
-          });
-        } else if (call.status === "failed" && !permissions.has(key)) {
-          put({
-            ...base,
-            state: "output-error",
-            errorText: typeof call.rawOutput === "string" ? call.rawOutput : "Tool failed",
-          });
-        } else if (!permissions.has(key)) {
-          put({ ...base, state: "input-available" });
-        }
+        putTool(call, key);
         for (const content of call.content ?? []) {
           if (content.type !== "terminal") continue;
           terminals.set(content.terminalId, {
             terminalId: content.terminalId,
             toolCallId: key,
-            title: base.title,
+            title: call.title ?? call.name ?? "Tool",
             status: call.status === "completed" ? "complete" : call.status === "failed" ? "error" : "running",
           });
           terminalChanged(content.terminalId);
@@ -365,32 +389,41 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
       permissions.has(id)
     )
       return;
-    const { base } = toolPart({ ...tools.get(id), ...toolCall }, id);
+    const call = { ...tools.get(id), ...toolCall };
+    tools.set(id, call);
     const offered = (...kinds: string[]) =>
       kinds.map((kind) => choices.find((option) => option.kind === kind)).find(Boolean)?.optionId;
     const reject = offered("reject_once", "reject_always");
     // Allow selects only a one-time approval, so a request without one is declined rather than shown.
     if (!offered("allow_once")) {
-      put({ ...base, state: "output-error", errorText: "The agent offered no one-time approval" });
+      put({
+        ...toolPart(call, id).base,
+        state: "output-error",
+        errorText: "The agent offered no one-time approval",
+      });
       return reject;
     }
     const { promise, resolve } = Promise.withResolvers<string | undefined>();
     const abort = () => {
-      if (permissions.delete(id)) put({ ...base, state: "output-error", errorText: "Permission cancelled" });
+      if (permissions.delete(id)) {
+        approvals.delete(id);
+        put({
+          ...toolPart(tools.get(id) ?? call, id).base,
+          state: "output-error",
+          errorText: "Permission cancelled",
+        });
+      }
       resolve(undefined);
     };
     permissions.set(id, (approved) => {
       permissions.delete(id);
-      if (!approved) denied.add(id);
-      put(
-        approved
-          ? { ...base, state: "approval-responded", approval: { id, approved } }
-          : { ...base, state: "output-denied", approval: { id, approved } },
-      );
+      approvals.set(id, { id, approved });
+      putTool(tools.get(id) ?? call, id);
       resolve(approved ? offered("allow_once") : reject);
     });
     signal.addEventListener("abort", abort, { once: true });
-    put({ ...base, state: "approval-requested", approval: { id } });
+    approvals.set(id, { id });
+    putTool(call, id);
     return promise.finally(() => {
       signal.removeEventListener("abort", abort);
       permissions.delete(id);
@@ -463,7 +496,7 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
         return;
       }
       tools.clear();
-      denied.clear();
+      approvals.clear();
       terminals.clear();
       const user: AcpChatMessage =
         original?.parts[0]?.type === "text" && original.parts[0].text === message.text

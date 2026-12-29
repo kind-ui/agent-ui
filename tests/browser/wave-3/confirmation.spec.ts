@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { layerOf } from "../layer.js";
 
 type Decision = { choice: string; decision: unknown; source: string; resolve(): void; reject(): void };
 type Fixture = {
@@ -73,6 +74,58 @@ test("a group named by its label offers the host's choices", async ({ page }) =>
   await expect(deny(page, "approve-only")).toHaveCount(0);
   await expect(confirmation(page, "auto").getByRole("button")).toHaveCount(0);
   await expect(part(page, "outcome", "auto")).toHaveText("Approved automatically");
+});
+
+test("overflow choices share the lock and can open the feedback box", async ({ page }) => {
+  await open(page);
+  const root = confirmation(page, "overflow");
+  const more = root.getByRole("button", { name: "More options" });
+  const apply = root.getByRole("button", { name: "Apply" });
+  await expect(apply).toBeVisible();
+  await expect(root.getByRole("button", { name: "Inspect changes" })).toHaveCount(0);
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: "Inspect changes" }).press("Enter");
+  await expect(apply).toHaveAttribute("aria-disabled", "true");
+  await expect(more).toHaveAttribute("aria-disabled", "true");
+  await expect(more).toBeFocused();
+  expect(await decisions(page)).toMatchObject([
+    { choice: "option", decision: { approvalId: "overflow", optionId: "inspect" }, source: "keyboard" },
+  ]);
+  await settle(page, 0, "resolve");
+  await expect(apply).not.toHaveAttribute("aria-disabled");
+
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: "Ask for revision" }).press("Enter");
+  const feedback = root.getByRole("textbox", { name: "Feedback" });
+  await expect(feedback).toBeFocused();
+  await feedback.fill("Explain the file changes first.");
+  await root.getByRole("button", { name: "Ask for revision" }).click();
+  expect(await decisions(page)).toMatchObject([
+    { decision: { optionId: "inspect" } },
+    { decision: { optionId: "revise", reason: "Explain the file changes first." } },
+  ]);
+});
+
+test("Web closes an open overflow when every option moves inline", async ({ page }, info) => {
+  test.skip(layerOf(info) !== "web", "Changes a Web Component property.");
+  await open(page);
+  const root = confirmation(page, "overflow");
+  const setLimit = (limit: number) =>
+    root.evaluate((card, value) => card.setAttribute("max-visible-options", String(value)), limit);
+  await setLimit(0);
+  const more = root.getByRole("button", { name: "More options" });
+  await expect(root.getByRole("button", { name: "Apply" })).toHaveCount(0);
+  await more.press("Enter");
+  const item = page.getByRole("menuitem", { name: "Inspect changes" });
+  await expect(item).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await setLimit(3);
+  await expect(root.locator("ui-menu")).toHaveJSProperty("open", false);
+  await expect(item).toBeHidden();
+  await expect(more).toBeHidden();
+  await expect(root.getByRole("button", { name: "Inspect changes" })).toBeVisible();
+  await setLimit(0);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
 });
 
 test("Approve then Deny within one task calls the host once", async ({ page }) => {

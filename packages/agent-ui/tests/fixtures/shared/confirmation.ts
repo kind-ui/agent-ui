@@ -121,5 +121,18 @@ export const moreConfirmations = (): { id: string; options: Shown }[] => {
         ],
       },
     },
+    {
+      id: "overflow",
+      options: {
+        label: "Apply the proposed changes?",
+        approval: { ...request("requested"), approvalId: "overflow" },
+        maxVisibleOptions: 1,
+        decisionOptions: [
+          { id: "apply", label: "Apply" },
+          { id: "inspect", label: "Inspect changes", keepsOpen: true },
+          { id: "revise", label: "Ask for revision", reason: true },
+        ],
+      },
+    },
   ];
 };

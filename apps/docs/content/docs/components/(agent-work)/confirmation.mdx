@@ -24,6 +24,7 @@ Use a confirmation when the agent needs a person's go-ahead before it acts, like
 Confirmation
 ├── ConfirmationTitle
 ├── ConfirmationMeta
+├── ConfirmationBody (optional)
 ├── ConfirmationRisk
 │   └── ConfirmationRiskIcon
 ├── ConfirmationReason
@@ -32,7 +33,8 @@ Confirmation
 │   ├── ConfirmationDeny
 │   ├── ConfirmationAlways
 │   ├── ConfirmationApprove
-│   ├── ConfirmationOption (one per host choice)
+│   ├── ConfirmationOption (one per inline host choice)
+│   ├── ConfirmationOverflow (when choices overflow)
 │   └── ConfirmationError
 ├── ConfirmationDetail
 ├── ConfirmationNote
@@ -68,6 +70,7 @@ Pass `decisionOptions` and `onDecision` when your host offers choices other than
 <Confirmation
   label="Sync account preferences?"
   approval={approval}
+  maxVisibleOptions={2}
   decisionOptions={[
     { id: "skip", label: "Not now" },
     { id: "session", label: "Allow for this session", warning: "Covers future syncs in this session." },
@@ -79,7 +82,15 @@ Pass `decisionOptions` and `onDecision` when your host offers choices other than
 />
 ```
 
+Set `maxVisibleOptions` to show only the first choices inline, in the order you passed them. The rest go under **More options**. Omit it to show all choices, or set it to `0` to put them all in the menu. It doesn't affect the built-in choices. On Web Components, use `max-visible-options`.
+
 Set `reason` on an option to ask for feedback first: a person's first press opens the text box, labeled "Feedback", and pressing the option again sends what they wrote as `decision.reason`, like **Revise the plan** with what to change. The options replace Deny, Always allow, and Approve, even when the list is empty. Omit `decisionOptions` to keep the built-in choices. Confirmation returns the selected ID and locks the choices while the host responds. Your host decides what each ID does and reports the new `approval` state to show the recorded outcome.
+
+Set `keepsOpen: true` on a choice like **Inspect changes** that shouldn't decide the request. Its callback still holds the pending lock while it runs. After it succeeds the choices are available again, unless the host has resolved the approval.
+
+### Body Content
+
+When composing the card, place `ConfirmationBody` after the title and before the choices to show context someone needs to decide, such as a command preview. It accepts your content in React and Solid, a default slot in Vue, or children in Svelte. On Web Components, put that content in `<kind-confirmation-body>`. Include `ConfirmationOverflow` in custom choices to show the menu, or `<kind-confirmation-overflow>` in Web Components.
 
 ### Always Allow
 

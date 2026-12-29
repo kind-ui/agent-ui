@@ -1,6 +1,23 @@
 /* Tool (spec §7): the Step base's look, its title in words with code in backticks as code (step.css), and its input
    and output as code blocks. */
 @layer components {
+  [data-tool-header] {
+    display: flex;
+    align-items: center;
+    gap: var(--kind-step-row-gap);
+  }
+
+  [data-tool-header] > [data-step-part="trigger"],
+  [data-tool-header] > kind-tool-trigger > [data-step-part="trigger"] {
+    min-inline-size: 0;
+  }
+
+  [data-slot="kind-tool-title-link"] {
+    flex: none;
+    color: var(--kind-color-accent);
+    text-decoration: underline;
+  }
+
   [data-slot="kind-tool-approval"] {
     display: block;
     padding-block: 2px 4px;
@@ -45,7 +62,7 @@
 
   /* The tool is the container, so its payloads are bare code under their heading. */
   /* Two attributes, since code-block.css loads after this file. */
-  [data-slot="kind-tool-content"] [data-slot="kind-code-block"] {
+  [data-slot="kind-tool-content"] [data-slot="kind-code-block"]:where(:not([data-output-chrome="none"] *)) {
     border: 0;
     border-radius: 0;
     background-color: transparent;
@@ -62,6 +79,10 @@
     height: var(--kind-control-height);
     font-size: var(--kind-text-xs);
     font-weight: var(--kind-font-weight-medium);
+  }
+
+  [data-output-chrome="none"] > [data-tool-heading] {
+    display: none;
   }
 
   /* Always in the markup, shown by state, so its arrival moves nothing beside it. */

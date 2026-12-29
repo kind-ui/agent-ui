@@ -333,6 +333,8 @@ test("ACP work and child permissions reach the shared chat view", async (t) => {
   const call = parts[2].step.call;
   assert.equal(call.title, "Update `note.txt`");
   assert.equal(parts[2].step.status, "complete");
+  assert.equal(call.approval?.state, "responded");
+  assert.equal(call.approval?.decision?.approved, true);
   assert.deepEqual(call.output.value.files, [{ path: "/workspace/note.txt", before: "old", after: "new" }]);
   assert.equal(parts[4].text, "Updated");
 

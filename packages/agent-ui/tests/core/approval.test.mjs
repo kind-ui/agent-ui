@@ -7,12 +7,39 @@ import {
   codeSpans,
   countdownText,
   createCountdown,
+  foldApprovals,
   isActionable,
   isSettled,
   plainText,
 } from "@kind-ui/agent-ui/core";
 
 const approval = (state, generation = 1) => ({ approvalId: "a", generation, state });
+
+const keys = { callKey: (item) => item.callId, approvalKey: (item) => item.forCall };
+
+test("foldApprovals attaches the latest matching request without changing call order or mutating inputs", () => {
+  const read = Object.freeze({ callId: "read", name: "Read" });
+  const edit = Object.freeze({ callId: "edit", name: "Edit" });
+  const pending = { forCall: "edit", state: "requested" };
+  const decided = { forCall: "read", state: "responded", approved: true };
+  assert.deepEqual(
+    foldApprovals(
+      [{ forCall: "read", state: "requested" }, edit, read, decided, pending, { forCall: "missing" }],
+      keys,
+    ),
+    [
+      { ...edit, approval: pending },
+      { ...read, approval: decided },
+    ],
+  );
+});
+
+test("foldApprovals retains unmatched calls and their existing approvals", () => {
+  const call = { callId: "search", approval: { state: "requested" } };
+  const [result] = foldApprovals([{ forCall: "missing" }, call, { text: "note" }], keys);
+  assert.equal(result, call);
+  assert.deepEqual(foldApprovals([{ forCall: "missing" }], keys), []);
+});
 
 test("a replaced request has a new key", () => {
   assert.equal(approvalKey(approval("requested")), "a:1");

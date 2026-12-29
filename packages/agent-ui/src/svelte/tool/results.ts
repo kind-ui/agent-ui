@@ -1,4 +1,4 @@
-import type { ToolInputView, ToolResult } from "@kind-ui/agent-ui/core";
+import type { ToolInputView, ToolResult, ToolResultEntry } from "@kind-ui/agent-ui/core";
 import { getContext, type Snippet, setContext } from "svelte";
 
 /** Renders a call's result in place of its output code, like a web search's results as Sources. */
@@ -8,7 +8,7 @@ export type ToolResultRenderer = Snippet<[ToolResult]>;
 export type ToolInputRenderer = Snippet<[ToolInputView]>;
 
 type Renderers = {
-  results: Readonly<Record<string, ToolResultRenderer>>;
+  results: Readonly<Record<string, ToolResultEntry<ToolResultRenderer>>>;
   inputs: Readonly<Record<string, ToolInputRenderer | false>>;
 };
 
@@ -22,3 +22,6 @@ export const provideToolResultRenderers = (renderers: () => Renderers) => setCon
 /** The input renderer for a kind, `false` when it leaves the input out. */
 export const inputRenderer = (renderers: Renderers, kind: string | undefined) =>
   kind !== undefined && Object.hasOwn(renderers.inputs, kind) ? renderers.inputs[kind] : undefined;
+
+export const resultEntry = (renderers: Renderers, kind: string | undefined) =>
+  kind !== undefined && Object.hasOwn(renderers.results, kind) ? renderers.results[kind] : undefined;

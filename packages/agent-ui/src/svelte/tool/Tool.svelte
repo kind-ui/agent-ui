@@ -5,28 +5,36 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import { parts } from "./parts.js";
-  import { inputRenderer, toolResultRenderers } from "./results.js";
+  import { inputRenderer, resultEntry, toolResultRenderers } from "./results.js";
   import ToolApproval from "./ToolApproval.svelte";
+  import ToolDetail from "./ToolDetail.svelte";
   import ToolError from "./ToolError.svelte";
   import ToolInput from "./ToolInput.svelte";
   import ToolMeta from "./ToolMeta.svelte";
   import ToolOutput from "./ToolOutput.svelte";
   import ToolRetry from "./ToolRetry.svelte";
   import ToolTitle from "./ToolTitle.svelte";
+  import ToolTitleLink from "./ToolTitleLink.svelte";
 
   let { children: content, open = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
   const renderers = toolResultRenderers();
+  const kind = $derived(props.resultKind ?? props.call?.name);
   const inputHidden = $derived(
-    props.inputHidden ?? inputRenderer(renderers(), props.resultKind ?? props.call?.name) === false,
+    props.inputHidden ?? inputRenderer(renderers(), kind) === false,
+  );
+  const outputChrome = $derived(
+    props.outputChrome !== false && typeof resultEntry(renderers(), kind) !== "object",
   );
 </script>
 
-<parts.Root {...props} {inputHidden} bind:open
-  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<parts.Trigger
-        ><parts.Icon
-        /><ToolTitle
-        /><ToolMeta
-      /></parts.Trigger
+<parts.Root {...props} {inputHidden} {outputChrome} bind:open
+  >{#snippet children(state)}{#if content}{@render content(state)}{:else}<div data-tool-header=""
+        ><parts.Trigger><parts.Icon
+          /><ToolTitle
+          /><ToolDetail
+          /><ToolMeta
+        /></parts.Trigger><ToolTitleLink
+      /></div
       ><parts.Content
         ><ToolInput
         /><ToolOutput

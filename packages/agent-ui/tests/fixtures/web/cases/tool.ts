@@ -1,5 +1,5 @@
 import type { ToolCall } from "@kind-ui/agent-ui";
-import { defineTool } from "../../../../src/web/tool.js";
+import { defineTool, registerToolResult } from "../../../../src/web/tool.js";
 import { confirmationHost } from "../../shared/confirmation.js";
 
 const { host, approve, deny } = confirmationHost();
@@ -89,6 +89,23 @@ const tools = (rows: Record<string, Row>) => (root: HTMLElement) => {
 
 export const cases = {
   all: tools(initial),
+  "owned-output": (root: HTMLElement) => {
+    defineTool();
+    registerToolResult("custom", {
+      chrome: false,
+      render: ({ value }, current) => {
+        const result = current ?? document.createElement("p");
+        result.textContent = `Rendered: ${String(value)}`;
+        return result;
+      },
+    });
+    const tool = document.createElement("kind-tool");
+    tool.id = "owned";
+    tool.call = call("custom", { output: { state: "preliminary", value: "changes" } });
+    tool.detail = "+4 −1";
+    tool.titleHref = "#file";
+    root.append(tool);
+  },
   "many-10": tools(many(10)),
   "many-500": tools(many(500)),
 };

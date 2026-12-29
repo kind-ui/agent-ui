@@ -1,4 +1,8 @@
 {
-  "limit": 47350,
-  "notes": "Raised 46,000 to 47,350 (measured 47,303) for agent history items: resolved state, byline, decision feedback and the can't-respond state."
+  "limit": 50280,
+  "coreDelta": {
+    "eager": 1170,
+    "total": 1168
+  },
+  "notes": "Raised 46,000 to 47,350 (measured 47,303) for agent history items: resolved state, byline, decision feedback and the can't-respond state. Raised to 50,280 (measured 50,259 B) for the body slot, overflow menu and non-final decisions. Confirmation, Tool and foldApprovals together grew ./core from 378,799 to 379,969 B eager and from 411,928 to 413,096 B total."
 }

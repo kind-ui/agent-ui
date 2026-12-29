@@ -87,7 +87,7 @@ export const components = {
     when: "an action that isn't a tool call needs a person to approve or deny it.",
     title: "Confirmation",
     description: "Approve or deny an agent's request, with an optional reason, then the recorded outcome.",
-    uses: ["internal-textarea"],
+    uses: ["internal-textarea", "internal-menu"],
   },
   question: {
     group: "steps",
