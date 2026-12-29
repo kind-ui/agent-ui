@@ -98,11 +98,17 @@ test("Web keeps the focused trigger usable after both mode changes", async ({ pa
   await trigger(page).focus();
   await page.locator("kind-add-menu").evaluate((element: KindAddMenuElement) => {
     const items = element.items ?? [];
+    element.querySelector("ui-menu-trigger")?.setAttribute("shortcut", "mod+j");
     element.items = items.slice(0, 1);
     Object.assign(window, { restoreMenuItems: () => (element.items = items) });
   });
   await expect(trigger(page)).not.toHaveAttribute("aria-haspopup");
   await expect(trigger(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect
+    .poll(() => actions(page))
+    .toEqual([{ id: "upload", reason: "item-press", source: "keyboard" }]);
+  await expect(menu(page)).toBeHidden();
   await page.evaluate(() => (window as unknown as { restoreMenuItems: () => void }).restoreMenuItems());
   await expect(trigger(page)).toHaveAttribute("aria-haspopup", "menu");
   await expect(trigger(page)).toBeFocused();

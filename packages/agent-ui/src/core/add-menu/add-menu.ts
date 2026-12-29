@@ -1,6 +1,7 @@
 import { ariaKeyshortcuts, type ChangeDetails, dispatch, keepFocus, type SlotDefinition } from "@ui-sdk/core";
 import type { MenuData, MenuTriggerState as SdkTriggerState } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
+import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import type { MenuEntry } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
@@ -295,6 +296,12 @@ export const addMenuPrimitive: AddMenuPrimitive = definePrimitive<
           if (props.disabled) event?.preventDefault();
           else api.pressDirect(event);
         },
+        bind: (el, part) =>
+          registerShortcut(
+            () => part.props.shortcut,
+            (event) => part.api.pressDirect(event),
+            { layer: el, when: () => !part.props.disabled && isDirect(part.store.get()) },
+          ),
       }),
       content: slot<BaseSlotProps, AddMenuContentState>({
         ...slots.content,
