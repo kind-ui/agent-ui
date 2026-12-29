@@ -8,13 +8,14 @@ import {
 } from "@kind-ui/agent-ui/core";
 import { createParts, type UiActionDetail, wrappedButton } from "@ui-sdk/web";
 import type { AttributeProperties, UiChangeEvent, UiElement, UiPartElement } from "@ui-sdk/web/events";
+import { defineMarkdown, type KindMarkdownElement } from "./markdown.js";
 
 type PlanItem = PlanState["items"][number];
 
 const SUMMARY = `<kind-plan-icon></kind-plan-icon><kind-plan-title></kind-plan-title><kind-plan-meta></kind-plan-meta>`;
 const TRIGGER = `<kind-plan-trigger><button>${SUMMARY}</button></kind-plan-trigger>`;
 const HEADER = `<kind-plan-header>${SUMMARY}</kind-plan-header>`;
-const DEFAULT_PARTS = `${TRIGGER}<kind-plan-content><kind-plan-list></kind-plan-list></kind-plan-content><kind-plan-accept><button><span data-kind-pending-mark data-status-mark data-status="running" aria-hidden="true"></span>Accept plan</button></kind-plan-accept><kind-plan-outcome><kind-plan-outcome-icon></kind-plan-outcome-icon>Accepted</kind-plan-outcome>`;
+const DEFAULT_PARTS = `${TRIGGER}<kind-plan-content><kind-plan-body></kind-plan-body><kind-plan-list></kind-plan-list></kind-plan-content><kind-plan-accept><button><span data-kind-pending-mark data-status-mark data-status="running" aria-hidden="true"></span>Accept plan</button></kind-plan-accept><kind-plan-outcome><kind-plan-outcome-icon></kind-plan-outcome-icon>Accepted</kind-plan-outcome>`;
 const PROGRESS_PARTS = `<ui-progress><ui-progress-label></ui-progress-label><ui-progress-track><ui-progress-indicator></ui-progress-indicator></ui-progress-track></ui-progress>`;
 const ITEM_PARTS = `<kind-plan-item-icon></kind-plan-item-icon><kind-plan-item-title></kind-plan-item-title><kind-plan-item-description></kind-plan-item-description>`;
 
@@ -83,6 +84,19 @@ const drawItems = (list: Movable, items: PlanItem[]) => {
   }
 };
 
+/** Fills an empty body part with a `kind-markdown`, and keeps the one it wrote current. */
+const drawBody = (part: Element | null, body: string, streaming: boolean) => {
+  if (!part || !(owned.has(part) || !part.firstChild)) return;
+  owned.add(part);
+  let markdown = part.querySelector<KindMarkdownElement>(":scope > kind-markdown");
+  if (!markdown) {
+    markdown = part.ownerDocument.createElement("kind-markdown");
+    part.append(markdown);
+  }
+  if (markdown.source !== body) markdown.source = body;
+  if (markdown.streaming !== streaming) markdown.streaming = streaming;
+};
+
 /** Fills an empty progress part with a UI SDK Progress, and keeps the one it wrote current. */
 const drawProgress = (part: Element | null, { done, total, percent }: PlanState["progress"]) => {
   if (!part || !(owned.has(part) || !part.firstChild)) return;
@@ -98,7 +112,8 @@ const drawProgress = (part: Element | null, { done, total, percent }: PlanState[
 };
 
 /**
- * `<kind-plan label="…">` fills in its trigger (a `kind-plan-header` while `collapsible` is false), content, Accept button and "Accepted" when it has no children, and
+ * `<kind-plan label="…">` fills in its trigger (a `kind-plan-header` while `collapsible` is false), content (with
+ * a `kind-plan-body` showing the `body` property as markdown), Accept button and "Accepted" when it has no children, and
  * an empty `kind-plan-progress` you write with a UI SDK Progress. Set `items` as a property: its list gets a
  * `kind-plan-item` for each item it lacks, in order, and every item's empty parts get the item's mark, title and
  * description. Write a `<kind-plan-item value="…">` to render an item yourself. The `can-accept` attribute
@@ -106,6 +121,7 @@ const drawProgress = (part: Element | null, { done, total, percent }: PlanState[
  */
 export function definePlan(): void {
   if (customElements.get("kind-plan")) return;
+  defineMarkdown();
   createParts(planPrimitive, {
     root: {
       tag: "kind-plan",
@@ -132,11 +148,12 @@ export function definePlan(): void {
           if (head) owned.add(head);
         }
         const draw = () => {
-          const { title, progress, items, collapsible } = instance.get() as PlanState;
+          const { title, progress, items, collapsible, body, status } = instance.get() as PlanState;
           drawSummary(el, collapsible);
           fill(el.querySelector("kind-plan-title"), title);
           fill(el.querySelector("kind-plan-meta"), `${progress.done} of ${progress.total}`);
           drawProgress(el.querySelector("kind-plan-progress"), progress);
+          drawBody(el.querySelector("kind-plan-body"), body, status === "running");
           const list = el.querySelector("kind-plan-list");
           if (list) drawItems(list, items);
         };
@@ -162,6 +179,7 @@ export function definePlan(): void {
     title: "kind-plan-title",
     meta: "kind-plan-meta",
     content: "kind-plan-content",
+    body: "kind-plan-body",
     progress: "kind-plan-progress",
     list: "kind-plan-list",
     item: "kind-plan-item",
@@ -198,6 +216,7 @@ declare global {
     "kind-plan-title": HTMLElement;
     "kind-plan-meta": HTMLElement;
     "kind-plan-content": HTMLElement;
+    "kind-plan-body": HTMLElement;
     "kind-plan-progress": HTMLElement;
     "kind-plan-list": HTMLElement;
     "kind-plan-item": UiPartElement<typeof planPrimitive, "item", "value">;

@@ -3,17 +3,23 @@ import {
   type Highlight,
   type MarkdownBlock,
   type MarkdownCode,
+  type MarkdownHeading,
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownList,
   type MarkdownOptions,
+  type MarkdownTableNode,
   type MdNode,
   markdownCode,
   markdownDetailsPrimitive,
+  markdownHeading,
   markdownImage,
   markdownInlineCode,
   markdownLink,
+  markdownList,
   markdownMathPrimitive,
+  markdownTable,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
@@ -45,16 +51,23 @@ export type MarkdownLinkProps = MarkdownLink;
 export type MarkdownImageProps = MarkdownImage;
 export type MarkdownInlineCodeProps = MarkdownInlineCode;
 export type MarkdownCodeProps = MarkdownCode;
+export type MarkdownHeadingProps = MarkdownHeading;
+export type MarkdownListProps = MarkdownList;
+export type MarkdownTableNodeProps = MarkdownTableNode;
 
 /**
- * What renders each kind of node instead of the default, each a component taking the matching props; a link's content
- * is its default slot. Define each one outside the component that passes it.
+ * What renders each kind of node instead of the default, each a component taking the matching props; the content of a
+ * link, a heading or a list, and a table's `thead` and `tbody`, are its default slot. Define each one outside the
+ * component that passes it.
  */
 export type MarkdownComponents = {
   link?: Component<MarkdownLinkProps>;
   image?: Component<MarkdownImageProps>;
   inlineCode?: Component<MarkdownInlineCodeProps>;
   code?: Component<MarkdownCodeProps>;
+  heading?: Component<MarkdownHeadingProps>;
+  list?: Component<MarkdownListProps>;
+  table?: Component<MarkdownTableNodeProps>;
 };
 
 type Context = {
@@ -94,6 +107,9 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
     case "paragraph":
       return h("p", { key }, children(node, context));
     case "heading":
+      if (components.heading) {
+        return h(components.heading, { key, ...markdownHeading(node) }, () => children(node, context));
+      }
       return h(`h${node.depth}`, { key }, children(node, context));
     case "emphasis":
       return h("em", { key }, children(node, context));
@@ -149,6 +165,8 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
         ),
       ]);
     case "list":
+      if (components.list)
+        return h(components.list, { key, ...markdownList(node) }, () => children(node, context));
       return node.ordered
         ? h("ol", { key, start: node.start }, children(node, context))
         : h("ul", { key }, children(node, context));
@@ -161,6 +179,15 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
       ]);
     case "table": {
       const [head, ...body] = node.children as Row[];
+      const rows = () => [
+        h("thead", head ? [row(head, node.align, "th", 0, context)] : []),
+        h(
+          "tbody",
+          body.map((bodyRow, index) => row(bodyRow, node.align, "td", index, context)),
+        ),
+      ];
+      if (components.table)
+        return h(components.table, { key, ...markdownTable(node, context.tableLabel) }, rows);
       return h(
         MarkdownTable,
         {
@@ -169,13 +196,7 @@ function render(node: MdNode, key: number, context: Context): VNodeChild {
           markdown: node.markdown,
           style: { "--kind-markdown-table-columns": node.align.length },
         },
-        () => [
-          h("thead", head ? [row(head, node.align, "th", 0, context)] : []),
-          h(
-            "tbody",
-            body.map((bodyRow, index) => row(bodyRow, node.align, "td", index, context)),
-          ),
-        ],
+        rows,
       );
     }
     case "thematicBreak":

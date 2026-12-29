@@ -65,7 +65,7 @@ export const components = {
     when: "the agent proposes steps a person can Accept, with a progress bar.",
     title: "Plan",
     description: "The steps an agent plans to take, with a progress bar and an Accept button.",
-    uses: [],
+    uses: ["markdown"],
   },
   subagent: {
     group: "steps",

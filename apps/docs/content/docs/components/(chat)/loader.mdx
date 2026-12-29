@@ -25,7 +25,7 @@ Pass `label` to say what's loading. It shows beside the dots and names the loade
 
 ### Motion
 
-The dots flow one after another. Under `prefers-reduced-motion`, or with `motion="reduced"` or `"none"`, they hold still. The loader takes no focus and has no keys.
+The dots flow one after another. Under `prefers-reduced-motion`, or with `motion="reduced"` or `"none"`, they hold still. Out of view, it marks itself `data-kind-offscreen` and the loop pauses until it scrolls back, so a long transcript of finished and running rows draws no frames nobody sees. Write `data-kind-offscreen` on any element yourself, like a hidden tab's panel, to pause the loops inside it. The loader takes no focus and has no keys.
 
 ## API Reference
 

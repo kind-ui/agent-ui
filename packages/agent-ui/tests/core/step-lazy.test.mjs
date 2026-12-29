@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stepPrimitive, terminalPrimitive, toolPrimitive } from "@kind-ui/agent-ui/core";
+import { reasoningPrimitive, stepPrimitive, terminalPrimitive, toolPrimitive } from "@kind-ui/agent-ui/core";
 import { setAnnouncer } from "../../../../node_modules/@ui-sdk/core/dist/foundation/platform/announce.js";
 
 function present(primitive, instance, slot) {
@@ -8,7 +8,7 @@ function present(primitive, instance, slot) {
 }
 
 test("closed lazy panels wait for an accepted open and then stay present", () => {
-  for (const primitive of [stepPrimitive, toolPrimitive, terminalPrimitive]) {
+  for (const primitive of [stepPrimitive, toolPrimitive, terminalPrimitive, reasoningPrimitive]) {
     const options = { lazy: true, status: "pending" };
     const step = primitive({
       ...options,
@@ -106,4 +106,38 @@ test("an open terminal announces fetch changes once without announcing its initi
   terminal.setOptions({ ...options, outputStatus: "error", outputError: "Log expired." });
   terminal.setOptions({ ...options, open: false, outputStatus: "truncated" });
   assert.deepEqual(heard, ["Loading output…", "Log expired."]);
+});
+
+test("a static step never opens and shows its row in place of the trigger", () => {
+  const changes = [];
+  const step = stepPrimitive({
+    static: true,
+    status: "running",
+    defaultOpen: true,
+    onOpenChange: (open) => changes.push(open),
+  });
+  try {
+    assert.equal(step.api.isOpen(), false);
+    assert.equal(present(stepPrimitive, step, "trigger"), false);
+    assert.equal(present(stepPrimitive, step, "row"), true);
+    assert.equal(present(stepPrimitive, step, "content"), false);
+    assert.equal(step.api.toggle(), false);
+    assert.equal(step.api.setOpen(true), false);
+    assert.equal(step.api.expand, undefined);
+    step.setOptions({ static: true, status: "awaiting-input" });
+    assert.equal(step.api.isOpen(), false);
+    assert.deepEqual(changes, []);
+  } finally {
+    step.destroy();
+  }
+});
+
+test("a step that isn't static has no row", () => {
+  const step = stepPrimitive({ status: "pending" });
+  try {
+    assert.equal(present(stepPrimitive, step, "row"), false);
+    assert.equal(present(stepPrimitive, step, "trigger"), true);
+  } finally {
+    step.destroy();
+  }
 });

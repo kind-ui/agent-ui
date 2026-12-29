@@ -47,6 +47,9 @@
       &:nth-child(3) {
         animation-delay: 0.3s;
       }
+      &:where([data-kind-offscreen] *) {
+        animation-play-state: paused;
+      }
     }
   }
 

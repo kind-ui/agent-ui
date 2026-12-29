@@ -16,6 +16,11 @@ export type SubagentOptions = StepOptions & {
   agentName?: string;
   /** A small round image after the status mark. Without it, the header shows no avatar. */
   avatarSrc?: string;
+  /**
+   * Your own avatar in place of an image: a React node, a Vue node, a Svelte snippet, a Solid element or a DOM
+   * element on Web Components. Wins over `avatarSrc`. Keep it decorative, since the title names the subagent.
+   */
+  avatar?: unknown;
   /** The subagent's final answer, as markdown, shown once the status is `complete`. */
   result?: string;
   /** The model it runs on, like "GPT-5 · High", shown in the meta after the status. */
@@ -57,6 +62,8 @@ export type SubagentState = StepState & {
   agentName: string;
   /** The `avatarSrc`. */
   avatarSrc: string | undefined;
+  /** The `avatar` option. */
+  avatar: unknown;
   /** The `result`, or empty. */
   result: string;
   /** The `model`, or empty. */
@@ -98,7 +105,7 @@ type Slot<Public extends object = Record<never, never>> = SlotDefinition<
 type SubagentSlots = {
   root: Slot;
   trigger: Slot;
-  avatar: Slot<{ name: string; src: string | undefined }>;
+  avatar: Slot<{ name: string; src: string | undefined; avatar: unknown }>;
   icon: Slot;
   title: Slot<{ title: string }>;
   meta: Slot<{ label: string }>;
@@ -154,6 +161,7 @@ const presentation = (options: SubagentOptions) => ({
   title: options.label ?? (options.agentName || "Subagent"),
   agentName: options.agentName ?? "",
   avatarSrc: options.avatarSrc || undefined,
+  avatar: options.avatar ?? undefined,
   result: options.result ?? "",
   model: options.model ?? "",
   progress: options.progress,
@@ -178,6 +186,7 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
     ...base.options,
     agentName: "string",
     avatarSrc: "string",
+    avatar: "value",
     result: "string",
     model: "string",
     progress: "string",
@@ -253,9 +262,9 @@ export const subagentPrimitive: SubagentPrimitive = definePrimitive<
           "data-status": state.attention ? "awaiting-input" : state.status,
         }),
       }),
-      avatar: slot<BaseSlotProps, { name: string; src: string | undefined }>({
-        present: (state) => state.avatarSrc !== undefined,
-        state: (state) => ({ name: state.agentName, src: state.avatarSrc }),
+      avatar: slot<BaseSlotProps, { name: string; src: string | undefined; avatar: unknown }>({
+        present: (state) => state.avatarSrc !== undefined || state.avatar !== undefined,
+        state: (state) => ({ name: state.agentName, src: state.avatarSrc, avatar: state.avatar }),
         // The title beside it names the subagent.
         attrs: () => ({ "aria-hidden": "true", "data-step-part": "avatar" }),
       }),

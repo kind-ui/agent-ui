@@ -36,7 +36,7 @@ Subagent
 └── SubagentResult
 ```
 
-`Subagent` renders these parts, and puts its children, the subagent's steps, in `SubagentChildren`. The trigger is a native button that shows or hides them. `SubagentIcon` is the status mark. `SubagentAvatar` is a small round UI SDK Avatar of `avatarSrc`, and renders only when you pass one. `SubagentTitle` shows the `label`, else the `agentName`, and `SubagentMeta` the status in words, like "Working" or "Done in 14 s". `SubagentLink` and `SubagentOpen` read "Open", and `SubagentProgress` shows its latest `progress`. `SubagentCancel` renders only while the subagent can be stopped, and `SubagentResult` only once it's complete. To arrange the parts yourself, render them inside `SubagentRoot`.
+`Subagent` renders these parts, and puts its children, the subagent's steps, in `SubagentChildren`. The trigger is a native button that shows or hides them. `SubagentIcon` is the status mark. `SubagentAvatar` shows your `avatar`, else a small round UI SDK Avatar of `avatarSrc`, and renders only when you pass one of them. `SubagentTitle` shows the `label`, else the `agentName`, and `SubagentMeta` the status in words, like "Working" or "Done in 14 s". `SubagentLink` and `SubagentOpen` read "Open", and `SubagentProgress` shows its latest `progress`. `SubagentCancel` renders only while the subagent can be stopped, and `SubagentResult` only once it's complete. To arrange the parts yourself, render them inside `SubagentRoot`.
 
 ## Usage
 
@@ -100,6 +100,16 @@ Pass `onCancel` to show **Stop** while the status is `pending`, `running` or `aw
 ### Model, Progress and Attention
 
 Pass `model`, like "GPT-5 · High", and the meta shows it after the status. Pass `progress`, like "Reading `auth.ts`", to show the latest step as one line under the header while the subagent runs; text in backticks shows as code. Pass it from the start, empty until the first step, and the line keeps its place, so nothing under it moves as progress arrives. When the subagent needs a person, pass `attention`, like "Waiting for approval": its mark asks for input, the meta says it in place of the status, and screen readers hear it.
+
+### Avatar and Elapsed Time
+
+Pass `avatarSrc` for an image, or `avatar` for anything else, like an icon or a colored mark: a React node, a Vue node, a Svelte snippet, a Solid element (or a function that returns one) or, on Web Components, an element set as the `avatar` property. Keep it decorative, since the title beside it names the subagent.
+
+Pass `startedAt`, an ISO 8601 date-time, while the subagent runs, and the meta counts up after its words: "Working · GPT-5 · 1 min 12 sec". Screen readers hear the time from the trigger's description every 15 seconds, not every second.
+
+```tsx
+<Subagent agentName="Explorer" status="running" startedAt={run.startedAt} avatar={<CompassIcon />} />
+```
 
 ### Opening Its Own View
 

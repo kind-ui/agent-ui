@@ -41,6 +41,8 @@ export type Diagram = (code: string, theme: DiagramTheme) => Promise<string>;
 
 export type CodeBlockWrapChangeReason = "wrap-press" | "imperative";
 
+export type CodeBlockShowCodeChangeReason = "view-press" | "imperative";
+
 export type CodeBlockOptions = LabelOptions<CodeBlockMessages> & {
   /**
    * The code to show.
@@ -76,6 +78,24 @@ export type CodeBlockOptions = LabelOptions<CodeBlockMessages> & {
   streaming?: boolean;
   /** Draws the code as a diagram, with a button to show the code instead. The code shows while it draws or if it fails. */
   diagram?: Diagram;
+  /**
+   * Whether the code shows in place of the drawn `diagram`. Passing it controls it: change it in `onShowCodeChange`.
+   * Don't pass it with `defaultShowCode`.
+   */
+  showCode?: boolean;
+  /**
+   * Whether the code shows in place of the drawn `diagram` at first, when `showCode` isn't passed.
+   * @default false
+   */
+  defaultShowCode?: boolean;
+  /** Called before the code or the diagram shows; cancel `details` to keep it as it is. */
+  onShowCodeChange?: (showCode: boolean, details: ChangeDetails<CodeBlockShowCodeChangeReason>) => void;
+  /**
+   * Whether the code scrolls inside a block of at most `--kind-code-block-max-height` (28rem). With `false`, the block
+   * is as tall as its code and its header sticks to the top of the page's scroller as you read past it.
+   * @default true
+   */
+  bounded?: boolean;
 };
 
 export type CodeBlockState = FullScreenState & {
@@ -89,8 +109,10 @@ export type CodeBlockState = FullScreenState & {
   copied: boolean;
   /** Where the `diagram` drawing is. */
   diagram: "none" | "drawing" | "drawn" | "failed";
-  /** Whether a person chose the code over the drawn diagram. */
+  /** Whether the code shows in place of the drawn diagram. */
   showCode: boolean;
+  /** The `bounded` option. */
+  bounded: boolean;
   /** Reads the block's words, from `labels`, `messages` and the English defaults. */
   t: Translate<CodeBlockMessages>;
 };
@@ -103,6 +125,10 @@ export type CodeBlockApi = {
   setWrap: (wrap: boolean, event?: Event) => boolean;
   /** Turns line wrapping on or off, and returns whether the change was accepted. */
   toggleWrap: (event?: Event) => boolean;
+  /** Whether the code shows in place of the drawn diagram. */
+  isShowingCode: () => boolean;
+  /** Shows the code, or the diagram, and returns whether the change was accepted. */
+  setShowCode: (showCode: boolean, event?: Event) => boolean;
   bindDiagram: (el: HTMLElement) => () => void;
   /** Draws the diagram again if the block's colors changed, as when the theme switches. */
   redrawDiagram: () => void;
@@ -127,6 +153,7 @@ export type CodeBlockPrimitive = ReturnType<
       root: CodeBlockSlot;
       surface: CodeBlockSlot;
       header: CodeBlockSlot;
+      actions: CodeBlockSlot;
       language: CodeBlockSlot<{ language: string | undefined }>;
       view: CodeBlockSlot;
       wrap: CodeBlockSlot;
@@ -175,6 +202,7 @@ const presentation = (options: CodeBlockOptions) => ({
   language: options.language,
   lineNumbers: options.lineNumbers ?? false,
   streaming: options.streaming ?? false,
+  bounded: options.bounded ?? true,
   t: translatorFor(CODE_BLOCK_MESSAGES, options),
 });
 
@@ -190,6 +218,10 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     lineNumbers: "boolean",
     streaming: "boolean",
     diagram: "value",
+    showCode: "boolean",
+    defaultShowCode: "boolean",
+    onShowCodeChange: "callback",
+    bounded: "boolean",
     messages: "value",
     labels: "value",
   },
@@ -199,14 +231,15 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
     lines: toLines(options.code ?? "", undefined),
     copied: false,
     diagram: options.diagram ? "drawing" : "none",
-    showCode: false,
+    showCode: options.showCode ?? options.defaultShowCode ?? false,
     ...fullScreenState(),
   }),
   sync: (options: CodeBlockOptions) => ({
     ...presentation(options),
     ...(options.wrap === undefined ? {} : { wrap: options.wrap }),
+    ...(options.showCode === undefined ? {} : { showCode: options.showCode }),
   }),
-  controlled: ["wrap"],
+  controlled: ["wrap", "showCode"],
   api: (context): CodeBlockApi => {
     const { store } = context;
     const change = createChange(context);
@@ -262,6 +295,8 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
 
     const setWrap = (wrap: boolean, event?: Event) =>
       change("wrap", wrap, event ? { reason: "wrap-press", event } : { reason: "imperative" });
+    const setShowCode = (showCode: boolean, event?: Event) =>
+      change("showCode", showCode, event ? { reason: "view-press", event } : { reason: "imperative" });
 
     // Draws again when the code or `diagram` changes, or when the block's colors do, as a theme switches.
     let redrawDiagram = () => {};
@@ -334,6 +369,8 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         isWrapped: () => store.get().wrap,
         setWrap,
         toggleWrap: (event?: Event) => setWrap(!store.get().wrap, event),
+        isShowingCode: () => store.get().showCode,
+        setShowCode,
       },
       createFullScreen(store, DIAGRAM_ZOOM),
       store,
@@ -350,6 +387,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
         "data-wrap": state.wrap ? "" : undefined,
         "data-streaming": state.streaming ? "" : undefined,
         "data-view": showsDiagram(state) ? "diagram" : undefined,
+        "data-unbounded": state.bounded ? undefined : "",
         ...fullScreenRootAttrs(state),
       }),
     }),
@@ -361,6 +399,8 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
       (state) => showsDiagram(state) || state.expanded,
     ),
     header: slot({}),
+    // Your own buttons in the header, before the block's.
+    actions: slot({}),
     language: slot<BaseSlotProps, { language: string | undefined }>({
       state: (state) => ({ language: state.language }),
       attrs: (state) => ({ "data-note": state.diagram === "failed" ? state.t("diagramFailed") : undefined }),
@@ -369,7 +409,7 @@ export const codeBlockPrimitive: CodeBlockPrimitive = definePrimitive({
       role: "button",
       focus: "native",
       present: (state) => state.diagram === "drawn",
-      press: ({ store }) => store.set({ showCode: !store.get().showCode }),
+      press: ({ api, store }, event) => api.setShowCode(!store.get().showCode, event),
       attrs: (state) => ({
         type: "button",
         "data-kind-icon-button": "",

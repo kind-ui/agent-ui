@@ -1,21 +1,17 @@
+<!--
+  A disclosure for work rows rendered elsewhere by the host. Pass a `children` snippet, a `StepGroupHeaderTrigger`
+  holding the parts, your own icon or a trailing time among them, to arrange it yourself.
+-->
 <script lang="ts">
-  import { codeSpans } from "@kind-ui/agent-ui/core";
   import type { ComponentProps } from "svelte";
   import { header } from "./parts.js";
+  import StepGroupHeaderMeta from "./StepGroupHeaderMeta.svelte";
+  import StepGroupHeaderTitle from "./StepGroupHeaderTitle.svelte";
 
-  type RootProps = ComponentProps<typeof header.Root>;
-  type Props = { [K in keyof RootProps as K extends "children" ? never : K]: RootProps[K] };
-
-  let { open = $bindable(), ...props }: Props = $props();
+  let { open = $bindable(), children, ...props }: ComponentProps<typeof header.Root> = $props();
 </script>
 
-<header.Root {...props} bind:open
-  ><header.Trigger
-    ><header.Icon
-    /><header.Title
-      >{#snippet children({ title })}{#each codeSpans(title) as piece, index}{#if index % 2}<code
-            >{piece}</code
-          >{:else}{piece}{/if}{/each}{/snippet}</header.Title
-    ><header.Meta>{#snippet children({ meta })}{meta}{/snippet}</header.Meta
-  ></header.Trigger
-></header.Root>
+{#snippet trigger()}<header.Trigger><header.Icon /><StepGroupHeaderTitle /><StepGroupHeaderMeta /></header.Trigger
+  >{/snippet}
+
+<header.Root {...props} bind:open children={children ?? trigger} />

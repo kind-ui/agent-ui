@@ -15,6 +15,7 @@ const parts = createParts(codeBlockPrimitive, {
   root: "div",
   surface: "div",
   header: "div",
+  actions: "span",
   language: "span",
   view: "button",
   wrap: "button",
@@ -38,6 +39,8 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
    * @default true
    */
   header?: boolean;
+  /** Your own buttons in the header, before the wrap toggle and the copy button. */
+  actions?: JSX.Element;
 };
 
 /**
@@ -46,11 +49,14 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
  */
 export function CodeBlock(props: CodeBlockProps) {
   return (
-    <Root {...omit(props, "header")}>
+    <Root {...omit(props, "header", "actions")}>
       <parts.Surface>
         <Show when={props.header !== false}>
           <parts.Header>
             <parts.Language>{(state) => state.language}</parts.Language>
+            <Show when={props.actions !== undefined}>
+              <parts.Actions>{props.actions}</parts.Actions>
+            </Show>
             <parts.Retry>{(state: { label: string }) => state.label}</parts.Retry>
             <parts.ZoomOut />
             <parts.ZoomReset />
@@ -70,7 +76,7 @@ export function CodeBlock(props: CodeBlockProps) {
   );
 }
 
-export function toolCodeBlock(props: Omit<CodeBlockProps, "header" | "diagram">) {
+export function toolCodeBlock(props: Omit<CodeBlockProps, "header" | "actions" | "diagram">) {
   return (
     <Root {...props}>
       <CodeBlockContent streaming={props.streaming} />

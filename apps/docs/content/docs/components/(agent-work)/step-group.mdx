@@ -99,6 +99,21 @@ The header always renders a button, even for one row. Enter and Space toggle it,
 
 On Web Components, call `defineStepGroupHeader()` from the Step Group file and use `<kind-step-group-header count="2" meta="Ready for review"></kind-step-group-header>` (`controls` is an attribute). Listen for `openchange` on the header and read `event.detail.value` to update your rows. Set the header's `open` property to change it from your own code.
 
+To arrange the header yourself, give it children: a `StepGroupHeaderTrigger` holding `StepGroupHeaderIcon`, `StepGroupHeaderTitle` and `StepGroupHeaderMeta`. Leave out `StepGroupHeaderIcon` for an icon of your own, and put anything after the meta, like the turn's time. The trigger stays the button, named by what's inside it, so keep the icon `aria-hidden`.
+
+```tsx
+<StepGroupHeader count={2}>
+  <StepGroupHeaderTrigger>
+    <WrenchIcon aria-hidden />
+    <StepGroupHeaderTitle />
+    <StepGroupHeaderMeta />
+    <time dateTime="2026-11-17T09:41">9:41</time>
+  </StepGroupHeaderTrigger>
+</StepGroupHeader>
+```
+
+In Vue, fill the default slot; in Svelte, pass a `children` snippet. In Web Components, write your own `<kind-step-group-header-trigger>` inside the header, and it replaces the default one; the header still fills an empty title and meta.
+
 ### Content Beside Your Rows
 
 When the group should keep content of its own beside rows your list renders, like a link to the full log, use `StepGroup` instead of the header. Pass `controls` with the rows' element IDs: the trigger's `aria-controls` names them beside the group's content, and the group won't fold while focus or a selection is in either. Show or hide the rows from `open` and `onOpenChange`. The content opens and closes with the group and holds only what you pass as children.

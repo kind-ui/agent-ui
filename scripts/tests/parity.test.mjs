@@ -74,7 +74,7 @@ test("a ported component that misses a part fails", () => {
     writeFileSync(join(root, "react/step.tsx"), readFileSync(join(src, "react/step.tsx")));
     writeFileSync(
       join(root, "vue/step.ts"),
-      "const step = {} as never;\nexport const { Step, StepTrigger, StepIcon, StepTitle, StepContent, StepChildren } = step;\nexport { StepList, StepListItem } from './list.js';\nexport const stepHelper = 1;\n",
+      "const step = {} as never;\nexport const { Step, StepTrigger, StepRow, StepIcon, StepTitle, StepContent, StepChildren } = step;\nexport { StepList, StepListItem } from './list.js';\nexport const stepHelper = 1;\n",
     );
     assert.deepEqual(differences(root, { vue: { components: ["step"], internals: [] } }), [
       "vue step: missing StepMeta; extra none",

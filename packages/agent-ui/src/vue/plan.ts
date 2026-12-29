@@ -2,6 +2,7 @@ import { planPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@ui-sdk/vue/progress";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
+import { Markdown } from "./markdown.js";
 
 const parts = createParts(planPrimitive, {
   root: "div",
@@ -11,6 +12,7 @@ const parts = createParts(planPrimitive, {
   title: "span",
   meta: "span",
   content: "div",
+  body: "div",
   progress: "div",
   list: "ol",
   item: "li",
@@ -89,6 +91,13 @@ export const PlanItem = withDefault(parts.Item, "PlanItem", () => [
   h(PlanItemDescription),
 ]);
 
+/** The `body` as markdown, above the items, unless you fill the slot. Rendered only while the plan has one. */
+export const PlanBody = withDefault<{ body: string; streaming: boolean }>(
+  parts.Body,
+  "PlanBody",
+  ({ state }) => h(Markdown, { source: state.body, streaming: state.streaming }),
+);
+
 /** An item for each of the `items`, unless you fill the slot. */
 export const PlanList = withDefault<{ items: readonly { id: string }[] }>(
   parts.List,
@@ -117,7 +126,7 @@ const summary = () => [h(PlanIcon), h(PlanTitle), h(PlanMeta)];
 
 const defaultParts = ({ state }: { state: { collapsible: boolean } }) => [
   h(state.collapsible ? PlanTrigger : PlanHeader, null, summary),
-  h(PlanContent, null, () => h(PlanList)),
+  h(PlanContent, null, () => [h(PlanBody), h(PlanList)]),
   h(PlanAccept),
   h(PlanOutcome),
 ];

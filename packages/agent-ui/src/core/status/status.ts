@@ -3,6 +3,7 @@ import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { StepStatus } from "../../types/index.js";
 import { definePrimitive } from "../define-primitive.js";
 import type { MotionMode } from "../motion/index.js";
+import { pauseOffscreen } from "../offscreen.js";
 import {
   NOT_STALLED,
   STALLED_OPTIONS,
@@ -109,7 +110,14 @@ export const statusPrimitive: StatusPrimitive = definePrimitive({
         "data-motion": state.motion,
         "data-stalled": state.stalled ? "" : undefined,
       }),
-      bind: (_el, { api }) => api.bindStalled(),
+      bind: (el, { api }) => {
+        const unwatch = api.bindStalled();
+        const unpause = pauseOffscreen(el);
+        return () => {
+          unwatch();
+          unpause();
+        };
+      },
     }),
     icon: slot({
       attrs: (state) => ({

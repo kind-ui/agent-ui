@@ -5,16 +5,22 @@ import {
   type Highlight,
   type MarkdownBlock,
   type MarkdownCode,
+  type MarkdownHeading,
   type MarkdownImage,
   type MarkdownInlineCode,
   type MarkdownLink,
+  type MarkdownList,
+  type MarkdownTableNode,
   type MdNode,
   markdownCode,
   markdownDetailsPrimitive,
+  markdownHeading,
   markdownImage,
   markdownInlineCode,
   markdownLink,
+  markdownList,
   markdownMathPrimitive,
+  markdownTable,
   markdownViewPrimitive,
   type Typeset,
 } from "@kind-ui/agent-ui/core";
@@ -37,6 +43,10 @@ export type MarkdownLinkProps = MarkdownLink & { children: ReactNode };
 export type MarkdownImageProps = MarkdownImage;
 export type MarkdownInlineCodeProps = MarkdownInlineCode;
 export type MarkdownCodeProps = MarkdownCode;
+export type MarkdownHeadingProps = MarkdownHeading & { children: ReactNode };
+export type MarkdownListProps = MarkdownList & { children: ReactNode };
+/** Its children are the `thead` and `tbody`, for a `MarkdownTable`. */
+export type MarkdownTableNodeProps = MarkdownTableNode & { children: ReactNode };
 
 /** What renders each kind of node instead of the default. Define each one outside the component that passes it. */
 export type MarkdownComponents = {
@@ -44,6 +54,9 @@ export type MarkdownComponents = {
   image?: ComponentType<MarkdownImageProps>;
   inlineCode?: ComponentType<MarkdownInlineCodeProps>;
   code?: ComponentType<MarkdownCodeProps>;
+  heading?: ComponentType<MarkdownHeadingProps>;
+  list?: ComponentType<MarkdownListProps>;
+  table?: ComponentType<MarkdownTableNodeProps>;
 };
 
 type Context = {
@@ -80,6 +93,13 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
     case "paragraph":
       return <p key={key}>{children(node, context)}</p>;
     case "heading": {
+      if (components.heading) {
+        return (
+          <components.heading key={key} {...markdownHeading(node)}>
+            {children(node, context)}
+          </components.heading>
+        );
+      }
       const Heading = `h${node.depth}` as const;
       return <Heading key={key}>{children(node, context)}</Heading>;
     }
@@ -150,6 +170,13 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
         </details.Root>
       );
     case "list":
+      if (components.list) {
+        return (
+          <components.list key={key} {...markdownList(node)}>
+            {children(node, context)}
+          </components.list>
+        );
+      }
       return node.ordered ? (
         <ol key={key} start={node.start}>
           {children(node, context)}
@@ -168,6 +195,19 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
       );
     case "table": {
       const [head, ...body] = node.children as Row[];
+      const rows = (
+        <>
+          <thead>{head && row(head, node.align, "th", 0, context)}</thead>
+          <tbody>{body.map((bodyRow, index) => row(bodyRow, node.align, "td", index, context))}</tbody>
+        </>
+      );
+      if (components.table) {
+        return (
+          <components.table key={key} {...markdownTable(node, context.tableLabel)}>
+            {rows}
+          </components.table>
+        );
+      }
       return (
         <MarkdownTable
           key={key}
@@ -175,8 +215,7 @@ function render(node: MdNode, key: number, context: Context): ReactNode {
           markdown={node.markdown}
           style={{ "--kind-markdown-table-columns": node.align.length } as CSSProperties}
         >
-          <thead>{head && row(head, node.align, "th", 0, context)}</thead>
-          <tbody>{body.map((bodyRow, index) => row(bodyRow, node.align, "td", index, context))}</tbody>
+          {rows}
         </MarkdownTable>
       );
     }

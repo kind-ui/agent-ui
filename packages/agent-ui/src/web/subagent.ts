@@ -31,9 +31,17 @@ const fill = (part: Element | null, text: string) => {
   if (claim(part) && part.textContent !== text) part.textContent = text;
 };
 
-/** Fills an empty avatar part with a UI SDK Avatar of `src`, and keeps the one it wrote current. */
-const drawAvatar = (part: Element | null, src: string | undefined) => {
+/**
+ * Fills an empty avatar part with your `avatar` element, else a UI SDK Avatar of `src`, and keeps the one it wrote
+ * current.
+ */
+const drawAvatar = (part: Element | null, src: string | undefined, element: unknown) => {
   if (!claim(part)) return;
+  if (element instanceof Element) {
+    if (part.firstElementChild !== element || part.childNodes.length !== 1) part.replaceChildren(element);
+    return;
+  }
+  if (part.querySelector(":scope > :not(ui-avatar)")) part.replaceChildren();
   let image = part.querySelector("ui-avatar > img");
   if (!src) {
     image?.remove();
@@ -90,11 +98,11 @@ export function defineSubagent(): void {
         }
         const draw = () => {
           const state = instance.get() as SubagentState;
-          const { title, avatarSrc, progress, result } = state;
+          const { title, avatarSrc, avatar, progress, result } = state;
           fill(own("kind-subagent-title"), title);
           fill(own("kind-subagent-meta"), subagentMeta(state));
           fill(own("kind-subagent-progress"), progress ?? "");
-          drawAvatar(own("kind-subagent-avatar"), avatarSrc);
+          drawAvatar(own("kind-subagent-avatar"), avatarSrc, avatar);
           const resultPart = own("kind-subagent-result");
           if (claim(resultPart)) {
             let markdown = resultPart.querySelector<KindMarkdownElement>(":scope > kind-markdown");
@@ -152,8 +160,10 @@ export type KindSubagentEvents = {
 
 export interface KindSubagentElement
   extends UiElement<KindSubagentEvents>,
-    AttributeProperties<typeof subagentPrimitive, "api" | "open"> {
+    AttributeProperties<typeof subagentPrimitive, "api" | "open" | "avatar"> {
   open: boolean;
+  /** Your own avatar element, in place of `avatar-src`'s image. */
+  avatar?: Element | undefined;
   canCancel: boolean;
   canOpen: boolean;
   api: Pick<StepApi, "isOpen" | "setOpen" | "expand" | "collapse" | "toggle">;

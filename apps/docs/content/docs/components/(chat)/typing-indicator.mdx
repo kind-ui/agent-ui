@@ -25,7 +25,7 @@ Pass `label` to say who's typing. It names the indicator, "Typing" by default, a
 
 ### Motion
 
-The dots flow one after another, in CSS alone, so no script runs while they move. Under `prefers-reduced-motion`, or with `motion="reduced"` or `"none"`, they hold still. To hold every typing indicator still, as an app that keeps nothing looping might, set `--kind-dot-flow: none` on `:root` or any element around them. The indicator takes no focus and has no keys.
+The dots flow one after another, in CSS alone, so no script runs while they move. Under `prefers-reduced-motion`, or with `motion="reduced"` or `"none"`, they hold still. To hold every typing indicator still, as an app that keeps nothing looping might, set `--kind-dot-flow: none` on `:root` or any element around them. Out of view, it marks itself `data-kind-offscreen` and the loop pauses until it scrolls back, so a long transcript of finished and running rows draws no frames nobody sees. Write `data-kind-offscreen` on any element yourself, like a hidden tab's panel, to pause the loops inside it. The indicator takes no focus and has no keys.
 
 ## API Reference
 

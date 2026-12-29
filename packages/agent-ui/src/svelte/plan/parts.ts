@@ -9,6 +9,7 @@ export const parts = createParts(planPrimitive, {
   title: "span",
   meta: "span",
   content: "div",
+  body: "div",
   progress: "div",
   list: "ol",
   item: "li",

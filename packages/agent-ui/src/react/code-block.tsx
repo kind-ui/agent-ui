@@ -2,7 +2,7 @@
 
 import { codeBlockPrimitive, type Token } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { useMessages } from "./internal/messages.js";
 import {
   KindScrollArea,
@@ -16,6 +16,7 @@ const parts = createParts(codeBlockPrimitive, {
   root: "div",
   surface: "div",
   header: "div",
+  actions: "span",
   language: "span",
   view: "button",
   wrap: "button",
@@ -38,13 +39,15 @@ export type CodeBlockProps = Omit<ComponentProps<typeof parts.Root>, "children">
    * @default true
    */
   header?: boolean;
+  /** Your own buttons in the header, before the wrap toggle and the copy button. */
+  actions?: ReactNode;
 };
 
 /**
  * A code block with its language, a wrap toggle and a copy button, or a `diagram` of it, which shows full screen with
  * zoom and offers Retry when it fails to draw. Name it with `aria-label`.
  */
-export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
+export function CodeBlock({ header = true, actions, ...props }: CodeBlockProps) {
   const messages = useMessages();
   return (
     <parts.Root {...props} messages={props.messages ?? messages}>
@@ -52,6 +55,7 @@ export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
         {header && (
           <parts.Header>
             <parts.Language>{({ language }) => language}</parts.Language>
+            {actions !== undefined && <parts.Actions>{actions}</parts.Actions>}
             <parts.Retry>{({ label }) => label}</parts.Retry>
             <parts.ZoomOut />
             <parts.ZoomReset />
@@ -69,7 +73,7 @@ export function CodeBlock({ header = true, ...props }: CodeBlockProps) {
   );
 }
 
-export function toolCodeBlock(props: Omit<CodeBlockProps, "header" | "diagram">) {
+export function toolCodeBlock(props: Omit<CodeBlockProps, "header" | "actions" | "diagram">) {
   const messages = useMessages();
   return (
     <parts.Root {...props} messages={props.messages ?? messages}>

@@ -4,6 +4,7 @@ import { createParts } from "@ui-sdk/vue/primitive";
 const step = createParts(stepPrimitive, {
   root: "div",
   trigger: "button",
+  row: "div",
   icon: "span",
   title: "span",
   meta: "span",
@@ -14,6 +15,8 @@ const list = createParts(stepListPrimitive, { root: "div", item: "button" });
 
 export const Step = step.Root;
 export const StepTrigger = step.Trigger;
+/** A `static` step's row in place of its trigger: the icon, title and meta, never pressed. */
+export const StepRow = step.Row;
 export const StepIcon = step.Icon;
 export const StepTitle = step.Title;
 export const StepMeta = step.Meta;

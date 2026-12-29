@@ -25,11 +25,40 @@ const header = createParts(stepGroupHeaderPrimitive, {
   meta: "span",
 });
 
-export type StepGroupHeaderProps = Omit<ComponentProps<typeof header.Root>, "children">;
+export type StepGroupHeaderProps = ComponentProps<typeof header.Root>;
 
-/** A disclosure for work rows rendered elsewhere by the host. */
-export function StepGroupHeader(props: StepGroupHeaderProps) {
-  return <header.Root {...props}>{HEADER_TRIGGER}</header.Root>;
+/**
+ * A disclosure for work rows rendered elsewhere by the host. Pass `children`, a `StepGroupHeaderTrigger` holding the
+ * parts, your own icon or a trailing time among them, to arrange it yourself.
+ */
+export function StepGroupHeader({ children, ...props }: StepGroupHeaderProps) {
+  return <header.Root {...props}>{children !== undefined ? children : HEADER_TRIGGER}</header.Root>;
+}
+
+export const StepGroupHeaderTrigger = header.Trigger;
+/** The header's status mark. Leave it out for an icon of your own. */
+export const StepGroupHeaderIcon = header.Icon;
+
+export type StepGroupHeaderTitleProps = ComponentProps<typeof header.Title>;
+const DEFAULT_HEADER_TITLE_CHILDREN: StepGroupHeaderTitleProps["children"] = ({ title }) => withCode(title);
+
+/** The work in words, with code as `code`, unless you pass children. */
+export function StepGroupHeaderTitle({
+  children = DEFAULT_HEADER_TITLE_CHILDREN,
+  ...props
+}: StepGroupHeaderTitleProps) {
+  return <header.Title {...props}>{children}</header.Title>;
+}
+
+export type StepGroupHeaderMetaProps = ComponentProps<typeof header.Meta>;
+const DEFAULT_HEADER_META_CHILDREN: StepGroupHeaderMetaProps["children"] = ({ meta }) => meta;
+
+/** "3 of 5", "1 waiting" or the duration, unless you pass children. */
+export function StepGroupHeaderMeta({
+  children = DEFAULT_HEADER_META_CHILDREN,
+  ...props
+}: StepGroupHeaderMetaProps) {
+  return <header.Meta {...props}>{children}</header.Meta>;
 }
 
 export type StepGroupProps = Omit<ComponentProps<typeof parts.Root>, "children"> & {
@@ -98,9 +127,9 @@ const DEFAULT_TRIGGER = (
 );
 
 const HEADER_TRIGGER = (
-  <header.Trigger>
-    <header.Icon />
-    <header.Title>{({ title }) => withCode(title)}</header.Title>
-    <header.Meta>{({ meta }) => meta}</header.Meta>
-  </header.Trigger>
+  <StepGroupHeaderTrigger>
+    <StepGroupHeaderIcon />
+    <StepGroupHeaderTitle />
+    <StepGroupHeaderMeta />
+  </StepGroupHeaderTrigger>
 );

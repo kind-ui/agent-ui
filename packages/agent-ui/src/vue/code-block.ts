@@ -14,6 +14,7 @@ const parts = createParts(codeBlockPrimitive, {
   root: "div",
   surface: "div",
   header: "div",
+  actions: "span",
   language: "span",
   view: "button",
   wrap: "button",
@@ -91,6 +92,8 @@ export const CodeBlock = defineComponent({
           h(parts.Language, null, {
             default: ({ state }: { state: { language: string | undefined } }) => state.language,
           }),
+          // Your own buttons in the `actions` slot, before the wrap toggle and the copy button.
+          slots.actions && h(parts.Actions, null, () => slots.actions?.()),
           h(parts.Retry, null, { default: ({ state }: { state: { label: string } }) => state.label }),
           h(parts.ZoomOut),
           h(parts.ZoomReset),

@@ -1,16 +1,16 @@
-<!-- A polite status: three flowing dots, then its `label`, "Thinking…" by default. -->
+<!--
+  A polite status: three flowing dots, then its `label`, "Thinking…" by default. A `children` snippet, an icon of yours
+  or `ThinkingIndicatorDots` and `ThinkingIndicatorLabel` among it, replaces these; the status keeps `label` as its name.
+-->
 <script lang="ts">
   import type { ComponentProps } from "svelte";
-  import { parts } from "./index.js";
+  import { parts } from "./parts.js";
+  import ThinkingIndicatorDots from "./ThinkingIndicatorDots.svelte";
+  import ThinkingIndicatorLabel from "./ThinkingIndicatorLabel.svelte";
 
-  let props: ComponentProps<typeof parts.Root> & { children?: never } = $props();
+  let { children, ...props }: ComponentProps<typeof parts.Root> = $props();
 </script>
 
-<parts.Root {...props}>
-  <parts.Dots>
-    <parts.Dot
-    /><parts.Dot
-    /><parts.Dot />
-  </parts.Dots
-  ><parts.Label>{#snippet children({ label }: { label: string })}{label}{/snippet}</parts.Label>
-</parts.Root>
+{#snippet all()}<ThinkingIndicatorDots /><ThinkingIndicatorLabel />{/snippet}
+
+<parts.Root {...props} children={children ?? all} />
