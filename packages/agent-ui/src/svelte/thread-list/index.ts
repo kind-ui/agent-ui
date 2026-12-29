@@ -9,16 +9,19 @@ import ThreadListEmpty from "./ThreadListEmpty.svelte";
 import ThreadListEnd from "./ThreadListEnd.svelte";
 import ThreadListFold from "./ThreadListFold.svelte";
 import ThreadListGrid from "./ThreadListGrid.svelte";
+import ThreadListGroupToggle from "./ThreadListGroupToggle.svelte";
 import ThreadListHeading from "./ThreadListHeading.svelte";
 import ThreadListInstructions from "./ThreadListInstructions.svelte";
 import ThreadListLink from "./ThreadListLink.svelte";
 import ThreadListMenu from "./ThreadListMenu.svelte";
 import ThreadListMenuContent from "./ThreadListMenuContent.svelte";
+import ThreadListMeta from "./ThreadListMeta.svelte";
 import ThreadListNew from "./ThreadListNew.svelte";
 import ThreadListPreview from "./ThreadListPreview.svelte";
 import ThreadListPreviewCard from "./ThreadListPreviewCard.svelte";
 import ThreadListRetry from "./ThreadListRetry.svelte";
 import ThreadListRow from "./ThreadListRow.svelte";
+import ThreadListRowIcon from "./ThreadListRowIcon.svelte";
 
 /** Scrolls the rows, of which it renders only those in view. Holds a `ThreadListGrid` and a `ThreadListEnd`. */
 export const ThreadListViewport = parts.Viewport;
@@ -33,25 +36,31 @@ export {
   ThreadListEnd,
   ThreadListFold,
   ThreadListGrid,
+  ThreadListGroupToggle,
   ThreadListHeading,
   ThreadListInstructions,
   ThreadListLink,
   ThreadListMenu,
   ThreadListMenuContent,
+  ThreadListMeta,
   ThreadListNew,
   ThreadListPreview,
   ThreadListPreviewCard,
   ThreadListRetry,
   ThreadListRow,
+  ThreadListRowIcon,
 };
 export type ThreadListProps = ComponentProps<typeof ThreadList>;
 export type ThreadListNewProps = ComponentProps<typeof ThreadListNew>;
 export type ThreadListEmptyProps = ComponentProps<typeof ThreadListEmpty>;
 export type ThreadListGridProps = ComponentProps<typeof ThreadListGrid>;
 export type ThreadListHeadingProps = ComponentProps<typeof ThreadListHeading>;
+export type ThreadListGroupToggleProps = ComponentProps<typeof ThreadListGroupToggle>;
 export type ThreadListFoldProps = ComponentProps<typeof ThreadListFold>;
 export type ThreadListRowProps = ComponentProps<typeof ThreadListRow>;
 export type ThreadListLinkProps = ComponentProps<typeof ThreadListLink>;
+export type ThreadListRowIconProps = ComponentProps<typeof ThreadListRowIcon>;
+export type ThreadListMetaProps = ComponentProps<typeof ThreadListMeta>;
 export type ThreadListMenuProps = ComponentProps<typeof ThreadListMenu>;
 export type ThreadListMenuContentProps = ComponentProps<typeof ThreadListMenuContent>;
 export type ThreadListDialogProps = ComponentProps<typeof ThreadListDialog>;

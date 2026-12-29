@@ -7,6 +7,8 @@
   import { HoverCardTrigger } from "@ui-sdk/svelte/hover-card";
   import type { ComponentProps } from "svelte";
   import { parts, previewController } from "./parts.js";
+  import ThreadListMeta from "./ThreadListMeta.svelte";
+  import ThreadListRowIcon from "./ThreadListRowIcon.svelte";
 
   let { children, ...props }: ComponentProps<typeof parts.Link> = $props();
 
@@ -14,7 +16,9 @@
   const joined = $derived(!!preview?.());
 </script>
 
-{#snippet fallback({ value, title }: ThreadListLinkState)}<span data-thread-list-title="">{title}</span><parts.Status
+{#snippet fallback({ value, title }: ThreadListLinkState)}<ThreadListRowIcon {value} /><span data-thread-list-title=""
+    >{title}</span
+  ><ThreadListMeta {value} /><parts.Status
     {value}
   /><parts.Unread {value} /><parts.Summary {value} children={summary} />{/snippet}
 

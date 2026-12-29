@@ -68,7 +68,7 @@
     &:where([data-thread-list-icon="archive"]) {
       --kind-thread-list-icon: var(--kind-thread-list-icon-archive);
     }
-    &:where([data-thread-list-icon="fold"]) {
+    &:where([data-thread-list-icon="fold"], [data-thread-list-icon="chevron"]) {
       --kind-thread-list-icon: var(--kind-thread-list-icon-fold);
     }
     &:where([data-thread-list-icon="delete"]) {
@@ -132,6 +132,65 @@
     &:not([data-group^="group:"])::first-letter {
       text-transform: uppercase;
     }
+  }
+
+  /* With `collapsibleGroups`, the heading's words are a quiet disclosure whose chevron points down while open. */
+  [data-slot="kind-thread-list-group-toggle"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    margin-inline-start: -4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--kind-radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+    outline: none;
+    transition: color var(--kind-duration-fast) var(--kind-ease-in-out);
+
+    &:hover {
+      color: var(--kind-color-fg);
+    }
+    &:focus-visible {
+      outline: var(--kind-focus-ring);
+      outline-offset: var(--kind-focus-offset);
+    }
+    & [data-thread-list-icon] {
+      --kind-icon-size: 12px;
+      transition: rotate var(--kind-duration-fast) var(--kind-ease-in-out);
+    }
+    &[aria-expanded="true"] [data-thread-list-icon] {
+      rotate: 90deg;
+    }
+  }
+
+  /* A thread's `icon`, like a model's mark, before its title. */
+  [data-slot="kind-thread-list-row-icon"] {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--kind-thread-list-row-icon-size, 16px);
+    height: var(--kind-thread-list-row-icon-size, 16px);
+    margin-inline-end: -2px;
+    color: var(--kind-color-muted);
+
+    & :is(img, svg) {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  }
+
+  /* A thread's `meta` chips, after its title. */
+  [data-slot="kind-thread-list-meta"] {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 4px;
   }
 
   [data-thread-list-count] {
@@ -602,6 +661,8 @@
       [data-slot="kind-thread-list-fold-row"],
       [data-slot="kind-thread-list-fold"],
       [data-slot="kind-thread-list-fold"] [data-thread-list-icon],
+      [data-slot="kind-thread-list-group-toggle"],
+      [data-slot="kind-thread-list-group-toggle"] [data-thread-list-icon],
       [data-slot="kind-thread-list-more-cell"],
       [data-slot="kind-thread-list-time"],
       [data-thread-list-title]
@@ -635,6 +696,9 @@
     [data-slot="kind-thread-list-new"],
     [data-slot="kind-thread-list-link"],
     kind-thread-list-link > ui-hover-card-trigger > a,
+    [data-slot="kind-thread-list-group-toggle"],
+    [data-slot="kind-thread-list-row-icon"],
+    [data-slot="kind-thread-list-meta"],
     [data-slot="kind-thread-list-status"],
     [data-slot="kind-thread-list-unread"],
     [data-slot="kind-thread-list-summary"],

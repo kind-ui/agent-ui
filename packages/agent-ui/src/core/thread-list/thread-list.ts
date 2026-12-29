@@ -3,6 +3,7 @@ import {
   announce,
   type ChangeDetails,
   type ChangeSource,
+  createChange,
   createFocusRecovery,
   createGridFocus,
   createInlineEdit,
@@ -55,7 +56,34 @@ export type ThreadListReason = "item-press" | "imperative";
 export type ThreadListLoadReason = "end-reached" | "retry-press";
 
 /** What a row's menu offers, by value. */
-export type ThreadListAction = "rename" | "pin" | "move-up" | "move-down" | "share" | "archive" | "delete";
+export type ThreadListAction =
+  "rename" | "pin" | "move-up" | "move-down" | "share" | "archive" | "unarchive" | "delete";
+
+/**
+ * An action of the host's in every row's menu, after Share in the active view and before Delete in the archived one.
+ * `icon` is an image URL, or what your layer's menu icons take (a React element, a Vue `VNode`, an `Element`).
+ */
+export type ThreadListRowAction = {
+  id: string;
+  label: string;
+  icon?: unknown;
+  /** Styles it as Delete is. */
+  destructive?: boolean;
+};
+
+/** A menu item: one of `ThreadListAction`, or a row action as `action:<id>`. */
+export type ThreadListMenuItem = {
+  value: ThreadListAction | `action:${string}`;
+  label: string;
+  icon?: unknown;
+  destructive?: boolean;
+};
+
+/** Which group folded or unfolded, and how: a person pressed its heading, or an `api` call. */
+export type ThreadListCollapseDetails = ChangeDetails<ThreadListReason> & {
+  group: string;
+  collapsed: boolean;
+};
 
 /** How a pinned thread moved: its place among the pinned ones, and their new order. */
 export type ThreadListReorderDetails = ChangeDetails<ReorderReason | "item-press"> & {
@@ -169,6 +197,34 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
    * can be moved while it's set and there are two or more.
    */
   onReorder?: ((id: string, details: ThreadListReorderDetails) => void) | undefined;
+  /**
+   * Whether each group's heading is a button that folds its threads away, as a disclosure. A folded group keeps its
+   * heading, and its rows leave the grid, so arrow keys skip them.
+   * @default false
+   */
+  collapsibleGroups?: boolean;
+  /**
+   * The folded groups, by key: `pinned`, `group:<name>` for the host's groups, the date groups (`today`,
+   * `yesterday`, `previous-7-days`, …), the status groups (`needs-you`, `running`, `done`) or `archived`. The host owns
+   * them while it's set, and persists them as it likes.
+   */
+  collapsedGroups?: string[];
+  /** The folded groups at first, when `collapsedGroups` isn't passed. */
+  defaultCollapsedGroups?: string[];
+  /** Called when a group folds or unfolds, with every folded group; `details.group` and `details.collapsed` say which. */
+  onCollapsedGroupsChange?: ((groups: string[], details: ThreadListCollapseDetails) => void) | undefined;
+  /**
+   * The host's actions in every row's menu, beside Rename, Pin, Share, Archive and Delete. Define the array once, or
+   * keep its entries equal, so the rows don't render again.
+   */
+  rowActions?: ThreadListRowAction[];
+  /**
+   * Called by a row action with its `id`; `details.threadId` names the thread. On Web Components it's the `rowaction`
+   * event, whose `detail.value` is the action's id.
+   */
+  onRowAction?:
+    | ((id: string, details: ChangeDetails<ThreadListReason> & { threadId: string }) => void)
+    | undefined;
 };
 
 /**
@@ -176,8 +232,21 @@ export type ThreadListOptions = Pick<MenuBaseOptions, "presentation" | "motion">
  * "Done", with how many threads it holds back (0 once all show) and whether it has shown any.
  */
 export type ThreadListRow =
-  | { type: "heading"; key: string; label: string; count?: number | undefined }
-  | { type: "thread"; key: string; thread: Thread }
+  | {
+      type: "heading";
+      key: string;
+      label: string;
+      count?: number | undefined;
+      /** With `collapsibleGroups`, whether the group is folded; otherwise left out. */
+      collapsed?: boolean | undefined;
+    }
+  | {
+      type: "thread";
+      key: string;
+      thread: Thread;
+      /** Its group's key, which its heading's row key follows `heading:` with. */
+      group: string;
+    }
   | { type: "fold"; key: string; count: number; expanded: boolean };
 
 /** A row and where it sits, kept as one object while both stay the same. */
@@ -211,6 +280,12 @@ export type ThreadListState = MenuBaseState & {
   menuOpenFor: string | null;
   /** The thread being renamed. */
   renaming: string | null;
+  /** The `collapsibleGroups` option. */
+  collapsible: boolean;
+  /** The folded groups, by key; the owner's `collapsedGroups` when controlled. */
+  collapsedGroups: readonly string[];
+  /** The `rowActions` option, kept as one array while its entries stay equal. */
+  rowActions: readonly ThreadListRowAction[];
   /** Whether a promise `onRename` returned is still pending. */
   renamePending: boolean;
   /** The thread the delete dialog asks about. */
@@ -291,6 +366,27 @@ export type ThreadListPreviewState = {
   text: string;
 };
 
+/**
+ * What a heading hands render functions: its group's key (`today`, `group:Work`), its words and count, and with
+ * `collapsibleGroups` whether it's folded.
+ */
+export type ThreadListGroupState = {
+  /** The heading's row key, `heading:<group>`, which its `ThreadListGroupToggle` takes as `value`. */
+  value: string;
+  /** The group's key, as `collapsedGroups` lists it. */
+  group: string;
+  label: string;
+  count: string;
+  collapsible: boolean;
+  collapsed: boolean;
+};
+
+/** What a row's icon hands render functions: its thread's id and `icon`. */
+export type ThreadListRowIconState = { value: string; icon: string };
+
+/** What a row's chips hand render functions: its thread's `meta`. */
+export type ThreadListMetaState = { items: readonly string[] };
+
 /** Said with a reorderable row's name. */
 export type ThreadListInstructionsState = { text: string };
 
@@ -313,7 +409,7 @@ export type ThreadListMenuContentState = {
   /** The thread the menu is for. */
   thread: Thread | undefined;
   /** The menu's items, in order. */
-  actions: { value: ThreadListAction; label: string }[];
+  actions: ThreadListMenuItem[];
 };
 
 export type ThreadListDialogState = {
@@ -350,6 +446,12 @@ export type ThreadListApi = {
   readonly archive: ((id: string) => boolean) | undefined;
   /** Unarchives a thread through `onUnarchive`. Offered while it's set, in `view: "archived"`. */
   readonly unarchive: ((id: string) => boolean) | undefined;
+  /**
+   * Folds a group, or with `false` unfolds it; without `collapsed`, toggles it. Offered with `collapsibleGroups`.
+   */
+  readonly toggleGroup: ((group: string, collapsed?: boolean) => boolean) | undefined;
+  /** Runs a row action for a thread through `onRowAction`. Offered while `rowActions` has any. */
+  readonly rowAction: ((threadId: string, actionId: string) => boolean) | undefined;
   /** Shows the next page of "Done". Offered while it holds threads back. */
   readonly showMoreDone: (() => void) | undefined;
   /**
@@ -371,12 +473,18 @@ export type ThreadListApi = {
   bindClock: () => () => void;
   /** A row's time slot state, memoized per thread. */
   timeState: (state: ThreadListState, id: string) => ThreadListTimeState;
+  /** A row's chips, memoized per thread. */
+  metaState: (state: ThreadListState, id: string) => ThreadListMetaState;
   /** A row's second line, memoized per thread. */
   summaryState: (state: ThreadListState, id: string) => ThreadListSummaryState;
   /** Called by a row: measures it while it has a second line, which may wrap. */
   measureRow: (el: HTMLElement, id: string) => () => void;
   /** Called by Unarchive. */
   pressUnarchive: (id: string, event?: Event) => void;
+  /** Called by a group's heading button: folds or unfolds it. */
+  pressGroup: (key: string, event?: Event) => void;
+  /** A heading's toggle state, memoized per group. */
+  groupState: (state: ThreadListState, key: string) => ThreadListGroupState;
   /** Called by the fold button: shows the next page of "Done", or folds it again once all show. */
   toggleDone: (event?: Event) => void;
   /** Called by the viewport slot: connects the virtualizer. */
@@ -430,10 +538,13 @@ type ThreadListSlots = {
   viewport: Slot;
   grid: Slot<BaseSlotProps, ThreadListGridState>;
   heading: Slot<RowProps>;
-  "heading-cell": Slot<RowProps, { label: string; count: string }>;
+  "heading-cell": Slot<RowProps, ThreadListGroupState>;
+  "group-toggle": Slot<RowProps, ThreadListGroupState>;
   row: Slot<RowProps>;
   "link-cell": Slot<RowProps>;
   link: Slot<RowProps, ThreadListLinkState>;
+  "row-icon": Slot<RowProps, ThreadListRowIconState>;
+  meta: Slot<RowProps, ThreadListMetaState>;
   status: Slot<RowProps>;
   unread: Slot<RowProps>;
   summary: Slot<RowProps, ThreadListSummaryState>;
@@ -488,38 +599,62 @@ export type ThreadListRowsOptions = ThreadGroupOptions & {
   view?: "active" | "archived" | undefined;
   /** How many pages of "Done" show past its newest thread. */
   donePages?: number | undefined;
+  /** Whether headings fold their groups; each heading then says whether it's folded. */
+  collapsible?: boolean | undefined;
+  /** The folded groups, by key, which keep only their heading. */
+  collapsedGroups?: readonly string[] | undefined;
 };
 
 const newestFirst = (a: Thread, b: Thread) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
 
+// The archived threads, newest first, under the host's groups in first-seen order, then "Archived" for the rest.
+const archivedGroups = (threads: readonly Thread[]) => {
+  const groups = new Map<string, { key: string; label: string; threads: Thread[] }>();
+  const rest: Thread[] = [];
+  for (const thread of threads.filter((each) => each.archived).sort(newestFirst)) {
+    if (!thread.group) {
+      rest.push(thread);
+      continue;
+    }
+    const key = `group:${thread.group}`;
+    const group = groups.get(key) ?? { key, label: thread.group, threads: [] };
+    group.threads.push(thread);
+    groups.set(key, group);
+  }
+  return [
+    ...groups.values(),
+    ...(rest.length ? [{ key: "archived", label: "Archived", threads: rest }] : []),
+  ];
+};
+
 /**
  * The threads as grid rows: each group's heading, then its threads. Grouped by status, "Done" shows its newest and
- * unread threads and `donePages` pages more, then a fold row. `view: "archived"` lists only archived threads, in one
- * "Archived" group.
+ * unread threads and `donePages` pages more, then a fold row. `view: "archived"` lists only archived threads, newest
+ * first, under the host's groups and then "Archived". With `collapsible`, a group in `collapsedGroups` keeps only its
+ * heading.
  */
 export const threadListRows = (
   threads: readonly Thread[],
   options: ThreadListRowsOptions,
 ): ThreadListRow[] => {
-  if (options.view === "archived") {
-    const archived = threads.filter((thread) => thread.archived).sort(newestFirst);
-    if (!archived.length) return [];
-    return [
-      { type: "heading", key: "heading:archived", label: "Archived" },
-      ...archived.map((thread) => ({ type: "thread" as const, key: thread.id, thread })),
-    ];
-  }
-  const status = options.groupBy === "status";
-  return threadGroups(
-    threads.filter((thread) => !thread.archived),
-    options,
-  ).flatMap((group): ThreadListRow[] => {
+  const status = options.groupBy === "status" && options.view !== "archived";
+  const groups =
+    options.view === "archived"
+      ? archivedGroups(threads)
+      : threadGroups(
+          threads.filter((thread) => !thread.archived),
+          options,
+        );
+  return groups.flatMap((group): ThreadListRow[] => {
+    const collapsed = options.collapsible ? (options.collapsedGroups ?? []).includes(group.key) : undefined;
     const heading: ThreadListRow = {
       type: "heading",
       key: `heading:${group.key}`,
       label: group.label,
       count: status ? group.threads.length : undefined,
+      ...(collapsed !== undefined && { collapsed }),
     };
+    if (collapsed) return [heading];
     let shown = group.threads;
     let fold: ThreadListRow[] = [];
     if (status && group.key === "done" && group.threads.length > DONE_SHOWN) {
@@ -536,7 +671,7 @@ export const threadListRows = (
     }
     return [
       heading,
-      ...shown.map((thread) => ({ type: "thread" as const, key: thread.id, thread })),
+      ...shown.map((thread) => ({ type: "thread" as const, key: thread.id, thread, group: group.key })),
       ...fold,
     ];
   });
@@ -570,10 +705,13 @@ const entriesOf = (
     const same =
       before?.index === index &&
       (row.type === "heading"
-        ? before.type === "heading" && before.label === row.label && before.count === row.count
+        ? before.type === "heading" &&
+          before.label === row.label &&
+          before.count === row.count &&
+          before.collapsed === row.collapsed
         : row.type === "fold"
           ? before.type === "fold" && before.count === row.count && before.expanded === row.expanded
-          : before.type === "thread" && before.thread === row.thread);
+          : before.type === "thread" && before.thread === row.thread && before.group === row.group);
     entries[row.key] = same ? before : { ...row, index };
   });
   return entries;
@@ -645,38 +783,77 @@ const inOrder = (threads: readonly Thread[], order: readonly string[]) => {
   return [...order.flatMap((id) => byId.get(id) ?? []), ...threads.filter((thread) => !thread.pinned)];
 };
 
-type Abilities = Pick<ThreadListState, "canRename" | "canPin" | "canShare" | "canArchive" | "canDelete">;
+type Abilities = Pick<
+  ThreadListState,
+  "canRename" | "canPin" | "canShare" | "canArchive" | "canUnarchive" | "canDelete" | "view" | "rowActions"
+>;
 
-const menuActions = (abilities: Abilities, pinned: boolean, up = false, down = false) => [
-  ...(abilities.canRename ? [{ value: "rename" as const, label: "Rename" }] : []),
-  ...(abilities.canPin ? [{ value: "pin" as const, label: pinned ? "Unpin" : "Pin" }] : []),
-  ...(up ? [{ value: "move-up" as const, label: "Move up" }] : []),
-  ...(down ? [{ value: "move-down" as const, label: "Move down" }] : []),
-  ...(abilities.canShare ? [{ value: "share" as const, label: "Share" }] : []),
-  ...(abilities.canArchive ? [{ value: "archive" as const, label: "Archive" }] : []),
-  ...(abilities.canDelete ? [{ value: "delete" as const, label: "Delete" }] : []),
-];
+const ROW_ACTION = "action:";
+const NO_ROW_ACTIONS: readonly ThreadListRowAction[] = [];
 
-// The archived view offers Unarchive in More's place, and no menu.
+const customItems = (actions: readonly ThreadListRowAction[]): ThreadListMenuItem[] =>
+  actions.map((action) => ({
+    value: `${ROW_ACTION}${action.id}`,
+    label: action.label,
+    ...(action.icon !== undefined && { icon: action.icon }),
+    ...(action.destructive && { destructive: true }),
+  }));
+
+const deleteItem: ThreadListMenuItem = { value: "delete", label: "Delete", destructive: true };
+
+const menuActions = (
+  abilities: Abilities,
+  pinned: boolean,
+  up = false,
+  down = false,
+): ThreadListMenuItem[] =>
+  abilities.view === "archived"
+    ? [
+        ...(abilities.canUnarchive ? [{ value: "unarchive" as const, label: WORDS.unarchive }] : []),
+        ...customItems(abilities.rowActions),
+        ...(abilities.canDelete ? [deleteItem] : []),
+      ]
+    : [
+        ...(abilities.canRename ? [{ value: "rename" as const, label: "Rename" }] : []),
+        ...(abilities.canPin ? [{ value: "pin" as const, label: pinned ? "Unpin" : "Pin" }] : []),
+        ...(up ? [{ value: "move-up" as const, label: "Move up" }] : []),
+        ...(down ? [{ value: "move-down" as const, label: "Move down" }] : []),
+        ...(abilities.canShare ? [{ value: "share" as const, label: "Share" }] : []),
+        ...customItems(abilities.rowActions),
+        ...(abilities.canArchive ? [{ value: "archive" as const, label: "Archive" }] : []),
+        ...(abilities.canDelete ? [deleteItem] : []),
+      ];
+
+// The archived view offers Unarchive in More's place, unless Delete or a row action needs a menu, which then holds
+// Unarchive too.
 const hasActions = (state: Abilities) =>
-  state.canRename || state.canPin || state.canShare || state.canArchive || state.canDelete;
+  state.rowActions.length > 0 ||
+  state.canDelete ||
+  (state.view !== "archived" && (state.canRename || state.canPin || state.canShare || state.canArchive));
 
-const hasMenu = (state: Abilities & Pick<ThreadListState, "view" | "canReorder">) =>
-  state.view !== "archived" && (hasActions(state) || state.canReorder);
+const hasMenu = (state: Abilities & Pick<ThreadListState, "canReorder">) =>
+  hasActions(state) || (state.view !== "archived" && state.canReorder);
 
 // Reordering alone gives a menu only to the rows it can move.
 const hasRowMenu = (state: ThreadListState, id: string) =>
   hasMenu(state) && (hasActions(state) || !!state.sortable[id]);
 
 const hasSecondCell = (state: ThreadListState) => hasMenu(state) || state.canUnarchive;
+// Unarchive shows in More's place only while the archived view has no menu.
+const showsUnarchive = (state: ThreadListState) => state.canUnarchive && !hasMenu(state);
 const previewBlocked = (state: ThreadListState) =>
   !!(state.renaming || state.menuOpenFor || state.reorderDraft?.keys.length);
 
 // One array per set of actions, since `menuBase` asks for one array per input.
 const menuData = new Map<string, MenuData>();
+const abilitiesOf = (options: ThreadListOptions): Abilities & Pick<ThreadListState, "canReorder"> => ({
+  ...can(options),
+  view: options.view ?? "active",
+  rowActions: options.rowActions ?? NO_ROW_ACTIONS,
+});
 const toData = (options: ThreadListOptions): MenuData => {
-  const actions = options.view === "archived" ? [] : menuActions(can(options), false);
-  const key = actions.map((action) => action.value).join();
+  const actions = menuActions(abilitiesOf(options), false).map(({ value, label }) => ({ value, label }));
+  const key = actions.map((action) => `${action.value}\u0000${action.label}`).join("\u0001");
   let data = menuData.get(key);
   if (!data) {
     data = actions;
@@ -692,7 +869,7 @@ const base = menuBase<ThreadListOptions>({
   kind: "thread-list",
   label: "Chats",
   toData,
-  canOpen: (options) => hasMenu({ ...can(options), view: options.view ?? "active" }),
+  canOpen: (options) => hasMenu(abilitiesOf(options)),
   onAction: (value, { event, source }, context) => actionsByContext.get(context)?.(value, source, event),
 });
 
@@ -714,7 +891,29 @@ const presentation = (options: ThreadListOptions) => ({
   groupBy: options.groupBy ?? "date",
   view: options.view ?? "active",
   hoverPreview: options.hoverPreview ?? false,
+  collapsible: options.collapsibleGroups ?? false,
 });
+
+const sameRowActions = (a: readonly ThreadListRowAction[], b: readonly ThreadListRowAction[]) =>
+  a.length === b.length &&
+  a.every((action, index) => {
+    const other = b[index];
+    // Icons that aren't URLs, like a React element made in each render, count as equal.
+    const sameIcon =
+      typeof action.icon === "string" || typeof other?.icon === "string"
+        ? action.icon === other?.icon
+        : (action.icon === undefined) === (other?.icon === undefined);
+    return (
+      other !== undefined &&
+      action.id === other.id &&
+      action.label === other.label &&
+      !!action.destructive === !!other.destructive &&
+      sameIcon
+    );
+  });
+
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
 
 const threadOf = (state: ThreadListState, id: string | null) => {
   const entry = id === null ? undefined : state.entries[id];
@@ -761,6 +960,7 @@ const ownRow = (column?: number, { marks = true } = {}) =>
     canReorder: [],
     hoverPreview: [],
     previewFor: [],
+    collapsedGroups: [],
   });
 
 const threadIn = (entry: ThreadListEntry | undefined) =>
@@ -800,6 +1000,8 @@ const ownTime = selects<ThreadListState, ThreadListApi, RowProps>({
   canReorder: [],
   hoverPreview: [],
   previewFor: [],
+  collapsedGroups: [],
+  rowActions: [],
 });
 
 const outsideRows = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
@@ -820,6 +1022,7 @@ const outsideRows = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   sortable: [],
   reorderDraft: [],
   previewFor: [],
+  collapsedGroups: [],
 });
 
 // Parts that aren't rows: the instructions hear which threads can move, and the card, which the root hands out too,
@@ -839,6 +1042,8 @@ const selectsSortable = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   renaming: [],
   reorderDraft: [],
   previewFor: [],
+  collapsedGroups: [],
+  rowActions: [],
 });
 const selectsCard = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   time: [],
@@ -853,7 +1058,53 @@ const selectsCard = selects<ThreadListState, ThreadListApi, BaseSlotProps>({
   sortable: [],
   pinnedOrder: [],
   previewFor: [],
+  collapsedGroups: [],
+  rowActions: [],
 });
+
+/** What a thread's row shows about itself, for `threadListRowAttrs`. */
+export type ThreadListRowAttrsState = {
+  /** The current thread, `value`. */
+  current?: boolean | undefined;
+  unread?: boolean | undefined;
+  /** It has a second line. */
+  tall?: boolean | undefined;
+  menuOpen?: boolean | undefined;
+  renaming?: boolean | undefined;
+  /** A pinned thread a person can move. */
+  sortable?: boolean | undefined;
+  /** Picked up to move. */
+  grabbed?: boolean | undefined;
+  /** Moved by a pointer. */
+  dragging?: boolean | undefined;
+  /** Its group's key, like `today` or `group:Work`. */
+  group?: string | undefined;
+};
+
+/**
+ * The `data-*` attributes a thread's row writes, which `thread-list.css` styles: `data-current`, `data-unread`,
+ * `data-tall`, `data-menu-open`, `data-renaming`, `data-sortable`, `data-grabbed`, `data-dragging` and `data-group`.
+ * Spread them on a row you draw yourself, like one in a search's results, so it looks like the list's.
+ */
+export const threadListRowAttrs = (state: ThreadListRowAttrsState): Record<string, string | undefined> => {
+  const flag = (on: boolean | undefined) => (on ? "" : undefined);
+  return {
+    "data-current": flag(state.current),
+    "data-unread": flag(state.unread),
+    "data-tall": flag(state.tall),
+    "data-menu-open": flag(state.menuOpen),
+    "data-renaming": flag(state.renaming),
+    "data-sortable": flag(state.sortable),
+    "data-grabbed": flag(state.grabbed),
+    "data-dragging": flag(state.dragging),
+    "data-group": state.group,
+  };
+};
+
+// A thread id may hold spaces, which `aria-controls` reads as a list.
+const rowId = (id: string, value: string) => `${id}-row-${encodeURIComponent(value)}`;
+
+const groupKeyOf = (value: string) => value.slice("heading:".length);
 
 const rowAttrs = (state: ThreadListState, value: string) => {
   const start = state.starts[value];
@@ -917,11 +1168,23 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
     toaster: "value",
     hoverPreview: "boolean",
     onReorder: "callback",
+    collapsibleGroups: "boolean",
+    collapsedGroups: "list",
+    defaultCollapsedGroups: "list",
+    onCollapsedGroupsChange: "callback",
+    rowActions: "value",
+    onRowAction: "callback",
   },
   state: (options) => {
     const threads = options.threads ?? NO_THREADS;
     const groupBy = options.groupBy ?? "date";
-    const rows = threadListRows(threads, { ...groupOptions(options), view: options.view });
+    const collapsedGroups = options.collapsedGroups ?? options.defaultCollapsedGroups ?? NO_IDS;
+    const rows = threadListRows(threads, {
+      ...groupOptions(options),
+      view: options.view,
+      collapsible: options.collapsibleGroups,
+      collapsedGroups,
+    });
     const visible = firstVisible(rows, groupBy);
     return {
       ...base.state(options),
@@ -938,6 +1201,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       ...pinnedOf(threads, options, NO_IDS),
       reorderDraft: null,
       previewFor: null,
+      collapsedGroups,
+      rowActions: options.rowActions ?? NO_ROW_ACTIONS,
       empty: isEmpty(threads, options),
       active: null,
       focused: null,
@@ -952,7 +1217,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
     };
   },
   sync: (options) => ({ ...base.sync(options), ...presentation(options) }),
-  controlled: ["value"],
+  controlled: ["value", "collapsedGroups"],
   api: (context) => {
     const { store } = context;
     const menu = base.api(context);
@@ -960,6 +1225,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
     const renamePending = createPendingAction(context, { state: "renamePending" });
     const deletePending = createPendingAction(context, { state: "deletePending" });
     const typeahead = createTypeahead();
+    const change = createChange(context);
     let rowHeight = ROW_HEIGHT;
     let tallHeight = TALL_ROW_HEIGHT;
     let clock: string | undefined;
@@ -989,6 +1255,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         donePages: number,
         moving: readonly string[],
         order: readonly string[] | undefined,
+        collapsible: boolean | undefined,
+        collapsedGroups: readonly string[],
       ) => {
         const listed = moving.length ? threads.filter((thread) => !moving.includes(thread.id)) : threads;
         return threadListRows(order ? inOrder(listed, order) : listed, {
@@ -999,6 +1267,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           groupBy,
           view,
           donePages,
+          collapsible,
+          collapsedGroups,
         });
       },
     );
@@ -1050,11 +1320,15 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       rows: () => store.get().rows.length,
       cols,
       pageSize: () => Math.max(1, Math.floor((viewport?.clientHeight ?? 0) / tallHeight)),
-      // The fold row has its button and nothing beside it, as does a row with no More.
-      disabled: (cell) =>
-        isThread(cell.row)
-          ? cell.col === 1 && !store.get().canUnarchive && !hasRowMenu(store.get(), keyAt(cell.row) ?? "")
-          : !(isFold(cell.row) && cell.col === 0),
+      // The fold row has its button and nothing beside it, as does a row with no More, and a heading its toggle.
+      disabled: (cell) => {
+        const state = store.get();
+        const row = state.rows[cell.row];
+        if (row?.type === "thread")
+          return cell.col === 1 && !showsUnarchive(state) && !hasRowMenu(state, row.key);
+        if (row?.type === "heading") return !(cell.col === 0 && row.collapsed !== undefined);
+        return !(isFold(cell.row) && cell.col === 0);
+      },
       reveal: (cell) => virtual.scrollToIndex(cell.row),
       onMove: (cell) => store.set({ focused: `${keyAt(cell.row)}:${cell.col}` }),
     });
@@ -1140,6 +1414,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         donePages,
         moving,
         store.get().reorderDraft?.order,
+        options.collapsibleGroups,
+        store.get().collapsedGroups,
       );
       const empty = isEmpty(
         moving.length ? threads.filter((thread) => !moving.includes(thread.id)) : threads,
@@ -1163,6 +1439,11 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
     context.onOptions((options) => {
       const value = options.value ?? null;
       if (value !== store.get().value) store.set({ value });
+      const rowActions = options.rowActions ?? NO_ROW_ACTIONS;
+      if (!sameRowActions(rowActions, store.get().rowActions)) store.set({ rowActions });
+      // Here rather than through `sync`, as `value` is, so an inline array that's equal renders nothing.
+      if (options.collapsedGroups && !sameIds(options.collapsedGroups, store.get().collapsedGroups))
+        store.set({ collapsedGroups: options.collapsedGroups });
       readTime(options);
       showRows(options);
       tellActivity(options);
@@ -1311,6 +1592,22 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       return true;
     };
 
+    const runRowAction = (actionId: string, threadId: string, event?: Event) =>
+      store.get().rowActions.some((action) => action.id === actionId) &&
+      known(threadId) &&
+      !dispatch(context, "onRowAction", actionId, { ...details(event), threadId });
+
+    const toggleGroup = (group: string, collapsed?: boolean, event?: Event) => {
+      const { collapsible, collapsedGroups, entries } = store.get();
+      if (!collapsible || entries[`heading:${group}`]?.type !== "heading") return false;
+      const fold = collapsed ?? !collapsedGroups.includes(group);
+      if (fold === collapsedGroups.includes(group)) return false;
+      const next = fold ? [...collapsedGroups, group] : collapsedGroups.filter((each) => each !== group);
+      return change("collapsedGroups", next, { ...details(event), group, collapsed: fold });
+    };
+    const groups = new Map<string, { state: ThreadListGroupState; from: ThreadListEntry | undefined }>();
+    const metas = new Map<string, ThreadListMetaState>();
+
     const toggleDone = () => {
       const fold = store.get().entries[FOLD_KEY];
       if (fold?.type !== "fold") return;
@@ -1331,12 +1628,16 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       else if (action === "move-down") afterClose = () => void moveBy(id, 1, event);
       else if (action === "share") share(id, event);
       else if (action === "archive") move(id, "onArchive", source);
+      else if (action === "unarchive") move(id, "onUnarchive", source);
+      else if (action.startsWith(ROW_ACTION)) runRowAction(action.slice(ROW_ACTION.length), id, event);
     });
     let drafted: ReorderDraft | null = null;
+    let folded = store.get().collapsedGroups;
     store.subscribe(() => {
-      const { reorderDraft } = store.get();
-      if (reorderDraft === drafted) return;
+      const { reorderDraft, collapsedGroups } = store.get();
+      if (reorderDraft === drafted && collapsedGroups === folded) return;
       drafted = reorderDraft;
+      folded = collapsedGroups;
       showRows();
     });
     // Disabling a Hover Card doesn't close an open one.
@@ -1439,8 +1740,20 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         canPin: boolean,
         canShare: boolean,
         canArchive: boolean,
+        canUnarchive: boolean,
         canDelete: boolean,
-      ): Abilities => ({ canRename, canPin, canShare, canArchive, canDelete }),
+        view: ThreadListState["view"],
+        rowActions: readonly ThreadListRowAction[],
+      ): Abilities => ({
+        canRename,
+        canPin,
+        canShare,
+        canArchive,
+        canUnarchive,
+        canDelete,
+        view,
+        rowActions,
+      }),
     );
     const dialogState = memo(
       (dismissible: boolean, id: string | null, thread: Thread | undefined): ThreadListDialogState => ({
@@ -1493,6 +1806,36 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         return store.get().canUnarchive
           ? (id: string) => move(id, "onUnarchive", actionSource(undefined, "imperative"))
           : undefined;
+      },
+      get toggleGroup() {
+        return store.get().collapsible
+          ? (group: string, collapsed?: boolean) => toggleGroup(group, collapsed)
+          : undefined;
+      },
+      get rowAction() {
+        return store.get().rowActions.length
+          ? (threadId: string, actionId: string) => runRowAction(actionId, threadId)
+          : undefined;
+      },
+      pressGroup: (key, event) => void toggleGroup(groupKeyOf(key), undefined, event),
+      groupState: (state, key) => {
+        const entry = state.entries[key];
+        const found = groups.get(key);
+        if (found && found.from === entry) return found.state;
+        const heading = entry?.type === "heading" ? entry : undefined;
+        const next = {
+          state: {
+            value: key,
+            group: groupKeyOf(key),
+            label: heading?.label ?? "",
+            count: heading?.count === undefined ? "" : String(heading.count),
+            collapsible: heading?.collapsed !== undefined,
+            collapsed: heading?.collapsed ?? false,
+          },
+          from: entry,
+        };
+        groups.set(key, next);
+        return next.state;
       },
       get showMoreDone() {
         const fold = store.get().entries[FOLD_KEY];
@@ -1559,12 +1902,16 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       },
       showPreview: (id) => store.set({ previewFor: id }),
       previewCardState: (state) => previewCardState(previewBlocked(state)),
-      threadItems: () =>
-        store
-          .get()
-          .rows.flatMap((row) =>
-            row.type === "thread" ? [{ value: row.thread.id, label: row.thread.title }] : [],
-          ),
+      // With `collapsibleGroups`, the groups too, by key, since `toggleGroup` names one.
+      threadItems: () => {
+        const { rows, collapsible } = store.get();
+        return rows.flatMap((row) => {
+          if (row.type === "thread") return [{ value: row.thread.id, label: row.thread.title }];
+          if (row.type === "heading" && collapsible)
+            return [{ value: groupKeyOf(row.key), label: row.label }];
+          return [];
+        });
+      },
       menu,
       grid,
       inlineEdit,
@@ -1602,6 +1949,14 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         };
         times.set(id, next);
         return next.state;
+      },
+      metaState: (state, id) => {
+        const items = threadOf(state, id)?.meta ?? NO_IDS;
+        const found = metas.get(id);
+        if (found?.items === items) return found;
+        const next = { items };
+        metas.set(id, next);
+        return next;
       },
       summaryState: (state, id) => {
         const thread = threadOf(state, id);
@@ -1741,7 +2096,16 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
         const at = thread && state.sortable[thread.id] ? order.indexOf(thread.id) : -1;
         return menuContentState(
           thread,
-          abilities(state.canRename, state.canPin, state.canShare, state.canArchive, state.canDelete),
+          abilities(
+            state.canRename,
+            state.canPin,
+            state.canShare,
+            state.canArchive,
+            state.canUnarchive,
+            state.canDelete,
+            state.view,
+            state.rowActions,
+          ),
           at > 0,
           at >= 0 && at < order.length - 1,
         );
@@ -1809,37 +2173,112 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       role: "row",
       props: { value: "string" },
       selects: ownRow(),
-      attrs: (state, { props }) => rowAttrs(state, props.value),
+      attrs: (state, { props }) => {
+        const entry = state.entries[props.value];
+        return {
+          ...rowAttrs(state, props.value),
+          "data-collapsed": entry?.type === "heading" && entry.collapsed ? "" : undefined,
+        };
+      },
     }),
-    "heading-cell": slot<RowProps, { label: string; count: string }>({
+    // Its words, or with `collapsibleGroups` a `group-toggle` holding them.
+    "heading-cell": slot<RowProps, ThreadListGroupState>({
       role: "rowheader",
       props: { value: "string" },
       selects: ownRow(),
-      state: (state, { props }) => {
-        const entry = state.entries[props.value];
-        if (entry?.type !== "heading") return { label: "", count: "" };
-        return { label: entry.label, count: entry.count === undefined ? "" : String(entry.count) };
-      },
+      state: (state, { api, props }) => api.groupState(state, props.value),
       attrs: (state, { props }) => ({
         "aria-colspan": hasSecondCell(state) ? "2" : undefined,
-        "data-group": props.value.slice("heading:".length),
+        "data-group": groupKeyOf(props.value),
       }),
+    }),
+    // A disclosure for its group's rows, which are the grid's own rows: `aria-controls` names those rendered.
+    "group-toggle": slot<RowProps, ThreadListGroupState>({
+      role: "button",
+      focus: "native",
+      props: { value: "string" },
+      selects: selects<ThreadListState, ThreadListApi, RowProps>({
+        time: [],
+        starts: [],
+        size: [],
+        active: [],
+        focused: ({ props }) => [`${props.value}:0`],
+        value: [],
+        menuFor: [],
+        menuOpenFor: [],
+        renaming: [],
+        renamePending: [],
+        deleting: [],
+        deletePending: [],
+        deleteFailed: [],
+        deleteOpen: [],
+        moving: [],
+        pinnedOrder: [],
+        sortable: [],
+        reorderDraft: [],
+        previewFor: [],
+        rowActions: [],
+      }),
+      present: (state, { props }) => {
+        const entry = state.entries[props.value];
+        return entry?.type === "heading" && entry.collapsed !== undefined;
+      },
+      press: ({ api, props }, event) => api.pressGroup(props.value, event),
+      state: (state, { api, props }) => api.groupState(state, props.value),
+      attrs: (state, { props, api, id }) => {
+        const entry = state.entries[props.value];
+        const collapsed = entry?.type === "heading" && !!entry.collapsed;
+        const group = groupKeyOf(props.value);
+        const controls = collapsed
+          ? []
+          : state.visible.flatMap((item) => {
+              const row = state.entries[item.key];
+              return row?.type === "thread" && row.group === group ? [rowId(id, row.key)] : [];
+            });
+        return {
+          type: "button",
+          "aria-expanded": collapsed ? "false" : "true",
+          "aria-controls": controls.join(" ") || undefined,
+          "data-collapsed": collapsed ? "" : undefined,
+          tabindex: api.grid.tabIndex(state, cellOf(state, props.value, 0)),
+        };
+      },
+      on: {
+        keydown: (event, { api }) => void api.grid.keydown(event as KeyboardEvent),
+        focus: (_event, { api, props }) => api.focusCell(props.value, 0),
+      },
+      bind: (el, part) => {
+        const unbindCell = part.api.bindCell(el, part, 0);
+        const unbindRecovery = part.api.recovery.link.bind(el, part);
+        return () => {
+          unbindCell();
+          unbindRecovery();
+        };
+      },
     }),
     row: slot<RowProps>({
       role: "row",
       props: { value: "string" },
       selects: ownRow(),
-      attrs: (state, { props, api }) => ({
-        ...rowAttrs(state, props.value),
-        "data-sortable": state.sortable[props.value] ? "" : undefined,
-        "data-grabbed": api.reorderMarks(state, props.value).grabbed ? "" : undefined,
-        "data-dragging": api.reorderMarks(state, props.value).dragging ? "" : undefined,
-        "data-current": state.value === props.value ? "" : undefined,
-        "data-menu-open": state.menuOpenFor === props.value ? "" : undefined,
-        "data-renaming": state.renaming === props.value ? "" : undefined,
-        "data-unread": threadOf(state, props.value)?.unread ? "" : undefined,
-        "data-tall": isTall(state.entries[props.value], state.groupBy) ? "" : undefined,
-      }),
+      attrs: (state, { props, api, id }) => {
+        const entry = state.entries[props.value];
+        const marks = api.reorderMarks(state, props.value);
+        return {
+          ...rowAttrs(state, props.value),
+          id: rowId(id, props.value),
+          ...threadListRowAttrs({
+            current: state.value === props.value,
+            unread: threadOf(state, props.value)?.unread,
+            tall: isTall(entry, state.groupBy),
+            menuOpen: state.menuOpenFor === props.value,
+            renaming: state.renaming === props.value,
+            sortable: !!state.sortable[props.value],
+            grabbed: marks.grabbed,
+            dragging: marks.dragging,
+            group: entry?.type === "thread" ? entry.group : undefined,
+          }),
+        };
+      },
       on: { pointerdown: (event, { api, props }) => api.pressRow(event as PointerEvent, props.value) },
       // Rows mount as the list scrolls, and a web row's parts get their attributes after it's styled.
       bind: (el, { api, props }) => {
@@ -1893,6 +2332,21 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
           unbindRecovery();
         };
       },
+    }),
+    // Before the title. Decorative: the title names the row.
+    "row-icon": slot<RowProps, ThreadListRowIconState>({
+      props: { value: "string" },
+      selects: ownTime,
+      present: (state, { props }) => !!threadOf(state, props.value)?.icon,
+      state: (state, { props }) => ({ value: props.value, icon: threadOf(state, props.value)?.icon ?? "" }),
+      attrs: () => ({ "aria-hidden": "true" }),
+    }),
+    // After the title, in the link, so the chips join its name.
+    meta: slot<RowProps, ThreadListMetaState>({
+      props: { value: "string" },
+      selects: ownTime,
+      present: (state, { props }) => (threadOf(state, props.value)?.meta?.length ?? 0) > 0,
+      state: (state, { api, props }) => api.metaState(state, props.value),
     }),
     // One mark per row, the most urgent; the status needs words, so the mark is an image named by it.
     status: slot<RowProps>({
@@ -1997,7 +2451,7 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       focus: "native",
       props: { value: "string" },
       selects: ownRow(1, { marks: false }),
-      present: (state) => state.canUnarchive,
+      present: showsUnarchive,
       press: ({ api, props }, event) => api.pressUnarchive(props.value, event),
       state: () => ({ label: WORDS.unarchive }),
       attrs: (state, { props, api }) => ({
@@ -2172,6 +2626,8 @@ export const threadListPrimitive: ThreadListPrimitive = definePrimitive<
       "showMoreDone",
       "delete",
       "reorder",
+      "toggleGroup",
+      "rowAction",
     ],
     items: (api) => api.threadItems(),
     closed: true,
