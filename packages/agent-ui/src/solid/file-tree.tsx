@@ -3,6 +3,7 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import type { TreeItemData } from "@ui-sdk/solid/tree";
 import { For, omit, Show } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 import {
   KindTree,
   KindTreeGroup,
@@ -25,6 +26,8 @@ const Chevron = () => (
   </svg>
 );
 
+const FileTreeRoot = withMessages(parts.Root);
+
 export type FileTreeProps = Omit<ComponentProps<typeof parts.Root>, "children"> & { children?: JSX.Element };
 
 /**
@@ -34,7 +37,7 @@ export type FileTreeProps = Omit<ComponentProps<typeof parts.Root>, "children"> 
  */
 export function FileTree(props: FileTreeProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <FileTreeRoot {...omit(props, "children")}>
       {(tree) => (
         <KindTree
           controller={tree.controller}
@@ -48,7 +51,7 @@ export function FileTree(props: FileTreeProps) {
           {props.children ?? <FileTreeRows items={tree.items} />}
         </KindTree>
       )}
-    </parts.Root>
+    </FileTreeRoot>
   );
 }
 

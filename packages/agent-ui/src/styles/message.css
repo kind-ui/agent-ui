@@ -356,7 +356,7 @@
   }
 
   /* Queued on the server: the bubble steps back, muted and dashed, at its own size. */
-  :where([data-slot="kind-message"][data-delivery="queued"])
+  :where([data-slot="kind-message"]:is([data-delivery="queued"], [data-delivery="cancelled"]))
     [data-slot="kind-message-content"][data-role="user"] {
     background-color: transparent;
     color: var(--kind-color-muted);

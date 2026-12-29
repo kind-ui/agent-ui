@@ -8,6 +8,8 @@ export interface TimeOptions {
   locale?: string | undefined;
   /** An IANA time zone, like `"Europe/Paris"`. Defaults to UTC; an invalid zone reads as UTC. */
   timeZone?: string | undefined;
+  /** `"h12"` for "9:41 PM", `"h23"` for "21:41". Defaults to what the locale uses. */
+  hourCycle?: "h11" | "h12" | "h23" | "h24" | undefined;
 }
 
 /**
@@ -138,6 +140,7 @@ export function timeLabel(iso: string, options: RelativeTimeOptions = {}): strin
   const found = daysAgo(iso, options.now, options.timeZone);
   if (!date || !found) return "";
   const format: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+  if (options.hourCycle) format.hourCycle = options.hourCycle;
   if (found.ago !== 0) {
     format.month = "short";
     format.day = "numeric";

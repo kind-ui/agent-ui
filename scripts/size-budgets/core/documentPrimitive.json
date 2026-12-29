@@ -1,4 +1,4 @@
 {
-  "limit": 8550,
-  "notes": "Raised 8,500 to 8,550. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring."
+  "limit": 8605,
+  "notes": "Raised 8,500 to 8,550. Raised for localization (Wave B, B1): the shared messages module (placeholders, plural rules, a translator cached per messages and labels) and each localized component's catalog and wiring. Raised 8,550 to 8,605 (measured 8,575) for the configurable clipboard writer every copy button shares (configureClipboard)."
 }

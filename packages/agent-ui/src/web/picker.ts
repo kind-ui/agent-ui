@@ -1,4 +1,5 @@
 import {
+  elementMessages,
   PICKER_SEARCH,
   type PickerApi,
   type PickerBaseApi,
@@ -419,6 +420,7 @@ export function pickerElements<P extends Primitive>(
               .filter(([key]) => !(el as unknown as Record<string, unknown>)[key])
               .map(([, callback]) => [callback, undefined]),
           ),
+          messages: elementMessages(el),
           ...config.options?.(el),
         }) as Partial<OptionsOf<P>>,
       state: config.state ?? {

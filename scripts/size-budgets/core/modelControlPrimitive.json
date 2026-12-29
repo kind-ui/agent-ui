@@ -1,5 +1,8 @@
 {
-  "limit": 21040,
-  "coreDelta": { "eager": 2370, "total": 2369 },
-  "notes": "21,002 B measured for controlled submenus, shortcut hints, and per-model controls. In ./core the Model Control changes add 2,370 B eager and 2,369 B total."
+  "limit": 21093,
+  "coreDelta": {
+    "eager": 2370,
+    "total": 2369
+  },
+  "notes": "21,002 B measured for controlled submenus, shortcut hints, and per-model controls. In ./core the Model Control changes add 2,370 B eager and 2,369 B total. Raised 21,040 to 21,093 (measured 21,063) after rebasing the localization catalogs and clipboard writer onto main."
 }

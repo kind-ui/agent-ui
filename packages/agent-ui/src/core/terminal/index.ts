@@ -1,3 +1,4 @@
+export { TERMINAL_MESSAGES, type TerminalMessages } from "./messages.js";
 export {
   type TerminalApi,
   type TerminalApprovalState,

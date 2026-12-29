@@ -1,14 +1,15 @@
 import type { LabelDefinition } from "../messages.js";
-import type { PickerSelectionMessages } from "../picker/base.js";
-import { defaultSelectionDescriptions } from "../picker/pages.js";
+import { PICKER_TEXT, type PickerMessages } from "../picker/messages.js";
 
-/** Model Selector's multiple-selection words (`messages.modelSelector`). */
-export type ModelSelectorMessages = PickerSelectionMessages;
+/** Model Selector's words (`messages.modelSelector`): Picker's, with its own name, placeholder and empty text. */
+export type ModelSelectorMessages = PickerMessages;
 
 export const MODEL_SELECTOR_MESSAGES: LabelDefinition<ModelSelectorMessages> = {
   name: "modelSelector",
   defaults: {
-    selectionCount: "{count} selected",
-    ...defaultSelectionDescriptions,
+    label: "Model",
+    placeholder: "Search models…",
+    emptyText: "No models found",
+    ...PICKER_TEXT,
   },
 };

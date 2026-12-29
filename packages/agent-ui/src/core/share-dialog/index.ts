@@ -1,3 +1,4 @@
+export { SHARE_DIALOG_MESSAGES, type ShareDialogMessages } from "./messages.js";
 export {
   SHARE_DIALOG_DESCRIPTIONS,
   SHARE_VISIBILITY_OPTIONS,

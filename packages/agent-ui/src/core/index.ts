@@ -99,7 +99,13 @@ export {
   type CheckpointState,
   checkpointPrimitive,
 } from "./checkpoint/index.js";
-export { COPY_MESSAGES, type CopyMessages } from "./clipboard.js";
+export {
+  type ClipboardConfig,
+  type ClipboardData,
+  COPY_MESSAGES,
+  type CopyMessages,
+  configureClipboard,
+} from "./clipboard.js";
 export {
   CODE_BLOCK_MESSAGES,
   type CodeBlockApi,
@@ -287,9 +293,11 @@ export {
   feedbackPrimitive,
 } from "./feedback/index.js";
 export {
+  FILE_TREE_MESSAGES,
   type FileTreeApi,
   type FileTreeChange,
   type FileTreeExpandedChangeReason,
+  type FileTreeMessages,
   type FileTreeOptions,
   type FileTreePrimitive,
   type FileTreeRow,
@@ -375,6 +383,8 @@ export {
   MARKDOWN_TABLE_FORMATS,
   MARKDOWN_TABLE_MESSAGES,
   type MarkdownTableApi,
+  type MarkdownTableCopySource,
+  type MarkdownTableCustomFormat,
   type MarkdownTableFormat,
   type MarkdownTableFormatRow,
   type MarkdownTableMessages,
@@ -524,7 +534,9 @@ export {
 } from "./notice/index.js";
 export { createPendingAction, type PendingAction, type PendingActionOptions } from "./pending.js";
 export {
+  PICKER_MESSAGES,
   PICKER_SEARCH,
+  PICKER_TEXT,
   type PickerApi,
   type PickerBaseApi,
   type PickerBaseConfig,
@@ -533,6 +545,7 @@ export {
   type PickerBaseState,
   type PickerCommandState,
   type PickerItemState,
+  type PickerMessages,
   type PickerOpenChangeReason,
   type PickerOption,
   type PickerOptions,
@@ -777,9 +790,11 @@ export {
   taskPrimitive,
 } from "./task/index.js";
 export {
+  TERMINAL_MESSAGES,
   type TerminalApi,
   type TerminalApprovalState,
   type TerminalCopyReason,
+  type TerminalMessages,
   type TerminalOptions,
   type TerminalOutputStatus,
   type TerminalPrimitive,
@@ -935,8 +950,10 @@ export {
 // wave-6-task-3: Thread Search
 
 export {
+  THREAD_SEARCH_MESSAGES,
   type ThreadSearchApi,
   type ThreadSearchIcon,
+  type ThreadSearchMessages,
   type ThreadSearchOptions,
   type ThreadSearchPrimitive,
   type ThreadSearchSelectReason,
@@ -978,6 +995,7 @@ export {
 
 // wave-6-task-7: Connection Status
 
+export { CHECKPOINT_MESSAGES, type CheckpointMessages } from "./checkpoint/messages.js";
 export {
   CONNECTION_STATUS_MESSAGES,
   type ConnectionPhase,
@@ -993,7 +1011,8 @@ export {
   connectionStatusPrimitive,
   connectionStatusText,
 } from "./connection-status/index.js";
-export type { ConversationMessages } from "./conversation/messages.js";
+export { CONVERSATION_MESSAGES, type ConversationMessages } from "./conversation/messages.js";
+export { MODEL_SELECTOR_MESSAGES, type ModelSelectorMessages } from "./model-selector/messages.js";
 export { toastRegionQueue } from "./toast-source.js";
 export {
   TOASTER_MESSAGES,
@@ -1013,11 +1032,13 @@ export {
 
 export {
   SHARE_DIALOG_DESCRIPTIONS,
+  SHARE_DIALOG_MESSAGES,
   SHARE_VISIBILITY_OPTIONS,
   type ShareDialogActionDetails,
   type ShareDialogActionState,
   type ShareDialogApi,
   type ShareDialogLinkState,
+  type ShareDialogMessages,
   type ShareDialogOptions,
   type ShareDialogPresentation,
   type ShareDialogPrimitive,
@@ -1115,10 +1136,12 @@ export {
   shortcutKeys,
 } from "./shortcut.js";
 export {
+  SHORTCUTS_SHEET_MESSAGES,
   type ShortcutsSheetApi,
   type ShortcutsSheetEntry,
   type ShortcutsSheetGroup,
   type ShortcutsSheetItem,
+  type ShortcutsSheetMessages,
   type ShortcutsSheetOptions,
   type ShortcutsSheetPresentation,
   type ShortcutsSheetPrimitive,

@@ -19,7 +19,7 @@ type P = typeof threadSearchPrimitive;
 
 const TAG = "kind-thread-search";
 
-const template = `<${TAG}-trigger><button></button></${TAG}-trigger><${TAG}-backdrop hidden></${TAG}-backdrop><${TAG}-content hidden><${TAG}-command><kind-internal-command><ui-command><ui-command-input><input data-agent-hidden></ui-command-input><ui-command-empty></ui-command-empty><ui-command-list></ui-command-list></ui-command></kind-internal-command></${TAG}-command><${TAG}-hints><span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>Esc</kbd> Close</span></${TAG}-hints></${TAG}-content>`;
+const template = `<${TAG}-trigger><button></button></${TAG}-trigger><${TAG}-backdrop hidden></${TAG}-backdrop><${TAG}-content hidden><${TAG}-command><kind-internal-command><ui-command><ui-command-input><input data-agent-hidden></ui-command-input><ui-command-empty></ui-command-empty><ui-command-list></ui-command-list></ui-command></kind-internal-command></${TAG}-command><${TAG}-hints><span><kbd>↑↓</kbd> </span><span><kbd>↵</kbd> </span><span><kbd>Esc</kbd> </span></${TAG}-hints></${TAG}-content>`;
 
 /** The trigger's label and the `shortcut`'s keys, made once and then only their text written. */
 const drawTrigger = (button: Element, state: ThreadSearchState) => {
@@ -34,6 +34,27 @@ const drawTrigger = (button: Element, state: ThreadSearchState) => {
   const shortcut = button.querySelector(`${TAG}-shortcut`);
   if (shortcut && shortcut.textContent !== state.shortcutText) shortcut.textContent = state.shortcutText;
 };
+
+// The hints the template filled in: each one's words follow its keys.
+const hintWords = ["navigate", "open", "close"] as const;
+const drawHints = (el: Element, state: ThreadSearchState) => {
+  const hints = el.querySelector(`${TAG}-hints`);
+  if (!hints) return;
+  // The template leaves each hint's words empty; hints written otherwise keep their own.
+  if (!filled.has(hints)) {
+    if (![...hints.children].every((span) => span.lastChild?.textContent === " ")) return;
+    filled.add(hints);
+  }
+  hints.querySelectorAll(":scope > span").forEach((span, index) => {
+    const key = hintWords[index];
+    const words = key && ` ${state.t(key)}`;
+    const text = span.lastChild;
+    if (words && text?.nodeType === Node.TEXT_NODE && text.textContent !== words) text.textContent = words;
+  });
+};
+
+// Hints the template filled in, whose words this element then writes.
+const filled = new WeakSet<Element>();
 
 const statusMark = (document: Document, row: PickerRow) => {
   const mark = document.createElement(`${TAG}-status`);
@@ -63,6 +84,7 @@ export function defineThreadSearch(): void {
       } as RootOptions<P>["state"],
       api: ["isOpen", "setOpen"],
       drawTrigger: (button, state) => drawTrigger(button, state as ThreadSearchState),
+      draw: (el, state) => drawHints(el, state as ThreadSearchState),
       // The status mark ends the row, after the date, since Command hides an item's icon from assistive technology and
       // a status needs its words.
       icon: () => [],

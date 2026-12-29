@@ -16,7 +16,7 @@ export interface Message {
   /** Why a message with status `"error"` failed. */
   error?: { message: string };
   /** A user message that isn't with the agent yet. Absent once delivered. */
-  delivery?: "queued" | "steering" | "not-sent";
+  delivery?: "queued" | "steering" | "not-sent" | "unread" | "cancelled";
   /** The request is being retried. */
   retry?: RetryState;
   metadata?: Record<string, unknown>;

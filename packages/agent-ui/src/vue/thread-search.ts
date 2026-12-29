@@ -1,6 +1,7 @@
 import { threadSearchPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { defineComponent, h } from "vue";
+import { withMessages } from "./internal/messages.js";
 import { type PickerParts, pickerParts } from "./picker.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
@@ -73,10 +74,10 @@ export const ThreadSearchTrigger = defineComponent({
 /** Dims the page beneath the dialog. A press on it closes the dialog. */
 export const ThreadSearchBackdrop = parts.Backdrop;
 
-const hints = () => [
-  h("span", [h("kbd", "↑↓"), " Navigate"]),
-  h("span", [h("kbd", "↵"), " Open"]),
-  h("span", [h("kbd", "Esc"), " Close"]),
+const hints = ({ state }: { state: { navigate: string; open: string; close: string } }) => [
+  h("span", [h("kbd", "↑↓"), ` ${state.navigate}`]),
+  h("span", [h("kbd", "↵"), ` ${state.open}`]),
+  h("span", [h("kbd", "Esc"), ` ${state.close}`]),
 ];
 
 /** "↑↓ Navigate", "↵ Open" and "Esc Close" under the list, unless you fill the default slot. Hidden on touch screens. */
@@ -94,6 +95,8 @@ const defaultParts = () => [
   h(picker.Content, null, () => [h(picker.List), h(ThreadSearchHints)]),
 ];
 
+const ThreadSearchRoot = withMessages(parts.Root, "ThreadSearchRoot");
+
 /**
  * The "Search chats" dialog: a button that opens a search over the threads, grouped by date, with "New chat" after
  * them. Choosing a thread emits `select` and closes it. A default slot replaces the trigger and the dialog.
@@ -102,7 +105,7 @@ export const ThreadSearch = defineComponent({
   name: "ThreadSearch",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
-    return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? defaultParts });
+    return () => h(ThreadSearchRoot, attrs, { ...slots, default: slots.default ?? defaultParts });
   },
 }) as unknown as typeof parts.Root;
 

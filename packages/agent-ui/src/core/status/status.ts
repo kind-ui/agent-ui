@@ -11,6 +11,7 @@ import {
   stalledText,
   watchStalled,
 } from "../stalled.js";
+import { WORDS } from "../words.js";
 
 export type StatusOptions = StalledOptions & {
   /**
@@ -67,7 +68,7 @@ const LABELS: Record<StepStatus, string> = {
   "awaiting-input": "Needs input",
   complete: "Complete",
   error: "Failed",
-  cancelled: "Cancelled",
+  cancelled: WORDS.cancelledStatus,
 };
 
 const ANNOUNCED: ReadonlySet<StepStatus> = new Set(["awaiting-input", "complete", "error", "cancelled"]);

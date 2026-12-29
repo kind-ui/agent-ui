@@ -31,9 +31,11 @@ import { actionSource } from "../action-source.js";
 import { createCopy } from "../clipboard.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import type { MotionMode } from "../motion/index.js";
 import { createPendingAction } from "../pending.js";
 import { withAutoPresentation } from "../presentation.js";
+import { SHARE_DIALOG_MESSAGES, type ShareDialogMessages } from "./messages.js";
 
 /** Who can open the chat: only its owner, or anyone with its link. */
 export type ShareVisibility = "private" | "link";
@@ -52,7 +54,7 @@ export type ShareDialogPresentation = "auto" | "dialog" | "sheet";
 /** A choice of who can open the chat. */
 export type ShareVisibilityOption = { value: ShareVisibility; label: string };
 
-export type ShareDialogOptions = {
+export type ShareDialogOptions = LabelOptions<ShareDialogMessages> & {
   /**
    * Names the trigger, and the component for agents.
    * @default "Share"
@@ -149,6 +151,8 @@ export type ShareDialogState = PopupState & {
   agentConfirm: boolean;
   /** The `motion` option, `"auto"` without one. */
   motion: MotionMode;
+  /** Reads the dialog's words from `labels`, `messages` and the English defaults. */
+  t: Translate<ShareDialogMessages>;
 };
 
 /** What the visibility part hands UI SDK's Segmented Control: pass every key but `options` to it. */
@@ -173,8 +177,11 @@ export type ShareDialogLinkState = {
   "aria-label": string;
 };
 
-/** What Create link and Stop sharing hand their children: a pending one shows a running mark beside its words. */
-export type ShareDialogActionState = { pending: boolean; motion: MotionMode };
+/**
+ * What Create link and Stop sharing hand their children: a pending one shows a running mark beside its words, `label`
+ * ("Create link", or "Creating link" while pending).
+ */
+export type ShareDialogActionState = { pending: boolean; motion: MotionMode; label: string };
 
 type Popup = ReturnType<typeof createPopup<ShareDialogOptions, ShareDialogState, typeof dialogPreset>>;
 
@@ -224,10 +231,10 @@ type ShareDialogSlots = {
   visibility: Slot<BaseSlotProps, ShareDialogVisibilityState>;
   link: Slot<BaseSlotProps, ShareDialogLinkState>;
   create: Slot<BaseSlotProps, ShareDialogActionState>;
-  copy: Slot<BaseSlotProps, { copied: boolean }>;
+  copy: Slot<BaseSlotProps, { copied: boolean; label: string }>;
   revoke: Slot<BaseSlotProps, ShareDialogActionState>;
   error: Slot<BaseSlotProps, { message: string }>;
-  close: Slot;
+  close: Slot<BaseSlotProps, { label: string }>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -249,15 +256,19 @@ export const SHARE_DIALOG_DESCRIPTIONS: Readonly<Record<ShareVisibility, string>
 
 const isVisibility = (value: unknown): value is ShareVisibility => value === "private" || value === "link";
 
-const presentation = (options: ShareDialogOptions) => ({
-  label: options.label || "Share",
-  dialogLabel: options.dialogLabel || "Share chat",
-  link: options.link || undefined,
-  canCreate: options.onCreateLink !== undefined,
-  canRevoke: options.onRevoke !== undefined,
-  agentConfirm: options.agentConfirm ?? true,
-  motion: options.motion ?? "auto",
-});
+const presentation = (options: ShareDialogOptions) => {
+  const t = translatorFor(SHARE_DIALOG_MESSAGES, options);
+  return {
+    t,
+    label: options.label || t("label"),
+    dialogLabel: options.dialogLabel || t("dialogLabel"),
+    link: options.link || undefined,
+    canCreate: options.onCreateLink !== undefined,
+    canRevoke: options.onRevoke !== undefined,
+    agentConfirm: options.agentConfirm ?? true,
+    motion: options.motion ?? "auto",
+  };
+};
 
 const shows = {
   create: (state: ShareDialogState) => state.visibility === "link" && !state.link && state.canCreate,
@@ -265,7 +276,7 @@ const shows = {
   revoke: (state: ShareDialogState) => state.link !== undefined && state.canRevoke,
 };
 
-const FAILURES = { onCreateLink: "Couldn't create a link", onRevoke: "Couldn't stop sharing" } as const;
+const FAILURES = { onCreateLink: "createFailed", onRevoke: "revokeFailed" } as const;
 
 export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
   ShareDialogOptions,
@@ -275,6 +286,8 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
 >({
   name: "kind-share-dialog",
   options: {
+    messages: "value",
+    labels: "value",
     label: "string",
     dialogLabel: "string",
     visibility: "string",
@@ -359,8 +372,9 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
           // A host that passed the new link before its promise settled has already unlocked it.
           if (outcome === "done" && store.get().link === before) store.set({ sent: true });
           if (outcome !== "failed") return;
-          store.set({ error: FAILURES[name] });
-          announce(FAILURES[name], { priority: "polite" });
+          const message = store.get().t(FAILURES[name]);
+          store.set({ error: message });
+          announce(message, { priority: "polite" });
         });
     };
     const setVisibility = (visibility: ShareVisibility, event?: Event) => {
@@ -382,16 +396,20 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
     };
 
     const visibilityState = memo(
-      (visibility: ShareVisibility): ShareDialogVisibilityState => ({
+      (visibility: ShareVisibility, t: Translate<ShareDialogMessages>): ShareDialogVisibilityState => ({
         controller,
         defaultValue: visibility,
-        "aria-label": "Who can open this chat",
-        options: SHARE_VISIBILITY_OPTIONS,
+        "aria-label": t("visibility"),
+        options: SHARE_VISIBILITY_OPTIONS.map(({ value }) => ({ value, label: t(value) })),
       }),
     );
 
     const linkState = memo(
-      (value: string): ShareDialogLinkState => ({ value, readOnly: true, "aria-label": "Link" }),
+      (value: string, t: Translate<ShareDialogMessages>): ShareDialogLinkState => ({
+        value,
+        readOnly: true,
+        "aria-label": t("linkLabel"),
+      }),
     );
 
     return {
@@ -428,8 +446,8 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
           resync = requestAnimationFrame(syncVisibility);
         }
       },
-      visibilityState: (state) => visibilityState(state.visibility),
-      linkState: (state) => linkState(state.link ?? ""),
+      visibilityState: (state) => visibilityState(state.visibility, state.t),
+      linkState: (state) => linkState(state.link ?? "", state.t),
     };
   },
   slots: (slot) => {
@@ -445,7 +463,14 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
         focus: "native",
         present: shows[name],
         press: ({ api }, event) => (name === "create" ? api.createLink : api.revoke)?.(event),
-        state: (state) => ({ pending: state.pending, motion: state.motion }),
+        state: (state) => ({
+          pending: state.pending,
+          motion: state.motion,
+          label:
+            name === "create"
+              ? state.t(state.pending ? "creatingLink" : "createLink")
+              : state.t(state.pending ? "stopping" : "stopSharing"),
+        }),
         attrs: (state) => ({
           type: "button",
           "data-kind-button": name === "create" ? "primary" : "danger-ghost",
@@ -463,7 +488,7 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
           "aria-label": state.label,
           "data-share-dialog-part": "root",
           "data-motion": state.motion,
-          "data-agent-confirm": state.agentConfirm ? "Makes this chat visible to others" : undefined,
+          "data-agent-confirm": state.agentConfirm ? state.t("agentConfirm") : undefined,
         }),
       }),
       trigger: slot({
@@ -512,7 +537,9 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
       }),
       description: slot({
         ...description,
-        state: (state) => ({ text: SHARE_DIALOG_DESCRIPTIONS[state.visibility] }),
+        state: (state) => ({
+          text: state.t(state.visibility === "link" ? "linkDescription" : "privateDescription"),
+        }),
         attrs: (state, part) => ({
           ...description.attrs?.(state, part),
           "data-share-dialog-part": "description",
@@ -535,7 +562,7 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
         focus: "native",
         present: shows.link,
         press: ({ api }, event) => void api.copyLink?.(event),
-        state: (state) => ({ copied: state.copied }),
+        state: (state) => ({ copied: state.copied, label: state.t(state.copied ? "copied" : "copyLink") }),
         attrs: (state) => ({
           type: "button",
           "data-copied": state.copied ? "" : undefined,
@@ -552,6 +579,7 @@ export const shareDialogPrimitive: ShareDialogPrimitive = definePrimitive<
       }),
       close: slot({
         ...close,
+        state: (state) => ({ label: state.t("done") }),
         attrs: (state, part) => ({
           ...close.attrs?.(state, part),
           type: "button",

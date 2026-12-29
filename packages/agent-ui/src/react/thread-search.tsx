@@ -3,6 +3,7 @@
 import { threadSearchPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
+import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
   type PickerItemProps,
@@ -90,16 +91,16 @@ export function ThreadSearchHints({ children = HINTS, ...props }: ThreadSearchHi
   return <parts.Hints {...props}>{children}</parts.Hints>;
 }
 
-const HINTS = (
+const HINTS: ThreadSearchHintsProps["children"] = ({ navigate, open, close }) => (
   <>
     <span>
-      <kbd>↑↓</kbd> Navigate
+      <kbd>↑↓</kbd> {navigate}
     </span>
     <span>
-      <kbd>↵</kbd> Open
+      <kbd>↵</kbd> {open}
     </span>
     <span>
-      <kbd>Esc</kbd> Close
+      <kbd>Esc</kbd> {close}
     </span>
   </>
 );
@@ -115,12 +116,14 @@ const DEFAULT = (
   </>
 );
 
+const ThreadSearchRoot = withMessages(parts.Root);
+
 /**
  * The "Search chats" dialog: a button that opens a search over the threads, grouped by date, with "New chat" after
  * them. Choosing a thread calls `onSelect` and closes it. Any `children` replace the trigger and the dialog.
  */
 export function ThreadSearch({ children = DEFAULT, ...props }: ThreadSearchProps) {
-  return <parts.Root {...props}>{children}</parts.Root>;
+  return <ThreadSearchRoot {...props}>{children}</ThreadSearchRoot>;
 }
 
 /** The dialog: the search field, the list and the key hints, unless you pass children. Focus moves to the search field. */

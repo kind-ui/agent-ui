@@ -1,6 +1,6 @@
 import "@ui-sdk/web/input";
 import {
-  SHARE_DIALOG_DESCRIPTIONS,
+  elementMessages,
   type ShareDialogActionDetails,
   type ShareDialogApi,
   type ShareDialogOptions,
@@ -28,7 +28,7 @@ const DEFAULT_PARTS = `
       <kind-share-dialog-description><p></p></kind-share-dialog-description>
     </div>
     <kind-share-dialog-visibility>
-      <kind-internal-segmented-control><ui-segmented-control data-agent-hidden><ui-segmented-control-indicator></ui-segmented-control-indicator><ui-segmented-control-item value="private">Only you</ui-segmented-control-item><ui-segmented-control-item value="link">Anyone with the link</ui-segmented-control-item></ui-segmented-control></kind-internal-segmented-control>
+      <kind-internal-segmented-control><ui-segmented-control data-agent-hidden><ui-segmented-control-indicator></ui-segmented-control-indicator><ui-segmented-control-item value="private"></ui-segmented-control-item><ui-segmented-control-item value="link"></ui-segmented-control-item></ui-segmented-control></kind-internal-segmented-control>
     </kind-share-dialog-visibility>
     <div data-share-dialog-link-row>
       <kind-share-dialog-create><button></button></kind-share-dialog-create>
@@ -38,7 +38,7 @@ const DEFAULT_PARTS = `
     <div data-share-dialog-footer>
       <kind-share-dialog-error><p></p></kind-share-dialog-error>
       <kind-share-dialog-revoke><button></button></kind-share-dialog-revoke>
-      <kind-share-dialog-close><button>Done</button></kind-share-dialog-close>
+      <kind-share-dialog-close><button></button></kind-share-dialog-close>
     </div>
   </kind-share-dialog-content>`;
 
@@ -97,6 +97,7 @@ export function defineShareDialog(): void {
       options: (el) => {
         const element = el as KindShareDialogElement;
         return {
+          messages: elementMessages(el),
           ...(element.canCreateLink ? {} : { onCreateLink: undefined }),
           ...(element.canRevoke ? {} : { onRevoke: undefined }),
         };
@@ -146,25 +147,36 @@ export function defineShareDialog(): void {
           text(el.querySelector("kind-share-dialog-title > h2"), state.dialogLabel);
           text(
             el.querySelector("kind-share-dialog-description > p"),
-            SHARE_DIALOG_DESCRIPTIONS[state.visibility],
+            state.t(state.visibility === "link" ? "linkDescription" : "privateDescription"),
           );
-          text(el.querySelector("kind-share-dialog-copy > button"), state.copied ? "Copied" : "Copy link");
+          text(
+            el.querySelector("kind-share-dialog-copy > button"),
+            state.t(state.copied ? "copied" : "copyLink"),
+          );
           action(
             el.querySelector("kind-share-dialog-create > button"),
-            state.pending ? "Creating link" : "Create link",
+            state.t(state.pending ? "creatingLink" : "createLink"),
             state,
           );
           action(
             el.querySelector("kind-share-dialog-revoke > button"),
-            state.pending ? "Stopping" : "Stop sharing",
+            state.t(state.pending ? "stopping" : "stopSharing"),
             state,
           );
+          text(el.querySelector("kind-share-dialog-close > button"), state.t("done"));
           text(el.querySelector("kind-share-dialog-error > p"), state.error ?? "");
           const control = el.querySelector<Element & Record<string, unknown>>(
             "kind-share-dialog-visibility ui-segmented-control",
           );
           // The control keeps its first `defaultValue`; later values reach it through the controller.
           const { options, defaultValue, "aria-label": ariaLabel, ...props } = api.visibilityState(state);
+          for (const option of options)
+            text(
+              el.querySelector(
+                `kind-share-dialog-visibility ui-segmented-control-item[value="${option.value}"]`,
+              ),
+              option.label,
+            );
           if (control)
             for (const [key, value] of Object.entries({ ...props, ariaLabel })) write(control, key, value);
           // `ui-input` holds the value, and the native input its attributes.
@@ -209,7 +221,8 @@ export type KindShareDialogEvents = {
 
 export interface KindShareDialogElement
   extends UiElement<KindShareDialogEvents>,
-    AttributeProperties<typeof shareDialogPrimitive, "api" | "open" | "visibility"> {
+    AttributeProperties<typeof shareDialogPrimitive, "api" | "open" | "visibility" | "messages" | "labels">,
+    Pick<ShareDialogOptions, "messages" | "labels"> {
   open: boolean;
   visibility: ShareVisibility;
   canCreateLink: boolean;

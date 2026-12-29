@@ -1,5 +1,5 @@
 {
-  "limit": 61300,
+  "limit": 61342,
   "coreDelta": {
     "eager": 2181,
     "total": 2182
@@ -10,5 +10,5 @@
   "lazy": {
     "redact": 4500
   },
-  "notes": "Raised 56,700 to 58,850 for Composer's editor handle, host attachments, custom controls, per-Composer grid diagnostics and category search. Raised to 59,060 (measured 59,015) for the trigger test driver and its registry. Raised 59,060 to 59,100 (measured 59,068) for the dependency update (marked, remend, jsdiff and the lockfile). Host triggers and controlled selection acknowledgement measure 59,554 B standalone eager, adding 429 B eager and 432 B total to ./core. The host-editor adapter, controlled draft parking and wrapper measurement bring standalone eager to 61,257 B and add 1,752 B eager and 1,750 B total to ./core versus the parent."
+  "notes": "Raised 56,700 to 58,850 for Composer's editor handle, host attachments, custom controls, per-Composer grid diagnostics and category search. Raised to 59,060 (measured 59,015) for the trigger test driver and its registry. Raised 59,060 to 59,100 (measured 59,068) for the dependency update (marked, remend, jsdiff and the lockfile). Host triggers and controlled selection acknowledgement measure 59,554 B standalone eager, adding 429 B eager and 432 B total to ./core. The host-editor adapter, controlled draft parking and wrapper measurement bring standalone eager to 61,257 B and add 1,752 B eager and 1,750 B total to ./core versus the parent. Raised 61,300 to 61,342 (measured 61,312) after rebasing the localization catalogs and clipboard writer onto main."
 }

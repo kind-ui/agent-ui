@@ -28,12 +28,14 @@ import { createCopy } from "../clipboard.js";
 import { hearComposed } from "../composed-events.js";
 import { definePrimitive } from "../define-primitive.js";
 import { memo } from "../memo.js";
+import { type LabelOptions, type Translate, translatorFor } from "../messages.js";
 import { resolveMotion } from "../motion/presets.js";
 import { type ScrollViewportProps, scrollTabIndex, scrollViewportProps } from "../scroll-viewport.js";
 import { type StepApi, stepAnnouncement } from "../step/base.js";
 import { type LazyStepOptions, type LazyStepState, lazyStepBase } from "../step/lazy.js";
 import { durationLabel } from "../time.js";
 import { WORDS } from "../words.js";
+import { TERMINAL_MESSAGES, type TerminalMessages } from "./messages.js";
 
 /** What copied the output: the copy button, or a call to the api or an agent. */
 export type TerminalCopyReason = "copy-press" | "imperative";
@@ -43,7 +45,8 @@ export type TerminalResizeReason = ResizableLayoutChangeReason;
 
 export type TerminalOutputStatus = "ready" | "loading" | "error" | "truncated";
 
-export type TerminalOptions = Omit<LazyStepOptions, "status" | "label"> &
+export type TerminalOptions = LabelOptions<TerminalMessages> &
+  Omit<LazyStepOptions, "status" | "label"> &
   Omit<ApprovalPartOptions, "approveLabel"> & {
     /**
      * The approve button's label.
@@ -102,6 +105,8 @@ export type TerminalOptions = Omit<LazyStepOptions, "status" | "label"> &
 
 export type TerminalState = LazyStepState &
   ApprovalState & {
+    /** Reads a message from the `labels`, the `messages`, then the English default. */
+    t: Translate<TerminalMessages>;
     /** The `label`, else the command. */
     title: string;
     /** The `command` option. */
@@ -142,6 +147,8 @@ export type TerminalState = LazyStepState &
 /** The output panel's starting size and the commit handler the resize part hands its Resizable. */
 export type TerminalResizeState = {
   defaultSize: ResizableSize;
+  /** Names the grip. */
+  label: string;
   onLayoutCommit: (
     layout: number[],
     details: { reason: TerminalResizeReason; event?: Event | undefined },
@@ -199,7 +206,7 @@ type TerminalSlots = {
   viewport: TerminalSlot<ScrollViewportProps & BaseSlotProps>;
   output: TerminalSlot<BaseSlotProps, { rows: readonly VirtualItem[] }>;
   line: TerminalSlot<LineProps & BaseSlotProps, { spans: readonly AnsiSpan[] }>;
-  jump: TerminalSlot;
+  jump: TerminalSlot<BaseSlotProps, { label: string }>;
 };
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
@@ -222,21 +229,34 @@ const base = lazyStepBase<TerminalState, TerminalApi, TerminalOptions>({
     return declines(approval) ? "cancelled" : "running";
   },
   announcement: (status, title, state) => {
-    if (status === "error" && state.exitCode) return `${title} failed, exit code ${state.exitCode}`;
+    if (status === "error" && state.exitCode)
+      return state.t("failed", { title, code: String(state.exitCode) });
     // The Confirmation announces a command that never ran: "Denied", "Expired before a decision".
     if (state.declined) return undefined;
     return stepAnnouncement(status, title);
   },
 });
 
-const question = (command: string) => (command ? `Run \`${command}\`?` : "Run this command?");
+// A code between the pieces, so `{command}` can sit anywhere in a translation.
+const COMMAND = "\u0000";
+const questionSpans = (command: string, t: Translate<TerminalMessages>) => {
+  if (!command) return [t("runThisCommand")];
+  const [before = "", after = ""] = t("runCommand", { command: COMMAND }).split(COMMAND);
+  return [before, command, after];
+};
+const question = (command: string, t: Translate<TerminalMessages>) => {
+  const [before, code, after] = questionSpans(command, t);
+  return code === undefined ? (before ?? "") : `${before}\`${code}\`${after}`;
+};
 
 const presentation = (options: TerminalOptions) => {
   const { command = "", label, exitCode, durationSeconds, approval, outputStatus = "ready" } = options;
   const waiting = waits(approval);
   const declined = declines(approval);
   const duration = durationLabel(durationSeconds);
+  const t = translatorFor(TERMINAL_MESSAGES, options);
   return {
+    t,
     title: label ?? command,
     command,
     exitCode,
@@ -248,15 +268,15 @@ const presentation = (options: TerminalOptions) => {
     outputStatus,
     outputMessage:
       outputStatus === "loading"
-        ? "Loading output…"
+        ? t("loadingOutput")
         : outputStatus === "error"
-          ? options.outputError?.trim() || "Output couldn’t be loaded."
+          ? options.outputError?.trim() || t("outputError")
           : outputStatus === "truncated"
-            ? "Output truncated."
+            ? t("outputTruncated")
             : "",
     ...approvalPart.presentation(approval, options),
     // On a Terminal the approve verb is Run (Wave 7 spec §2.1).
-    approveLabel: options.approveLabel ?? "Run",
+    approveLabel: options.approveLabel ?? t("run"),
   };
 };
 
@@ -333,6 +353,8 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
     outputHeight: "number",
     exitCode: "number",
     approval: "value",
+    messages: "value",
+    labels: "value",
     onCopy: "callback",
     onOutputHeightChange: "callback",
   },
@@ -402,13 +424,19 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
       if (height) dispatch(context, "onOutputHeightChange", height, event ? { reason, event } : { reason });
     };
     const resizeState = memo(
-      (outputHeight: number | undefined): TerminalResizeState => ({
+      (outputHeight: number | undefined, label: string): TerminalResizeState => ({
         defaultSize: outputHeight && outputHeight > 0 ? `${outputHeight}px` : 50,
+        label,
         onLayoutCommit: (_layout, details) => commit(details),
       }),
     );
-    const spans = memo((waiting: boolean, title: string, command: string): readonly string[] =>
-      waiting && command ? ["Run ", command, "?"] : [waiting ? question(command) : title],
+    const spans = memo(
+      (
+        waiting: boolean,
+        title: string,
+        command: string,
+        t: Translate<TerminalMessages>,
+      ): readonly string[] => (waiting ? questionSpans(command, t) : [title]),
     );
     // The block can't close while its approval waits (Wave 7 spec §8).
     const holds = (open: boolean) => !open && store.get().open && store.get().waiting;
@@ -419,9 +447,9 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
       collapse: () => !holds(false) && step.collapse(),
       toggle: (event) => !holds(!store.get().open) && step.toggle(event),
       approvalState: approvalPart.approvalState<TerminalState>(context, {
-        question: (state) => question(state.command),
+        question: (state) => question(state.command, state.t),
       }),
-      resizeState: ({ outputHeight }) => resizeState(outputHeight),
+      resizeState: ({ outputHeight, t }) => resizeState(outputHeight, t("resizeOutput")),
       bindResize: (el) => {
         panel = el.querySelector<HTMLElement>("[data-terminal-resize-panel]");
         // Web Components report the commit as a composed event; the frameworks call `onLayoutCommit`.
@@ -436,7 +464,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
           panel = null;
         };
       },
-      titleSpans: ({ waiting, title, command }) => spans(waiting, title, command),
+      titleSpans: ({ waiting, title, command, t }) => spans(waiting, title, command, t),
       get copy() {
         if (!canCopyOutput(store.get())) return undefined;
         return async (event?: Event) => {
@@ -508,7 +536,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
       exit: slot<BaseSlotProps, { text: string }>({
         selects: outsideOutput,
         present: (state) => state.exitCode !== undefined && state.exitCode !== 0,
-        state: (state) => ({ text: `Exit ${state.exitCode}` }),
+        state: (state) => ({ text: state.t("exit", { code: String(state.exitCode) }) }),
         attrs: () => ({ "data-exit": "failure" }),
       }),
       meta: slot<BaseSlotProps, { duration: string; text: string }>({
@@ -537,7 +565,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         press: ({ api }, event) => void api.copy?.(event),
         attrs: (state) => ({
           type: "button",
-          "aria-label": "Copy output",
+          "aria-label": state.t("copyOutput"),
           "data-kind-icon-button": "",
           "data-kind-button": "secondary",
           "data-kind-size": "sm",
@@ -591,7 +619,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         focus: "tab-stop",
         attrs: (state, { props }) => ({
           tabindex: scrollTabIndex(props),
-          "aria-label": state.title ? `${state.title} output` : "Output",
+          "aria-label": state.title ? state.t("titledOutput", { title: state.title }) : state.t("output"),
           // The run's outcome is announced; its lines aren't.
           "aria-live": "off",
           "data-following": state.following ? "" : undefined,
@@ -630,6 +658,7 @@ export const terminalPrimitive: TerminalPrimitive = definePrimitive<
         focus: "native",
         press: ({ api }) => api.scrollToEnd(),
         present: (state) => showsOutput(state) && (!state.following || state.jumpExiting),
+        state: (state) => ({ label: state.t("jumpToLatest") }),
         attrs: (state) => ({ type: "button", "data-motion": state.motion }),
         // Enters and leaves through CSS on UI SDK's `data-starting-style` and `data-ending-style`.
         bind: (el, part) => {

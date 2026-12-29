@@ -1,3 +1,4 @@
+export { SHORTCUTS_SHEET_MESSAGES, type ShortcutsSheetMessages } from "./messages.js";
 export {
   type ShortcutsSheetApi,
   type ShortcutsSheetEntry,

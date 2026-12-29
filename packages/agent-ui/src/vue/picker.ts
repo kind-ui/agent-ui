@@ -25,6 +25,7 @@ import {
   KindCommandSeparator,
   KindCommandStatus,
 } from "./internal/command.js";
+import { withMessages } from "./internal/messages.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
 // `onAction`, whose presence offers `run`, and `onSelect`, whose presence turns rows into commands, are declared
@@ -345,6 +346,8 @@ export function pickerParts<P extends PickerParts>(
 
 const picker = pickerParts(parts, "Picker");
 
+const PickerRoot = withMessages(parts.Root, "PickerRoot");
+
 /**
  * A button that shows the chosen item and opens a searchable list of them, with groups, two-line rows, pages,
  * shortcuts, toggles and footer actions. With `popup="dialog"` and `@select` it's a command palette. A default slot
@@ -354,7 +357,7 @@ export const Picker = defineComponent({
   name: "Picker",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
-    return () => h(parts.Root, attrs, { ...slots, default: slots.default ?? picker.Default });
+    return () => h(PickerRoot, attrs, { ...slots, default: slots.default ?? picker.Default });
   },
 }) as unknown as typeof parts.Root;
 

@@ -3,6 +3,7 @@
 import { type ShortcutsSheetGroup, shortcutsSheetPrimitive } from "@kind-ui/agent-ui/core";
 import { createParts, renderElement } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(shortcutsSheetPrimitive, {
   root: "div",
@@ -76,8 +77,13 @@ export function ShortcutsSheetEmpty({
   return <parts.Empty {...props}>{children}</parts.Empty>;
 }
 
-/** Closes the sheet and returns focus to the trigger. "Done", unless you pass children. */
-export function ShortcutsSheetClose({ children = "Done", ...props }: ShortcutsSheetCloseProps) {
+const DEFAULT_SHORTCUTS_SHEET_CLOSE_CHILDREN: ShortcutsSheetCloseProps["children"] = ({ label }) => label;
+
+/** Closes the sheet and returns focus to the trigger. "Done" (`labels.done`), unless you pass children. */
+export function ShortcutsSheetClose({
+  children = DEFAULT_SHORTCUTS_SHEET_CLOSE_CHILDREN,
+  ...props
+}: ShortcutsSheetCloseProps) {
   return <parts.Close {...props}>{children}</parts.Close>;
 }
 
@@ -119,11 +125,13 @@ const DEFAULT_PARTS = (
   </>
 );
 
+const ShortcutsSheetRoot = withMessages(parts.Root);
+
 /**
  * A Keyboard shortcuts button whose dialog lists the page's shortcuts: every one registered with UI SDK's
  * `registerShortcut` with a `description`, grouped by `scope`, and the `items` you add. Any `children` replace the
  * trigger and the dialog.
  */
 export function ShortcutsSheet({ children = DEFAULT_PARTS, ...props }: ShortcutsSheetProps) {
-  return <parts.Root {...props}>{children}</parts.Root>;
+  return <ShortcutsSheetRoot {...props}>{children}</ShortcutsSheetRoot>;
 }

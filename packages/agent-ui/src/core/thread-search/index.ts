@@ -1,3 +1,4 @@
+export { THREAD_SEARCH_MESSAGES, type ThreadSearchMessages } from "./messages.js";
 export {
   type ThreadSearchApi,
   type ThreadSearchIcon,

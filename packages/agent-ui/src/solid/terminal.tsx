@@ -4,6 +4,7 @@ import { createParts } from "@ui-sdk/solid/primitive";
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/solid/resizable";
 import { For, omit, untrack } from "solid-js";
 import { Confirmation } from "./confirmation.js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(terminalPrimitive, {
   root: "div",
@@ -24,6 +25,8 @@ const parts = createParts(terminalPrimitive, {
   jump: "button",
 });
 
+const TerminalRoot = withMessages(parts.Root);
+
 export type TerminalProps = ComponentProps<typeof parts.Root>;
 
 /**
@@ -33,7 +36,7 @@ export type TerminalProps = ComponentProps<typeof parts.Root>;
 export function Terminal(props: TerminalProps) {
   const resizable = untrack(() => props.resizable);
   return (
-    <parts.Root {...omit(props, "children")}>
+    <TerminalRoot {...omit(props, "children")}>
       {props.children ?? (
         <>
           <TerminalTrigger>
@@ -68,7 +71,7 @@ export function Terminal(props: TerminalProps) {
                           <TerminalOutput />
                         </TerminalViewport>
                       </ResizablePanel>
-                      <ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" />
+                      <ResizableHandle aria-label={state.label} data-terminal-resize-grip="" />
                       <ResizablePanel inert />
                     </Resizable>
                   )}
@@ -83,7 +86,7 @@ export function Terminal(props: TerminalProps) {
           </TerminalContent>
         </>
       )}
-    </parts.Root>
+    </TerminalRoot>
   );
 }
 
@@ -225,5 +228,9 @@ export type TerminalJumpProps = ComponentProps<typeof parts.Jump>;
 
 /** Shown while the reader has scrolled away from the end. "Jump to latest", unless you pass children. */
 export function TerminalJump(props: TerminalJumpProps) {
-  return <parts.Jump {...omit(props, "children")}>{props.children ?? "Jump to latest"}</parts.Jump>;
+  return (
+    <parts.Jump {...omit(props, "children")}>
+      {props.children ?? ((state: { label: string }) => state.label)}
+    </parts.Jump>
+  );
 }

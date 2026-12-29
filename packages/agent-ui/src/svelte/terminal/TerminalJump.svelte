@@ -6,6 +6,6 @@
   let { children, ...props }: ComponentProps<typeof parts.Jump> = $props();
 </script>
 
-{#snippet fallback()}Jump to latest{/snippet}
+{#snippet fallback(state: { label: string })}{state.label}{/snippet}
 
 <parts.Jump {...props} children={children ?? fallback} />

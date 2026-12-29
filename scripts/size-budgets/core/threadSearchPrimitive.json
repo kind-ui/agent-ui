@@ -1,4 +1,4 @@
 {
-  "limit": 71140,
-  "notes": "Raised 70,650 to 71,065 (71,026 B measured) for the shared Picker base's multi-selection and localized row descriptions. Raised to 71,140 (measured 71,101): the shared Picker base names an untitled dialog by its label and hands a virtualized Command every row beside its emptyItems."
+  "limit": 71991,
+  "notes": "Raised 70,650 to 71,065 (71,026 B measured) for the shared Picker base's multi-selection and localized row descriptions. Raised to 71,140 (measured 71,101): the shared Picker base names an untitled dialog by its label and hands a virtualized Command every row beside its emptyItems. Raised 71,140 to 71,991 (measured 71,961) for its catalog (THREAD_SEARCH_MESSAGES) and Picker's."
 }

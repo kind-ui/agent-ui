@@ -8,6 +8,7 @@ import { createParts } from "@ui-sdk/vue/primitive";
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/vue/resizable";
 import { defineComponent, h } from "vue";
 import { Confirmation } from "./confirmation.js";
+import { withMessages } from "./internal/messages.js";
 
 const parts = createParts(terminalPrimitive, {
   root: "div",
@@ -157,7 +158,11 @@ export const TerminalOutput = withDefault(
 );
 
 /** Shown while the reader has scrolled away from the end. "Jump to latest", unless you fill the default slot. */
-export const TerminalJump = withDefault(parts.Jump, "TerminalJump", () => "Jump to latest");
+export const TerminalJump = withDefault(
+  parts.Jump,
+  "TerminalJump",
+  (state: { label: string }) => state.label,
+);
 
 const viewport = () =>
   h(
@@ -199,7 +204,7 @@ const defaultParts = (resizable: boolean) => [
                       { defaultSize: state.defaultSize, minSize: "2.5rem", "data-terminal-resize-panel": "" },
                       stable(viewport),
                     ),
-                    h(ResizableHandle, { "aria-label": "Resize output", "data-terminal-resize-grip": "" }),
+                    h(ResizableHandle, { "aria-label": state.label, "data-terminal-resize-grip": "" }),
                     h(ResizablePanel, { inert: true }),
                   ]),
                 ),
@@ -212,6 +217,8 @@ const defaultParts = (resizable: boolean) => [
   ),
 ];
 
+const TerminalRoot = withMessages(parts.Root, "TerminalRoot");
+
 /**
  * A command and its output as a step: the command, its exit code and duration, its approval while it has one, then
  * the output with its ANSI colors, following its end while it streams. A default slot replaces the default parts.
@@ -223,6 +230,6 @@ export const Terminal = defineComponent({
   setup(props, { attrs, slots }) {
     const { resizable } = props;
     const fallback = () => defaultParts(resizable);
-    return () => h(parts.Root, { ...attrs, resizable }, { ...slots, default: slots.default ?? fallback });
+    return () => h(TerminalRoot, { ...attrs, resizable }, { ...slots, default: slots.default ?? fallback });
   },
 }) as unknown as typeof parts.Root;

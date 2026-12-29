@@ -7,6 +7,7 @@ import {
 import { Input } from "@ui-sdk/vue/input";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slots } from "vue";
+import { withMessages } from "./internal/messages.js";
 import {
   KindSegmentedControl,
   KindSegmentedControlIndicator,
@@ -101,41 +102,31 @@ export const ShareDialogLink = withDefault(
     }),
 );
 
-const pendingLabel =
-  (label: string, pending: string) =>
-  ({ state }: { state: ShareDialogActionState }) =>
-    state.pending
-      ? [
-          h("span", {
-            "aria-hidden": "true",
-            "data-status-mark": "",
-            "data-status": "running",
-            "data-motion": state.motion,
-          }),
-          pending,
-        ]
-      : label;
+const pendingLabel = ({ state }: { state: ShareDialogActionState }) =>
+  state.pending
+    ? [
+        h("span", {
+          "aria-hidden": "true",
+          "data-status-mark": "",
+          "data-status": "running",
+          "data-motion": state.motion,
+        }),
+        state.label,
+      ]
+    : state.label;
 
 /** Calls `onCreateLink`. "Create link", or "Creating link" with a running mark while pending, unless you fill its slot. */
-export const ShareDialogCreate = withDefault(
-  parts.Create,
-  "ShareDialogCreate",
-  pendingLabel("Create link", "Creating link"),
-);
+export const ShareDialogCreate = withDefault(parts.Create, "ShareDialogCreate", pendingLabel);
 
 /** Copies the `link`. "Copy link", then "Copied" for 2 s, unless you fill its slot. */
 export const ShareDialogCopy = withDefault(
   parts.Copy,
   "ShareDialogCopy",
-  ({ state }: { state: { copied: boolean } }) => (state.copied ? "Copied" : "Copy link"),
+  ({ state }: { state: { label: string } }) => state.label,
 );
 
 /** Calls `onRevoke`. "Stop sharing", or "Stopping" with a running mark while pending, unless you fill its slot. */
-export const ShareDialogRevoke = withDefault(
-  parts.Revoke,
-  "ShareDialogRevoke",
-  pendingLabel("Stop sharing", "Stopping"),
-);
+export const ShareDialogRevoke = withDefault(parts.Revoke, "ShareDialogRevoke", pendingLabel);
 
 /** Why the last create or revoke failed, unless you fill its slot. */
 export const ShareDialogError = withDefault(
@@ -145,7 +136,11 @@ export const ShareDialogError = withDefault(
 );
 
 /** Closes the dialog and returns focus to the trigger. "Done", unless you fill its slot. */
-export const ShareDialogClose = withDefault(parts.Close, "ShareDialogClose", () => "Done");
+export const ShareDialogClose = withDefault(
+  parts.Close,
+  "ShareDialogClose",
+  ({ state }: { state: { label: string } }) => state.label,
+);
 
 const DEFAULT_PANEL = () => [
   h("div", { "data-share-dialog-header": "" }, [h(ShareDialogTitle), h(ShareDialogDescription)]),
@@ -187,7 +182,7 @@ export const ShareDialogContent = defineComponent({
  * A Share button whose dialog chooses who can open the chat and shows the link the host makes, with Copy link and
  * Stop sharing. A default slot replaces the trigger and the dialog.
  */
-export const ShareDialog = withDefault(parts.Root, "ShareDialog", () => [
+export const ShareDialog = withDefault(withMessages(parts.Root, "ShareDialogRoot"), "ShareDialog", () => [
   h(ShareDialogTrigger),
   h(ShareDialogBackdrop),
   h(ShareDialogContent),

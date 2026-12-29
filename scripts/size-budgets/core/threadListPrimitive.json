@@ -1,8 +1,8 @@
 {
-  "limit": 41300,
+  "limit": 41340,
   "coreDelta": {
     "eager": 1622,
     "total": 1623
   },
-  "notes": "Raised 39,450 to 39,820: toasts through a host ToastAdapter (add, update, close, promise). Raised 39,820 to 41,260 (measured 41,220, from 39,784 on main) for collapsible groups, the row icon and meta chips, host row actions, the archived view's groups and menu, and threadListRowAttrs. coreDelta: the same changes grow full ./core from 378,799 to 380,421 B eager and from 411,928 to 413,551 B total. Raised 41,260 to 41,300 (measured 41,264): the link's hasIcon and hasMeta, so a row renders its icon and meta parts only when it has them; full ./core didn't grow."
+  "notes": "Raised 39,450 to 39,820: toasts through a host ToastAdapter (add, update, close, promise). Raised 39,820 to 41,260 (measured 41,220, from 39,784 on main) for collapsible groups, the row icon and meta chips, host row actions, the archived view's groups and menu, and threadListRowAttrs. coreDelta: the same changes grow full ./core from 378,799 to 380,421 B eager and from 411,928 to 413,551 B total. Raised 41,260 to 41,300 (measured 41,264): the link's hasIcon and hasMeta, so a row renders its icon and meta parts only when it has them; full ./core didn't grow. Raised 41,300 to 41,340 (measured 41,313) for the configurable clipboard writer (configureClipboard)."
 }

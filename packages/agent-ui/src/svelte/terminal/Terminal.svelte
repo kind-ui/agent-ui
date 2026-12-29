@@ -33,7 +33,7 @@
           data-terminal-resize-track=""
           ><ResizablePanel defaultSize={state.defaultSize} minSize="2.5rem" data-terminal-resize-panel=""
             >{@render viewport()}</ResizablePanel
-          ><ResizableHandle aria-label="Resize output" data-terminal-resize-grip="" /><ResizablePanel inert
+          ><ResizableHandle aria-label={state.label} data-terminal-resize-grip="" /><ResizablePanel inert
           /></Resizable
         >{/snippet}</parts.Resize
     >

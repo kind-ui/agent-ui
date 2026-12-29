@@ -1,4 +1,5 @@
 import {
+  elementMessages,
   type FileTreeApi,
   type FileTreeExpandedChangeReason,
   type FileTreeOptions,
@@ -128,6 +129,7 @@ export function defineFileTree(): void {
       options: (el) => {
         const { canSelect, valueHandler, expandedHandler } = el as KindFileTreeElement;
         return {
+          messages: elementMessages(el),
           ...(!canSelect && { onSelect: undefined }),
           ...(valueHandler && { onValueChange: valueHandler }),
           ...(expandedHandler && { onExpandedChange: expandedHandler }),
@@ -198,7 +200,10 @@ export interface KindFileTreeElement
       | "defaultExpanded"
       | "loadChildren"
       | "compactFolders"
-    > {
+      | "messages"
+      | "labels"
+    >,
+    Pick<FileTreeOptions, "messages" | "labels"> {
   entries?: FileTreeOptions["entries"];
   get value(): string | null;
   set value(path: string | null);

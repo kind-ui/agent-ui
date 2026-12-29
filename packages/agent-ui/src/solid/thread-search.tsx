@@ -2,6 +2,7 @@ import { type PickerTriggerState, threadSearchPrimitive } from "@kind-ui/agent-u
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { omit } from "solid-js";
+import { withMessages } from "./internal/messages.js";
 import {
   type PickerContentProps,
   type PickerItemProps,
@@ -89,22 +90,25 @@ export type ThreadSearchHintsProps = ComponentProps<typeof parts.Hints>;
 export function ThreadSearchHints(props: ThreadSearchHintsProps) {
   return (
     <parts.Hints {...omit(props, "children")}>
-      {props.children ?? (
-        <>
-          <span>
-            <kbd>↑↓</kbd> Navigate
-          </span>
-          <span>
-            <kbd>↵</kbd> Open
-          </span>
-          <span>
-            <kbd>Esc</kbd> Close
-          </span>
-        </>
-      )}
+      {props.children ??
+        ((state: { navigate: string; open: string; close: string }) => (
+          <>
+            <span>
+              <kbd>↑↓</kbd> {state.navigate}
+            </span>
+            <span>
+              <kbd>↵</kbd> {state.open}
+            </span>
+            <span>
+              <kbd>Esc</kbd> {state.close}
+            </span>
+          </>
+        ))}
     </parts.Hints>
   );
 }
+
+const ThreadSearchRoot = withMessages(parts.Root);
 
 /**
  * The "Search chats" dialog: a button that opens a search over the threads, grouped by date, with "New chat" after
@@ -112,7 +116,7 @@ export function ThreadSearchHints(props: ThreadSearchHintsProps) {
  */
 export function ThreadSearch(props: ThreadSearchProps) {
   return (
-    <parts.Root {...omit(props, "children")}>
+    <ThreadSearchRoot {...omit(props, "children")}>
       {props.children ?? (
         <>
           <ThreadSearchTrigger />
@@ -123,7 +127,7 @@ export function ThreadSearch(props: ThreadSearchProps) {
           </picker.Content>
         </>
       )}
-    </parts.Root>
+    </ThreadSearchRoot>
   );
 }
 
