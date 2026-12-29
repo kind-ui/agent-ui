@@ -57,42 +57,46 @@ const longestFrame = (frames: Frames, fromClick = true) =>
       .slice(fromClick ? 0 : 1),
   );
 
-test("a work row moves in the first frame after a click, with none long", async ({ page }, testInfo) => {
-  const limit = tables[layerOf(testInfo)]?.disclosureOpen;
-  test.skip(!limit, `no ${layerOf(testInfo)} budget for disclosureOpen yet`);
-  test.skip(testInfo.project.name.endsWith("-strict"), "StrictMode's double render is development-only");
-  if (!limit) return;
-  await page.goto("/?c=step&case=disclosure");
-  await expect(page.locator('[data-slot="kind-step-content"]').first()).toHaveAttribute(
-    "hidden",
-    "until-found",
-  );
-  await expect(page.locator("[data-mounting]")).toHaveCount(0);
-
-  // The first open moves in the first frame drawn. That frame comes later than a later open's, since the browser
-  // first paints content it never showed, which takes as long for plain HTML (about 25 ms headless). So the first
-  // open budgets the click's own work and the frames after the first.
-  const { task, frames: first } = await press(page);
-  expect(first[0]?.[1], "the row didn't move in the first frame").toBeGreaterThan(0);
-  expect(task).toBeLessThan(16);
-  expect(longestFrame(first, false)).toBeLessThan(limit.longestFrame);
-  expect(first.at(-1)?.[1]).toBeGreaterThan(100);
-
-  await press(page);
-  await expect(page.locator('[data-slot="kind-step-content"]').first()).toHaveAttribute(
-    "hidden",
-    "until-found",
-  );
-
-  const { frames: again } = await press(page);
-  if (process.env.KIND_TIMING_LOG)
-    console.log(
-      layerOf(testInfo),
-      `first open: click ${task.toFixed(1)} ms, moved ${first.find(([, h]) => h > 0)?.[0].toFixed(0)} ms, longest frame ${longestFrame(first).toFixed(0)} ms`,
-      `| later open: moved ${again.find(([, h]) => h > 0)?.[0].toFixed(0)} ms, longest frame ${longestFrame(again).toFixed(0)} ms`,
+test(
+  "a work row moves in the first frame after a click, with none long",
+  { tag: "@timing" },
+  async ({ page }, testInfo) => {
+    const limit = tables[layerOf(testInfo)]?.disclosureOpen;
+    test.skip(!limit, `no ${layerOf(testInfo)} budget for disclosureOpen yet`);
+    test.skip(testInfo.project.name.endsWith("-strict"), "StrictMode's double render is development-only");
+    if (!limit) return;
+    await page.goto("/?c=step&case=disclosure");
+    await expect(page.locator('[data-slot="kind-step-content"]').first()).toHaveAttribute(
+      "hidden",
+      "until-found",
     );
-  const moved = again.find(([, height]) => height > 0);
-  expect(moved, "the row never moved").toBeDefined();
-  expect(moved?.[0]).toBeLessThan(limit.firstMove);
-  expect(longestFrame(again)).toBeLessThan(limit.longestFrame);
-});
+    await expect(page.locator("[data-mounting]")).toHaveCount(0);
+
+    // The first open moves in the first frame drawn. That frame comes later than a later open's, since the browser
+    // first paints content it never showed, which takes as long for plain HTML (about 25 ms headless). So the first
+    // open budgets the click's own work and the frames after the first.
+    const { task, frames: first } = await press(page);
+    expect(first[0]?.[1], "the row didn't move in the first frame").toBeGreaterThan(0);
+    expect(task).toBeLessThan(16);
+    expect(longestFrame(first, false)).toBeLessThan(limit.longestFrame);
+    expect(first.at(-1)?.[1]).toBeGreaterThan(100);
+
+    await press(page);
+    await expect(page.locator('[data-slot="kind-step-content"]').first()).toHaveAttribute(
+      "hidden",
+      "until-found",
+    );
+
+    const { frames: again } = await press(page);
+    if (process.env.KIND_TIMING_LOG)
+      console.log(
+        layerOf(testInfo),
+        `first open: click ${task.toFixed(1)} ms, moved ${first.find(([, h]) => h > 0)?.[0].toFixed(0)} ms, longest frame ${longestFrame(first).toFixed(0)} ms`,
+        `| later open: moved ${again.find(([, h]) => h > 0)?.[0].toFixed(0)} ms, longest frame ${longestFrame(again).toFixed(0)} ms`,
+      );
+    const moved = again.find(([, height]) => height > 0);
+    expect(moved, "the row never moved").toBeDefined();
+    expect(moved?.[0]).toBeLessThan(limit.firstMove);
+    expect(longestFrame(again)).toBeLessThan(limit.longestFrame);
+  },
+);

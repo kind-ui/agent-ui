@@ -206,7 +206,13 @@ jobs:
           KIND_FIXTURE_PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.shard }}/${{ matrix.of }}
           PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.layer }}-${{ matrix.shard }}.zip
-        run: npm run test:browser -- --project="$KIND_FIXTURE_PROJECT" --shard="$SHARD" --reporter=blob,github
+        run: npm run test:browser -- --project="$KIND_FIXTURE_PROJECT" --shard="$SHARD" --grep-invert=@timing --reporter=blob,github
+      # Timing budgets measure wall-clock time, which a second worker on the same runner stretches, so they run alone.
+      - if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          KIND_LAYERS: ${{ matrix.layers }}
+          KIND_FIXTURE_PROJECT: ${{ matrix.project }}
+        run: npm run test:browser -- --project="$KIND_FIXTURE_PROJECT" --grep=@timing --workers=1 --pass-with-no-tests --reporter=github
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
