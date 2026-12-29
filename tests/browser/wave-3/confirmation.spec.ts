@@ -6,7 +6,7 @@ import { layerOf } from "../layer.js";
 type Decision = { choice: string; decision: unknown; source: string; resolve(): void; reject(): void };
 type Fixture = {
   kindHost: { decisions: Decision[]; permit: boolean };
-  kindApproval: { set(approval: unknown, id?: string): void };
+  kindApproval: { set(approval: unknown, id?: string): void; setOverflowLimit(limit: number): void };
   kindAnnounced: string[];
   agent: { act(input: unknown): Promise<unknown> };
 };
@@ -98,34 +98,75 @@ test("overflow choices share the lock and can open the feedback box", async ({ p
   await page.getByRole("menuitem", { name: "Ask for revision" }).press("Enter");
   const feedback = root.getByRole("textbox", { name: "Feedback" });
   await expect(feedback).toBeFocused();
+  await root.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(more).toBeFocused();
+  await expect(feedback).toBeHidden();
+
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: "Ask for revision" }).press("Enter");
+  await expect(feedback).toBeFocused();
   await feedback.fill("Explain the file changes first.");
-  await root.getByRole("button", { name: "Ask for revision" }).click();
+  await root.getByRole("button", { name: "Ask for revision" }).press("Enter");
   expect(await decisions(page)).toMatchObject([
     { decision: { optionId: "inspect" } },
     { decision: { optionId: "revise", reason: "Explain the file changes first." } },
   ]);
+  await settle(page, 1, "resolve");
+  await expect(more).toBeFocused();
+  await expect(feedback).toBeHidden();
 });
 
-test("Web closes an open overflow when every option moves inline", async ({ page }, info) => {
-  test.skip(layerOf(info) !== "web", "Changes a Web Component property.");
+test("changing an overflow option before feedback opens does not submit it", async ({ page }, info) => {
+  test.skip(layerOf(info) !== "web", "Changes a Web Component property during the menu action.");
+  await open(page);
+  const root = confirmation(page, "overflow");
+  await root.getByRole("button", { name: "More options" }).press("Enter");
+  await root.locator("ui-menu").evaluate((menu) => {
+    menu.addEventListener(
+      "action",
+      () => {
+        const card = menu.closest("kind-confirmation");
+        if (!card?.decisionOptions) throw new Error("Expected the fixture's decision options");
+        card.decisionOptions = card.decisionOptions.map((option) =>
+          option.id === "revise" ? { ...option, reason: false } : option,
+        );
+      },
+      { once: true },
+    );
+  });
+  await page.getByRole("menuitem", { name: "Ask for revision" }).press("Enter");
+  await root.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+  expect(await decisions(page)).toEqual([]);
+  await expect(root.getByRole("textbox", { name: "Feedback" })).toBeHidden();
+});
+
+test("focus stays on the card when the choice limit changes", async ({ page }, info) => {
+  const web = layerOf(info) === "web";
+  test.skip(!web && layerOf(info) !== "react", "Live cap fixture is React and Web only.");
   await open(page);
   const root = confirmation(page, "overflow");
   const setLimit = (limit: number) =>
-    root.evaluate((card, value) => card.setAttribute("max-visible-options", String(value)), limit);
+    web
+      ? root.evaluate((card, value) => card.setAttribute("max-visible-options", String(value)), limit)
+      : page.evaluate((value) => (window as unknown as Fixture).kindApproval.setOverflowLimit(value), limit);
   await setLimit(0);
   const more = root.getByRole("button", { name: "More options" });
   await expect(root.getByRole("button", { name: "Apply" })).toHaveCount(0);
   await more.press("Enter");
   const item = page.getByRole("menuitem", { name: "Inspect changes" });
-  await expect(item).toBeVisible();
+  await page.getByRole("menuitem", { name: "Apply" }).press("ArrowDown");
+  await expect(item).toBeFocused();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   await setLimit(3);
-  await expect(root.locator("ui-menu")).toHaveJSProperty("open", false);
   await expect(item).toBeHidden();
   await expect(more).toBeHidden();
-  await expect(root.getByRole("button", { name: "Inspect changes" })).toBeVisible();
+  await expect(root.locator('[data-slot="kind-confirmation-option"]:focus')).toHaveCount(1);
   await setLimit(0);
   await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toBeFocused();
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: "Apply" }).press("Escape");
+  await expect(more).toBeFocused();
 });
 
 test("Approve then Deny within one task calls the host once", async ({ page }) => {

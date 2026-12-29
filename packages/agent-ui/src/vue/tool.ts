@@ -243,7 +243,7 @@ const ToolOutputBody = defineComponent({
       const { results } = renderers();
       if (result && Object.hasOwn(results, result.kind)) {
         const entry = results[result.kind];
-        return (typeof entry === "function" ? entry : entry?.render)?.(result);
+        return typeof entry === "function" ? entry.call(results, result) : entry?.render(result);
       }
       if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
         return h(ToolFileChanges, { value: result.value });
@@ -263,10 +263,11 @@ export const ToolOutput = withDefault<{
   kind: "markdown" | "code";
   text: string;
   preliminary: boolean;
+  chrome: boolean;
   highlight: Highlight | undefined;
   result: ToolResult | undefined;
 }>(parts.Output, "ToolOutput", ({ state }) => [
-  heading("Output", "Preliminary", ToolOutputCopy),
+  state.chrome ? heading("Output", "Preliminary", ToolOutputCopy) : null,
   h(ToolOutputBody, { result: state.result }, () =>
     state.kind === "markdown"
       ? h(Markdown, { source: state.text, streaming: state.preliminary, highlight: state.highlight })

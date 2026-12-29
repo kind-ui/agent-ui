@@ -265,9 +265,7 @@ export type ConfirmationApi = {
   cancelReason: () => void;
   /** Hands the reason box its props. Called by the reason slot. */
   reasonState: (state: ConfirmationState) => ConfirmationReasonState;
-  /** Moves focus to `focusFallback`, else the outcome, when a choice leaves while focused. */
   recovery: ReturnType<typeof createFocusRecovery>;
-  /** Moves focus to Deny when Cancel leaves while focused. */
   cancelRecovery: ReturnType<typeof createFocusRecovery>;
   /** Measures whether the choices fit one row, setting `stacked`. Called by the choices slot. */
   bindChoices: (el: HTMLElement) => () => void;
@@ -552,6 +550,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
     let mounting = true;
     // Set by a person's Deny, so the box that press opens takes focus, and no other opening does.
     let opening = false;
+    let reasonOption: string | undefined;
     let reported = {
       key: store.get().key,
       id: context.options().approval?.approvalId ?? "",
@@ -622,7 +621,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
           if (
             keepsOpen &&
             outcome === "done" &&
-            reported === asked &&
+            reported.key === asked.key &&
             store.get().composingOption === mark.pressedOption
           ) {
             store.set({ reasonText: "" });
@@ -657,9 +656,10 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       }
       decide("deny", event, (reason ?? store.get().reasonText).trim());
     };
-    const openReason = () => {
+    const openReason = (id?: string) => {
       opening = true;
-      store.set({ composing: true, composingOption: undefined, reasonClosing: false });
+      reasonOption = id;
+      store.set({ composing: true, composingOption: id, reasonClosing: false });
     };
     const reasonState = memo(
       (readOnly: boolean, label: string): ConfirmationReasonState => ({ controller, readOnly, label }),
@@ -671,8 +671,7 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       if (!approval || !onDecision || !option || option.disabled || state.readOnly || !isOpen(state)) return;
       if (source === "agent") return;
       if (option.reason && state.composingOption !== id) {
-        opening = true;
-        store.set({ composing: true, composingOption: id, reasonClosing: false });
+        openReason(id);
         return;
       }
       const reason = option.reason ? state.reasonText.trim() : "";
@@ -694,7 +693,10 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       if (reasonFrame !== undefined) cancelAnimationFrame(reasonFrame);
       reasonFrame = requestAnimationFrame(() => {
         reasonFrame = undefined;
-        if (reported === asked) pressOption(id, event, source);
+        const current = store.get();
+        const option = current.overflowOptions.find((choice) => choice.id === id);
+        if (reported === asked && isOpen(current) && !current.readOnly && option?.reason && !option.disabled)
+          openReason(id);
       });
     });
     context.onDestroy(() => {
@@ -708,6 +710,21 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
         disabled: boolean,
       ): ConfirmationOverflowState => ({ menu, options, disabled }),
     );
+    const recoverChoice = (id?: string) => {
+      const { inlineOptions, overflowOptions } = store.get();
+      const inline = inlineOptions.find((option) => option.id === id && !option.disabled);
+      const more = overflowOptions.length
+        ? context.element("overflow")?.querySelector<HTMLElement>("[data-slot=menu-trigger]")
+        : undefined;
+      if (inline) return context.element("option", inline.id);
+      if (more && id !== undefined && overflowOptions.some((option) => option.id === id)) return more;
+      const first = inlineOptions.find((option) => !option.disabled);
+      return context.element("deny") ?? (first && context.element("option", first.id)) ?? more;
+    };
+    const recover = (id?: string) =>
+      (showsChoices(store.get()) ? recoverChoice(id) : undefined) ??
+      context.options().focusFallback?.() ??
+      context.element("outcome");
 
     return {
       overflowMenu,
@@ -739,14 +756,9 @@ export const confirmationPrimitive: ConfirmationPrimitive = definePrimitive<
       },
       reasonState: (state) =>
         reasonState(!isOpen(state), state.composingOption === undefined ? WORDS.denyReason : "Feedback"),
-      recovery: createFocusRecovery({
-        fallback: () => context.options().focusFallback?.() ?? context.element("outcome"),
-      }),
+      recovery: createFocusRecovery({ fallback: ({ key }) => recover(key) }),
       cancelRecovery: createFocusRecovery({
-        fallback: () =>
-          context.element("deny") ??
-          context.element("option") ??
-          context.element("overflow")?.querySelector<HTMLElement>("[data-slot=menu-trigger]"),
+        fallback: () => recoverChoice(reasonOption),
       }),
       bindChoices: (el) => {
         // The buttons' own widths and the gaps between them, against the row: a stacked row reads the same widths,

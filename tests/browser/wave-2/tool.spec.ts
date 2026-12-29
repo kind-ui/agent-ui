@@ -11,6 +11,7 @@ type Fixture = {
     setCall(id: string, next: Record<string, unknown>): void;
   };
   kindAnnounced: string[];
+  kindUnregisterToolResult(): void;
   kindHost: { decisions: { choice: string; decision: unknown; resolve(): void }[] };
 };
 
@@ -95,14 +96,23 @@ test("a renderer can own the output while the title link stays separate from the
   const root = tool(page, "owned");
   const output = part(page, "owned", "output");
   await expect(output.getByText("Rendered: changes")).toBeVisible();
-  await expect(output.getByText("Preliminary")).toBeHidden();
-  await expect(output.getByText("Output", { exact: true })).toBeHidden();
-  await expect(output.getByRole("button", { name: /copy/i })).toHaveCount(0);
+  await expect(output.getByText("Preliminary")).toHaveCount(0);
+  await expect(output.locator("[data-tool-heading]")).toHaveCount(0);
+  await expect(output.locator('kind-markdown, [data-slot="kind-code-block"]')).toHaveCount(0);
   await expect(part(page, "owned", "detail")).toHaveText("+4 −1");
   const link = root.getByRole("link", { name: "Open" });
   await expect(link).toHaveAttribute("href", "#file");
   await link.click();
   await expect(root).toHaveAttribute("data-open", "");
+
+  if (layerOf(info) === "web") {
+    const authored = part(page, "authored", "output");
+    await expect(authored).toHaveText("Host output");
+    await page.evaluate(() => (window as unknown as Fixture).kindUnregisterToolResult());
+    await expect(output.locator("[data-tool-heading]")).toHaveText("OutputPreliminary");
+    await expect(output.locator("kind-markdown")).toHaveText("changes");
+    await expect(authored).toHaveText("Host output");
+  }
 });
 
 test("updating one call leaves the others open and copied", async ({ page, context, browserName }) => {

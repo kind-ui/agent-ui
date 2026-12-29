@@ -5,9 +5,10 @@ import {
   confirmationPrimitive,
   WORDS,
 } from "@kind-ui/agent-ui/core";
+import { MenuTrigger } from "@ui-sdk/vue/menu";
 import { createParts } from "@ui-sdk/vue/primitive";
 import { type Component, defineComponent, h, type Slot, type VNodeChild } from "vue";
-import { KindMenu, KindMenuContent, KindMenuItem, KindMenuTrigger, menuProps } from "./internal/menu.js";
+import { KindMenu, KindMenuContent, KindMenuItem, menuProps } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -114,15 +115,27 @@ export const ConfirmationOverflow = withDefault<ConfirmationOverflowState>(
   ({ state }) =>
     h(KindMenu, menuProps(state.menu), () => [
       h(
-        KindMenuTrigger,
-        { "data-agent-hidden": "", disabled: state.disabled, focusableWhenDisabled: true },
+        MenuTrigger,
+        {
+          "data-agent-hidden": "",
+          "data-kind-button": "ghost",
+          disabled: state.disabled,
+          focusableWhenDisabled: true,
+        },
         () => "More options",
       ),
       h(KindMenuContent, () =>
         state.options.map(({ id, label, disabled, warning, variant }) =>
           h(
             KindMenuItem,
-            { key: id, value: id, label, disabled, title: warning, destructive: variant === "danger" },
+            {
+              key: id,
+              value: id,
+              label,
+              disabled,
+              title: warning,
+              destructive: variant === "danger",
+            },
             () => withCode(label),
           ),
         ),

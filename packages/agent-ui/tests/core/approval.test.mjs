@@ -18,7 +18,7 @@ const approval = (state, generation = 1) => ({ approvalId: "a", generation, stat
 const keys = { callKey: (item) => item.callId, approvalKey: (item) => item.forCall };
 
 test("foldApprovals attaches the latest matching request without changing call order or mutating inputs", () => {
-  const read = Object.freeze({ callId: "read", name: "Read" });
+  const read = Object.freeze({ callId: "read", name: "Read", approval: { state: "requested" } });
   const edit = Object.freeze({ callId: "edit", name: "Edit" });
   const pending = { forCall: "edit", state: "requested" };
   const decided = { forCall: "read", state: "responded", approved: true };

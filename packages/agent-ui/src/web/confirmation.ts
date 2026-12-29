@@ -23,7 +23,7 @@ const DEFAULT_PARTS = `<kind-confirmation-title></kind-confirmation-title><kind-
 // instances, because UI SDK rebuilds one when the element returns to the page.
 const owned = new WeakSet<Element>();
 const defaultChoices = new WeakSet<Element>();
-const OVERFLOW_PARTS = `<kind-internal-menu><ui-menu><ui-menu-trigger focusable-when-disabled><button data-agent-hidden="">More options</button></ui-menu-trigger><ui-menu-content></ui-menu-content></ui-menu></kind-internal-menu>`;
+const OVERFLOW_PARTS = `<kind-internal-menu><ui-menu><ui-menu-trigger data-menu-part="trigger" focusable-when-disabled><button data-kind-button="ghost" data-agent-hidden="">More options</button></ui-menu-trigger><ui-menu-content></ui-menu-content></ui-menu></kind-internal-menu>`;
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 
 // The text each part was last filled with, backticks included.
@@ -191,12 +191,13 @@ export function defineConfirmation(): void {
                     item,
                   ]),
                 );
+                const ids = new Set(options.map((option) => option.id));
+                for (const [id, row] of rows) if (id === null || !ids.has(id)) row.remove();
                 let before: Element | null = null;
                 for (const option of [...options].reverse()) {
                   const item =
                     rows.get(option.id) ??
                     menuElement(el.ownerDocument, "ui-menu-item", { value: option.id });
-                  rows.delete(option.id);
                   item.toggleAttribute("disabled", Boolean(option.disabled));
                   item.toggleAttribute("data-destructive", option.variant === "danger");
                   if (option.warning) item.setAttribute("title", option.warning);
@@ -205,7 +206,6 @@ export function defineConfirmation(): void {
                   placeMenuChild(content, item, before);
                   before = item;
                 }
-                for (const row of rows.values()) row.remove();
               }
             }
           }

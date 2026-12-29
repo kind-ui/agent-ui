@@ -8,7 +8,7 @@ import { RequestError } from "@agentclientprotocol/sdk/unstable";
 import type { PlanItem } from "../types/records.js";
 import type { StepStatus } from "../types/step.js";
 import { type AcpBackendOptions, createAcpBackend } from "./acp.js";
-import { foldApprovals } from "./approval.js";
+import { foldApprovals } from "./fold-approvals.js";
 
 type TextPart =
   | { type: "text"; text: string; state: "streaming" | "done" }
@@ -396,6 +396,7 @@ export function createAcpChat(stream: Stream, options: AcpChatOptions): AcpChat 
     const reject = offered("reject_once", "reject_always");
     // Allow selects only a one-time approval, so a request without one is declined rather than shown.
     if (!offered("allow_once")) {
+      approvals.delete(id);
       put({
         ...toolPart(call, id).base,
         state: "output-error",

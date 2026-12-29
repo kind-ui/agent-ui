@@ -1,9 +1,10 @@
 "use client";
 
 import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
+import { MenuTrigger } from "@ui-sdk/react/menu";
 import { createParts } from "@ui-sdk/react/primitive";
 import { type ComponentProps, Fragment } from "react";
-import { KindMenu, KindMenuContent, KindMenuItem, KindMenuTrigger } from "./internal/menu.js";
+import { KindMenu, KindMenuContent, KindMenuItem } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -130,9 +131,9 @@ function overflowMenu({
 }: import("@kind-ui/agent-ui/core").ConfirmationOverflowState) {
   return (
     <KindMenu {...menu}>
-      <KindMenuTrigger data-agent-hidden="" disabled={disabled} focusableWhenDisabled>
+      <MenuTrigger data-kind-button="ghost" data-agent-hidden="" disabled={disabled} focusableWhenDisabled>
         More options
-      </KindMenuTrigger>
+      </MenuTrigger>
       <KindMenuContent>
         {options.map(({ id, label, disabled, warning, variant }) => (
           <KindMenuItem

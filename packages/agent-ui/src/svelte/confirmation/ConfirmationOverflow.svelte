@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { MenuTrigger } from "@ui-sdk/svelte/menu";
   import type { ComponentProps } from "svelte";
-  import { KindMenu, KindMenuContent, KindMenuItem, KindMenuTrigger } from "../internal/menu/index.js";
+  import { KindMenu, KindMenuContent, KindMenuItem } from "../internal/menu/index.js";
   import { parts } from "./parts.js";
   import WithCode from "./WithCode.svelte";
 
@@ -9,7 +10,7 @@
 
 <parts.Overflow {...props}
   >{#snippet children(state)}{#if content}{@render content(state)}{:else}<KindMenu {...state.menu}
-      ><KindMenuTrigger data-agent-hidden="" disabled={state.disabled} focusableWhenDisabled>More options</KindMenuTrigger
+      ><MenuTrigger data-kind-button="ghost" data-agent-hidden="" disabled={state.disabled} focusableWhenDisabled>More options</MenuTrigger
       ><KindMenuContent>{#each state.options as option (option.id)}<KindMenuItem
           value={option.id}
           label={option.label}

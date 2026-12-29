@@ -130,7 +130,7 @@ export const moreConfirmations = (): { id: string; options: Shown }[] => {
         decisionOptions: [
           { id: "apply", label: "Apply" },
           { id: "inspect", label: "Inspect changes", keepsOpen: true },
-          { id: "revise", label: "Ask for revision", reason: true },
+          { id: "revise", label: "Ask for revision", reason: true, keepsOpen: true },
         ],
       },
     },

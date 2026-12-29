@@ -232,7 +232,7 @@ function ToolOutputBody({ result, fallback }: { result: ToolResult | undefined; 
   const { results } = useContext(ToolResultContext);
   if (result && Object.hasOwn(results, result.kind)) {
     const entry = results[result.kind];
-    return (typeof entry === "function" ? entry : entry?.render)?.(result);
+    return typeof entry === "function" ? entry.call(results, result) : entry?.render(result);
   }
   if (result?.kind === TOOL_FILE_CHANGE && toolFileChanges(result.value))
     return <ToolFileChanges value={result.value} />;
@@ -245,17 +245,20 @@ const DEFAULT_TOOL_OUTPUT_CHILDREN: ToolOutputProps["children"] = ({
   kind,
   text,
   preliminary,
+  chrome,
   highlight,
   result,
 }) => (
   <>
-    <div data-tool-heading="">
-      Output
-      <span data-tool-badge="" data-kind-badge="">
-        Preliminary
-      </span>
-      <ToolOutputCopy />
-    </div>
+    {chrome && (
+      <div data-tool-heading="">
+        Output
+        <span data-tool-badge="" data-kind-badge="">
+          Preliminary
+        </span>
+        <ToolOutputCopy />
+      </div>
+    )}
     <ToolOutputBody
       result={result}
       fallback={

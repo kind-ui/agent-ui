@@ -91,6 +91,25 @@ test("a keepsOpen option releases the pending lock without recording a result", 
   confirmation.destroy();
 });
 
+test("non-final feedback closes even if the host marks the same request submitting", async () => {
+  const response = deferred();
+  const options = {
+    approval: request("requested"),
+    decisionOptions: [{ id: "revise", label: "Revise", reason: true, keepsOpen: true }],
+    onDecision: () => response.promise,
+  };
+  const confirmation = confirmationPrimitive(options);
+  confirmation.api.pressOption("revise");
+  confirmation.api.pressOption("revise");
+  confirmation.setOptions({ ...options, approval: request("submitting") });
+  response.resolve();
+  await tick();
+  confirmation.setOptions(options);
+  assert.equal(confirmation.get().composingOption, undefined);
+  assert.equal(confirmation.get().actionable, true);
+  confirmation.destroy();
+});
+
 test("a decision locks both choices at once, and a second one calls nothing", () => {
   const { confirmation, calls, state } = setup();
   confirmation.api.approve();

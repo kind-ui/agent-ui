@@ -35,6 +35,10 @@
     display: block;
     min-width: 0;
     overflow-wrap: anywhere;
+
+    & pre {
+      white-space: pre-wrap;
+    }
   }
 
   [data-slot="kind-confirmation-meta"] {

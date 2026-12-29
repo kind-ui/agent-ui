@@ -203,6 +203,7 @@ type ToolSlots = {
     kind: "markdown" | "code";
     text: string;
     preliminary: boolean;
+    chrome: boolean;
     highlight: Highlight | undefined;
     result: ToolResult | undefined;
   }>;
@@ -490,6 +491,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           kind: "markdown" | "code";
           text: string;
           preliminary: boolean;
+          chrome: boolean;
           highlight: Highlight | undefined;
           result: ToolResult | undefined;
         }
@@ -500,6 +502,7 @@ export const toolPrimitive: ToolPrimitive = definePrimitive<ToolOptions, ToolSta
           kind: state.output ?? "code",
           text: state.outputText,
           preliminary: state.outputPreliminary,
+          chrome: state.outputChrome,
           highlight: state.highlight,
           result: state.result,
         }),

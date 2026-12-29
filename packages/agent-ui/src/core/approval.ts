@@ -1,31 +1,10 @@
 import type { Approval } from "../types/index.js";
 import { WORDS } from "./words.js";
 
+export { foldApprovals } from "./fold-approvals.js";
+
 /** Names one request: a replaced request keeps its `approvalId` and gets a new `generation`. */
 export const approvalKey = (approval: Approval): string => `${approval.approvalId}:${approval.generation}`;
-
-/** Keeps calls in order and attaches the last approval record with a matching key, pending or settled. */
-export function foldApprovals<Item extends object, Key>(
-  items: readonly Item[],
-  keys: {
-    callKey: (item: Item) => Key | undefined;
-    approvalKey: (item: Item) => Key | undefined;
-  },
-): (Item & { approval?: Item })[] {
-  const approvals = new Map<Key, Item>();
-  for (const item of items) {
-    const key = keys.approvalKey(item);
-    if (key !== undefined) approvals.set(key, item);
-  }
-  const calls: (Item & { approval?: Item })[] = [];
-  for (const item of items) {
-    const key = keys.callKey(item);
-    if (key === undefined) continue;
-    const approval = approvals.get(key);
-    calls.push(approval ? { ...item, approval } : item);
-  }
-  return calls;
-}
 
 /** Whether a person can decide the approval: it's requested, or its decision wasn't sent. */
 export const isActionable = (approval?: Approval): boolean =>

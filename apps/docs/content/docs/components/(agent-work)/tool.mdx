@@ -21,12 +21,13 @@ Use a tool for each tool call the model makes. Its header says what the call doe
 
 ```text
 Tool
-├── ToolTrigger
-│   ├── ToolIcon
-│   ├── ToolTitle
-│   ├── ToolDetail
-│   └── ToolMeta
-├── ToolTitleLink
+├── div[data-tool-header]
+│   ├── ToolTrigger
+│   │   ├── ToolIcon
+│   │   ├── ToolTitle
+│   │   ├── ToolDetail
+│   │   └── ToolMeta
+│   └── ToolTitleLink
 ├── ToolContent
 │   ├── ToolInput
 │   │   └── ToolInputCopy
@@ -51,7 +52,7 @@ Pass the call as `call` and update it as the host does. With the [AI SDK](../../
 
 ### Titles
 
-Pass `detail` for a short detail beside the title, like `"+4 −1"`. Pass `titleHref` to add an **Open** link beside the trigger. The link navigates without toggling the tool. When composing the parts yourself, put `ToolDetail` inside `ToolTrigger` and `ToolTitleLink` beside it, not inside it. On Web Components, use `detail` and `title-href`, or the `kind-tool-detail` and `kind-tool-title-link` parts.
+Pass `detail` for a short detail beside the title, like `"+4 −1"`. Pass `titleHref` to add an **Open** link beside the trigger. The link navigates without toggling the tool. When composing the parts yourself, put `ToolDetail` inside `ToolTrigger`. To keep `ToolTitleLink` on the same row, put it beside the trigger in a `<div data-tool-header>`, not inside the trigger. On Web Components, use `detail` and `title-href`, or the `kind-tool-detail` and `kind-tool-title-link` parts.
 
 The title says what the call does, in words. Pass `heading`, a string or a function of the call's `status`, `input` and `name`, so it follows the call: "Reading `sign-in.ts`", then "Read `sign-in.ts`". Text in backticks shows as code. Without it, the tool shows the call's `title`, which the [AI SDK adapter](../../adapters/ai-sdk.mdx)'s `toolTitles` sets once per tool name, else the name in words, so `search_code` reads "Search code". The copy buttons, code blocks and the approval keep the tool's name, which identifies it.
 

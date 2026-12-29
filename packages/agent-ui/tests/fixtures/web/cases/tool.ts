@@ -91,7 +91,7 @@ export const cases = {
   all: tools(initial),
   "owned-output": (root: HTMLElement) => {
     defineTool();
-    registerToolResult("custom", {
+    const unregister = registerToolResult("custom", {
       chrome: false,
       render: ({ value }, current) => {
         const result = current ?? document.createElement("p");
@@ -104,7 +104,17 @@ export const cases = {
     tool.call = call("custom", { output: { state: "preliminary", value: "changes" } });
     tool.detail = "+4 −1";
     tool.titleHref = "#file";
-    root.append(tool);
+    const authored = document.createElement("kind-tool");
+    authored.id = "authored";
+    authored.call = tool.call;
+    authored.defaultOpen = true;
+    const content = document.createElement("kind-tool-content");
+    const output = document.createElement("kind-tool-output");
+    output.innerHTML = "<p>Host output</p>";
+    content.append(output);
+    authored.append(content);
+    root.append(tool, authored);
+    Object.assign(window, { kindUnregisterToolResult: unregister });
   },
   "many-10": tools(many(10)),
   "many-500": tools(many(500)),

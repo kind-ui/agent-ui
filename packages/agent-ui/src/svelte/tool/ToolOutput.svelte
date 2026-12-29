@@ -18,10 +18,9 @@
 </script>
 
 <parts.Output {...props}
-  >{#snippet children(state)}{const entry = $derived(resultEntry(renderers(), state.result?.kind))}{#if content}{@render content(state)}{:else}<div data-tool-heading=""
+  >{#snippet children(state)}{const entry = $derived(resultEntry(renderers(), state.result?.kind))}{const render = $derived(typeof entry === "function" ? entry : entry?.render)}{#if content}{@render content(state)}{:else}{#if state.chrome}<div data-tool-heading=""
         >Output<span data-tool-badge="" data-kind-badge="">Preliminary</span><parts.OutputCopy
-      /></div
-      >{#if state.result && entry}{@render (typeof entry === "function" ? entry : entry.render)(state.result)}{:else if state.result?.kind === TOOL_FILE_CHANGE && toolFileChanges(
+      /></div>{/if}{#if state.result && render}{@render render(state.result)}{:else if state.result?.kind === TOOL_FILE_CHANGE && toolFileChanges(
           state.result.value,
         )}<ToolFileChanges value={state.result?.value}
       />{:else if state.kind === "markdown"}<Markdown source={state.text} streaming={state.preliminary} highlight={state.highlight}

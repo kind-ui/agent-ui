@@ -262,6 +262,51 @@ const drawInputPart = (input: Element | null, state: ToolState) => {
   return input;
 };
 
+const filledOutputs = new WeakSet<Element>();
+
+const drawOutputPart = (output: Element | null, state: ToolState) => {
+  if (!output) return;
+  let rendered = false;
+  if (filledOutputs.has(output) || (!output.firstElementChild && !output.textContent?.trim())) {
+    filledOutputs.add(output);
+    rendered = drawResult(output, state.result);
+    if (!state.outputChrome) {
+      for (const child of [...output.children]) {
+        if (!child.hasAttribute("data-tool-result")) child.remove();
+      }
+      return;
+    }
+    if (!output.querySelector(":scope > [data-tool-heading]")) {
+      const template = output.ownerDocument.createElement("template");
+      template.innerHTML = OUTPUT_PARTS;
+      const code = template.content.querySelector("kind-code-block");
+      if (code) owned.add(code);
+      output.prepend(template.content);
+    }
+  }
+  const code = output.querySelector<KindCodeBlockElement>(":scope > kind-code-block:not([data-tool-result])");
+  label(code, state.outputLabel);
+  if (code) {
+    write(code, "hidden", rendered || state.output !== "code");
+    if (state.output === "code") {
+      write(code, "code", state.outputText);
+      write(code, "streaming", state.outputPreliminary);
+      write(code, "highlight", state.highlight);
+    }
+  }
+  const markdown = output.querySelector<KindMarkdownElement>(
+    ":scope > kind-markdown:not([data-tool-result])",
+  );
+  if (markdown) {
+    write(markdown, "hidden", rendered || state.output !== "markdown");
+    if (state.output === "markdown") {
+      write(markdown, "source", state.outputText);
+      write(markdown, "streaming", state.outputPreliminary);
+      write(markdown, "highlight", state.highlight);
+    }
+  }
+};
+
 const toolKind = (tool: KindToolElement) => tool.resultKind ?? tool.call?.name;
 
 const mounted = new WeakSet<Element>();
@@ -309,6 +354,8 @@ export function defineTool(): void {
         const lazyContent = contentMounted !== undefined || mounted.has(el);
         if (!el.firstElementChild) el.innerHTML = defaultParts(contentMounted === false);
         const api = instance.api as ToolApi;
+        const part = (selector: string) =>
+          [...el.querySelectorAll(selector)].find((node) => node.closest("kind-tool") === el) ?? null;
         const draw = () => {
           const state = instance.get() as ToolState;
           if (lazyContent && state.contentMounted !== false) {
@@ -318,9 +365,10 @@ export function defineTool(): void {
             }
           }
           const { highlight } = state;
-          fillTitle(el.querySelector("kind-tool-title"), state.title);
-          fill(el.querySelector("kind-tool-detail"), state.detail);
-          fill(el.querySelector("kind-tool-title-link > a"), "Open");
+          fillTitle(part("kind-tool-title"), state.title);
+          fill(part("kind-tool-detail"), state.detail);
+          const titleLink = part("kind-tool-title-link > a");
+          if (!titleLink?.firstElementChild) fill(titleLink, "Open");
           fill(el.querySelector("kind-tool-meta"), stepDuration(state.durationSeconds));
           // Filled only once there's an approval, so a tool without one holds no Confirmation.
           const approval =
@@ -353,28 +401,7 @@ export function defineTool(): void {
             write(inputCode, "streaming", state.inputStreaming);
             write(inputCode, "highlight", highlight);
           }
-          const output = fillParts(el.querySelector("kind-tool-output"), OUTPUT_PARTS);
-          const code = output?.querySelector<KindCodeBlockElement>(":scope > kind-code-block");
-          // Only into the output this element filled in, as its code block and Markdown view are.
-          const rendered = !!output && !!code && owned.has(code) && drawResult(output, state.result);
-          label(code, state.outputLabel);
-          if (code) {
-            write(code, "hidden", rendered || state.output !== "code");
-            if (state.output === "code") {
-              write(code, "code", state.outputText);
-              write(code, "streaming", state.outputPreliminary);
-              write(code, "highlight", highlight);
-            }
-          }
-          const markdown = output?.querySelector<KindMarkdownElement>(":scope > kind-markdown");
-          if (markdown) {
-            write(markdown, "hidden", rendered || state.output !== "markdown");
-            if (state.output === "markdown") {
-              write(markdown, "source", state.outputText);
-              write(markdown, "streaming", state.outputPreliminary);
-              write(markdown, "highlight", highlight);
-            }
-          }
+          drawOutputPart(part("kind-tool-output"), state);
         };
         draw();
         const unsubscribe = instance.subscribe(draw);

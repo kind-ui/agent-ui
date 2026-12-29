@@ -1,8 +1,9 @@
 import { codeSpans, confirmationPrimitive, WORDS } from "@kind-ui/agent-ui/core";
 import type { ComponentProps, JSX } from "@solidjs/web";
+import { MenuTrigger } from "@ui-sdk/solid/menu";
 import { createParts } from "@ui-sdk/solid/primitive";
 import { For, omit, Show } from "solid-js";
-import { KindMenu, KindMenuContent, KindMenuItem, KindMenuTrigger, menuProps } from "./internal/menu.js";
+import { KindMenu, KindMenuContent, KindMenuItem, menuProps } from "./internal/menu.js";
 import { KindTextarea } from "./internal/textarea.js";
 
 const parts = createParts(confirmationPrimitive, {
@@ -126,9 +127,14 @@ export function ConfirmationOverflow(props: ComponentProps<typeof parts.Overflow
       {props.children ??
         ((state) => (
           <KindMenu {...menuProps(state.menu)}>
-            <KindMenuTrigger data-agent-hidden="" disabled={state.disabled} focusableWhenDisabled>
+            <MenuTrigger
+              data-kind-button="ghost"
+              data-agent-hidden=""
+              disabled={state.disabled}
+              focusableWhenDisabled
+            >
               More options
-            </KindMenuTrigger>
+            </MenuTrigger>
             <KindMenuContent>
               <For each={state.options} keyed={(option) => option.id}>
                 {(option) => (

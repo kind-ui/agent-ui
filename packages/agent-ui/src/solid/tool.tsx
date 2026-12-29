@@ -90,7 +90,14 @@ export function ToolCommandToggle(props: ComponentProps<typeof parts.CommandTogg
 function Code(props: { text: string }) {
   return (
     <For each={codeSpans(props.text)} keyed={false}>
-      {(piece, index) => (index % 2 ? <code>{piece()}</code> : piece())}
+      {(piece, index) =>
+        index % 2 ? (
+          <code>{piece()}</code>
+        ) : (
+          // biome-ignore lint/complexity/noUselessFragments: The fragment keeps the text read reactive in Solid.
+          <>{piece()}</>
+        )
+      }
     </For>
   );
 }
@@ -304,13 +311,15 @@ export function ToolOutput(props: ToolOutputProps) {
       {props.children ??
         ((state) => (
           <>
-            <div data-tool-heading="">
-              Output
-              <span data-tool-badge="" data-kind-badge="">
-                Preliminary
-              </span>
-              <ToolOutputCopy />
-            </div>
+            <Show when={state.chrome}>
+              <div data-tool-heading="">
+                Output
+                <span data-tool-badge="" data-kind-badge="">
+                  Preliminary
+                </span>
+                <ToolOutputCopy />
+              </div>
+            </Show>
             <ToolOutputBody result={state.result}>
               <Show
                 when={state.kind === "markdown"}
