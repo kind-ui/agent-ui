@@ -24,7 +24,7 @@ const open = async (page: Page) => {
 const token = (page: Page) =>
   page.getByRole("textbox", { name: "Prompt" }).locator('[data-slot="token-input-token"]');
 
-test("the testing helpers open @ and / and pick from them without a person's keys", async ({ page }) => {
+test("the testing helpers pick a nested mention without a person's keys", async ({ page }) => {
   await open(page);
   await page.evaluate((editor) => (window as unknown as Page$).kindTesting.openTrigger(editor, "@"), EDITOR);
   await expect(page.getByRole("group", { name: "People" }).getByRole("option")).toHaveCount(3);
@@ -41,7 +41,10 @@ test("the testing helpers open @ and / and pick from them without a person's key
     await kindTesting.pickTriggerItem(editor, "README.md");
   }, EDITOR);
   await expect(token(page)).toHaveText("README.md");
+});
 
+test("the testing helpers pick a slash command at the start of a draft", async ({ page }) => {
+  await open(page);
   await page.evaluate(async (editor) => {
     const { kindTesting } = window as unknown as Page$;
     await kindTesting.openTrigger(editor, "/", "stat");
