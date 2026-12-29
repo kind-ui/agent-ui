@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { settled } from "../agent-conformance.js";
+import { layerOf } from "../layer.js";
 
 type Fixture = { kindHost: { opened: number; steps: { step: number; reason: string }[] } };
 
@@ -116,6 +117,18 @@ test("an input renderer replaces the input for its kind", async ({ page }) => {
   const input = page.locator('#search [data-slot="kind-tool-input"]');
   await expect(input).toHaveText("Searched for \u201czero downtime deploys\u201d");
   await expect(input.locator('[data-slot="kind-code-block"]:visible')).toHaveCount(0);
+});
+
+test("an input renderer's own Code Block keeps what it drew", async ({ page }, testInfo) => {
+  test.skip(
+    layerOf(testInfo) !== "web",
+    "Only Web Components fill in an input's code block over a renderer's.",
+  );
+  const code = page.locator('#query [data-slot="kind-tool-input"] > kind-code-block');
+  await expect(code).toHaveCount(1);
+  await expect(code).toHaveAttribute("aria-label", "Query");
+  await expect(code).toContainText("select 1");
+  await expect(code).not.toContainText("sql");
 });
 
 test("a file change shows its paths and line counts, with its wire-item input left out", async ({ page }) => {

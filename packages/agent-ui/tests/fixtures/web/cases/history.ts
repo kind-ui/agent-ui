@@ -54,6 +54,17 @@ const history = (root: HTMLElement) => {
     return query;
   });
   registerToolInput("file-change", false);
+  registerToolInput("run_sql", (input, current) => {
+    const code = (current ?? document.createElement("kind-code-block")) as HTMLElement & {
+      code?: string;
+      language?: string;
+    };
+    code.setAttribute("headerless", "");
+    code.ariaLabel = "Query";
+    code.language = "sql";
+    code.code = (input.value as { sql: string }).sql;
+    return code;
+  });
   Object.assign(window, { kindHost: host });
   const page = document.createElement("div");
   page.className = "flex w-full max-w-[36rem] flex-col gap-4 p-6";
@@ -158,6 +169,18 @@ const history = (root: HTMLElement) => {
     }),
     waiting,
     element("kind-tool", "search", { call: webSearch, status: "complete", defaultOpen: true }),
+    // A renderer that draws a Code Block itself, which the Tool must leave as drawn.
+    element("kind-tool", "query", {
+      call: {
+        toolCallId: "query",
+        name: "run_sql",
+        title: "Run a query",
+        dynamic: false,
+        input: { state: "ready", value: { sql: "select 1" } },
+      },
+      status: "running",
+      defaultOpen: true,
+    }),
     element("kind-tool", "edit", {
       call: fileEdit,
       resultKind: "file-change",
