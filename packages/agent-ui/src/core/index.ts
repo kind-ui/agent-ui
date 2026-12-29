@@ -134,6 +134,8 @@ export {
   type ComposerSteerMode,
   type ComposerSteerState,
   type ComposerToken,
+  type ComposerTokenKinds,
+  type ComposerTrigger,
   type ComposerTriggerDriver,
   type ComposerTriggerItem,
   type ComposerTriggerLoader,

@@ -15,11 +15,16 @@
   import { parts } from "./parts.js";
 
   type InputProps = ComponentProps<typeof parts.Input>;
+  type TokenKind = { icon?: Snippet; render?: Snippet<[Token]> };
 
   let {
     children: content,
+    tokenKinds,
     ...props
-  }: ComponentProps<typeof TokenInputEditor> & { children?: Snippet } = $props();
+  }: ComponentProps<typeof TokenInputEditor> & {
+    children?: Snippet;
+    tokenKinds?: Readonly<Record<string, TokenKind>>;
+  } = $props();
 
   // UI SDK Svelte's editor holds Svelte's anchors until it binds, and reads them as typed text when the value changed
   // before then, which emptied a restored draft. The input part syncs the draft into the editor, so it binds only once
@@ -30,7 +35,13 @@
 </script>
 
 {#snippet token(token: Token)}
-  <TokenInputToken>{token.label}<TokenInputTokenRemove /></TokenInputToken>
+  {@render chip(token, tokenKinds?.[token.type])}
+{/snippet}
+
+{#snippet chip(token: Token, kind: TokenKind | undefined)}
+  <TokenInputToken
+    >{@render kind?.icon?.()}{#if kind?.render}{@render kind.render(token)}{:else}{token.label}{/if}<TokenInputTokenRemove
+    /></TokenInputToken>
 {/snippet}
 
 <parts.Input>

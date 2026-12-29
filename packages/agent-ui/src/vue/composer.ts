@@ -5,6 +5,7 @@ import {
   type ComposerSendMenuState,
   type ComposerSendMenuTriggerState,
   type ComposerSteerState,
+  type ComposerTokenKinds,
   type ComposerTriggerMenuState,
   type ComposerTriggerRow,
   type ComposerTriggerSection,
@@ -27,7 +28,17 @@ import {
   TriggerMenuHint,
   TriggerMenuStatus,
 } from "@ui-sdk/vue/trigger-menu";
-import { Comment, defineComponent, Fragment, h, type PropType, type VNode } from "vue";
+import {
+  Comment,
+  defineComponent,
+  Fragment,
+  h,
+  type PropType,
+  type Slot,
+  type SlotsType,
+  type VNode,
+  type VNodeChild,
+} from "vue";
 import { Attachments } from "./attachments.js";
 import { KindMenu, KindMenuContent, KindMenuItem, KindMenuSeparator } from "./internal/menu.js";
 import {
@@ -108,9 +119,6 @@ export const Composer = defineComponent({
   },
 }) as unknown as typeof parts.Root;
 
-const token = ({ token }: { token: Token }) =>
-  h(TokenInputToken, null, () => [token.label, h(TokenInputTokenRemove)]);
-
 /**
  * The prompt, a Token Input. Attributes go to its editor: name it with `aria-label`. Put `ComposerTriggerMenu` in
  * its default slot. To cancel a key, like Enter, use `@keydown.capture`: the Token Input handles keys before a
@@ -119,14 +127,20 @@ const token = ({ token }: { token: Token }) =>
 export const ComposerInput = defineComponent({
   name: "ComposerInput",
   inheritAttrs: false,
-  setup(_, { attrs, slots }) {
+  props: { tokenKinds: Object as PropType<ComposerTokenKinds<VNodeChild>> },
+  setup(props, { attrs, slots }) {
+    const renderToken = ({ token }: { token: Token }) =>
+      h(TokenInputToken, null, () => {
+        const kind = props.tokenKinds?.[token.type];
+        return [kind?.icon, kind?.render ? kind.render(token) : token.label, h(TokenInputTokenRemove)];
+      });
     return () =>
       h(parts.Input, null, {
         render: slots.render,
         default: ({ state }: { state: ComposerInputState }) => [
           h(TokenInput, tokenInputProps(state.tokenInput), {
             default: () => [h(TokenInputEditor, attrs), slots.default?.()],
-            token,
+            token: renderToken,
           }),
           state.hasLengthLimit ? h(parts.LengthAlert) : null,
         ],
@@ -134,7 +148,7 @@ export const ComposerInput = defineComponent({
   },
 });
 
-const triggerItem = (item: ComposerTriggerRow) =>
+const triggerItem = (item: ComposerTriggerRow, renderItem?: (item: ComposerTriggerRow) => VNode[]) =>
   h(
     KindTriggerMenuItem,
     {
@@ -144,11 +158,12 @@ const triggerItem = (item: ComposerTriggerRow) =>
       "aria-label": item.label,
       title: item.description,
     },
-    () => [
-      h("span", { "data-composer-trigger-label": "" }, item.label),
-      item.description ? h("span", { "data-description": "" }, item.description) : null,
-      item.category ? h("span", { "data-composer-category": "", "aria-hidden": "true" }) : null,
-    ],
+    () =>
+      renderItem?.(item) ?? [
+        h("span", { "data-composer-trigger-label": "" }, item.label),
+        item.description ? h("span", { "data-description": "" }, item.description) : null,
+        item.category ? h("span", { "data-composer-category": "", "aria-hidden": "true" }) : null,
+      ],
   );
 
 /**
@@ -158,6 +173,10 @@ const triggerItem = (item: ComposerTriggerRow) =>
 export const ComposerTriggerMenu = defineComponent({
   name: "ComposerTriggerMenu",
   inheritAttrs: false,
+  slots: Object as SlotsType<{
+    item?: (item: ComposerTriggerRow) => VNode[];
+    render?: Slot;
+  }>,
   setup(_, { attrs, slots }) {
     return () =>
       h(parts.TriggerMenu, null, {
@@ -165,7 +184,12 @@ export const ComposerTriggerMenu = defineComponent({
         default: ({ state }: { state: ComposerTriggerMenuState }) =>
           h(
             KindTriggerMenu,
-            { triggers: state.triggers, controller: state.controller, onOpenChange: state.onOpenChange },
+            {
+              triggers: state.triggers,
+              controller: state.controller,
+              onOpenChange: state.onOpenChange,
+              onSelect: state.onSelect,
+            },
             () => [
               h(TriggerMenuHint, { "data-composer-trigger-hint": "" }),
               h(TriggerMenuStatus, { "data-composer-trigger-status": "" }),
@@ -183,9 +207,9 @@ export const ComposerTriggerMenu = defineComponent({
                       "type" in entry
                         ? h(TriggerMenuGroup, { key: `group:${entry.label}` }, () => [
                             h(TriggerMenuGroupLabel, null, () => entry.label),
-                            ...entry.items.map(triggerItem),
+                            ...entry.items.map((item) => triggerItem(item, slots.item)),
                           ])
-                        : triggerItem(entry),
+                        : triggerItem(entry, slots.item),
                     ),
                 }),
               ]),

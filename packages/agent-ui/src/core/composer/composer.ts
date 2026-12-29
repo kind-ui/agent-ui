@@ -40,6 +40,7 @@ import {
   createTriggerMenuController,
   type TriggerDefinition,
   type TriggerMenuController,
+  type TriggerMenuSelectDetails,
 } from "@ui-sdk/core/trigger-menu";
 import { actionSource } from "../action-source.js";
 import type { AttachmentItem, AttachmentsOptions } from "../attachments/index.js";
@@ -71,6 +72,7 @@ import {
   emptyDraft,
   isSubmittable,
   readSavedDraft,
+  sameDraft,
   saveDraft,
 } from "./draft.js";
 import { warnUnplacedChildren } from "./grid.js";
@@ -78,6 +80,7 @@ import { focusedIn, isElsewhere, listenForPagePaste } from "./page-focus.js";
 import {
   type ComposerCommand,
   type ComposerMentionCategory,
+  type ComposerTrigger,
   type ComposerTriggerRow,
   type ComposerTriggerScopes,
   composerTriggers,
@@ -188,6 +191,8 @@ export type ComposerOptions = {
   mentions?: readonly (ComposerTriggerItem | ComposerMentionCategory)[];
   /** What typing `/` at the start of a line suggests. */
   commands?: readonly ComposerCommand[];
+  /** Suggestions for other characters. Built-in mentions and commands take precedence for `@` and `/`. */
+  triggers?: readonly ComposerTrigger[];
   /** The file types to accept, like the `accept` attribute. Other files attach with an error. */
   accept?: string;
   /** The largest file to accept, in bytes. Larger files attach with an error. */
@@ -293,6 +298,7 @@ export type ComposerState = {
   submitOn: "enter" | "mod-enter";
   agentConfirm: boolean;
   mentions: ComposerOptions["mentions"];
+  triggers: ComposerOptions["triggers"];
   commands: ComposerOptions["commands"];
   accept: string | undefined;
   maxSize: number | undefined;
@@ -477,6 +483,7 @@ export type ComposerTriggerMenuState = {
   triggers: TriggerDefinition[];
   controller: TriggerMenuController;
   onOpenChange: (open: boolean) => void;
+  onSelect: (value: string, details: TriggerMenuSelectDetails) => void;
 };
 
 /**
@@ -587,6 +594,7 @@ const presentation = (options: ComposerOptions) => {
     redactSecrets: loadsScanner(options.redactSecrets),
     agentConfirm: options.agentConfirm ?? true,
     mentions: options.mentions,
+    triggers: options.triggers,
     commands: options.commands,
     accept: options.accept,
     maxSize: options.maxSize,
@@ -698,6 +706,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     suggestion: "string",
     redactSecrets: "boolean",
     mentions: "value",
+    triggers: "value",
     commands: "value",
     accept: "string",
     maxSize: "number",
@@ -955,14 +964,38 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     };
     const initialText = fromText(store.get().value.text);
     let returningFromStop = false;
+    let triggerChoice: TextRange | undefined;
+    let triggerSubmit: TextRange | undefined;
+    let awaitingTriggerDraft:
+      | { before: ComposerDraft; next: ComposerDraft; key: string | undefined }
+      | undefined;
 
-    const readInput = () => {
+    const submitTriggerDraft = () => {
+      const request = awaitingTriggerDraft;
+      if (!request) return;
+      const key = draftKey();
+      const value = store.get().value;
+      if (key === request.key && sameDraft(value, request.before)) return;
+      awaitingTriggerDraft = undefined;
+      if (key !== request.key || !sameDraft(value, request.next)) return;
+      queueMicrotask(() => {
+        if (!destroyed && draftKey() === request.key && sameDraft(store.get().value, request.next))
+          tokenInput.editor.submit?.();
+      });
+    };
+
+    const readInput = (submitChoice: boolean) => {
       const segments = tokenInput.getValue();
       const { value } = store.get();
       const text = toText(segments);
       if (text === value.text) return;
-      if (!change("value", { ...value, text, tokens: tokensOf(segments) }, { reason: "input-change" })) {
+      const next = { ...value, text, tokens: tokensOf(segments) };
+      const key = draftKey();
+      if (!change("value", next, { reason: "input-change" })) {
         tokenInput.setValue(fromText(value.text));
+      } else if (submitChoice) {
+        awaitingTriggerDraft = { before: value, next, key };
+        submitTriggerDraft();
       }
     };
     // Only a change of the draft is written: other state can change while the editor holds an edit it hasn't
@@ -983,7 +1016,10 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         const unlisten = tokenInput.editor.subscribe((edit) => {
           // A Token Input that moved to another composer has left this controller, though its edits still reach us.
           if (edit.type !== "input" || tokenInput.getValue() === undefined) return;
-          readInput();
+          const range = triggerSubmit;
+          triggerSubmit = undefined;
+          awaitingTriggerDraft = undefined;
+          readInput(!edit.user && range?.start === edit.range.start && range.end === edit.range.end);
           const query = !edit.user && category === undefined ? triggerController.getQuery() : "";
           const found = readCategory();
           if (!found || !query || matchRanges(found.label, query, "startsWith").length) return;
@@ -997,8 +1033,14 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
               tokenInput.insert(query);
           });
         });
-        const unsubscribe = store.subscribe(writeInput);
+        const unsubscribe = store.subscribe(() => {
+          submitTriggerDraft();
+          writeInput();
+        });
         disconnect = () => {
+          triggerChoice = undefined;
+          triggerSubmit = undefined;
+          awaitingTriggerDraft = undefined;
           unlisten();
           unsubscribe();
           disconnect = undefined;
@@ -1078,23 +1120,58 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
       triggerOpen = open;
       if (!open) setCategory(undefined);
     };
+    const onTriggerSelect = (value: string, details: TriggerMenuSelectDetails) => {
+      const { mentions, commands, triggers } = context.options();
+      if ((details.trigger === "@" && mentions) || (details.trigger === "/" && commands)) return;
+      const trigger = triggers?.find(({ char }) => char === details.trigger);
+      const item = trigger?.items.find((item) => item.value === value);
+      if (!item || !trigger?.onPick) return;
+      const action = trigger.onPick(item);
+      if (action === undefined) details.preventDefault();
+      const event = details.event;
+      if (action === "submit" && !(event && "key" in event && event.key === "Tab")) {
+        const match = details.match;
+        triggerChoice = match;
+        queueMicrotask(() => {
+          if (triggerChoice === match) triggerChoice = undefined;
+          if (triggerSubmit === match) triggerSubmit = undefined;
+        });
+      }
+    };
+    const insertCustom: NonNullable<TriggerDefinition["insert"]> = (item, { match }) => {
+      // UI SDK calls the rule's insert only if no listener canceled or replaced the default.
+      if (triggerChoice === match) triggerSubmit = match;
+      return {
+        type: "mention",
+        value: String(item.value),
+        label: item.label,
+        data: { trigger: match.trigger },
+      };
+    };
     const triggerMenu = memo(
       (
         mentions: ComposerState["mentions"],
         commands: ComposerState["commands"],
+        triggers: ComposerState["triggers"],
       ): ComposerTriggerMenuState => {
         categories = (mentions ?? []).flatMap((mention) =>
           "items" in mention ? [{ value: mention.value, label: mention.label }] : [],
         );
         return {
-          triggers: composerTriggers(mentions, commands, triggerScopes),
+          triggers: composerTriggers(mentions, commands, triggerScopes, triggers, insertCustom),
           controller: triggerController,
           onOpenChange: onTriggerOpen,
+          onSelect: onTriggerSelect,
         };
       },
     );
     const triggerEvents: Record<string, ComposedHandler> = {
       openchange: (detail) => onTriggerOpen((detail as { value: boolean }).value),
+      itemselect: (detail, event) => {
+        if ((event.target as Element).localName !== "ui-trigger-menu") return;
+        const selection = detail as TriggerMenuSelectDetails & { value: string };
+        onTriggerSelect(selection.value, { ...selection, preventDefault: () => event.preventDefault() });
+      },
     };
     // Out of a category, back to every mention: `@Files query` becomes `@` again.
     const triggerBack = () => {
@@ -1450,6 +1527,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
     context.onOptions(() => {
       const key = draftKey();
       if (parkingKey !== key) {
+        awaitingTriggerDraft = undefined;
         const record = holds.get(parkingKey);
         if (record) record.armed = false;
         parkingKey = key;
@@ -1889,7 +1967,7 @@ export const composerPrimitive: ComposerPrimitive = definePrimitive({
         root: (state) => root(state.disabled, state.accept, state.maxSize),
         input: (state) =>
           input(state.submitOn, state.disabled, state.redactSecrets, state.maxLength !== undefined),
-        triggerMenu: (state) => triggerMenu(state.mentions, state.commands),
+        triggerMenu: (state) => triggerMenu(state.mentions, state.commands, state.triggers),
         attachments: (state, props) => {
           const own = attachments(
             state.value.attachments,

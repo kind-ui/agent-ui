@@ -38,6 +38,15 @@ export type ComposerCommand = ComposerTriggerItem & {
   send?: boolean;
 };
 
+/** Suggestions for a host-defined trigger character. */
+export type ComposerTrigger = {
+  char: string;
+  boundary: "start" | "word" | "any";
+  items: readonly ComposerTriggerItem[];
+  /** Return `insert` or `submit` to insert the choice, or nothing to handle it entirely yourself. */
+  onPick?: (item: ComposerTriggerItem) => "insert" | "submit" | void;
+};
+
 export const isCategory = (
   item: ComposerTriggerItem | ComposerMentionCategory,
 ): item is ComposerMentionCategory => "items" in item && item.items !== undefined;
@@ -92,6 +101,8 @@ export function composerTriggers(
   mentions: readonly (ComposerTriggerItem | ComposerMentionCategory)[] | undefined,
   commands: readonly ComposerCommand[] | undefined,
   scopes: ComposerTriggerScopes,
+  custom: readonly ComposerTrigger[] | undefined,
+  insertCustom: NonNullable<TriggerDefinition["insert"]>,
 ): TriggerDefinition[] {
   scopes.clear();
   const keep = (scope: string, rows: Row[]) => {
@@ -167,6 +178,15 @@ export function composerTriggers(
         }),
         commands.map((command) => command.group),
       ),
+    });
+  }
+  for (const { char, boundary, items } of custom ?? []) {
+    if (scopes.has(char)) continue;
+    triggers.push({
+      char,
+      boundary: boundary === "any" ? "anywhere" : boundary,
+      items: listed(char, items),
+      insert: insertCustom,
     });
   }
   return triggers;

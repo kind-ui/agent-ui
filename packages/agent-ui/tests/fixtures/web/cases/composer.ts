@@ -10,6 +10,7 @@ import {
   fixtureMentions,
   history,
   recorder,
+  skillTriggers,
   uploadOptions,
 } from "../../shared/composer.js";
 
@@ -93,6 +94,18 @@ function full(root: HTMLElement, params: URLSearchParams, submitOn: "enter" | "m
     composer.running = false;
   });
   const { onSubmit, onStop } = recorder();
+  const input = root.querySelector("kind-composer-input");
+  if (input && params.has("submit-skill"))
+    input.tokenKinds = { mention: { render: ({ label }) => document.createTextNode(`Skill: ${label}`) } };
+  const triggerMenu = root.querySelector("kind-composer-trigger-menu");
+  if (triggerMenu && params.has("skill-trigger")) {
+    triggerMenu.renderItem = ({ label }) => {
+      const row = document.createElement("strong");
+      row.textContent = `${label} (custom row)`;
+      return row;
+    };
+  }
+  if (params.has("skill-trigger")) composer.triggers = skillTriggers(params);
   Object.assign(composer, {
     mentions: fixtureMentions(params),
     commands: fixtureCommands(params),

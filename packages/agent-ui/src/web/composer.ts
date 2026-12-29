@@ -8,6 +8,8 @@ import {
   type ComposerSendMenuState,
   type ComposerState,
   type ComposerSteerDetails,
+  type ComposerTokenKinds,
+  type ComposerTriggerRow,
   type ComposerValueChangeReason,
   composerPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -104,7 +106,11 @@ function drawTriggerParts(menu: Element, label: string | null): void {
 }
 
 // The list draws its items from data with only their labels, so each gets its description and category mark here.
-function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void {
+function drawTriggerRows(
+  menu: Element,
+  rowOf: ComposerApi["triggerRow"],
+  renderItem: KindComposerTriggerMenuElement["renderItem"],
+): void {
   for (const item of menu.querySelectorAll<HTMLElement>(
     "ui-trigger-menu-item[data-composer-trigger-default]:not([data-composer-row])",
   )) {
@@ -112,6 +118,10 @@ function drawTriggerRows(menu: Element, rowOf: ComposerApi["triggerRow"]): void 
     item.setAttribute("data-composer-row", "");
     if (!row) continue;
     item.ariaLabel = row.label;
+    if (renderItem) {
+      item.replaceChildren(renderItem(row));
+      continue;
+    }
     const label = document.createElement("span");
     label.dataset.composerTriggerLabel = "";
     label.textContent = row.label;
@@ -177,7 +187,10 @@ function drawControls(controls: Element, fit: number | null): void {
 function renderToken(token: Token, host: HTMLElement): void {
   host.innerHTML =
     "<ui-token-input-token><span></span><ui-token-input-token-remove></ui-token-input-token-remove></ui-token-input-token>";
-  (host.querySelector("span") as HTMLSpanElement).textContent = token.label;
+  const label = host.querySelector("span") as HTMLSpanElement;
+  const kind = host.closest("kind-composer-input")?.tokenKinds?.[token.type];
+  if (kind?.icon) label.append(kind.icon.cloneNode(true));
+  label.append(kind?.render ? kind.render(token) : token.label);
 }
 
 /**
@@ -312,12 +325,13 @@ export function defineComposer(): void {
             renderToken,
           });
           api.connectInput();
-          const menu = el.querySelector("kind-composer-trigger-menu ui-trigger-menu");
+          const triggerMenu = el.querySelector("kind-composer-trigger-menu");
+          const menu = triggerMenu?.querySelector("ui-trigger-menu");
           if (menu) {
             const { triggers, controller } = api.partState.triggerMenu(state);
             drawTriggerParts(menu, state.triggerCategory);
             assign(menu, { triggers, controller });
-            drawTriggerRows(menu, api.triggerRow);
+            drawTriggerRows(menu, api.triggerRow, triggerMenu?.renderItem);
           }
           const { controller, open, items } = api.partState.sendMenu(state);
           assign(el.querySelector("kind-composer-send-menu ui-menu"), { controller, open });
@@ -351,9 +365,9 @@ export function defineComposer(): void {
         };
       },
     },
-    input: "kind-composer-input",
+    input: { tag: "kind-composer-input", properties: ["tokenKinds"] },
     "length-alert": "kind-composer-length-alert",
-    "trigger-menu": "kind-composer-trigger-menu",
+    "trigger-menu": { tag: "kind-composer-trigger-menu", properties: ["renderItem"] },
     "trigger-heading": "kind-composer-trigger-heading",
     "trigger-back": "kind-composer-trigger-back",
     attachments: {
@@ -387,7 +401,15 @@ export interface KindComposerElement
   extends UiElement<KindComposerEvents>,
     AttributeProperties<
       typeof composerPrimitive,
-      "api" | "commands" | "defaultValue" | "draftStorage" | "history" | "mentions" | "upload" | "value"
+      | "api"
+      | "commands"
+      | "defaultValue"
+      | "draftStorage"
+      | "history"
+      | "mentions"
+      | "triggers"
+      | "upload"
+      | "value"
     > {
   canStop: boolean;
   /** Whether Send shows beside Stop while `running`, firing `composersteer` with `detail.mode`. */
@@ -396,6 +418,7 @@ export interface KindComposerElement
   set value(value: ComposerDraft | string);
   defaultValue?: ComposerOptions["defaultValue"];
   mentions?: ComposerOptions["mentions"];
+  triggers?: ComposerOptions["triggers"];
   commands?: ComposerOptions["commands"];
   history?: ComposerOptions["history"];
   draftStorage?: ComposerOptions["draftStorage"];
@@ -414,11 +437,21 @@ export interface KindComposerElement
   >;
 }
 
+export interface KindComposerTriggerMenuElement extends HTMLElement {
+  /** Set before opening the menu to replace the contents of each suggestion. */
+  renderItem?: (item: ComposerTriggerRow) => Node;
+}
+
+export interface KindComposerInputElement extends HTMLElement {
+  /** Set before inserting tokens to customize the contents of each chip. */
+  tokenKinds?: ComposerTokenKinds<Node>;
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     "kind-composer": KindComposerElement;
-    "kind-composer-input": HTMLElement;
-    "kind-composer-trigger-menu": HTMLElement;
+    "kind-composer-input": KindComposerInputElement;
+    "kind-composer-trigger-menu": KindComposerTriggerMenuElement;
     "kind-composer-trigger-heading": HTMLElement;
     "kind-composer-trigger-back": HTMLElement;
     "kind-composer-attachments": UiPartElement<

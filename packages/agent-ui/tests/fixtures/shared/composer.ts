@@ -4,10 +4,23 @@ import type {
   ComposerDraft,
   ComposerMentionCategory,
   ComposerOptions,
+  ComposerTrigger,
   ComposerTriggerItem,
 } from "@kind-ui/agent-ui/core";
 import { createLocalStorage, type ValueStorage } from "@ui-sdk/core";
 import { expose } from "./expose.js";
+
+export const skillTriggers = (params: URLSearchParams): ComposerTrigger[] => [
+  {
+    char: "$",
+    boundary: "word",
+    items: [{ value: "format", label: "Format skill" }],
+    onPick: ({ value }) => {
+      expose({ pickedSkill: value });
+      if (params.has("submit-skill")) return "submit";
+    },
+  },
+];
 
 const threads = [
   { value: "thread:launch", label: "Launch checklist" },

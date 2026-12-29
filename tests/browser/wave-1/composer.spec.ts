@@ -16,6 +16,7 @@ type Fixture = {
   unmountComposer(): void;
   composerEditor: ComposerController;
   setHostItems(items: AttachmentItem[]): void;
+  acceptSkillDraft?(): void;
   agent: { act(input: unknown): Promise<{ ok: boolean; error?: string }> };
 };
 
@@ -331,6 +332,93 @@ test("@ lists mentions under their groups; a category lists its own, and Backspa
   await page.keyboard.press("Enter");
   await expect(token(editor)).toHaveText("README.md");
   await expect(editor).not.toContainText("Files");
+});
+
+test("a host trigger calls its handler mid-prompt without inserting a token", async ({ page }, testInfo) => {
+  test.skip(!["react", "web"].includes(layerOf(testInfo)));
+  const editor = await open(page, "case=full&skill-trigger");
+  await editor.click();
+  await page.keyboard.type("Please use $for");
+  await expect(page.getByRole("option", { name: "Format skill" })).toHaveText("Format skill (custom row)");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "pickedSkill"))).toBe("format");
+  await expect(editor).toHaveText("Please use $for");
+});
+
+for (const key of ["Enter", "Tab"]) {
+  test(`a host trigger's submit choice inserts on ${key}${key === "Enter" ? " and sends" : ""}`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(!["react", "web"].includes(layerOf(testInfo)));
+    const editor = await open(page, "case=full&skill-trigger&submit-skill");
+    await editor.click();
+    await page.keyboard.type("Please use $for");
+    await expect(page.getByRole("option", { name: "Format skill" })).toBeVisible();
+    await page.keyboard.press(key);
+    await expect(token(editor)).toHaveText("Skill: Format skill");
+    await expect
+      .poll(() => drafts(page))
+      .toEqual(key === "Enter" ? [expect.stringContaining("Format skill")] : []);
+  });
+}
+
+test("a host trigger sends only after the controlled owner accepts the inserted draft", async ({
+  page,
+}, testInfo) => {
+  test.skip(layerOf(testInfo) !== "react");
+  const editor = await open(page, "case=full&skill-trigger&submit-skill&controlled&defer-skill");
+  await editor.click();
+  await page.keyboard.type("Please use $for");
+  await expect(page.getByRole("option", { name: "Format skill" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  expect(await drafts(page)).toEqual([]);
+  await page.evaluate(() => (window as unknown as Fixture).acceptSkillDraft?.());
+  await expect.poll(() => drafts(page)).toEqual([expect.stringContaining("Format skill")]);
+});
+
+test("a host trigger respects cancellation of the form submit", async ({ page }, testInfo) => {
+  test.skip(!["react", "web"].includes(layerOf(testInfo)));
+  const editor = await open(page, "case=full&skill-trigger&submit-skill");
+  await form(page).evaluate((el) => {
+    el.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        el.setAttribute("data-cancelled-submit", "");
+      },
+      { capture: true, once: true },
+    );
+  });
+  await editor.click();
+  await page.keyboard.type("Please use $for");
+  await expect(page.getByRole("option", { name: "Format skill" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(form(page)).toHaveAttribute("data-cancelled-submit", "");
+  expect(await drafts(page)).toEqual([]);
+});
+
+test("a host trigger does not submit a replacement supplied by an itemselect listener", async ({
+  page,
+}, testInfo) => {
+  test.skip(layerOf(testInfo) !== "web");
+  const editor = await open(page, "case=full&skill-trigger&submit-skill");
+  await page.locator("ui-trigger-menu").evaluate((menu) => {
+    menu.addEventListener(
+      "itemselect",
+      (event) => {
+        event.preventDefault();
+        (event as CustomEvent<{ insert(text: string): void }>).detail.insert("alternative plain text");
+      },
+      { once: true },
+    );
+  });
+  await editor.click();
+  await page.keyboard.type("Please use $for");
+  await expect(page.getByRole("option", { name: "Format skill" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveText("Please use alternative plain text");
+  expect(await drafts(page)).toEqual([]);
 });
 
 test("a mention query carries into the category and filters even a child sharing its id", async ({

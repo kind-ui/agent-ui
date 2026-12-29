@@ -119,6 +119,29 @@ const commands = [
 ];
 ```
 
+### Custom Triggers
+
+Pass `triggers` to offer suggestions for another character. Use `boundary: "word"` to open at the start of the prompt or after whitespace, `"start"` to open only at the start of the prompt, or `"any"` to also open next to other text. Built-in mentions and commands take precedence when configured.
+
+```ts
+const triggers = [
+  {
+    char: "$",
+    boundary: "word",
+    items: [{ value: "format", label: "Format skill" }],
+    onPick(item) {
+      selectSkill(item.value);
+    },
+  },
+] satisfies ComposerTrigger[];
+```
+
+Typing `Use $for` offers **Format skill**. The callback above handles the choice without changing the draft. Omit `onPick` or return `"insert"` to insert a token. Return `"submit"` to send after insertion. If you control `value`, accept the draft passed to `onValueChange` unchanged to allow the send; a replacement draft won't be sent automatically. In React, Vue, Svelte and Solid, pass `triggers` as a prop. In Web Components, set it as a property on `kind-composer`.
+
+To draw your own suggestion contents, use `renderItem` on `ComposerTriggerMenu` in React, Svelte and Solid, or the `#item="item"` slot in Vue. In Web Components, set `kind-composer-trigger-menu.renderItem` to a function that returns a DOM node before opening the menu. The menu still owns the option's name and selection. Tab inserts a suggestion without sending it.
+
+To customize the inserted chips, pass `tokenKinds` to `ComposerInput`, keyed by token type (for example, `mention` or `command`). An entry's `icon` appears before the label, and `render(token)` can replace the label. React and Vue accept a node for `icon`; Solid takes a function that creates one. In Svelte, both are snippets. In Web Components, set `kind-composer-input.tokenKinds` before inserting tokens and return a DOM node from `render`. Chip removal and draft text are unchanged.
+
 ### Testing Mentions and Commands
 
 The suggestions open only on input the browser trusts, so a test that fires its own events or fills the field can't open them, and one that types needs the caret in the right place first. `@kind-ui/agent-ui/testing` opens and picks from them with none of that: `openTrigger(target, "@", query?)` opens a composer's menu, `pickTriggerItem(target, valueOrLabel)` chooses an item as Enter does, waiting for items that load, and `triggerItems(target)` lists what the menu holds. The target is the composer, an element inside it, or a selector for one. Choosing a category lists its items, which a second `pickTriggerItem` chooses from.
