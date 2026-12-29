@@ -335,7 +335,16 @@ const cases = {
   threadList: {
     options: {
       threads: [
-        { id: "a", title: "A", href: "#a", pinned: true, status: "running", summary: "Reading `a.ts`" },
+        {
+          id: "a",
+          title: "A",
+          href: "#a",
+          pinned: true,
+          status: "running",
+          summary: "Reading `a.ts`",
+          icon: "/a.svg",
+          meta: ["main"],
+        },
         { id: "b", title: "B", status: "complete", updatedAt: "2026-11-18T08:00:00Z" },
         { id: "c", title: "C", status: "complete", updatedAt: "2026-11-17T08:00:00Z" },
       ],
@@ -345,10 +354,14 @@ const cases = {
       onRename: noop,
       onDelete: noop,
       hoverPreview: true,
+      collapsibleGroups: true,
     },
     keys: {
       heading: ["heading:pinned", "heading:done"],
       "heading-cell": ["heading:pinned", "heading:done"],
+      "group-toggle": ["heading:pinned", "heading:done"],
+      "row-icon": ["a"],
+      meta: ["a"],
       ...Object.fromEntries(
         ["row", "link-cell", "link", "status", "summary", "time", "editor", "more-cell", "more"].map(
           (slot) => [slot, ["a"]],

@@ -2,6 +2,7 @@ import {
   foldLabel,
   reorderHelp,
   type ThreadListApi,
+  type ThreadListCollapseDetails,
   type ThreadListEntry,
   type ThreadListLoadReason,
   type ThreadListMenuContentState,
@@ -9,6 +10,7 @@ import {
   type ThreadListPreviewState,
   type ThreadListReason,
   type ThreadListReorderDetails,
+  type ThreadListRowAction,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
@@ -27,7 +29,12 @@ import type {
 } from "@ui-sdk/web/events";
 import "@ui-sdk/web/hover-card";
 import { defineInternalAlertDialog } from "./internal/alert-dialog.js";
-import { defineInternalMenu, menuElement as element, placeMenuChild as place } from "./internal/menu.js";
+import {
+  defineInternalMenu,
+  menuElement as element,
+  menuIcon,
+  placeMenuChild as place,
+} from "./internal/menu.js";
 
 const DEFAULT_PARTS = `<kind-thread-list-new><button><span data-thread-list-icon="new" aria-hidden="true"></span>New chat</button></kind-thread-list-new><kind-thread-list-empty></kind-thread-list-empty><kind-thread-list-viewport><kind-thread-list-grid><div></div></kind-thread-list-grid><kind-thread-list-end></kind-thread-list-end></kind-thread-list-viewport><kind-thread-list-menu><kind-internal-menu><ui-menu><kind-thread-list-menu-content><ui-menu-content align="end" side-offset="4" data-agent-hidden></ui-menu-content></kind-thread-list-menu-content></ui-menu></kind-internal-menu></kind-thread-list-menu><kind-thread-list-dialog><kind-internal-alert-dialog><ui-alert-dialog><ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop><ui-alert-dialog-content hidden><ui-alert-dialog-title></ui-alert-dialog-title><ui-alert-dialog-description></ui-alert-dialog-description><div data-thread-list-answers><kind-thread-list-dialog-error>Couldn't delete. Try again.</kind-thread-list-dialog-error><kind-thread-list-dialog-cancel><button>Cancel</button></kind-thread-list-dialog-cancel><kind-thread-list-dialog-delete><button>Delete</button></kind-thread-list-dialog-delete></div></ui-alert-dialog-content></ui-alert-dialog></kind-internal-alert-dialog></kind-thread-list-dialog><kind-thread-list-instructions></kind-thread-list-instructions><kind-thread-list-preview-card></kind-thread-list-preview-card>`;
 
@@ -124,7 +131,9 @@ const drawTime = (row: Element, time: ThreadListTimeState) => {
 const newRow = (document: Document, id: string, card: string | undefined) => {
   const anchor = element(document, "a");
   anchor.append(
+    element(document, "kind-thread-list-row-icon", { value: id }),
     element(document, "span", { "data-thread-list-title": "" }),
+    element(document, "kind-thread-list-meta", { value: id }),
     element(document, "kind-thread-list-status", { value: id }),
     element(document, "kind-thread-list-unread", { value: id }),
   );
@@ -168,11 +177,27 @@ const drawEntry = (row: Element, entry: ThreadListEntry) => {
   if (entry.type === "heading") {
     const cell = row.querySelector(":scope > kind-thread-list-heading-cell");
     if (!cell) return;
+    const document = cell.ownerDocument;
+    // With `collapsibleGroups`, the words sit in the group's toggle.
+    let target: Element = cell;
+    if (entry.collapsed !== undefined) {
+      let button = cell.querySelector(":scope > kind-thread-list-group-toggle > button");
+      if (!button) {
+        const toggle = element(document, "kind-thread-list-group-toggle", { value: entry.key });
+        button = element(document, "button");
+        toggle.append(button);
+        cell.replaceChildren(toggle);
+      }
+      target = button;
+    } else if (cell.querySelector(":scope > kind-thread-list-group-toggle")) cell.replaceChildren();
     const count = entry.count === undefined ? "" : String(entry.count);
-    if (cell.textContent === (count ? `${entry.label} ${count}` : entry.label)) return;
-    cell.replaceChildren(
+    if (target.textContent === (count ? `${entry.label} ${count}` : entry.label)) return;
+    target.replaceChildren(
+      ...(target === cell
+        ? []
+        : [element(document, "span", { "data-thread-list-icon": "chevron", "aria-hidden": "true" })]),
       entry.label,
-      ...(count ? [" ", element(cell.ownerDocument, "span", { "data-thread-list-count": "" }, count)] : []),
+      ...(count ? [" ", element(document, "span", { "data-thread-list-count": "" }, count)] : []),
     );
     return;
   }
@@ -188,6 +213,25 @@ const drawEntry = (row: Element, entry: ThreadListEntry) => {
   }
   const text = row.querySelector("[data-thread-list-title]");
   if (text && text.textContent !== entry.thread.title) text.textContent = entry.thread.title;
+  drawIcon(row.querySelector("kind-thread-list-row-icon"), entry.thread.icon);
+  drawMeta(row.querySelector("kind-thread-list-meta"), entry.thread.meta);
+};
+
+/** The image at a thread's `icon` URL, unless the host wrote the icon part's content. */
+const drawIcon = (part: Element | null, icon: string | undefined) => {
+  if (!icon || !ownedOrEmpty(part)) return;
+  const image =
+    part.querySelector("img") ?? part.appendChild(element(part.ownerDocument, "img", { alt: "" }));
+  if (image.getAttribute("src") !== icon) image.setAttribute("src", icon);
+};
+
+/** A badge for each of a thread's `meta`. */
+const drawMeta = (part: Element | null, meta: readonly string[] | undefined) => {
+  if (!meta?.length || !ownedOrEmpty(part)) return;
+  if ([...part.children].map((chip) => chip.textContent).join("\u0000") === meta.join("\u0000")) return;
+  part.replaceChildren(
+    ...meta.map((item) => element(part.ownerDocument, "span", { "data-kind-badge": "" }, item)),
+  );
 };
 
 // Each grid's row elements by key, so drawing reads no attributes, and the preview card they were made for.
@@ -252,13 +296,13 @@ const drawActions = (content: Element, actions: ThreadListMenuContentState["acti
   for (const action of actions) {
     let item = items.get(action.value);
     items.delete(action.value);
-    if (!item) {
-      item = element(document, "ui-menu-item", { value: action.value });
-      item.toggleAttribute("data-destructive", action.value === "delete");
-    }
+    if (!item) item = element(document, "ui-menu-item", { value: action.value });
+    item.toggleAttribute("data-destructive", !!action.destructive);
     if (item.textContent !== action.label)
       item.replaceChildren(
-        element(document, "span", { "data-thread-list-icon": action.value, "aria-hidden": "true" }),
+        action.icon === undefined
+          ? element(document, "span", { "data-thread-list-icon": action.value, "aria-hidden": "true" })
+          : menuIcon(document, action.icon),
         action.label,
       );
     place(content, item, previous ? previous.nextElementSibling : content.firstElementChild);
@@ -352,7 +396,9 @@ const drawPreviewCard = (el: Element, state: ThreadListState, api: ThreadListApi
  * (`threadselect`, cancel it to route without following the link), `can-new` (`threadnew`), `can-rename`
  * (`threadrename`, with the title as `detail.title`), `can-pin` (`pinchange`), `can-share` (`threadshare`),
  * `can-archive` (`threadarchive`), `can-unarchive` (`threadunarchive`), `can-delete` (`threaddelete`),
- * `can-load-more` (`loadmore`) and `can-reorder` (`threadreorder`, with `detail.order`). Set `toaster` to your
+ * `can-load-more` (`loadmore`) and `can-reorder` (`threadreorder`, with `detail.order`). Set `rowActions` for your own
+ * menu items (`rowaction`, with `detail.threadId`), and `collapsible-groups` for headings that fold their rows
+ * (`collapsedgroupschange`; set `collapsedGroups` to control them). Set `toaster` to your
  * Toaster's queue for Undo after archive, and `hover-preview` for the preview card. Call `event.detail.waitUntil(promise)` on `threadrename` and `threaddelete` to lock
  * renaming, or keep the dialog open, until it settles, and on `threadarchive` and `threadunarchive` to bring the
  * thread back if it rejects.
@@ -403,6 +449,17 @@ export function defineThreadList(): void {
           ...(!canDelete && { onDelete: undefined }),
           ...(!canLoadMore && { onLoadMore: undefined }),
           ...(!canReorder && { onReorder: undefined }),
+          // `@ui-sdk/web` makes an event of a value and its details, so the thread, the callback's second argument,
+          // joins the details here.
+          onRowAction: (id: string, threadId: string, details: ChangeDetails<ThreadListReason>) => {
+            const { cancel, canceled: _, ...rest } = details;
+            const event = new CustomEvent("rowaction", {
+              detail: { ...rest, value: id, threadId },
+              cancelable: true,
+              composed: true,
+            });
+            if (!el.dispatchEvent(event)) cancel();
+          },
         };
       },
       // Native `select` bubbles from the rename field, and the inner menu and dialog fire events of their own.
@@ -417,6 +474,7 @@ export function defineThreadList(): void {
         onDelete: "threaddelete",
         onLoadMore: "loadmore",
         onReorder: "threadreorder",
+        onCollapsedGroupsChange: "collapsedgroupschange",
       },
       render: (el, instance) => {
         if (!el.firstElementChild) el.innerHTML = DEFAULT_PARTS;
@@ -471,6 +529,7 @@ export function defineThreadList(): void {
     grid: { tag: "kind-thread-list-grid", target: wrappedChild("div"), display: "contents" },
     heading: "kind-thread-list-heading",
     "heading-cell": "kind-thread-list-heading-cell",
+    "group-toggle": { tag: "kind-thread-list-group-toggle", target: wrappedButton, display: "contents" },
     row: "kind-thread-list-row",
     "link-cell": "kind-thread-list-link-cell",
     // The `a` sits in a `ui-hover-card-trigger` with `hover-preview`.
@@ -481,6 +540,8 @@ export function defineThreadList(): void {
         (el.firstElementChild as HTMLElement | null),
       display: "contents",
     },
+    "row-icon": "kind-thread-list-row-icon",
+    meta: "kind-thread-list-meta",
     status: "kind-thread-list-status",
     unread: "kind-thread-list-unread",
     summary: "kind-thread-list-summary",
@@ -519,13 +580,23 @@ export type KindThreadListEvents = {
   threaddelete: CustomEvent<{ value: string } & ActionDetails & Pick<UiActionDetail, "waitUntil">>;
   loadmore: CustomEvent<{ reason: ThreadListLoadReason }>;
   threadreorder: CustomEvent<{ value: string } & ThreadListReorderDetails>;
+  rowaction: CustomEvent<{ value: string } & ActionDetails & { threadId: string }>;
+  collapsedgroupschange: UiDetailedChangeEvent<string[], ThreadListCollapseDetails>;
   openchange: UiChangeEvent<boolean, MenuOpenChangeReason | AlertDialogOpenChangeReason>;
 };
 
 export interface KindThreadListElement
   extends UiElement<KindThreadListEvents>,
-    AttributeProperties<typeof threadListPrimitive, "threads" | "groupLabels" | "toaster"> {
+    AttributeProperties<
+      typeof threadListPrimitive,
+      "threads" | "groupLabels" | "toaster" | "rowActions" | "collapsedGroups" | "defaultCollapsedGroups"
+    > {
   threads?: ThreadListOptions["threads"];
+  /** Your own items in each row's menu, which fire `rowaction` with the thread as `detail.threadId`. */
+  rowActions?: readonly ThreadListRowAction[];
+  /** With `collapsible-groups`, the folded groups' keys; a toggle fires `collapsedgroupschange`. */
+  collapsedGroups?: ThreadListOptions["collapsedGroups"];
+  defaultCollapsedGroups?: ThreadListOptions["defaultCollapsedGroups"];
   groupLabels?: ThreadListOptions["groupLabels"];
   toaster?: ThreadListOptions["toaster"];
   /** Whether following a link fires `threadselect`, and agents may `select`. */
@@ -558,6 +629,9 @@ declare global {
     "kind-thread-list-grid": HTMLElement;
     "kind-thread-list-heading": HTMLElement;
     "kind-thread-list-heading-cell": HTMLElement;
+    "kind-thread-list-group-toggle": HTMLElement;
+    "kind-thread-list-row-icon": HTMLElement;
+    "kind-thread-list-meta": HTMLElement;
     "kind-thread-list-row": HTMLElement;
     "kind-thread-list-link-cell": HTMLElement;
     "kind-thread-list-link": HTMLElement;

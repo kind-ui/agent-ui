@@ -144,6 +144,13 @@ export interface Thread {
   unread?: boolean;
   /** The text that matched a search. */
   snippet?: string;
+  /**
+   * An icon before the title, like the model's logo: an image URL, or a name that a `ThreadListRowIcon` you render
+   * turns into one. Decorative: the title names the row.
+   */
+  icon?: string;
+  /** Short labels shown as chips after the title, like a branch or a model. They join the row's name. */
+  meta?: readonly string[];
 }
 
 export interface TaskItem {

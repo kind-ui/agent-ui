@@ -2,11 +2,14 @@ import {
   type MenuPartState,
   type ThreadListDialogState,
   type ThreadListGridState,
+  type ThreadListGroupState,
   type ThreadListInstructionsState,
   type ThreadListLinkState,
   type ThreadListMenuContentState,
+  type ThreadListMetaState,
   type ThreadListPreviewCardState,
   type ThreadListPreviewState,
+  type ThreadListRowIconState,
   type ThreadListState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
@@ -34,7 +37,14 @@ import {
   KindAlertDialogDescription,
   KindAlertDialogTitle,
 } from "./internal/alert-dialog.js";
-import { KindMenu, KindMenuContent, KindMenuItem, menuProps } from "./internal/menu.js";
+import {
+  KindMenu,
+  KindMenuContent,
+  KindMenuItem,
+  KindMenuItemIcon,
+  kindIcon,
+  menuProps,
+} from "./internal/menu.js";
 
 // `@ui-sdk/vue`'s `createParts` hands the primitive an emitter for every callback, whether or not anything listens, so
 // the callbacks whose presence offers an action (New chat, the menu's items, `select`, loading more, moving) are
@@ -62,9 +72,12 @@ const parts = createParts(primitive, {
   grid: "div",
   heading: "div",
   "heading-cell": "div",
+  "group-toggle": "button",
   row: "div",
   "link-cell": "div",
   link: "a",
+  "row-icon": "span",
+  meta: "span",
   status: "span",
   unread: "span",
   summary: "span",
@@ -125,12 +138,30 @@ export const ThreadListEmpty = withDefault(
   ({ state }: { state: { text: string } }) => state.text,
 );
 
-const heading = ({ state }: { state: { label: string; count: string } }) =>
+const groupLabel = ({ state }: { state: { label: string; count: string } }) =>
   state.count ? [state.label, " ", h("span", { "data-thread-list-count": "" }, state.count)] : state.label;
 
+const groupToggle = ({ state }: { state: ThreadListGroupState }): VNodeChild => [
+  h("span", { "data-thread-list-icon": "chevron", "aria-hidden": "true" }),
+  groupLabel({ state }),
+];
+
 /**
- * A group's heading, by its row key, with its count when grouped by status. A Vue component updates only when its
- * props change, as React's `memo` does.
+ * Folds or unfolds a group's rows, by its heading's row key, with `collapsibleGroups`. A chevron, the group's words and
+ * its count unless you pass a slot, which gets `{ state: { value, group, label, count, collapsible, collapsed } }`.
+ */
+export const ThreadListGroupToggle = withDefault(
+  "ThreadListGroupToggle",
+  parts.GroupToggle,
+  groupToggle as never,
+);
+
+const heading = ({ state }: { state: ThreadListGroupState }) =>
+  state.collapsible ? h(ThreadListGroupToggle, { value: state.value }) : groupLabel({ state });
+
+/**
+ * A group's heading, by its row key, with its count when grouped by status, and with `collapsibleGroups` a
+ * `ThreadListGroupToggle` holding them. A Vue component updates only when its props change, as React's `memo` does.
  */
 export const ThreadListHeading = defineComponent({
   name: "ThreadListHeading",
@@ -187,8 +218,24 @@ const summary = ({ state }: { state: ThreadListSummaryState }) => {
   return pieces.length > 0 ? [state.lead, " · ", ...pieces] : state.lead;
 };
 
+const rowIcon = ({ state }: { state: ThreadListRowIconState }) => h("img", { src: state.icon, alt: "" });
+
+/**
+ * Before a thread's title while it has an `icon`: the image at that URL unless you pass a slot, which gets
+ * `{ state: { value, icon } }` and can turn a name into an icon, like a model's mark.
+ */
+export const ThreadListRowIcon = withDefault("ThreadListRowIcon", parts.RowIcon, rowIcon as never);
+
+const meta = ({ state }: { state: ThreadListMetaState }) =>
+  state.items.map((item, index) => h("span", { key: index, "data-kind-badge": "" }, item));
+
+/** After a thread's title while it has `meta`: a badge for each, unless you pass a slot, which gets `{ state: { items } }`. */
+export const ThreadListMeta = withDefault("ThreadListMeta", parts.Meta, meta as never);
+
 const linkContent = ({ state }: { state: ThreadListLinkState }) => [
+  h(ThreadListRowIcon, { value: state.value }),
   h("span", { "data-thread-list-title": "" }, state.title),
+  h(ThreadListMeta, { value: state.value }),
   h(parts.Status, { value: state.value }),
   h(parts.Unread, { value: state.value }),
   h(parts.Summary, { value: state.value }, stable(summary)),
@@ -325,14 +372,20 @@ const items = (state: ThreadListMenuContentState) =>
       {
         key: action.value,
         value: action.value,
-        "data-destructive": action.value === "delete" ? "" : undefined,
+        "data-destructive": action.destructive ? "" : undefined,
       },
-      () => [h("span", { "data-thread-list-icon": action.value, "aria-hidden": "true" }), action.label],
+      () => [
+        action.icon === undefined
+          ? h("span", { "data-thread-list-icon": action.value, "aria-hidden": "true" })
+          : h(KindMenuItemIcon, null, () => kindIcon(action.icon)),
+        action.label,
+      ],
     ),
   );
 
 /**
- * UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, Archive and Delete, as set. A default slot,
+ * UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, your `rowActions`, Archive and Delete, as
+ * set (Unarchive, your `rowActions` and Delete in the archived view). A default slot,
  * given `{ state: { finalFocus, thread, actions } }`, replaces the items. Attributes go to the `MenuContent`.
  */
 export const ThreadListMenuContent = defineComponent({

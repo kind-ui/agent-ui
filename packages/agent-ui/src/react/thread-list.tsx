@@ -2,10 +2,13 @@
 
 import {
   type ThreadListGridState,
+  type ThreadListGroupState,
   type ThreadListInstructionsState,
   type ThreadListLinkState,
   type ThreadListMenuContentState,
+  type ThreadListMetaState,
   type ThreadListPreviewState,
+  type ThreadListRowIconState,
   type ThreadListSummaryState,
   type ThreadListTimeState,
   threadListPrimitive,
@@ -20,7 +23,7 @@ import {
   KindAlertDialogDescription,
   KindAlertDialogTitle,
 } from "./internal/alert-dialog.js";
-import { KindMenu, KindMenuContent, KindMenuItem } from "./internal/menu.js";
+import { KindMenu, KindMenuContent, KindMenuItem, KindMenuItemIcon, kindIcon } from "./internal/menu.js";
 
 const parts = createParts(threadListPrimitive, {
   root: "nav",
@@ -29,9 +32,12 @@ const parts = createParts(threadListPrimitive, {
   grid: "div",
   heading: "div",
   "heading-cell": "div",
+  "group-toggle": "button",
   row: "div",
   "link-cell": "div",
   link: "a",
+  "row-icon": "span",
+  meta: "span",
   status: "span",
   unread: "span",
   summary: "span",
@@ -129,8 +135,8 @@ const DEFAULT_ROWS = ({ visible, rows }: ThreadListGridState) =>
 export type ThreadListHeadingProps = ComponentProps<typeof parts.Heading>;
 
 /**
- * A group's heading, by its row key, with its count when grouped by status. Memoized, so rows that didn't change aren't
- * rendered again.
+ * A group's heading, by its row key, with its count when grouped by status, and with `collapsibleGroups` a
+ * `ThreadListGroupToggle` holding them. Memoized, so rows that didn't change aren't rendered again.
  */
 export const ThreadListHeading = memo(function ThreadListHeading(props: ThreadListHeadingProps) {
   return (
@@ -140,7 +146,10 @@ export const ThreadListHeading = memo(function ThreadListHeading(props: ThreadLi
   );
 });
 
-const HEADING = ({ label, count }: { label: string; count: string }) => (
+const HEADING = (state: ThreadListGroupState) =>
+  state.collapsible ? <ThreadListGroupToggle value={state.value} /> : GROUP_LABEL(state);
+
+const GROUP_LABEL = ({ label, count }: ThreadListGroupState) => (
   <>
     {label}
     {count && (
@@ -151,6 +160,23 @@ const HEADING = ({ label, count }: { label: string; count: string }) => (
     )}
   </>
 );
+
+const GROUP_TOGGLE = (state: ThreadListGroupState) => (
+  <>
+    <span data-thread-list-icon="chevron" aria-hidden="true" />
+    {GROUP_LABEL(state)}
+  </>
+);
+
+export type ThreadListGroupToggleProps = ComponentProps<typeof parts.GroupToggle>;
+
+/**
+ * Folds or unfolds a group's rows, by its heading's row key, with `collapsibleGroups`. A chevron, the group's words and
+ * its count unless you pass children.
+ */
+export function ThreadListGroupToggle({ children = GROUP_TOGGLE, ...props }: ThreadListGroupToggleProps) {
+  return <parts.GroupToggle {...props}>{children}</parts.GroupToggle>;
+}
 
 export type ThreadListFoldProps = ComponentProps<typeof parts.FoldRow>;
 
@@ -222,12 +248,40 @@ export function ThreadListLink({ children = DEFAULT_LINK, ...props }: ThreadList
 
 const DEFAULT_LINK = ({ value, title }: ThreadListLinkState) => (
   <>
+    <ThreadListRowIcon value={value} />
     <span data-thread-list-title="">{title}</span>
+    <ThreadListMeta value={value} />
     <parts.Status value={value} />
     <parts.Unread value={value} />
     <parts.Summary value={value}>{SUMMARY}</parts.Summary>
   </>
 );
+
+export type ThreadListRowIconProps = ComponentProps<typeof parts.RowIcon>;
+
+/**
+ * Before a thread's title while it has an `icon`: the image at that URL unless you pass children, a function of
+ * `{ value, icon }` that can turn a name into an icon, like a model's mark.
+ */
+export function ThreadListRowIcon({ children = ROW_ICON, ...props }: ThreadListRowIconProps) {
+  return <parts.RowIcon {...props}>{children}</parts.RowIcon>;
+}
+
+const ROW_ICON = ({ icon }: ThreadListRowIconState) => <img src={icon} alt="" />;
+
+export type ThreadListMetaProps = ComponentProps<typeof parts.Meta>;
+
+/** After a thread's title while it has `meta`: a badge for each, unless you pass children. */
+export function ThreadListMeta({ children = META, ...props }: ThreadListMetaProps) {
+  return <parts.Meta {...props}>{children}</parts.Meta>;
+}
+
+const META = ({ items }: ThreadListMetaState) =>
+  items.map((item, index) => (
+    <span key={index} data-kind-badge="">
+      {item}
+    </span>
+  ));
 
 const codePieces = (pieces: string[]) =>
   pieces.map((piece, index) =>
@@ -307,7 +361,10 @@ export type ThreadListMenuContentProps = Omit<ComponentProps<typeof KindMenuCont
   children?: (state: ThreadListMenuContentState) => ReactNode;
 };
 
-/** UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, Archive and Delete, as set. */
+/**
+ * UI SDK's `MenuContent` with Rename, Pin or Unpin, Move up and down, Share, your `rowActions`, Archive and Delete, as
+ * set; Unarchive, your `rowActions` and Delete in the archived view.
+ */
 export function ThreadListMenuContent({ children = DEFAULT_ITEMS, ...props }: ThreadListMenuContentProps) {
   return (
     <parts.MenuContent>
@@ -333,9 +390,13 @@ const DEFAULT_ITEMS = ({ actions }: ThreadListMenuContentState) =>
     <KindMenuItem
       key={action.value}
       value={action.value}
-      data-destructive={action.value === "delete" ? "" : undefined}
+      data-destructive={action.destructive ? "" : undefined}
     >
-      <span data-thread-list-icon={action.value} aria-hidden="true" />
+      {action.icon === undefined ? (
+        <span data-thread-list-icon={action.value} aria-hidden="true" />
+      ) : (
+        <KindMenuItemIcon>{kindIcon(action.icon)}</KindMenuItemIcon>
+      )}
       {action.label}
     </KindMenuItem>
   ));
