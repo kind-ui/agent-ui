@@ -55,6 +55,8 @@ Pass `onRestore` to show **Restore checkpoint**. Pressing it opens the dialog, w
 
 Only the dialog's **Restore** calls `onRestore`, with `details.source` saying how it was pressed. Return a promise to keep the dialog open until it settles: **Restore** shows a running mark beside its label and the dialog is marked busy, both answers are disabled meanwhile, a second press calls nothing, and Escape waits. When it resolves, the dialog closes and focus returns to **Restore checkpoint**. A rejection keeps the dialog open with "Couldn't restore. Try again." beside the answers, and screen readers hear "Checkpoint not restored".
 
+If your host tracks the restore without a promise, pass `restoring={false}` from the start. After confirmation, the dialog stays busy even before your host sets `restoring` to `true`. On success, set `restored` to close the dialog. To allow a retry, set `restoring` back to `false` after it was `true`, without setting `restored`.
+
 Pass `restoreText` to give the person's words back once a restore that brings back the conversation resolves, like the message the checkpoint sits above. It goes into the [Composer](../(composer)/composer.mdx) beside the checkpoint, or the first one in the conversation around it, at the end of any draft, with focus in the editor, ready to edit and send again.
 
 If your app owns the scroller, pass its [follow controller](../(chat)/conversation.mdx#use-your-own-scroller) as `followController`. A successful conversation restore pins the view to the latest message. Code-only restores and failed restores leave the view alone. On Web Components, set `followController` as a property.
@@ -80,6 +82,23 @@ Pass `scopes` to let the person choose: `"both"` reads **Code and conversation**
 When this checkpoint can't bring back a scope you offer, like a code snapshot that expired, pass `unavailableScopes` with the reason: `{ both: "The code snapshot expired." }`. That radio is disabled with its reason under its label, which screen readers hear in its name, and the dialog starts on the first scope that can be restored.
 
 At 390 px the dialog docks to the bottom of the screen, and its radios stack.
+
+### Custom Restore Choices
+
+Use `restoreChoices` instead of `scopes` when the choices come from your app. Give each choice a unique `id`, a `label`, and, if needed, a `description` shown under the label. The first choice starts selected, and `onRestore` receives the selected ID instead of a details object.
+
+```tsx
+<Checkpoint
+  description="Before editing auth.ts"
+  restoreChoices={[
+    { id: "snapshot", label: "Save point" },
+    { id: "local", label: "Local history", description: "Keeps untracked files." },
+  ]}
+  onRestore={(choiceId) => restoreSnapshot(choiceId)}
+/>
+```
+
+Use `confirmDescription` to explain what the choices undo. The built-in scope descriptions, `restoreText`, and `followController` apply only when using the built-in scopes.
 
 ### Compare
 
@@ -114,14 +133,16 @@ The dialog rises and fades in, its backdrop and the tooltip fade, and "Restored"
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/checkpoint/checkpoint.ts" name="CheckpointOptions" />
 
+For custom choices, `CheckpointChoiceOptions` takes `restoreChoices` and an `onRestore` callback that receives the chosen ID instead of the built-in scope details.
+
 <FrameworkNames name="checkpoint" />
 
 ### Agent
 
-An agent connected with `createAgent` finds the checkpoint by its label and reads whether its dialog is open. Its `restore` opens the dialog, the same as a press, and is offered only while **Restore checkpoint** is enabled and the dialog is closed. While the dialog is open, `setScope` chooses a scope by value (offered when there's a choice) and `compare` calls `onCompare`. It never calls `onRestore`: only the dialog's **Restore** does, and an agent pressing that always needs a person to confirm, unless the host's `allow` lets it through. While `agentConfirm` is on, `restore` and every other action on the checkpoint need a person too.
+An agent connected with `createAgent` finds the checkpoint by its label and reads whether its dialog is open. Its `restore` opens the dialog, the same as a press, and is offered only while **Restore checkpoint** is enabled and the dialog is closed. While the dialog is open, `setScope` chooses a scope or a custom choice ID (offered when there's a choice and no restore is pending) and `compare` calls `onCompare`. It never calls `onRestore`: only the dialog's **Restore** does, and an agent pressing that always needs a person to confirm, unless the host's `allow` lets it through. While `agentConfirm` is on, `restore` and every other action on the checkpoint need a person too.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/checkpoint/checkpoint.ts" name="CheckpointAgentActions" type='Pick<CheckpointApi, "restore" | "setScope" | "compare">' />
 
 <Caption>
-  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-checkpoint>`, props are kebab-case attributes, so `disabledReason` is `disabled-reason`, and `open` is a property too. `scopes` and `changes` are properties. Enabling Restore needs the `can-restore` attribute, and the dialog's Restore fires `restore` with the scope in `event.detail.value.scope`: call `event.detail.waitUntil(promise)` to keep the dialog open. Compare needs `can-compare` and fires `compare`. The element fills in its parts when it has no children.
+  Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-checkpoint>`, props are kebab-case attributes, so `disabledReason` is `disabled-reason`, and `open` is a property too. `scopes`, `restoreChoices`, and `changes` are properties. Enabling Restore needs `can-restore`. The dialog's Restore fires `restore` with the scope in `event.detail.value.scope`, or `restorechoice` with the choice ID in `event.detail.value` when `restoreChoices` is set. Call `event.detail.waitUntil(promise)` to keep the dialog open, or set the `restoring` property to manage it yourself. Compare needs `can-compare` and fires `compare`. The element fills in its parts when it has no children.
 </Caption>

@@ -18,6 +18,7 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
+import { Kbd } from "./kbd.js";
 import { SettingsMenuRows, type SettingsMenuSetting } from "./settings-menu.js";
 
 const parts = createParts(modelControlPrimitive, { root: "div", trigger: "span", content: "div" });
@@ -63,6 +64,13 @@ function TriggerContent(props: { state: ModelControlTriggerState }) {
       <Show when={icon() !== undefined}>
         <KindMenuItemIcon>{kindIcon(icon())}</KindMenuItemIcon>
       </Show>
+      <Show when={props.state.model.harness}>
+        {(badge) => (
+          <span data-kind-badge="" data-model-control-harness="">
+            {badge()}
+          </span>
+        )}
+      </Show>
       <span data-model-control-model="">{props.state.model.label}</span>
       <Show when={props.state.effort}>
         {(effort) => (
@@ -72,6 +80,7 @@ function TriggerContent(props: { state: ModelControlTriggerState }) {
           </>
         )}
       </Show>
+      <Show when={props.state.shortcut}>{(keys) => <Kbd keys={keys()} aria-hidden="true" />}</Show>
       <span data-menu-chevron="" />
     </>
   );
@@ -88,7 +97,12 @@ export function ModelControlTrigger(props: ModelControlTriggerProps) {
     <parts.Trigger>
       {(state: ModelControlTriggerState) => (
         // Hidden from agents, which use the Model Control's own actions.
-        <MenuTrigger {...menuTriggerProps(state)} data-agent-hidden="" {...omit(props, "children")}>
+        <MenuTrigger
+          {...state.attributes}
+          {...menuTriggerProps(state)}
+          data-agent-hidden=""
+          {...omit(props, "children")}
+        >
           {childrenOr(props.children, state, () => (
             <TriggerContent state={state} />
           ))}
@@ -108,9 +122,14 @@ export function ModelControlContent(props: ModelControlContentProps) {
   return (
     <parts.Content>
       {(state: SettingsMenuContentState) => (
-        <KindMenuContent align="start" sideOffset={6} {...omit(props, "children")}>
+        <KindMenuContent
+          align="start"
+          sideOffset={6}
+          aria-label={state.menuLabel}
+          {...omit(props, "children")}
+        >
           {childrenOr(props.children, state, () => (
-            <SettingsMenuRows rows={state.rows} notes={state.notes} />
+            <SettingsMenuRows rows={state.rows} notes={state.notes} options={state} />
           ))}
         </KindMenuContent>
       )}

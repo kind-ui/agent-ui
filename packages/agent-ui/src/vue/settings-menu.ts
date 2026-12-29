@@ -27,6 +27,7 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
+import { Kbd } from "./kbd.js";
 
 const parts = createParts(settingsMenuPrimitive, { root: "div", trigger: "span", content: "div" });
 
@@ -57,6 +58,7 @@ const radio = (option: ChoiceRow["options"][number]) =>
       ),
       h(KindMenuItemContent, {
         icon: option.icon,
+        badge: option.badge,
         label: option.label,
         description: option.disabled ? option.disabledReason : undefined,
         meta: option.meta,
@@ -110,7 +112,11 @@ function choices(row: ChoiceRow) {
   ];
 }
 
-function rowNodes(row: SettingsMenuRow) {
+type RowOptions = Pick<SettingsMenuContentState, "actions" | "onOpenRow" | "openRow" | "shortcuts">;
+
+function rowNodes(row: SettingsMenuRow, options: RowOptions | undefined) {
+  const hint = options?.shortcuts?.get(row.id);
+  const shortcut = hint && h(Kbd, { keys: hint.keys, "aria-hidden": "true" });
   if (row.type === "toggle")
     return h(
       KindMenuCheckboxItem,
@@ -119,6 +125,7 @@ function rowNodes(row: SettingsMenuRow) {
         label: row.label,
         checked: row.checked,
         disabled: !!row.lockedReason,
+        "aria-keyshortcuts": hint?.aria,
         "data-settings-reason": row.lockedReason ? "" : undefined,
       },
       () => [
@@ -127,33 +134,49 @@ function rowNodes(row: SettingsMenuRow) {
           label: row.label,
           description: row.lockedReason ?? row.description,
         }),
+        shortcut,
         h(MenuItemIndicator, { keepMounted: true, "data-menu-switch": "", "aria-hidden": "true" }, () =>
           h("span", { "data-menu-switch-thumb": "" }),
         ),
       ],
     );
-  return h(KindMenuSub, null, () => [
-    h(
-      KindMenuSubTrigger,
-      { disabled: !!row.lockedReason, "data-settings-reason": row.lockedReason ? "" : undefined },
-      () => [
-        h(KindMenuItemContent, { icon: row.icon, label: row.label, description: row.lockedReason }),
-        h(
-          "span",
-          { "data-settings-menu-value": "" },
-          row.options.map((option) =>
-            h(
-              "span",
-              { key: option.value, "data-current": option.value === row.value ? "" : undefined },
-              option.label,
+  return h(
+    KindMenuSub,
+    {
+      open: options?.openRow === undefined ? undefined : options.openRow === row.id,
+      onOpenChange: (open: boolean, details: Parameters<NonNullable<RowOptions["onOpenRow"]>>[2]) =>
+        options?.onOpenRow?.(row.id, open, details),
+    },
+    () => [
+      h(
+        KindMenuSubTrigger,
+        {
+          disabled: !!row.lockedReason,
+          "aria-keyshortcuts": hint?.aria,
+          "data-settings-reason": row.lockedReason ? "" : undefined,
+        },
+        () => [
+          h(KindMenuItemContent, { icon: row.icon, label: row.label, description: row.lockedReason }),
+          h(
+            "span",
+            { "data-settings-menu-value": "" },
+            row.options.map((option) =>
+              h(
+                "span",
+                { key: option.value, "data-current": option.value === row.value ? "" : undefined },
+                option.label,
+              ),
             ),
           ),
-        ),
-        h("span", { "data-menu-chevron": "" }),
-      ],
-    ),
-    h(KindMenuSubContent, null, () => choices(row)),
-  ]);
+          shortcut,
+          h("span", { "data-menu-chevron": "" }),
+        ],
+      ),
+      h(KindMenuSubContent, { "data-model-control-row": options?.onOpenRow ? row.id : undefined }, () =>
+        choices(row),
+      ),
+    ],
+  );
 }
 
 /**
@@ -165,10 +188,15 @@ export const SettingsMenuRows = defineComponent({
   props: {
     rows: { type: Array as PropType<SettingsMenuRow[]>, required: true },
     notes: Array as PropType<string[]>,
+    options: Object as PropType<RowOptions>,
   },
   setup(props) {
     return () => [
-      ...props.rows.map((row) => h(Fragment, { key: row.id }, [rowNodes(row)])),
+      ...props.rows.map((row) => h(Fragment, { key: row.id }, [rowNodes(row, props.options)])),
+      props.options?.actions?.length ? h(KindMenuSeparator) : null,
+      ...(props.options?.actions?.map(({ value, label, icon }) =>
+        h(KindMenuItem, { key: value, value, label }, () => h(KindMenuItemContent, { icon, label })),
+      ) ?? []),
       props.notes?.length ? h(KindMenuSeparator) : null,
       ...(props.notes?.map((note, index) => h("span", { key: index, "data-menu-note": "" }, note)) ?? []),
     ];

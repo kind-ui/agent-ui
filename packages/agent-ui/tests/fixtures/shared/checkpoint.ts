@@ -1,4 +1,8 @@
-import type { CheckpointOptions, CheckpointRestoreDetails } from "@kind-ui/agent-ui/core";
+import type {
+  CheckpointOptions,
+  CheckpointRestoreChoice,
+  CheckpointRestoreDetails,
+} from "@kind-ui/agent-ui/core";
 import type { ActionDetails } from "@ui-sdk/core";
 
 export type Restore = { source: string; scope: string; resolve(): void; reject(): void };
@@ -11,6 +15,11 @@ export const SCOPED = {
   laterMessages: 4,
   unrestorableMessages: 2,
 } satisfies CheckpointOptions;
+
+export const RESTORE_CHOICES: readonly CheckpointRestoreChoice[] = [
+  { id: "snapshot", label: "Save point" },
+  { id: "local", label: "Local history", description: "Keeps untracked files." },
+];
 
 export function checkpointHost() {
   const restores: Restore[] = [];

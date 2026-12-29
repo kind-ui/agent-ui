@@ -31,12 +31,13 @@
     model = $bindable(),
     effort = $bindable(),
     contextWindow = $bindable(),
+    openRow = $bindable(),
     children: content,
     ...props
   }: Props = $props();
 </script>
 
-<parts.Root bind:open bind:values bind:model bind:effort bind:contextWindow {...props}>
+<parts.Root bind:open bind:values bind:model bind:effort bind:contextWindow bind:openRow {...props}>
   <!-- Part state can't be spread, so each key Menu takes is read by name. -->
   {#snippet children(menu: MenuPartState)}
     <KindMenu

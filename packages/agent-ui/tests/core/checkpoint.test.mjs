@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkpointPrimitive } from "@kind-ui/agent-ui/core";
+import { alertDialog } from "@ui-sdk/core/alert-dialog";
 
 const host = {
   onRestore: () => {},
@@ -157,4 +158,162 @@ test("an unavailable scope stays listed with its reason, and the choice skips it
   assert.equal(checkpoint.api.setScope("both"), false);
   assert.equal(checkpoint.get().scope, "conversation");
   checkpoint.destroy();
+});
+
+function openCheckpoint(t, options) {
+  const checkpoint = checkpointPrimitive({ defaultOpen: true, ...options });
+  const { controller } = checkpoint.api.dialogState(checkpoint.get());
+  t.after(() => checkpoint.destroy());
+  // UI SDK only attaches the controller on the client. The dialog has no DOM parts in these tests.
+  globalThis.document = new EventTarget();
+  try {
+    const dialog = alertDialog({ controller, defaultOpen: true });
+    t.after(() => dialog.destroy());
+  } finally {
+    delete globalThis.document;
+  }
+  t.after(checkpoint.api.bindDialog());
+  globalThis.requestAnimationFrame = (callback) => {
+    callback(0);
+    return 0;
+  };
+  try {
+    checkpoint.api.bindRoot();
+  } finally {
+    delete globalThis.requestAnimationFrame;
+  }
+  return { checkpoint, controller };
+}
+
+test("custom restore choices use their labels and pass the selected id to onRestore", async (t) => {
+  const calls = [];
+  const options = {
+    restoreChoices: [
+      { id: "review", label: "Review only" },
+      { id: "snapshot-2", label: "Saved snapshot", description: "Keeps untracked files." },
+    ],
+    onRestore: (id) => calls.push(id),
+  };
+  const { checkpoint, controller } = openCheckpoint(t, options);
+  const { options: radios } = checkpoint.api.scopeState(checkpoint.get());
+  assert.deepEqual(
+    radios.map(({ value, label, description }) => [value, label, description]),
+    [
+      ["review", "Review only", undefined],
+      ["snapshot-2", "Saved snapshot", "Keeps untracked files."],
+    ],
+  );
+  assert.equal(checkpoint.api.setScope("both"), false);
+  assert.equal(checkpoint.api.setScope("snapshot-2"), true);
+  checkpoint.api.confirm();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ["snapshot-2"]);
+  assert.equal(controller.isOpen(), false);
+});
+
+test("a legacy restore still receives its scope and closes when its promise settles", async (t) => {
+  const calls = [];
+  const work = Promise.withResolvers();
+  const { checkpoint, controller } = openCheckpoint(t, {
+    ...host,
+    onRestore: (details) => {
+      calls.push(details);
+      return work.promise;
+    },
+  });
+  checkpoint.api.setScope("code");
+  checkpoint.api.confirm();
+  checkpoint.api.confirm();
+  assert.deepEqual(calls, [{ scope: "code", source: "programmatic" }]);
+  assert.equal(controller.isOpen(), true);
+  work.resolve();
+  await new Promise(setImmediate);
+  assert.equal(controller.isOpen(), false);
+});
+
+test("controlled restores wait for the host even when restoring starts after the callback returns", async (t) => {
+  const calls = [];
+  const options = { ...host, restoring: false, onRestore: (details) => void calls.push(details.scope) };
+  const { checkpoint, controller } = openCheckpoint(t, options);
+  checkpoint.api.confirm();
+  await new Promise(setImmediate);
+  assert.equal(controller.isOpen(), true);
+  const assertBusy = () => {
+    const state = checkpoint.get();
+    assert.equal(checkpoint.api.dialogState(state).dismissible, false);
+    assert.equal(
+      checkpointPrimitive.slots.confirm.attrs(state, checkpoint.part("confirm"))["aria-disabled"],
+      "true",
+    );
+    assert.equal(checkpoint.api.setScope, undefined);
+    checkpoint.api.confirm();
+    checkpoint.api.cancel();
+    assert.equal(controller.isOpen(), true);
+    assert.deepEqual(calls, ["both"]);
+  };
+  assertBusy();
+  checkpoint.setOptions({ ...options, restoring: true });
+  assertBusy();
+
+  checkpoint.setOptions(options);
+  await new Promise(setImmediate);
+  assert.equal(controller.isOpen(), true);
+  assert.equal(checkpoint.api.dialogState(checkpoint.get()).dismissible, true);
+  checkpoint.api.setScope("conversation");
+  checkpoint.api.confirm();
+  assert.deepEqual(calls, ["both", "conversation"]);
+
+  checkpoint.setOptions({ ...options, restored: true });
+  await new Promise(setImmediate);
+  assert.equal(controller.isOpen(), false);
+});
+
+test("disabling a host-managed restore clears its wait, and success ends busy", async (t) => {
+  let calls = 0;
+  const options = { onRestore: () => calls++, restoring: false };
+  const { checkpoint, controller } = openCheckpoint(t, options);
+  checkpoint.api.confirm();
+  await new Promise(setImmediate);
+  checkpoint.setOptions({ ...options, disabledReason: "Unavailable" });
+  await new Promise(setImmediate);
+  assert.equal(controller.isOpen(), false);
+  checkpoint.setOptions(options);
+  checkpoint.api.setOpen(true);
+  checkpoint.api.confirm();
+  assert.equal(calls, 2);
+  checkpoint.setOptions({ ...options, restored: true, restoring: true });
+  await new Promise(setImmediate);
+  assert.equal(checkpoint.get().pending, false);
+});
+
+test("an already restoring checkpoint blocks confirmation until the host clears its flag", (t) => {
+  let calls = 0;
+  const options = { onRestore: () => calls++, restoring: true };
+  const { checkpoint, controller } = openCheckpoint(t, options);
+  checkpoint.api.confirm();
+  checkpoint.api.cancel();
+  assert.equal(calls, 0);
+  assert.equal(controller.isOpen(), true);
+  checkpoint.setOptions({ ...options, restoring: false });
+  checkpoint.api.confirm();
+  assert.equal(calls, 1);
+});
+
+test("an empty choice list cannot restore, and duplicate ids name only one radio", (t) => {
+  let calls = 0;
+  const options = { onRestore: () => calls++, restoreChoices: [] };
+  const { checkpoint } = openCheckpoint(t, options);
+  checkpoint.api.confirm();
+  assert.equal(calls, 0);
+  checkpoint.setOptions({
+    ...options,
+    restoreChoices: [
+      { id: "review", label: "Review only" },
+      { id: "review", label: "Duplicate" },
+    ],
+  });
+  assert.deepEqual(
+    checkpoint.api.scopeState(checkpoint.get()).options.map(({ value, label }) => [value, label]),
+    [["review", "Review only"]],
+  );
 });

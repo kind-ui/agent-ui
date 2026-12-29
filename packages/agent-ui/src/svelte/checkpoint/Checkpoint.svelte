@@ -3,6 +3,7 @@
   `onRestore`. Any `children` replace the default parts.
 -->
 <script lang="ts">
+  import type { CheckpointConfiguration } from "@kind-ui/agent-ui/core";
   import type { ComponentProps } from "svelte";
   import CheckpointDescription from "./CheckpointDescription.svelte";
   import CheckpointDisabledReason from "./CheckpointDisabledReason.svelte";
@@ -11,7 +12,11 @@
   import CheckpointRestored from "./CheckpointRestored.svelte";
   import { parts } from "./parts.js";
 
-  let { children, open = $bindable(), ...props }: ComponentProps<typeof parts.Root> = $props();
+  type RootProps = ComponentProps<typeof parts.Root>;
+  type Props = CheckpointConfiguration & {
+    [K in keyof RootProps as K extends "restoreChoices" | "onRestore" ? never : K]: RootProps[K];
+  };
+  let { children, open = $bindable(), ...props }: Props = $props();
 </script>
 
 {#snippet fallback()}

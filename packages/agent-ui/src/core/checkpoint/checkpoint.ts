@@ -36,7 +36,14 @@ import {
 /** `onRestore`'s details: who confirmed, and what to restore. */
 export type CheckpointRestoreDetails = ActionDetails & { scope: CheckpointScope };
 
-export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
+/** A host-defined restore choice. IDs are unique within a checkpoint. */
+export type CheckpointRestoreChoice = {
+  id: string;
+  label: string;
+  description?: string;
+};
+
+type CheckpointBaseOptions = LabelOptions<CheckpointMessages> & {
   /**
    * Names the checkpoint, like "Checkpoint 3". Shown before the description only when set; the row's accessible
    * name is "Checkpoint" without it, described by the `description`.
@@ -47,12 +54,6 @@ export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
    * it under its title.
    */
   description?: string;
-  /**
-   * Called when a person confirms in the dialog. Shows Restore while set. Return a promise to keep the dialog open
-   * until it settles: a rejection keeps it open with an error, and Restore works again. `details.source` says who
-   * pressed it, and `details.scope` what to restore.
-   */
-  onRestore?: ((details: CheckpointRestoreDetails) => unknown) | undefined;
   /** Pins the host's viewport after a successful conversation or combined restore. */
   followController?: FollowController;
   /** Shows a reason beside Restore and disables it while the reason is set. */
@@ -86,6 +87,11 @@ export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
   restoreText?: string;
   /** Shows Compare in the dialog, which calls it, so the host can show what the restore would undo. */
   onCompare?: ((details: ActionDetails) => unknown) | undefined;
+  /**
+   * Lets the host manage a restore without returning a promise. Pass `false` before confirmation, `true` while
+   * restoring, then `restored` on success or `false` to let the person retry.
+   */
+  restoring?: boolean;
   /**
    * Whether the host restored the checkpoint. Shows "Restored" in place of Restore, and closes the dialog.
    * @default false
@@ -121,6 +127,32 @@ export type CheckpointOptions = LabelOptions<CheckpointMessages> & {
   motion?: MotionMode;
 };
 
+/** Checkpoint options for the built-in restore scopes. */
+export type CheckpointOptions = CheckpointBaseOptions & {
+  restoreChoices?: undefined;
+  /** Called on confirmation. Return a promise to keep the dialog open until it settles. */
+  onRestore?: ((details: CheckpointRestoreDetails) => unknown) | undefined;
+};
+
+/** Checkpoint options for host-defined restore choices. */
+export type CheckpointChoiceOptions = CheckpointBaseOptions & {
+  /** Choices in display order, in place of `scopes`. The first choice starts selected. */
+  restoreChoices: readonly CheckpointRestoreChoice[];
+  /** Called on confirmation with the chosen ID. Return a promise to keep the dialog open until it settles. */
+  onRestore?: ((choiceId: string) => unknown) | undefined;
+};
+
+/** Either restore mode accepted by the Checkpoint primitive. */
+export type CheckpointConfiguration = CheckpointOptions | CheckpointChoiceOptions;
+
+type RestoreOption = {
+  value: string;
+  label: string;
+  disabled: boolean;
+  reason: string;
+  description?: string;
+};
+
 export type CheckpointState = {
   /** The `label`, else "Checkpoint": the row's accessible name. */
   label: string;
@@ -142,6 +174,9 @@ export type CheckpointState = {
   unavailable: Readonly<Partial<Record<CheckpointScope, string>>>;
   /** The scope the dialog has chosen. */
   scope: CheckpointScope;
+  /** The custom choices and the selected one, when the host supplies them. */
+  choices: readonly CheckpointRestoreChoice[] | undefined;
+  choiceId: string | null;
   /** Whether `onCompare` is set. */
   canCompare: boolean;
   /** The `confirmDescription`, else what restoring `scope` loses. */
@@ -154,8 +189,10 @@ export type CheckpointState = {
   outcomeMeta: string;
   /** Whether the dialog is open. */
   open: boolean;
-  /** Whether a promise `onRestore` returned is still pending. */
+  /** Whether the dialog is waiting for the restore or the host. */
   pending: boolean;
+  /** @internal Whether a call to `onRestore` is still pending. */
+  restorePending: boolean;
   /** Whether the last restore failed, until Restore is pressed again or the dialog opens again. */
   failed: boolean;
   /** The `agentConfirm` option. */
@@ -189,11 +226,13 @@ export type CheckpointDialogState = {
 
 export type CheckpointScopeState = {
   /** Pass it to the Radio group as its `controller`. */
-  controller: RadioGroupController<CheckpointScope>;
+  controller: RadioGroupController<string>;
   /** Pass it to the Radio group: the scope when it mounts. */
-  defaultValue: CheckpointScope;
+  defaultValue: string;
+  /** Keeps the selection in place while a restore is pending. */
+  readOnly: boolean;
   /** The radios, in order. */
-  options: readonly { value: CheckpointScope; label: string; disabled: boolean; reason: string }[];
+  options: readonly RestoreOption[];
   /** "Restore", the Radio group's name and its visible label. */
   label: string;
 };
@@ -208,12 +247,14 @@ export type CheckpointApi = {
   isOpen: () => boolean;
   /** Opens or closes the dialog. Returns whether the change was accepted. */
   setOpen: (open: boolean) => boolean;
-  /** Chooses what to restore. Offered only while the dialog is open and offers a choice. */
-  readonly setScope: ((scope: CheckpointScope) => boolean) | undefined;
+  /** Chooses a built-in scope or custom choice ID while the dialog is open and allows a choice. */
+  readonly setScope: ((scope: string) => boolean) | undefined;
   /** Calls `onCompare`. Offered only while the dialog is open and `onCompare` is set. */
   readonly compare: (() => void) | undefined;
   /** The scopes the host offers, in order. */
   getScopes: () => readonly CheckpointScope[];
+  /** @internal The choices offered to agents. */
+  getRestoreItems: () => readonly { value: string; label: string }[];
   /** Reads the scope the Radio group chose, as its `change` bubbles. Called by the scope slot. */
   readScope: () => void;
   /** Calls `onCompare`. Called by the compare slot. */
@@ -262,7 +303,7 @@ type CheckpointSlots = {
 
 // Named explicitly because the inferred type references UI SDK types that no public entry exports (TS2742).
 export type CheckpointPrimitive = ReturnType<
-  typeof definePrimitive<CheckpointOptions, CheckpointState, CheckpointApi, CheckpointSlots>
+  typeof definePrimitive<CheckpointConfiguration, CheckpointState, CheckpointApi, CheckpointSlots>
 >;
 
 // One array per list of scopes, so a host's new array with the same scopes changes no state.
@@ -281,6 +322,15 @@ const scopeList = (scopes: CheckpointScope[] | undefined): readonly CheckpointSc
   return list;
 };
 
+const restoreChoicesOf = (choices: CheckpointConfiguration["restoreChoices"]) => {
+  const seen = new Set<string>();
+  return choices?.filter(({ id }) => {
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
+
 const count = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
 
@@ -292,7 +342,14 @@ const changesOf = (changes: CheckpointChanges | undefined): CheckpointChanges | 
   };
 
 // The words that follow the scope, recomputed whenever it or the host's numbers change.
-const words = (options: CheckpointOptions, scope: CheckpointScope) => {
+const words = (options: CheckpointConfiguration, scope: CheckpointScope) => {
+  if (options.restoreChoices)
+    return {
+      confirmDescription: options.confirmDescription ?? checkpointLoss("both", undefined, undefined),
+      note: "",
+      outcome: "Restored",
+      outcomeMeta: "",
+    };
   const changes = changesOf(options.changes);
   const later = count(options.laterMessages);
   return {
@@ -306,7 +363,7 @@ const words = (options: CheckpointOptions, scope: CheckpointScope) => {
 // Reads `options` rather than spreading it: on Web Components, `@ui-sdk/web` fills in the callbacks on read.
 // One object per set of reasons, so a host's new object with the same reasons changes no state.
 const unavailableSets = new Map<string, Readonly<Partial<Record<CheckpointScope, string>>>>();
-const unavailableOf = (options: CheckpointOptions) => {
+const unavailableOf = (options: CheckpointConfiguration) => {
   const scopes = scopeList(options.scopes);
   const entries = Object.entries(options.unavailableScopes ?? {}).filter(
     (entry): entry is [CheckpointScope, string] =>
@@ -321,7 +378,7 @@ const unavailableOf = (options: CheckpointOptions) => {
   return set;
 };
 
-const presentation = (options: CheckpointOptions) => ({
+const presentation = (options: CheckpointConfiguration) => ({
   label: options.label ?? "Checkpoint",
   showsLabel: Boolean(options.label),
   description: options.description,
@@ -341,11 +398,11 @@ const presentation = (options: CheckpointOptions) => ({
   motion: options.motion ?? "auto",
 });
 
-const canChoose = (options: CheckpointOptions, scope: CheckpointScope) =>
+const canChoose = (options: CheckpointConfiguration, scope: CheckpointScope) =>
   scopeList(options.scopes).includes(scope) && !Object.hasOwn(unavailableOf(options), scope);
 
 // The default scope, else the first the host offers that can be restored, else the first it offers.
-const initialScope = (options: CheckpointOptions): CheckpointScope => {
+const initialScope = (options: CheckpointConfiguration): CheckpointScope => {
   const scopes = scopeList(options.scopes);
   if (options.defaultScope && canChoose(options, options.defaultScope)) return options.defaultScope;
   return scopes.find((scope) => canChoose(options, scope)) ?? scopes[0] ?? "both";
@@ -354,6 +411,11 @@ const initialScope = (options: CheckpointOptions): CheckpointScope => {
 const canOpen = ({ canRestore, restored, disabledReason }: ReturnType<typeof presentation>) =>
   canRestore && !restored && !disabledReason;
 
+const canConfirm = (state: CheckpointState) =>
+  canOpen(state) &&
+  !state.pending &&
+  (state.choices ? state.choiceId !== null : !Object.hasOwn(state.unavailable, state.scope));
+
 const pendingAttrs = (state: CheckpointState) => ({
   type: "button",
   "data-kind-button": "secondary",
@@ -361,7 +423,7 @@ const pendingAttrs = (state: CheckpointState) => ({
 });
 
 export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
-  CheckpointOptions,
+  CheckpointConfiguration,
   CheckpointState,
   CheckpointApi,
   CheckpointSlots
@@ -376,6 +438,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     messages: "value",
     labels: "value",
     scopes: "value",
+    restoreChoices: "value",
     defaultScope: "string",
     unavailableScopes: "value",
     changes: "value",
@@ -383,6 +446,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     restoreText: "string",
     unrestorableMessages: "number",
     onCompare: "action",
+    restoring: "boolean",
     restored: "boolean",
     confirmTitle: "string",
     confirmDescription: "string",
@@ -395,12 +459,16 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
   state: (options) => {
     const scope = initialScope(options);
     const view = presentation(options);
+    const choices = restoreChoicesOf(options.restoreChoices);
     return {
       ...view,
       ...words(options, scope),
       scope,
+      choices,
+      choiceId: choices?.[0]?.id ?? null,
       open: !view.disabledReason && (options.open ?? options.defaultOpen ?? false),
-      pending: false,
+      pending: !view.restored && Boolean(options.restoring),
+      restorePending: false,
       failed: false,
     };
   },
@@ -409,15 +477,15 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     const open = view.disabledReason ? false : options.open;
     return { ...view, ...(open === undefined ? {} : { open }) };
   },
-  controlled: ["open", "scope"],
+  controlled: ["open", "scope", "choiceId"],
   api: (context) => {
     const { store } = context;
     const change = createChange(context);
-    const pending = createPendingAction(context, { state: "pending" });
+    const pending = createPendingAction(context, { state: "restorePending" });
     const controller = createAlertDialogController();
-    const scopes = createRadioGroupController<CheckpointScope>();
+    const scopes = createRadioGroupController<string>();
     const setOpen = (open: boolean) =>
-      (!open || canOpen(store.get())) && change("open", open, { reason: "imperative" });
+      (open ? canOpen(store.get()) : !store.get().pending) && change("open", open, { reason: "imperative" });
     let mounting = true;
     let destroyed = false;
     let dialogBound = false;
@@ -457,23 +525,83 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     };
     store.subscribe(sync);
 
-    // The scope and the words that follow it. A scope the host stops offering falls back to the first it offers.
-    const choose = (next: CheckpointScope, options = context.options()) => {
-      const scope = canChoose(options, next) ? next : initialScope(options);
-      store.set({ scope, ...words(options, scope) });
-      // Writes the scope into the radios, which hold their own value.
-      if (scopes.getValue() !== undefined && scopes.getValue() !== scope) scopes.setValue(scope);
-      return scope === next;
+    const syncRadios = (value: string | null) => {
+      const current = scopes.getValue();
+      if (current !== undefined && current !== value) scopes.setValue(value);
+    };
+    const choose = (value: string) => {
+      const state = store.get();
+      const options = context.options();
+      if (!state.pending) {
+        if (state.choices) {
+          if (state.choices.some(({ id }) => id === value)) {
+            store.set({ choiceId: value });
+            syncRadios(value);
+            return true;
+          }
+        } else if (
+          SCOPES.includes(value as CheckpointScope) &&
+          canChoose(options, value as CheckpointScope)
+        ) {
+          const scope = value as CheckpointScope;
+          store.set({ scope, ...words(options, scope) });
+          syncRadios(scope);
+          return true;
+        }
+      }
+      syncRadios(state.choices ? state.choiceId : state.scope);
+      return false;
     };
 
     // Compared with the last options rather than the store: a framework that hands its props over through
     // `follow` (Svelte) shows the new value in `store.get()` before `onOptions` runs.
     let wasRestored = store.get().restored;
+    let wasRestoring = context.options().restoring;
+    let waitsForHost = false;
+    let finishOnRestored: (() => void) | undefined;
+    let previousChoices = context.options().restoreChoices;
     context.onOptions((options) => {
       const restored = options.restored ?? false;
-      if (!mounting && restored && !wasRestored) announce("Checkpoint restored", { priority: "polite" });
+      if (restored && !wasRestored) {
+        if (!mounting) announce("Checkpoint restored", { priority: "polite" });
+        const finish = finishOnRestored;
+        if (finish) queueMicrotask(finish);
+      }
+      if (
+        restored ||
+        !canOpen(presentation(options)) ||
+        options.open === false ||
+        options.restoring === undefined ||
+        (wasRestoring && !options.restoring)
+      ) {
+        waitsForHost = false;
+        finishOnRestored = undefined;
+      }
       wasRestored = restored;
-      choose(store.get().scope, options);
+      wasRestoring = options.restoring;
+      const state = store.get();
+      const choices =
+        options.restoreChoices === previousChoices ? state.choices : restoreChoicesOf(options.restoreChoices);
+      previousChoices = options.restoreChoices;
+      const choiceId = choices?.some(({ id }) => id === state.choiceId)
+        ? state.choiceId
+        : (choices?.[0]?.id ?? null);
+      const scope = canChoose(options, state.scope) ? state.scope : initialScope(options);
+      store.set({
+        choices,
+        choiceId,
+        scope,
+        ...words(options, scope),
+        pending: !restored && (Boolean(options.restoring) || state.restorePending || waitsForHost),
+      });
+      syncRadios(choices ? choiceId : scope);
+      if (scopes.getValue() !== (choices ? choiceId : scope) && !store.get().pending) {
+        // The group applies its read-only prop after the primitive's option listeners run.
+        queueMicrotask(() => {
+          const latest = store.get();
+          if (!destroyed && !latest.pending) syncRadios(latest.choices ? latest.choiceId : latest.scope);
+        });
+      }
     });
 
     const dialogState = memo(
@@ -498,26 +626,36 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
         note,
       }),
     );
-    // Built once per list of scopes: the Radio group reads `defaultValue` only as it mounts.
-    const scopeState = memo(
+    const restoreOptions = memo(
       (
         list: readonly CheckpointScope[],
-        scope: CheckpointScope,
         unavailable: CheckpointState["unavailable"],
-      ): CheckpointScopeState => ({
+        choices: CheckpointState["choices"],
+      ): readonly RestoreOption[] =>
+        choices
+          ? choices.map(({ id, label, description }) => ({
+              value: id,
+              label,
+              disabled: false,
+              reason: "",
+              ...(description === undefined ? {} : { description }),
+            }))
+          : list.map((value) => ({
+              value,
+              label: SCOPE_LABELS[value],
+              disabled: Object.hasOwn(unavailable, value),
+              reason: unavailable[value] ?? "",
+            })),
+    );
+    const scopeState = memo(
+      (options: readonly RestoreOption[], value: string, readOnly: boolean): CheckpointScopeState => ({
         controller: scopes,
-        defaultValue: scope,
-        options: list.map((value) => ({
-          value,
-          label: SCOPE_LABELS[value],
-          disabled: Object.hasOwn(unavailable, value),
-          reason: unavailable[value] ?? "",
-        })),
+        defaultValue: value,
+        options,
+        readOnly,
         label: "Restore",
       }),
     );
-    let scopeKey: readonly CheckpointScope[] | undefined;
-    let mountedScope: CheckpointScope = store.get().scope;
 
     const compare = (event?: Event) => {
       const { onCompare } = context.options();
@@ -531,59 +669,87 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       },
       get setScope() {
         const state = store.get();
-        return state.open && state.scopes.length > 1 ? (scope: CheckpointScope) => choose(scope) : undefined;
+        return state.open && !state.pending && (state.choices ?? state.scopes).length > 1
+          ? choose
+          : undefined;
       },
       get compare() {
         const state = store.get();
         return state.open && state.canCompare ? () => compare() : undefined;
       },
       getScopes: () => store.get().scopes,
+      getRestoreItems: () => {
+        const { scopes, unavailable, choices } = store.get();
+        return restoreOptions(scopes, unavailable, choices).map(({ label, value }) => ({ label, value }));
+      },
       readScope: () => {
         const value = scopes.getValue();
-        if (value && value !== store.get().scope) choose(value);
+        const { choices, choiceId, scope } = store.get();
+        if (value && value !== (choices ? choiceId : scope)) choose(value);
       },
       pressCompare: compare,
-      scopeState: (state) => {
-        // A new list of radios mounts with the scope chosen then.
-        if (state.scopes !== scopeKey) {
-          scopeKey = state.scopes;
-          mountedScope = state.scope;
-        }
-        return scopeState(state.scopes, mountedScope, state.unavailable);
-      },
+      scopeState: (state) =>
+        scopeState(
+          restoreOptions(state.scopes, state.unavailable, state.choices),
+          state.choices ? (state.choiceId ?? "") : state.scope,
+          state.pending,
+        ),
       isOpen: () => store.get().open,
       setOpen,
       confirm: (event) => {
-        const { onRestore } = context.options();
+        const options = context.options();
         const state = store.get();
-        if (!onRestore || !canOpen(state) || !controller.isOpen()) return;
+        if (!options.onRestore || !canConfirm(state) || !controller.isOpen()) return;
         const details = { source: actionSource(event, "confirm-press"), scope: state.scope };
         // Read now, while the checkpoint is in the page: the host may remove it as the restore resolves.
-        const { restoreText, followController } = context.options();
+        const { restoreText, followController } = options;
         const binding = followController?.[followBinding];
         const followRevision = binding?.revision;
+        const restoresConversation = !options.restoreChoices && details.scope !== "code";
         const insert =
-          restoreText && details.scope !== "code" ? textTargetNearby(context.element("root")) : undefined;
-        store.set({ failed: false });
+          restoreText && restoresConversation ? textTargetNearby(context.element("root")) : undefined;
+        const finish = () => {
+          if (restoresConversation && followRevision === binding?.revision) followController?.pin();
+          if (restoreText) insert?.(restoreText, details.source, "queue-edit");
+        };
+        const hostManaged = options.restoring !== undefined;
+        waitsForHost = hostManaged;
+        if (hostManaged) finishOnRestored = finish;
         let restored = false;
         void pending
-          .run(async () => {
-            await onRestore(details);
-            restored = true;
-          })
+          .run(
+            async () => {
+              if (options.restoreChoices) {
+                if (state.choiceId !== null) await options.onRestore?.(state.choiceId);
+              } else {
+                await options.onRestore?.(details);
+              }
+              restored = true;
+            },
+            {
+              start: { pending: true, failed: false },
+              settle(outcome) {
+                const failed = outcome === "failed";
+                if (failed) {
+                  waitsForHost = false;
+                  finishOnRestored = undefined;
+                }
+                const { restored, restoring } = context.options();
+                return { failed, pending: !restored && (Boolean(restoring) || waitsForHost) };
+              },
+            },
+          )
           ?.then((outcome) => {
             if (outcome === "failed") {
-              store.set({ failed: true });
               announce("Checkpoint not restored", { priority: "polite" });
               return;
             }
+            if (hostManaged) return;
             // The dialog closes first: while it's open the page behind it is inert, so the composer couldn't take
             // focus. A host that removed the checkpoint as it restored ("stale") still gets the text back, but only
             // once the restore succeeded.
             if (outcome === "done") controller.close({ reason: "action", returnValue: "confirm" });
-            if (restored && details.scope !== "code" && followRevision === binding?.revision)
-              followController?.pin();
-            if (restored && restoreText) insert?.(restoreText, details.source, "queue-edit");
+            if (restored) finish();
           });
       },
       cancel: (event) => {
@@ -683,7 +849,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
     }),
     // Wraps the Radio group and hears its native `change` bubble (spec §2, composing UI SDK).
     scope: slot<BaseSlotProps, CheckpointScopeState>({
-      present: (state) => state.scopes.length > 1,
+      present: (state) => (state.choices ? state.choices.length > 0 : state.scopes.length > 1),
       state: (state, { api }) => api.scopeState(state),
       on: { change: (_event, { api }) => api.readScope() },
     }),
@@ -709,7 +875,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
       state: (state) => ({ pending: state.pending }),
       attrs: (state) => ({
         ...pendingAttrs(state),
-        "aria-disabled": state.pending || !canOpen(state) ? "true" : undefined,
+        "aria-disabled": !canConfirm(state) ? "true" : undefined,
         "data-kind-button": "danger",
         "data-pending": state.pending ? "" : undefined,
         // Whatever `agentConfirm` says, an agent pressing it needs a person. Only while open: a web part that stays in
@@ -722,7 +888,7 @@ export const checkpointPrimitive: CheckpointPrimitive = definePrimitive<
   }),
   agent: {
     actions: ["restore", "setScope", "compare"],
-    items: (api: CheckpointApi) => api.getScopes().map((value) => ({ value, label: SCOPE_LABELS[value] })),
+    items: (api: CheckpointApi) => api.getRestoreItems(),
     closed: true,
   },
 });

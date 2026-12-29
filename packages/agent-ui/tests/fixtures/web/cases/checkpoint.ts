@@ -1,7 +1,7 @@
 import type { CheckpointOptions } from "@kind-ui/agent-ui/core";
 import type { AgentAction } from "@ui-sdk/web/agent";
 import { defineCheckpoint } from "../../../../src/web/checkpoint.js";
-import { checkpointHost, SCOPED } from "../../shared/checkpoint.js";
+import { checkpointHost, RESTORE_CHOICES, SCOPED } from "../../shared/checkpoint.js";
 
 const { host, restore, compare } = checkpointHost();
 
@@ -36,8 +36,31 @@ const checkpoints = (motion?: CheckpointOptions["motion"], scoped?: boolean) => 
   });
 };
 
+const choices = (root: HTMLElement) => {
+  defineCheckpoint();
+  const checkpoint = document.createElement("kind-checkpoint");
+  checkpoint.id = "checkpoint";
+  checkpoint.canRestore = true;
+  checkpoint.restoring = false;
+  checkpoint.restoreChoices = RESTORE_CHOICES;
+  const choice = document.createElement("p");
+  choice.setAttribute("data-choice", "");
+  checkpoint.addEventListener("restorechoice", (event) => {
+    choice.textContent = event.detail.value;
+    checkpoint.restoring = true;
+  });
+  const finish = document.createElement("button");
+  finish.textContent = "Finish restore";
+  finish.setAttribute("data-finish", "");
+  finish.addEventListener("click", () => {
+    checkpoint.restored = true;
+  });
+  root.append(checkpoint, choice, finish);
+};
+
 export const cases = {
   all: checkpoints(),
   reduced: checkpoints("reduced"),
   scoped: checkpoints(undefined, true),
+  choices,
 };

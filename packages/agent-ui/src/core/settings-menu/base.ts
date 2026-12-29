@@ -6,7 +6,7 @@ import {
   type SlotDefinition,
   type SlotFactory,
 } from "@ui-sdk/core";
-import type { MenuData } from "@ui-sdk/core/menu";
+import type { MenuData, MenuOpenChangeReason } from "@ui-sdk/core/menu";
 import type { BaseSlotProps } from "@ui-sdk/core/renderer";
 import type { SettingsEntry, SettingsOption, SettingsValues } from "../../types/index.js";
 import { cached, memo } from "../memo.js";
@@ -109,7 +109,15 @@ export type SettingsMenuChoiceRow = {
 export type SettingsMenuRow = SettingsMenuToggleRow | SettingsMenuChoiceRow;
 
 /** What the content slot hands render functions: the rows to draw inside UI SDK's `MenuContent`. */
-export type SettingsMenuContentState = { rows: SettingsMenuRow[]; notes: string[] };
+export type SettingsMenuContentState = {
+  rows: SettingsMenuRow[];
+  notes: string[];
+  actions?: SettingsMenuAction[];
+  shortcuts?: ReadonlyMap<string, { keys: string; aria: string | undefined }> | undefined;
+  openRow?: string | null;
+  onOpenRow?: (id: string, open: boolean, details: ChangeDetails<MenuOpenChangeReason>) => void;
+  menuLabel?: string;
+};
 
 export type SettingsBaseState = MenuBaseState & {
   /** The host's `settings` as passed, icons included. */
@@ -410,7 +418,7 @@ export const settingsBase = <Options extends SettingsBaseOptions>(config: Settin
           let accepted = true;
           for (const [id, value] of Object.entries(values)) {
             const row = find(id);
-            if (row?.lockedReason && current(row) === value) continue;
+            if (row && current(row) === value) continue;
             if (!change(id, value, { reason: "imperative" }, next)) accepted = false;
             // A row the component owns keeps its value out of `values`.
             else if (!owned) next = { ...next, [id]: value };

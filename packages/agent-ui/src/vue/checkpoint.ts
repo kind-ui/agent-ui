@@ -1,10 +1,11 @@
 import {
+  type CheckpointChoiceOptions,
   type CheckpointDialogState,
+  type CheckpointOptions,
   type CheckpointScopeState,
   checkpointPrimitive,
 } from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/vue/primitive";
-import type { RadioGroupController } from "@ui-sdk/vue/radio";
 import { defineComponent, Fragment, h, type VNode } from "vue";
 import {
   KindAlertDialog,
@@ -34,6 +35,13 @@ const parts = createParts(checkpointPrimitive, {
 });
 
 type Scope<State> = { state: State };
+type Root = InstanceType<typeof parts.Root>;
+type CheckpointProps<Options> = Omit<Root["$props"], "restoreChoices" | "onRestore"> & Options;
+type CheckpointInstance<Options> = Omit<Root, "$props"> & { $props: CheckpointProps<Options> };
+type CheckpointComponent = {
+  new (props: CheckpointProps<CheckpointChoiceOptions>): CheckpointInstance<CheckpointChoiceOptions>;
+  new (props: CheckpointProps<CheckpointOptions>): CheckpointInstance<CheckpointOptions>;
+};
 
 /**
  * A marker in the conversation that a person can restore. Restore opens a dialog that asks before calling
@@ -59,7 +67,7 @@ export const Checkpoint = defineComponent({
           ]),
       });
   },
-}) as unknown as typeof parts.Root;
+}) as unknown as CheckpointComponent;
 
 export const CheckpointLine = parts.Line;
 
@@ -217,8 +225,7 @@ export const CheckpointLoss = defineComponent({
 });
 
 /**
- * "Restore" and a radio per scope, unless you pass a default slot, which gets the Radio group's props as `state`.
- * Rendered only while the host offers more than one scope.
+ * "Restore" and its choices, unless you pass a default slot, which gets the Radio group's props as `state`.
  */
 export const CheckpointScope = defineComponent({
   name: "CheckpointScope",
@@ -227,31 +234,37 @@ export const CheckpointScope = defineComponent({
     return () =>
       h(parts.Scope, attrs, {
         ...slots,
-        default:
-          slots.default ??
-          (({ state }: Scope<CheckpointScopeState>) => [
-            h("span", { "aria-hidden": "true", "data-checkpoint-scope-label": "" }, state.label),
+        default: ({ state }: Scope<CheckpointScopeState>) => {
+          const { controller, defaultValue, label, options, readOnly } = state;
+          if (slots.default)
+            return slots.default({ state: { controller, defaultValue, label, options, readOnly } });
+          return [
+            h("span", { "aria-hidden": "true", "data-checkpoint-scope-label": "" }, label),
             h(
               KindRadioGroup,
               {
-                // Vue's Radio group takes a string controller, not the scope union core's is typed with.
-                controller: state.controller as RadioGroupController,
-                defaultValue: state.defaultValue,
-                "aria-label": state.label,
+                controller,
+                defaultValue,
+                readOnly,
+                "aria-label": label,
                 "data-agent-hidden": "",
               },
               () =>
-                state.options.map((option) =>
+                options.map((option) =>
                   h("label", { key: option.value, "data-checkpoint-option": "" }, [
                     h(KindRadio, { value: option.value, disabled: option.disabled }, () =>
                       h(KindRadioIndicator),
                     ),
                     option.label,
+                    option.description
+                      ? h("span", { "data-checkpoint-option-description": "" }, option.description)
+                      : null,
                     option.reason ? h("span", { "data-checkpoint-option-reason": "" }, option.reason) : null,
                   ]),
                 ),
             ),
-          ]),
+          ];
+        },
       });
   },
 });

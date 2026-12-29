@@ -1,4 +1,4 @@
-import { onSettled } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import { ModelControl } from "../../../../src/solid/model-control.js";
 import { expose } from "../../shared/expose.js";
 import {
@@ -14,12 +14,35 @@ import { costModels } from "../../shared/model-selector.js";
 
 const { host, record } = controlHost();
 
-function Page(props: { refusing?: boolean }) {
+function Page(props: { refusing?: boolean; controlled?: boolean }) {
+  const [open, setOpen] = createSignal(false);
+  const [openRow, setOpenRow] = createSignal<string | null>(null);
   onSettled(() => expose({ kindHost: host }));
   return (
     <div class="p-6">
+      <Show when={props.controlled}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            setOpenRow("effort");
+          }}
+        >
+          Open effort
+        </button>
+      </Show>
       <ModelControl
         id="control"
+        open={props.controlled ? open() : undefined}
+        openRow={props.controlled ? openRow() : undefined}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setOpenRow(null);
+        }}
+        onOpenRowChange={setOpenRow}
+        shortcut={props.controlled ? "mod+k" : undefined}
+        rowShortcuts={props.controlled ? { effort: "mod+e" } : undefined}
+        triggerProps={props.controlled ? { id: "model-button", "data-host-trigger": "model" } : undefined}
         models={moreModels}
         levels={levels}
         contextWindows={contextWindows}
@@ -52,5 +75,6 @@ export const cases = {
     </div>
   ),
   all: () => <Page />,
+  controlled: () => <Page controlled />,
   refusing: () => <Page refusing />,
 };

@@ -38,6 +38,8 @@ Each model shows an icon before its name, in the list and on the button. Without
 
 Pass `model` and `onModelChange` to control the model, or `defaultModel` to start with one. Choosing a model keeps the submenu open, so you can see the choice. `onModelChange` gets the model's `id` with the reason `item-press`. Call `details.cancel()` to keep the old model.
 
+Set a model's `harness` to show a short badge beside its icon, in the menu and on the button. Use `modelFamily(slug)` from `@kind-ui/agent-ui/core` to look up a model's family yourself. It returns `undefined` for an unrecognized slug.
+
 ### Effort
 
 Pass `levels`, in order from least to most effort, each a `value` and a `label`. Without levels there's no Effort row. Pass `effort` and `onEffortChange` to control the level, or `defaultEffort` to start with one; it's the middle level by default.
@@ -97,9 +99,19 @@ An agent's attempt to change a locked row fails with the same reason. Locking th
 
 Pass `open` and `onOpenChange` to control whether the menu is open, or `defaultOpen` to start open. `onOpenChange` gets UI SDK Menu's reason, like `trigger-press` or `escape-key`. Set `disabled` to keep the button from opening the menu; it also closes an open one.
 
+To open **Effort** from your app's shortcut, set `open` to `true` and `openRow` to `"effort"`. The submenu focuses its current enabled choice, if it has one. Handle `onOpenRowChange` to accept a person's submenu changes, and set `openRow` to `null` to show the main menu. Use `defaultOpenRow` to choose a submenu only for the first opening.
+
+Pass `shortcut` for a key hint on the button and `rowShortcuts`, such as `{ effort: "mod+e" }`, for hints on menu rows. The hints don't register shortcuts. Use `triggerProps` to put an `id` or your own `data-*` attributes on the default button.
+
+### Run Multiple Models
+
+Pass `multiple` with two or more targets, each with a distinct `model` id. A target can have its own `effort`, `settings` and `values`. The menu shows each target's settings alongside your shared settings. Apply the proposed targets in `onMultipleChange` or use `v-model:multiple` in Vue. Without a handler or binding, the target rows are read-only. The component doesn't send requests.
+
+**Use one model** proposes the first target alone. To go back to the single-model menu, take that target's `model`, `effort` and `values` into your single-model state and update `multiple` to the proposed list.
+
 ### Keyboard
 
-The button is one Tab stop. Enter, Space or Down Arrow opens the menu, and the arrow keys move between its rows. Right Arrow, Enter or Space opens a row's submenu, with focus on its first item, and Left Arrow or Escape closes only that submenu. Enter or Space chooses a model, level or context window and keeps the submenu open, and Space flips a toggle. Typing a letter moves to the next item that starts with it. Dimmed models and levels can be focused, as the menu pattern asks, but not chosen. Escape closes the menu, with focus back on the button.
+The button is one Tab stop. Enter, Space or Down Arrow opens the menu, and the arrow keys move between its rows. Right Arrow, Enter or Space opens a row's submenu, and Left Arrow or Escape closes only that submenu. Enter or Space chooses a model, level or context window and keeps the submenu open, and Space flips a toggle. Typing a letter moves to the next item that starts with it. Dimmed models and levels can be focused, as the menu pattern asks, but not chosen. Escape closes the menu, with focus back on the button.
 
 ### Presentation and Motion
 
@@ -116,6 +128,8 @@ The menu opens as a popover below the button. With `presentation="auto"`, the de
 An agent connected with `createAgent` finds the model control by its name, like "Model, Claude Opus 5.5, Medium effort", and reads `open`, `values`, `model`, `effort` and `contextWindow`. It lists every row by `id`, with the models, levels, context windows and action ids. `setModel` takes a model's `id`, those behind More models included, and `setEffort` a level's `value`; it refuses an unknown level or one the model doesn't support, and it's offered only while the model has levels. `setContextWindow` works the same way for context windows. `setValue` takes any choice row's `id`, `model`, `effort` and `context-window` included, and one of its values, and `toggle` takes a toggle's `id`. `run` takes an action's `id`, offered while there are actions and `onAction`. They change things whether the menu is open or closed. `open` is offered while the menu is closed and enabled, and `close` while it's open. None needs a person to confirm.
 
 <auto-type-table path="../../../../../../packages/agent-ui/src/core/model-control/model-control.ts" name="ModelControlAgentActions" type='Pick<ModelControlApi, "open" | "close" | "toggle" | "setValue" | "setModel" | "setEffort" | "setContextWindow" | "run">' />
+
+On Web Components, assign `openRow = "effort"` after the element connects to open the menu at that row. Before it connects, the property sets the initial row instead. Listen for `modelrowchange` when the row changes. Set `rowShortcuts`, `triggerProps` and `multiple` as properties, and `shortcut` and `default-open-row` as attributes. Add `can-change-multiple` to enable `multiplechange`; apply `event.detail.value` to `multiple` to accept it.
 
 <Caption>
   Runs in React, Vue, Svelte, Solid and Web Components. On `<kind-model-control>`, set `models`, `levels`, `contextWindows`, `actions`, `settings`, `lockedRows`, `defaultModel`, `defaultValues` and `costName` as properties; `model`, `effort`, `contextWindow` and `values` are live properties. Set `default-effort`, `default-context-window`, `label`, `model-label`, `effort-label`, `effort-display-label`, `context-window-label`, `more-label`, `icons`, `note`, `cost-note` and `presentation` as attributes, and listen for `modelchange`, `effortchange`, `contextwindowchange`, `valueschange`, with the setting as `event.detail.id`, and `openchange`. Add the `can-run` attribute to listen for `modelaction`. A model's `icon` is an image URL or an Element. The element fills in its button and menu when it has no children.

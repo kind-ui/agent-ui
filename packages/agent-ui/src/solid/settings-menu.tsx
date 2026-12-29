@@ -29,6 +29,7 @@ import {
   menuProps,
   menuTriggerProps,
 } from "./internal/menu.js";
+import { Kbd } from "./kbd.js";
 
 const parts = createParts(settingsMenuPrimitive, { root: "div", trigger: "span", content: "div" });
 
@@ -68,6 +69,7 @@ function Choices(props: { row: ChoiceRow }) {
           </KindMenuItemIndicator>
           <KindMenuItemContent
             icon={option().icon}
+            badge={option().badge}
             label={option().label}
             description={option().disabled ? option().disabledReason : undefined}
             meta={option().meta}
@@ -122,9 +124,13 @@ function Choices(props: { row: ChoiceRow }) {
   );
 }
 
-function Row(props: { row: SettingsMenuRow }) {
+type RowOptions = Pick<SettingsMenuContentState, "actions" | "onOpenRow" | "openRow" | "shortcuts">;
+
+function Row(props: { row: SettingsMenuRow; options?: RowOptions }) {
   const toggle = () => props.row as ToggleRow;
   const choice = () => props.row as ChoiceRow;
+  const hint = () => props.options?.shortcuts?.get(props.row.id);
+  const shortcut = () => <Show when={hint()}>{(keys) => <Kbd keys={keys().keys} aria-hidden="true" />}</Show>;
   return (
     <Switch>
       <Match when={props.row.type === "toggle"}>
@@ -133,6 +139,7 @@ function Row(props: { row: SettingsMenuRow }) {
           label={toggle().label}
           checked={toggle().checked}
           disabled={!!toggle().lockedReason}
+          aria-keyshortcuts={hint()?.aria}
           data-settings-reason={toggle().lockedReason ? "" : undefined}
         >
           <KindMenuItemContent
@@ -140,15 +147,20 @@ function Row(props: { row: SettingsMenuRow }) {
             label={toggle().label}
             description={toggle().lockedReason ?? toggle().description}
           />
+          {shortcut()}
           <MenuItemIndicator keepMounted data-menu-switch="" aria-hidden="true">
             <span data-menu-switch-thumb="" />
           </MenuItemIndicator>
         </KindMenuCheckboxItem>
       </Match>
       <Match when>
-        <KindMenuSub>
+        <KindMenuSub
+          open={props.options?.openRow === undefined ? undefined : props.options.openRow === choice().id}
+          onOpenChange={(open, details) => props.options?.onOpenRow?.(choice().id, open, details)}
+        >
           <KindMenuSubTrigger
             disabled={!!choice().lockedReason}
+            aria-keyshortcuts={hint()?.aria}
             data-settings-reason={choice().lockedReason ? "" : undefined}
           >
             <KindMenuItemContent
@@ -165,9 +177,10 @@ function Row(props: { row: SettingsMenuRow }) {
                 )}
               </For>
             </span>
+            {shortcut()}
             <span data-menu-chevron="" />
           </KindMenuSubTrigger>
-          <KindMenuSubContent>
+          <KindMenuSubContent data-model-control-row={props.options?.onOpenRow ? choice().id : undefined}>
             <Choices row={choice()} />
           </KindMenuSubContent>
         </KindMenuSub>
@@ -176,7 +189,7 @@ function Row(props: { row: SettingsMenuRow }) {
   );
 }
 
-export type SettingsMenuRowsProps = { rows: SettingsMenuRow[]; notes?: string[] };
+export type SettingsMenuRowsProps = { rows: SettingsMenuRow[]; notes?: string[]; options?: RowOptions };
 
 /**
  * The rows: a switch for each toggle, and for each choice a submenu showing its value, holding its options under their
@@ -186,7 +199,17 @@ export function SettingsMenuRows(props: SettingsMenuRowsProps) {
   return (
     <>
       <For each={props.rows} keyed={(row) => row.id}>
-        {(row) => <Row row={row()} />}
+        {(row) => <Row row={row()} options={props.options} />}
+      </For>
+      <Show when={props.options?.actions?.length}>
+        <KindMenuSeparator />
+      </Show>
+      <For each={props.options?.actions} keyed={(action) => action.value}>
+        {(action) => (
+          <KindMenuItem value={action().value} label={action().label}>
+            <KindMenuItemContent icon={action().icon} label={action().label} />
+          </KindMenuItem>
+        )}
       </For>
       <Show when={props.notes?.length}>
         <KindMenuSeparator />

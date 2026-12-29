@@ -74,6 +74,8 @@ Last reviewed: 25fcfeb9
 
 ## Known and open (don't report again, check whether fixed)
 
+- **Canceling a submenu close can still move focus (UI SDK beta.25):** ArrowLeft and Escape move focus to the parent menu item even if a controlled `MenuSub` refuses to close. Reproduced with a bare UI SDK Menu in Svelte and Solid. UI SDK needs to tie focus restoration to an accepted close.
+
 - `startOpening` (`step/base.ts`) works around UI SDK `animateIn` holding `data-starting-style` for a frame and a timeout; ask UI SDK for an option to start at once, then drop it (E1 review).
 - Conversation's jump button may play its `fade-up` once under a `data-kind-motion="none"` scope when it mounts in the first commit, since React binds children before the root resolves the scope (E1 review, not reproduced).
 - Diff comments: a server render starts the comments chunk's `import()` it never uses (Wave 15 review, not measured in a framework server).

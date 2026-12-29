@@ -1,5 +1,7 @@
 import {
+  type CheckpointChoiceOptions,
   type CheckpointDialogState,
+  type CheckpointOptions,
   type CheckpointScopeState,
   checkpointPrimitive,
 } from "@kind-ui/agent-ui/core";
@@ -34,15 +36,20 @@ const parts = createParts(checkpointPrimitive, {
 });
 const Root = withMessages(parts.Root);
 
-export type CheckpointProps = ComponentProps<typeof parts.Root>;
+type CheckpointPartProps = Omit<ComponentProps<typeof parts.Root>, "restoreChoices" | "onRestore">;
+export type CheckpointProps = CheckpointPartProps & CheckpointOptions;
+export type CheckpointChoiceProps = CheckpointPartProps & CheckpointChoiceOptions;
 
 /**
  * A marker in the conversation that a person can restore. Restore opens a dialog that asks before calling
  * `onRestore`. Any `children` replace the default parts.
  */
-export function Checkpoint(props: CheckpointProps) {
+export const Checkpoint: {
+  (props: CheckpointChoiceProps): JSX.Element;
+  (props: CheckpointProps): JSX.Element;
+} = (props: CheckpointProps | CheckpointChoiceProps) => {
   return <Root {...omit(props, "children")}>{props.children ?? <DefaultParts />}</Root>;
-}
+};
 
 export const CheckpointLine = parts.Line;
 
@@ -163,8 +170,7 @@ export function CheckpointLoss(props: CheckpointLossProps) {
 export type CheckpointScopeProps = ComponentProps<typeof parts.Scope>;
 
 /**
- * "Restore" and a radio per scope, unless you pass children: a function that gets the Radio group's props. Rendered
- * only while the host offers more than one scope.
+ * "Restore" and its choices, unless you pass children: a function that gets the Radio group's props.
  */
 export function CheckpointScope(props: CheckpointScopeProps) {
   return (
@@ -178,6 +184,7 @@ export function CheckpointScope(props: CheckpointScopeProps) {
             <KindRadioGroup
               controller={state.controller}
               defaultValue={state.defaultValue}
+              readOnly={state.readOnly}
               aria-label={state.label}
               data-agent-hidden=""
             >
@@ -189,6 +196,9 @@ export function CheckpointScope(props: CheckpointScopeProps) {
                       <KindRadioIndicator />
                     </KindRadio>
                     {option().label}
+                    <Show when={option().description}>
+                      <span data-checkpoint-option-description="">{option().description}</span>
+                    </Show>
                     <Show when={option().reason}>
                       <span data-checkpoint-option-reason="">{option().reason}</span>
                     </Show>

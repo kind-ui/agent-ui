@@ -247,6 +247,8 @@ export interface ModelOption<Icon = string> {
    * shows its family's mark when there's none.
    */
   icon?: Icon;
+  /** The harness that runs this model, shown as a badge beside its icon in Model Control. */
+  harness?: string;
   disabled?: boolean;
   /**
    * The `value`s of the effort levels the model supports, for Model Control. Leave it out for every level; `[]` for
@@ -437,6 +439,8 @@ export interface SettingsOption<Icon = unknown> {
   value: string;
   label: string;
   icon?: Icon;
+  /** A short text badge beside the option's icon. */
+  badge?: string;
   group?: string;
   /** Shown dimmed: it can be focused but not chosen. Defaults to `false`. */
   disabled?: boolean;

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ModelControl } from "../../../../src/react/model-control.js";
 import {
   contextWindows,
@@ -13,13 +13,38 @@ import { costModels } from "../../shared/model-selector.js";
 
 const { host, record } = controlHost();
 
-function Page({ refusing }: { refusing?: boolean }) {
+function Page({ refusing, controlled }: { refusing?: boolean; controlled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [openRow, setOpenRow] = useState<string | null>(null);
   useEffect(() => {
     Object.assign(window, { kindHost: host });
   }, []);
   return (
     <div className="p-6">
+      {controlled && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            setOpenRow("effort");
+          }}
+        >
+          Open effort
+        </button>
+      )}
       <ModelControl
+        {...(controlled && {
+          open,
+          openRow,
+          onOpenChange: (next: boolean) => {
+            setOpen(next);
+            if (!next) setOpenRow(null);
+          },
+          onOpenRowChange: setOpenRow,
+          shortcut: "mod+k",
+          rowShortcuts: { effort: "mod+e" },
+          triggerProps: { id: "model-button", "data-host-trigger": "model" },
+        })}
         id="control"
         models={moreModels}
         levels={levels}
@@ -53,5 +78,6 @@ export const cases = {
     </div>
   ),
   all: () => <Page />,
+  controlled: () => <Page controlled />,
   refusing: () => <Page refusing />,
 };

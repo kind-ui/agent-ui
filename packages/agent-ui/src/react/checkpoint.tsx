@@ -1,6 +1,11 @@
 "use client";
 
-import { type CheckpointDialogState, checkpointPrimitive } from "@kind-ui/agent-ui/core";
+import {
+  type CheckpointChoiceOptions,
+  type CheckpointDialogState,
+  type CheckpointOptions,
+  checkpointPrimitive,
+} from "@kind-ui/agent-ui/core";
 import { createParts } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
 import {
@@ -31,13 +36,17 @@ const parts = createParts(checkpointPrimitive, {
 });
 const Root = withMessages(parts.Root);
 
-export type CheckpointProps = ComponentProps<typeof parts.Root>;
+type CheckpointPartProps = Omit<ComponentProps<typeof parts.Root>, "restoreChoices" | "onRestore">;
+export type CheckpointProps = CheckpointPartProps & CheckpointOptions;
+export type CheckpointChoiceProps = CheckpointPartProps & CheckpointChoiceOptions;
 
 /**
  * A marker in the conversation that a person can restore. Restore opens a dialog that asks before calling
  * `onRestore`. Any `children` replace the default parts.
  */
-export function Checkpoint({ children = DEFAULT_PARTS, ...props }: CheckpointProps) {
+export function Checkpoint(props: CheckpointChoiceProps): ReactNode;
+export function Checkpoint(props: CheckpointProps): ReactNode;
+export function Checkpoint({ children = DEFAULT_PARTS, ...props }: CheckpointProps | CheckpointChoiceProps) {
   return <Root {...props}>{children}</Root>;
 }
 
@@ -167,6 +176,7 @@ const DEFAULT_CHECKPOINT_SCOPE_CHILDREN: CheckpointScopeProps["children"] = ({
   defaultValue,
   options,
   label,
+  readOnly,
 }) => (
   <>
     <span aria-hidden="true" data-checkpoint-scope-label="">
@@ -175,6 +185,7 @@ const DEFAULT_CHECKPOINT_SCOPE_CHILDREN: CheckpointScopeProps["children"] = ({
     <KindRadioGroup
       controller={controller}
       defaultValue={defaultValue}
+      readOnly={readOnly}
       aria-label={label}
       data-agent-hidden=""
     >
@@ -185,6 +196,9 @@ const DEFAULT_CHECKPOINT_SCOPE_CHILDREN: CheckpointScopeProps["children"] = ({
             <KindRadioIndicator />
           </KindRadio>
           {option.label}
+          {option.description ? (
+            <span data-checkpoint-option-description="">{option.description}</span>
+          ) : null}
           {option.reason ? <span data-checkpoint-option-reason="">{option.reason}</span> : null}
         </label>
       ))}
@@ -193,8 +207,7 @@ const DEFAULT_CHECKPOINT_SCOPE_CHILDREN: CheckpointScopeProps["children"] = ({
 );
 
 /**
- * "Restore" and a radio per scope, unless you pass children: a function that gets the Radio group's props. Rendered
- * only while the host offers more than one scope.
+ * "Restore" and its choices, unless you pass children: a function that gets the Radio group's props.
  */
 export function CheckpointScope({
   children = DEFAULT_CHECKPOINT_SCOPE_CHILDREN,

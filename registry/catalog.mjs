@@ -297,7 +297,7 @@ export const components = {
     title: "Settings Menu",
     description:
       "An icon button that opens a menu of switches and choices, with lock reasons and an optional footer note.",
-    uses: ["internal-menu"],
+    uses: ["internal-menu", "kbd"],
   },
   connectors: {
     group: "composer",
@@ -321,7 +321,7 @@ export const components = {
     title: "Model Control",
     description:
       "A button with the model name and muted effort text, opening a settings menu with lockable Model, Effort and Context window rows.",
-    uses: ["settings-menu", "internal-menu"],
+    uses: ["settings-menu", "internal-menu", "kbd"],
   },
   "context-bar": {
     group: "composer",

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAgentActions } from "../agent-snapshot.js";
+import { layerOf } from "../layer.js";
 
 type Change = { component: string; value: unknown; reason: string; source?: string };
 type Fixture = {
@@ -43,6 +44,62 @@ const openRow = async (page: Page, name: RegExp) => {
   await row(page, name).focus();
   await page.keyboard.press("Enter");
 };
+
+test("host can open Effort directly and focus the current level", async ({ page }) => {
+  await load(page, "controlled");
+  await expect(trigger(page)).toHaveAttribute("id", "model-button");
+  await expect(trigger(page)).toHaveAttribute("data-host-trigger", "model");
+  await expect(trigger(page).locator("kbd")).not.toBeEmpty();
+  await page.getByRole("button", { name: "Open effort" }).click();
+  await expect(page.getByRole("menu", { name: NAME, exact: true })).toBeVisible();
+  await expect(option(page, /^Medium$/)).toBeFocused();
+  await expect(option(page, /^Medium$/)).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(row(page, /^Effort/)).toBeFocused();
+  await expect(row(page, /^Effort/).locator("kbd")).not.toBeEmpty();
+  await openRow(page, /^Context window/);
+  await expect(option(page, /^1M$/)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row(page, /^Context window/)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+});
+
+test("keyboard opening takes focus to the initial submenu", async ({ page }, testInfo) => {
+  test.skip(layerOf(testInfo) !== "vue");
+  await load(page, "default-row");
+  await trigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(option(page, /^Medium$/)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Escape");
+  await trigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Fast mode" })).toBeFocused();
+});
+
+test("Vue v-model:multiple updates the selected target without a change listener", async ({
+  page,
+}, testInfo) => {
+  test.skip(layerOf(testInfo) !== "vue");
+  await page.goto("/?c=model-control&case=multiple");
+  await trigger(page).click();
+  await openRow(page, /^Effort: Claude Opus/);
+  await option(page, /^High$/).click();
+  await expect(page.locator("[data-target-effort]")).toHaveText("high");
+  await expect(option(page, /^High$/)).toHaveAttribute("aria-checked", "true");
+});
+
+test.describe("touch sheet", () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+
+  test("the host can focus Effort directly in a Web sheet", async ({ page }, testInfo) => {
+    test.skip(layerOf(testInfo) !== "web");
+    await load(page, "controlled");
+    await page.getByRole("button", { name: "Open effort" }).tap();
+    await expect(option(page, /^Medium$/)).toBeFocused();
+  });
+});
 
 test("the trigger shows only the current effort in muted text beside the model", async ({ page }) => {
   await load(page);
