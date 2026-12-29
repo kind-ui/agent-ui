@@ -188,7 +188,17 @@ const conformance: Conformance[] = [
     pointer: press("share", "Stop sharing"),
   },
   { target: failed, action: "retry", pointer: press("failed", "Retry") },
-  { target: earlier, action: "retry", pointer: press("earlier", "Retry") },
+  {
+    target: earlier,
+    action: "retry",
+    pointer: press("earlier", "Retry"),
+    // Retry leaves holding focus, which recovery moves to the viewport without its focus ring.
+    after: async (page) => {
+      const viewport = page.locator('[id="earlier"] [data-slot="kind-conversation-viewport"]');
+      await expect(viewport).toBeFocused();
+      await expect(viewport).toHaveAttribute("data-focus-recovered", "");
+    },
+  },
   { target: connection, action: "retry", pointer: press("connection", "Retry") },
   { target: find, action: "search", args: ["rollout"], pointer: (page) => findField(page).fill("rollout") },
   {
