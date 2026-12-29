@@ -5,6 +5,7 @@ description: Let people write to the agent, with mentions, commands and files.
 
 import ComposerExample from "../../../../examples/composer/basic";
 import FullComposerExample from "../../../../examples/composer/full";
+import HostEditorExample from "../../../../examples/composer/host-editor";
 import SteerExample from "../../../../examples/composer/steer";
 
 Use a composer where someone writes a prompt. It holds the text, the mentions and commands typed into it, and the attached files, and sends them together as one draft.
@@ -68,6 +69,26 @@ Pass `onStop` to show Stop in Send's place while a submission is pending, so som
 
 Give `ComposerSubmit` or `ComposerStop` children to replace its default icon. If the children change the button's visible label, set its `aria-label` to match.
 
+### Use Your Own Editor
+
+Put your editor in the `input` grid area instead of rendering `ComposerInput`. Pass a `ComposerEditor` as `editor` and render `ComposerTriggerMenu` beside the editor, inside the form. The adapter supplies selection, edits and caret geometry to the menu, and read, write and focus operations to Composer. Send, Stop and stash still use the Composer's draft. `createComposerController()` exposes the same `insertText`, `focusEditor` and `getSelection` methods for either editor.
+
+<Example caption="Type @retry in the textarea, choose retry.ts, then send the review request. Press Stop to end the review.">
+  <HostEditorExample />
+
+  <ExampleCode example="composer/host-editor" />
+</Example>
+
+Use `textFieldAdapter` from `@ui-sdk/core/trigger-menu` for a textarea or text input. For a rich editor, implement the same adapter with the editor's APIs. Report programmatic edits with `user: false` when the menu inserts a choice. If your adapter sets `submit`, have it call the Composer form's `requestSubmit()`. Set the field's disabled state when you disable Composer.
+
+| Layer | Connect the adapter once the editor element exists |
+| --- | --- |
+| React | Set `editor={adapter}` from a callback ref. |
+| Vue | Pass `:editor="adapter"` from a `shallowRef` set by a template ref. |
+| Svelte | Set the adapter from `bind:this` and pass `editor={adapter}`. |
+| Solid | Set a signal from the field's `ref` and pass `editor={adapter()}`. |
+| Web Components | Set `composer.editor = adapter` and place `kind-composer-trigger-menu` with its `ui-trigger-menu` inside the form. |
+
 ### While a Turn Runs
 
 Pass `running` while the agent works, and Stop shows, named "Stop generating". Enter never starts a new turn then. Pass `onSteer` too, and once there's text, Send shows beside Stop, which turns quiet. Send reads **Steer**: it delivers the draft at the agent's next step. Its chevron opens **Queue for later**, which sends after the turn, and **Stop and send**, which ends the turn and sends the draft as a new one.
@@ -88,11 +109,13 @@ Enter sends in `steerMode`, Alt+Enter in the other mode, and Shift+Ctrl+Enter or
 
 Pass `stopAndSend={false}` to leave Stop and send out of the menu. It's on by default when `onStop` and `onSteer` are both set.
 
+Set `sendShortcuts={{ queue: "alt+q" }}` to change a send-menu item's key and its label. The keys are `steer`, `queue` and `stop-and-send`. Choose a shortcut other than the form's `submitOn` key, which is reserved for normal submission. On Web Components, assign the map to `composer.sendShortcuts`.
+
 A Queue inside the composer docks to its top edge, with **Send now**, **Edit** and **Remove** on each row. Edit and Alt+Up give the text back to the prompt, on its own line, with the reason `queue-edit`.
 
 ### Holding a Follow-Up
 
-For an uncontrolled composer without `onSteer`, pass `holdSend` and put a [Queue](./queue.mdx) without an `items` prop inside it. Include `ComposerSendMenu` so **Queue** appears while a turn is running. The usual send shortcut queues the draft instead of starting another turn. If `onSubmit` returns a promise, resolve it when the message is accepted and use `running` to track the response. The composer won't queue another draft while the previous submission is pending.
+For a composer without `onSteer`, pass `holdSend` and put a [Queue](./queue.mdx) without an `items` prop inside it. Include `ComposerSendMenu` so **Queue** appears while a turn is running. The usual send shortcut queues the draft instead of starting another turn. If `onSubmit` returns a promise, resolve it when the message is accepted and use `running` to track the response. The composer won't queue another draft while the previous submission is pending.
 
 The composer holds one follow-up, including its tokens and attachments, and calls `onSubmit` when `running` turns off. **Edit** or Alt+Up returns it to an empty prompt; **Remove** cancels it. If sending fails or you switch conversations with `draftKey`, the follow-up stays in its own queue. Use **Send now** when that conversation is idle.
 
@@ -211,7 +234,7 @@ Pass `suggestion` to preview a prompt in the empty, focused editor. Press Tab to
 
 ### Pasted Secrets
 
-Set `redactSecrets` to check pasted text for supported GitHub tokens, AWS secret access key assignments and private key blocks. Matches become **Secret redacted** chips before the editor stores them, and screen readers hear that a secret was removed. This also checks text taken through `focusOnPaste`. If the scanner hasn't loaded, scanning fails, or the paste is over 256 Ki UTF-16 code units, the composer inserts a placeholder instead of the original text and announces why.
+Set `redactSecrets` to check text pasted into `ComposerInput` or taken through `focusOnPaste` for supported GitHub tokens, AWS secret access key assignments and private key blocks. Matches become **Secret redacted** chips before the editor stores them, and screen readers hear that a secret was removed. If the scanner hasn't loaded, scanning fails, or the paste is over 256 Ki UTF-16 code units, the composer inserts a placeholder instead of the original text and announces why. A host editor must redact its own paste input before reporting it to Composer.
 
 This only checks pasted text and can miss credentials. It doesn't inspect attachments, text someone types, or drafts your app supplies.
 
@@ -240,7 +263,9 @@ A submission that resolves removes the saved draft, unless someone kept typing i
 
 ### Stashing a Draft
 
-Pass `draftStash` on an uncontrolled composer and place `ComposerStash` and `ComposerRestoreStash` in its controls. Give them the labels **Stash draft** and **Restore stashed draft**. Stashing clears the prompt without sending, and restoring never replaces a draft you've started. Both actions return focus to the prompt.
+Pass `draftStash` and place `ComposerStash` and `ComposerRestoreStash` in its controls. Give them the labels **Stash draft** and **Restore stashed draft**. Stashing clears the prompt without sending, and restoring never replaces a draft you've started. Both actions return focus to the prompt.
+
+If you control `value`, apply the draft from `onValueChange` to accept a hold, stash or restore. Changing the conversation or replacing the draft with a different one abandons the request.
 
 The stash holds one draft per `draftKey`, with its tokens and attachments, until the composer unmounts. It is separate from `draftStorage` and doesn't survive a reload. On Web Components, use `draft-stash` and place a native `button` inside each of `kind-composer-stash` and `kind-composer-restore-stash`.
 
@@ -248,7 +273,9 @@ The stash holds one draft per `draftKey`, with its tokens and attachments, until
 
 Put the controls a prompt needs in the composer's actions row: wrap them in one element placed in its `attach` area, as `style={{ gridArea: "attach" }}`, and let it wrap. Keep them few: settings a prompt rarely changes fit in [Model Control](./model-control.mdx)'s menu rather than a trigger of their own. A [Context Bar](./context-bar.mdx) inside the composer sits above the prompt, and a [Dictation](./dictation.mdx) inside it is a mic button just before Send. While it listens, its waveform takes the prompt's place and its Cancel, status and Stop take the last line of the actions row, beside Send, and the composer keeps its size. When it stops, it adds what it heard to the end of the draft, with the reason `dictation`. Call `appendText(text)` on the composer's api to do the same.
 
-In development, Composer warns when a child that takes up grid space has no named area. Place it in `queue`, `context`, `attachments`, `input`, `attach`, `restored` or `send`, or put it inside an existing part.
+Use `grid-area: host` for a full-width host row below the prompt, such as a status line. In development, Composer warns when a child that takes up grid space has no named area. Place it in `queue`, `context`, `attachments`, `input`, `host`, `attach`, `restored` or `send`, or put it inside an existing part.
+
+Set `--kind-composer-areas` to override the dropzone's `grid-template-areas`. Keep each row at three columns, or four when Stop has its own `quiet-stop` cell beside Send. Keep the areas used by the parts you render.
 
 <Example caption="Press the model or the shield to open its menu; the model's menu also holds Web search and Memory. Press the mic to dictate a prompt.">
   <FullComposerExample />
@@ -269,6 +296,8 @@ The composer is a CSS container named `kind-composer`. Below 28rem, [Model Contr
 The composer measures its own width, not the screen's, so give it one when it sits in a row or a centered flex column: a container's content doesn't size it.
 
 To keep the row to one line instead, put the controls in `ComposerControls` rather than an element of your own. When they don't fit, the ones at the end move into a popover that **More controls** opens, and come back when there's room. In Svelte, pass them as `items`, a list of snippets; in Web Components, write them inside a `kind-composer-controls`. In React, Vue and Svelte a control mounts anew as it moves, so keep its value in your state, as below, rather than in a `default` prop. Pass one as `ChatComposer`'s `controls` to use it there.
+
+Wrappers with `display: contents` don't add a box to the row. Composer measures the controls inside them and moves each wrapped group together into More.
 
 ```tsx
 <ComposerControls>

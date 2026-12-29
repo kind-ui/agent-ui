@@ -202,7 +202,7 @@ test("examples import only the frameworks, the package, ui components and other 
           ? true
           : specifier.startsWith(".")
             ? new URL(specifier, url).href.startsWith(examples.href)
-            : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte|workflow\/client)|@kind-ui\/agent-ui(?:\/(?:core|experimental\/genui\/data-table|adapters\/ai-sdk(?:\/usage)?|markdown\/(?:math|mermaid)|highlight\/shiki|styles\.css))?|@ui-sdk\/core\/shortcuts|@\/components\/ui\/.+)$/.test(
+            : /^(?:react|vue|svelte|solid-js|@solidjs\/web|ai(?:\/test)?|@ai-sdk\/(?:react|vue|svelte|workflow\/client)|@kind-ui\/agent-ui(?:\/(?:core|experimental\/genui\/data-table|adapters\/ai-sdk(?:\/usage)?|markdown\/(?:math|mermaid)|highlight\/shiki|styles\.css))?|@ui-sdk\/core\/(?:shortcuts|trigger-menu)|@\/components\/ui\/.+)$/.test(
                 specifier,
               );
       assert.ok(allowed, `${file}: ${specifier}`);

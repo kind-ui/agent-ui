@@ -123,6 +123,7 @@ export {
   type ComposerCommandArgument,
   type ComposerController,
   type ComposerDraft,
+  type ComposerEditor,
   type ComposerInputState,
   type ComposerKeys,
   type ComposerMentionCategory,

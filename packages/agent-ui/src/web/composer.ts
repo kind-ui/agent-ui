@@ -155,12 +155,13 @@ function drawControls(controls: Element, fit: number | null): void {
   const popover = controls.querySelector(":scope > [data-composer-more-popover]") as Element;
   const menu = popover.querySelector("[data-composer-controls-menu]") as Element;
   const order = (el: Element) => Number(el.getAttribute("data-composer-control"));
+  const row = Array.from(controls.children).filter((child) => child !== popover);
   // New children go after the ones already numbered, and the numbers stay dense as children leave.
   const items = [
-    ...[...controls.querySelectorAll("[data-composer-control]")].sort((a, b) => order(a) - order(b)),
-    ...[...controls.children].filter(
-      (child) => child !== popover && !child.hasAttribute("data-composer-control"),
-    ),
+    ...[...row, ...Array.from(menu.children)]
+      .filter((child) => child.hasAttribute("data-composer-control"))
+      .sort((a, b) => order(a) - order(b)),
+    ...row.filter((child) => !child.hasAttribute("data-composer-control")),
   ];
   items.forEach((item, index) => {
     if (item.getAttribute("data-composer-control") !== String(index))
@@ -328,9 +329,9 @@ export function defineComposer(): void {
           const triggerMenu = el.querySelector("kind-composer-trigger-menu");
           const menu = triggerMenu?.querySelector("ui-trigger-menu");
           if (menu) {
-            const { triggers, controller } = api.partState.triggerMenu(state);
+            const { triggers, controller, editor } = api.partState.triggerMenu(state);
             drawTriggerParts(menu, state.triggerCategory);
-            assign(menu, { triggers, controller });
+            assign(menu, { triggers, controller, editor });
             drawTriggerRows(menu, api.triggerRow, triggerMenu?.renderItem);
           }
           const { controller, open, items } = api.partState.sendMenu(state);
@@ -405,8 +406,10 @@ export interface KindComposerElement
       | "commands"
       | "defaultValue"
       | "draftStorage"
+      | "editor"
       | "history"
       | "mentions"
+      | "sendShortcuts"
       | "triggers"
       | "upload"
       | "value"
@@ -422,6 +425,8 @@ export interface KindComposerElement
   commands?: ComposerOptions["commands"];
   history?: ComposerOptions["history"];
   draftStorage?: ComposerOptions["draftStorage"];
+  editor?: ComposerOptions["editor"];
+  sendShortcuts?: ComposerOptions["sendShortcuts"];
   upload?: ComposerOptions["upload"];
   api: Pick<
     ComposerApi,

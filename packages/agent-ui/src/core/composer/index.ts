@@ -3,6 +3,7 @@ export {
   type ComposerAttachmentsProps,
   type ComposerAttachmentsState,
   type ComposerController,
+  type ComposerEditor,
   type ComposerInputState,
   type ComposerKeys,
   type ComposerOptions,

@@ -1,6 +1,18 @@
 // Kept per root, so StrictMode's second bind doesn't warn again but a child moved to another Composer does.
 const warnedByRoot = new WeakMap<HTMLElement, WeakSet<Element>>();
 
+/** The boxes in the controls row; contents wrappers don't occupy space of their own. */
+export function composerControlBoxes(parent: Element): HTMLElement[] {
+  const boxes: HTMLElement[] = [];
+  for (const child of parent.children) {
+    if (!(child instanceof HTMLElement) || child.hasAttribute("data-composer-more-popover")) continue;
+    const { display } = getComputedStyle(child);
+    if (display === "contents") boxes.push(...composerControlBoxes(child));
+    else if (display !== "none") boxes.push(child);
+  }
+  return boxes;
+}
+
 export function warnUnplacedChildren(root: HTMLElement): (() => void) | undefined {
   try {
     if (process.env.NODE_ENV !== "development") return;

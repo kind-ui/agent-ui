@@ -35,7 +35,7 @@
 
 <parts.TriggerMenu>
   {#snippet children(menu)}
-    <KindTriggerMenu triggers={menu.triggers} controller={menu.controller} onOpenChange={menu.onOpenChange} onSelect={menu.onSelect}>
+    <KindTriggerMenu triggers={menu.triggers} editor={menu.editor} controller={menu.controller} onOpenChange={menu.onOpenChange} onSelect={menu.onSelect}>
       <TriggerMenuHint data-composer-trigger-hint="" /><TriggerMenuStatus data-composer-trigger-status="" />
       <KindTriggerMenuContent {...props} data-composer-trigger-popup="">
         <parts.TriggerHeading>

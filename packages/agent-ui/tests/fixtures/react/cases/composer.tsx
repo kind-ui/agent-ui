@@ -1,15 +1,18 @@
 import {
   type AttachmentItem,
   type ComposerDraft,
+  type ComposerEditor,
   createComposerController,
   type MotionMode,
 } from "@kind-ui/agent-ui/core";
-import { useEffect, useState } from "react";
+import { textFieldAdapter } from "@ui-sdk/core/trigger-menu";
+import { useCallback, useEffect, useState } from "react";
 import { Attachments } from "../../../../src/react/attachments.js";
 import {
   Composer,
   ComposerAttach,
   ComposerAttachments,
+  ComposerControls,
   ComposerInput,
   ComposerRestored,
   ComposerRestoreStash,
@@ -160,6 +163,7 @@ function AttachmentsCase({ params }: { params: URLSearchParams }) {
 }
 
 export const cases = {
+  "host-editor": () => <HostEditorCase {...recorder()} />,
   safeguards: () => (
     <div className="mx-auto max-w-xl p-6">
       <Composer
@@ -196,3 +200,65 @@ export const cases = {
   ),
   attachments: (params: URLSearchParams) => <AttachmentsCase params={params} />,
 };
+
+function HostEditorCase({ onSubmit, onStop }: ReturnType<typeof recorder>) {
+  const [editor, setEditor] = useState<ComposerEditor>();
+  const connect = useCallback((field: HTMLTextAreaElement | null) => {
+    setEditor(
+      field
+        ? {
+            ...textFieldAdapter(field),
+            getValue: () => [field.value],
+            setValue: (value) => {
+              field.value = value.join("");
+            },
+            focus: (at) => {
+              field.focus();
+              const offset = at === "start" ? 0 : at === "end" ? field.value.length : at;
+              field.setSelectionRange(offset, offset);
+            },
+          }
+        : undefined,
+    );
+  }, []);
+  return (
+    <div style={{ width: "260px" }}>
+      <Composer
+        aria-label="Message"
+        editor={editor}
+        mentions={[{ value: "retry", label: "retry.ts" }]}
+        commands={[{ value: "status", label: "status", send: true }]}
+        triggers={[
+          {
+            char: "$",
+            boundary: "word",
+            items: [{ value: "format", label: "format" }],
+            onPick: () => "submit",
+          },
+        ]}
+        onSubmit={onSubmit}
+        onStop={onStop}
+      >
+        <div style={{ gridArea: "input" }}>
+          <textarea aria-label="Prompt" ref={connect} />
+          <ComposerTriggerMenu />
+        </div>
+        <p style={{ gridArea: "host" }} data-host-row="">
+          Reviewing main
+        </p>
+        <ComposerControls className="[&>[data-composer-control]]:contents">
+          <button style={{ width: "75px", flexShrink: 0 }} type="button">
+            Scope
+          </button>
+          <span style={{ display: "contents" }}>
+            <button style={{ width: "220px", flexShrink: 0 }} type="button">
+              Prompt settings
+            </button>
+          </span>
+        </ComposerControls>
+        <ComposerSubmit />
+        <ComposerStop />
+      </Composer>
+    </div>
+  );
+}
