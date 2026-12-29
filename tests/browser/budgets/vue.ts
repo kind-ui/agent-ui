@@ -38,7 +38,8 @@ export const budgets: Partial<Budgets> = {
   terminalChunk: { writes: 4, renders: 10, notified: 0, layoutReads: 28 },
   // A new line renders the output part and the line that was last, and mounts the new one, at 10 lines as at 1,000;
   // the virtualizer adds a row and drops one, and the stick to bottom runs its pass on each mutation and each resize.
-  terminalLine: { writes: 4, renders: 11, notified: 0, layoutReads: 29 },
+  // Terminal's messages provider (#395) updates once more.
+  terminalLine: { writes: 4, renders: 12, notified: 0, layoutReads: 29 },
   // Playback writes the word's mark straight to the element, so no segment or word renders.
   transcriptWord: { writes: 2, renders: 4, notified: 2, layoutReads: 4 },
   // Following the next segment renders the list and mounts the segments it scrolls into view.
@@ -60,7 +61,8 @@ export const budgets: Partial<Budgets> = {
   conversationSearchType: { writes: 51, renders: 26, notified: 0, layoutReads: 14 },
   // Only the selected file's Diff is mounted, so the next file and Keep all cost the same at 5 files as at 50. Keep all
   // writes 3 more nodes than React: Vue swaps a comment anchor for each part that leaves or enters (Undo, Keep, outcome).
-  changeReviewSelect: { writes: 14, renders: 62, notified: 0, layoutReads: 0 },
+  // File Tree's messages provider (#395) updates once more on a new selection.
+  changeReviewSelect: { writes: 14, renders: 63, notified: 0, layoutReads: 0 },
   changeReviewKeepAll: { writes: 13, renders: 21, notified: 0 },
 
   // A streamed row adds its `tr` and renders only itself.
