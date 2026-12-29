@@ -75,7 +75,8 @@ export function ToolCommandToggle(props: ComponentProps<typeof parts.CommandTogg
 function Code(props: { text: string }) {
   return (
     <For each={codeSpans(props.text)} keyed={false}>
-      {(piece, index) => (index % 2 ? <code>{piece()}</code> : piece())}
+      {/* biome-ignore lint/complexity/noUselessFragments: Keep the dynamic text update reactive when a title changes. */}
+      {(piece, index) => (index % 2 ? <code>{piece()}</code> : <>{piece()}</>)}
     </For>
   );
 }
