@@ -319,9 +319,10 @@ for (const rows of [50, 1000]) {
     if (!position) throw new Error("no position");
     const before = await shownTop(position.key);
     await scroll("top");
+    await page.evaluate(quiet);
     await page.evaluate(() => (window as unknown as Fixture).kindCounts.reset());
     await page.evaluate((at) => (window as unknown as Restore).kindRestore.restore(at), position);
-    await page.evaluate(frames);
+    await page.evaluate(quiet);
     const counts = await page.evaluate(() => (window as unknown as Fixture).kindCounts.read());
     expect(Math.abs((await shownTop(position.key)) - before)).toBeLessThanOrEqual(1);
     expect(counts.writes).toBeLessThanOrEqual(limit.writes);
