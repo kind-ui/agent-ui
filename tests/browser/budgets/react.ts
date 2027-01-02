@@ -11,9 +11,11 @@ export const budgets = {
   conversationFollow: { layoutReads: 18 },
   // Restoring renders the rows around the saved one, whatever the length: each is measured, and the stick to bottom
   // finds the row in view to keep still. Rows are 60, 64 or 84px, so the 1,000-row page has one more row in view.
-  // Layout reads are 122 on a quiet machine; under load more of the stick to bottom's resize passes land in the two
-  // counted frames (up to 150), so they have room. The same holds for `aiChatScroll` (114 quiet).
-  conversationRestore: { writes: 28, renders: 50, notified: 0, layoutReads: 160 },
+  // React renders the rows the restore brings in from a Scheduler task, which races the next frame: when it commits
+  // first their sizes land in one ResizeObserver round (122 reads, 139 under StrictMode), and when the frame wins the
+  // stick to bottom and the virtualizer each take one more round (141, and 174 under StrictMode). The other layers
+  // render synchronously and count the same either way. `aiChatScroll` reads 114 on a quiet machine, more under load.
+  conversationRestore: { writes: 28, renders: 50, notified: 0, layoutReads: 176 },
   markdownStream: { parses: 1, writes: 4, renders: 6, notified: 3 },
   // An option change renders every part of the tool and its input's Code Block, shown or not: 28 since Tool's Retry
   // and Code Block's Diagram joined them.
