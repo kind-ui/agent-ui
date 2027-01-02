@@ -1,5 +1,12 @@
 # @kind-ui/agent-ui-docs
 
+## 0.0.19
+
+### Patch Changes
+
+- Updated dependencies [9dcffff]
+  - @kind-ui/agent-ui@0.13.1
+
 ## 0.0.18
 
 ### Patch Changes

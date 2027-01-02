@@ -1,5 +1,11 @@
 # @kind-ui/agent-ui
 
+## 0.13.1
+
+### Patch Changes
+
+- 9dcffff: Fix example code resolution when another site mounts the docs as a Fumadocs workspace.
+
 ## 0.13.0
 
 ### Minor Changes
